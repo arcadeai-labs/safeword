@@ -2,8 +2,8 @@
 id: CMEH27
 slug: newest-review-decides
 type: task
-phase: verify
-status: in_progress
+phase: done
+status: done
 created: 2026-12-22T09:02:48.833Z
 last_modified: 2026-12-22T16:57:36.232Z
 scope:
@@ -35,6 +35,7 @@ done_when:
 
 <!-- Progress history, not part of the accepted contract: record scope and decisions above. -->
 
+- 2026-12-22T22:55:00Z Public CI on 9e1477830 (the change rebased onto main 6879b6717): both full test jobs, Merge ready and every other check pass. Verify review fad4e5b8 (Codex, cross-agent) approved the public verify.md and was stamped (an earlier approval, 7d426319, went stale when this log changed).
 - 2026-12-22T22:40:00Z Ported to this repository in arcadeai-labs/safeword#2, after the public baseline repair (arcadeai-labs/safeword#1). Commit references in the entries below point to development history from before the repository was exported, which this repository does not include; the change itself is the single commit on that pull request.
 - 2026-12-22T16:30:00Z Implement-exit review (Codex, cross-agent, e1a92170) requested changes. Scenario sign-off hashed every attempt into its acceptance evidence, so a newer review that was cancelled or left waiting on a host continuation unbound an acceptance the builder had already recorded. That violates "failed and cancelled reviews never block". This predates the branch. Fix: hash only the attempts that can decide (`scenario-handoff.ts` `reviewEvidence`). New test "reads an accepted sign-off as …": cancelled and continuation-pending attempts keep the acceptance; a newer objection still unbinds it. RED on the first two rows before the fix. A mutation that drops completed reviews from the hash is caught by the objection row.
 - 2026-12-22T16:02:00Z End-user walkthrough with real Codex reviews of this ticket.md, run against this branch's CLI. Review e3b4e1a5 approved. Review 51625374, on the same unchanged file, requested changes. `safeword review status e3b4e1a5` then reported that the approval no longer counts and named 51625374. The stamp writer, run through a candidate plugin built from this branch, refused to stamp e3b4e1a5 and named the newer review. A fresh review, c450553e, started after the objection, approved, and was stamped. CI on 4aebf2e8c: 16 checks pass, including the full test suites on Node 22 and Node 24.
@@ -52,3 +53,4 @@ done_when:
 - 2026-12-22T09:02:48.833Z Started: Created ticket CMEH27
 - 2026-12-22T09:08:27.529Z Phase: intake → implement
 - 2026-12-22T16:45:35.231Z Phase: implement → verify
+- 2026-12-22T22:52:47.127Z Phase: verify → done
