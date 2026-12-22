@@ -144,10 +144,7 @@ describe('Product review role context', () => {
     } else {
       mkdirSync(directory, { recursive: true });
       if (origin === 'pre-existing') {
-        copyFileSync(
-          new URL(`../../../../.project/tickets/${name}/ticket.md`, import.meta.url),
-          ticket,
-        );
+        copyFileSync(new URL(`../fixtures/legacy-tickets/${name}.md`, import.meta.url), ticket);
       } else {
         // Fields the blind Codex trial supplied without the scaffold or product-plan contract.
         writeFileSync(ticket, '---\ntype: feature\nstatus: in_progress\nphase: intake\n---\n');

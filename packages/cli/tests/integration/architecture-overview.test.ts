@@ -1,11 +1,14 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
 import { prepareReviewPacket } from '../../src/review/packet.js';
+import { createTemporaryDirectory } from '../helpers.js';
+import { writePlanningInventories } from '../planning-fixtures.js';
+import { PLANNING_ROLE_PRODUCT, writeImplementationRoleInputs } from '../planning-role-fixtures.js';
 
 const root = nodePath.resolve(import.meta.dirname, '../../../..');
 
@@ -36,8 +39,26 @@ describe('architecture overview budget', () => {
       '.project/architecture/digest-bound-planning-decisions-in-the-shared-review-ledger.md',
       '.project/architecture/semantically-projected-planning-review-provenance.md',
     ];
-    const plan = '.project/tickets/5F5ZZA-keep-plan-reviews-current-and-trustworthy/impl-plan.md';
-    const prepared = prepareReviewPacket(root, 'plan-implementation', [plan], records);
+    const directory = '.project/tickets/ARCH01-owned-plan';
+    const plan = `${directory}/impl-plan.md`;
+    const project = createTemporaryDirectory();
+    const write = (path: string, content: string) => {
+      mkdirSync(nodePath.dirname(nodePath.join(project, path)), { recursive: true });
+      writeFileSync(nodePath.join(project, path), content);
+    };
+    for (const path of ['ARCHITECTURE.md', ...records]) {
+      write(path, readFileSync(nodePath.join(root, path), 'utf8'));
+    }
+    write(
+      `${directory}/ticket.md`,
+      '---\nid: ARCH01\ntype: feature\nproduct_plan_contract: v1\n---\n',
+    );
+    write(`${directory}/spec.md`, PLANNING_ROLE_PRODUCT);
+    write(plan, '# Implementation Plan\n');
+    writePlanningInventories(project);
+    writeImplementationRoleInputs(project, plan, 'owned-plan.feature');
+    write('.safeword/config.json', JSON.stringify({ paths: { architecture: 'ARCHITECTURE.md' } }));
+    const prepared = prepareReviewPacket(project, 'plan-implementation', [plan], records);
     try {
       expect(prepared.packet.planning_phase).toBe('plan-implementation');
       for (const path of ['ARCHITECTURE.md', ...records]) {
@@ -46,6 +67,7 @@ describe('architecture overview budget', () => {
       }
     } finally {
       prepared.cleanup();
+      rmSync(project, { recursive: true, force: true });
     }
   });
 });
