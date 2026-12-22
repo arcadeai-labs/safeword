@@ -138,7 +138,7 @@ const retiredCursorWorkflowPurpose = {
         SessionEnd: 1,
         Setup: 1,
       },
-      'claude-native-event-groups': { SessionStart: 9, UserPromptSubmit: 4 },
+      'claude-native-event-groups': { SessionStart: 8, UserPromptSubmit: 4 },
       'cursor-native': {
         sessionStart: 2,
         preToolUse: 1,
@@ -152,6 +152,7 @@ const retiredCursorWorkflowPurpose = {
       expect(counts(report, family), `NATIVE_PACKAGE_HANDLER_INVENTORY_MISSING: ${family}`).toEqual(
         events,
       );
+    expect(JSON.stringify(report.data.handler_inventory)).not.toContain('session-reply-format.ts');
     const configPath = 'packages/cli/src/templates/config.ts';
     const original = fixtureSource(directory, configPath);
     writeFileSync(
@@ -163,7 +164,7 @@ CURSOR_HOOKS.sessionStart.push({ command: 'bun ./.safeword/hooks/session-safewor
     );
     const changed = JSON.parse(runContractRepoCheck(directory).output.trim()) as Report;
     expect(counts(changed, 'claude-native').SessionStart).toBe(1);
-    expect(counts(changed, 'claude-native-event-groups').SessionStart).toBe(10);
+    expect(counts(changed, 'claude-native-event-groups').SessionStart).toBe(9);
     expect(counts(changed, 'cursor-native').sessionStart).toBe(3);
     writeFileSync(nodePath.join(directory, configPath), original);
     const repaired = JSON.parse(runContractRepoCheck(directory).output.trim()) as Report;
