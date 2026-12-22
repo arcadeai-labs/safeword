@@ -2,8 +2,8 @@
 id: QKW63E
 slug: clear-new-high-advisories
 type: patch
-phase: implement
-status: in_progress
+phase: done
+status: done
 created: 2026-12-22T21:08:10.673Z
 last_modified: 2026-12-22T21:08:10.673Z
 scope:
@@ -29,5 +29,9 @@ done_when:
 
 <!-- Progress history, not part of the accepted contract: record scope and decisions above. -->
 
-- 2026-12-22T21:08:10.673Z Started: Created ticket QKW63E
+- 2026-12-22T21:50:00Z Public CI on 7f04aa750: Dependency audit, both full test jobs and Merge ready pass. Implement review 83ba91a1 approved; the implement exit is a maintainer-approved skip citing it (no shared base in this checkout). Moved to verify.
+- 2026-12-22T21:20:00Z Pinned domutils 4.1.2 and es-toolkit 1.54.0 in the root overrides (commit 7f04aa750). Audit: 2 high before, none after. svgo run directly still applies selector-driven plugins through css-select on domutils 4. Website and package builds and typecheck pass; one local full run failed only the Go lint SIGHUP cleanup test, which passes alone.
+- 2026-12-22T21:08:10.673Z Started: Created ticket QKW63E. The advisories appeared in public CI on the closing commit of QG3R50 (arcadeai-labs/safeword#1) and block Merge ready on every branch. A fix based on main would fail the baseline tests that PR repairs, so it ships in the same PR.
 - 2026-12-22T21:08:42.579Z Phase: intake → implement
+- 2026-12-22T21:52:42.711Z Phase: implement → verify
+- 2026-12-22T21:53:06.954Z Phase: verify → done
