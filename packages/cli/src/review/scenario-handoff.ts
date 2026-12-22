@@ -24,6 +24,7 @@ import { writeDurableFile } from '../codex-plugin/durable-write.js';
 import { collectExecutableFeatureFiles, featureSourceFileName } from '../utils/feature-source.js';
 import { parseTicketMetadata } from '../utils/ticket-metadata.js';
 import {
+  canDecideReview,
   reviewJobStatus,
   scenarioAcceptanceTicket,
   scenarioDecisionTag,
@@ -156,12 +157,15 @@ function reviewEvidence(cwd: string, ticket: string) {
   const sources = [...new Set([feature, ledger])];
   const history = scenarioReviews(cwd, sources);
   const { legacyGeneralGate, specialistStamp, generalStamp } = scenarioStamps(cwd, folder);
-  const specialist = history.findLast(job => job.kind === 'scenario-gate');
-  const general = history.findLast(job => job.kind === 'quality-review');
+  // The newest attempt that can decide does; failed, cancelled and pending ones never do, so
+  // they also leave a recorded acceptance standing.
+  const decisive = history.filter(canDecideReview);
+  const specialist = decisive.findLast(job => job.kind === 'scenario-gate');
+  const general = decisive.findLast(job => job.kind === 'quality-review');
   const evidence = hash(
     JSON.stringify([
       legacyGeneralGate,
-      history.map(r => r.integrity),
+      decisive.map(r => r.integrity),
       specialistStamp,
       generalStamp,
     ]),

@@ -19,6 +19,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createResult } from '../../src/cli-protocol/result.js';
 import * as durable from '../../src/codex-plugin/durable-write.js';
 import {
+  cancelReviewJob,
   completeReviewJob,
   reviewJobStatus,
   scenarioDecisionTag,
@@ -156,6 +157,41 @@ function setupReviewProject(
   async function review(kind: 'quality-review' | 'scenario-gate', verdict = 'approve') {
     const pending = await startReviewJob({ cwd: root, kind, ...reviewPacket(kind) });
     const id = (pending.data as { review_id: string }).review_id;
+    if (verdict === 'cancel') {
+      cancelReviewJob(root, id);
+      return id;
+    }
+    if (verdict === 'continue') {
+      const { targets } = JSON.parse(
+        readFileSync(join(root, '.safeword/state/reviews', `${id}.json`), 'utf8'),
+      ) as { targets: string[] };
+      completeReviewJob(
+        root,
+        id,
+        createResult({
+          state: 'action_required',
+          data: {
+            command: 'review run',
+            status: 'continuation_required',
+            author_agent: host,
+            review_policy: 'prefer',
+            independence: 'none',
+            continuation: {
+              tier: 'fresh-context',
+              instructions: 'Review only the bounded files in this packet.',
+              packet: {
+                schema_version: 1,
+                dispatch_id: 'fixture',
+                kind,
+                logical_files: targets.map(path => ({ path, content: 'reviewed\n' })),
+              },
+            },
+            review_routes: [],
+          },
+        }),
+      );
+      return id;
+    }
     completeReviewJob(
       root,
       id,
@@ -1100,6 +1136,110 @@ it('defers a launch-checkout reminder while Claude presents approval in a linked
   expect(reminder.decision).toBe('block');
   expect(reminder.reason).toContain(join(launch, '.safeword/retro-drafts'));
   expect(JSON.parse(readFileSync(attempts, 'utf8')).attempts).toBe(1);
+});
+
+it('admits planning only from the newest finished scenario review', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'safeword-newest-admission-'));
+  roots.push(root);
+  vi.stubEnv('SAFEWORD_REVIEW_KEY_ROOT', join(root, 'keys'));
+  const { review } = setupReviewProject(root);
+  const admission = () =>
+    phaseReviewAdmission({
+      cwd: root,
+      ticketDirectory: join(root, '.project/tickets/AAA111-first'),
+      kind: 'scenario-gate',
+      target: join(root, 'features/first.feature'),
+      ledger: readFileSync(join(root, '.project/skill-invocations.log'), 'utf8'),
+      label: 'Scenario',
+    });
+  await review('scenario-gate');
+  expect(admission().kind).toBe('admitted');
+
+  await review('scenario-gate', 'request_changes');
+
+  expect(admission().kind).not.toBe('admitted');
+});
+
+it('lets a newer scenario objection overturn an approval the builder already accepted', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'safeword-accepted-superseded-'));
+  roots.push(root);
+  vi.stubEnv('SAFEWORD_REVIEW_KEY_ROOT', join(root, 'keys'));
+  const { review, session } = setupReviewProject(root);
+  const { scenarioHandoff } = await import('../../src/review/scenario-handoff.js');
+  const act = (action: HandoffAction, text = '') =>
+    scenarioHandoff(root, session('first'), action, text);
+  const approval = await review('scenario-gate');
+  expect(act('stop', act('prepare').question).status).toBe('presented');
+  expect(act('reply', 'yes').status).toBe('accepted');
+  expect(reviewJobStatus(root, approval).data).toMatchObject({ status: 'approved' });
+
+  const objection = await review('scenario-gate', 'request_changes');
+
+  expect(reviewJobStatus(root, approval).data).toMatchObject({
+    status: 'superseded',
+    superseded_by: objection,
+  });
+});
+
+it.each([
+  ['accepted', 'is cancelled', 'cancel'],
+  ['accepted', 'waits on a host continuation', 'continue'],
+  ['unbound', 'requests changes', 'request_changes'],
+])(
+  'reads an accepted sign-off as %s when a newer scenario review %s',
+  async (expected, _, outcome) => {
+    const root = mkdtempSync(join(tmpdir(), 'safeword-accepted-undecided-'));
+    roots.push(root);
+    vi.stubEnv('SAFEWORD_REVIEW_KEY_ROOT', join(root, 'keys'));
+    const { review, session, ticket } = setupReviewProject(root);
+    const { nativeScenarioEvent, scenarioHandoff } =
+      await import('../../src/review/scenario-handoff.js');
+    const act = (action: HandoffAction, text = '') =>
+      scenarioHandoff(root, session('first'), action, text);
+    const acceptance = () =>
+      nativeScenarioEvent(
+        root,
+        { session_id: 'first', hook_event_name: 'ScenarioAcceptanceCheck', ticket_path: ticket },
+        'claude',
+      ).status;
+    await review('scenario-gate');
+    expect(act('stop', act('prepare').question).status).toBe('presented');
+    expect(act('reply', 'yes').status).toBe('accepted');
+    expect(acceptance()).toBe('accepted');
+
+    await review('scenario-gate', outcome);
+
+    expect(acceptance()).toBe(expected);
+  },
+);
+
+it.each([
+  ['was cancelled', 'cancel'],
+  ['waits on a host continuation', 'continue'],
+])('offers sign-off on the newest approval when a newer scenario review %s', async (_, outcome) => {
+  const root = mkdtempSync(join(tmpdir(), 'safeword-undecided-signoff-'));
+  roots.push(root);
+  vi.stubEnv('SAFEWORD_REVIEW_KEY_ROOT', join(root, 'keys'));
+  const { review } = setupReviewProject(root);
+  const { nativeScenarioEvent } = await import('../../src/review/scenario-handoff.js');
+  const poll = (id: string) =>
+    nativeScenarioEvent(
+      root,
+      {
+        session_id: 'first',
+        hook_event_name: 'PostToolUse',
+        tool_name: 'Bash',
+        tool_input: { command: `safeword review status ${id} --json` },
+      },
+      'claude',
+    );
+  await review('quality-review');
+  const approval = await review('scenario-gate');
+  expect(poll(approval).status).toBe('ready');
+
+  await review('scenario-gate', outcome);
+
+  expect(poll(approval).status).toBe('ready');
 });
 
 it('blocks planning until the reviewed scenarios are accepted', async () => {

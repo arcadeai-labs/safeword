@@ -3334,3 +3334,243 @@ ${COMPLETE_WORKER}`,
     expect(cancelReviewJob(cwd, firstId).findings[0]?.code).toBe('REVIEW_CANCELED');
   });
 });
+
+describe('the newest finished review of the same work decides (CMEH27)', () => {
+  const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString();
+  const statusOf = (cwd: string, id: string) =>
+    reviewJobStatus(cwd, id).data as Record<string, unknown>;
+
+  async function finishedReview(
+    cwd: string,
+    verdict: 'approve' | 'request_changes',
+    targets: string[] = ['input.md'],
+  ): Promise<string> {
+    vi.stubEnv(
+      'SAFEWORD_CLI_ENTRYPOINT',
+      worker(cwd, verdict === 'approve' ? COMPLETE_WORKER : REQUEST_CHANGES_WORKER),
+    );
+    vi.stubEnv('SAFEWORD_REVIEW_FOREGROUND_MS', '3000');
+    const result = await startReviewJob({ cwd, kind: 'quality-review', targets });
+    return (result.data as { review_id: string }).review_id;
+  }
+
+  async function runningReview(cwd: string): Promise<string> {
+    vi.stubEnv('SAFEWORD_CLI_ENTRYPOINT', worker(cwd, 'setTimeout(() => {}, 10_000);'));
+    vi.stubEnv('SAFEWORD_REVIEW_FOREGROUND_MS', '0');
+    const result = await startReviewJob({ cwd, kind: 'quality-review', targets: ['input.md'] });
+    return (result.data as { review_id: string }).review_id;
+  }
+
+  /** Pin a review's start and finish so each timeline is exact rather than racy. */
+  function retime(cwd: string, id: string, started: number, finished: number): void {
+    const path = nodePath.join(cwd, '.safeword', 'state', 'reviews', `${id}.json`);
+    const record = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
+    record.started_at = at(started);
+    record.updated_at = at(finished);
+    delete record.integrity;
+    record.integrity = signRecord(cwd, record);
+    writeFileSync(path, `${JSON.stringify(record)}\n`);
+  }
+
+  function receiptVerdict(cwd: string, id: string, skip = false) {
+    const pluginRoot = createTrustedReviewerDirectory('newest-review-decides-');
+    mkdirSync(nodePath.join(pluginRoot, 'runtime'));
+    writeFileSync(
+      nodePath.join(pluginRoot, 'runtime/cli.js'),
+      `await import(${JSON.stringify(SOURCE_CLI)});`,
+    );
+    vi.stubEnv('CLAUDE_PLUGIN_ROOT', pluginRoot);
+    return receiptGateVerdict(
+      {
+        independence: 'cross-agent',
+        skip,
+        phase: 'implement',
+        ticketFolder: 'TST',
+        projectDirectory: cwd,
+        ticketDirectory: nodePath.join(cwd, '.project/tickets/TST'),
+        implementationFiles: ['input.md'],
+      },
+      readReviewReceipt(id, cwd),
+    );
+  }
+
+  it('stops counting an approval once a later review of the same unchanged files requests changes', async () => {
+    const cwd = project();
+    const approval = await finishedReview(cwd, 'approve');
+    const objection = await finishedReview(cwd, 'request_changes');
+    retime(cwd, approval, 0, 1);
+    retime(cwd, objection, 2, 3);
+
+    expect(statusOf(cwd, approval)).toMatchObject({
+      status: 'superseded',
+      superseded_by: objection,
+    });
+    expect(statusOf(cwd, objection)).toMatchObject({ status: 'changes_requested' });
+  });
+
+  it('refuses a stamp citing an approval a later objection overturned, but keeps the skip escape hatch', async () => {
+    const cwd = project();
+    const approval = await finishedReview(cwd, 'approve');
+    expect(receiptVerdict(cwd, approval)).toEqual({ ok: true });
+    const objection = await finishedReview(cwd, 'request_changes');
+    retime(cwd, approval, 0, 1);
+    retime(cwd, objection, 2, 3);
+
+    expect(receiptVerdict(cwd, approval)).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining(objection),
+    });
+    expect(receiptVerdict(cwd, approval, true)).toEqual({ ok: true });
+  });
+
+  it('lets a re-review that started after the objection finished decide', async () => {
+    const cwd = project();
+    const first = await finishedReview(cwd, 'approve');
+    const objection = await finishedReview(cwd, 'request_changes');
+    const repaired = await finishedReview(cwd, 'approve');
+    retime(cwd, first, 0, 1);
+    retime(cwd, objection, 2, 3);
+    retime(cwd, repaired, 4, 5);
+
+    expect(statusOf(cwd, first)).toMatchObject({ status: 'superseded' });
+    expect(statusOf(cwd, repaired)).toMatchObject({ status: 'approved' });
+  });
+
+  it('never lets a newer failed or cancelled review block an approval', async () => {
+    const cwd = project();
+    const approval = await finishedReview(cwd, 'approve');
+    const canceled = await runningReview(cwd);
+    cancelReviewJob(cwd, canceled);
+    const timedOut = await runningReview(cwd);
+    const path = nodePath.join(cwd, '.safeword', 'state', 'reviews', `${timedOut}.json`);
+    const record = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
+    record.deadline_at = new Date(0).toISOString();
+    delete record.integrity;
+    record.integrity = signRecord(cwd, record);
+    writeFileSync(path, `${JSON.stringify(record)}\n`);
+    expect(statusOf(cwd, timedOut)).toMatchObject({ status: 'failed' });
+
+    expect(statusOf(cwd, approval)).toMatchObject({ status: 'approved' });
+  });
+
+  it('holds an approval while a review of the same files is still running', async () => {
+    const cwd = project();
+    const approval = await finishedReview(cwd, 'approve');
+    const running = await runningReview(cwd);
+
+    const held = reviewJobStatus(cwd, approval);
+
+    expect(held.data).toMatchObject({ status: 'superseded', superseded_by: running });
+    expect(held.findings[0]?.message).toContain('still running');
+    expect(held.nextActions[0]).toMatchObject({ command: expect.stringContaining(running) });
+    cancelReviewJob(cwd, running);
+    expect(statusOf(cwd, approval)).toMatchObject({ status: 'approved' });
+  });
+
+  it('ignores an objection to unrelated files but not one that also covers the approved files', async () => {
+    const cwd = project();
+    writeFileSync(nodePath.join(cwd, 'other.md'), 'separate work\n');
+    const approval = await finishedReview(cwd, 'approve');
+    const unrelated = await finishedReview(cwd, 'request_changes', ['other.md']);
+    retime(cwd, approval, 0, 1);
+    retime(cwd, unrelated, 2, 3);
+    expect(statusOf(cwd, approval)).toMatchObject({ status: 'approved' });
+
+    const overlapping = await finishedReview(cwd, 'request_changes', ['other.md', 'input.md']);
+    retime(cwd, overlapping, 4, 5);
+
+    expect(statusOf(cwd, approval)).toMatchObject({
+      status: 'superseded',
+      superseded_by: overlapping,
+    });
+  });
+
+  it('lets an objection that finished after the approval started win, even when it started first', async () => {
+    const cwd = project();
+    writeFileSync(nodePath.join(cwd, 'other.md'), 'separate work\n');
+    const approval = await finishedReview(cwd, 'approve');
+    const objection = await finishedReview(cwd, 'request_changes', ['input.md', 'other.md']);
+    retime(cwd, objection, 0, 3);
+    retime(cwd, approval, 1, 2);
+
+    expect(statusOf(cwd, approval)).toMatchObject({
+      status: 'superseded',
+      superseded_by: objection,
+    });
+  });
+
+  it.each([
+    ['plan-execution', ['execution-plan.md'], ['impl-plan.md', 'behavior.feature']],
+    ['plan-implementation', ['impl-plan.md'], ['behavior.feature']],
+  ] as const)(
+    'applies at the %s exit, where only a review of the same kind decides',
+    async (kind, targets, context) => {
+      const cwd = executionPlanProject();
+      const plan = { targets: [...targets], context: [...context] };
+      vi.stubEnv('SAFEWORD_REVIEW_FOREGROUND_MS', '3000');
+      vi.stubEnv('SAFEWORD_CLI_ENTRYPOINT', worker(cwd, COMPLETE_WORKER));
+      const approval = await startReviewJob({ cwd, kind, ...plan });
+      const approvalId = (approval.data as { review_id: string }).review_id;
+      vi.stubEnv('SAFEWORD_CLI_ENTRYPOINT', worker(cwd, REQUEST_CHANGES_WORKER));
+      await startReviewJob({ cwd, kind: 'quality-review', targets: plan.targets });
+      expect(statusOf(cwd, approvalId)).toMatchObject({ status: 'approved' });
+
+      const objection = await startReviewJob({ cwd, kind, ...plan });
+
+      expect(statusOf(cwd, approvalId)).toMatchObject({
+        status: 'superseded',
+        superseded_by: (objection.data as { review_id: string }).review_id,
+      });
+    },
+  );
+
+  it('leaves a proof review alone when another scenario objects to the same file', async () => {
+    const cwd = project();
+    const execution = {
+      scenario: 'Scenario: exact actor boundary',
+      ledger: nodePath.join('.project', 'tickets', 'TST', 'test-definitions.md'),
+      argv: [process.execPath, '-e', 'process.exit(1)'] as const,
+      cwd: '.',
+      evidenceClass: 'pure-contract' as const,
+      expectedFailure: 'actor assertion',
+      timeoutMs: 1000,
+    };
+    vi.stubEnv(
+      'SAFEWORD_CLI_ENTRYPOINT',
+      worker(
+        cwd,
+        COMPLETE_WORKER.replace('reviewer_output: {', () => APPROVED_RED_ATTESTATION),
+      ),
+    );
+    const approval = await startReviewJob({
+      cwd,
+      kind: 'executable-red',
+      targets: ['input.md'],
+      execution,
+    });
+    vi.stubEnv('SAFEWORD_CLI_ENTRYPOINT', worker(cwd, REQUEST_CHANGES_WORKER));
+    await startReviewJob({
+      cwd,
+      kind: 'executable-red',
+      targets: ['input.md'],
+      execution: { ...execution, scenario: 'Scenario: similar actor boundary' },
+    });
+
+    expect(statusOf(cwd, (approval.data as { review_id: string }).review_id)).toMatchObject({
+      status: 'approved',
+    });
+  });
+
+  it('breaks a tie between an approval start and an objection finish in favour of the objection', async () => {
+    const cwd = project();
+    const objection = await finishedReview(cwd, 'request_changes');
+    const approval = await finishedReview(cwd, 'approve');
+    retime(cwd, objection, 0, 1);
+    retime(cwd, approval, 1, 2);
+
+    expect(statusOf(cwd, approval)).toMatchObject({
+      status: 'superseded',
+      superseded_by: objection,
+    });
+  });
+});
