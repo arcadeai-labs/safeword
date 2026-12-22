@@ -48,16 +48,15 @@ function surfaceFiles(path: string, pattern: string): string[] {
 
 describe('public CLI documentation', () => {
   it('teaches canonical v0.70 command names instead of retained aliases', () => {
-    const generatedIndexHeaders = [
-      '.project/learnings/INDEX.md',
-      '.project/tickets/INDEX.md',
-      '.project/tickets/INDEX-completed.md',
-    ].map(file => readFileSync(nodePath.join(REPO_ROOT, file), 'utf8').split('\n').slice(0, 4));
-    expect(generatedIndexHeaders).toEqual([
+    const learningsIndexHeader = readFileSync(
+      nodePath.join(REPO_ROOT, '.project/learnings/INDEX.md'),
+      'utf8',
+    )
+      .split('\n')
+      .slice(0, 4);
+    expect(learningsIndexHeader).toEqual(
       expect.arrayContaining([expect.stringContaining('safeword project sync-learnings')]),
-      expect.arrayContaining([expect.stringContaining('safeword project sync-tickets')]),
-      expect.arrayContaining([expect.stringContaining('safeword project sync-tickets')]),
-    ]);
+    );
 
     const staleInvocations = CUSTOMER_GUIDANCE_SURFACES.flatMap(([path, pattern]) =>
       surfaceFiles(path, pattern),

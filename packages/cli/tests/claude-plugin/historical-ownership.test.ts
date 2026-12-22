@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { CLAUDE_HISTORICAL_CATALOGUE } from '../../src/claude-plugin/historical-catalogue.generated.js';
 import {
@@ -8,16 +8,12 @@ import {
   isAcceptedHistoricalHook,
   supportedClaudeLegacyReleases,
 } from '../../src/claude-plugin/historical-ownership.js';
-import { readHistoricalTemplate, requireHistoricalReleaseTags } from '../helpers/git-history.js';
+import { readHistoricalTemplate } from '../helpers/historical-releases.js';
 
 /** Releases this suite reads real bytes from; shared with the history preflight. */
 const FIXTURE_VERSIONS = ['0.68.0', '0.69.0', '0.72.0'];
 
 describe('Claude historical ownership catalogue', () => {
-  beforeAll(() => {
-    requireHistoricalReleaseTags(FIXTURE_VERSIONS);
-  });
-
   it('contains the required released migration fixtures and prerelease history', () => {
     expect(supportedClaudeLegacyReleases()).toEqual(
       expect.arrayContaining(['0.68.0', '0.69.0', '0.71.0-rc.0', '0.72.0']),

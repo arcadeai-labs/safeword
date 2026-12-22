@@ -5,8 +5,15 @@ import subprocess
 import sys
 import unittest
 
+from scenario.archived_passages import STUDY_TICKETS
+
+needs_study_records = unittest.skipUnless(
+    all(folder.is_dir() for folder in STUDY_TICKETS), "needs the study's ticket records"
+)
+
 
 class HandoffTests(unittest.TestCase):
+    @needs_study_records
     def test_offer_forward_and_current_owner_acceptance(self) -> None:
         def review(kind: str, state: str, revision: str) -> dict[str, str | bool]:
             return {

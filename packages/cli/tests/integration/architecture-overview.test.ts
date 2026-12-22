@@ -1,11 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
 import { prepareReviewPacket } from '../../src/review/packet.js';
+import { writePlanningInventories } from '../planning-fixtures.js';
+import { PLANNING_ROLE_PRODUCT, writeImplementationRoleInputs } from '../planning-role-fixtures.js';
 
 const root = nodePath.resolve(import.meta.dirname, '../../../..');
 
@@ -36,16 +38,41 @@ describe('architecture overview budget', () => {
       '.project/architecture/digest-bound-planning-decisions-in-the-shared-review-ledger.md',
       '.project/architecture/semantically-projected-planning-review-provenance.md',
     ];
-    const plan = '.project/tickets/5F5ZZA-keep-plan-reviews-current-and-trustworthy/impl-plan.md';
-    const prepared = prepareReviewPacket(root, 'plan-implementation', [plan], records);
+    const plan = '.project/tickets/PLAN42-owned-plan/impl-plan.md';
+    const project = mkdtempSync(nodePath.join(tmpdir(), 'architecture-overview-'));
     try {
-      expect(prepared.packet.planning_phase).toBe('plan-implementation');
       for (const path of ['ARCHITECTURE.md', ...records]) {
-        const file = prepared.packet.context_files?.find(candidate => candidate.path === path);
-        expect(file?.content).toBe(readFileSync(nodePath.join(root, path), 'utf8'));
+        mkdirSync(nodePath.dirname(nodePath.join(project, path)), { recursive: true });
+        cpSync(nodePath.join(root, path), nodePath.join(project, path));
+      }
+      const ticket = nodePath.join(project, nodePath.dirname(plan));
+      mkdirSync(ticket, { recursive: true });
+      writeFileSync(
+        nodePath.join(ticket, 'ticket.md'),
+        '---\nid: PLAN42\ntype: feature\nproduct_plan_contract: v1\n---\n# Ticket\n',
+      );
+      writeFileSync(nodePath.join(ticket, 'spec.md'), PLANNING_ROLE_PRODUCT);
+      writeFileSync(nodePath.join(project, plan), '# Implementation Plan\n');
+      writePlanningInventories(project);
+      writeImplementationRoleInputs(project, plan, 'owned-plan.feature');
+      mkdirSync(nodePath.join(project, '.safeword'));
+      writeFileSync(
+        nodePath.join(project, '.safeword/config.json'),
+        JSON.stringify({ paths: { architecture: 'ARCHITECTURE.md' } }),
+      );
+
+      const prepared = prepareReviewPacket(project, 'plan-implementation', [plan], records);
+      try {
+        expect(prepared.packet.planning_phase).toBe('plan-implementation');
+        for (const path of ['ARCHITECTURE.md', ...records]) {
+          const file = prepared.packet.context_files?.find(candidate => candidate.path === path);
+          expect(file?.content).toBe(readFileSync(nodePath.join(root, path), 'utf8'));
+        }
+      } finally {
+        prepared.cleanup();
       }
     } finally {
-      prepared.cleanup();
+      rmSync(project, { recursive: true, force: true });
     }
   });
 });

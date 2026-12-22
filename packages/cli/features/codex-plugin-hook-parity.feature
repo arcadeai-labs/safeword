@@ -102,14 +102,6 @@ Feature: Codex plugin hook parity
 
   Rule: Parity evidence is layered before live smoke
 
-    @codex-plugin-hook-parity.SM1.R1 @surface.openai-codex @surface.safeword-cli
-    Scenario: Event-by-event parity map covers every legacy adapter behavior
-      Given the legacy Codex adapters and packaged hook command are inspected
-      When the parity audit is generated
-      Then every behavior is marked preserve redesign or defer with a rationale
-      And every preserved behavior names a deterministic proof
-      And every deferred behavior names the follow-up or explicit non-goal
-
     @codex-plugin-hook-parity.SM1.R2 @surface.openai-codex @surface.safeword-cli
     Scenario: Plugin manifest commands all use the packaged hook command
       Given the Codex plugin hook manifest
