@@ -29,6 +29,7 @@ import {
 import { generateCodexPluginAssets } from '../../src/codex-plugin/catalogue.js';
 import { SAFEWORD_SCHEMA } from '../../src/schema.js';
 import { candidatePlugin, testAsset } from '../../tests/helpers/claude-candidate.js';
+import { codexAsset } from '../../tests/helpers/codex-candidate.js';
 
 interface CliExecution {
   stdout: string;
@@ -1696,10 +1697,7 @@ function assertGeneratedReviewPackages(): void {
     const codexPath = name === 'finish-review' ? 'internal/finish-review/SKILL.md' : relativePath;
     const codex = codexAssets.find(asset => asset.relativePath === codexPath);
     const claude = claudeAssets.find(asset => asset.relativePath === relativePath);
-    assert.equal(
-      readFileSync(nodePath.join(repoRoot, 'packages/cli/codex-plugin', codexPath), 'utf8'),
-      codex?.content,
-    );
+    assert.equal(readFileSync(codexAsset(codexPath), 'utf8'), codex?.content);
     assert.equal(
       readFileSync(nodePath.join(candidatePlugin, relativePath), 'utf8'),
       claude?.content,
@@ -1731,10 +1729,7 @@ function assertReviewManifests(): void {
     readFileSync(nodePath.join(candidatePlugin, '.claude-plugin/plugin.json'), 'utf8'),
   ) as { skills?: string[] };
   const codexManifest = JSON.parse(
-    readFileSync(
-      nodePath.join(repoRoot, 'packages/cli/codex-plugin/.codex-plugin/plugin.json'),
-      'utf8',
-    ),
+    readFileSync(codexAsset('.codex-plugin/plugin.json'), 'utf8'),
   ) as { skills?: string };
   assert.deepEqual(claudeManifest.skills, ['./skills']);
   const claudeSkillsRoot = claudeManifest.skills?.[0];
@@ -1746,13 +1741,7 @@ function assertReviewManifests(): void {
       'utf8',
     );
     const codexSkill: string = readFileSync(
-      nodePath.join(
-        repoRoot,
-        'packages/cli/codex-plugin',
-        name === 'finish-review' ? 'internal' : codexManifest.skills,
-        name,
-        'SKILL.md',
-      ),
+      codexAsset(name === 'finish-review' ? 'internal' : codexManifest.skills, name, 'SKILL.md'),
       'utf8',
     );
     assert.ok(claudeSkill.startsWith('---\n'));

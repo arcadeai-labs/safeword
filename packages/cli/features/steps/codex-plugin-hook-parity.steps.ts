@@ -22,7 +22,7 @@ const TICKET_ID = 'ABC123';
 const GO_SKILL_DESCRIPTION = 'Idiomatic Go: goroutines, channels, generics, error handling.';
 const PARITY_MAP_PATH = nodePath.resolve(
   import.meta.dirname,
-  '../../../../.project/tickets/39KJX7-codex-plugin-hook-parity/parity-map.md',
+  '../../../../.project/architecture-decisions/20261020-codex-native-container.md',
 );
 const PLUGIN_HOOKS_PATH = nodePath.resolve(import.meta.dirname, '../../codex-plugin/hooks.json');
 const TEST_DEFINITIONS_PATCH = `*** Begin Patch

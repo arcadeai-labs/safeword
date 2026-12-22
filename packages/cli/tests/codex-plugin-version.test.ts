@@ -19,6 +19,7 @@ import nodePath from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
+import { buildCodexCandidate, candidateDirectory } from '../scripts/lib/plugin-candidate.js';
 import {
   assertBundledHookCommand,
   codexPluginHookCommands,
@@ -28,6 +29,7 @@ import { PROJECT_RUNTIME_HELPERS } from '../src/project-runtime-helpers.js';
 import { candidatePlugin } from './helpers/claude-candidate.js';
 import { codexAsset } from './helpers/codex-candidate.js';
 import {
+  assertMatchingTree,
   assertPackedCodexPlugin,
   extractPackedCliPackage,
   packCliPackage,
@@ -460,6 +462,7 @@ describe('Codex plugin release contract', () => {
 
     expect(generation.status, generation.stderr).toBe(0);
     expect(generation.stdout).toContain(`current at ${packageVersion}`);
+    assertMatchingTree(codexAsset(), buildCodexCandidate(candidateDirectory()));
   });
 
   it('does not change Claude or Cursor artifacts during cachebusted generation', () => {

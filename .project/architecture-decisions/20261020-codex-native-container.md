@@ -45,3 +45,18 @@ A future root-format mechanism requires exact native hook discovery, denial,
 allow and continuation proof before a reviewed binding-policy change selects it.
 Current documentation alone is insufficient. This decision is proposed; refresh
 the implementation and execution reviews before further production changes.
+
+## Packaged hook parity
+
+The scenarios in `packages/cli/features/codex-plugin-hook-parity.feature`
+exercise these decisions through the package command.
+
+| Legacy behavior | Decision | Rationale | Proof or follow-up |
+| --- | --- | --- | --- |
+| PreToolUse quality gate and proof identity | Preserve | A blocked edit must retain its identity across the adapter. | cucumber-js PreToolUse scenarios |
+| PostToolUse quality state and skill nudge | Preserve | The shared observer records edits and can suggest a workflow. | cucumber-js PostToolUse scenarios |
+| Stop architecture, retro extraction, and filing | Preserve | Architecture checks take precedence over filing. | cucumber-js Stop scenarios |
+| SessionStart auto-upgrade and context | Preserve | A session needs the installed handbook and upgrade guidance. | cucumber-js SessionStart scenarios |
+| UserPromptSubmit timestamp, retro nudge, and queued context | Preserve | The same prompt can carry a timestamp and pending context. | cucumber-js UserPromptSubmit scenarios |
+| Plugin hook command rendering | Preserve | Commands must resolve the installed runtime. | Vitest plugin version and cache checks |
+| Adapter-local crash capture | Defer | Process-level reporting already attributes failures. | A second crash reporter is a non-goal. |

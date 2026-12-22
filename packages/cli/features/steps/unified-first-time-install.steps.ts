@@ -354,6 +354,7 @@ exit 1
     PATH: [bin, executableDirectory('bun'), '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(
       nodePath.delimiter,
     ),
+    HOME: root,
     CODEX_HOME: profile,
     SAFEWORD_CLAUDE_MARKETPLACE: claudeMarketplace,
     SAFEWORD_CLAUDE_LOG: claudeLog,
@@ -991,7 +992,7 @@ Given('an unconfigured project', function (this: UnifiedInstallWorld) {
 
 Then('the selector error names the supported values', function (this: UnifiedInstallWorld) {
   assert.equal(this.result.exitCode, 1);
-  assert.match(this.result.stdout, /claude, codex, opencode, cursor, or none/u);
+  assert.match(this.result.stdout, /claude, codex, opencode, cursor, antigravity, or none/u);
 });
 
 Then('no project or agent effect occurs', function (this: UnifiedInstallWorld) {
