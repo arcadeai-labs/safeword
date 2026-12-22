@@ -1,0 +1,663 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    # No `branches` filter on purpose: it matches the BASE branch, so pinning it to
+    # main meant a pull request stacked on another feature branch ran no CI at all --
+    # not lint, not tests, not parity. #3717 sat stacked for about five hours and
+    # collected four deterministic test failures nobody could see, which would have
+    # surfaced only once it retargeted to main and looked ready to land. Testing a
+    # stacked pull request against whatever base it actually has catches breakage at
+    # the commit that introduces it (#3741).
+    # Ticket closure has its own ready_for_review trigger. Promotion does not change code.
+    types: [opened, synchronize, reopened]
+  merge_group:
+    types: [checks_requested]
+  workflow_dispatch:
+  schedule:
+    # Weekly on Sunday at midnight UTC - catches runner image and environmental drift
+    - cron: '0 0 * * 0'
+
+# Cancel superseded PR runs; main pushes each get a unique group (run_id) so they queue
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  dogfood-parity:
+    name: Dogfood parity
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Check architecture overview size
+        run: sh scripts/check-architecture-size.sh
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check template and dogfood parity
+        # Kept as its own PR status so template/dogfood drift is immediately
+        # visible and can be made a required branch-protection check.
+        run: bun scripts/parity-check.ts --mode=all
+
+  cli-contract:
+    name: CLI contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # The CLI contract verifies historical Claude release fixtures.
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check public CLI contract
+        env:
+          SAFEWORD_SNAPSHOT_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: bun run check:cli-contract
+
+  opencode-conformance:
+    name: OpenCode conformance
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build
+        run: bun run --cwd packages/cli build
+
+      - name: Run pinned OpenCode conformance
+        run: SAFEWORD_RUN_OPENCODE_CONFORMANCE=1 bun run --cwd packages/cli test tests/opencode/conformance-command.test.ts
+
+  dependency-audit:
+    if: github.event_name != 'merge_group'
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Block high and critical advisories
+        # Lower-severity advisories stay visible to local and repository audits
+        # without letting an unpatchable development-only advisory halt delivery.
+        # Ignored advisories have no patched release (fix=null upstream).
+        # Remove each once a fix ships:
+        # - GHSA-vfj7-8cjw-p6xm: braces <=3.0.3. Reaches the published CLI via
+        #   @next/eslint-plugin-next → fast-glob → micromatch; exploiting it needs
+        #   attacker-controlled glob patterns, which come from the project's own
+        #   lint config.
+        # - GHSA-ch52-4w7c-c8xp: http-cache-semantics <=4.2.0. Docs website build
+        #   only (astro); never shipped.
+        # - GHSA-fc5q-39xc-vjpf: picomatch <=4.0.7 (latest release), ReDoS via
+        #   repeated extglobs. Reaches the published CLI via typescript-eslint →
+        #   tinyglobby and @next/eslint-plugin-next → fast-glob → micromatch;
+        #   exploiting it needs attacker-controlled glob patterns, which come
+        #   from the project's own lint and TypeScript config.
+        run: >-
+          bun audit --audit-level high
+          --ignore GHSA-vfj7-8cjw-p6xm
+          --ignore GHSA-ch52-4w7c-c8xp
+          --ignore GHSA-fc5q-39xc-vjpf
+
+  go-lint-context:
+    if: github.event_name != 'merge_group'
+    name: Go lint context (${{ matrix.linter }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - linter: '2.0.0'
+            go: '1.24.x'
+          - linter: '2.13.2'
+            go: '1.25.x'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: 'bun node'
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.go }}
+          cache: false
+      - name: Provision the selected linter
+        run: |
+          curl -sSfL https://golangci-lint.run/install.sh | sh -s -- -b "$RUNNER_TEMP/go-lint-bin" "v${{ matrix.linter }}"
+          printf 'SAFEWORD_GO_LINT_BIN=%s/golangci-lint\n' "$RUNNER_TEMP/go-lint-bin" >> "$GITHUB_ENV"
+          printf 'SAFEWORD_GO_TEST_GO=%s\n' "$(command -v go)" >> "$GITHUB_ENV"
+      - name: Install repository dependencies
+        run: scripts/dev bun install --frozen-lockfile
+      - name: Verify real Go package loading and configuration compatibility
+        env:
+          SAFEWORD_REQUIRE_GO_LINT: '1'
+        run: scripts/dev bun run --cwd packages/cli test tests/hooks/lint-go-context.test.ts tests/go-lint/config.test.ts tests/go-lint/lifecycle.test.ts
+      - name: Verify installed Go hooks with shuffled fixture order
+        if: matrix.linter == '2.13.2'
+        run: PATH="$RUNNER_TEMP/go-lint-bin:$PATH" scripts/dev bun run --cwd packages/cli test tests/integration/golang-golden-path.test.ts --sequence.shuffle --sequence.seed 4733
+
+  test:
+    if: github.event_name != 'merge_group'
+    needs: [relay-inputs]
+    name: test (node ${{ matrix.node-version }})
+    runs-on: ubuntu-latest
+    # Package tests alone reached 41 minutes before acceptance and release checks.
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ['22.23.2', '24.18.1']
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # Historical manual-review seals hash the reviewed ancestor blobs.
+          # A depth-1 PR checkout contains only the synthetic merge commit and
+          # cannot prove that immutable snapshot.
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.25'
+          cache: false # No go.mod in repo — Go is only here for the golangci-lint binary
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version-file: pyproject.toml
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      # Pre-built binary (~3s) instead of go install (~55s compile from source)
+      - name: Install golangci-lint v2
+        run: curl -sSfL https://golangci-lint.run/install.sh | sh -s -- -b "$(go env GOPATH)/bin" v2.10.1
+
+      - name: Install Python tools
+        run: |
+          uv sync --locked
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+
+      - name: Install Poetry
+        run: pipx install poetry
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build
+        run: bun run build
+
+      - name: Test all packages
+        run: bun run test
+        env:
+          TEST_POETRY: '1'
+          QUALIFY_RELAY_IMAGE: ${{ needs.relay-inputs.outputs.qualify }}
+
+      - name: Non-git physical install proof
+        # Keeps the expensive install path out of the default suite while
+        # preserving automated coverage for setup outside a Git repository.
+        run: bun run --cwd packages/cli test:slow:install-proof
+
+      - name: Acceptance lane (cucumber)
+        if: matrix.node-version == '24.18.1'
+        # Guards the Gherkin acceptance lane against features merged with no step
+        # definitions and no @wip tag — a persistently-red lane masks real
+        # regressions (issue #341). Runs after Build because some step defs spawn
+        # the built CLI (dist/cli.js). Package and release gates run on both Node
+        # versions; this version-independent behavior lane runs once per commit.
+        # Features whose proof lives in Vitest use @proof.vitest, with a pointer
+        # to their executable proof in the .feature file.
+        run: bun run test:bdd
+
+      - name: Release-gate tests (supply-chain + dogfood parity)
+        # Runs the *.release.test.ts files excluded from the main suite.
+        # Includes the no-install-scripts.release.test.ts guard which would
+        # otherwise only fire at `bun publish` time via prepublishOnly —
+        # bypassable when publishing pre-built tarballs. Wiring to CI makes
+        # this defense per-PR and unbypassable.
+        run: bun run --cwd packages/cli test:release
+
+  lint:
+    if: github.event_name != 'merge_group'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # Claude migration ownership is generated from historical release
+          # tags, so the catalogue freshness gate needs the same full history
+          # as the test and release jobs.
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install pinned actionlint
+        run: |
+          mkdir -p /tmp/safeword-actionlint
+          curl --fail --location --silent --show-error \
+            --output /tmp/safeword-actionlint/actionlint.tar.gz \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  /tmp/safeword-actionlint/actionlint.tar.gz' \
+            | sha256sum --check
+          tar --extract --gzip --file /tmp/safeword-actionlint/actionlint.tar.gz \
+            --directory /tmp/safeword-actionlint actionlint
+
+      - name: Validate installed advisory PR review workflows
+        run: bun run --cwd packages/cli check:pr-review-workflows
+        env:
+          SAFEWORD_ACTIONLINT: /tmp/safeword-actionlint/actionlint
+
+      - name: Lockfile sync check
+        # --frozen-lockfile catches resolved-version drift, but lets
+        # cosmetic constraint-mirror drift slip through (e.g. package.json
+        # pins `knip: 6.4.1` while bun.lock still has `^6.4.1`).
+        # `bun install --lockfile-only` regenerates only the lockfile
+        # (~17ms on synced tree, no node_modules writes); any diff means
+        # the constraint mirror has drifted from package.json.
+        run: |
+          bun install --lockfile-only
+          git diff --exit-code bun.lock || {
+            echo "::error::bun.lock drifted from package.json. Run 'bun install' locally and commit."
+            exit 1
+          }
+
+      - name: Generated Codex plugin freshness
+        id: catalogue-freshness
+        # The CLI contract checks Claude candidates and versioned release snapshots.
+        # Keep the downloadable Codex fix for dependency PRs.
+        run: |
+          bun run --cwd packages/cli generate:codex-plugin
+          if [ -n "$(git status --porcelain -- packages/cli/codex-plugin)" ]; then
+            echo 'drifted=true' >> "$GITHUB_OUTPUT"
+            echo "::error::Regenerate the Codex plugin or download the regenerated-plugin artifact."
+            exit 1
+          fi
+
+      - name: Upload the regenerated plugin tree
+        if: ${{ failure() && steps.catalogue-freshness.outputs.drifted == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: regenerated-plugin
+          include-hidden-files: true
+          path: packages/cli/codex-plugin/
+          retention-days: 7
+
+      - name: Lint
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: bun run lint
+
+      - name: Shellcheck
+        # The deterministic shell-lint gate (#966): pre-commit's *.sh rule is
+        # guarded (skips on machines without shellcheck), so this lane is where
+        # the check is guaranteed to run — ubuntu-latest preinstalls shellcheck.
+        run: git ls-files -z '*.sh' | xargs -0 -r shellcheck
+
+      - name: Format check
+        # prettier --check . — guards against formatting drift that eslint
+        # does not catch. Pre-commit (lint-staged) only formats staged files,
+        # so drift could land on main undetected before this step existed.
+        run: bun run format:check
+
+      - name: Type check
+        run: bun run typecheck
+
+      - name: Architecture check
+        run: bun run deps
+
+      - name: Architecture doc freshness (FPV0E4)
+        # Hard backstop: fails the build if the generated architecture state doc
+        # (.project/architecture.generated.md) is stale — i.e. the commit-time
+        # auto-fix hook was bypassed or a doc was hand-committed out of band.
+        # Honors the per-project opt-out (architectureDocEnforcement: false).
+        run: bun packages/cli/src/cli.ts architecture --check
+
+      - name: Duplicate ticket-ID guard
+        # ticket 158: two ticket folders with the same `id:` frontmatter is
+        # silent corruption — block merges if it ever lands.
+        run: bun scripts/check-ticket-ids.ts
+
+      - name: Version consistency check
+        run: |
+          CLI_VERSION=$(node -e "console.log(require('./packages/cli/package.json').version)")
+          MARKETPLACE_VERSION=$(node -e "console.log(require('./.claude-plugin/marketplace.json').plugins[0].version)")
+          if [ "$CLI_VERSION" != "$MARKETPLACE_VERSION" ]; then
+            echo "::error::Version mismatch: CLI=$CLI_VERSION Marketplace=$MARKETPLACE_VERSION"
+            exit 1
+          fi
+          echo "Versions consistent: $CLI_VERSION"
+
+  queue-tests:
+    name: Combined plugin and schema tests
+    if: github.event_name == 'merge_group'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - name: Check schema, installed skills and release boundaries together
+        run: >-
+          bun run --cwd packages/cli test
+          tests/schema.test.ts
+          tests/integration/skills-commands-validation.test.ts
+          tests/scripts/claude-snapshot.test.ts
+          tests/scripts/codex-plugin-generation.test.ts
+          tests/ci-merge-queue.test.ts
+      - name: Catch incompatible changes across queued PRs
+        run: bun run typecheck
+
+  # Required on both PRs and queue commits. A skipped required job alone counts
+  # as green on GitHub, so explicitly verify each expected result.
+  merge-ready:
+    name: Merge ready
+    if: always()
+    needs:
+      - dogfood-parity
+      - cli-contract
+      - opencode-conformance
+      - queue-tests
+      - dependency-audit
+      - go-lint-context
+      - test
+      - lint
+      - relay-inputs
+      - collector-inputs
+      - worker-inputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Require all checks for this event
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          node <<'JS'
+          const jobs = JSON.parse(process.env.RESULTS);
+          const queued = process.env.GITHUB_EVENT_NAME === 'merge_group';
+          const full = ['dependency-audit', 'go-lint-context', 'test', 'lint', 'relay-inputs', 'collector-inputs', 'worker-inputs'];
+          const shared = ['dogfood-parity', 'cli-contract', 'opencode-conformance'];
+          const required = new Set([...shared, ...(queued ? ['queue-tests'] : full)]);
+          for (const name of new Set([...required, ...Object.keys(jobs)])) {
+            const expected = required.has(name) ? 'success' : 'skipped';
+            const result = jobs[name]?.result;
+            if (result !== expected) {
+              console.error(name, 'expected', expected, 'received', result);
+              process.exitCode = 1;
+            }
+          }
+          JS
+
+  relay-inputs:
+    if: github.event_name != 'merge_group'
+    name: Retro relay deployment inputs
+    runs-on: ubuntu-latest
+    outputs:
+      deploy: ${{ steps.changed.outputs.deploy }}
+      qualify: ${{ steps.changed.outputs.qualify }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - id: changed
+        name: Detect relay deployment inputs
+        env:
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          SHA: ${{ github.sha }}
+        run: node scripts/retro-deploy-inputs.cjs relay "$BEFORE" "$SHA"
+
+  deploy-retro-relay:
+    name: Deploy Retro Relay
+    # High and critical advisories block automatic production delivery. The
+    # environment-protected deploy-retro-relay workflow stays the manual
+    # break-glass path for an urgent relay security fix.
+    needs: [dogfood-parity, dependency-audit, opencode-conformance, test, lint, relay-inputs]
+    if: github.ref == 'refs/heads/main' && needs.relay-inputs.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    environment: retro-relay-production
+    concurrency:
+      group: retro-relay-production
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24.18.1
+
+      - name: Install Railway CLI
+        run: npm install --global @railway/cli@5.30.3
+
+      - name: Validate deployment configuration
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_RETRO_RELAY_PROJECT_ID }}
+          RAILWAY_ENVIRONMENT: ${{ vars.RAILWAY_RETRO_RELAY_ENVIRONMENT }}
+          RAILWAY_SERVICE: ${{ vars.RAILWAY_RETRO_RELAY_SERVICE }}
+        run: |
+          if [ -z "$RAILWAY_TOKEN" ]; then
+            echo '::error::Missing RAILWAY_TOKEN environment secret. Add a project-scoped Railway token.'
+            exit 1
+          fi
+          if [ -z "$RAILWAY_PROJECT_ID" ] || [ -z "$RAILWAY_ENVIRONMENT" ] || [ -z "$RAILWAY_SERVICE" ]; then
+            echo '::error::Missing Railway production environment configuration.'
+            exit 1
+          fi
+
+      - name: Deploy through Railway
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_RETRO_RELAY_PROJECT_ID }}
+          RAILWAY_ENVIRONMENT: ${{ vars.RAILWAY_RETRO_RELAY_ENVIRONMENT }}
+          RAILWAY_SERVICE: ${{ vars.RAILWAY_RETRO_RELAY_SERVICE }}
+        run: >-
+          railway up --ci
+          --project "$RAILWAY_PROJECT_ID"
+          --environment "$RAILWAY_ENVIRONMENT"
+          --service "$RAILWAY_SERVICE"
+
+  collector-inputs:
+    if: github.event_name != 'merge_group'
+    name: Retro collector deployment inputs
+    runs-on: ubuntu-latest
+    outputs:
+      deploy: ${{ steps.changed.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - id: changed
+        name: Detect collector deployment inputs
+        env:
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: node scripts/retro-deploy-inputs.cjs collector "$BEFORE" "$SHA"
+
+  deploy-retro-collector:
+    name: Deploy Retro Collector
+    needs: [dogfood-parity, dependency-audit, opencode-conformance, test, lint, collector-inputs]
+    if: github.ref == 'refs/heads/main' && needs.collector-inputs.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    environment: retro-relay-production
+    concurrency:
+      group: retro-collector-production
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24.18.1
+
+      - name: Install Railway CLI
+        run: npm install --global @railway/cli@5.30.3
+
+      - name: Validate deployment configuration
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_RETRO_RELAY_PROJECT_ID }}
+          RAILWAY_ENVIRONMENT: ${{ vars.RAILWAY_RETRO_RELAY_ENVIRONMENT }}
+          RAILWAY_SERVICE: ${{ vars.RAILWAY_RETRO_COLLECTOR_SERVICE }}
+        run: |
+          if [ -z "$RAILWAY_TOKEN" ]; then
+            echo '::error::Missing RAILWAY_TOKEN environment secret. Add a project-scoped Railway token.'
+            exit 1
+          fi
+          if [ -z "$RAILWAY_PROJECT_ID" ] || [ -z "$RAILWAY_ENVIRONMENT" ] || [ -z "$RAILWAY_SERVICE" ]; then
+            echo '::error::Missing Railway collector production configuration.'
+            exit 1
+          fi
+
+      - name: Deploy through Railway
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_RETRO_RELAY_PROJECT_ID }}
+          RAILWAY_ENVIRONMENT: ${{ vars.RAILWAY_RETRO_RELAY_ENVIRONMENT }}
+          RAILWAY_SERVICE: ${{ vars.RAILWAY_RETRO_COLLECTOR_SERVICE }}
+        run: >-
+          railway up --ci
+          --project "$RAILWAY_PROJECT_ID"
+          --environment "$RAILWAY_ENVIRONMENT"
+          --service "$RAILWAY_SERVICE"
+
+      - name: Verify production collector
+        run: node packages/retro-collector/scripts/production-canary.mjs
+
+  worker-inputs:
+    if: github.event_name != 'merge_group'
+    name: Retro worker deployment inputs
+    runs-on: ubuntu-latest
+    outputs:
+      deploy: ${{ steps.changed.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - id: changed
+        name: Detect worker deployment inputs
+        env:
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: node scripts/retro-deploy-inputs.cjs worker "$BEFORE" "$SHA"
+
+  deploy-retro-worker:
+    name: Deploy Retro Worker
+    needs: [dogfood-parity, dependency-audit, opencode-conformance, test, lint, worker-inputs]
+    if: github.ref == 'refs/heads/main' && needs.worker-inputs.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    environment: retro-relay-production
+    concurrency:
+      group: retro-worker-production
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24.18.1
+
+      - name: Install Railway CLI
+        run: npm install --global @railway/cli@5.30.3
+
+      - name: Validate deployment configuration
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_RETRO_RELAY_PROJECT_ID }}
+          RAILWAY_ENVIRONMENT: ${{ vars.RAILWAY_RETRO_RELAY_ENVIRONMENT }}
+          RAILWAY_SERVICE: ${{ vars.RAILWAY_RETRO_WORKER_SERVICE }}
+        run: |
+          if [ -z "$RAILWAY_TOKEN" ]; then
+            echo '::error::Missing RAILWAY_TOKEN environment secret. Add a project-scoped Railway token.'
+            exit 1
+          fi
+          if [ -z "$RAILWAY_PROJECT_ID" ] || [ -z "$RAILWAY_ENVIRONMENT" ] || [ -z "$RAILWAY_SERVICE" ]; then
+            echo '::error::Missing Railway worker production configuration.'
+            exit 1
+          fi
+
+      - name: Deploy through Railway
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_RETRO_RELAY_PROJECT_ID }}
+          RAILWAY_ENVIRONMENT: ${{ vars.RAILWAY_RETRO_RELAY_ENVIRONMENT }}
+          RAILWAY_SERVICE: ${{ vars.RAILWAY_RETRO_WORKER_SERVICE }}
+        run: >-
+          railway up --ci
+          --project "$RAILWAY_PROJECT_ID"
+          --environment "$RAILWAY_ENVIRONMENT"
+          --service "$RAILWAY_SERVICE"

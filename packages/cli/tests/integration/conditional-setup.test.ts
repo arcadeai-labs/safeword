@@ -1,0 +1,363 @@
+/**
+ * E2E Test: Conditional Setup Logic
+ *
+ * Verifies that safeword setup adapts to different project types:
+ * - TypeScript vs JavaScript projects
+ * - React/Next.js/Astro detection
+ * - Existing config preservation (doesn't overwrite)
+ * - Git vs non-git projects
+ * - Publishable library detection
+ *
+ * Each test creates a fresh project to test specific conditions.
+ */
+
+import { afterEach, describe, expect, it } from 'vitest';
+
+import {
+  createNextJsPackageJson,
+  createPackageJson,
+  createReactPackageJson,
+  createTemporaryDirectory,
+  createTypeScriptPackageJson,
+  fileExists,
+  initGitRepo,
+  readTestFile,
+  removeTemporaryDirectory,
+  runCliWithoutInstall,
+  TIMEOUT_SETUP,
+  writeTestFile,
+} from '../helpers';
+
+describe('E2E: Conditional Setup - Project Type Detection', () => {
+  let projectDirectory: string;
+
+  afterEach(() => {
+    if (projectDirectory) {
+      removeTemporaryDirectory(projectDirectory);
+    }
+  });
+
+  it(
+    'detects TypeScript project and uses safeword recommendedTypeScript config',
+    async () => {
+      projectDirectory = createTemporaryDirectory();
+      createTypeScriptPackageJson(projectDirectory);
+      initGitRepo(projectDirectory);
+
+      await runCliWithoutInstall(['setup', '--yes'], {
+        cwd: projectDirectory,
+        timeout: TIMEOUT_SETUP,
+      });
+
+      // Check ESLint config uses safeword plugin with dynamic framework detection
+      const eslintConfig = readTestFile(projectDirectory, 'eslint.config.mjs');
+      expect(eslintConfig).toContain('safeword/eslint"');
+      // Config is now dynamic - detects framework at runtime
+      expect(eslintConfig).toContain('configs.recommendedTypeScript');
+      expect(eslintConfig).toContain('baseConfigs.get(framework)');
+
+      // Check package.json has safeword (bundles typescript-eslint)
+      const pkg = JSON.parse(readTestFile(projectDirectory, 'package.json'));
+      expect(pkg.devDependencies).toHaveProperty('safeword');
+    },
+    TIMEOUT_SETUP,
+  );
+
+  it(
+    'detects JavaScript-only project and uses safeword recommended config',
+    async () => {
+      projectDirectory = createTemporaryDirectory();
+      createPackageJson(projectDirectory); // No TypeScript
+      initGitRepo(projectDirectory);
+
+      await runCliWithoutInstall(['setup', '--yes'], {
+        cwd: projectDirectory,
+        timeout: TIMEOUT_SETUP,
+      });
+
+      // ESLint config is dynamic - uses configs.recommended for JS
+      const eslintConfig = readTestFile(projectDirectory, 'eslint.config.mjs');
+      expect(eslintConfig).toContain('safeword/eslint"');
+      // Config is now dynamic - detects framework at runtime
+      expect(eslintConfig).toContain('["javascript", configs.recommended]');
+      expect(eslintConfig).toContain('baseConfigs.get(framework)');
+
+      // safeword is installed (bundles everything)
+      const pkg = JSON.parse(readTestFile(projectDirectory, 'package.json'));
+      expect(pkg.devDependencies).toHaveProperty('safeword');
+    },
+    TIMEOUT_SETUP,
+  );
+
+  it(
+    'detects React project and uses safeword recommendedTypeScriptReact config',
+    async () => {
+      projectDirectory = createTemporaryDirectory();
+      createReactPackageJson(projectDirectory, {
+        devDependencies: { typescript: '^5.0.0' },
+      });
+      initGitRepo(projectDirectory);
+
+      await runCliWithoutInstall(['setup', '--yes'], {
+        cwd: projectDirectory,
+        timeout: TIMEOUT_SETUP,
+      });
+
+      // Check ESLint config uses safeword plugin with dynamic framework detection
+      const eslintConfig = readTestFile(projectDirectory, 'eslint.config.mjs');
+      expect(eslintConfig).toContain('safeword/eslint"');
+      // Config is now dynamic - detects framework at runtime
+      expect(eslintConfig).toContain('["react", configs.recommendedTypeScriptReact]');
+      expect(eslintConfig).toContain('baseConfigs.get(framework)');
+
+      // Check package.json has safeword (bundles React plugins)
+      const pkg = JSON.parse(readTestFile(projectDirectory, 'package.json'));
+      expect(pkg.devDependencies).toHaveProperty('safeword');
+    },
+    TIMEOUT_SETUP,
+  );
+
+  it(
+    'detects Next.js project and uses safeword recommendedTypeScriptNext config',
+    async () => {
+      projectDirectory = createTemporaryDirectory();
+      createNextJsPackageJson(projectDirectory, {
+        devDependencies: { typescript: '^5.0.0' },
+      });
+      initGitRepo(projectDirectory);
+
+      await runCliWithoutInstall(['setup', '--yes'], {
+        cwd: projectDirectory,
+        timeout: TIMEOUT_SETUP,
+      });
+
+      // Check ESLint config uses safeword plugin with dynamic framework detection
+      const eslintConfig = readTestFile(projectDirectory, 'eslint.config.mjs');
+      expect(eslintConfig).toContain('safeword/eslint"');
+      // Config is now dynamic - detects framework at runtime with monorepo support
+      expect(eslintConfig).toContain(
+        'nextPaths ? configs.recommendedTypeScriptReact : configs.recommendedTypeScriptNext',
+      );
+      expect(eslintConfig).toContain('baseConfigs.get(framework)');
+
+      // Check standard ignores (detect.getIgnores includes .next/, .astro/, .venv/, etc.)
+      expect(eslintConfig).toContain('detect.getIgnores()');
+
+      // Check package.json has safeword (bundles Next.js plugin)
+      const pkg = JSON.parse(readTestFile(projectDirectory, 'package.json'));
+      expect(pkg.devDependencies).toHaveProperty('safeword');
+    },
+    TIMEOUT_SETUP,
+  );
+
+  // Astro, Vitest, and Tailwind tests moved to conditional-setup.slow.test.ts
+  // They require real npm installs that routinely exceed timeout limits.
+  // Run explicitly: bun vitest run --config vitest.slow.config.ts
+
+  // Publint detection test moved to conditional-setup.slow.test.ts
+  // Requires real npm install that hangs intermittently (45min+ timeouts)
+});
+
+describe('E2E: Conditional Setup - Existing Config Preservation', () => {
+  let projectDirectory: string;
+
+  afterEach(() => {
+    if (projectDirectory) {
+      removeTemporaryDirectory(projectDirectory);
+    }
+  });
+
+  it(
+    'preserves existing ESLint config (does not overwrite)',
+    async () => {
+      projectDirectory = createTemporaryDirectory();
+      createTypeScriptPackageJson(projectDirectory);
+      initGitRepo(projectDirectory);
+
+      // Create existing ESLint config
+      const existingConfig = '// My custom ESLint config\nexport default [];\n';
+      writeTestFile(projectDirectory, 'eslint.config.mjs', existingConfig);
+
+      // Pass --no-modify so 154's auto-patch is skipped — this test asserts
+      // safeword does not overwrite an existing config, not that it can
+      // never be augmented with the vendoredIgnores spread (that path has
+      // its own tests under src/utils/eslint-auto-patch.test.ts).
+      await runCliWithoutInstall(['setup', '--yes', '--no-modify'], {
+        cwd: projectDirectory,
+        timeout: TIMEOUT_SETUP,
+      });
+
+      // Existing config should be byte-identical
+      const eslintConfig = readTestFile(projectDirectory, 'eslint.config.mjs');
+      expect(eslintConfig).toBe(existingConfig);
+    },
+    TIMEOUT_SETUP,
+  );
+
+  it(
+    'leaves an existing Prettier config untouched (no style-default fill)',
+    async () => {
+      projectDirectory = createTemporaryDirectory();
+      createTypeScriptPackageJson(projectDirectory);
+      initGitRepo(projectDirectory);
+
+      // Create existing Prettier config with custom values
+      const existingConfig = '{ "semi": false, "singleQuote": true }';
+      writeTestFile(projectDirectory, '.prettierrc', existingConfig);
+
+      await runCliWithoutInstall(['setup', '--yes'], {
+        cwd: projectDirectory,
+        timeout: TIMEOUT_SETUP,
+      });
+
+      // 9C2CFX: a customer's existing Prettier config is left untouched — safeword
+      // no longer fills in its style defaults (that would change the resolved style
+      // and reformat the customer's files on the next prettier run).
+      const prettierConfig = JSON.parse(readTestFile(projectDirectory, '.prettierrc'));
+      expect(prettierConfig.semi).toBe(false); // User's value preserved
+      expect(prettierConfig.singleQuote).toBe(true); // User's value preserved
+      expect(prettierConfig.tabWidth).toBeUndefined(); // safeword no longer fills defaults
+      expect(prettierConfig.printWidth).toBeUndefined(); // safeword no longer fills defaults
+    },
+    TIMEOUT_SETUP,
+  );
+
+  it(
+    'preserves existing lint scripts in package.json',
+    async () => {
+      projectDirectory = createTemporaryDirectory();
+      createPackageJson(projectDirectory, {
+        scripts: {
+          lint: 'custom-lint-command',
+          format: 'custom-format-command',
+        },
+        devDependencies: { typescript: '^5.0.0' },
+      });
+      initGitRepo(projectDirectory);
+
+      await runCliWithoutInstall(['setup', '--yes'], {
+        cwd: projectDirectory,
+        timeout: TIMEOUT_SETUP,
+      });
+
+      // Custom scripts should be preserved
+      const pkg = JSON.parse(readTestFile(projectDirectory, 'package.json'));
+      expect(pkg.scripts.lint).toBe('custom-lint-command');
+      expect(pkg.scripts.format).toBe('custom-format-command');
+    },
+    TIMEOUT_SETUP,
+  );
+
+  it(
+    'preserves Claude hooks when only the Cursor project runtime is selected',
+    async () => {
+      projectDirectory = createTemporaryDirectory();
+      createTypeScriptPackageJson(projectDirectory);
+      initGitRepo(projectDirectory);
+
+      // Create existing Claude settings with custom hooks
+      const existingSettings = {
+        hooks: {
+          SessionStart: [
+            {
+              hooks: [{ type: 'command', command: 'echo "My custom hook"' }],
+            },
+            {
+              hooks: [{ type: 'command', command: 'bun .safeword/hooks/session-version.ts' }],
+            },
+          ],
+        },
+      };
+      writeTestFile(
+        projectDirectory,
+        '.claude/settings.json',
+        JSON.stringify(existingSettings, undefined, 2),
+      );
+
+      await runCliWithoutInstall(['setup', '--yes'], {
+        cwd: projectDirectory,
+        timeout: TIMEOUT_SETUP,
+      });
+
+      const settings = JSON.parse(readTestFile(projectDirectory, '.claude/settings.json'));
+      expect(settings).toEqual(existingSettings);
+    },
+    TIMEOUT_SETUP,
+  );
+});
+
+describe('E2E: Conditional Setup - Git Integration', () => {
+  let projectDirectory: string;
+
+  afterEach(() => {
+    if (projectDirectory) {
+      removeTemporaryDirectory(projectDirectory);
+    }
+  });
+
+  // Note: Husky/lint-staged are no longer managed by safeword (v0.9.0+)
+  // Users set up their own pre-commit hooks if desired
+  it(
+    'does not install husky or lint-staged (removed in v0.9.0)',
+    async () => {
+      projectDirectory = createTemporaryDirectory();
+      createTypeScriptPackageJson(projectDirectory);
+      initGitRepo(projectDirectory);
+
+      await runCliWithoutInstall(['setup', '--yes'], {
+        cwd: projectDirectory,
+        timeout: TIMEOUT_SETUP,
+      });
+
+      // Husky should NOT be configured by safeword
+      expect(fileExists(projectDirectory, '.husky')).toBe(false);
+
+      // husky and lint-staged should NOT be installed
+      const pkg = JSON.parse(readTestFile(projectDirectory, 'package.json'));
+      expect(pkg.devDependencies?.husky).toBeUndefined();
+      expect(pkg.devDependencies?.['lint-staged']).toBeUndefined();
+
+      // But safeword should be installed
+      expect(pkg.devDependencies).toHaveProperty('safeword');
+    },
+    TIMEOUT_SETUP,
+  );
+
+  // Note: pre-commit hooks are no longer managed by safeword (v0.9.0+)
+  // Users can set up their own husky + lint-staged if desired
+});
+
+describe('E2E: Conditional Setup - Package.json Creation', () => {
+  let projectDirectory: string;
+
+  afterEach(() => {
+    if (projectDirectory) {
+      removeTemporaryDirectory(projectDirectory);
+    }
+  });
+
+  it(
+    'creates package.json if missing',
+    async () => {
+      projectDirectory = createTemporaryDirectory();
+      // Note: NOT creating package.json
+      initGitRepo(projectDirectory);
+
+      await runCliWithoutInstall(['setup', '--yes'], {
+        cwd: projectDirectory,
+        timeout: TIMEOUT_SETUP,
+      });
+
+      // package.json should be created
+      expect(fileExists(projectDirectory, 'package.json')).toBe(true);
+
+      const pkg = JSON.parse(readTestFile(projectDirectory, 'package.json'));
+      expect(pkg).toHaveProperty('name');
+      expect(pkg).toHaveProperty('version');
+    },
+    TIMEOUT_SETUP,
+  );
+});
+
+// Note: Architecture boundaries are now project-specific (not generated by CLI).
+// Users who want boundaries should configure them in their own eslint.config.mjs.

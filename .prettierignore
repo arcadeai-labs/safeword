@@ -1,0 +1,48 @@
+# Safeword - managed prettier exclusions
+.husky/_
+.safeword/
+.cursor/
+.project/tickets/INDEX.md
+.project/tickets/INDEX-completed.md
+.project/learnings/INDEX.md
+.safeword-project/tickets/INDEX.md
+.safeword-project/tickets/INDEX-completed.md
+.safeword-project/learnings/INDEX.md
+
+# Deterministic Bun build output; formatted canonical sources are bundled into it.
+plugin/runtime/cli.js
+packages/cli/codex-plugin/package.json
+packages/cli/codex-plugin/runtime/
+packages/cli/codex-plugin/skills/
+packages/cli/codex-plugin/templates/
+packages/cli/src/planning/contracts.generated.ts
+packages/cli/src/review/product-plan-rubric.generated.ts
+packages/cli/src/review/plan-rubric.generated.ts
+packages/cli/src/review/scenario-rubric.generated.ts
+packages/cli/src/review/execution-plan-rubric.generated.ts
+packages/cli/src/review/delivery-compatibility-rubric.generated.ts
+packages/website/.astro/
+.venv/
+
+# Safeword - managed prettier exclusions (owned dirs)
+.husky/_
+.safeword/
+.claude/
+.cursor/
+.codex/
+.agents/
+.project/
+.safeword-project/
+
+# Benchmark inputs are compared byte-for-byte across runs.
+experiments/harbor/*/environment/
+experiments/harbor/workflow-routing/compact/
+experiments/harbor/intake/*/environment/
+experiments/harbor/jobs/
+experiments/harbor/preservation-pilot/tasks/
+experiments/harbor/debug-routing/tasks/
+experiments/harbor/extractor-thin-text/tests/fixture-page-text.ts
+experiments/harbor/extractor-trace-empty/tests/fixture-trace.ts
+experiments/harbor/extractor-trace-empty/tests/trace-regressions.ts
+experiments/harbor/extractor-trace-empty/tests/trace-inputs.json
+experiments/harbor/www-home/tests/home-adoption.spec.ts

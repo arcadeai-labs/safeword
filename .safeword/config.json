@@ -1,0 +1,64 @@
+{
+  "installedPacks": [
+    "typescript",
+    "golang",
+    "python"
+  ],
+  "selfReport": {
+    "capture": true,
+    "surface": true,
+    "file": true
+  },
+  "testExecution": "remote-preferred",
+  "remoteTest": {
+    "setupCommand": "bun install --frozen-lockfile"
+  },
+  "prReview": {
+    "enabled": true,
+    "provider": "openai",
+    "model": "gpt-5.5",
+    "maxTotalBytes": 400000,
+    "maxPasses": 8,
+    "generatedFilesCheck": "Dogfood parity",
+    "requiredChecks": [
+      {
+        "context": "Dogfood parity"
+      },
+      {
+        "context": "CLI contract"
+      },
+      {
+        "context": "Dependency audit"
+      },
+      {
+        "context": "test (node 22.23.2)"
+      },
+      {
+        "context": "test (node 24.18.1)"
+      },
+      {
+        "context": "lint"
+      },
+      {
+        "context": "Retro relay deployment inputs"
+      }
+    ]
+  },
+  "paths": {
+    "architecture": "ARCHITECTURE.md",
+    "principles": "PRINCIPLES.md"
+  },
+  "docs": {
+    "sources": [
+      {
+        "type": "local",
+        "path": "README.md"
+      },
+      {
+        "type": "local",
+        "path": "packages/website/src/content/docs"
+      }
+    ]
+  },
+  "projectUUID": "8cb732cf-5254-485a-abb5-7bf981e9cf25"
+}

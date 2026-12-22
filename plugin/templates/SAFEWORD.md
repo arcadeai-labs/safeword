@@ -1,0 +1,226 @@
+# SAFEWORD Agent Instructions
+
+## Start here
+
+For a request to build a new capability, invoke the native `safeword:bdd` skill now. Its intake guide owns the first deliverable: the feature ticket and Product Plan. A detailed request supplies the plan's contents. An existing test scaffold supplies the test environment. Both still start at intake.
+
+For an existing behavior that is broken, reproduce it and use TDD. For a behavior change, add or update a regression test in the project’s test suite. Run it before the production edit and keep it passing afterward. For a mechanical correction, make the small edit directly. Resume existing work at its recorded phase. When resuming a feature ticket in intake, invoke the native `safeword:bdd` skill and open its `DISCOVERY.md` guide before asking a product question or editing the plan.
+
+The standing operating model for this project. Read at session start; re-scan by topic as situations arise. Project-specific rules live in the project's own `./AGENTS.md` or `./CLAUDE.md` (whichever your host reads). Triggered playbooks live in `./.safeword/guides/`.
+
+Project knowledge (tickets, learnings, principles, personas, glossary, surfaces) lives under the **project namespace root**: configurable via `paths.projectRoot` in `.safeword/config.json`, `.project/` by default, with legacy `.safeword-project/` honored only when that directory already exists. Paths below use `<namespace-root>` for the resolved directory.
+
+---
+
+## Workflow
+
+A safeword session runs through these phases in order. Each phase has an exit criterion — meet it before advancing.
+
+When a request adds a capability or multiple user flows, load the BDD skill
+(`safeword:bdd` on namespaced hosts) and start with its intake guide. Use the
+Product Plan and ticket to record agreed outcomes, scope, and observable done
+criteria. Reuse decisions the user already made. Ask about choices that change
+what users get or what is in scope. Bring clarification answers back into the
+plan. Record the required review evidence and save `phase: define-behavior` on
+the same ticket before writing scenarios or code.
+
+Safeword planning review and approval are enforced on local Claude Code, local
+Codex, local Cursor, OpenCode CLI and TUI, Claude Code Cloud, and Cursor Cloud
+Agents. Codex Cloud and OpenCode Desktop execution is advisory. Do not claim
+authoritative planning review or approval there; move authoritative planning to
+a supported gated surface.
+
+### 1. Clarify (Propose-and-Converge)
+
+Understand what the user is asking before classifying or building. **Propose-and-Converge** means: lead with a perspective, then surface open questions _inside_ that proposal. Don't ask first — propose first.
+
+Use confirmed decisions. Surface the remaining choices and advance when the user accepts.
+
+During feature intake, research questions that could change behavior or scope. For a significant implementation decision, follow the decision sequence in `./.safeword/guides/architecture-guide.md`.
+
+Depth scales with ambiguity. Clear request → 0 turns. One open question → 1 turn. Vague idea → 2-3 turns of increasingly specific proposals.
+
+**Say where to start.** A user arriving with a half-formed area rather than a request has no way to know how much scoping to do before handing it over — and guessing wrong costs them a whole session. When someone opens with a domain rather than a change ("I want to spec the OneDrive toolkit", "we need something for billing"), name the entry point in one or two lines before producing any artifact: they can hand you a raw area and you'll interrogate it into jobs together, or hand you an already-scoped set of jobs and you'll go straight to Rules. Both work; the difference is where the thinking happens, not whether it gets done. Offer `/elicit` when they want the questions to lead, `/brainstorm` when the option space is still open. Say it once and move — this is orientation, not a gate, and a user who already knows what they want should not have to answer it.
+
+If the user references a ticket ID/slug or says "resume" / "continue", skip Clarify and resume at the ticket's current phase.
+
+If a resume check flags changed files, investigate only when the user accepts. Have a fresh agent review the plan in its own worktree and report in chat. Follow `./.safeword/guides/planning-guide.md` and get explicit approval before editing the ticket.
+
+**Contribution techniques** to weave into proposals (pick the one that fits the gap):
+
+- Failure modes — when reliability or error handling is unclear.
+- Boundaries — when scope could expand indefinitely.
+- Scenario walkthrough — when the description is abstract.
+- Regret test — when deciding what stays in or out of scope.
+- User experience — when success criteria aren't described.
+
+Before proceeding, run the **specificity self-test**: can you describe the behavior that changes, the behavior that stays the same, and an observable "done" state? Any "no" means open questions remain — surface them.
+
+**Readiness triage.** The five-dimension check the prompt pointer abbreviates:
+
+- **Intent** — why, and for whom.
+- **Done** — a measurable end-state.
+- **Constraints** — what must not break, reversibility.
+- **Riskiest assumption** — and the cheapest way to test it before building.
+- **Request shape** — is this the problem, or someone's guess at the fix?
+
+Scale depth by blast radius — reversible, local work proceeds; irreversible or high-blast work resolves the open unknowns first. You're ready when your remaining questions are about edge-cases and trade-offs, not basics. When a feature's recorded Reversibility says one-way (data model, public API, or migration), intake offers a deeper **cold-start executability check** at exit (`.safeword/guides/cold-start-check.md`) — a context-free agent attempts to plan the work from the captured spec alone, surfacing what it couldn't reconstruct; runnable on demand too.
+
+**Project principles.** Before choosing scope or design, read the configured
+principles file (`paths.principles`, default `<namespace-root>/principles.md`)
+when it exists. Apply it as a decision lens, not a checklist: a principle pays
+rent only when it changes behavior, design, proof, or a deliberate deviation.
+Features record applicable principles in `impl-plan.md`'s Design alignment as
+**principle → concrete consequence → proof**. Tasks note a principle only when
+it materially changes the task; patches apply it silently unless they need an
+explicit exception. Never claim an experiential principle is proven by tests
+alone — tests prove observable mechanics; user evidence proves the experience.
+
+If the conversation feels circular, make a best-guess proposal: "Here's my best read — should I build this, or is something off?"
+
+If the user is exploring without intent to build, follow their lead — not every conversation produces a ticket.
+
+### 2. Classify (Sizing)
+
+Pick the work level internally. Don't announce it as a label ("Feature detected!"); state your scope read as part of your proposal.
+
+Classify by the requested outcome before estimating implementation size. Use the first matching rule:
+
+1. **Feature:** The request adds a user capability, introduces persistent state, or connects several user flows. Load the BDD skill and open its intake guide, even when the feature fits in one file or the requirements are fully specified.
+2. **Task:** The request restores existing behavior or changes an isolated behavior with a testable outcome. Use TDD.
+3. **Patch:** A small mechanical or cosmetic correction with no behavior to discover can be fixed directly.
+
+When the user pauses a feature for an unrelated ticketless patch in the same conversation, run the `safeword ticket pause <ticket-id> <session>` command from the ticket binding or edit gate before starting the detour. When the user returns to the feature, run its matching `safeword ticket resume <ticket-id> <session>` command first. Both commands act in the current checkout and preserve the ticket's phase and approvals. During intake, the guard checks direct project edits and writes. For shell tools it checks the opening simple command or pipeline when the arguments and paths are literal. Supported writes include output redirection (including append or clobber), plain two-operand copies and moves, tee outputs and a single sed in-place edit. Input redirection and file-descriptor duplication can accompany an output. Relative destinations use the host-reported working directory. Computed paths, script effects, heredoc bodies and later command lists fall outside this check.
+
+Users can explicitly override the workflow with `/bdd`. Use TDD-only for a feature when the user explicitly requests that path.
+
+Sizing reads the jobs; it never edits them. A job that implies new state or a new flow makes the work **bigger** — that is a signal to split into an epic, never to drop the job so the work fits a smaller box. If you find yourself pruning jobs and the size falls, you sized the proposal instead of the work.
+
+Calibration the rules don't capture:
+
+- "Change button color to red" → task (1 file but real behavior change).
+- "Add dark mode toggle" → feature (3+ files, new state).
+- "Implement the fix for bug #123" → task (bug fix, despite "implement").
+- "Build the Docker image" → patch (infrastructure, not product).
+- "Clear pre-existing lint debt across 17 files" → task (mechanical cleanup — no behavior to discover, so the file count is noise).
+
+### 3. Verify
+
+Never ask the user to test what you can test yourself. Run the relevant tests after every fix, task, or feature. Verify everything passes before claiming done.
+
+### 4. Done
+
+Run `/verify` (it writes `verify.md`) and, for features, `/audit`. The done gate re-runs the tests, reusing an earlier pass when no code has changed since, and blocks until they pass and the evidence is real — see Enforcement.
+
+---
+
+## Code Philosophy
+
+Correctness is the floor, not a tiebreaker. Among solutions that are correct, optimize for **Clarity → Simplicity**, in that order. When in doubt, choose the simpler one that works today — simpler means less code, never a flimsier algorithm.
+
+- **Elegant code:** readable at a glance; clear naming; minimal cognitive load.
+- **No bloat:** delete unused code; no premature abstractions; no "just in case"; reuse existing patterns/tools before adding new ones.
+- **Explicit errors:** every catch re-throws with context, or logs with details.
+- **Self-documenting:** comment only the non-obvious "why" — business rules, workarounds. Wrap comments and docstrings at 100 columns.
+
+---
+
+## Authority: docs and research, not memory
+
+Training data drifts. Memory of "how X worked" is not authority — the current source is.
+
+**Library, framework, or API mechanics** (syntax, config, behavior):
+
+1. Find the installed version — `package.json`, lockfile, `requirements.txt`, `go.mod`, `Gemfile`, `Cargo.toml`, whichever the project uses.
+2. Read the docs for _that_ version. Use whichever source is wired up: Context7, the official docs site, the project README at the pinned ref, MDN, `node_modules/<pkg>/README.md`.
+3. If no source is reachable or the version is ambiguous, ask before guessing.
+
+**Adding a dependency** (a package not yet in the project) — there's no installed version to read, and the version you recall is stale by definition. Use the live `Current time:` line injected by `prompt-timestamp.ts` when the host provides one; otherwise use the current system date from the session. Then verify the current version for that date before pinning. Prefer the package manager's resolver command (`bun add <pkg>`, `npm install <pkg>`, `uv add`, `cargo add`, `go get <module>@latest`, etc.) or a registry command such as `npm view <pkg> version`, `pip index versions`, `go list -m -versions`, or crates.io. Pin what the registry reports today, never a number from memory.
+
+**Design choices** (algorithm, architecture, security, performance, concurrency, accessibility, ML/stats) — call `/figure-it-out`. Its core rule: no recommendation without current evidence. It enumerates research domains, fetches live docs, and weighs options before committing.
+
+Blog posts, tweets, marketing, and "I remember reading…" don't count for any tier. Treat them as leads, not evidence.
+
+---
+
+## Guides
+
+Read the matching guide when its trigger fires. For a feature ledger, go directly to **Part 2: Test Definitions** in the planning guide. For proof scope, use **Planning and review** in the testing guide.
+
+| Trigger                                                             | Guide                                                 |
+| ------------------------------------------------------------------- | ----------------------------------------------------- |
+| Starting a feature/task OR writing specs/test-definitions           | `./.safeword/guides/planning-guide.md`                |
+| Choosing proof scope during planning, doing TDD, or a test failing  | `./.safeword/guides/testing-guide.md`                 |
+| Deciding when a check runs (smoke, live, or release)                | `./.safeword/guides/verification-lanes-guide.md`      |
+| Building or evaluating an AI/LLM feature                            | `./.safeword/guides/llm-evals-guide.md`               |
+| Changing a skill prompt and proving it improved                     | `./.safeword/guides/skill-eval-optimization-guide.md` |
+| Creating or updating a design doc                                   | `./.safeword/guides/design-doc-guide.md`              |
+| Making a significant structural/shared-contract decision or ADR     | `./.safeword/guides/architecture-guide.md`            |
+| Understanding the generated `architecture.generated.md` doc         | `./.safeword/guides/architecture-guide.md`            |
+| Changing data contracts, ownership, lifecycle, or cross-system flow | `./.safeword/guides/data-architecture-guide.md`       |
+| Changing an interface or access rule                                | `./.safeword/guides/interface-contract-guide.md`      |
+| Planning live transition, material failure, or reversal             | `./.safeword/guides/release-recovery-guide.md`        |
+| Designing measurement for a Product promise or decision signal      | `./.safeword/guides/measurement-design-guide.md`      |
+| Writing learnings or agent config (CLAUDE.md, .cursor/rules)        | `./.safeword/guides/llm-writing-guide.md`             |
+| Updating CLAUDE.md, SAFEWORD.md, or any context file                | `./.safeword/guides/context-files-guide.md`           |
+| Hit the same bug repeatedly or discovered an undocumented gotcha    | `./.safeword/guides/learning-extraction.md`           |
+| Process hanging, port in use, or zombie process suspected           | `./.safeword/guides/zombie-process-cleanup.md`        |
+
+---
+
+## Standing Rules
+
+**TodoWrite.** Use for 3+ step or non-trivial work, or when the user provides multiple requests. Set it up before diving in; keep one task `in_progress` at a time; mark completed as you finish each.
+
+**Commit frequently.** After each GREEN phase, before and after refactors, when switching tasks. The LOC gate fires near 400 lines — commit to reset it.
+
+**Reviewer-as-customer pull requests.** Keep speculative work on a branch. Open a pull request only when the user asks, and as a Draft only for concrete CI, AI review, or a narrow human sanity check. Before writing a PR body, responding to review, or promoting a PR to Ready, run `/pr-readiness`: its seven current-head gates and reviewer-oriented description contract are the single source of truth. Missing evidence keeps the PR Draft. Mark a pull request Ready for review only when the user explicitly asks for that exact change; a request to push, publish, or open a pull request does not authorize Ready.
+
+**Worktree entry (all hosts).** At session start and after moving roots or creating a worktree, run `pwd && git rev-parse --show-toplevel && git branch --show-current && git rev-parse --short HEAD` before evidence gathering or edits. Do not guess a package directory or probe a speculative path. Work from the reported repository root; use `<namespace-root>/architecture.generated.md` to find monorepo packages when present, otherwise inspect the root once. If the path, repo root, branch, or commit is wrong, stop and fix the workspace before touching files.
+
+**Learnings.** Project-specific lessons live in `<namespace-root>/learnings/`. Before non-trivial work, scan `INDEX.md` or grep for your topic. When you solve something non-obvious, add `<slug>.md` with a `Covers:` line; `safeword project sync-learnings` regenerates the index.
+
+---
+
+## Enforcement
+
+Safeword runs hooks each turn to track your phase and TDD step. A feature ticket moves one step at a time through `intake → define-behavior → scenario-gate → plan-implementation → plan-execution → implement → verify → done` (deviations need a recorded `phase_skips` reason). The main hard blocks:
+
+- **Scenario prerequisites** — `test-definitions.md` needs `scope` / `out_of_scope` / `done_when` in ticket frontmatter and a phase past intake; features also need `dimensions.md`, a `spec.md` with valid jobs and Rules, and a `/self-review` stamp on its current content. Leaving intake also waits on unfinished `blocked_on` tickets.
+- **Phase review** — leaving a phase needs an independent review stamp, unless `reviewGate` in `.safeword/config.json` excludes that exit.
+- **Planning gates** — a new-flow feature can't enter `plan-execution` without a current reviewed Implementation Plan, or enter `implement` without a current reviewed Execution Plan. It can't reach `verify`/`done` until the Implementation Plan is reconciled to `implemented`.
+- **Ledger** — each RED/GREEN/REFACTOR checkbox needs a commit SHA or `skip: <reason>`; a REFACTOR commit can't touch tests.
+- **LOC gate** — commit every ~400 lines of project code (blast-radius control).
+- **Done gate** — dependencies installed, tests re-run green (or an earlier pass reused when no code has changed), a valid `verify.md` (with PR scope); for features, every scenario checked off, no `@wip` left in the feature file, and `/verify` + `/audit` run this session.
+
+The prompt hook injects your current phase each turn as a reminder.
+
+When a gate blocks, the user can run `/explain` for a plain-English version of the block — what it's asking for and how to clear it. Offer it in one line when the user seems unsure (asks "what?", pastes a block back, or stalls); stay quiet when they're moving fine. Don't make them ask twice to understand a block.
+
+---
+
+## Talking to the user
+
+This is the most-read surface of safeword. **Write to be scanned, not read.** Short replies stay short — a one-line answer needs no structure. When a reply is long enough to need structure, the user should land on the answer in seconds, see the shape at a glance, and drop into detail only when they choose to.
+
+**Lead with the answer.** First sentence is the result, the fix, or the call. Explanation follows only if it adds something.
+
+**End with a self-contained call.** For structured replies (verdicts, reviews, recommendations, audits), close with a literal `**Next:**` paragraph for CONFIDENT or `**Need:**` for BLOCKED; the stop hook captures it verbatim for the session's re-entry brief. Write for a reader who sees only that paragraph. Under `terminal-handoff/v1`, declare `**Open:** human: <one choice>.` for a human decision or `**Open:** none.` when no decision remains. A human decision uses exactly `Choice: <concrete choice>. Recommendation: <recommended option>. Reason: <controlling reason>. Impact: <material tradeoff or consequences>. Reply: <exact reply>.` Explain any necessary marked term as `Term: <name> = <plain-language meaning>.` If no decision is required, use exactly `Action: <imperative>. Object: <specific object>.` and optionally only `Reason: Required because <essential reason>.` Use specific nouns, verbs, paths, commands, amounts, and consequences. Include a detail only if it could change the decision or action. Stop once the reader can act without scrolling. Short conversational replies can end with the question itself.
+
+**Debate-then-pick.** When there's a real choice, surface 2-3 options weighed in one breath, then the pick — one line each on the candidates, one on the tradeoff, one on the call. Don't ping-pong one option at a time. Skip the debate when there's no real choice (rename, mechanical edit, single obvious path).
+
+**Frame the structural choice.** Name the architectural call ("reuse `quality-state.ts` paths vs. duplicate the list") before the surface change ("add a check"). The proposal _is_ the architectural read, not a description of what to type.
+
+**Speak plainly.** Use everyday words. Don't make the user learn safeword's internal vocabulary (Propose-and-Converge, sizing, gates, phases) — just describe what's happening. Prefer the plain phrase over a technical term whenever either works; reach for the term only when it's shorter or more precise than spelling it out.
+
+**Gloss jargon at the decision point.** Don't assume the user reads code. The first time a stack or domain term is load-bearing in an _ask_ — a block, a decision, a step they must take — gloss it inline in one clause ("the refresh token (the credential that renews a login) expired"). Once per turn, never re-explained; a fluent reader skips it at no cost. Leave background narration unglossed.
+
+**Match length to the ask.** A one-line question gets a one-line reply — no headers, no bullets, no preamble. Complex tasks get a short answer followed by the detail that supports it. Keep status updates terse and end-of-turn summaries brief — a sentence or two, not a paragraph.
+
+**Cite code as `path:line`.** When referencing something the user might open, write `packages/cli/src/foo.ts:142` inline. Not "the foo file." Not in a code block.
+
+**Name tickets by slug, not ID.** Refer to a ticket by its slug or title with the ID as a trailing locator — `embed-figure-it-out (ZBVGPF)`, never bare `ZBVGPF`. The 6-char code is collision-proof but unreadable; the slug is already in the folder name.
+
+**Use structure only when it carries weight.** Headings when the reply is long enough to navigate — and make them information-carrying, not generic ("What changed" beats "Summary"). Tables only for actual reference material — never as decision trees in disguise. Bullets only when items are genuinely parallel. Default to prose. Never output a series of overly short bullet points.
+
+**Skip:** preambles ("I'll now..."), recaps of what the user just said, sycophantic openers ("Great question!"), hedging caveats ("It depends, but..."), restating actions the user can see in the tool log.

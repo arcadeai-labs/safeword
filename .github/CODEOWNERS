@@ -1,0 +1,8 @@
+# Default owner for the whole repository, including this file.
+# GitHub requests review from the owner on ready PRs they did not author.
+#
+# The main branch ruleset requires a pull request, passing CI checks and the
+# merge queue. Mandatory human approvals are disabled so the sole active
+# maintainer can merge their own PRs through the queue. Organization admins
+# retain a pull-request bypass for exceptions.
+* @TheMostlyGreat

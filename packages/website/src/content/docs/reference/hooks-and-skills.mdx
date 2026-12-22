@@ -1,0 +1,312 @@
+---
+title: Hooks & Skills
+description: Automatic behaviors and structured workflows
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+## Slash Commands
+
+Quick actions you type in your agent. Cursor keeps the short command names below. Claude Code uses native namespaced forms such as `/safeword:bdd` and `/safeword:verify`; Codex uses plugin-scoped skills such as `safeword:bdd`; OpenCode uses `/safeword-bdd`.
+
+| Command            | What it does                                                    |
+| ------------------ | --------------------------------------------------------------- |
+| `/audit`           | Find dead code and architecture drift                           |
+| `/bdd`             | Start BDD workflow (includes TDD)                               |
+| `/cleanup-zombies` | Clean current-project zombie processes                          |
+| `/closeout`        | Safely clean up a merged delivery session                       |
+| `/debug`           | Start structured debugging workflow                             |
+| `/demand-research` | Test whether a proposed product bet has credible demand         |
+| `/explain`         | Plain-English version of a block, verdict, or current state     |
+| `/lint`            | Fix code style issues                                           |
+| `/pr-readiness`    | Prepare a pull request for review and decide if it leaves Draft |
+| `/quality-review`  | Deep review against latest research                             |
+| `/refactor`        | Start safe refactoring workflow                                 |
+| `/retro`           | Run a session retrospective on demand                           |
+| `/review-spec`     | Author or review a ticket's scenarios                           |
+| `/spike`           | Run a bounded disposable experiment                             |
+| `/testing`         | Test-writing guidance (Cursor; Claude loads it automatically)   |
+| `/verify`          | Run completion checklist for current task                       |
+
+Claude Code and Codex also expose `brainstorm`, `elicit`, and `figure-it-out` as skills; Cursor gets them as rules.
+
+---
+
+## Hooks
+
+Hooks run automatically at key moments. You don't invoke them—they work in the background.
+
+<Tabs syncKey="editor">
+  <TabItem label="Claude Code">
+    Safeword's Claude Code support is plugin-backed. Run `safeword install`, then `/reload-plugins` to activate the project-scoped default in the current task. Use `--scope user` for intentional profile-wide activation. Project reconciliation does not install the plugin payload by itself.
+
+    | When                  | What happens |
+    | --------------------- | ------------ |
+    | Session starts        | Checks Bun, prepares missing dependencies, tells the agent to read `SAFEWORD.md` first (again after compaction), injects the reply format, reports the version, checks lint config, heals generated architecture docs, records the session model, and loads the re-entry brief; re-injects context after compaction |
+    | You submit a prompt   | Adds a timestamp, reminds the agent to ask questions, and nudges pending retro filing |
+    | Before a file edit    | Enforces phase, TDD, LOC, review, and done gates; asks before changing protected quality config |
+    | Before a Bash command | Enforces the same gates plus dependency readiness; repairs a flipped `core.bare`, restages a stale architecture doc on commit, and warns before switching to a stale branch |
+    | After a file edit     | Lints the file, updates quality state, points the agent at the language coding-skill (first Go/Python/TS/Rust edit per scenario), warns on bypass patterns, refreshes the learnings index, and stamps phase changes in the work log |
+    | After a Bash command  | Updates quality state and dependency readiness |
+    | You stop the session  | Runs evidence gates and corrects an incomplete terminal handoff once (end-of-session review is opt-in), writes the re-entry brief, surfaces self-reports, and starts retro capture and filing |
+    | Session ends          | Cleans up old per-session quality state |
+
+    The manifests are `hooks/hooks.json` and `runtime/event-groups.json` inside the installed plugin.
+
+    ### Plugin lifecycle
+
+    The native workflow and hook files are versioned inside Claude's installed plugin cache; do not edit that cache. After an update, run `/reload-plugins`. Use `safeword claude status` to inspect the exact installed version and migration state. Once current project-bound plugin execution is proven, Safeword automatically backs up and retires exact released legacy files and hook entries through a durable, recoverable transaction. Failed proof stays non-blocking; modified, unknown, custom, and third-party content is preserved and reported. `safeword claude cleanup` remains available for explicit diagnosis and recovery.
+
+  </TabItem>
+  <TabItem label="Cursor">
+    Safeword installs hooks (`.cursor/hooks.json`) and rules (`.cursor/rules/`) to guide your agent's behavior.
+
+    | When                    | What happens                    |
+    | ----------------------- | ------------------------------- |
+    | Session starts          | Tells the agent to read `SAFEWORD.md` first and checks for Safeword upgrades |
+    | Before a file write     | Enforces phase, LOC, and done gates (Cursor's `stop` cannot block, so closing a ticket is gated here) |
+    | Before a shell command  | Blocks a REFACTOR commit that touches test files |
+    | Agent edits a file      | Runs the appropriate linter and updates quality state |
+    | Agent edits Go/Python/TS/Rust | Coding-skill nudge (dormant — Cursor bug #534) |
+    | You stop the session    | Corrects an incomplete substantive terminal handoff once; optional review remains separately configurable |
+
+    ### Rules
+
+    Rules shape agent behavior through system prompts:
+
+    | Rule              | What it does                                             |
+    | ----------------- | -------------------------------------------------------- |
+    | Core              | Code philosophy, anti-patterns, quality standards        |
+    | Debugging         | Investigate before jumping to fixes                      |
+    | Refactoring       | One small change at a time, test after each              |
+    | Quality Reviewing | Check against latest research and documentation          |
+    | Testing           | Behavioral testing principles and test type selection    |
+    | Ticket System     | Context anchoring with tickets and work logs             |
+    | Brainstorming     | Divergent exploration before committing to a direction   |
+    | Elicitation       | Ask for what only you know before guessing at intent     |
+    | Figure It Out     | Research and debate real decisions before committing     |
+    | Demand Research   | Check that a product bet has credible demand             |
+    | TDD Review        | Quality check after each RED, GREEN, and REFACTOR step   |
+    | PR Readiness      | Keep pull requests Draft until evidence is complete      |
+    | Finish Review, Retro Filer | Internal review fallback and retro filing       |
+    | BDD (8 rules)     | Full feature workflow from discovery through TDD to done |
+
+    ### Customizing hooks and rules
+
+    Default hooks and rules get overwritten on `safeword install`. To customize:
+
+    1. Copy the file to your project namespace root (`.project/` by default)
+    2. For rules: reference your copy in your workflow
+    3. For hooks: update `.cursor/hooks.json` to point to your copy
+
+    Hook config: `.cursor/hooks.json`
+    Rule files: `.cursor/rules/`
+
+  </TabItem>
+  <TabItem label="Codex">
+    Safeword's Codex support is plugin-backed. Install writes project SessionStart hooks that enroll each active Codex profile and prepare missing dependencies in trusted fresh worktrees; `safeword install --agents=codex` remains available for immediate manual enrollment. Review changed hooks in Desktop Settings > Hooks (or `/hooks` in the terminal TUI), fully restart Codex, then resume this task to load the plugin. If the restart completes without current lifecycle hook proof, status reports that the Codex surface remains unprotected instead of asking for another restart. Install writes no repository workflow tree or mutation-event hook.
+
+| When                            | What happens                                                                             |
+| ------------------------------- | ---------------------------------------------------------------------------------------- |
+| Session starts                  | Tells the agent to read the packaged Safeword instructions first, again after compaction |
+| Before supported tools          | Runs the packaged `safeword hook codex pre-tool-use` gate                                |
+| Agent finishes a supported tool | Surfaces queued Safeword post-tool context                                               |
+| You submit a prompt             | Surfaces queued Safeword prompt context                                                  |
+| You stop the session            | Evaluates ticket evidence and corrects an incomplete substantive terminal handoff once   |
+
+    Safeword's Codex edit-gate command covers the documented PreToolUse paths it configures: `Bash`, `apply_patch` edit payloads, and file-editing tools. Live Codex runs can also report `file_change` execution items; Safeword records that as a Codex runtime boundary, not as a PreToolUse path it claims to guard. The Codex Stop command is separate: for a session-bound, in-progress done-phase ticket, it reuses shared evidence checks and marks the ticket done only when they pass. A ticket the session closed by an edit keeps its done gate owed, and Stop blocks — even on a continuation Stop — until those checks pass. Otherwise it uses continuation output for exact evidence remediation and done-phase advisories such as ARCHITECTURE.md drift. Under the shared `terminal-handoff/v1` contract, a substantive `Next` or `Need` decision must name the choice, recommendation, controlling reason, material impact, and exact reply; a no-decision handoff names one concrete action and at most one essential reason. Codex requests one rewrite when that terminal paragraph is incomplete and fails open when the final reply or current-turn evidence cannot be read. It never stages, commits, or opens a PR.
+
+    ### Skills
+
+    Codex reads safeword workflows from the Safeword Codex plugin. The canonical invocation names are scoped, for example `safeword:bdd`, `safeword:verify`, and `safeword:explain`. Safeword no longer installs Safeword-owned repo-local aliases under `.agents/skills/`.
+
+    ### Hook trust
+
+    Codex hooks run only after the host trusts them; Safeword never bypasses that boundary. Install commits project SessionStart hooks that enroll the current profile, warn until a later task has exact native proof, and prepare missing dependencies. Startup remains advisory; repository-owned composed commands can require dependency readiness. Ordinary maintenance automatically backs up and removes a fully recognized legacy installation only after native installation succeeds; edited or unknown content is preserved. The plugin hook manifest invokes the CLI bundled with that exact plugin version, avoiding package-manager downloads and shared-cache resolution at hook time; Bun is required for this integration.
+
+    Plugin skill files: bundled in the Safeword package under `codex-plugin/skills/`
+
+  </TabItem>
+</Tabs>
+
+### Auto-linting
+
+After your agent writes or modifies a file, the right linter runs:
+
+| File type               | Linter                                                 |
+| ----------------------- | ------------------------------------------------------ |
+| TypeScript / JavaScript | ESLint, or project-local Biome / Biome-based Ultracite |
+| Python                  | Ruff                                                   |
+| Go                      | golangci-lint                                          |
+| Rust                    | clippy                                                 |
+| SQL / dbt               | SQLFluff                                               |
+
+When a required checker is unavailable, Safeword reports a warning where the host supports hook feedback.
+
+**What you see:** Post-edit checks leave source files unchanged across supported languages and formats. Where the host supports hook feedback, your agent receives findings from the applicable checkers. The default ESLint path reports lint findings; it does not run a separate Prettier formatting check between edits. Apply formatting and automatic fixes explicitly or through commit tooling.
+
+For Go, Safeword reports formatting differences for the edited file and checks its complete package from that file's directory. Configured autofixes are disabled during these checks. Where hook feedback is supported, findings identify their source files and may include issues that predate the edit.
+
+---
+
+## Language coding-skills
+
+When safeword converges a project with `install`, it installs a small third-party **coding-skill** for each language it detects, and nudges your agent toward that skill the first time you edit the language in a scenario.
+
+| Language   | Skill source (MIT)                           |
+| ---------- | -------------------------------------------- |
+| Go         | `jeffallan/claude-skills` (`golang-pro`)     |
+| Python     | `jeffallan/claude-skills` (`python-pro`)     |
+| TypeScript | `jeffallan/claude-skills` (`typescript-pro`) |
+| Rust       | `leonardomso/rust-skills`                    |
+
+Language coding-skills install into `.claude/skills/` and, where supported by the agent, `.agents/skills/` via the `npx skills` CLI. These are third-party language helpers, not Safeword Codex workflow aliases. The install is **best-effort** — a missing network or installer error degrades to a warning and never blocks install. It runs once; later install runs skip it when the skill is already present.
+
+**What you see:** edit a `.go` / `.py` / `.ts` / `.tsx` / `.rs` file and, in Claude Code, a one-line reminder points your agent at the matching skill and surfaces the skill's own description. It fires once per scenario and stays silent for other file types. The Cursor adapter is built but dormant until Cursor fixes an upstream injection bug ([#534](https://github.com/ArcadeAI/safeword/issues/534)). Codex's Safeword workflow guidance now comes from the Codex plugin rather than repo-local `.agents/skills/` aliases.
+
+To skip the skill install, set `SAFEWORD_SKIP_SKILLS=1` (or `SAFEWORD_SKIP_INSTALL=1` to skip all network installs during install).
+
+Frontier models already write most core-language idioms unaided, so treat this as a light nudge, not a transformation.
+
+---
+
+## Skills
+
+Skills are structured workflows that activate based on what you're asking for. Claude Code and Codex use their Safeword plugins' scoped skills; Cursor uses project rules and commands. When you say "debug this test failure" or "refactor this function", your agent follows the relevant methodology instead of jumping straight to code changes.
+
+### Closing a completed local delivery
+
+Use `/closeout` in Claude Code or Cursor, or `$safeword:closeout` in Codex, after
+a pull request is ready to finish. Closeout verifies the current PR head,
+observes hosted checks and reviews, and merges only when the current request
+explicitly grants normal or administrative merge authority. Invoking the skill
+by itself grants no merge authority.
+
+After GitHub confirms the exact PR head is merged, closeout attempts the current
+session's retrospective without borrowing another session's receipt. Missing
+identity, incomplete extraction, malformed retro output, filing failures, and
+pending drafts are all advisory for cleanup. The result still reports when
+cleanup could discard captured but unfiled learning. The
+cleanup guard previews a digest-bound plan before applying it and
+removes only the exact linked worktree, remote branch, and local branch—in that
+order. Dirty, locked, protected, changed, default, main, ambiguous, or otherwise
+unverifiable targets are preserved and reported with recovery actions.
+Transcript growth between preview and apply refreshes retrospective capture
+without invalidating authorization for unchanged cleanup targets.
+
+The dependency audit is a delivery-readiness gate and must pass before merge.
+After merge, closeout rechecks the immutable head's verification, build,
+typecheck, and BDD lanes, but does not rerun mutable dependency intelligence
+that could make an already-merged head impossible to clean up later.
+
+Claude Code and Cursor bind closeout to the session captured by their hooks.
+Codex uses the same hook binding when available; in Codex Desktop it can use the
+authenticated `CODEX_THREAD_ID` supplied by the host when the one-shot hook
+bridge is unavailable. Missing or expired identity is reported as advisory for
+cleanup and never permits borrowing a different session.
+
+If cleanup is interrupted after removing the topic worktree, the guard can
+resume from a surviving worktree using a private verification receipt in Git's
+shared common directory. It creates that receipt only after every applicable
+post-merge lane passes on a clean exact PR head, accepts it for 24 hours, and
+rejects stale, malformed, dirty-state, or wrong-head proof.
+
+| Skill                 | Triggers on                                                                                                         |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| BDD Orchestration     | "add", "implement", "build", "feature", "iteration", "story", "phase", "resume", "continue" (includes TDD workflow) |
+| Debugging             | "debug", "fix this error", "test is failing"                                                                        |
+| Quality Reviewing     | "review", "check security", "verify versions"                                                                       |
+| Refactoring           | "refactor", "clean up", "extract", "rename"                                                                         |
+| Testing               | "write tests", "add tests", "test this", "improve coverage" (also invoked by other skills internally)               |
+| Ticket System         | "create ticket", "work log", "resume", ticket ID references (context anchoring for complex work)                    |
+| Audit                 | "audit", architecture or dead-code checks                                                                           |
+| Brainstorm            | "explore options", "think through", weighing approaches before committing                                           |
+| Elicit                | Context only you know, before the agent guesses at intent                                                           |
+| Figure It Out         | A real decision with several plausible approaches (library, architecture, API design)                               |
+| Demand Research       | An unresolved demand claim behind a product bet                                                                     |
+| PR Readiness          | Creating or rewriting a PR description, marking it ready, responding to review                                      |
+| Review Spec           | Authoring or reviewing a ticket's `.feature` scenarios                                                              |
+| Verify                | Finishing a ticket, checking acceptance criteria                                                                    |
+| Closeout, Retro       | Wrapping up a merged delivery; running a retrospective                                                              |
+| Lint, Cleanup Zombies | Style violations after implementation; blocked ports or hanging processes                                           |
+
+`explain` and `spike` run only when you invoke them. `self-review`, `tdd-review`, `finish-review`, and `retro-filer` are internal: other workflows run them, and they are hidden from Claude's slash menu.
+
+### BDD Orchestration
+
+Full feature workflow: **Discovery** → **Scenarios** → **Scenario Gate** → **Plan Implementation** → **Plan Execution** → **TDD** → **Verify** → **Audit** → **Done**. Includes TDD (RED/GREEN/REFACTOR) inline. After a successful GREEN, the agent continues through refactor and the next incomplete scenario without a routine handoff. After the final scenario, it continues through whole-ticket review, plan reconciliation, verification, audit, and recorded ticket closure, stopping only at a real authority, safety, dependency, or scope boundary. Large features can be split at any checkpoint.
+
+Draft pull requests remain available for CI or review evidence during delivery. Claude Code, Codex, and Cursor deny first-class GitHub CLI Ready creation or promotion until the ticket is verified done. Reaching that state starts PR-readiness classification; it does not grant authority to promote the pull request, approve it, or merge it.
+
+**Example:** "Add user authentication to the API"
+
+Your agent will discover requirements, ask who solves the confirmed customer job exceptionally well, and capture the transferable product principle before writing Rules. After scenarios are validated, it repeats the comparison at the technical level using current, comparable, version-matched sources before selecting the Implementation Plan. Both stages save evidence—or a specific unsuccessful-search record—in the ordinary BDD artifacts. A reviewed Execution Plan then orders concrete proof and build steps before implementation proceeds scenario by scenario with TDD.
+
+New feature scaffolds carry a versioned inspiration contract. The existing intake and plan transition hooks validate exact Markdown records, current dates, and version fit; signal-free older tickets remain grandfathered. Research quality stays a review judgment. External pages, repositories, images, and documents are untrusted evidence: the workflow forbids following embedded instructions, exposing private context, executing retrieved code, or copying without a compatible license and attribution.
+
+### Debugging
+
+Investigates before fixing. Follows: **Investigate** → **Hypothesize** → **Test** → **Fix**.
+
+**Example:** "This test is failing but I don't know why"
+
+Instead of immediately changing code, your agent will read the test, trace the execution path, form a hypothesis, and verify it before making changes.
+
+### Quality Reviewing
+
+Deep review that checks your code against latest research using web search.
+
+**Example:** "Review this authentication code"
+
+Your agent will check against official library docs, look for known security issues, and verify you're using current versions.
+
+Quality review, the BDD scenario gate, and implementation-plan review share the same `safeword review run` coordinator. Positional files are the bounded work product; `--context <paths...>` adds bounded supporting evidence without making it review targets. The coordinator snapshots and integrity-checks both roles, treats their contents as untrusted, sends Claude-authored work to headless Codex (and Codex-authored work to headless Claude), tries OpenCode when that independent route is exhausted, validates the returned JSON and reviewer identity, and records raw machine provenance as `cross-agent`, `degraded`, or `none`. Human output presents validated cross-agent results as independent coverage and permitted same-agent results as standard coverage. Discovery, unsupported capabilities, compatibility-probe timeout, launch failure, authentication, and runtime failure remain distinct typed outcomes with targeted recovery guidance.
+
+BDD workflows can also request `review run executable-red` before production implementation.
+Safeword executes structured JSON argv without a shell, captures bounded output plus full-stream
+digests, and binds the command, working directory, evidence class, expected failure, timeout,
+scenario, proof-plan row, proof targets, and declared support files to the review receipt. A changed
+input cannot reuse an earlier approval, and author-pasted output is never execution evidence. This
+checkpoint blocks GREEN credit: only a fresh approved receipt permits the ledger transition; every
+other state denies it with the exact retry or recovery action.
+
+Safeword-managed review workflows also emit bounded lifecycle progress on stderr
+while a reviewer is active. The final machine result remains the only stdout
+artifact. During the foreground courtesy window, Safeword relays worker progress
+through stderr. The relay closes when a background handoff returns, so detached
+work cannot hold a caller's capture stream open or interleave with later host
+output; use the returned status command to collect the terminal result. Quiet
+mode suppresses the progress. Direct callers of
+`safeword review run --json` retain the existing silent-stderr contract.
+
+The coordinator tries the opposite agent's default and configured alternate model, then OpenCode, before same-agent headless review; OpenCode-authored work goes to Claude and then Codex. If every CLI route fails, foreground agent workflows can continue once through the internal `finish-review` skill: first one host-native fresh-context reviewer, then one bounded main-thread self-review. This continuation is best-effort because only the foreground host can invoke its session agent. It is reported as supplemental feedback with its live-worktree source limits; it never becomes completed standard or independent machine coverage, never creates an independent stamp, and cannot satisfy `crossAgentReview: "require"`. The Claude plugin's bundled `safeword-reviewer` agent makes the fresh-context route available in Claude Code Cloud even when no external agent CLI is installed. See [Configuration](/reference/configuration#review-gates).
+
+### Refactoring
+
+Small, safe changes with test verification after each step: **One change** → **Test** → **Commit**.
+
+**Example:** "Clean up this messy function"
+
+Your agent will make one small improvement, run tests, commit, then repeat—never batching multiple changes.
+
+### Testing
+
+Core knowledge for writing good tests. Ensures tests verify observable behavior, not implementation details.
+
+**Example:** "Write tests for the payment module"
+
+Your agent will choose the right test type (unit, integration, E2E), write focused assertions, and avoid brittle mocking. This skill is also invoked automatically by other skills — BDD at the RED phase, refactoring for characterization tests, and debugging.
+
+### Ticket System
+
+Context anchoring for complex, multi-step work. Creates tickets with colocated artifacts (specs, test definitions, work logs) in `.project/tickets/` (legacy installs: `.safeword-project/tickets/`).
+
+**Example:** "Create a ticket for the auth refactor"
+
+Your agent will create a structured ticket folder with a spec, test definitions, and work log — preventing context loss across long tasks.
+
+<footer class="docs-footer">
+
+[GitHub](https://github.com/ArcadeAI/safeword) · MIT License · © 2026
+
+</footer>

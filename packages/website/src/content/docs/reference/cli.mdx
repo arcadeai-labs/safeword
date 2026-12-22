@@ -1,0 +1,632 @@
+---
+title: CLI
+description: Safeword command-line interface reference
+---
+
+All commands run via `bunx safeword@latest` (or just `safeword` when installed
+locally). Bare `safeword` is a read-only alias for `safeword status`.
+
+## Stable command model
+
+Safeword has one canonical lifecycle. Retained aliases remain executable
+indefinitely for compatibility, but examples and recovery guidance use the
+canonical commands below.
+
+{/* safeword:generated-cli-commands:start */}
+
+| Command                                 | Effect      | Purpose                                                                                                                                          |
+| --------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `status`                                | observe     | Report project health and the next action                                                                                                        |
+| `conformance`                           | mutate      | Prove a selected agent integration against its real host                                                                                         |
+| `install`                               | mutate      | Install Safeword for this project and selected agents                                                                                            |
+| `plan`                                  | plan        | Preview reconciliation effects                                                                                                                   |
+| `doctor`                                | observe     | Diagnose project configuration                                                                                                                   |
+| `uninstall`                             | destructive | Deactivate selected Safeword project and agent state; preserve authored content; reinstall to recover                                            |
+| `project sync-config`                   | mutate      | Regenerate dependency-cruiser configuration                                                                                                      |
+| `project architecture`                  | mutate      | Refresh generated architecture state                                                                                                             |
+| `project sync-learnings`                | mutate      | Refresh the project learning index                                                                                                               |
+| `project sync-tickets`                  | mutate      | Refresh project ticket indexes                                                                                                                   |
+| `project codify`                        | mutate      | Generate a test skeleton from ticket behavior                                                                                                    |
+| `project test-plan`                     | observe     | Describe repository test commands                                                                                                                |
+| `project test`                          | mutate      | Run repository test commands                                                                                                                     |
+| `project test-execution status`         | observe     | Show the effective test execution preference                                                                                                     |
+| `project test-execution remote status`  | observe     | Show managed remote-test workflow status                                                                                                         |
+| `project test-execution remote setup`   | mutate      | Install the managed remote-test workflow                                                                                                         |
+| `project test-execution remote disable` | mutate      | Remove the managed remote-test workflow                                                                                                          |
+| `project lint-gherkin`                  | observe     | Validate executable feature files                                                                                                                |
+| `project pr-ready`                      | mutate      | Promote the PR verified in the selected worktree                                                                                                 |
+| `project audit-scope`                   | observe     | Print the packaged audit scope shell contract                                                                                                    |
+| `project record-skill-invocation`       | mutate      | Record current-run workflow proof                                                                                                                |
+| `project runtime`                       | destructive | Run an allowlisted packaged helper with the helper arguments after --                                                                            |
+| `project retro-drain`                   | mutate      | Drain acknowledged retro drafts from a spool                                                                                                     |
+| `project review-knowledge`              | observe     | Resolve the principles, personas, and surfaces sources for a review                                                                              |
+| `project public-retros`                 | mutate      | Turn silent public retrospective collection on or off                                                                                            |
+| `project namespace-root`                | observe     | Print the resolved project-knowledge namespace root                                                                                              |
+| `tracker sync`                          | mutate      | Synchronize tickets with the configured tracker                                                                                                  |
+| `tracker connect`                       | mutate      | Connect a project to a tracker                                                                                                                   |
+| `codex migrate`                         | destructive | Deactivate proven legacy Codex hooks after creating a recovery backup                                                                            |
+| `codex bootstrap`                       | mutate      | Keep the project Codex plugin available                                                                                                          |
+| `codex status`                          | observe     | Report Codex plugin and migration state                                                                                                          |
+| `claude status`                         | observe     | Report Claude plugin and migration state                                                                                                         |
+| `claude cleanup`                        | destructive | Deactivate verified legacy Claude assets while preserving a recoverable backup                                                                   |
+| `claude recover`                        | mutate      | Restore recognized Claude state from its cleanup backup without replacing unrelated content                                                      |
+| `codex clean-guidance`                  | destructive | Deactivate exact legacy Safeword profile guidance, preserve unrelated content, and retain a recovery backup                                      |
+| `codex recover`                         | destructive | Restore backed-up legacy Codex state without replacing unrelated current content                                                                 |
+| `ticket pause`                          | mutate      | Pause feature work in one conversation                                                                                                           |
+| `ticket resume`                         | mutate      | Resume feature work in one conversation                                                                                                          |
+| `ticket list`                           | observe     | List project tickets                                                                                                                             |
+| `ticket new`                            | mutate      | Create a project ticket                                                                                                                          |
+| `ticket split`                          | mutate      | Apply an approved feature split and verify each child can enter review                                                                           |
+| `ticket reconcile-parent`               | mutate      | Record the current parent Product Plan contract                                                                                                  |
+| `ticket approve-plan`                   | mutate      | Record human authority for the current reviewed Implementation Plan                                                                              |
+| `ticket record-review-disposition`      | mutate      | Decline one optional reviewed suggestion                                                                                                         |
+| `ticket planning-contract-check`        | observe     | Check active planning author-copy integrity                                                                                                      |
+| `ticket delivery-checklist`             | observe     | Report feature delivery readiness                                                                                                                |
+| `ticket execution-prerequisite`         | observe     | Check whether feature execution planning is admitted                                                                                             |
+| `ticket coding-authorization`           | observe     | Check whether current reviewed plans authorize coding                                                                                            |
+| `ticket record-delivery-proof`          | mutate      | Run and retain one reviewed delivery proof                                                                                                       |
+| `review run`                            | mutate      | Run an independent adversarial review; report data.excluded_targets and REVIEW_TARGET_ATTRIBUTE_UNAVAILABLE or REVIEW_NO_ELIGIBLE_TARGETS errors |
+| `review status`                         | mutate      | Collect a durable independent review                                                                                                             |
+| `review advance-intake`                 | mutate      | Record the approved Product Plan and enter scenario definition                                                                                   |
+| `review continue`                       | mutate      | Complete a sealed planning review continuation                                                                                                   |
+| `review gate executable-red`            | observe     | Check whether a scenario may claim GREEN                                                                                                         |
+| `review gate retrospective`             | observe     | Check CKWE2D retrospective receipts                                                                                                              |
+| `review attest retrospective`           | mutate      | Replay one CKWE2D proof before checking its row                                                                                                  |
+| `review attest retrospective-close`     | mutate      | Replay CKWE2D proofs for closing                                                                                                                 |
+| `review gate retrospective-close`       | observe     | Check current CKWE2D closing proof                                                                                                               |
+| `review cancel`                         | mutate      | Cancel a durable independent review                                                                                                              |
+| `review routes set`                     | mutate      | Set ranked review routes                                                                                                                         |
+| `review routes list`                    | observe     | List effective ranked review routes                                                                                                              |
+| `review routes reset`                   | mutate      | Reset ranked review routes                                                                                                                       |
+| `review-pr inspect`                     | mutate      | Inspect bounded pull-request evidence as untrusted data                                                                                          |
+| `review-pr invalidate`                  | mutate      | Remove an obsolete advisory route                                                                                                                |
+| `review-pr readiness`                   | mutate      | Publish readiness; verdict is in data.outcome                                                                                                    |
+| `review-pr publish`                     | mutate      | Publish a validated advisory result                                                                                                              |
+| `retro run`                             | mutate      | Extract and file session findings                                                                                                                |
+| `retro signals`                         | observe     | Inspect locally captured runtime signals                                                                                                         |
+| `retro reconcile`                       | mutate      | Reconcile open retro findings                                                                                                                    |
+| `retro-relay-retry`                     | mutate      | List durable relay requests or rearm one dead letter without changing its identity                                                               |
+| `retro-relay-discard`                   | destructive | Permanently discard one poisoned relay identity and its source reservation                                                                       |
+| `capabilities`                          | observe     | Describe the public machine interface                                                                                                            |
+
+{/* safeword:generated-cli-commands:end */}
+
+Every public command accepts the same global options before or after the
+command:
+
+| Option       | Meaning                                               |
+| ------------ | ----------------------------------------------------- |
+| `--json`     | Write one schema-versioned JSON envelope to stdout    |
+| `--no-input` | Never prompt; return the required next action instead |
+| `--cwd`      | Operate on an explicit project directory              |
+| `--offline`  | Refuse work that declares network access              |
+| `--quiet`    | Suppress healthy human output                         |
+| `--verbose`  | Include detailed findings and completed effects       |
+
+Use `safeword capabilities --json --no-input` to discover command effects,
+prompt and network policy, aliases, schema versions, and executable fixtures.
+The published result contract is available as
+`safeword/schemas/cli-result-v1.json`.
+
+## Feature execution prerequisite
+
+Run `safeword ticket execution-prerequisite <ticketId>` before starting a
+planned feature. It checks, in order, for accepted scenarios, an accepted
+Implementation Plan (plus human design approval when configured), and an
+admitted Execution Plan Delivery Checklist.
+
+A ready feature returns `healthy` with
+`data.prerequisite_status: "satisfied"`. Tasks, patches, and legacy features
+already underway without the new planning artifacts return `"not_applicable"`.
+Missing prerequisites return `action_required`, list every gap in planning
+order, and give one concrete repair command per gap.
+
+This command is deny-only: success allows the caller to consider the planning
+prerequisite satisfied, but `data.grants_authority` is always `false`. It never
+authorizes coding, human approval, merging, or rollout.
+
+When a tracker is connected, `ticket new` creates or adopts the tracker issue
+before writing its local project record. `--offline` refuses that declared
+network path before a tracker client is constructed; projects without a
+tracker continue to create local records offline.
+
+## Core lifecycle
+
+```bash
+# Observe; never changes the project
+bunx safeword@latest
+bunx safeword@latest status
+bunx safeword@latest doctor
+bunx safeword@latest plan
+
+# Converge the project
+bunx safeword@latest install
+
+# Preview removal, then run the exact confirmation command Safeword prints
+bunx safeword@latest uninstall
+# Also remove unmodified tooling configuration and supporting packages
+bunx safeword@latest uninstall --full
+```
+
+`install` handles first-time installation and upgrades through the same
+idempotent convergence path, installing Claude and Codex by default while
+leaving Cursor untouched.
+
+{/* safeword:compatibility:start */}
+
+`setup` and `upgrade` remain deprecated aliases for `install`. `claude install` and
+`codex install` remain profile-only legacy routes; use `install --agents=claude` or
+`install --agents=codex` when you also want project reconciliation.
+
+{/* safeword:compatibility:end */}
+
+`uninstall` requires both `--yes` and the current
+`--plan <id>` so consent cannot apply to a project that changed after preview.
+Project verification runs automatically after `install`; use `doctor` directly
+for CI health gates and debugging. The retained `upgrade` alias follows the
+same path indefinitely.
+
+### safeword review-pr
+
+`review-pr` exposes the three machine-facing stages used by Safeword's generated
+GitHub Actions workflow:
+
+```bash
+safeword review-pr invalidate
+safeword review-pr inspect inspection-input.json --output advisory-result.json
+safeword review-pr publish advisory-result.json
+```
+
+`invalidate` removes an obsolete route from the marker-owned ordinary comment.
+`inspect` validates configuration and bounded pull-request evidence, samples
+configured prerequisite checks, calls the configured OpenAI model only when the
+exact head is eligible, and writes a strict JSON handoff. `publish` validates
+that handoff again, rechecks the current head and pull-request state, and updates
+the sole marker-owned issue comment.
+
+The generated workflow deliberately separates authority: inspection has model
+credentials and read-only GitHub permissions; invalidation/publication have
+ordinary issue-comment write access but receive no model secret or executable
+pull-request checkout. Non-run results have no advisory route. Reviewed results
+are only `looks_ready` or `needs_human`, and every receipt says it is advisory,
+may miss issues, and is not merge-safety evidence.
+
+### What gets installed
+
+| What                 | Action                                                          | Purpose                                                   |
+| -------------------- | --------------------------------------------------------------- | --------------------------------------------------------- |
+| `.safeword/`         | Creates shared enrollment/config; adds runtime only with Cursor | Project context plus Cursor's selected workflow authority |
+| `.cursor/hooks.json` | Creates or merges only with `--agents=cursor`                   | Hook configuration                                        |
+| `.cursor/rules/`     | Creates only with `--agents=cursor`                             | Behavior rules                                            |
+| `.cursor/commands/`  | Creates only with `--agents=cursor`                             | Slash commands                                            |
+| `eslint.config.mjs`  | Creates file                                                    | Linting config (JS/TS)                                    |
+| `package.json`       | Creates if missing; adds devDependencies + scripts              | Quality tools + BDD lane (all projects)                   |
+| `cucumber.mjs`       | Creates file                                                    | Gherkin acceptance-runner config (cucumber-js)            |
+| `features/`          | Creates starter                                                 | Gherkin `.feature` files — yours after creation           |
+| `steps/`             | Creates starter                                                 | TypeScript step definitions — yours after creation        |
+| `.golangci.yml`      | Creates file                                                    | Linting config (Go)                                       |
+| `ruff.toml`          | Creates file                                                    | Linting config (Python)                                   |
+| `mypy.ini`           | Creates file                                                    | Type checking (Python)                                    |
+| `.importlinter`      | Creates when layout is unambiguous                              | Circular-import guard (Python) — yours after creation     |
+| `clippy.toml`        | Creates file                                                    | Linting config (Rust)                                     |
+| `rustfmt.toml`       | Creates file                                                    | Formatting config (Rust)                                  |
+| `Cargo.toml`         | Adds lints section                                              | clippy lints (Rust)                                       |
+| `.sqlfluff`          | Creates file (unless Prettier formats your SQL)                 | Linting config (SQL/dbt)                                  |
+| `.mcp.json`          | Creates or merges                                               | MCP server config                                         |
+| `.cursor/mcp.json`   | Creates or merges only with `--agents=cursor`                   | MCP server config (Cursor)                                |
+
+Install auto-detects your stack. A TypeScript project won't get Go (beta), Python (beta), Rust (beta), or SQL/dbt (beta) tooling.
+
+Claude Code delivery is separate from project reconciliation. `safeword install --agents=claude` defaults to project scope and records Claude's marketplace and plugin activation in `.claude/settings.json`; `--scope user` activates the same cached plugin across projects. Eligible stable declarations use the verified `stable` channel and opt into Claude's native marketplace updater. An explicit `autoUpdate: false` remains authoritative. Fresh install does not create legacy Safeword-owned Claude hooks or skills.
+
+OpenCode is explicit and non-persisted: `safeword install --agents=opencode`
+installs a managed profile delivery containing its plugin, commands, agents,
+and skills. It installs no OpenCode executable catalogue in the project and
+does not edit or create `opencode.json`. Run `safeword conformance --agents=opencode` to prove
+the exact running stable 1.x CLI/TUI host discovers the catalogue and blocks a forbidden
+tool call before its side effect. `safeword status --agents=opencode` reports
+installation, activation, blocking capability, and conformance independently.
+OpenCode Desktop remains advisory until it dispatches the same hooks reliably.
+
+## Claude Code plugin
+
+```bash
+safeword install --agents=claude
+# Or intentionally activate it across projects:
+safeword install --agents=claude --scope user
+# In the current Claude Code task:
+/reload-plugins
+safeword claude status
+
+# Optional diagnostics or repair for a legacy project that still needs attention
+safeword claude cleanup
+safeword claude recover # only when status reports recovery-required
+```
+
+The deprecated `claude install` route selects and verifies only the official stable plugin at project scope by default; it does not reconcile project configuration. Use `safeword install --agents=claude` for the canonical project-plus-Claude flow. Pass `--scope user` to the legacy route for profile-wide activation without project-file changes. After install or update, `/reload-plugins` activates it in the current task; the next successful prompt records proof bound to the installed version and bundled hook manifest, then automatically retires exact catalogued legacy Safeword files and settings entries. Modified, malformed, unknown, and third-party content is preserved with a non-blocking advisory. `claude status` is read-only; `claude cleanup` remains an explicit diagnostic/repair path. Neither path installs, updates, enables, reloads, or trusts a plugin.
+
+Claude plugin cache verification accepts formatting changes to exposed
+`skills/*/SKILL.md` headers only when their parsed YAML metadata and exact body
+bytes match the generated skill. Changed metadata, permissions, or instructions
+still fail verification. Runtime files, templates, and older inventories without
+semantic skill digests retain byte-exact verification.
+
+The **BDD acceptance lane is universal**: every project gets cucumber-js wired (`test:bdd` script, `features/` + `steps/` starters, `@cucumber/cucumber` + `tsx` + `@types/node` as devDependencies, plus `typescript` and a strict no-emit `tsconfig.json` when the project has neither, so the steps type-check and lint). Step definitions are always TypeScript — they test your app from the outside (shell out to `go test`, `cargo test`, or hit it over HTTP), so a pure Go/Python/Rust repo gets a minimal private `package.json` created to host the lane.
+
+**Unless you already have cucumber**: when install detects an existing cucumber harness — any `cucumber.{json,yaml,yml,js,cjs,mjs}` it didn't scaffold, or a `@cucumber/cucumber` dependency it didn't add — it skips the starter lane entirely (no files, no deps, no `test:bdd`) and prints the `paths.features` / `paths.steps` config lines that point safeword's BDD tooling at your suite instead. `safeword doctor` keeps warning until those paths are set, and warns about duplicate lanes left by older safeword versions (it never deletes anything itself). Uninstallation likewise leaves your cucumber config untouched; when safeword's own scaffolded lane is present, `uninstall` treats the cucumber devDependencies as Safeword-owned effects in its exact plan.
+
+## Project, tracker, ticket, and retro commands
+
+```bash
+safeword project sync-config [--check]
+safeword project architecture [--check | --from-index [--stage-output]]
+safeword project sync-learnings
+safeword project sync-tickets
+safeword project codify <ticket> [--format vitest|gherkin] [--red] [--out <path>]
+safeword project test-plan [dir] [--kind <kind>] [--format human|json|sh]
+safeword project test [--lane done|full] [--execution local|remote-preferred]
+safeword project test-execution status
+safeword project public-retros off|on
+safeword project lint-gherkin [files...]
+safeword project pr-ready [pull] --cwd <delivery-worktree>
+
+safeword tracker connect <provider>
+safeword tracker sync [--plan | --apply-results <file>] [--reset-tracker-map]
+
+safeword ticket list
+safeword ticket new <slug> [--type patch|task|feature|epic] [--title <title>]
+  [--goal <goal>] [--why <why>] [--parent <epicId>] [--milestone <id>]
+  [--parent-job <id>] [--issue <key>]
+safeword ticket split <ticket-id> <plan-file>
+
+safeword review run <kind> <targets...> [--context <paths...>]
+
+safeword retro run
+safeword retro signals
+safeword retro reconcile
+safeword retro-relay-retry [request-id]
+safeword retro-relay-discard <request-id> [--confirm]
+```
+
+`ticket split` applies an owner-approved split to a local feature ticket in
+Define Behavior. The JSON plan lists at least two children. Each entry contains
+a `slug`, `parentJob`, `milestone`, and a `rules` array. Assign each approved
+rule exactly once and use the job and milestone from the parent Product Plan.
+The command checks each child's review packet before promoting the parent to
+an epic. After an interruption, rerun the command with the original plan file.
+A different allocation cannot resume a split that is already in progress.
+
+`project pr-ready` checks the selected worktree's completed ticket and exact-HEAD
+readiness receipt, confirms that the open PR has that head, and promotes the
+inspected PR from the same checkout. Omit the positive PR number to select the
+current branch. Use it only with explicit authorization to make the PR Ready.
+This supports Codex chats rooted in a different checkout; raw Codex hooks can
+omit the shell tool's working directory. Missing or stale evidence requires
+normal verification and ticket closure in the delivery worktree. Repository
+overrides such as `GH_REPO` or `GIT_DIR` must be unset; use `--cwd` to select the
+worktree. The command rechecks local evidence before promotion, but GitHub's
+Ready API has no atomic expected-head precondition.
+
+`review run` kinds are `quality-review`, `scenario-gate`, `plan-implementation`,
+`plan-execution`, `delivery-compatibility`, `retrospective-eligibility`,
+`retrospective-proof`, and `executable-red`. It keeps Claude-authored work on Codex
+first and Codex-authored work on Claude first. If that preferred independent
+route is exhausted, a compatible OpenCode 1.x CLI is tried before same-author
+degraded review. OpenCode-authored work is sent to Claude and then Codex;
+OpenCode self-review is never accepted as
+independent evidence. OpenCode is invoked one-shot with JSON events, a stdin
+prompt, `--pure`, deny-all tool permissions, and the shared review deadline and
+integrity checks.
+
+Review packets retain their 256 KiB per-target and 1 MiB aggregate limits.
+An oversized target is omitted only when the committed repository attributes
+mark it `linguist-generated=true`. The result reports its path in
+`data.excluded_targets`; every eligible authored target still reaches the
+reviewer unchanged. An unmarked oversized target or a review with no eligible
+targets fails before reviewer launch.
+
+For completed durable reviews, `review status` authenticates the stored result
+and revalidates the current packet. Its `data.review_excluded_targets` contains
+only original exclusions that still meet that classification. Approval recording
+uses these exact file paths to waive generated-file coverage while requiring
+every remaining authored change to be reviewed. Exclusions never count as reviewed
+work. Legacy receipts without this verified field retain strict coverage; raw
+`data.excluded_targets` alone cannot authorize a waiver.
+Content-only changes to a still-classified generated exclusion do not stale the
+authored review; removing its eligible classification does.
+
+Supported local Claude Code, Codex, and Cursor installs can quietly send sanitized
+retrospective findings to SafeWord's durable public collector. Collection requires
+no account or registration. The envelope can include the project UUID, normalized
+repository, session scope, harness and host class, operating-system family, and
+available agent, model, SafeWord CLI, and plugin versions. It excludes transcript
+and prompt text, tool output, file contents, secrets, credentials, arbitrary
+environment values, hostname, IP address, machine identifiers, and user identity.
+
+Collector acceptance transfers recovery to SafeWord's server. A separately
+authenticated private worker forwards the same immutable request to the filing
+relay; customer projects receive no filing credential. Failures stay quiet and
+retain recovery for a later retry. The server route becomes the default only after
+production canaries prove terminal filing for every supported local harness.
+Pre-cutover drafts keep their original direct route. Run
+`safeword project public-retros off` to disable collection for the project, or
+`on` to re-enable it; both commands change only local project configuration.
+
+`retro-relay-retry` lists durable requests when no identity is supplied and
+rearms the exact dead letter when one is supplied. Expired server-side
+requests may use the configured relay recovery boundary. `retro-relay-discard`
+is the irreversible escape hatch for one poisoned identity; without
+`--confirm`, it returns an action-required result and leaves the spool intact.
+
+Python projects using standard-library test discovery can set `test-runner = "unittest"` under `[tool.safeword]` in their `pyproject.toml`. The test plan runs `python -m unittest discover` in the project’s uv or Poetry environment when one is configured. An explicit tox suite keeps precedence.
+
+Run any command with `--help` for its complete option set.
+For `project test-plan` and `retro signals` / `self-report`, the retained
+`--format json` option emits the command's legacy raw shape. Use the global
+`--json` option for the stable result envelope.
+
+`project test` executes project-owned commands, which may access the network.
+It therefore refuses `--offline` before starting a runner. In JSON mode, output
+is captured separately for every executed runner; without `--json`, runners
+inherit the terminal streams directly.
+
+## Compatibility routes
+
+{/* safeword:compatibility:start */}
+
+These spellings remain executable indefinitely, but are excluded from the
+canonical quick path. Each invocation reports its replacement in structured
+compatibility metadata.
+
+{/* safeword:generated-cli-compatibility:start */}
+
+| Retained route                               | Canonical replacement                                   |
+| -------------------------------------------- | ------------------------------------------------------- |
+| bare `safeword`                              | `status`                                                |
+| `check`                                      | `status`                                                |
+| `claude install`                             | `install --agents=claude (also reconciles the project)` |
+| `codex install`                              | `install --agents=codex (also reconciles the project)`  |
+| `setup`                                      | `install`                                               |
+| `upgrade`                                    | `install`                                               |
+| `diff`                                       | `plan`                                                  |
+| `remove`                                     | `uninstall --agents=none`                               |
+| `reset`                                      | `uninstall --agents=none`                               |
+| `sync-config`                                | `project sync-config`                                   |
+| `architecture`                               | `project architecture`                                  |
+| `sync-learnings`                             | `project sync-learnings`                                |
+| `sync-tickets`                               | `project sync-tickets`                                  |
+| `codify`                                     | `project codify`                                        |
+| `test-plan`                                  | `project test-plan`                                     |
+| `lint-gherkin`                               | `project lint-gherkin`                                  |
+| `sync-tracker`                               | `tracker sync`                                          |
+| `connect`                                    | `tracker connect`                                       |
+| `self-report`                                | `retro signals`                                         |
+| `retro`                                      | `retro run`                                             |
+| `retro-reconcile`                            | `retro reconcile`                                       |
+| `migrate codex-plugin`                       | `codex migrate`                                         |
+| `project architecture --stage`               | `project architecture --from-index --stage-output`      |
+| `project architecture --staged`              | `project architecture --from-index`                     |
+| `codex migrate --remove-legacy-hooks`        | `codex migrate --finalize`                              |
+| `architecture --stage`                       | `architecture --from-index --stage-output`              |
+| `architecture --staged`                      | `architecture --from-index`                             |
+| `migrate codex-plugin --remove-legacy-hooks` | `migrate codex-plugin --finalize`                       |
+
+{/* safeword:generated-cli-compatibility:end */}
+
+`setup --yes` is also retained indefinitely. Because installation is
+non-destructive, `--yes` is redundant and does not grant additional consent.
+
+{/* safeword:compatibility:end */}
+
+## safeword project architecture
+
+Generate or verify Safeword's deterministic architecture state document.
+
+```bash
+bunx safeword@latest project architecture
+```
+
+| Option           | Description                                                              |
+| ---------------- | ------------------------------------------------------------------------ |
+| `--check`        | Verify that committed architecture documents are current without writing |
+| `--from-index`   | Rewrite generated structure from the Git index without staging output    |
+| `--stage-output` | Add generated documents to the index; requires `--from-index`            |
+
+`--from-index` excludes unstaged and untracked source shape, so the
+generated fingerprint remains reproducible when the commit is checked out
+elsewhere. They preserve human-authored prose already present in the worktree
+document and list excluded source-shape inputs when staged and worktree state
+differ.
+
+The enforcement opt-out is read immediately from the live worktree. Structural
+settings such as `paths.projectRoot` come from the staged `.safeword/config.json`;
+an unstaged config change is reported as an excluded architecture input.
+
+Staged-tree generation refuses repositories containing submodule gitlinks
+because the Git index records only each submodule commit, not its materialized
+files. Run the default worktree command with the submodule checked out, or
+remove the gitlink from the staged tree before retrying.
+
+The commit-time hook auto-stages only direct `git commit` commands and command
+lists whose preceding `git add` operations it can model exactly. If another
+command such as lint or status precedes the commit, the hook leaves the index
+unchanged. When that command list would commit an architecture-relevant change,
+the hook prints recovery guidance; run the preceding command separately, then
+commit, or run `safeword project architecture --from-index --stage-output` explicitly.
+
+**When to use:** Use the default command for normal worktree generation,
+`--check` in CI, `--from-index --stage-output` in commit-time automation, or `--from-index` to rewrite
+the worktree document to the staged-tree structure before deciding what to add.
+When no Git worktree is present, both staged-tree modes fall back to normal
+worktree generation and explain that no index was available.
+
+---
+
+## File Ownership
+
+Safeword manages two types of files:
+
+**Owned files** — Safeword controls these completely. They get overwritten on upgrade. Examples: hooks, skills, guides, Cursor commands.
+
+**Managed files** — Created if missing, but never overwritten. You can customize these freely. Examples: `eslint.config.mjs`, `.prettierrc`, `tsconfig.json`, `knip.json`, `ruff.toml`, `.golangci.yml`, `clippy.toml`, `.sqlfluff`.
+
+### safeword install --agents=codex
+
+Install the Safeword plugin into the active Codex profile and verify Codex reports it enabled from the verified `stable` channel. This explicit command is useful for immediate enrollment; ordinary install also commits a project SessionStart bootstrap that performs the same profile-only enrollment for each collaborator. Review changed hooks in Desktop Settings > Hooks (or `/hooks` in the terminal TUI), fully restart Codex, then resume this task to load one coherent skills-and-hooks catalogue.
+
+```bash
+bunx safeword@latest install --agents=codex
+```
+
+### safeword install --agents=opencode
+
+Install OpenCode's native catalogue and stable pre-tool guard in the current
+OpenCode profile. No OpenCode commands, agents, skills, or runtime are copied
+into the project. Selection is explicit;
+omitting `--agents` keeps the Claude-plus-Codex default.
+
+```bash
+bunx safeword@latest install --agents=opencode
+bunx safeword@latest conformance --agents=opencode
+bunx safeword@latest status --agents=opencode
+```
+
+`safeword uninstall --agents=opencode` removes the shared Safeword guard from
+the current OpenCode profile. Other enrolled projects under the same OpenCode
+config root become unprotected until the guard is installed again.
+
+Conformance is credential-free and model-independent. It runs the installed stable OpenCode
+host against an isolated loopback fixture, proves command, agent, and canonical
+skill discovery, and verifies denial leaves no sentinel side effect. Status
+returns at most one repair action when the profile binding, activation, or
+conformance evidence is incomplete.
+
+### safeword codex status
+
+Report the repository's migration state, current protection, and one safe next action:
+
+```bash
+bunx safeword@latest codex status
+bunx safeword@latest codex status --json
+```
+
+Human output exits `0` only in settled plugin mode, `2` when an action is
+required, and `1` for an execution error. JSON output writes one complete
+schema-1 object to stdout with the same exit semantics; diagnostics are
+represented in its structured `errors` array.
+
+The public CLI envelope remains schema 1. Its canonical Codex lifecycle state
+is versioned independently at `data.migration`:
+
+```json
+{
+  "schema_version": 1,
+  "data": {
+    "migration_state": "plugin_installed_restart_required",
+    "migration": {
+      "schema_version": "2",
+      "state": "plugin_installed_app_restart_required"
+    }
+  }
+}
+```
+
+New consumers use `data.migration.schema_version` and `data.migration.state`.
+`data.migration_state` remains a deprecated schema-1 compatibility field and
+retains its former value. New consumers should follow the canonical v2 state
+and restart the Codex application before checking activation again. If the
+process transition completed but Safeword received no current lifecycle hook
+proof, status instead reports `plugin_installed_hook_activation_failed`; it does
+not ask for another restart and keeps protection unverified for that surface.
+
+### safeword codex clean-guidance
+
+Preview destructive deactivation of recognized legacy Safeword profile
+guidance while preserving unrelated profile content and a recovery backup:
+
+```bash
+bunx safeword@latest codex clean-guidance
+# Then run the exact --yes --plan <plan-id> command returned by the preview.
+```
+
+The command never treats a backup as proof that guidance is inactive. It
+requires exact-plan confirmation, reports what is deactivated and preserved,
+and advertises `safeword codex recover` as the recovery path.
+
+### safeword codex migrate
+
+Resume the safe migration for the current profile and repository:
+
+```bash
+bunx safeword@latest codex migrate
+```
+
+This explicit flow remains available for diagnosis and recovery. Ordinary
+install or upgrade now handles a fully recognized, unmodified legacy installation
+automatically: it installs the profile plugin first, creates the SessionStart
+bootstrap, then transactionally backs up and removes the recognized legacy
+assets. If installation fails, the complete legacy installation remains.
+
+Once status reports `compatibility`, preview or explicitly confirm
+finalization:
+
+```bash
+bunx safeword@latest codex migrate --finalize --json
+bunx safeword@latest codex migrate --finalize --yes --plan <plan-id>
+```
+
+The preview includes the exact paths, removed config blocks, immutable plan
+identity, and a copyable apply command. Safeword rejects the apply if any
+planned repository input changed after preview. Finalization requires current
+hook-execution proof. It backs up the complete
+pre-migration state, removes only the finite Safeword-owned legacy inventory,
+preserves custom Codex content, records plugin mode, and installs a concise
+repository bootstrap for teammates without the profile plugin.
+
+`--remove-legacy-hooks` is a deprecated alias for finalization and obeys the
+same proof, confirmation, backup, and recovery rules.
+
+### safeword codex recover
+
+If status reports `recovery_required`, restore the backed-up pre-finalization
+state:
+
+```bash
+bunx safeword@latest codex recover
+```
+
+Recovery first returns an exact plan and copyable `--yes --plan <plan-id>`
+command. It refuses to overwrite files edited after finalization and names the
+conflicting path. Resolve that edit before retrying.
+
+These commands require Bun. Normal `install` creates or merges one marked
+`[[hooks.SessionStart]]` bootstrap in `.codex/config.toml`; it installs no
+PreToolUse or command-interception hook. At task start the bootstrap exits
+successfully and is silent only when exact profile, project, version, and task
+proof exists. Otherwise it emits a prominent warning, explains that work may
+continue without Safeword protection, and gives one recovery action. Plugin
+hooks run the cached bundled CLI with
+`bun --no-env-file --cwd "${PLUGIN_ROOT}" "${PLUGIN_ROOT}/runtime/cli.js"`.
+The host payload identifies the project directory. These hooks never install
+packages at runtime or bypass Codex hook trust.
+
+Installing the plugin does not enroll repositories. Project-scoped Codex gates
+and state activate only after `safeword install` creates
+`.safeword/enrolled` (older installs: `.safeword/SAFEWORD.md`); before then they fail open without creating
+`.project/`. After enrollment, a workflow creates missing framework-owned
+transient state and its precise ignore rule on demand without rerunning install;
+it never creates missing authored principles, tickets, or configuration.
+
+### Legacy: safeword migrate codex-plugin
+
+`safeword migrate codex-plugin` remains supported for existing scripts and
+routes through the same migration state machine. New automation should use
+`safeword codex migrate`.
+
+Run `safeword plan` to preview reconciliation without changing the project.
+
+<footer class="docs-footer">
+
+[GitHub](https://github.com/ArcadeAI/safeword) · MIT License · © 2026
+
+</footer>

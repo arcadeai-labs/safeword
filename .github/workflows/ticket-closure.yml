@@ -1,0 +1,32 @@
+name: Ticket closure check
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  merge_group:
+    types: [checks_requested]
+
+permissions:
+  contents: read
+
+jobs:
+  ticket:
+    name: Ticket closure
+    if: github.event_name == 'merge_group' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      # Both events check out a synthetic merge commit. Compare that exact tree
+      # with its base, counting a ticket moved to completed/ only at its destination.
+      - name: Check ticket closure on the combined tree
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: |
+          git diff --name-only --find-renames "$BASE" HEAD -- > "$RUNNER_TEMP/tickets.txt"
+          bun scripts/check-pr-ticket-done.ts --changed-files "$RUNNER_TEMP/tickets.txt"

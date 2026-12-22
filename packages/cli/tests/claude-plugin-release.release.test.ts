@@ -1,0 +1,245 @@
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import nodePath from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+
+import { candidateEnvironment } from '../scripts/lib/claude-candidate.js';
+import { TIMEOUT_ACCEPTANCE_LANE } from './helpers';
+import { candidatePlugin } from './helpers/claude-candidate.js';
+
+const CLI_ROOT = nodePath.resolve(import.meta.dirname, '..');
+const REPO_ROOT = nodePath.resolve(CLI_ROOT, '../..');
+
+describe('Claude plugin release contract', () => {
+  it(
+    'binds the candidate catalogue to package version, hooks, inventory, and guidance',
+    () => {
+      const result = spawnSync('bun', ['scripts/check-claude-plugin-release.ts'], {
+        cwd: CLI_ROOT,
+        env: {
+          ...process.env,
+          ...candidateEnvironment(candidatePlugin),
+        },
+        encoding: 'utf8',
+      });
+      expect(`${result.stdout}${result.stderr}`).toContain(
+        'Claude plugin release contract is aligned',
+      );
+      expect(result.status).toBe(0);
+      // The check spawns two generator `--check` runs (historical catalogue and
+      // plugin bundle), ~15s on an idle machine. Slow CI runners have pushed it
+      // past 30s on Node 22, so give it acceptance-lane headroom.
+    },
+    TIMEOUT_ACCEPTANCE_LANE,
+  );
+
+  it('documents the real-host upgrade gate in the maintainer release path', () => {
+    const readme = readFileSync(nodePath.join(REPO_ROOT, 'README.md'), 'utf8');
+    const runbookPath = nodePath.join(CLI_ROOT, 'tests/smoke/claude-plugin-manual-acceptance.md');
+    const runbook = readFileSync(runbookPath, 'utf8');
+
+    expect(readme).toContain('Claude plugin manual acceptance runbook');
+    expect(runbook).toContain('previous stable release');
+    expect(runbook).toContain('same marketplace name');
+    expect(runbook).toContain('exact candidate tag');
+    expect(runbook).toContain('canonical candidate cache root');
+    expect(runbook).toContain('Stable publication is blocked');
+  });
+
+  it('keeps fallback review self-contained in the candidate plugin', () => {
+    const skill = readFileSync(
+      nodePath.join(candidatePlugin, 'skills/finish-review/SKILL.md'),
+      'utf8',
+    );
+    const reviewer = readFileSync(
+      nodePath.join(candidatePlugin, 'agents/safeword-reviewer.md'),
+      'utf8',
+    );
+
+    for (const asset of [skill, reviewer]) {
+      expect(asset).toContain('"${CLAUDE_PLUGIN_ROOT}"/skills/finish-review/REVIEWER.md');
+      expect(asset).not.toContain('.safeword/skills/finish-review/REVIEWER.md');
+    }
+  });
+
+  it('uses Claude project metadata directly for inline native skill commands', () => {
+    const skill = readFileSync(
+      nodePath.join(candidatePlugin, 'skills/quality-review/SKILL.md'),
+      'utf8',
+    );
+
+    expect(skill).toContain(
+      '!`bun "${CLAUDE_PLUGIN_ROOT}/runtime/hooks/record-skill-invocation.ts" "$CLAUDE_PROJECT_DIR" quality-review',
+    );
+    expect(skill).not.toMatch(/^!`[^`\n]*\$\(/mu);
+  });
+
+  it('declares the packaged skills directory to the native Claude host', () => {
+    const manifest = JSON.parse(
+      readFileSync(nodePath.join(candidatePlugin, '.claude-plugin/plugin.json'), 'utf8'),
+    ) as { skills?: unknown };
+    const marketplace = JSON.parse(
+      readFileSync(nodePath.join(REPO_ROOT, '.claude-plugin/marketplace.json'), 'utf8'),
+    ) as { plugins?: { name?: unknown; skills?: unknown }[] };
+    const safeword = marketplace.plugins?.find(plugin => plugin.name === 'safeword');
+
+    expect(manifest.skills).toEqual(['./skills']);
+    expect(safeword?.skills).toEqual(['./skills']);
+  });
+
+  it.each([
+    ['true', 'false'],
+    ['false', 'true'],
+    ['', 'true'],
+  ])('sets npm provenance for repository.private="%s"', (isPrivate, provenance) => {
+    const workflow = parse(
+      readFileSync(nodePath.join(REPO_ROOT, '.github/workflows/release.yml'), 'utf8'),
+    ) as {
+      jobs: { publish: { steps: { env?: Record<string, string>; run?: string }[] } };
+    };
+    const publish = workflow.jobs.publish.steps.find(step => step.run?.includes('npm publish ./'));
+    expect(publish?.env?.SOURCE_PRIVATE).toBe('${{ github.event.repository.private }}');
+    // Run the actual release step with a shell function in place of npm.
+    const result = spawnSync(
+      'bash',
+      ['-eu', '-c', `npm() { printf '%s\\n' "$@"; }\n${publish?.run}`],
+      {
+        env: { SOURCE_PRIVATE: isPrivate, GITHUB_REF_NAME: 'v2.1.1', PATH: '/usr/bin:/bin' },
+        encoding: 'utf8',
+      },
+    );
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout.trim().split('\n')).toEqual([
+      'publish',
+      './release-artifacts/safeword-*.tgz',
+      `--provenance=${provenance}`,
+      '--access',
+      'public',
+      '--tag',
+      'latest',
+      '--ignore-scripts',
+    ]);
+  });
+
+  it('promotes one monotonic stable channel only after stable publication', () => {
+    const workflow = readFileSync(
+      nodePath.join(REPO_ROOT, '.github/workflows/release.yml'),
+      'utf8',
+    );
+    expect(workflow).toContain('group: safeword-stable-release');
+    expect(workflow.slice(0, workflow.indexOf('bun pm pack'))).toContain(
+      'bun run --cwd packages/cli check:claude-plugin',
+    );
+    expect(workflow).toContain('needs: publish');
+    expect(workflow.slice(workflow.indexOf('  promote-stable:'))).toContain(
+      "if: ${{ !cancelled() && needs.publish.result == 'success' && !contains(github.ref_name, '-') }}",
+    );
+    expect(workflow).toContain('npm view "safeword@$TAG_VERSION" version');
+    expect(workflow).toContain('git push origin "$GITHUB_SHA:refs/heads/stable"');
+    expect(workflow).not.toMatch(/git push[^\n]*(?:--force|-f\b)/u);
+  });
+
+  it('does not block publication on the live advisory compatibility proof', () => {
+    const workflow = readFileSync(
+      nodePath.join(REPO_ROOT, '.github/workflows/release.yml'),
+      'utf8',
+    );
+    const publishJob = workflow.slice(
+      workflow.indexOf('  publish:'),
+      workflow.indexOf('  promote-stable:'),
+    );
+    const publishConditionMatch = /\n {4}if: >-\n(?<condition>[\s\S]*?)\n {4}runs-on:/u.exec(
+      publishJob,
+    );
+    const publishCondition = publishConditionMatch?.groups?.condition
+      ?.replaceAll(/\s+/gu, ' ')
+      .trim();
+    expect(workflow).toContain(
+      'publish:\n    name: Publish to npm\n    needs: [build, verify-local-retro-production]',
+    );
+    expect(publishCondition).toBe(
+      "${{ !cancelled() && needs.build.result == 'success' && ((needs.build.outputs.local-retro-cutover-enabled == 'true' && needs.verify-local-retro-production.result == 'success') || (needs.build.outputs.local-retro-cutover-enabled == 'false' && needs.verify-local-retro-production.result == 'skipped')) }}",
+    );
+    expect(workflow).toContain("typeof enabled !== 'boolean'");
+    expect(workflow).not.toContain('advisory-pr-review-smoke:');
+    expect(workflow).not.toContain('pr-review-smoke');
+    expect(workflow).not.toContain('SAFEWORD_PR_REVIEW_SMOKE_TOKEN');
+  });
+
+  it('checks out full history before verifying local retro evidence ancestry', () => {
+    const workflow = readFileSync(
+      nodePath.join(REPO_ROOT, '.github/workflows/release.yml'),
+      'utf8',
+    );
+    const verifierJob = workflow.slice(
+      workflow.indexOf('  verify-local-retro-production:'),
+      workflow.indexOf('  publish:'),
+    );
+
+    expect(verifierJob).toContain('environment: retro-production-readiness');
+    expect(verifierJob).toContain('fetch-depth: 0');
+    expect(verifierJob).toContain(
+      'RESULT=$(bun --no-install packages/cli/scripts/verify-local-retro-production-readiness.ts)',
+    );
+    expect(verifierJob).toContain(
+      '[ "$RESULT" != \'Local retro production readiness verified.\' ]',
+    );
+  });
+
+  it('runs the protected verifier through the exact source command and fails closed', () => {
+    const result = spawnSync(
+      'bun',
+      ['--no-install', 'packages/cli/scripts/verify-local-retro-production-readiness.ts'],
+      {
+        cwd: REPO_ROOT,
+        encoding: 'utf8',
+      },
+    );
+
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe('');
+    expect(result.stderr.trim()).not.toBe('');
+  }, 30_000);
+
+  it('validates enabled local evidence even while relay readiness is disabled', () => {
+    const buildConfig = readFileSync(nodePath.join(CLI_ROOT, 'tsup.config.ts'), 'utf8');
+
+    expect(buildConfig).toMatch(
+      /if \(!manifest\.enabled\) \{\s+localRetroAncestorPairs\(\);\s+return disabled;\s+\}/u,
+    );
+  });
+
+  it('watches platform drift with a sandbox-only advisory canary', () => {
+    const canary = readFileSync(
+      nodePath.join(REPO_ROOT, '.github/workflows/advisory-pr-review-canary.yml'),
+      'utf8',
+    );
+    const readme = readFileSync(nodePath.join(REPO_ROOT, 'README.md'), 'utf8');
+
+    expect(canary).toContain('workflow_dispatch:');
+    expect(canary).toContain("cron: '37 5 * * *'");
+    expect(canary).toContain("github.event_name == 'schedule'");
+    expect(canary).toContain('github.event.repository.default_branch');
+    expect(canary).toContain('environment: pr-review-smoke');
+    expect(canary).toContain('actions/create-github-app-token@');
+    expect(canary.match(/actions\/create-github-app-token@/gu)).toHaveLength(2);
+    expect(canary).toContain('vars.SAFEWORD_PR_REVIEW_SMOKE_APP_CLIENT_ID');
+    expect(canary).toContain('secrets.SAFEWORD_PR_REVIEW_SMOKE_APP_PRIVATE_KEY');
+    expect(canary).toContain('owner: ArcadeAI');
+    expect(canary).toContain('owner: TheMostlyGreat');
+    expect(canary.match(/repositories: safeword-pr-review-smoke-base/gu)).toHaveLength(2);
+    expect(canary.match(/permission-workflows: write/gu)).toHaveLength(2);
+    expect(canary).not.toContain('permission-administration');
+    expect(canary).not.toContain('permission-environments');
+    expect(canary).not.toContain('SAFEWORD_PR_REVIEW_SMOKE_TOKEN');
+    expect(canary).toContain('SAFEWORD_PR_REVIEW_SMOKE_FORK_TOKEN');
+    expect(canary).toContain('smoke:pr-review:disposable');
+    expect(readme).toContain('ArcadeAI/safeword-pr-review-smoke-base');
+    expect(readme).toContain('TheMostlyGreat/safeword-pr-review-smoke-base');
+    expect(readme).toContain('safeword-pr-review-model');
+    expect(readme).toMatch(/must not have authority\s+over production\s+repositories/u);
+    expect(readme).toMatch(/independently closes the pull\s+request/u);
+  });
+});

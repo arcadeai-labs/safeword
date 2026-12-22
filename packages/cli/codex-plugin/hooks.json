@@ -1,0 +1,69 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun --no-env-file --cwd \"${PLUGIN_ROOT}\" \"${PLUGIN_ROOT}/runtime/cli.js\" hook codex session-start --plugin-hook",
+            "timeout": 120,
+            "statusMessage": "Loading Safeword standing instructions"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^(apply_patch|Bash|Edit|Write)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun --no-env-file --cwd \"${PLUGIN_ROOT}\" \"${PLUGIN_ROOT}/runtime/cli.js\" hook codex pre-tool-use --plugin-hook",
+            "timeout": 30,
+            "statusMessage": "Checking Safeword edit gates"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^(apply_patch|Bash|Edit|Write)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun --no-env-file --cwd \"${PLUGIN_ROOT}\" \"${PLUGIN_ROOT}/runtime/cli.js\" hook codex post-tool-use --plugin-hook",
+            "timeout": 30,
+            "statusMessage": "Surfacing Safeword post-tool context"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun --no-env-file --cwd \"${PLUGIN_ROOT}\" \"${PLUGIN_ROOT}/runtime/cli.js\" hook codex user-prompt-submit --plugin-hook",
+            "timeout": 30,
+            "statusMessage": "Checking queued Safeword prompt context"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun --no-env-file --cwd \"${PLUGIN_ROOT}\" \"${PLUGIN_ROOT}/runtime/cli.js\" hook codex stop --plugin-hook",
+            "timeout": 2400,
+            "statusMessage": "Checking Safeword stop continuation"
+          }
+        ]
+      }
+    ]
+  }
+}

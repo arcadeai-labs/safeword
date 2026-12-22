@@ -1,0 +1,29 @@
+{
+  "feature": "features/approve-reviewed-scenarios-in-chat.feature",
+  "scenarios": {
+    "Quoting a question does not present it for approval": [
+      "packages/cli/tests/review/scenario-handoff.test.ts",
+      "rejects a quoted approval question"
+    ],
+    "A short answer cannot approve a displaced or stale question": [
+      "packages/cli/tests/review/scenario-handoff.test.ts",
+      "rejects the short answer when %s"
+    ],
+    "Delivering a direct answer twice records one approval": [
+      "packages/cli/tests/review/scenario-handoff.test.ts",
+      "accepts \"%s\" only as the direct answer to the reviewed question"
+    ],
+    "An older request needs the full phrase for the matching review": [
+      "packages/cli/tests/review/scenario-handoff.test.ts",
+      "checks the reply to an older request: %s"
+    ],
+    "The saved decision determines recovery after an interruption": [
+      "packages/cli/tests/review/scenario-handoff.test.ts",
+      "rechecks the actual approval after an interruption: %s"
+    ],
+    "A fresh answer after a failed save opens planning once": [
+      "packages/cli/tests/review/scenario-handoff.test.ts",
+      "accepts one fresh answer after restoring ticket writes"
+    ]
+  }
+}

@@ -1,0 +1,115 @@
+# Defensive: Claude Code's parallel-worktree flow can leave parent
+# .git/config with `core.bare = true` mid-flight, which makes every
+# git op in this worktree fail with "fatal: not a work tree". Reset
+# before any subsequent git activity. Idempotent no-op when not set.
+GIT_COMMON_DIR=$(git rev-parse --git-common-dir 2> /dev/null)
+[ -n "$GIT_COMMON_DIR" ] && git config -f "$GIT_COMMON_DIR/config" core.bare false 2> /dev/null
+
+# Nothing staged (e.g. `git commit --allow-empty`): every check below
+# validates staged or repo content that this commit cannot change, and
+# lint-staged prints a confusing "could not find any staged files" line
+# (issue #862). Exit quietly instead of running the full pipeline.
+if git rev-parse --verify HEAD > /dev/null 2>&1 && git diff --cached --quiet; then
+  exit 0
+fi
+
+# Git hooks also need the repository pins in non-interactive shells.
+PATH=$(scripts/dev --print-path) || exit 1
+export PATH
+
+# Fail if nested config directories/files exist (indicates setup ran from wrong directory)
+# Uses schema-derived patterns to stay in sync with what safeword creates
+bun scripts/check-nested-configs.ts || exit 1
+
+# Version sync: package.json is source of truth; plugin manifests and all
+# packaged Codex hook commands must use the same CLI version.
+bun scripts/check-version-sync.ts || exit 1
+
+# Parity contracts: SAFEWORD_SCHEMA.contracts must hold (ticket 144).
+# Pairs are NOT enforced here — release test catches pair drift; template
+# iteration mid-development is normal. Bypassable with --no-verify.
+bun scripts/parity-check.ts --mode=contracts-only || exit 1
+
+# Duplicate-ID guard (ticket 158): two ticket folders with the same `id:`
+# frontmatter is silent corruption — fail loud before it lands in main.
+bun scripts/check-ticket-ids.ts || exit 1
+
+# Dogfood-direction guard: staging only the .safeword/ side of a pair
+# means `bunx safeword install` would silently overwrite the edit.
+# Block until canonical is also staged. Bypassable with --no-verify.
+bun scripts/check-dogfood-direction.ts || exit 1
+
+# Friendly guard: husky prepends node_modules/.bin to PATH, but only resolves
+# binaries that actually exist on disk. Fresh git worktrees (and fresh clones)
+# don't have node_modules installed yet, so bare `lint-staged` would fail with
+# "command not found". Replace that with an actionable message.
+# See also: the core.bare reset at the top of this file (ticket #141) — both
+# defend against fresh-worktree breakage in Claude Code's parallel flow.
+if [ ! -x node_modules/.bin/lint-staged ]; then
+  echo "pre-commit: node_modules not installed in this worktree. Run \`bun install\` first." >&2
+  exit 1
+fi
+
+# Invoke by the same explicit path the guard just validated, NOT bare
+# `lint-staged` (ticket 9P3VVH). husky's _/h prepends a *relative*
+# `node_modules/.bin` to PATH; with core.hooksPath living in the main repo's
+# config, that entry doesn't reliably resolve when committing from a worktree,
+# so bare `lint-staged` fails even though the binary exists on disk. The
+# explicit path has no PATH dependency.
+node_modules/.bin/lint-staged || exit 1
+
+PARITY_MIRROR_DIRS=".claude .agents .cursor .safeword packages/cli/codex-plugin"
+
+# Pre-existing working-tree changes in the mirror dirs — unstaged tracked edits
+# PLUS untracked (non-ignored) files. If present, running parity:fix could
+# overwrite a hand-edited mirror, so we skip and let the committer resolve it.
+# (`git diff` omits untracked; `ls-files --others` covers new files. Staged
+# changes are intentionally excluded — a normal template+mirror trio-edit has the
+# mirror already staged and must NOT trip the skip.)
+mirror_worktree_changes() {
+  git diff --name-only -- $PARITY_MIRROR_DIRS
+  git ls-files --others --exclude-standard -- $PARITY_MIRROR_DIRS
+}
+
+# Template->mirror auto-heal (#768/#1146): lint-staged's `prettier --write` above
+# reformats packages/cli/templates/** but NOT the .claude/.agents/.safeword/.cursor
+# mirrors (they are prettier-ignored), silently desyncing the pair. Re-sync the
+# mirrors from the just-formatted templates and stage them — the same
+# auto-fix-and-restage model lint-staged already uses for eslint/prettier. Only
+# runs when a template is staged; parity:fix touches schema-registered pairs
+# only (repo-local skills like versioning have no template and are untouched).
+# Bypassable with --no-verify.
+if git diff --cached --name-only | grep -q '^packages/cli/templates/'; then
+  if [ -n "$(mirror_worktree_changes)" ]; then
+    echo "pre-commit: unstaged/untracked mirror changes present — skipping parity auto-sync." >&2
+    echo "  Run \`bun scripts/parity-check.ts --fix\` and stage the result if a pair drifted." >&2
+  else
+    # Stage exactly the paths parity:fix reports syncing (lines like "  - <path>").
+    # Using its own output — not `git diff` — so a FIRST-TIME pair, whose mirror
+    # parity:fix CREATES as an untracked file, is still detected and staged
+    # (git diff omits untracked; #1415 review). Wording-coupled, but fail-safe:
+    # if extraction ever misses a path, the drift falls through to CI's parity gate.
+    PARITY_HEALED=$(bun scripts/parity-check.ts --fix 2> /dev/null | sed -n 's/^  - //p') || true
+    if [ -n "$PARITY_HEALED" ]; then
+      echo "→ parity: re-synced mirror(s) from templates —"
+      printf '%s\n' "$PARITY_HEALED" | while IFS= read -r healed_path; do
+        [ -n "$healed_path" ] || continue
+        echo "    $healed_path"
+        git add -- "$healed_path"
+      done
+    fi
+  fi
+fi
+
+# Check all five surfaces, including an isolated Claude build on feature branches.
+# Version bumps must also include an up-to-date marketplace snapshot.
+# Bypassable with --no-verify.
+if git diff --cached --name-only | grep -qE '^(packages/cli/package\.json$|packages/cli/templates/|packages/cli/codex-plugin/|packages/cli/src/cursor-wrappers\.ts|plugin/|\.claude/|\.agents/|\.cursor/|\.safeword/)'; then
+  bun packages/cli/scripts/check-generated-surfaces.ts || exit 1
+fi
+
+# Boundary reconciliation gate (CDRJTW, #810 slice 1): warn-and-record over
+# staged ticket artifacts. Exits 0 by contract — `|| true` is belt-and-braces
+# so a broken bun/CLI can never block a commit.
+bun packages/cli/src/cli.ts boundary --at commit || true
+[ -x node_modules/.bin/safeword ] && node_modules/.bin/safeword boundary --at commit || true # Safeword boundary gate: warn-only; removed by `safeword uninstall --agents=none`

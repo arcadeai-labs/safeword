@@ -1,0 +1,6 @@
+{
+  "integration": "codex",
+  "operation": "upgrade",
+  "result_sha256": "082761d3017de7ac5ea90946c20c498567d37814a64f2c175db6ab685e261322",
+  "tree_sha256": "f3c4f6a725b5690d3ce9c19f3344ed9b2261b70d4b6140329c72f888626989f5"
+}

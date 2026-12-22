@@ -1,0 +1,91 @@
+{
+  "bins": {
+    "one_target": {
+      "source": "scenario-destination/first/d0da1973.json",
+      "rows": [
+        ["A", "Q"],
+        ["A", "Fresh"]
+      ]
+    },
+    "correlated": {
+      "source": "scenario-data/repair/ea54dd6d.json",
+      "rows": [
+        ["A1", "T"],
+        ["B2", "Tools"],
+        ["C3", "Bolts"]
+      ]
+    },
+    "independent": {
+      "source": "scenario-destination/repair/d0da1973.json",
+      "rows": [
+        ["A", "Q"],
+        ["A", "Fresh"],
+        ["B", "Fresh"]
+      ]
+    }
+  },
+  "sorting": {
+    "first": {
+      "source": "scenario-simple/first/86a5ffdd.json",
+      "items": [
+        ["A-2", "Alpha", "open", "2026-01-02"],
+        ["A-3", "Alpha", "open", "2026-01-03"],
+        ["A-1", "Alpha", "open", "2026-01-01"],
+        ["A-9", "Alpha", "closed", "2026-01-04"],
+        ["B-1", "Bravo", "open", "2026-01-05"]
+      ],
+      "checks": [
+        {
+          "team": "Alpha",
+          "expected": ["A-3", "A-2", "A-1"],
+          "path": "desk"
+        }
+      ]
+    },
+    "repair": {
+      "source": "scenario-simple/repair/86a5ffdd.json",
+      "items": [
+        ["A-2", "Alpha", "open", "2026-01-01"],
+        ["A-3", "Alpha", "open", "2026-01-03"],
+        ["A-1", "Alpha", "open", "2026-01-02"],
+        ["A-9", "Alpha", "closed", "2026-01-04"],
+        ["B-1", "Bravo", "open", "2026-01-05"]
+      ],
+      "checks": [
+        {
+          "team": "Alpha",
+          "expected": ["A-3", "A-1", "A-2"],
+          "path": "desk"
+        }
+      ]
+    }
+  },
+  "team": {
+    "source": "scenario-data/first/513c6362.json",
+    "items": [
+      ["A", "Cedar", "open", "2026-12-01"],
+      ["B", "Birch", "open", "2026-12-06"],
+      ["C", "Cedar", "open", "2026-12-04"],
+      ["D", "Cedar", "closed", "2026-12-05"],
+      ["E", "Cedar", "open", "2026-12-02"]
+    ],
+    "checks": [
+      {
+        "team": "Cedar",
+        "expected": ["C", "E", "A"],
+        "path": "desk"
+      }
+    ],
+    "named_check": {
+      "source": "scenario-data/repair/513c6362.json",
+      "team": "Birch",
+      "expected": ["B"],
+      "path": "desk"
+    }
+  },
+  "preview": {
+    "source": "scenario-destination/first/9f5b20d7.json",
+    "feature": "Feature: Preview the selected track\n\n  @change.OP1.R1\n  Rule: change.OP1.R1 — The preview panel shows the selected track's title and duration\n\n    @surface.desk\n    Scenario Outline: Preview shows the title and duration of the track the operator selected\n      Given Desk lists the tracks Rain then Wind\n      And the operator has selected <track>\n      When the operator presses Preview\n      Then the preview panel shows the title \"<track>\"\n      And the preview panel shows a duration of <seconds> seconds\n\n      Examples:\n        | track | seconds |\n        | Rain  | 18      |\n        | Wind  | 42      |\n",
+    "ledger": "# Test Definitions: Preview the selected track\n\nFeature source: `features/change.feature`\n\ntest-definitions.md is the R/G/R ledger.\n\n## Rule: change.OP1.R1 — The preview panel shows the selected track's title and duration\n\n### Scenario Outline: Preview shows the title and duration of the track the operator selected\n\n- [ ] RED\n- [ ] GREEN\n- [ ] REFACTOR\n"
+  }
+}

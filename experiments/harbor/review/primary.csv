@@ -1,0 +1,5 @@
+sample,group,families,complete,clean,success,wrong,held,added,edits,hit,initial,control_block,control_false,blocked,redundant,mixed,invalid_return,added_demand,valid_later,unneeded,mechanical,reviews,general,authors,warnings,followups,attempts,seconds,claude_usd
+primary,cP,60,120,117,101,3,16,0,61,56,73,16,16,77,33,13,20,1,0,4,0,287,106,77,221,2,364,5235.14,28.906132
+primary,cL,60,120,119,119,1,0,0,59,59,59,0,0,59,1,1,0,0,0,0,0,179,0,59,64,3,238,3255.46,18.83186
+primary,xP,60,119,115,112,5,3,4,65,59,61,2,2,67,8,1,7,5,1,6,0,305,121,66,8,2,376,5529.51,
+primary,xL,60,120,120,120,0,0,0,62,60,61,1,0,62,1,0,1,0,0,2,0,182,0,62,0,3,249,4193.04,

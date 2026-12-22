@@ -1,0 +1,5 @@
+group,hit,control_false,success,wrong,held,invalid_return,unneeded,edits,added,reviews,authors,attempts,incomplete,review_attempts,timeouts,successful_pairs_only
+cP,56,16,100,4,16,20,4,61,0,287,77,364,0,287,0,100
+cL,59,0,118,2,0,0,0,59,0,179,59,238,0,179,0,118
+xP,59,2,111,6,3,7,5,65,4,305,66,376,1,310,5,111
+xL,60,0,119,1,0,1,1,62,0,182,62,249,0,187,5,118
