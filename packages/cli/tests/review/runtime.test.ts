@@ -441,6 +441,74 @@ describe('headless reviewer output adapters', () => {
 });
 
 describe('reviewer arguments', () => {
+  it.skipIf(process.platform === 'win32')(
+    'uses the signed-in Keychain home for planning without loading the user config',
+    async () => {
+      const bin = trustedTemporaryDirectory();
+      const home = temporaryDirectory();
+      vi.stubEnv('CODEX_HOME', home);
+      vi.stubEnv('PATH', bin);
+      writeFileSync(nodePath.join(home, 'config.toml'), 'cli_auth_credentials_store = "keyring"\n');
+      writeFileSync(
+        nodePath.join(bin, 'codex'),
+        `#!${process.execPath}
+const args = process.argv.slice(2);
+if (args.includes('--help')) {
+  console.log(args[0] === 'app-server' ? '--stdio --config' : ${JSON.stringify(REVIEWER_CAPABILITIES.codex)});
+  process.exit(0);
+}
+if (process.env.CODEX_HOME !== ${JSON.stringify(home)}) {
+  // The server launches successfully but rejects the unsigned-in turn.
+  console.log(JSON.stringify({ id: 3, error: { code: -32000, message: 'Sign in required' } }));
+  process.exit(0);
+}
+if (args[0] !== 'exec' || !args.includes('--ignore-user-config') ||
+    !args.includes('cli_auth_credentials_store="keyring"') || !args.includes('read-only')) process.exit(5);
+process.stdin.resume();
+const text = JSON.stringify(${JSON.stringify({ ...output, reviewer_agent: 'codex' })});
+process.stdin.on('end', () => console.log(JSON.stringify({
+  type: 'item.completed', item: { type: 'agent_message', text }
+})));
+`,
+        { mode: 0o755 },
+      );
+      const packet: ReviewPacket = {
+        schema_version: 1,
+        dispatch_id: 'dispatch-1',
+        kind: 'plan-implementation',
+        logical_files: [],
+      };
+      await expect(
+        runHeadlessReviewer('codex', packet, temporaryDirectory(), temporaryDirectory()),
+      ).resolves.toMatchObject({ reviewer_agent: 'codex', verdict: 'approve' });
+    },
+  );
+
+  it('retains only the selected Keychain backend in an isolated Codex review', () => {
+    const home = temporaryDirectory();
+    const config = nodePath.join(home, 'config.toml');
+    const args = () => reviewerArguments('codex', undefined, undefined, { CODEX_HOME: home });
+    const baseline = args();
+    writeFileSync(
+      config,
+      'cli_auth_credentials_store = "keyring"\n[mcp_servers.extra]\ncommand = "untrusted"\n',
+    );
+    expect(args()).toEqual([
+      ...baseline.slice(0, -1),
+      '--config',
+      'cli_auth_credentials_store="keyring"',
+      '-',
+    ]);
+    for (const other of [
+      '[profiles.example]\ncli_auth_credentials_store = "keyring"',
+      'cli_auth_credentials_store = "file"',
+      '[invalid',
+    ]) {
+      writeFileSync(config, other);
+      expect(args()).toEqual(baseline);
+    }
+  });
+
   it('places Codex model and schema flags before the trailing stdin marker', () => {
     const args = reviewerArguments('codex', 'gpt-test', '/tmp/schema.json');
 

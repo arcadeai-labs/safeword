@@ -33,3 +33,17 @@ function opaqueTicketIdentifiers(document: Document): Record<string, string> {
   }
   return identifiers;
 }
+
+/** A phase link can be a one-key YAML mapping or one quoted "phase: path" item. */
+export function ticketAnchor(entry: unknown): { phase: string; path: string } | undefined {
+  if (typeof entry === 'string') {
+    const separator = entry.indexOf(':');
+    if (separator <= 0 || /[\r\n]/u.test(entry)) return;
+    return { phase: entry.slice(0, separator).trim(), path: entry.slice(separator + 1).trim() };
+  }
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return;
+  const fields = Object.entries(entry);
+  const pair = fields[0];
+  if (!pair || fields.length !== 1 || typeof pair[1] !== 'string') return;
+  return { phase: pair[0], path: pair[1] };
+}

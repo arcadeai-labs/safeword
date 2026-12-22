@@ -32,6 +32,7 @@ import {
 } from './job.js';
 import { acceptedLedger, recordedRows } from './ledger-progress.js';
 import { scenarioSource } from './planning-role-context.js';
+import { beforeScenarioActivation } from './scenario-activation.js';
 
 type Action = 'inspect' | 'prepare' | 'stop' | 'reply';
 interface Result {
@@ -217,9 +218,14 @@ function matches(cwd: string, ticket: string, saved: Decision, evidence: string)
     Object.entries(saved.revision.files).every(([name, digest]) => {
       const bytes = readFileSync(path.join(cwd, name));
       if (hash(bytes) === (name === ticket ? saved.logged : digest)) return true;
+      if (!saved.logged || !['recording', 'accepted'].includes(saved.stage)) return false;
+      const content = bytes.toString('utf8');
+      if (name === saved.revision.source) {
+        const original = beforeScenarioActivation(cwd, name, content);
+        return original !== undefined && hash(original) === digest;
+      }
       return (
-        ['recording', 'accepted'].includes(saved.stage) &&
-        acceptedLedger(cwd, ticket, name, bytes.toString('utf8'), {
+        acceptedLedger(cwd, ticket, name, content, {
           digest,
           recordedRows: saved.recordedRows,
         }) !== undefined

@@ -622,6 +622,20 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
       },
     },
   ),
+  command('ticket delivery-status', 'Show local closure and the next missing check', 'observe', {
+    syntax: 'delivery-status <ticketId>',
+    fixture: { argv: ['ticket', 'delivery-status', 'fixture'], environment: MACHINE_ENVIRONMENT },
+  }),
+  command(
+    'ticket verify-closure',
+    'Run project tests and record verified local closure',
+    'mutate',
+    {
+      syntax: 'verify-closure <ticketId>',
+      networkPolicy: 'declared',
+      fixture: { argv: ['ticket', 'verify-closure', 'fixture'], environment: MACHINE_ENVIRONMENT },
+    },
+  ),
   command('ticket delivery-checklist', 'Report feature delivery readiness', 'observe', {
     syntax: 'delivery-checklist <ticketId>',
     fixture: {

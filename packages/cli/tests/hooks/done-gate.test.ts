@@ -20,6 +20,24 @@ import { checkVerifyArtifact, evaluateDoneEvidence } from '../../templates/hooks
 const VALID_VERIFY = '# Verify\n\n**PR Scope:** ✅ Diff matches ticket scope\n';
 
 describe('checkVerifyArtifact', () => {
+  it.each([
+    '**Deps:** ❌ Failed',
+    '**Deps:** Failed',
+    '**Deps:** **❌ Failed**',
+    '## Delivery Checklist\n| Status | contributor_work_incomplete |',
+    '## Delivery Checklist\n| Check | Status |\n| --- | --- |\n| Tests | Failed |',
+    '## Delivery Checklist\n`ticket delivery-checklist FVBT6W`: contributor_work_incomplete — missing proof',
+    '**Delivery Checklist:** `contributor_work_incomplete`',
+  ])('rejects an unsuccessful verification result: %s', entry => {
+    expect(checkVerifyArtifact(VALID_VERIFY + entry).ok).toBe(false);
+  });
+
+  it('ignores historical delivery states in examples and explanations', () => {
+    const report =
+      '## Delivery Checklist\n✅ Complete\nPreviously contributor_work_incomplete\n> Status: contributor_work_incomplete\n```\nStatus: contributor_work_incomplete\n```';
+    expect(checkVerifyArtifact(VALID_VERIFY + report)).toEqual({ ok: true });
+  });
+
   it('passes when a PR-scope line is present and in scope', () => {
     expect(checkVerifyArtifact(VALID_VERIFY)).toEqual({ ok: true });
   });
@@ -34,6 +52,38 @@ describe('checkVerifyArtifact', () => {
       );
     },
   );
+
+  it.each([
+    '**Delivery Checklist:** ❌ Review required',
+    '## Delivery checklist\n\n❌ Safeword returned `review_required`.',
+  ])('withholds verification on an explicit delivery failure: %s', message => {
+    expect(checkVerifyArtifact(VALID_VERIFY + message)).toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/delivery checklist/iu),
+    });
+  });
+
+  it.each(['| Tests | ❌ |', 'Status: ❌ Missing review'])(
+    'rejects an explicit failure in a checklist entry: %s',
+    entry => {
+      expect(checkVerifyArtifact(`${VALID_VERIFY}## Delivery checklist\n${entry}`).ok).toBe(false);
+    },
+  );
+
+  it('keeps past examples and unrelated findings out of the delivery verdict', () => {
+    const report = [
+      VALID_VERIFY,
+      '## Delivery checklist',
+      '✅ Complete',
+      '## Previous attempt',
+      '❌ Failed before the fix',
+      '```md',
+      '## Delivery checklist',
+      '❌ Failed',
+      '```',
+    ].join('\n');
+    expect(checkVerifyArtifact(report)).toEqual({ ok: true });
+  });
 
   it('allows passing lint with a fenced example of an earlier failure', () => {
     const verdict = checkVerifyArtifact(

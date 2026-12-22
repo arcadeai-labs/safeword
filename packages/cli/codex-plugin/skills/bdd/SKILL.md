@@ -53,8 +53,8 @@ phase: implement # intake | define-behavior | scenario-gate | plan-implementatio
 - Scenario-gate complete → offer the optional `$safeword:spike` checkpoint only for an eligible build-only kill-risk, then set `plan-implementation`
 - Implementation Plan reviewed and approved → set `plan-execution`
 - Execution Plan reviewed and current → set `implement`
-- All scenarios pass → set `verify`
-- $safeword:verify + $safeword:audit complete (verify.md exists) → set `done`
+- Last GREEN → finish the outstanding refactor assessment and whole-change review in TDD.md, reconcile the plan and satisfy the review gates before setting `verify`
+- Save passing verify.md before loading $safeword:audit. After a passing audit → follow DONE.md through verification of the closing commit
 
 ### Phase-exit review (Tier 2)
 
@@ -91,8 +91,8 @@ its review target, stamp, and applicable fallback.
 | `plan-implementation` | Continue the implementation plan ([PLAN_IMPLEMENTATION.md](references/PLAN_IMPLEMENTATION.md)) |
 | `plan-execution`      | Continue the execution plan ([PLAN_EXECUTION.md](references/PLAN_EXECUTION.md))                |
 | `implement`           | Find first unchecked scenario, run TDD                                                         |
-| `verify`              | Run $safeword:verify and $safeword:audit, write verify.md                                      |
-| `done`                | Close ticket (verify.md must exist)                                                            |
+| `verify`              | Run $safeword:verify, save passing verify.md, then load and run $safeword:audit                |
+| `done`                | Check local closure on the current commit                                                      |
 
 ---
 

@@ -1,0 +1,150 @@
+import { readFileSync } from 'node:fs';
+import paths from 'node:path';
+
+import {
+  auditBase,
+  deliveryRevisions,
+  ticketReviewPatch,
+} from '../../templates/hooks/lib/closest-base-ref.js';
+import { normalizedExecutionPlanDigest } from '../execution-plan/review-identity.js';
+import {
+  committedText,
+  type DeliveryTree,
+  gitText,
+  ticketProgress,
+} from '../execution-plan/ticket-progress.js';
+import { resolveTicketsDirectory } from '../utils/configured-paths.js';
+
+export interface DeliveryRevision {
+  paths: readonly string[];
+  preimages: ReadonlyMap<string, string>;
+  matchesPatch: (targets: ReadonlySet<string>) => boolean;
+}
+
+function appendedReport(original: string, current: string): boolean {
+  const prefix = original.trimEnd();
+  return !prefix || current.startsWith(`${prefix}\n`) || current.startsWith(`${prefix}\r\n`);
+}
+
+function closureEdit(name: string, original: string, current: string, tree: DeliveryTree): boolean {
+  if (current === original) return true;
+  if (name === 'verify.md') return appendedReport(original, current);
+  if (name === 'execution-plan.md')
+    return normalizedExecutionPlanDigest(current) === normalizedExecutionPlanDigest(original);
+  return ticketProgress(name, original, current, tree);
+}
+
+// Reconstruct this ticket's reviewed bytes or return the first incompatible path.
+export function closurePreimages(
+  tree: DeliveryTree,
+  inspected: string,
+  originals = new Map<string, string>(),
+): string | undefined {
+  const { root, folder, head } = tree;
+  for (const path of changedPaths(root, inspected, head)) {
+    const name = paths.basename(path);
+    if (
+      path !== `${folder}/${name}` ||
+      !['ticket.md', 'impl-plan.md', 'execution-plan.md', 'verify.md'].includes(name)
+    )
+      return path;
+    const current = committedText(root, head, path);
+    if (current === undefined) return path;
+    if (name === 'verify.md' && !gitText(root, ['ls-tree', '--name-only', inspected, '--', path]))
+      continue;
+    const original = committedText(root, inspected, path);
+    if (original === undefined || !closureEdit(name, original, current, tree)) return path;
+    originals.set(path, original);
+  }
+  return undefined;
+}
+
+function changedPaths(root: string, from: string, to: string) {
+  return gitText(root, ['diff', '--name-only', '--no-renames', '-z', from, to, '--'])
+    .split('\0')
+    .filter(Boolean);
+}
+
+// Review status may substitute only this plan's committed checklist progress.
+// Never substitute a historical plan for changes still in the working tree.
+export function* revisionsBeforeProofRefresh(root: string, plan: string) {
+  if (gitText(root, ['status', '--porcelain', '--', plan])) return;
+  const spec = paths.posix.join(paths.posix.dirname(plan), 'spec.md');
+  for (const revision of reviewedRevisions(root, spec, 'HEAD')) {
+    if (revision.preimages.size === 1 && revision.preimages.has(plan)) yield revision;
+  }
+}
+
+function isTicketSpec(root: string, path: string) {
+  return (
+    paths.posix.basename(path) === 'spec.md' &&
+    paths.resolve(root, paths.posix.dirname(path), '..') === resolveTicketsDirectory(root)
+  );
+}
+
+// Only an addition supplies the full spec. This identifies a candidate ticket.
+// The saved patch must still match the complete Git diff byte for byte.
+export function addedPatchSpec(root: string, targets: ReadonlySet<string>): string | undefined {
+  if (targets.size !== 1 || ![...targets][0]?.endsWith('.diff')) return;
+  const base = auditBase(root, 'HEAD');
+  if (!base) return;
+  const added = gitText(root, ['diff', '--diff-filter=A', '--name-only', '-z', base, 'HEAD', '--']);
+  return added
+    .split('\0')
+    .find(
+      path =>
+        isTicketSpec(root, path) &&
+        ticketReviewPatch(root, paths.posix.dirname(path), targets) !== undefined,
+    );
+}
+
+export function ticketSpec(
+  root: string,
+  targets: ReadonlySet<string>,
+  context: ReadonlySet<string>,
+) {
+  return (
+    [...targets, ...context].find(path => isTicketSpec(root, path)) ?? addedPatchSpec(root, targets)
+  );
+}
+
+// Only a clean checkout lets HEAD describe the entire change behind a saved diff.
+export function canRecoverPatchReview(root: string, spec: string, targets: ReadonlySet<string>) {
+  return (
+    targets.size === 1 &&
+    ticketReviewPatch(root, paths.posix.dirname(spec), targets) !== undefined &&
+    !gitText(root, ['status', '--porcelain'])
+  );
+}
+
+// Include the delivered tree and its history back to the last non-closure edit.
+// A follow-up can happen after the audit has been recorded in verify.md.
+export function* reviewedRevisions(
+  root: string,
+  spec: string,
+  head: string,
+  base = auditBase(root, head),
+): Generator<DeliveryRevision> {
+  if (!base) return;
+  const folder = paths.posix.dirname(spec);
+  for (const inspected of deliveryRevisions(root, base, head)) {
+    const preimages = new Map<string, string>();
+    const gap =
+      inspected !== head && closurePreimages({ root, folder, head }, inspected, preimages);
+    // A discarded ticket or report draft cannot prove coverage. Compare the
+    // delivered files directly with earlier candidates, including the audited commit.
+    if (gap === `${folder}/ticket.md` || gap === `${folder}/verify.md`) continue;
+    if (gap) break;
+    let diff: string | undefined;
+    yield {
+      paths: changedPaths(root, base, inspected),
+      preimages,
+      matchesPatch(targets) {
+        const file = ticketReviewPatch(root, folder, targets);
+        if (!file) return false;
+        diff ??= gitText(root, ['diff', '--no-ext-diff', '--binary', base, inspected, '--']);
+        return readFileSync(file, 'utf8') === diff;
+      },
+    };
+  }
+}

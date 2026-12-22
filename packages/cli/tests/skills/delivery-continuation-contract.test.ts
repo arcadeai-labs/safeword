@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import nodePath from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
@@ -77,6 +78,23 @@ const recoveryStates = [
 ] as const;
 
 describe('installed delivery continuation contract', () => {
+  // Check the executable interfaces only. The installed trial checks behavior and timing.
+  it.each(['packages/cli/codex-plugin', 'plugin'])(
+    'exposes review lookup without an ID in %s',
+    bundle => {
+      expect(read(`${bundle}/resources/SAFEWORD.md`)).toContain('review status --json');
+    },
+  );
+
+  it.each(prReadinessCopies)('exposes the read-only delivery query in %s', path => {
+    expect(read(path)).toContain('ticket delivery-status');
+  });
+
+  it.each(tddCopies)('gives the final verifier to the agent closing work from %s', path => {
+    const done = nodePath.join(nodePath.dirname(path), 'DONE.md');
+    expect(read(done)).toContain('ticket verify-closure');
+  });
+
   it('every installed copy advances from approved RED without a routine prompt', () => {
     for (const path of tddCopies) {
       expect(read(path)).toContain(

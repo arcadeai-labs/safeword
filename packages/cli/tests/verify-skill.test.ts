@@ -390,6 +390,15 @@ describe('verify report structure (146)', () => {
       expect(code).toBe(0);
     });
 
+    it('distinguishes a skipped typecheck from a passing one without failing verification', () => {
+      const { code, stdout } = runHelper(
+        'run_safeword() { return 0; }',
+        'plan_kind=typecheck\nrun_plan',
+      );
+      expect(code).toBe(0);
+      expect(stdout).toMatch(/typecheck.*skipped|skipped.*typecheck/iu);
+    });
+
     it('runs the generated plan when generation succeeds', () => {
       const { code, stdout } = runHelper(
         `run_safeword() { printf 'echo RAN_PLAN'; }`,

@@ -2,12 +2,13 @@
  * Integration test: the CLI captures only genuine crashes, not deliberate
  * non-zero exits (ticket 5XXQQZ, issue #720).
  *
- * Two guarantees:
+ * Guarantees:
  *  1. `installCliCrashCapture` turns an uncaught exception into a sanitized spool
  *     record, still surfaces the crash to the user, and exits NON-ZERO (a crash
  *     must fail for CI/scripts — unlike the hook backstop, which forces exit 0).
  *  2. A command that exits non-zero deliberately (`codify` arg error) records
  *     NOTHING — the #720 false-positive regression.
+ *  3. A closed stdout reader fails delivery without prompting a bug report.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -98,6 +99,24 @@ describe('CLI crash capture (5XXQQZ / #720)', () => {
     expect(records[0]?.source).toBe('architecture');
     expect(records[0]?.errorClass).toBe('RangeError');
     expect(JSON.stringify(records[0])).not.toContain('kaboom');
+  });
+
+  it.each([
+    ['EPIPE', 0],
+    ['EIO', 1],
+  ] as const)('fails on stdout %s and records %i crashes', (code, count) => {
+    const fixture = nodePath.join(directory, 'output-cli.ts');
+    writeFileSync(
+      fixture,
+      `import { installCliCrashCapture } from ${JSON.stringify(CAPTURE)};
+       installCliCrashCapture();
+       process.stdout.emit('error', Object.assign(new Error('write ${code}'), { code: '${code}' }));`,
+    );
+
+    const result = spawnBun([fixture, 'review']);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(code);
+    expect(readReports(directory)).toHaveLength(count);
   });
 
   it('records nothing for a deliberate non-zero status exit (#720)', () => {

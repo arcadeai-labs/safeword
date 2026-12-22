@@ -147,8 +147,7 @@ export interface QualityState {
   activeTicket: string | null;
   /** Most recently completed ticket, retained after activeTicket auto-clears. */
   recentCompletedTicket?: string;
-  /** True until the verified close commit receives an exact-HEAD receipt. */
-  readinessReceiptPending?: boolean;
+
   /**
    * Tickets this session closed (status edited from not-done to done) whose
    * Stop done gate has not yet passed. PostToolUse clears

@@ -294,7 +294,13 @@ async function featureFixture(
   includeExecutionPlan = false,
   designApprovalGate = false,
   executionContent = executionPlan(),
-  cleanup = fixtureRoots,
+  {
+    feature = 'Feature: Accepted behavior\n',
+    cleanup = fixtureRoots,
+  }: {
+    feature?: string;
+    cleanup?: string[];
+  } = {},
 ): Promise<string> {
   const root = mkdtempSync(nodePath.join(tmpdir(), 'safeword-coding-authorization-'));
   cleanup.push(root);
@@ -325,7 +331,7 @@ async function featureFixture(
   );
   writeFileSync(nodePath.join(ticketDirectory, 'spec.md'), '# Product Plan\n');
   writeFileSync(nodePath.join(ticketDirectory, 'impl-plan.md'), '# Implementation Plan\n');
-  writeFileSync(nodePath.join(root, featureTarget), 'Feature: Accepted behavior\n');
+  writeFileSync(nodePath.join(root, featureTarget), feature);
   if (includeExecutionPlan) writeFileSync(nodePath.join(root, executionTarget), executionContent);
   writeFileSync(
     nodePath.join(root, '.claude', 'plans', 'execution.md'),
@@ -521,7 +527,7 @@ describe('coding authorization', () => {
 
   beforeAll(async () => {
     assertTestCliFresh();
-    const root = await featureFixture(true, false, executionPlan(), suiteRoots);
+    const root = await featureFixture(true, false, executionPlan(), { cleanup: suiteRoots });
     restoreReviewedFeature = snapshotReviewedProject(root, suiteRoots);
   });
 
@@ -644,6 +650,36 @@ describe('coding authorization', () => {
     );
   });
 
+  it('keeps the supporting test in the retry when its scenario review goes stale', async () => {
+    const root = await featureFixture(true);
+    const test = nodePath.join(root, 'answer.test.mjs');
+    writeFileSync(test, 'export const answer = 42;\n');
+    const ticket = '.project/tickets/ABC123-feature';
+    const review = await admitReview(
+      root,
+      'scenario-gate',
+      'features/feature.feature',
+      [`${ticket}/spec.md`, `${ticket}/ticket.md`, 'answer.test.mjs'],
+      { bin: installReviewer() },
+    );
+    const log = nodePath.join(root, '.project/skill-invocations.log');
+    const stamp = readFileSync(log, 'utf8').replace(
+      /(phase@scenario-gate .*review-id:)\S+/u,
+      (_, prefix: string) => prefix + review,
+    );
+    writeFileSync(log, stamp);
+    await expect(codingAuthorization(root)).resolves.toMatchObject({ exitCode: 0 });
+    writeFileSync(test, '\nexport const answer = 42;\n');
+    const result = await runCli(['ticket', 'coding-authorization', 'ABC123', '--json'], {
+      cwd: root,
+      env: { NODE_ENV: 'test', SAFEWORD_REVIEW_KEY_ROOT: nodePath.join(root, '.review-keys') },
+    });
+    expect(result.exitCode).toBe(2);
+    expect(JSON.parse(result.stdout).next_actions[0].command).toContain(
+      '--context answer.test.mjs',
+    );
+  });
+
   it('authorizes coding from current project-local reviewed plans', async () => {
     const root = restoreReviewedFeature();
 
@@ -673,6 +709,51 @@ describe('coding authorization', () => {
         grants_authority: false,
       },
     });
+  });
+
+  it('keeps the three planning approvals only for a verified @wip removal', async () => {
+    const active = '@demo\nFeature: Display\n  Scenario: Label\n    Then the answer is 42\n';
+    const root = await featureFixture(true, false, executionPlan(), { feature: `@wip ${active}` });
+    initGitRepo(root);
+    const file = nodePath.join(root, 'features/feature.feature');
+    const ledger = nodePath.join(root, '.project/skill-invocations.log');
+    const approvals = readFileSync(ledger, 'utf8');
+    const commit = () => {
+      execFileSync('git', ['add', 'features/feature.feature'], { cwd: root });
+      execFileSync('git', ['-c', 'commit.gpgsign=false', 'commit', '-qm', 'feature'], {
+        cwd: root,
+      });
+    };
+    commit();
+    await expect(codingAuthorization(root)).resolves.toMatchObject({ exitCode: 0 });
+    writeFileSync(file, active);
+    await expect(codingAuthorization(root)).resolves.toMatchObject({ exitCode: 0, findings: [] });
+    commit();
+    await expect(codingAuthorization(root)).resolves.toMatchObject({ exitCode: 0 });
+    expect(readFileSync(ledger, 'utf8')).toBe(approvals);
+    for (const changed of [
+      active.replace('42', '43'),
+      active.replace('@demo', '@live'),
+      `@manual ${active}`,
+    ]) {
+      writeFileSync(file, changed);
+      await expect(codingAuthorization(root)).resolves.toMatchObject({ exitCode: 2 });
+    }
+    writeFileSync(file, active);
+    writeFileSync(
+      nodePath.join(root, '.project/tickets/ABC123-feature/spec.md'),
+      '# Different scope\n',
+    );
+    await expect(codingAuthorization(root)).resolves.toMatchObject({ exitCode: 2 });
+  });
+
+  it('does not extend a review to adding @wip', async () => {
+    const root = await featureFixture(true);
+    writeFileSync(
+      nodePath.join(root, 'features/feature.feature'),
+      '@wip\nFeature: Accepted behavior\n',
+    );
+    await expect(codingAuthorization(root)).resolves.toMatchObject({ exitCode: 2 });
   });
 
   it('treats the retired require policy like prefer for admitted reviews', async () => {

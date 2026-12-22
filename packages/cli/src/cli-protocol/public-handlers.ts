@@ -407,6 +407,20 @@ async function planningContractCheckHandler(invocation: CommandInvocation): Prom
   return checkPlanningContractCopy(invocation.cwd, ticket, phase);
 }
 
+function closureHandler(
+  command: 'ticket delivery-status' | 'ticket verify-closure',
+): CommandHandler {
+  return async invocation => {
+    const ticket = invocation.operands[0];
+    if (typeof ticket !== 'string' || !ticket.trim())
+      return invalidOperand(command, 'Supply a ticket ID.');
+    if (command === 'ticket verify-closure' && invocation.offline)
+      return onlineRequired(command, `${command} ${ticket}`);
+    const { deliveryClosure } = await import('../commands/delivery-closure.js');
+    return deliveryClosure(invocation.cwd, ticket, command);
+  };
+}
+
 async function deliveryChecklistHandler(invocation: CommandInvocation): Promise<CliResult> {
   const ticket = invocation.operands[0];
   if (typeof ticket !== 'string' || ticket === '') {
@@ -626,6 +640,8 @@ const HANDLERS: Readonly<Record<string, CommandHandler>> = {
   'ticket approve-plan': ticketApprovePlanHandler,
   'ticket record-review-disposition': recordReviewDispositionHandler,
   'ticket planning-contract-check': planningContractCheckHandler,
+  'ticket delivery-status': closureHandler('ticket delivery-status'),
+  'ticket verify-closure': closureHandler('ticket verify-closure'),
   'ticket delivery-checklist': deliveryChecklistHandler,
   'ticket execution-prerequisite': executionPrerequisiteHandler,
   'ticket coding-authorization': codingAuthorizationHandler,

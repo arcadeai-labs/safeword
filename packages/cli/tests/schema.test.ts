@@ -22,6 +22,7 @@ import {
 } from '../src/cursor-wrappers.js';
 import { ESLINT_PACKAGE, JITI_PACKAGE } from '../src/packs/typescript/files.js';
 import { SETTINGS_HOOKS } from '../src/templates/config.js';
+import { createProjectContext } from '../src/utils/context.js';
 
 // Type guard for filtering out undefined values
 const isDefined = <T>(x: T | undefined): x is T => x !== undefined;
@@ -204,23 +205,29 @@ describe('Schema - Single Source of Truth', () => {
   });
 
   describe('.gitignore textPatch - transient state', () => {
+    async function renderedGitignore() {
+      const { SAFEWORD_SCHEMA } = await import('../src/schema.js');
+      const patch = SAFEWORD_SCHEMA.textPatches['.gitignore'];
+      const content = (Array.isArray(patch) ? patch[0] : patch)?.content;
+      return typeof content === 'function'
+        ? content(createProjectContext(import.meta.dirname))
+        : (content ?? '');
+    }
     // Every generated transient file must be ignored. If it isn't, it shows as
     // untracked in `git status --porcelain` — churning the customer's tree and
     // blocking the auto-upgrade clean-tree gate. Regression guard for the bug
     // where re-entry.md / failure-counts.json / skill-invocations.log were
     // ignored in safeword's own repo but missing from the shipped textPatch.
     it('ignores all generated transient files', async () => {
-      const { SAFEWORD_SCHEMA } = await import('../src/schema.js');
-      const gitignorePatch = SAFEWORD_SCHEMA.textPatches['.gitignore'];
-      const content =
-        (Array.isArray(gitignorePatch) ? gitignorePatch[0]?.content : gitignorePatch?.content) ??
-        '';
+      const content = await renderedGitignore();
       for (const entry of [
         '**/architecture.generated.md',
         '.safeword/.update-cache.json',
         '.safeword-project/quality-state*.json',
         '.safeword-project/failure-counts.json',
         '.safeword-project/skill-invocations.log',
+        '.safeword-project/skill-invocations.log.approval-fence',
+        '.project/skill-invocations.log.approval-lock',
         '.safeword-project/re-entry.md',
       ]) {
         expect(content).toContain(entry);
@@ -233,13 +240,7 @@ describe('Schema - Single Source of Truth', () => {
     // the expectation from the hook source, not a copy. Filenames declared any
     // other way (typed, multiline, inline) are not discovered.
     it('ignores every state-file constant a hook declares', async () => {
-      const { SAFEWORD_SCHEMA } = await import('../src/schema.js');
-      const gitignorePatch = SAFEWORD_SCHEMA.textPatches['.gitignore'];
-      const content =
-        (Array.isArray(gitignorePatch) ? gitignorePatch[0]?.content : gitignorePatch?.content) ??
-        '';
-      // A rendered patch would hide every entry, so it fails rather than passes.
-      const text = typeof content === 'string' ? content : '';
+      const text = await renderedGitignore();
       // Ignored by its own `**/architecture.generated.md` rule; the test-pass record lives
       // in the git directory (`git rev-parse --git-path`), never in the work tree.
       const ignoredElsewhere = new Set(['architecture.generated.md', 'safeword-test-pass.json']);

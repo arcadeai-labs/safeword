@@ -254,6 +254,14 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
     rmSync(pluginRoot, { recursive: true, force: true });
   });
 
+  it('offers reuse of an approved report review before requesting another one', () => {
+    writeFileSync(ticketFile, ticketBody('verify'));
+    const result = runGateEdit('verify', 'done');
+    expectHookDeny(result, 'verify.md alone');
+    expectHookDeny(result, 'review status');
+    expectHookDeny(result, '--phase verify --review-id');
+  });
+
   it('allows Write and Edit to enter scenario review without a general approval', () => {
     expectHookAllow(runGateWrite('scenario-gate'));
     expectHookAllow(runGateEdit('define-behavior', 'scenario-gate'));

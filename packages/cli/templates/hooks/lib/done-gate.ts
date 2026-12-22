@@ -26,8 +26,28 @@ import { runTests } from './test-runner.js';
 
 /** A single line of verify.md that records whether the closing diff stayed in scope. */
 const PR_SCOPE_LINE_PATTERN = /^\*\*PR Scope:\*\*\s*(?<status>.+)$/im;
-const FAILED_VERIFY_CHECK_PATTERN =
-  /^\*\*(?<check>Test Suite|Gherkin|Build|Lint|Typecheck|Scenarios):\*\*[ \t]*❌/iu;
+const VERIFY_FIELD =
+  /^(Deps|Test Suite|Gherkin|Build|Lint|Typecheck|Scenarios|Delivery Checklist):\s*(.*)$/iu;
+const FAILURE = /^(?:❌|failed\b|contributor_work_incomplete\b)/iu;
+
+function failedCheck(line: string, inChecklist: boolean): string | undefined {
+  const entry = line
+    .trim()
+    .replace(/^[-*]\s+/u, '')
+    .replaceAll(/\*\*|`/gu, '');
+  const field = VERIFY_FIELD.exec(entry);
+  if (field && FAILURE.test(field[2] ?? '')) return field[1];
+  if (!inChecklist || entry.startsWith('>')) return;
+  const cells = entry.startsWith('|') ? entry.split('|') : [entry];
+  if (
+    cells.some(cell =>
+      FAILURE.test(cell.trim().replace(/^(?:Status|ticket delivery-checklist [^:]+):\s*/iu, '')),
+    )
+  )
+    return 'Delivery checklist';
+  return undefined;
+}
+
 const FEATURE_SOURCE_PATTERN = /^\s*(?:\*\*)?Feature source:(?:\*\*)?\s*`(?<path>[^`]+)`/im;
 const FEATURE_SOURCE_LABEL_PATTERN = /^\s*(?:\*\*)?Feature source:/im;
 
@@ -102,8 +122,11 @@ export function checkVerifyArtifact(content: string): VerifyArtifactStatus {
   const lines = content.split('\n');
   const fenced = balancedFenceBodyLines(lines);
   const reportLines = lines.filter((_, index) => !fenced.has(index));
+  let inChecklist = false;
   for (const line of reportLines) {
-    const check = FAILED_VERIFY_CHECK_PATTERN.exec(line)?.groups?.check;
+    const heading = /^#{1,6}\s+(.+)$/u.exec(line.trim());
+    if (heading) inChecklist = heading[1]?.trim().toLowerCase() === 'delivery checklist';
+    const check = failedCheck(line, inChecklist);
     if (!check) continue;
     return {
       ok: false,
@@ -147,6 +170,10 @@ export interface DoneEvidenceParams {
   ticketDir: string;
   /** The ticket's `type` frontmatter ('feature' | 'task' | ...); features also need scenarios. */
   ticketType: string | undefined;
+  /** Exact-commit closure requires an executed suite even for a task. */
+  requireExecutedTests?: boolean;
+  /** Explicit verifier uses its own executable, avoiding automatic package resolution. */
+  testPlanCli?: [string, ...string[]];
 }
 
 export interface DoneEvidenceVerdict {
@@ -185,7 +212,13 @@ export function evaluateDoneEvidence(params: DoneEvidenceParams): DoneEvidenceVe
   // 2. Tests are the authoritative external gate — they can't be gamed by prose.
   //    skipped=true means no test command exists; verify.md (step 3) carries the
   //    evidence in that case.
-  const testResult = runTests(projectDir);
+  const testResult = runTests(projectDir, params.testPlanCli, params.requireExecutedTests);
+  if (testResult.skipped && params.requireExecutedTests) {
+    return {
+      ok: false,
+      reason: 'No tests ran. Configure a project test command and verify this commit again.',
+    };
+  }
   if (!testResult.skipped && !testResult.passed) {
     if (testResult.toolchainMissing) {
       return {

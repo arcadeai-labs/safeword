@@ -108,6 +108,8 @@ status: in_progress
 
 - Log immediately after each action
 - Re-read ticket before significant actions
+- On resume, match the requested change to one repository, branch, worktree and ticket. Run all checks and edits there even if chat opened elsewhere. Resolve conflicts before changing anything. Create a missing required ticket only for an unambiguous authorized change, at its actual starting phase. Never reconstruct approvals from prose.
+- Use the installed CLI's `ticket delivery-status <ticket-id> --json` to check local progress. Reuse valid evidence. If the request is read-only, report the first gap without repairing it. Otherwise finish the next authorized step. Give the user a plain explanation of what remains, who can resolve it and how to resume only when progress really depends on them.
 - For detailed scratch notes, use a separate work log (see Work Logs below)
 - **Cite durable anchors, not raw line numbers.** `file.md:18-22` goes stale
   after any unrelated merge (#799). Anchor each edit site to something that

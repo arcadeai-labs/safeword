@@ -1,15 +1,10 @@
 # Verify: Evidence Gate
 
-**Entry:** All scenarios marked `[x]` in test-definitions.md, implement-exit
-review/refactor is complete, and `impl-plan.md` is reconciled. Entry is
-automatic after implementation: run `$safeword:verify`, then `$safeword:audit`, without asking the
-user whether to proceed.
+**Entry:** Check the ticket phase before running `$safeword:verify`. Continue automatically.
 
-## Steps
-
-1. **Cross-scenario refactor** is done at **implement-exit**, not here — see `TDD.md` → "Implement exit: whole-ticket quality review + refactor" (run `$safeword:quality-review` over the whole diff, then `$safeword:refactor` the findings, then record the row). By the time you reach verify, the feature-level `- [ ] cross-scenario` row should already carry `<sha>` or `skip: <reason>` for any ticket with ≥2 RGR loops. If it doesn't, go back and complete that step — the done-gate hard-blocks a ≥2-loop ticket whose row is missing or has an empty `skip:` reason.
-2. **Run $safeword:verify** — tests, build, lint, scenario validation, doc references, dependency drift. $safeword:verify writes `verify.md` to the ticket folder on success.
-3. **Run $safeword:audit** — architecture, dead code, duplication, outdated deps.
+1. **Still in implement?** Finish outstanding refactor work in TDD.md, including the cross-scenario row for multiple loops. Collect a pending whole-change review with `review status <review-id>`. For an approved, unchanged diff, use `bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.3/runtime/cli.js" project runtime write-review-stamp -- --phase implement --review-id <review-id>` before editing. Preserve the reviewed diff. Reconcile `impl-plan.md`. Use Edit or Write (Codex: apply_patch) for `ticket.md`, including the work log. Set `phase: verify` and commit both files together when authorized. Changed decisions or code need fresh review.
+2. **Run $safeword:verify** — save passing checks in `verify.md`. If a substantive change needs review, return to implement exit first.
+3. **Run $safeword:audit** — only load the skill after the full passing `verify.md` is on disk. Never preload it alongside $safeword:verify. Keep the report uncommitted until audit and report review finish so it needs only one commit. Audit the inspected commit and append the result. If a check changes the implementation, refresh affected review and verification first.
 
 If tests are flaky, investigate before proceeding.
 
@@ -18,8 +13,8 @@ If tests are flaky, investigate before proceeding.
 Before proceeding to done:
 
 1. **verify.md exists** in the ticket folder (written by $safeword:verify on success)
-2. **Update frontmatter:** `phase: done`
-3. **Work log:** the phase hook stamps the transition with real time (Claude Code — on other harnesses add a short transition entry yourself); optionally add a narrative entry (what $safeword:verify and $safeword:audit found).
+2. **Confirm the audit passed.** For any required review, target `verify.md` alone with implementation and tests as `--context`. Omit plans and tickets that will change at closure. On approval, record it with `bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.3/runtime/cli.js" project runtime write-review-stamp -- --phase verify --review-id <review-id>` and follow DONE.md. Leave accurate evidence intact when a reviewer suggests clearer wording. If clarification is required, append it below the audit and resubmit the report. Correct false claims and repeat the audit if the audited evidence, findings or inspected change must change.
+3. Record any outstanding decision in the closing ticket edit. Keep check details in the report.
 
 The stop hook hard-blocks `phase: done` if verify.md is missing or empty.
 

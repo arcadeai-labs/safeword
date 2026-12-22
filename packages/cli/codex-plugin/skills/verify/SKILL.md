@@ -148,14 +148,17 @@ run_safeword() {
 # command file Claude Code rewrites slash-command argument tokens before bash
 # runs, so a positional would be clobbered. Plain assignment (never
 # `local x=$(...)`, which masks `$?`); this block runs without `set -e`, so the
-# explicit check is load-bearing. A successful empty plan stays a clean no-op
-# (`bash -c ""` → exit 0).
+# explicit check is load-bearing. A successful empty plan runs no checks.
 run_plan() {
   plan="$(run_safeword project test-plan --kind "$plan_kind" --format sh)"
   rc=$?
   if [ "$rc" -ne 0 ]; then
     echo "❌ Evidence generation failed: safeword project test-plan --kind $plan_kind exited $rc (red, not a passed check)" >&2
     return "$rc"
+  fi
+  if [ "$plan_kind" = typecheck ] && [ -z "$plan" ]; then
+    echo "Typecheck skipped. If TypeScript changed, run the project's local type checker before recording results."
+    return 0
   fi
   bash -c "$plan"
 }
@@ -217,10 +220,7 @@ record_verification_status
 #     TypeScript (the same signal CI's lint job runs, #436), mypy/pyright for
 #     Python when configured, and `cargo clippy -- -D warnings` (the strict
 #     lint-gate that subsumes `cargo check`) for Rust. A green targeted-test run
-#     is NOT readiness if types are broken. Go is absent by design — its compiler
-#     is the type checker, already covered by build. An empty plan is a silent
-#     no-op; when the ticket touched TypeScript, run `$safeword:lint` (which runs tsc) so
-#     it isn't a gap. ---
+#     is NOT readiness if types are broken. Go's build already checks types. ---
 plan_kind=typecheck
 run_plan
 lane_status=$?
@@ -238,7 +238,7 @@ exit "$verification_status"
 # <<< verification_lanes
 ```
 
-The `$safeword:lint` command handles linting with auto-fix. Report any remaining unfixable errors. Aggregate every attempted stack test into the final `**Test Suite:**` status, and every attempted stack build into the final `**Build:**` status. **Typecheck is part of the gate, not optional:** when the ticket changed TypeScript, a passing targeted-test run is not "ready" until `test-plan --kind typecheck` (or `$safeword:lint`, which runs `tsc --noEmit`) is green — CI's lint job runs it and will go red otherwise. A skipped or empty test-plan is not a failure when the project lacks a matching automated check; it is an explicit evidence gap to mention when the ticket touched that stack.
+Report remaining lint errors. Aggregate every attempted stack test into `**Test Suite:**` and every attempted stack build into `**Build:**`. Changed TypeScript needs a passing project type check before audit. If the plan skipped it, run the project's local `tsc --noEmit` or equivalent. Lint alone doesn't establish that types passed. Record missing checks for affected stacks as evidence gaps.
 
 If `LOCAL_EVIDENCE_LIMITS` is non-empty, keep running checks that can run, but classify affected failures as `⚠️ Local environment limitation: <reason>`. The common Cursor sandbox symptom is `.git/hooks/: Operation not permitted` during `git init`. A failure caused only by that preflight is not proof of product failure; confirm outside the sandbox or in CI before calling it real.
 
@@ -312,6 +312,14 @@ If PR scope fails, do not collapse to "Ready to mark done." Put the concrete spl
 
 ### 7. Write verify.md (skip if no ticket)
 
+If CI is required for verification, read required checks from current policy and
+their latest attempts from the provider. Match repository, PR and full inspected
+commit. Use the provider’s full run ID for lookups and in the report alongside
+the check name, attempt, URL, head and successful conclusion. Recheck before
+accepting the report. Old, missing or superseded results cannot pass. While
+pending, continue independent checks and collect the result in this session.
+Recover missing details from the provider.
+
 For a feature whose Execution Plan uses the versioned Delivery Checklist, run
 `safeword ticket delivery-checklist <ticket-id> --json` with the CLI resolved
 above. Read `data.readiness_state` and the findings. If the current plan cannot
@@ -326,9 +334,13 @@ Contributor readiness leaves merge authorization pending.
 
 Write the full Status checklist (step 8) to
 `$NS_ROOT/tickets/{ID}-{slug}/verify.md`. Include the Delivery Checklist result
-when applicable and the one-line audit result once $safeword:audit has run. Preserve
-failed checks in the report. The done gate rejects explicit checklist failures and
-missing PR scope evidence.
+when applicable. If review, checklist proofs, CI and local checks cover different
+commits, name each revision and summarize the intervening changes from Git.
+Distinguish this ticket’s scenarios from suite totals. Separate checks with
+blank lines. Preserve failed checks and include PR scope. For features, finish
+the report **before loading or logging $safeword:audit**. Append the audit result
+with any checks skipped during the audit.
+Keep the audited text intact and put any clarifications below the result.
 
 The all-green collapse in step 8 applies to the **chat report only** — verify.md always carries the full checklist, even when everything is green.
 
@@ -356,7 +368,7 @@ The Status section uses the existing Verify Checklist format. Use these status p
 **Reconcile:** ✅ No pattern deviation (or ⚠️ N deviations, M missing uplevel ticket — soft, never blocks)
 **Experience:** ✅ No new friction (or ⚠️ N friction points / dulled peak, or ⏭️ N/A — not persona-facing) — soft, never blocks
 **Surface Evidence:** ✅ N/N affected surfaces have recorded proof (or ⚠️ N unproven/limited, or ⏭️ N/A — no affected surfaces)
-**Evidence limits:** ✅ None (or ⚠️ <local limitation>; affected failures are not product evidence until reproduced outside the limit)
+**Evidence limits:** ⚠️ <changes checked only locally since CI> (or ⚠️ <local limitation> — affected failures are not product evidence until reproduced outside the limit, or ✅ None if fully covered)
 ```
 
 **Refactor** reports the ticket's recorded cross-scenario refactor disposition. It does not require a formal `$refactor` skill invocation: report the refactor commit or summary when performed, `No change warranted` when review found no beneficial structural change, or `Skipped` with the recorded reason when the workflow did not require it.

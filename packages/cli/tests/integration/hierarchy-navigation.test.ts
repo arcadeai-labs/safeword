@@ -182,6 +182,41 @@ describe('hierarchy navigation in stop hook', () => {
     expect(currentContent).toMatch(/^status: done$/m);
   });
 
+  it.each(['ready', 'done'])(
+    'leaves epic acceptance to the epic when the sibling is %s',
+    status => {
+      const parent = '.safeword-project/tickets/013-epic/ticket.md';
+      createTicket(projectDirectory, '013-epic', {
+        id: "'013'",
+        type: 'epic',
+        status: 'in_progress',
+        product_plan_contract: 'v1',
+        children: ['013a', '013b'],
+      });
+      createTicket(projectDirectory, '013a-first', { id: '013a', type: 'task', status });
+      createTicket(projectDirectory, '013b-last', {
+        id: '013b',
+        type: 'task',
+        status: 'in_progress',
+        phase: 'done',
+        parent: "'013'",
+        last_modified: '2026-01-01T00:00:00Z',
+      });
+      const child = '.safeword-project/tickets/013b-last';
+      writeTestFile(projectDirectory, `${child}/verify.md`, '**PR Scope:** ✅ In scope\n');
+      const read = (path: string) => readFileSync(nodePath.join(projectDirectory, path), 'utf8');
+      const before = read(parent);
+      const result = runStopHook(
+        projectDirectory,
+        createTranscript(projectDirectory, taskEvidence),
+        taskEvidence,
+      );
+      expect(result.status, result.stderr).toBe(0);
+      expect(read(`${child}/ticket.md`)).toMatch(/^status: done$/mu);
+      expect(read(parent)).toBe(before);
+    },
+  );
+
   // Scenario 3: All siblings done — cascade parent to done
   it('marks parent done when all siblings are done', () => {
     createTicket(projectDirectory, '013-epic', {

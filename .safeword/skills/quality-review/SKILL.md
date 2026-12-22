@@ -209,7 +209,15 @@ Run the review in passes. Two rules and an objective gate govern the loop, becau
 
 Each pass:
 
-1. **Run the shared independent-review coordinator.** After gathering any
+1. **Collect an existing review first.** Use `review status <review-id>` or find the latest job with `review status --json`. Check the targets and follow any link to a newer review. If independent approval covers the diff or every changed file, **go straight to Triage**. Preserve the reviewed patch. Compare the reviewed commit to HEAD. Reuse whole-change approval when only checklist results, forward phase or status updates, or appended progress changed. Changed decisions or proof requirements need review. If a warning mentions unseen setup files, inspect them and run the affected check locally. Extra context alone doesn't warrant another review.
+
+   **Only prepare a patch for a new feature review.** Finish the docs and confirm every planned example passed without skips. **Run the project’s lint and type checks across the whole branch**, including tests from earlier commits. Fix failures and commit when authorized.
+
+   If the feature has a Delivery Checklist, run `ticket delivery-checklist <ticket-id> --json` **on the commit you’re about to review**. Even formatting can invalidate plan approval. Resolve any required plan review. When authorized, commit available checklist results before saving the diff. Use test history and snapshots of relevant receipts because approval updates the live log. Refresh final proof during verification.
+
+   From the audit merge base, save the complete `git diff --no-ext-diff --binary <base> HEAD --` (including lockfiles) as `.safeword/state/reviews/<ticket-id>.diff`. Target the diff and keep it through closure. Include `spec.md` and essential unchanged setup as context. For new Cucumber steps, include the configuration that discovers them and the World they use.
+
+   **Run the shared independent-review coordinator if still needed.** After gathering any
    current-source evidence needed by §1–3, keep each work-product under review
    as a target. If the target alone cannot validate a finding, add only the
    minimum directly relevant supporting evidence: a source, test, contract, or
@@ -228,6 +236,9 @@ Each pass:
    ```bash
    bun .safeword/hooks/run-review.ts review run quality-review [--context path/to/evidence] --agent-handoff --json -- changed-file [more-changed-files...]
    ```
+
+   Parse JSON from stdout alone. Merging stderr (`2>&1`) mixes progress into
+   the result. If parsing fails, recover the existing review before retrying.
 
    **The dispatch is authorized; skipping it is not your call.** The coordinator
    runs through a local CLI the user installed and signed in to (`claude`,

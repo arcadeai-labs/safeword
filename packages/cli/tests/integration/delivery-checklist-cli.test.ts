@@ -29,6 +29,7 @@ const review = vi.hoisted(() => ({
 }));
 
 vi.mock('../../src/review/job.js', () => ({
+  executionPlanReviewRecovery: vi.fn(),
   reviewJobStatus: () => review.result,
   startReviewJob: (input: unknown) => {
     review.starts.push(input);
@@ -547,6 +548,16 @@ describe('Delivery Checklist CLI service', () => {
       findings: [{ code: 'missing_execution_plan' }],
     });
     expect(exitStatusFor(result)).toBe(2);
+  });
+
+  it('sends a task without a feature plan back to its own checks', async () => {
+    const { root, planPath } = fixture();
+    writeFileSync(nodePath.join(nodePath.dirname(planPath), 'ticket.md'), '---\ntype: task\n---\n');
+    unlinkSync(planPath);
+
+    expect(await publicReadiness(root)).toMatchObject({
+      recovery: [{ command: 'safeword ticket delivery-status ABC123', requiresHuman: false }],
+    });
   });
 
   it('does not trust a hand-written complete checklist row', async () => {

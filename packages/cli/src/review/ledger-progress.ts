@@ -2,7 +2,13 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 
 import { resolveCommitSha } from '../../templates/hooks/lib/ledger-git.js';
-import { isValidSha, parseCheckboxAnnotation } from '../../templates/hooks/lib/parse-annotation.js';
+import {
+  type CheckboxAnnotation,
+  classifyAnnotation,
+  isValidSha,
+  isValidSkipReason,
+  parseCheckboxAnnotation,
+} from '../../templates/hooks/lib/parse-annotation.js';
 import { computeSkipMask, parseHeading } from '../utils/markdown-sections.js';
 
 // Preserve previously checked rows even when scenarios have different starting states.
@@ -10,6 +16,15 @@ export function recordedRows(content: string): number[] {
   return content
     .split('\n')
     .flatMap((line, index) => (parseCheckboxAnnotation(line.trimEnd())?.checked ? [index] : []));
+}
+
+function hasProgressEvidence(cwd: string, { step, annotation }: CheckboxAnnotation): boolean {
+  const proof = classifyAnnotation(annotation);
+  if (proof.kind === 'skip') {
+    // An assessment can conclude no refactor is needed. It cannot replace test evidence.
+    return (step === 'REFACTOR' || step === 'cross-scenario') && isValidSkipReason(proof.reason);
+  }
+  return isValidSha(annotation) && Boolean(resolveCommitSha(cwd, annotation));
 }
 
 // Reconstruct a candidate for comparison with an existing signed review only.
@@ -30,11 +45,13 @@ export function beforeTestProgress(
       if (skipped.at(index) || prior.has(index)) return line;
       const heading = parseHeading(line);
       if (heading) inScenario = /^Scenario(?: Outline)?: /u.test(heading.text);
-      if (!inScenario) return line;
       const row = parseCheckboxAnnotation(line.trimEnd());
-      if (!row?.checked || !progressSteps.includes(row.step)) return line;
-      if (!isValidSha(row.annotation) || !resolveCommitSha(cwd, row.annotation)) return line;
-      return line.replace(/\[x\] (RED|GREEN|REFACTOR) [a-f\d]+(?=\r?$)/iu, '[ ] $1');
+      if (!row?.checked) return line;
+      // The whole-feature refactor has its own row outside the scenario headings.
+      if (row.step !== 'cross-scenario' && (!inScenario || !progressSteps.includes(row.step)))
+        return line;
+      if (!hasProgressEvidence(cwd, row)) return line;
+      return line.replace(/\[x\] (\S+) .+(?=\r?$)/iu, '[ ] $1');
     })
     .join('\n');
 }

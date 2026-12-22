@@ -41,6 +41,8 @@ export interface StampClaim {
   readonly intakeArtifact?: 'spec.md' | 'ticket.md';
   /** Repo-relative files changed by the current branch/worktree. */
   readonly implementationFiles?: readonly string[];
+  /** Compare a targeted saved patch with the actual change only at implementation exit. */
+  readonly coversImplementationDiff?: (targets: readonly string[]) => boolean;
   /** Scenario source declared by this ticket, which may live outside its folder. */
   readonly scenarioArtifact?: string;
   /** Author runtime the stamp reports, when it reports one. */
@@ -207,7 +209,10 @@ function coversPhase(
     // a reviewed file is the implementation this phase produced.
     const changed = implementationChanges(claim, excludedTargets);
     if (changed.length === 0) return false;
-    return uncoveredFiles(changed, targets, claim.projectDirectory).length === 0;
+    return (
+      uncoveredFiles(changed, targets, claim.projectDirectory).length === 0 ||
+      claim.coversImplementationDiff?.(targets) === true
+    );
   }
   return false;
 }
@@ -255,6 +260,14 @@ function uncoveredSuffix(
   return missing.length === 0 ? '' : `; not reviewed: ${missing.join(', ')}`;
 }
 
+// Stale or missing reviews can lack provenance. Explain the actual failure first.
+export function reviewApprovalGap(receipt: ReviewReceipt): string | undefined {
+  if (receipt.status === 'approved') return;
+  return receipt.status === 'stale'
+    ? `Review ${receipt.reviewId} is stale. Review the changed sources again.`
+    : `Review ${receipt.reviewId} did not approve (status: ${receipt.status ?? 'unknown'}).`;
+}
+
 /**
  * Whether a stamp may be written. Rejections name what to do next, because the
  * agent reading them is mid-workflow and the alternative to a clear instruction
@@ -273,14 +286,8 @@ export function receiptGateVerdict(claim: StampClaim, receipt?: ReviewReceipt): 
         'pass --review-id <review_id from the coordinator result>',
     };
 
-  if (receipt.status !== 'approved')
-    return {
-      ok: false,
-      reason:
-        receipt.status === 'stale'
-          ? `review ${receipt.reviewId} is stale — its sources changed after the review; rerun it against the current sources`
-          : `review ${receipt.reviewId} did not approve (status: ${receipt.status ?? 'unknown'})`,
-    };
+  const gap = reviewApprovalGap(receipt);
+  if (gap) return { ok: false, reason: gap };
 
   // A stamp reports the coordinator's provenance verdict; the receipt is where
   // that verdict actually lives. Compared here, a degraded same-agent review

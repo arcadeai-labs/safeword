@@ -457,6 +457,43 @@ function scenarioAndExamplesTags(scenario: Scenario): Tag[] {
   return [...scenario.tags, ...scenario.examples.flatMap(example => example.tags)];
 }
 
+function withoutInlineTag(line: string, tag: Tag): string | undefined {
+  if (!tag.location.column) return;
+  const start = tag.location.column - 1;
+  if (!line.startsWith(tag.name, start)) return;
+  const left = line.slice(0, start);
+  const right = line.slice(start + tag.name.length);
+  return right.trim() ? left + right.trimStart() : left.trimEnd() + right;
+}
+
+/** Only actual Gherkin tags can be removed. A step or doc string may also contain "@wip". */
+export function onlyRemovedWip(original: string, current: string): boolean {
+  if (original === current || !original.includes('@wip')) return false;
+  const feature = parseFeature(original).feature;
+  if (!feature) return false;
+  const tags = [
+    ...nonRuleTags(feature),
+    ...feature.children.flatMap(child => child.rule?.tags ?? []),
+  ];
+  const lines = new Map(
+    tags.filter(tag => tag.name === '@wip').map(tag => [tag.location.line, tag]),
+  );
+  const after = current.split('\n');
+  let next = 0;
+  for (const [index, line] of original.split('\n').entries()) {
+    if (line === after[next]) {
+      next++;
+      continue;
+    }
+    const tag = lines.get(index + 1);
+    if (!tag) return false;
+    if (line.trim() === '@wip') continue;
+    if (withoutInlineTag(line, tag) !== after[next]) return false;
+    next++;
+  }
+  return next === after.length;
+}
+
 function isRuleLineageTag(tag: string, policy: RuleProofPolicy): boolean {
   return tag.startsWith(policy.lineageTagPrefix);
 }

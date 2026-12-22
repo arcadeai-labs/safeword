@@ -38,6 +38,7 @@ import { parseTicketMetadata } from '../utils/ticket-metadata.js';
 import type {
   ExecutionPlanDeliveryDefinition,
   PlanContractPair,
+  PriorReview,
   RedExecutionAttestation,
   ReviewKind,
   ReviewPacket,
@@ -707,6 +708,7 @@ function requireExecutableRedAttestation(
 export type PlanningContractUse = 'dispatch' | 'currency';
 
 interface ReviewPacketExecution {
+  readonly priorReviews?: readonly PriorReview[];
   /** Trusted status reconstruction only; never serialized or accepted from CLI input. */
   readonly planningContractUse?: PlanningContractUse;
   readonly attestation?: RedExecutionAttestation;
@@ -1423,6 +1425,7 @@ function prepareReviewPacketUnsafe(
     dispatch_id: randomUUID(),
     kind,
     logical_files: logicalFiles,
+    ...(execution.priorReviews?.length && { prior_reviews: execution.priorReviews }),
     ...(contextFiles.length > 0 && { context_files: contextFiles }),
     ...planningContract,
     ...packetPlanningContext(planningContext),

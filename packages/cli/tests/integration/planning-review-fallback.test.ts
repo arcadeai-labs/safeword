@@ -308,6 +308,7 @@ describe('planning fallback after independent route exhaustion', () => {
     if (author === 'opencode') {
       const unclaimed = [...stampArguments];
       unclaimed.splice(unclaimed.indexOf('--independence'), 2);
+      unclaimed.splice(unclaimed.indexOf('--review-id'), 2);
       const missingClaim = spawnSync('bun', unclaimed, stampOptions);
       expect(missingClaim.status).not.toBe(0);
       expect(missingClaim.stdout).toContain('missing run identity');
@@ -335,6 +336,8 @@ describe('planning fallback after independent route exhaustion', () => {
       const rejected = spawnSync('bun', forged, stampOptions);
       expect(rejected.status).not.toBe(0);
       expect(rejected.stdout).toContain('did not approve');
+      // A valid receipt supplies independence without a second claim by the author.
+      stampArguments.splice(stampArguments.indexOf('--independence'), 2);
     }
     const stamp = spawnSync('bun', stampArguments, stampOptions);
     if (stamp.status !== 0) {

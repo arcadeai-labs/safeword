@@ -158,6 +158,8 @@ describe('CLI command catalog', () => {
       'ticket approve-plan',
       'ticket record-review-disposition',
       'ticket planning-contract-check',
+      'ticket delivery-status',
+      'ticket verify-closure',
       'ticket delivery-checklist',
       'ticket execution-prerequisite',
       'ticket coding-authorization',

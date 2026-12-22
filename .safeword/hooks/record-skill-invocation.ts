@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 
-import { appendFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, readFileSync } from 'node:fs';
 import nodePath from 'node:path';
 import process from 'node:process';
 
@@ -12,6 +13,12 @@ import { hasSafewordProjectMarker, resolveNamespaceRoot } from './lib/namespace-
 import { ensureTransientStateIgnore } from './lib/project-state.ts';
 import { resolveRunIdentity } from './lib/run-identity.ts';
 import { SKILL_INVOCATIONS_LOG } from './lib/skill-invocation-log.ts';
+import { auditBase } from './lib/closest-base-ref.ts';
+import { auditReportLines } from './lib/markdown-structure.ts';
+import { frontmatterOf } from './lib/phase-provenance.ts';
+import { readSessionState } from './lib/quality-state.ts';
+import { hashArtifact } from './lib/review-ledger.ts';
+import { resolveVerifyTicket } from './resolve-verify-ticket.ts';
 
 const SKILL_NAME_PATTERN = /^[a-z][a-z0-9-]*$/;
 
@@ -41,6 +48,40 @@ function resolveProofSessionKey(input: {
   return resolveRunIdentity({}, { env: process.env }).sessionKey ?? undefined;
 }
 
+// Capture the inputs, never a verdict. The audit may still fail or be interrupted.
+function auditInputs(root: string, session: string): string {
+  try {
+    const current = resolveVerifyTicket(root, {
+      explicitTicket: readSessionState(root, session)?.activeTicket ?? undefined,
+    });
+    if (current.state !== 'resolved') return '';
+    const meta = frontmatterOf(readFileSync(current.ticketPath, 'utf8').replaceAll('\r\n', '\n'));
+    if (meta?.type !== 'feature' || typeof meta.id !== 'string') return '';
+    const report = auditReportLines(
+      readFileSync(nodePath.join(nodePath.dirname(current.ticketPath), 'verify.md'), 'utf8'),
+    );
+    const head = execFileSync('git', ['rev-parse', '--verify', 'HEAD'], {
+      cwd: root,
+      encoding: 'utf8',
+    }).trim();
+    const base = auditBase(root, head);
+    if (!base || !report.length) return '';
+    return (
+      ' ' +
+      JSON.stringify({
+        ticket: meta.id,
+        base,
+        head,
+        report: hashArtifact(report.join('\n')),
+        lines: report.length,
+      })
+    );
+  } catch {
+    // Standalone audits can run without a delivery ticket, report or Git history.
+    return '';
+  }
+}
+
 export function recordSkillInvocation(
   projectDirectory: string,
   skillName: string,
@@ -64,9 +105,10 @@ export function recordSkillInvocation(
 
   const namespaceRoot = resolveNamespaceRoot(projectDirectory);
   ensureTransientStateIgnore(projectDirectory, SKILL_INVOCATIONS_LOG);
+  const scope = skillName === 'audit' ? auditInputs(projectDirectory, proofSessionKey) : '';
   appendFileSync(
     nodePath.join(namespaceRoot, SKILL_INVOCATIONS_LOG),
-    `${new Date().toISOString()} ${proofSessionKey} ${skillName}\n`,
+    `${new Date().toISOString()} ${proofSessionKey} ${skillName}${scope}\n`,
     'utf8',
   );
   return true;

@@ -6,6 +6,18 @@ import { describe, expect, it } from 'vitest';
 const repoRoot = nodePath.resolve(import.meta.dirname, '../../../..');
 
 describe('quality-review supporting context guidance', () => {
+  it('provides the full patch command and path before the first review dispatch', () => {
+    const [recipe = ''] = readFileSync(
+      nodePath.join(repoRoot, 'packages/cli/templates/skills/quality-review/SKILL.md'),
+      'utf8',
+    ).split('review run quality-review', 1);
+    expect(recipe).toContain('git diff --no-ext-diff --binary <base> HEAD --');
+    expect(recipe).toContain('.safeword/state/reviews/<ticket-id>.diff');
+    expect(recipe.split('git diff --no-ext-diff', 1)[0]).toContain(
+      'ticket delivery-checklist <ticket-id> --json',
+    );
+  });
+
   it.each([
     'packages/cli/templates/skills/quality-review/SKILL.md',
     '.claude/skills/quality-review/SKILL.md',

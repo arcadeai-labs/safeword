@@ -316,12 +316,17 @@ const CODEX_RUNTIME_ASSETS: Record<string, ManagedFileDefinition> = Object.fromE
  * globs — never a bare `*` — so durable siblings (tickets/, learnings/,
  * principles.md, personas.md, glossary.md, surfaces.md) stay tracked.
  */
+const APPROVAL_STATE = [
+  'skill-invocations.log.approval-fence',
+  'skill-invocations.log.approval-lock',
+];
 const NAMESPACE_TRANSIENT_BASENAMES: readonly string[] = [
   'quality-state*.json',
   'cursor-run-identity.json',
   'codex-run-identity.json',
   'failure-counts.json',
   'skill-invocations.log',
+  ...APPROVAL_STATE,
   're-entry.md',
   'dependency-readiness.json',
   'readiness-ticket.json',
@@ -420,6 +425,18 @@ const NAMESPACE_GITIGNORE_PATTERNS = NAMESPACE_TRANSIENT_BASENAMES.map(name => `
   '\n',
 );
 const NAMESPACE_GITIGNORE_CONTENT = `# Safeword - transient session state (auto-managed)\n${NAMESPACE_GITIGNORE_PATTERNS}\n`;
+
+// A customized per-root file must not be replaced, even on upgrade.
+const PREVIOUS_NAMESPACE_GITIGNORE = NAMESPACE_GITIGNORE_CONTENT.replace(
+  APPROVAL_STATE.map(name => `/${name}\n`).join(''),
+  '',
+);
+
+function managedGitignore(ctx: ProjectContext): string {
+  // A repository-root namespace has no nested ignore file.
+  const extra = resolvedNamespaceRootLabel(ctx) === '.' ? `${NAMESPACE_GITIGNORE_PATTERNS}\n` : '';
+  return `\n# Safeword - Local cache and transient state\n${GITIGNORE_BLOCK_PATHS.join('\n')}\n${extra}`;
+}
 
 /**
  * Top-level dirs a customer's prettier must skip so safeword's files don't dirty
@@ -1433,10 +1450,13 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     // Per-root `.gitignore` for hook-written transient state. The legacy-prefixed
     // key is remapped to the resolved namespace root by withResolvedNamespaceRoot,
     // so a custom `paths.projectRoot` ignores its own transient files even though
-    // the static repo-root block can't name that root (issue #272). Created once;
+    // the static repo-root block can't name that root (issue #272). Refresh only unmodified content;
     // the repo-root block stays the belt-and-suspenders for `.project/`/legacy.
     '.safeword-project/.gitignore': {
       content: NAMESPACE_GITIGNORE_CONTENT,
+      refreshWhileUnmodified: true,
+      normalizeForUnmodifiedComparison: content =>
+        content === PREVIOUS_NAMESPACE_GITIGNORE ? NAMESPACE_GITIGNORE_CONTENT : content,
     },
   },
 
@@ -1572,7 +1592,7 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.husky/pre-push': boundaryShimPatch('push'),
     '.gitignore': {
       operation: 'append',
-      content: `\n# Safeword - Local cache and transient state\n${GITIGNORE_BLOCK_PATHS.join('\n')}\n`,
+      content: managedGitignore,
       // A stable header plus rerender heals the block whenever the transient
       // path list grows and lets uninstall recognize older variants.
       rerender: true,

@@ -18,6 +18,7 @@ import {
 import { homedir } from 'node:os';
 import nodePath from 'node:path';
 
+import { beforePlanReconciliation } from '../../templates/hooks/lib/impl-plan.js';
 import { isTestFile } from '../../templates/hooks/lib/project-directory.js';
 import { appendWorkLogEntry } from '../../templates/hooks/lib/work-log-stamp.js';
 import type { ProgressReporter } from '../cli-protocol/handler.js';
@@ -28,11 +29,13 @@ import {
   executionPlanReviewIdentity,
   hasExecutionPlanDeliveryChecklist,
 } from '../execution-plan/review-identity.js';
+import { resolveTicketsDirectory } from '../utils/configured-paths.js';
 import { computeSkipMask, parseHeading } from '../utils/markdown-sections.js';
 import { parseTicketMetadata } from '../utils/ticket-metadata.js';
 import { retryCommand } from './command.js';
 import {
   isReviewKind,
+  type PriorReview,
   type RedExecutionRequest,
   type ReviewerOutput,
   type ReviewFailure,
@@ -42,6 +45,14 @@ import {
   type SupportedReviewAuthor,
 } from './contract.js';
 import { hostContinuationCompletion } from './coordinator.js';
+import {
+  addedPatchSpec,
+  canRecoverPatchReview,
+  type DeliveryRevision,
+  reviewedRevisions,
+  revisionsBeforeProofRefresh,
+  ticketSpec,
+} from './delivery-revisions.js';
 import { validateExecutionPlanOutput } from './execution-plan-output.js';
 import { intakeReceipt, needsIndependentIntakeReview } from './intake-receipt.js';
 import {
@@ -64,11 +75,14 @@ import {
   reconcilePlanContract,
   reviewWorkerRunBoundMs,
 } from './runtime.js';
+import { beforeScenarioActivation } from './scenario-activation.js';
 
 type ReviewJobState = 'launching' | 'running' | 'completed' | 'failed' | 'canceled';
 type WorkerInspection = 'match' | 'mismatch' | 'unavailable';
 
 interface ReviewJobRecord {
+  /** Earlier objections actually included in this job's review packet. */
+  readonly rechecks?: readonly string[];
   readonly schema_version: 1;
   readonly id: string;
   readonly state: ReviewJobState;
@@ -282,17 +296,17 @@ function fileFingerprint(file: ReviewPacketFile, content: string, domain: string
     : JSON.stringify({ path: file.path, content, representation: file.representation });
 }
 
-interface TicketPreimage {
+interface FilePreimage {
   readonly path: string;
   readonly content: string;
   readonly files?: Record<string, string>;
   readonly recordedRows?: number[];
 }
 
-function packetWithTicketPreimage(
+function packetWithFilePreimage(
   cwd: string,
   packet: ReviewPacket,
-  preimage: TicketPreimage | undefined,
+  preimage: FilePreimage | undefined,
 ): ReviewPacket {
   if (preimage === undefined) return packet;
   const restore = (file: ReviewPacketFile): ReviewPacketFile => {
@@ -311,6 +325,30 @@ function packetWithTicketPreimage(
     logical_files: packet.logical_files.map(file => restore(file)),
     context_files: packet.context_files?.map(file => restore(file)),
   };
+}
+
+function preimageContent(file: ReviewPacketFile, preimages?: ReadonlyMap<string, string>) {
+  return preimages?.get(file.path) ?? file.content;
+}
+
+function packetBeforeActivation(cwd: string, packet: ReviewPacket): ReviewPacket {
+  const source = packet.planning_context?.dependencies.find(item => item.role === 'scenarios');
+  const files = [...packet.logical_files, ...(packet.context_files ?? [])];
+  const scenarios = files.filter(file =>
+    source ? file.path === source.path : file.path.endsWith('.feature'),
+  );
+  const [file] = scenarios;
+  if (scenarios.length !== 1 || !file) return packet;
+  const content = beforeScenarioActivation(cwd, file.path, file.content);
+  return content === undefined
+    ? packet
+    : packetWithFilePreimage(cwd, packet, { path: file.path, content });
+}
+
+function reviewedExecutionPlan(kind: ReviewKind, packet: ReviewPacket) {
+  return kind === 'plan-execution'
+    ? packet.logical_files.find(file => hasExecutionPlanDeliveryChecklist(file.content))
+    : undefined;
 }
 
 function scenarioLedger(packet: ReviewPacket): ReviewPacketFile | undefined {
@@ -354,7 +392,10 @@ function reviewIdentity(
   options: {
     readonly execution?: RedExecutionRequest;
     readonly planningContractUse: PlanningContractUse;
-    readonly ticketPreimage?: TicketPreimage;
+    readonly filePreimage?: FilePreimage;
+    readonly beforeActivation?: boolean;
+    /** Git content before validated mechanical closure edits. */
+    readonly closurePreimages?: ReadonlyMap<string, string>;
     readonly beforeProgress?: ProgressPoint;
   },
 ): {
@@ -374,10 +415,11 @@ function reviewIdentity(
     planningContractUse,
   });
   try {
-    const packet = beforeScenarioProgress(
-      packetWithTicketPreimage(cwd, prepared.packet, options.ticketPreimage),
+    const captured = beforeScenarioProgress(
+      packetWithFilePreimage(cwd, prepared.packet, options.filePreimage),
       options.beforeProgress,
     );
+    const packet = options.beforeActivation ? packetBeforeActivation(cwd, captured) : captured;
     const planningIdentity = createPlanningReviewIdentity(packet);
     const projectedContext = planningFingerprintContext(packet, planningIdentity);
     const hash = createHash('sha256');
@@ -387,12 +429,7 @@ function reviewIdentity(
     hash.update(planningIdentityFingerprint(planningIdentity));
     if (execution !== undefined) hash.update(`execution\0${JSON.stringify(execution)}\0`);
     if (ledger.missing) hash.update('ledger\0missing\0');
-    const executionPlanTarget =
-      kind === 'plan-execution'
-        ? prepared.packet.logical_files.find(file =>
-            hasExecutionPlanDeliveryChecklist(file.content),
-          )
-        : undefined;
+    const executionPlanTarget = reviewedExecutionPlan(kind, prepared.packet);
     const executionPlanFingerprint =
       executionPlanTarget === undefined
         ? undefined
@@ -405,7 +442,8 @@ function reviewIdentity(
       hash.update(`${section}\0${files.length}\0`);
       for (const file of files) {
         const scenario = executableRedScenarioForFile(cwd, file.path, execution);
-        const content = reviewFingerprintContent(section, file.path, file.content, {
+        const source = preimageContent(file, options.closurePreimages);
+        const content = reviewFingerprintContent(section, file.path, source, {
           projectedContext,
           executionPlanTargetPath: executionPlanTarget?.path,
           executionPlanFingerprint,
@@ -652,6 +690,7 @@ function hasMatchingPlanningIdentity(candidate: Record<string, unknown>): boolea
 
 function hasValidProgress(candidate: Record<string, unknown>): boolean {
   return (
+    isOptional(candidate.rechecks, isStringArray) &&
     isOptional(candidate.open_delivery_cells, isStringArray) &&
     isOptional(
       candidate.recorded_test_rows,
@@ -993,20 +1032,28 @@ function staleMessage(changed: readonly string[]): string {
     : `The reviewed source changed after this review started (${changed.join(', ')}); run a fresh review.`;
 }
 
-function staleResult(record: ReviewJobRecord, changed: readonly string[] = []): CliResult {
+function staleResult(
+  record: ReviewJobRecord,
+  changed: readonly string[] = [],
+  replacement?: string,
+): CliResult {
   return createResult({
     state: 'action_required',
     findings: [
       {
         code: 'REVIEW_STALE',
-        message: staleMessage(changed),
+        message: replacement
+          ? `This review is stale. Collect review ${replacement}, which already covers the current change.`
+          : staleMessage(changed),
         severity: 'warning',
       },
     ],
     nextActions: [
       {
-        command: retryCommand(record.kind, record.targets, record.context, record.execution),
-        mutates: true,
+        command: replacement
+          ? reviewStatusCommand(replacement)
+          : retryCommand(record.kind, record.targets, record.context, record.execution),
+        mutates: !replacement,
         requiresHuman: false,
       },
     ],
@@ -1264,16 +1311,94 @@ function acceptedScenarioTicketPreimage(cwd: string, record: ReviewJobRecord) {
   return false;
 }
 
-function acceptedScenarioResult(cwd: string, record: ReviewJobRecord): CliResult | undefined {
-  const ticketPreimage = acceptedScenarioTicketPreimage(cwd, record);
-  if (ticketPreimage === false || record.result === undefined) return;
-  const accepted = reviewIdentity(cwd, record.kind, record.targets, record.context ?? [], {
-    execution: record.execution,
-    planningContractUse: 'currency',
-    ticketPreimage,
-  });
-  if (accepted.fingerprint !== record.source_fingerprint) return;
-  return withReviewProvenance(cwd, record, record.result, accepted.excludedTargets);
+function isDeliveryReview(record: ReviewJobRecord) {
+  return record.kind === 'quality-review' && !record.review_identity;
+}
+
+function deliveryPlanTarget(
+  cwd: string,
+  record: ReviewJobRecord,
+  name: 'impl-plan.md' | 'execution-plan.md',
+): string | undefined {
+  if (!isDeliveryReview(record)) return;
+  const targets = (effectiveReviewTargets(cwd, record) ?? []).map(target =>
+    nodePath.resolve(cwd, target),
+  );
+  const plans = targets.filter(path => nodePath.basename(path) === name);
+  const plan = plans[0];
+  if (!plan || plans.length !== 1) return;
+  const folder = nodePath.dirname(plan);
+  if (nodePath.dirname(folder) !== resolveTicketsDirectory(cwd)) return;
+  const inputs = [...targets, ...(record.context ?? []).map(path => nodePath.resolve(cwd, path))];
+  if (!inputs.includes(nodePath.join(folder, 'spec.md'))) return;
+  return targets.some(path => pathEscapes(folder, path)) ? plan : undefined;
+}
+
+// Execution reviews include the adjacent implementation plan as context.
+// Only that file can be reconciled, and only for its own ticket.
+function executionPlanUpstream(cwd: string, record: ReviewJobRecord): string | undefined {
+  const [target] = record.targets;
+  if (record.targets.length !== 1 || !target || nodePath.basename(target) !== 'execution-plan.md')
+    return;
+  const folder = nodePath.dirname(nodePath.resolve(cwd, target));
+  if (nodePath.dirname(folder) !== resolveTicketsDirectory(cwd)) return;
+  const plan = nodePath.join(folder, 'impl-plan.md');
+  const inputs =
+    record.review_identity?.dependencies
+      .filter(item => item.role === 'accepted-upstream-plan')
+      .map(item => item.path) ??
+    record.context ??
+    [];
+  return inputs.some(item => nodePath.resolve(cwd, item) === plan) ? plan : undefined;
+}
+
+// Restore just the forward status flip before recomputing the full authenticated
+// identity. A changed decision, other context, or a reversed flip stays stale.
+function reconciledPlanPreimage(
+  cwd: string,
+  record: ReviewJobRecord,
+): { path: string; content: string } | undefined {
+  if (!record.result || !hasIndependentApproval(plainRecord(record.result.data))) return;
+  const plan =
+    record.kind === 'plan-execution'
+      ? executionPlanUpstream(cwd, record)
+      : deliveryPlanTarget(cwd, record, 'impl-plan.md');
+  if (!plan) return;
+  const prior = beforePlanReconciliation(readFileSync(plan, 'utf8'));
+  if (prior === undefined) return;
+  const path = toReviewPath(nodePath.relative(cwd, plan));
+  return { path, content: prior };
+}
+
+function identityBeforeProgress(
+  cwd: string,
+  record: ReviewJobRecord,
+): ReturnType<typeof reviewIdentity> | undefined {
+  if (!record.result || plainRecord(record.result.data)?.status !== 'approved') return;
+  const ticket = acceptedScenarioTicketPreimage(cwd, record);
+  const filePreimage = ticket || reconciledPlanPreimage(cwd, record);
+  // A general quality review can use this comparison only when the signed
+  // scenario decision explicitly identifies that review.
+  const scenarioReview =
+    ticket || ['scenario-gate', 'plan-implementation', 'plan-execution'].includes(record.kind);
+  const compare = (beforeActivation: boolean) =>
+    currentReviewIdentity(cwd, record, 'currency', { filePreimage, beforeActivation });
+  const prior = filePreimage && compare(false);
+  if (prior?.fingerprint === record.source_fingerprint) return prior;
+  return scenarioReview ? compare(true) : prior;
+}
+
+function approvedBeforeProofRefresh(cwd: string, record: ReviewJobRecord): boolean {
+  if (!hasIndependentApproval(plainRecord(record.result?.data))) return false;
+  const plan = deliveryPlanTarget(cwd, record, 'execution-plan.md');
+  if (!plan) return false;
+  const path = toReviewPath(nodePath.relative(cwd, plan));
+  const targets = reviewPaths(cwd, effectiveReviewTargets(cwd, record));
+  for (const { paths, preimages } of revisionsBeforeProofRefresh(cwd, path)) {
+    if (paths.every(file => targets.has(file)) && matchesDeliveryContent(cwd, record, preimages))
+      return true;
+  }
+  return false;
 }
 
 type Identity = ReturnType<typeof reviewIdentity>;
@@ -1296,16 +1421,24 @@ function currentReviewIdentity(
   cwd: string,
   record: ReviewJobRecord,
   planningContractUse: PlanningContractUse,
+  preimage?: { filePreimage?: FilePreimage; beforeActivation: boolean },
 ) {
   const identity = (beforeProgress?: ProgressPoint) =>
     reviewIdentity(cwd, record.kind, record.targets, record.context ?? [], {
+      ...preimage,
       execution: record.execution,
       planningContractUse,
       beforeProgress,
     });
   const current = identity();
   if (current.fingerprint === record.source_fingerprint) return current;
-  if (record.kind === 'scenario-gate' && planningContractUse === 'currency')
+  // Signed decisions restore their ledger with the ticket. Manual reviews still
+  // need to account for recorded progress when undoing @wip removal.
+  if (
+    !preimage?.filePreimage &&
+    record.kind === 'scenario-gate' &&
+    planningContractUse === 'currency'
+  )
     return scenarioProgressIdentity(cwd, record, identity, current);
   return executableProgressIdentity(cwd, record, identity, current);
 }
@@ -1349,16 +1482,18 @@ function terminalResult(cwd: string, record: ReviewJobRecord): CliResult {
   }
   try {
     const current = currentReviewIdentity(cwd, record, 'currency');
-    if (current.fingerprint !== record.source_fingerprint) {
-      const accepted = acceptedScenarioResult(cwd, record);
-      if (accepted !== undefined) return accepted;
+    const prior =
+      current.fingerprint === record.source_fingerprint
+        ? current
+        : (identityBeforeProgress(cwd, record) ?? current);
+    if (prior.fingerprint !== record.source_fingerprint && !approvedBeforeProofRefresh(cwd, record))
       return staleResult(
         record,
-        changedPlanningSources(record.review_identity, current.reviewIdentity),
+        changedPlanningSources(record.review_identity, prior.reviewIdentity),
+        newerPatchApproval(cwd, record),
       );
-    }
     if (record.result !== undefined)
-      return withReviewProvenance(cwd, record, record.result, current.excludedTargets);
+      return withReviewProvenance(cwd, record, record.result, prior.excludedTargets);
   } catch {
     return staleResult(record);
   }
@@ -1980,18 +2115,21 @@ export function reviewJobWorkerInput(
   cwd: string,
   id: string,
 ): {
+  readonly priorReviews: readonly PriorReview[];
   readonly kind: ReviewKind;
   readonly targets: readonly string[];
   readonly context: readonly string[];
   readonly execution?: RedExecutionRequest;
   readonly sourceFingerprint: string;
 } {
+  const priorReviews = deliveryObjections(cwd, readJob(cwd, id));
   const record = withJobLock(cwd, id, () => {
     const current = readJob(cwd, id);
     if (current.state !== 'launching' && current.state !== 'running')
       throw new Error('review job is not active');
     const claimed: ReviewJobRecord = {
       ...current,
+      rechecks: priorReviews.length > 0 ? priorReviews.map(review => review.review_id) : undefined,
       state: 'running',
       pid: process.pid,
       updated_at: new Date().toISOString(),
@@ -2000,6 +2138,7 @@ export function reviewJobWorkerInput(
     return claimed;
   });
   return {
+    priorReviews,
     kind: record.kind,
     targets: record.targets,
     context: record.context ?? [],
@@ -2026,22 +2165,63 @@ export function scenarioReviews(cwd: string, sources: readonly string[]) {
 }
 
 function latestJobId(cwd: string): string | undefined {
-  const directory = jobsDirectory(cwd);
-  if (!existsSync(directory)) return undefined;
-  return readdirSync(directory)
-    .flatMap(name => {
-      if (!/^[a-f\d-]{36}\.json$/u.test(name)) return [];
-      try {
-        return [{ record: readJob(cwd, name.slice(0, -5)) }];
-      } catch {
-        return [];
-      }
-    })
-    .toSorted((left, right) =>
-      right.record.started_at < left.record.started_at
-        ? -1
-        : Number(right.record.started_at > left.record.started_at),
-    )[0]?.record.id;
+  return reviewJobs(cwd).toSorted(newestFirst)[0]?.id;
+}
+
+function newestFirst(left: ReviewJobRecord, right: ReviewJobRecord): number {
+  return right.started_at.localeCompare(left.started_at);
+}
+
+/** Suggest the next step for the exact plan. Only the stamp helper can record an approval. */
+export function executionPlanReviewRecovery(
+  cwd: string,
+  planPath: string,
+): { message: string; command: string } | undefined {
+  const jobs = reviewJobs(cwd);
+  const job = jobs
+    .filter(
+      record =>
+        record.kind === 'plan-execution' &&
+        effectiveReviewTargets(cwd, record)?.some(
+          target => nodePath.resolve(cwd, target) === planPath,
+        ),
+    )
+    .toSorted(newestFirst)[0];
+  if (!job) return undefined;
+  if (job.state === 'running' || job.state === 'launching')
+    return {
+      message: 'Collect the existing Execution Plan review.',
+      command: reviewStatusCommand(job.id),
+    };
+  if (job.state !== 'completed') return undefined;
+  const status = plainRecord(terminalResult(cwd, job).data)?.status;
+  if (status === 'stale') {
+    const ledger = nodePath.resolve(cwd, nodePath.dirname(planPath), 'test-definitions.md');
+    const hasHistory = jobs.some(
+      item =>
+        item.kind === 'executable-red' &&
+        item.execution &&
+        nodePath.resolve(cwd, item.execution.ledger) === ledger &&
+        approvedCrossAgentReceipt(item),
+    );
+    return {
+      message: hasHistory
+        ? `Review the remaining work against the changed inputs. This ticket has earlier RED approvals in ${nodePath.relative(cwd, jobsDirectory(cwd))}. Match the ledger and scenario before repeating a review. These records describe past runs only.`
+        : 'The reviewed plan or its context changed. Review the updated inputs.',
+      command: retryCommand(job.kind, job.targets, job.context),
+    };
+  }
+  if (status === 'changes_requested')
+    return {
+      message: 'Address the existing Execution Plan findings before requesting another review.',
+      command: reviewStatusCommand(job.id),
+    };
+  if (status !== 'approved') return undefined;
+  const ticket = shellQuote(nodePath.basename(nodePath.dirname(planPath)));
+  return {
+    message: 'The Execution Plan passed review. Record the existing approval to continue.',
+    command: `safeword project runtime write-review-stamp -- --ticket ${ticket} --phase plan-execution --review-id ${job.id}`,
+  };
 }
 
 export interface ReviewRouteProof {
@@ -2278,6 +2458,158 @@ function hasCurrentFingerprint(cwd: string, record: ReviewJobRecord): boolean {
   }
 }
 
+function reviewJobs(cwd: string) {
+  const directory = jobsDirectory(cwd);
+  if (!existsSync(directory)) return [];
+  return readdirSync(directory).flatMap(file => {
+    if (!file.endsWith('.json') || !isJobId(file.slice(0, -5))) return [];
+    try {
+      return [readJob(cwd, file.slice(0, -5))];
+    } catch {
+      return []; /* Unauthenticated records cannot establish coverage. */
+    }
+  });
+}
+
+function reviewPaths(cwd: string, paths: readonly string[] = []) {
+  return new Set(
+    paths.map(path => toReviewPath(nodePath.relative(cwd, nodePath.resolve(cwd, path)))),
+  );
+}
+
+function scopedReviews(cwd: string, spec: string) {
+  return reviewJobs(cwd).flatMap(job => {
+    if (!isDeliveryReview(job)) return [];
+    const targets = reviewPaths(cwd, effectiveReviewTargets(cwd, job));
+    const context = reviewPaths(cwd, job.context);
+    // The packet forbids submitting a changed spec again as context.
+    return targets.has(spec) || context.has(spec) || addedPatchSpec(cwd, targets) === spec
+      ? [{ job, targets, context }]
+      : [];
+  });
+}
+
+function matchingDeliveryReviews(
+  cwd: string,
+  jobs: ReturnType<typeof scopedReviews>,
+  revisions: Iterable<DeliveryRevision>,
+) {
+  const matches = new Set<ReviewJobRecord>();
+  for (const { paths, preimages, matchesPatch } of revisions) {
+    if (matches.size === jobs.length) break;
+    if (paths.length === 0) continue;
+    for (const { job, targets } of jobs) {
+      const covered = paths.every(path => targets.has(path)) || matchesPatch(targets);
+      if (covered && !matches.has(job) && matchesDeliveryContent(cwd, job, preimages))
+        matches.add(job);
+    }
+  }
+  return matches;
+}
+
+function matchesDeliveryContent(
+  cwd: string,
+  job: ReviewJobRecord,
+  preimages: DeliveryRevision['preimages'],
+) {
+  try {
+    return (
+      reviewIdentity(cwd, job.kind, job.targets, job.context ?? [], {
+        planningContractUse: 'dispatch',
+        closurePreimages: preimages,
+      }).fingerprint === job.source_fingerprint
+    );
+  } catch {
+    return false;
+  }
+}
+
+function requestsChanges(data: Record<string, unknown> | undefined): boolean {
+  return (
+    data?.status === 'changes_requested' ||
+    plainRecord(data?.reviewer_output)?.verdict === 'request_changes'
+  );
+}
+
+function resolvedObjections(matches: Set<ReviewJobRecord>) {
+  const resolved = new Set<string>();
+  for (const job of matches) {
+    const data = plainRecord(job.result?.data);
+    if (
+      job.state === 'completed' &&
+      hasIndependentApproval(data) &&
+      plainRecord(data?.reviewer_output)?.prior_findings_resolved === true
+    ) {
+      const ids = job.rechecks ?? [];
+      for (const id of ids) resolved.add(id);
+    }
+  }
+  return resolved;
+}
+
+function newerPatchApproval(cwd: string, record: ReviewJobRecord): string | undefined {
+  if (!isDeliveryReview(record)) return;
+  if (!hasIndependentApproval(plainRecord(record.result?.data))) return;
+  const targets = reviewPaths(cwd, record.targets);
+  const spec = ticketSpec(cwd, targets, reviewPaths(cwd, record.context));
+  if (!spec || !canRecoverPatchReview(cwd, spec, targets)) return;
+  const { approval } = deliveryReview(cwd, spec, reviewedRevisions(cwd, spec, 'HEAD'));
+  if (!approval || newestFirst(approval, record) >= 0) return;
+  const current = hasCurrentFingerprint(cwd, approval) || approvedBeforeProofRefresh(cwd, approval);
+  return current ? approval.id : undefined;
+}
+
+// Limit follow-ups to the same ticket, targets and retained context. A new
+// supporting file may answer an objection without changing the work itself.
+function deliveryObjections(cwd: string, current: ReviewJobRecord): PriorReview[] {
+  if (!isDeliveryReview(current)) return [];
+  const targets = reviewPaths(cwd, current.targets);
+  const context = reviewPaths(cwd, current.context);
+  const spec = ticketSpec(cwd, targets, context);
+  if (!spec) return [];
+  const jobs = scopedReviews(cwd, spec).filter(
+    ({ job, targets: previous, context: evidence }) =>
+      job.state === 'completed' &&
+      targets.size === previous.size &&
+      [...previous].every(path => targets.has(path)) &&
+      (hasIndependentApproval(plainRecord(job.result?.data)) ||
+        [...evidence].every(path => context.has(path))),
+  );
+  if (jobs.every(({ job }) => !requestsChanges(plainRecord(job.result?.data)))) return [];
+  const matches = matchingDeliveryReviews(cwd, jobs, reviewedRevisions(cwd, spec, 'HEAD'));
+  const resolved = resolvedObjections(matches);
+  return [...matches].flatMap(job => {
+    const data = plainRecord(job.result?.data);
+    if (resolved.has(job.id) || !requestsChanges(data)) return [];
+    const { summary, findings } = data?.reviewer_output as ReviewerOutput;
+    return [{ review_id: job.id, summary, findings }];
+  });
+}
+
+/** Resolve current whole-change reviews without dispatching another reviewer. */
+export function deliveryReview(cwd: string, spec: string, revisions: Iterable<DeliveryRevision>) {
+  const matches = matchingDeliveryReviews(cwd, scopedReviews(cwd, spec), revisions);
+  const pending = [...matches].find(job => job.state === 'running' || job.state === 'launching');
+  if (pending)
+    return { gap: `Collect the existing review with safeword review status ${pending.id}.` };
+  const approvals: ReviewJobRecord[] = [];
+  const resolved = resolvedObjections(matches);
+  for (const job of matches) {
+    if (job.state !== 'completed') continue;
+    const data = plainRecord(job.result?.data);
+    if (requestsChanges(data) && !resolved.has(job.id))
+      return {
+        gap: `Check the findings from review ${job.id}. Repeat the whole-change review with the same targets and supporting context, adding any missing evidence. Safeword includes the open findings automatically.`,
+      };
+    if (hasIndependentApproval(data)) approvals.push(job);
+  }
+  const approval = approvals.toSorted(newestFirst)[0];
+  if (approval) return { approval };
+  return {
+    gap: 'Request one independent review of every changed file. Include the ticket spec as a target if changed, otherwise as context.',
+  };
+}
+
 /** Authenticated review identity for the CKWE2D migration gate. */
 export function approvedRetrospectiveReview(
   cwd: string,
@@ -2377,7 +2709,16 @@ function validatedReviewJobStatus(cwd: string, id: string): CliResult {
   }
   try {
     const result = currentResult(cwd, record);
-    return { ...result, effects: { ...result.effects, network: [] } };
+    const findings = [...result.findings];
+    if (isDeliveryReview(record) && hasIndependentApproval(plainRecord(result.data))) {
+      findings.push({
+        code: 'REVIEW_INPUTS_CURRENT',
+        severity: 'info',
+        message:
+          'The reviewed inputs still match. Reuse approval for the listed targets across commits. A saved diff covers only its contents.',
+      });
+    }
+    return { ...result, findings, effects: { ...result.effects, network: [] } };
   } catch {
     return createResult({
       state: 'action_required',
@@ -2455,7 +2796,7 @@ function asCancelResult(result: CliResult): CliResult {
   };
 }
 
-function isJobId(value: string): boolean {
+export function isJobId(value: string): boolean {
   return /^[a-f\d-]{36}$/u.test(value);
 }
 

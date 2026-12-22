@@ -13,7 +13,13 @@ Run a diff-scoped code audit. Execute checks and report results by severity.
 
 ## Invocation log
 
-This skill is required before marking a feature ticket done. The line below appends a current-run entry to `skill-invocations.log` under the project namespace root (`.project/`, or legacy `.safeword-project/` where that exists) so the done-gate hook can verify $safeword:audit was actually invoked. Claude Code expands the `!` line automatically and passes `${CLAUDE_SESSION_ID}` when available. The helper also resolves Claude remote-container ids from the runtime environment, and on Cursor and Codex the pre-shell hook (beforeShellExecution / PreToolUse) bridges the session id to the helper — so on all three runtimes the fallback runs without hand-picking an id. Hand-writing audit results cannot produce this feature-gate proof.
+For feature delivery, first confirm $safeword:verify has finished and saved the passing
+ticket report. Keep the inspected commit fixed through the audit. If verification
+is incomplete, return to it and run a fresh audit afterwards.
+
+Log this audit once. As soon as `[skill-invocation-log] audit ✓` appears, go straight to **Scope**. Start any batch of checks there.
+
+Claude Code expands the `!` line automatically and passes `${CLAUDE_SESSION_ID}` when available. The helper also resolves Claude remote-container ids from the runtime environment, and on Cursor and Codex the pre-shell hook (beforeShellExecution / PreToolUse) bridges the session id to the helper.
 
 !`PROJECT_DIR="$(top=$(git rev-parse --show-toplevel 2> /dev/null); if [ -f "$top/.safeword/SAFEWORD.md" ]; then echo "$top"; else echo "${CLAUDE_PROJECT_DIR:-${top:-$PWD}}"; fi)" && bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.3/runtime/cli.js" project record-skill-invocation --cwd "$PROJECT_DIR" audit "${CLAUDE_SESSION_ID:-}" || echo "[skill-invocation-log] FAILED - no current-run proof logged"`
 
@@ -27,11 +33,18 @@ PROJECT_DIR="$(
 bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.3/runtime/cli.js" project record-skill-invocation --cwd "$PROJECT_DIR" audit "${CLAUDE_SESSION_ID:-}"
 ```
 
-**If the automatic line or fallback prints `[skill-invocation-log] FAILED`, prints `no run identity`, or still does not print `audit ✓`**: a feature ticket can't be marked done without this proof — don't hand-write audit results as a substitute. Report the failure to the user (most likely cause: inline shell execution was denied, the runtime did not expose a usable run identity, or Bun could not run the installed helper) and ask them to resolve it before re-invoking $safeword:audit.
+If the fallback still gives `no run identity`, `[skill-invocation-log] FAILED` or no `audit ✓`, a feature ticket can't be marked done without this proof. Report the exact error and what would resolve it. Handwritten results cannot replace the log.
 
 For task, patch, or no-ticket work, this proof isn't required — note it's missing and continue.
 
 ## Scope
+
+The invocation captures the feature, inspected commits and verification report.
+Only after all checks pass, append `Audit passed` on its own line to the unchanged
+`verify.md`, then add the findings. Leave a failed or interrupted audit open.
+For a diff, label the inspected commit and the merge base separately, once.
+If review asks for clarification, append it below the findings.
+Repeat the audit if the underlying evidence or scope changes.
 
 Default to the current working tree's change from `origin/main`, falling back to
 local `main`. The shared scope helper prints its exact merge-base SHA and changed

@@ -66,7 +66,7 @@ describe('project pr-ready validation (#5511)', () => {
     expect(project.calls()).toEqual([]);
   });
 
-  it.each(['missing', 'stale'])('refuses a %s readiness receipt', kind => {
+  it.each(['missing', 'stale', 'legacy', 'future'])('refuses a %s readiness receipt', kind => {
     const project = fixture();
     const receiptPath = nodePath.join(project.delivery, '.project/readiness-ticket.json');
     if (kind === 'missing') rmSync(receiptPath);
@@ -75,9 +75,9 @@ describe('project pr-ready validation (#5511)', () => {
         project.delivery,
         '.project/readiness-ticket.json',
         JSON.stringify({
-          schema_version: 1,
+          schema_version: ({ legacy: 1, future: 3, stale: 2 } as Record<string, number>)[kind],
           ticket_id: 'READY',
-          head_sha: head(project.launch),
+          head_sha: head(kind === 'stale' ? project.launch : project.delivery),
         }),
       );
     const result = project.run();
@@ -343,7 +343,7 @@ function receipt(directory: string): void {
     directory,
     '.project/readiness-ticket.json',
     JSON.stringify({
-      schema_version: 1,
+      schema_version: 2,
       ticket_id: 'READY',
       head_sha: head(directory),
     }),
@@ -357,6 +357,11 @@ function fixture() {
   const delivery = nodePath.join(parent, 'delivery');
   mkdirSync(launch);
   initGitRepo(launch);
+  writeTestFile(
+    launch,
+    '.gitignore',
+    '.project/readiness-ticket.json\n.project/quality-state*.json\n',
+  );
   execFileSync('git', ['config', 'commit.gpgsign', 'false'], { cwd: launch });
   writeTestFile(launch, '.safeword/SAFEWORD.md', '# Safeword\n');
   writeTestFile(launch, TICKET, '---\nid: READY\ntype: task\nphase: done\nstatus: done\n---\n');

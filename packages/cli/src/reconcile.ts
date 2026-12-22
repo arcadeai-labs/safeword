@@ -321,30 +321,21 @@ function planExistingDirectoriesRemoval(
   return { actions, removed };
 }
 
-function matchesUnmodifiedScaffold(
-  definition: ManagedFileDefinition,
-  ctx: ProjectContext,
-  installed: string,
-): boolean {
-  const expected = definition.removeIfUnmodified?.(ctx);
-  if (expected === undefined) return false;
-  const normalize = definition.normalizeForUnmodifiedComparison;
-  return normalize === undefined
-    ? installed === expected
-    : normalize(installed) === normalize(expected);
-}
-
 function matchesManagedScaffold(
   definition: ManagedFileDefinition,
   ctx: ProjectContext,
   installed: string | undefined,
 ): boolean {
   if (installed === undefined) return false;
-  if (definition.removeIfUnmodified !== undefined) {
-    return matchesUnmodifiedScaffold(definition, ctx, installed);
-  }
-  const expected = resolveFileContent(definition, ctx);
-  return expected !== undefined && installed === expected;
+  const expected =
+    definition.removeIfUnmodified === undefined
+      ? resolveFileContent(definition, ctx)
+      : definition.removeIfUnmodified(ctx);
+  if (expected === undefined) return false;
+  const normalize = definition.normalizeForUnmodifiedComparison;
+  return normalize === undefined
+    ? installed === expected
+    : normalize(installed) === normalize(expected);
 }
 
 /** Plan rm actions for files that exist */
@@ -395,7 +386,7 @@ function planOmittedManagedRemoval(
     const fullPath = nodePath.join(ctx.cwd, filePath);
     if (!exists(fullPath)) continue;
     const installed = readFileSafe(fullPath);
-    if (installed !== undefined && matchesUnmodifiedScaffold(definition, ctx, installed)) {
+    if (matchesManagedScaffold(definition, ctx, installed)) {
       actions.push({ type: 'rm', path: filePath });
       removed.push(filePath);
     }

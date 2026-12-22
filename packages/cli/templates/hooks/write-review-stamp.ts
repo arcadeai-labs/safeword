@@ -40,6 +40,7 @@ import { readReviewReceipt } from './lib/read-receipt.ts';
 import {
   claimsCoordinatorVerdict,
   receiptGateVerdict,
+  reviewApprovalGap,
   type StampClaim,
 } from './lib/review-receipt.ts';
 import { reviewClaimContext } from './lib/verify-stamp-claims.ts';
@@ -67,7 +68,7 @@ Options:
   --author-agent <agent>    Record claude, codex, cursor, or opencode as author
   --reviewer-agent <agent>  Record claude, codex, cursor, or opencode as reviewer
   --independence <level>    Record cross-agent, reduced, degraded, or none
-  --review-id <id>          Verify and record a coordinator review receipt
+  --review-id <id>          Verify the receipt and fill in phase review provenance
   --skip <reason>           Record a deliberate skip instead of a review
   -h, --help                Show this help message
 
@@ -150,6 +151,10 @@ const VALUE_FLAGS = new Set([
 /** A coordinator review id: the uuid its job record is filed under. */
 const REVIEW_ID = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/iu;
 
+function isAgent(value: string | undefined): value is NonNullable<ParsedArguments['authorAgent']> {
+  return value === 'claude' || value === 'codex' || value === 'cursor' || value === 'opencode';
+}
+
 function parseArguments(argv: string[]): ParsedArguments {
   let help = false;
   const positional: string[] = [];
@@ -204,7 +209,7 @@ function parseArguments(argv: string[]): ParsedArguments {
         fail('--review-id must be the review_id the coordinator returned');
       reviewId = value;
     } else {
-      if (value !== 'claude' && value !== 'codex' && value !== 'cursor' && value !== 'opencode') {
+      if (!isAgent(value)) {
         fail(`${flag} must be claude, codex, cursor, or opencode`);
       }
       if (flag === '--author-agent') authorAgent = value;
@@ -226,8 +231,39 @@ function parseArguments(argv: string[]): ParsedArguments {
   };
 }
 
+const options = parseArguments(process.argv);
+if (options.help) showHelp();
+
+// Resolve the cited job once. The normal receipt gate still checks explicit
+// claims, status, phase and coverage before any stamp is written.
+const receipt =
+  options.reviewId === undefined
+    ? undefined
+    : (readReviewReceipt(options.reviewId, projectDirectory) ??
+      fail(
+        `could not verify review ${options.reviewId} — no Safeword CLI could report its status, so the stamp's independence claim has no witness`,
+      ));
+if (receipt && options.positional[0] === '--phase' && options.skipReason === undefined) {
+  const gap = reviewApprovalGap(receipt);
+  if (gap) fail(gap);
+  const { authorAgent, actualReviewer, independence } = receipt;
+  if (
+    !isAgent(authorAgent) ||
+    !isAgent(actualReviewer) ||
+    (independence !== 'cross-agent' && independence !== 'reduced' && independence !== 'degraded')
+  ) {
+    fail(
+      'The cited phase review has no verified reviewer or independence level. Check its review status.',
+    );
+  }
+  options.authorAgent ??= authorAgent;
+  options.reviewerAgent ??= actualReviewer;
+  if (options.independence === 'none')
+    fail('A cited phase review must use its recorded independence level. Omit --independence.');
+  options.independence ??= independence;
+}
+
 const {
-  help,
   positional,
   explicitTicket,
   reviewerModel,
@@ -236,9 +272,7 @@ const {
   independence,
   reviewId,
   skipReason,
-} = parseArguments(process.argv);
-
-if (help) showHelp();
+} = options;
 
 // Informational invocations return above before reading a one-shot Codex/Cursor
 // bridge identity or requiring any ticket state.
@@ -361,12 +395,7 @@ const logDirectory = nodePath.join(resolveNamespaceRoot(projectDirectory));
 const logFile = nodePath.join(logDirectory, 'skill-invocations.log');
 const { scope, label, claim } = resolveScope(resolveTicketFolder());
 
-if (reviewId !== undefined) {
-  const receipt = readReviewReceipt(reviewId, projectDirectory);
-  if (receipt === undefined)
-    fail(
-      `could not verify review ${reviewId} — no Safeword CLI could report its status, so the stamp's independence claim has no witness`,
-    );
+if (receipt !== undefined) {
   const receiptVerdict = receiptGateVerdict(claim, receipt);
   if (!receiptVerdict.ok) fail(receiptVerdict.reason);
 } else {

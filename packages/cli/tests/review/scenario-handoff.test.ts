@@ -238,7 +238,11 @@ it('permits repair of signed test evidence only when the accepted behavior is un
     ledger: ledgerContents,
     label: 'Scenario',
   });
-  expect(admittedRepair).toEqual({ kind: 'not_admitted', repairFiles });
+  expect(admittedRepair).toEqual({
+    kind: 'not_admitted',
+    repairFiles,
+    retry: expect.stringContaining('--context tests/scorer.test.ts '),
+  });
   writeFileSync(join(root, 'tests/scorer.test.ts'), 'repaired test\n');
   expect(scenarioEvidenceRepairFiles(root, id)).toEqual(repairFiles);
   expect(reviewJobStatus(root, id).data).toMatchObject({ status: 'stale' });
@@ -345,6 +349,67 @@ function progressFixture() {
   const ledger = join(root, nodePath.dirname(ticket), 'test-definitions.md');
   return { root, review, ticket, session, ledger, file };
 }
+
+it('keeps a reviewed refactor assessment and scenario activation together during implementation', async () => {
+  const { root, review, file, ledger } = progressFixture();
+  const feature = join(root, 'features/first.feature');
+  const active = readFileSync(feature, 'utf8');
+  writeFileSync(feature, `@wip\n${active}`);
+  execFileSync('git', ['add', 'features/first.feature'], { cwd: root });
+  execFileSync('git', ['commit', '--no-gpg-sign', '-qm', 'reviewed'], { cwd: root });
+  appendFileSync(ledger, '### Scenario: Reviewed example\n- [ ] REFACTOR\n');
+  const id = await review('scenario-gate');
+  writeFileSync(
+    file,
+    readFileSync(file, 'utf8').replace('phase: scenario-gate', 'phase: implement'),
+  );
+
+  const status = () => reviewJobStatus(root, id).data;
+  writeFileSync(feature, active);
+  expect(status()).toMatchObject({ status: 'approved' });
+  writeFileSync(
+    ledger,
+    readFileSync(ledger, 'utf8').replace('[ ] REFACTOR', '[x] REFACTOR skip: one expression'),
+  );
+  expect(status()).toMatchObject({ status: 'approved' });
+  writeFileSync(feature, active.replace('is shown', 'is hidden'));
+  expect(status()).toMatchObject({ status: 'stale' });
+});
+
+it('keeps scenario approval when a refactor needs no change', async () => {
+  const { root, review, file, ledger } = progressFixture();
+  const original = [
+    '### Scenario: Reviewed example',
+    '- [ ] GREEN',
+    '- [ ] REFACTOR',
+    '## Feature-level cross-scenario refactor',
+    '- [ ] cross-scenario',
+    '',
+  ].join('\n');
+  writeFileSync(ledger, original);
+  const id = await review('scenario-gate');
+  writeFileSync(
+    file,
+    readFileSync(file, 'utf8').replace('phase: scenario-gate', 'phase: implement'),
+  );
+  function check(content: string) {
+    writeFileSync(ledger, content);
+    return reviewJobStatus(root, id).data;
+  }
+
+  const assessed = original.replace('[ ] REFACTOR', '[x] REFACTOR skip: one expression');
+  const complete = assessed.replace('[ ] cross-scenario', '[x] cross-scenario skip: no overlap');
+  expect(check(assessed)).toMatchObject({ status: 'approved' });
+  expect(check(complete)).toMatchObject({ status: 'approved' });
+  for (const changed of [
+    complete.replace('one expression', ''),
+    complete.replace('no overlap', ''),
+    complete.replace('[ ] GREEN', '[x] GREEN skip: no change'),
+    complete.replace('Reviewed example', 'Different expectation'),
+  ]) {
+    expect(check(changed)).toMatchObject({ status: 'stale' });
+  }
+});
 
 it.each([true, false])(
   'preserves only valid implementation progress without a native handoff (v1: %s)',
@@ -630,6 +695,76 @@ it.each(['relative', 'absolute', 'dot', 'symlink', 'target'])(
     expect(act('prepare').status).toBe('review-needed');
   },
 );
+
+it('preserves a recorded decision across @wip removal without changing a pending decision', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'safeword-activation-'));
+  roots.push(root);
+  vi.stubEnv('SAFEWORD_REVIEW_KEY_ROOT', join(root, 'keys'));
+  const { review, ticket, session } = setupReviewProject(root);
+  const file = join(root, 'features/first.feature');
+  const active = readFileSync(file, 'utf8');
+  const original = `@wip\n${active}`;
+  writeFileSync(file, original);
+  initGitRepo(root);
+  execFileSync('git', ['add', 'features/first.feature'], { cwd: root });
+  execFileSync('git', ['-c', 'commit.gpgsign=false', 'commit', '-qm', 'reviewed'], { cwd: root });
+  const specialist = await review('scenario-gate');
+  const { scenarioHandoff } = await import('../../src/review/scenario-handoff.js');
+  const act = (action: HandoffAction, text = '') =>
+    scenarioHandoff(root, session('first'), action, text);
+  const approve = `Approve scenarios ${specialist}`;
+  expect(act('stop', act('prepare').question).status).toBe('presented');
+  writeFileSync(file, active);
+  expect(act('reply', approve).status).toBe('unbound');
+  writeFileSync(file, original);
+  expect(act('stop', act('prepare').question).status).toBe('presented');
+  expect(act('reply', approve).status).toBe('accepted');
+  const logged = readFileSync(join(root, ticket), 'utf8');
+  writeFileSync(file, active);
+  expect(act('prepare').status).toBe('accepted');
+  expect(reviewJobStatus(root, specialist).data).toMatchObject({ status: 'approved' });
+  expect(readFileSync(join(root, ticket), 'utf8')).toBe(logged);
+  writeFileSync(file, `@live\n${active}`);
+  expect(act('prepare').status).toBe('review-needed');
+  expect(reviewJobStatus(root, specialist).data).toMatchObject({ status: 'stale' });
+});
+
+it('keeps the accepted scenarios when recording test progress and activating them together', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'safeword-activate-progress-'));
+  const root = realpathSync(directory);
+  roots.push(root);
+  vi.stubEnv('SAFEWORD_REVIEW_KEY_ROOT', join(root, 'keys'));
+  const { review, ticket, session } = setupReviewProject(root);
+  const feature = join(root, 'features/first.feature');
+  const ledger = join(root, nodePath.dirname(ticket), 'test-definitions.md');
+  const active = readFileSync(feature, 'utf8');
+  writeFileSync(feature, `@wip\n${active}`);
+  appendFileSync(ledger, '### Scenario: Reviewed example\n\n- [ ] RED\n');
+  initGitRepo(root);
+  const git = (...args: string[]) =>
+    execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  git('add', 'features/first.feature');
+  git('commit', '--no-gpg-sign', '-qm', 'reviewed');
+  const specialist = await review('scenario-gate');
+  const { scenarioHandoff } = await import('../../src/review/scenario-handoff.js');
+  const act = (action: HandoffAction, text = '') =>
+    scenarioHandoff(root, session('first'), action, text);
+  expect(act('stop', act('prepare').question).status).toBe('presented');
+  expect(act('reply', 'go').status).toBe('accepted');
+
+  git('commit', '--no-gpg-sign', '--allow-empty', '-qm', 'RED');
+  const sha = git('rev-parse', '--short', 'HEAD');
+  writeFileSync(
+    ledger,
+    readFileSync(ledger, 'utf8').replace('[ ] RED', () => `[x] RED ${sha}`),
+  );
+  writeFileSync(feature, active);
+  expect(act('prepare').status).toBe('accepted');
+  expect(reviewJobStatus(root, specialist).data).toMatchObject({ status: 'approved' });
+  writeFileSync(feature, active.replace('is shown', 'is hidden'));
+  expect(act('prepare').status).toBe('review-needed');
+  expect(reviewJobStatus(root, specialist).data).toMatchObject({ status: 'stale' });
+});
 
 async function interruptApproval(interruption: string) {
   const root = mkdtempSync(join(tmpdir(), 'safeword-approval-recovery-'));

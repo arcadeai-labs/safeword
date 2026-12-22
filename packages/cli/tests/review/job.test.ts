@@ -26,6 +26,7 @@ import {
   cancelReviewJob,
   completeReviewJob,
   executableRedGate,
+  executionPlanReviewRecovery,
   readReviewRouteProofs,
   relayManagedWorkerStderr,
   reviewJobStatus,
@@ -949,6 +950,38 @@ describe('durable review jobs', () => {
     }
   });
 
+  it('identifies a reusable quality approval only while the reviewed inputs are current', async () => {
+    const cwd = project();
+    const ticket = nodePath.join(cwd, 'ticket.md');
+    const target = nodePath.join(cwd, 'input.md');
+    writeFileSync(ticket, 'scope\n');
+    vi.stubEnv('SAFEWORD_CLI_ENTRYPOINT', worker(cwd, COMPLETE_WORKER));
+    vi.stubEnv('SAFEWORD_REVIEW_FOREGROUND_MS', '3000');
+    const review = await startReviewJob({
+      cwd,
+      kind: 'quality-review',
+      targets: ['input.md'],
+      context: ['ticket.md'],
+    });
+    const { review_id: id } = review.data as { review_id: string };
+    const status = () => reviewJobStatus(cwd, id);
+    const current = { code: 'REVIEW_INPUTS_CURRENT', severity: 'info' };
+
+    writeFileSync(nodePath.join(cwd, 'verify.md'), 'Checks passed\n');
+    expect(status()).toMatchObject({
+      findings: expect.arrayContaining([expect.objectContaining(current)]),
+      data: { status: 'approved', review_targets: ['input.md'] },
+    });
+    for (const path of [target, ticket]) {
+      const original = readFileSync(path);
+      writeFileSync(path, 'changed\n');
+      const stale = status();
+      expect(stale.data).toMatchObject({ status: 'stale' });
+      expect(stale.findings).not.toContainEqual(expect.objectContaining(current));
+      writeFileSync(path, original);
+    }
+  });
+
   it('uses integrity-checked review provenance instead of reviewer-supplied values', async () => {
     const cwd = project();
     const misleadingWorker = COMPLETE_WORKER.replace(
@@ -1080,6 +1113,59 @@ describe('durable review jobs', () => {
     record.result.data.excluded_targets.push('input.md');
     writeFileSync(path, JSON.stringify(record));
     expect(reviewJobStatus(cwd, id).errors[0]?.code).toBe('REVIEW_JOB_INVALID');
+  });
+
+  it('locates earlier failing-test approvals for this plan without granting fresh approval', async () => {
+    const cwd = executionPlanProject();
+    const plan = nodePath.join(cwd, 'execution-plan.md');
+    const ledger = 'test-definitions.md';
+    const other = '.project/tickets/TST/test-definitions.md';
+    writeFileSync(nodePath.join(cwd, ledger), readFileSync(nodePath.join(cwd, other)));
+    const executableWorker = COMPLETE_WORKER.replace(
+      'reviewer_output: {',
+      () => APPROVED_RED_ATTESTATION,
+    );
+    vi.stubEnv('SAFEWORD_CLI_ENTRYPOINT', worker(cwd, executableWorker));
+    vi.stubEnv('SAFEWORD_REVIEW_FOREGROUND_MS', '3000');
+    const scenario = 'Scenario: exact actor boundary';
+    const approveRed = (file: string) =>
+      startReviewJob({
+        cwd,
+        kind: 'executable-red',
+        targets: ['input.md'],
+        execution: {
+          scenario,
+          ledger: file,
+          argv: [process.execPath, '-e', 'process.exit(1)'],
+          cwd: '.',
+          evidenceClass: 'pure-contract',
+          expectedFailure: 'actor assertion',
+          timeoutMs: 1000,
+        },
+      });
+    await approveRed(other);
+    vi.stubEnv('SAFEWORD_CLI_ENTRYPOINT', worker(cwd, COMPLETE_WORKER));
+    await startReviewJob({
+      cwd,
+      kind: 'plan-execution',
+      targets: ['execution-plan.md'],
+      context: ['impl-plan.md', 'behavior.feature', 'input.md'],
+    });
+    const evidence = nodePath.join(cwd, 'input.md');
+    const recover = () => executionPlanReviewRecovery(cwd, plan);
+    const history = nodePath.join('.safeword', 'state', 'reviews');
+    writeFileSync(evidence, 'changed proof\n');
+    const before = recover();
+    expect(before?.command).toContain('--context input.md');
+    expect(before?.message).not.toContain(history);
+    writeFileSync(evidence, 'review me\n');
+    vi.stubEnv('SAFEWORD_CLI_ENTRYPOINT', worker(cwd, executableWorker));
+    await approveRed(ledger);
+    expect(executableRedGate(cwd, scenario, ledger).data).toMatchObject({ status: 'approved' });
+    writeFileSync(evidence, 'changed proof\n');
+    expect(executableRedGate(cwd, scenario, ledger).data).toMatchObject({ status: 'blocked' });
+    expect(recover()?.command).toBe(before?.command);
+    expect(recover()?.message).toContain(history);
   });
 
   it('keeps plan-execution approval current through ordinary checklist progress', async () => {
