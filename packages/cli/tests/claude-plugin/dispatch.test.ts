@@ -14,7 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { CLAUDE_HISTORICAL_CATALOGUE } from '../../src/claude-plugin/historical-catalogue.generated.js';
 import {
@@ -26,12 +26,11 @@ import { claudeProofDirectory } from '../../src/claude-plugin/plugin-data.js';
 import { SAFEWORD_SCHEMA } from '../../src/schema.js';
 import { candidatePlugin } from '../helpers/claude-candidate.js';
 import { normalizeClaudeSkillHeader } from '../helpers/claude-skill-header.js';
-import { readHistoricalTemplate, requireHistoricalReleaseTags } from '../helpers/git-history.js';
+import { readHistoricalTemplate } from '../helpers/historical-releases.js';
 import { blockChildren } from '../helpers/io-failure.js';
 
 /** Release this suite reads real bytes from; shared with the history preflight. */
 const FIXTURE_VERSION = '0.72.0';
-const FIXTURE_VERSIONS = [FIXTURE_VERSION];
 const PLUGIN_ROOT = candidatePlugin;
 const roots: string[] = [];
 
@@ -211,10 +210,6 @@ function refreshPluginIdentity(pluginRoot: string, changedAssets: readonly strin
 }
 
 describe('Claude plugin dispatcher', () => {
-  beforeAll(() => {
-    requireHistoricalReleaseTags(FIXTURE_VERSIONS);
-  });
-
   it('runs prompt hooks after desktop sync normalizes skill front matter', () => {
     const projectDirectory = temporary('safeword-plugin-desktop-project-');
     const pluginData = temporary('safeword-plugin-desktop-data-');

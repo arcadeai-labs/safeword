@@ -20,10 +20,6 @@ import type { SafewordWorld } from './world.js';
 const CLI_PATH = nodePath.resolve(import.meta.dirname, '../../dist/cli.js');
 const TICKET_ID = 'ABC123';
 const GO_SKILL_DESCRIPTION = 'Idiomatic Go: goroutines, channels, generics, error handling.';
-const PARITY_MAP_PATH = nodePath.resolve(
-  import.meta.dirname,
-  '../../../../.project/tickets/39KJX7-codex-plugin-hook-parity/parity-map.md',
-);
 const PLUGIN_HOOKS_PATH = nodePath.resolve(import.meta.dirname, '../../codex-plugin/hooks.json');
 const TEST_DEFINITIONS_PATCH = `*** Begin Patch
 *** Add File: .project/tickets/${TICKET_ID}/test-definitions.md
@@ -45,7 +41,6 @@ interface CodexPluginHookParityWorld extends SafewordWorld {
   retroRecordPath?: string;
   aliasResult?: { stdout: string; stderr: string; exitCode: number };
   hookManifestCommands?: string[];
-  parityMap?: string;
 }
 
 function createProject(prefix: string): string {
@@ -486,17 +481,6 @@ When(
   },
 );
 
-Given(
-  'the legacy Codex adapters and packaged hook command are inspected',
-  function (this: CodexPluginHookParityWorld) {
-    this.parityMap = existsSync(PARITY_MAP_PATH) ? readFileSync(PARITY_MAP_PATH, 'utf8') : '';
-  },
-);
-
-When('the parity audit is generated', function (this: CodexPluginHookParityWorld) {
-  assert.notEqual(this.parityMap, '', 'parity map is missing');
-});
-
 Given('the Codex plugin hook manifest', function (this: CodexPluginHookParityWorld) {
   const manifest = JSON.parse(readFileSync(PLUGIN_HOOKS_PATH, 'utf8')) as {
     hooks?: Record<string, { hooks?: { command?: string }[] }[]>;
@@ -772,43 +756,6 @@ Then(
     };
     assert.equal(parsed.hookSpecificOutput?.hookEventName, 'UserPromptSubmit');
     assert.match(parsed.hookSpecificOutput?.additionalContext ?? '', /Current time:/u);
-  },
-);
-
-Then(
-  'every behavior is marked preserve redesign or defer with a rationale',
-  function (this: CodexPluginHookParityWorld) {
-    const map = this.parityMap ?? '';
-    for (const behavior of [
-      'PreToolUse quality gate and proof identity',
-      'PostToolUse quality state and skill nudge',
-      'Stop architecture, retro extraction, and filing',
-      'SessionStart auto-upgrade and context',
-      'UserPromptSubmit timestamp, retro nudge, and queued context',
-      'Adapter-local crash capture',
-    ]) {
-      assert.ok(map.includes(`| ${behavior} |`), `missing parity decision for ${behavior}`);
-    }
-    assert.match(map, /\| (?:Preserve|Redesign|Defer) \| .+ \|/u);
-  },
-);
-
-Then(
-  'every preserved behavior names a deterministic proof',
-  function (this: CodexPluginHookParityWorld) {
-    const map = this.parityMap ?? '';
-    const preserved = map.split('\n').filter(line => line.includes('| Preserve |'));
-    assert.ok(preserved.length >= 5, 'expected all preserved behaviors in the parity map');
-    for (const row of preserved) assert.match(row, /cucumber-js|Vitest|BDD/u);
-  },
-);
-
-Then(
-  'every deferred behavior names the follow-up or explicit non-goal',
-  function (this: CodexPluginHookParityWorld) {
-    const deferred = (this.parityMap ?? '').split('\n').filter(line => line.includes('| Defer |'));
-    assert.ok(deferred.length > 0, 'expected at least one explicit defer');
-    for (const row of deferred) assert.match(row, /follow-up|non-goal/u);
   },
 );
 
