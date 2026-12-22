@@ -70421,6 +70421,7 @@ var init_ledger_progress = __esm(() => {
 var exports_job = {};
 __export(exports_job, {
   approvedRetrospectiveReview: () => approvedRetrospectiveReview,
+  canDecideReview: () => canDecideReview,
   cancelReviewJob: () => cancelReviewJob,
   completeReviewJob: () => completeReviewJob,
   executableRedGate: () => executableRedGate,
@@ -71314,11 +71315,11 @@ function terminalResult(cwd, record) {
     if (current.fingerprint !== record.source_fingerprint) {
       const accepted = acceptedScenarioResult(cwd, record);
       if (accepted !== undefined)
-        return accepted;
+        return supersededResult(cwd, record) ?? accepted;
       return staleResult(record, changedPlanningSources(record.review_identity, current.reviewIdentity));
     }
     if (record.result !== undefined)
-      return withReviewProvenance(cwd, record, record.result, current.excludedTargets);
+      return supersededResult(cwd, record) ?? withReviewProvenance(cwd, record, record.result, current.excludedTargets);
   } catch {
     return staleResult(record);
   }
@@ -71328,6 +71329,60 @@ function terminalResult(cwd, record) {
       { code: "REVIEW_JOB_INVALID", message: "The review job has no result.", retryable: true }
     ],
     data: { command: "review status", status: "failed", review_id: record.id }
+  });
+}
+function sameWorkReviews(cwd, approval) {
+  if (!existsSync28(jobsDirectory(cwd)))
+    return [];
+  const reviewed = new Set(approval.targets.map((target) => nodePath68.resolve(cwd, target)));
+  return readdirSync15(jobsDirectory(cwd)).filter((name) => /^[a-f\d-]{36}\.json$/u.test(name) && name !== `${approval.id}.json`).flatMap((name) => {
+    try {
+      return [readJob(cwd, name.slice(0, -5))];
+    } catch {
+      return [];
+    }
+  }).filter((other) => other.kind === approval.kind && other.targets.some((target) => reviewed.has(nodePath68.resolve(cwd, target)))).toSorted((left, right) => right.started_at.localeCompare(left.started_at));
+}
+function supersedingReview(cwd, approval) {
+  if (!PHASE_EXIT_KINDS.has(approval.kind))
+    return;
+  for (const other of sameWorkReviews(cwd, approval)) {
+    if (isActiveReviewJob(other) && !isActiveJobPastDeadline(other))
+      return { id: other.id, running: true };
+    const objected = other.state === "completed" && plainRecord2(other.result?.data)?.status === "changes_requested";
+    if (objected && other.updated_at >= approval.started_at)
+      return { id: other.id, running: false };
+  }
+  return;
+}
+function canDecideReview(record) {
+  if (record.state === "launching" || record.state === "running")
+    return true;
+  const status = plainRecord2(record.result?.data)?.status;
+  return record.state === "completed" && (status === "approved" || status === "changes_requested");
+}
+function supersededResult(cwd, record) {
+  if (plainRecord2(record.result?.data)?.status !== "approved")
+    return;
+  const newer = supersedingReview(cwd, record);
+  if (newer === undefined)
+    return;
+  return createResult({
+    state: "action_required",
+    findings: [
+      {
+        code: "REVIEW_SUPERSEDED",
+        message: newer.running ? `Review ${newer.id} of the same files is still running, so this approval does not count until it finishes. Wait for its result, or cancel it.` : `Review ${newer.id} of the same files requested changes after this review started, so this approval no longer counts. Address its findings, then run a new review.`,
+        severity: "warning"
+      }
+    ],
+    nextActions: [{ command: reviewStatusCommand(newer.id), mutates: false, requiresHuman: false }],
+    data: {
+      command: "review status",
+      status: "superseded",
+      review_id: record.id,
+      superseded_by: newer.id
+    }
   });
 }
 function effectiveReviewTargets(cwd, record) {
@@ -72165,7 +72220,7 @@ function inspectReviewWorker(pid, id) {
     return processExists(pid) ? "unavailable" : "mismatch";
   return /\breview run\b/u.test(inspected.stdout) && inspected.stdout.includes(`--worker-job-id ${id}`) ? "match" : "mismatch";
 }
-var COURTESY_WAIT_MS = 75000, POLL_INTERVAL_MS = 100, WORKER_INSPECTION_INTERVAL_MS = 1000, JOB_LOCK_WAIT_MS = 2000;
+var COURTESY_WAIT_MS = 75000, POLL_INTERVAL_MS = 100, WORKER_INSPECTION_INTERVAL_MS = 1000, JOB_LOCK_WAIT_MS = 2000, PHASE_EXIT_KINDS;
 var init_job = __esm(() => {
   init_project_directory();
   init_policy2();
@@ -72183,6 +72238,12 @@ var init_job = __esm(() => {
   init_planning_context_identity();
   init_planning_role_context();
   init_runtime();
+  PHASE_EXIT_KINDS = new Set([
+    "quality-review",
+    "scenario-gate",
+    "plan-implementation",
+    "plan-execution"
+  ]);
 });
 
 // templates/hooks/lib/hierarchy.ts
@@ -98864,11 +98925,12 @@ function reviewEvidence(cwd, ticket) {
   const sources = [...new Set([feature, ledger])];
   const history = scenarioReviews(cwd, sources);
   const { legacyGeneralGate, specialistStamp, generalStamp } = scenarioStamps(cwd, folder);
-  const specialist = history.findLast((job) => job.kind === "scenario-gate");
-  const general = history.findLast((job) => job.kind === "quality-review");
+  const decisive = history.filter(canDecideReview);
+  const specialist = decisive.findLast((job) => job.kind === "scenario-gate");
+  const general = decisive.findLast((job) => job.kind === "quality-review");
   const evidence = hash(JSON.stringify([
     legacyGeneralGate,
-    history.map((r) => r.integrity),
+    decisive.map((r) => r.integrity),
     specialistStamp,
     generalStamp
   ]));
