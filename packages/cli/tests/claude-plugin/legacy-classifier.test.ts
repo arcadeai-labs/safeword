@@ -7,7 +7,10 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { CLAUDE_HISTORICAL_CATALOGUE } from '../../src/claude-plugin/historical-catalogue.generated.js';
 import { historicalHookEntry } from '../../src/claude-plugin/historical-ownership.js';
 import { observeClaudeLegacy } from '../../src/claude-plugin/legacy-classifier.js';
-import { readHistoricalTemplate, requireHistoricalReleaseTags } from '../helpers/git-history.js';
+import {
+  readHistoricalTemplate,
+  requireHistoricalReleaseFixtures,
+} from '../helpers/released-templates.js';
 
 const fixtures: string[] = [];
 
@@ -27,7 +30,7 @@ const FIXTURE_VERSIONS = ['0.68.0', '0.69.0', '0.72.0'];
 
 describe('Claude legacy classifier', () => {
   beforeAll(() => {
-    requireHistoricalReleaseTags(FIXTURE_VERSIONS);
+    requireHistoricalReleaseFixtures(FIXTURE_VERSIONS);
   });
 
   it.each(FIXTURE_VERSIONS)('recognizes real %s files and rejects changed bytes', version => {

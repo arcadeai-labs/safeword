@@ -24,8 +24,11 @@ import {
   readClaudePluginMode,
 } from '../../src/claude-plugin/migration-state.js';
 import { useIsolatedClaudePluginState } from '../helpers/claude-plugin-state.js';
-import { readHistoricalTemplate, requireHistoricalReleaseTags } from '../helpers/git-history.js';
 import { blockWrites } from '../helpers/io-failure.js';
+import {
+  readHistoricalTemplate,
+  requireHistoricalReleaseFixtures,
+} from '../helpers/released-templates.js';
 
 const roots: string[] = [];
 const hookDigest = 'a'.repeat(64);
@@ -72,7 +75,7 @@ useIsolatedClaudePluginState();
 
 describe('automatic Claude migration', () => {
   beforeAll(() => {
-    requireHistoricalReleaseTags(FIXTURE_VERSIONS);
+    requireHistoricalReleaseFixtures(FIXTURE_VERSIONS);
   });
 
   it.each(FIXTURE_VERSIONS)(

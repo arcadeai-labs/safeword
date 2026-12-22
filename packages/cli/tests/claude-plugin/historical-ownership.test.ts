@@ -8,14 +8,17 @@ import {
   isAcceptedHistoricalHook,
   supportedClaudeLegacyReleases,
 } from '../../src/claude-plugin/historical-ownership.js';
-import { readHistoricalTemplate, requireHistoricalReleaseTags } from '../helpers/git-history.js';
+import {
+  readHistoricalTemplate,
+  requireHistoricalReleaseFixtures,
+} from '../helpers/released-templates.js';
 
 /** Releases this suite reads real bytes from; shared with the history preflight. */
 const FIXTURE_VERSIONS = ['0.68.0', '0.69.0', '0.72.0'];
 
 describe('Claude historical ownership catalogue', () => {
   beforeAll(() => {
-    requireHistoricalReleaseTags(FIXTURE_VERSIONS);
+    requireHistoricalReleaseFixtures(FIXTURE_VERSIONS);
   });
 
   it('contains the required released migration fixtures and prerelease history', () => {

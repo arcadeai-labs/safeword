@@ -9,8 +9,8 @@
  * version-provenance issue skipped with no signal.
  *
  * This test closes that gap by hitting the real API via `resolveTagDate(
- * 'v0.68.0')`, proving the whole ref-lookup → deref → commit-date chain
- * resolves end-to-end against production instead of failing closed. v0.68.0 is
+ * 'v3.0.3')`, proving the whole ref-lookup → deref → commit-date chain
+ * resolves end-to-end against production instead of failing closed. v3.0.3 is
  * an *annotated* tag, so it specifically drives the annotated-tag deref branch
  * (github-rest.ts:212) — the `/git/tags/{sha}` hop a lightweight tag skips.
  *
@@ -42,10 +42,10 @@ import { describe, expect, it } from 'vitest';
 
 import { createReconcileTransport, resolveGitHubToken } from '../../src/retro/github-rest.js';
 
-// v0.68.0 is a stable, released tag → commit b64b93c. We assert a *plausible*
+// v3.0.3 is a stable, released annotated tag on the public repository. We assert a *plausible*
 // ISO date rather than a hardcoded one: the point is that the ref-encoding and
 // deref path resolve to a real commit date, not that it equals a fixed string.
-const KNOWN_TAG = 'v0.68.0';
+const KNOWN_TAG = 'v3.0.3';
 
 const TOKEN = resolveGitHubToken();
 const CAN_RUN = TOKEN !== undefined;
