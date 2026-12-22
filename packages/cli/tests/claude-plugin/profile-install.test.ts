@@ -1114,9 +1114,10 @@ describe('Claude plugin in the Safeword source repository', () => {
   });
 
   // Proves compatibility with an actual shipped payload, not the current one relabeled.
-  // CI checks out full history; a local clone without tags skips.
+  // Skips until the repository has a release older than the current version
+  // (the public history restarted at v3.0.3) or in a clone without tags.
   const releasedTag = newestOlderReleaseTag();
-  it.skipIf(releasedTag === undefined && process.env.CI !== 'true')(
+  it.skipIf(releasedTag === undefined)(
     'installs and reports the newest real released payload as current',
     () => {
       expect(releasedTag).toBeDefined();

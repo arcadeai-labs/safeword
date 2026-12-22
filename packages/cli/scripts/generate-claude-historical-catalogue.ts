@@ -167,7 +167,7 @@ async function main(): Promise<void> {
   // longer carries their git tags. Their records are frozen in the committed catalogue;
   // only the `current` record is derived from the working tree.
   for (const [version, record] of Object.entries(FROZEN_CATALOGUE.releases)) {
-    releases[version] = structuredClone(record) as ReleaseRecord;
+    releases[version] = structuredClone(record) as unknown as ReleaseRecord;
     for (const fingerprint of Object.values(record.hooks).flat()) {
       hookEntries[fingerprint] = (FROZEN_CATALOGUE.hook_entries as Record<string, unknown>)[
         fingerprint
