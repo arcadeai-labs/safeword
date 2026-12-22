@@ -1,15 +1,3 @@
----
-description: |-
-  USE WHEN BDD thresholds exceeded (2+ stories, >15 scenarios, >20 tasks). Split protocol and examples.
----
-
-## Packaged runtime
-
-Resolve [the bundled Safeword runtime](../../../runtime/cli.js) relative to this containing asset, not the project working directory.
-Before each shell block, assign SAFEWORD_PLUGIN_RUNTIME to that resolved absolute file path in a separate shell statement ending with a semicolon, then invoke the helper in that same shell call.
-Do not use `SAFEWORD_PLUGIN_RUNTIME=... bun "$SAFEWORD_PLUGIN_RUNTIME" ...`: the shell expands the argument before applying that environment assignment.
-Keep PROJECT_DIR bound to the actual project. Never substitute a project helper or another agent cache.
-
 # Decomposition Checkpoints & Splitting
 
 Splitting is **suggested, not mandatory** — user decides.
@@ -59,7 +47,7 @@ STEP 2: Assess depth
 ]
 ```
 
-Run `bun "$SAFEWORD_PLUGIN_RUNTIME" ticket split <ticket-id> <plan-file>` for local tickets. The command checks the proposed children with the scenario review tool before promoting the original feature. Report the returned child IDs on success. When the owner supplies a missing milestone for an agreed split, record it in the parent Product Plan and the split plan. Fill required plan fields from already approved outcomes and non-goals, then retry the command. Ask the owner only when a required field still depends on a new product decision. After interruption, retry with the same plan. A tracker-backed project needs a tracker-aware split before these local steps apply.
+Run `bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.3/runtime/cli.js" ticket split <ticket-id> <plan-file>` for local tickets. The command checks the proposed children with the scenario review tool before promoting the original feature. Report the returned child IDs on success. When the owner supplies a missing milestone for an agreed split, record it in the parent Product Plan and the split plan. Fill required plan fields from already approved outcomes and non-goals, then retry the command. Ask the owner only when a required field still depends on a new product decision. After interruption, retry with the same plan. A tracker-backed project needs a tracker-aware split before these local steps apply.
 
 **Existing ticket at other checkpoints (promote):** change `type: feature` → `type: epic`, add the `children:` array, and create the child tickets with `parent:` links.
 

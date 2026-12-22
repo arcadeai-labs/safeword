@@ -12,6 +12,7 @@ import {
 import { readCanonicalCommandWrappers } from '../../src/host-contract/catalogue.js';
 import { SAFEWORD_SCHEMA } from '../../src/schema.js';
 import { VERSION } from '../../src/version.js';
+import { codexAsset } from '../helpers/codex-candidate.js';
 
 const templates = nodePath.resolve(import.meta.dirname, '../../templates');
 const skillPath = nodePath.join(templates, 'skills/finish-review/SKILL.md');
@@ -125,22 +126,13 @@ describe('job-bound host review continuation contract', () => {
       asset => asset.relativePath === 'internal/finish-review/SKILL.md',
     );
     expect(codex?.content).toBe(
-      readFileSync(
-        nodePath.resolve(import.meta.dirname, '../../codex-plugin/internal/finish-review/SKILL.md'),
-        'utf8',
-      ),
+      readFileSync(codexAsset('internal/finish-review/SKILL.md'), 'utf8'),
     );
     const codexContract = generatedCodexAssets.find(
       asset => asset.relativePath === 'internal/finish-review/references/REVIEWER.md',
     );
     expect(codexContract?.content).toBe(
-      readFileSync(
-        nodePath.resolve(
-          import.meta.dirname,
-          '../../codex-plugin/internal/finish-review/references/REVIEWER.md',
-        ),
-        'utf8',
-      ),
+      readFileSync(codexAsset('internal/finish-review/references/REVIEWER.md'), 'utf8'),
     );
 
     const cursor = readCursorRuleWrappers(templates).find(

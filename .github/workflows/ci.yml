@@ -76,6 +76,13 @@ jobs:
           SAFEWORD_SNAPSHOT_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: bun run check:cli-contract
 
+      - name: Verify the candidate build left the Codex marketplace untouched
+        run: |
+          if [ -n "$(git status --porcelain -- packages/cli/codex-plugin)" ]; then
+            echo "::error::The Codex build changed the checked-out marketplace plugin."
+            exit 1
+          fi
+
       - name: Check shared host contract
         run: bun packages/cli/scripts/check-host-contract.ts
 
@@ -368,27 +375,7 @@ jobs:
             exit 1
           }
 
-      - name: Generated Codex plugin freshness
-        id: catalogue-freshness
-        # The CLI contract checks Claude candidates and versioned release snapshots.
-        # Keep the downloadable Codex fix for dependency PRs.
-        run: |
-          bun run --cwd packages/cli generate:codex-plugin
-          if [ -n "$(git status --porcelain -- packages/cli/codex-plugin)" ]; then
-            echo 'drifted=true' >> "$GITHUB_OUTPUT"
-            echo "::error::Regenerate the Codex plugin or download the regenerated-plugin artifact."
-            exit 1
-          fi
-
-      - name: Upload the regenerated plugin tree
-        if: ${{ failure() && steps.catalogue-freshness.outputs.drifted == 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: regenerated-plugin
-          include-hidden-files: true
-          path: packages/cli/codex-plugin/
-          retention-days: 7
-
+      # CLI contract checks both marketplace candidates and release snapshots.
       - name: Lint
         env:
           NODE_OPTIONS: --max-old-space-size=8192

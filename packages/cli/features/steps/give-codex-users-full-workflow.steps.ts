@@ -29,6 +29,7 @@ import {
   type CodexPluginHookEntry,
 } from '../../src/codex-plugin/hooks.ts';
 import { VERSION } from '../../src/version.ts';
+import { codexAsset } from '../../tests/helpers/codex-candidate.js';
 import { assertCachedCodexPlugin } from '../../tests/helpers/codex-plugin-cache.ts';
 import {
   assertPackedCodexPlugin,
@@ -42,7 +43,7 @@ import type { SafewordWorld } from './world.js';
 const CLI_ROOT = nodePath.resolve(import.meta.dirname, '../..');
 const CLI_PATH = nodePath.join(CLI_ROOT, 'dist/cli.js');
 const CANONICAL_SKILLS = nodePath.join(CLI_ROOT, 'templates/skills');
-const PLUGIN_ROOT = nodePath.join(CLI_ROOT, 'codex-plugin');
+const PLUGIN_ROOT = codexAsset();
 const CODEX_WORKFLOW_TREES = ['.agents/skills', '.codex/skills'] as const;
 
 type Contract = () => void;

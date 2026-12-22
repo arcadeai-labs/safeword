@@ -1,3 +1,4 @@
+import { codexAsset } from '../packages/cli/tests/helpers/codex-candidate.js';
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -171,7 +172,7 @@ When(
     const entrypoint = reviewEntrypoint(reviewHost(host), review as ReviewStage);
     const viaCodexPlugin = host === 'OpenAI Codex';
     const resolver = viaCodexPlugin ? CODEX_RESOLVER : RESOLVER;
-    const root = viaCodexPlugin ? nodePath.join(ROOT, 'packages/cli/codex-plugin') : directory;
+    const root = viaCodexPlugin ? codexAsset() : directory;
     assert.ok(readReviewInstructions(root, entrypoint).includes(resolver));
     const result = viaCodexPlugin
       ? spawnSync('bun', [CODEX_CLI, 'project', 'review-knowledge', '--cwd', directory, '--json'], {

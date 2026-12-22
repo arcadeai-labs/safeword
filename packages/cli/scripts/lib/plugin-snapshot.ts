@@ -18,7 +18,7 @@ export function snapshotMode(root: string, base: string): 'release' | 'candidate
   const current = version(readFileSync(path.join(root, manifest), 'utf8'));
   if (version(git('show', `${base}:${manifest}`)) !== current) return 'release';
 
-  const paths = ['plugin', ':(exclude)plugin/README.md'];
+  const paths = ['plugin', ':(exclude)plugin/README.md', 'packages/cli/codex-plugin'];
   const unchanged = (ref: string) => !git('diff', '--name-only', ref, '--', ...paths);
   const untracked = git('ls-files', '--others', '--exclude-standard', '--', ...paths);
   if (!untracked && unchanged(base)) return 'candidate';
@@ -26,8 +26,8 @@ export function snapshotMode(root: string, base: string): 'release' | 'candidate
   // An older PR can land generated edits after the snapshot rule takes effect.
   // Permit only an exact restore from a release already in the base's history.
   const tag = `refs/tags/v${current}`;
-  const requirement = `Generated plugin/ edits require a CLI version bump or an exact restore from ${tag}.`;
-  if (untracked) throw new Error(`${requirement} Found untracked files under plugin/.`);
+  const requirement = `Generated marketplace plugin edits require a CLI version bump or an exact restore from ${tag}.`;
+  if (untracked) throw new Error(`${requirement} Found untracked files in a marketplace plugin.`);
   try {
     git('check-ref-format', tag);
     git('merge-base', '--is-ancestor', tag, base);

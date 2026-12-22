@@ -17,6 +17,7 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { startReviewJob } from '../../src/review/job.js';
 import { prepareReviewPacket } from '../../src/review/packet.js';
 import { codexInternalCases } from '../fixtures/host-contract/native-contract-cases.js';
+import { codexAsset } from '../helpers/codex-candidate.js';
 import { codexWorkflowTemporaryBase } from '../helpers/codex-internal-workflows.js';
 import { authenticatedReviewStatus } from '../helpers/codex-review-authentication.js';
 import {
@@ -49,7 +50,7 @@ beforeAll(() => {
     project = path.join(root, 'project');
   const installedPath = path.join(profile, 'plugins/cache/original');
   mkdirSync(project);
-  cpSync(path.join(repo, 'packages/cli/codex-plugin'), installedPath, { recursive: true });
+  cpSync(codexAsset(), installedPath, { recursive: true });
   writeFileSync(path.join(profile, 'config.toml'), '');
   const binary = path.join(root, 'native-forbidden');
   writeFileSync(binary, '#!/bin/sh\nexit 93\n', { mode: 0o755 });

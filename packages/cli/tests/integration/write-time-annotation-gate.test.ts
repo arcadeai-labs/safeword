@@ -34,6 +34,7 @@ import {
   TIMEOUT_QUICK,
   writeTestFile,
 } from '../helpers';
+import { codexAsset } from '../helpers/codex-candidate.js';
 import { type PublishedSafeword, publishSafeword } from '../helpers/local-npm-registry.js';
 
 const SAFEWORD_ROOT = nodePath.resolve(import.meta.dirname, '../../../..');
@@ -46,26 +47,17 @@ const CODEX_PRE_TOOL_QUALITY = nodePath.join(
   SAFEWORD_ROOT,
   'packages/cli/templates/hooks/codex/pre-tool-quality.ts',
 );
-const CODEX_PLUGIN_PRE_TOOL_QUALITY = nodePath.join(
-  SAFEWORD_ROOT,
-  'packages/cli/codex-plugin/templates/hooks/pre-tool-quality.ts',
-);
+const CODEX_PLUGIN_PRE_TOOL_QUALITY = codexAsset('templates/hooks/pre-tool-quality.ts');
 const CHECKBOX_TRANSITIONS = nodePath.join(
   SAFEWORD_ROOT,
   'packages/cli/templates/hooks/lib/checkbox-transitions.ts',
 );
-const CODEX_PLUGIN_CHECKBOX_TRANSITIONS = nodePath.join(
-  SAFEWORD_ROOT,
-  'packages/cli/codex-plugin/templates/hooks/lib/checkbox-transitions.ts',
-);
+const CODEX_PLUGIN_CHECKBOX_TRANSITIONS = codexAsset('templates/hooks/lib/checkbox-transitions.ts');
 const PARSE_ANNOTATION = nodePath.join(
   SAFEWORD_ROOT,
   'packages/cli/templates/hooks/lib/parse-annotation.ts',
 );
-const CODEX_PLUGIN_PARSE_ANNOTATION = nodePath.join(
-  SAFEWORD_ROOT,
-  'packages/cli/codex-plugin/templates/hooks/lib/parse-annotation.ts',
-);
+const CODEX_PLUGIN_PARSE_ANNOTATION = codexAsset('templates/hooks/lib/parse-annotation.ts');
 
 /** Invoke pre-tool-quality with an Edit payload simulating a checkbox transition. */
 function runEditHook(

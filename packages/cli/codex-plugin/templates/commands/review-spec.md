@@ -1,6 +1,7 @@
 ---
-description: |-
-  Use when authoring or reviewing a ticket's scenarios (`.feature` source, with legacy test-definitions.md fallback). Authoring mode gives define-behavior the same standard before drafting that Review mode applies independently at scenario-gate. NOT for spec.md JTBD/criteria/persona framing — that is self-review.
+description: Red-teams a ticket's test scenarios for gaps — cases that would pass even though the feature is broken (project)
 ---
 
-Read and follow the instructions in .safeword/skills/review-spec/SKILL.md
+# Review Spec
+
+Review the active feature scenarios. Follow the independent review procedure in `.safeword/skills/review-spec/REVIEW.md` with the shared rubric in `.safeword/skills/review-spec/SKILL.md`. Use the Markdown ledger as the scenario source only on legacy tickets without a feature file.

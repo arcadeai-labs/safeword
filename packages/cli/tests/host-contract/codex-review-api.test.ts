@@ -15,6 +15,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import { createResult } from '../../src/cli-protocol/result.js';
 import { startReviewJob } from '../../src/review/job.js';
+import { codexAsset } from '../helpers/codex-candidate.js';
 import { controlledGrader } from '../helpers/codex-controlled-grader.js';
 import { provisionIsolatedGrade } from '../helpers/codex-isolated-project.js';
 import { authenticatedWiringReview, reviewJobs } from '../helpers/codex-review-authentication.js';
@@ -25,7 +26,7 @@ import { authenticatedWiringGrade, wiringReference } from '../helpers/codex-wiri
 import type { NativeTurn } from '../helpers/codex-workflow-observation.js';
 
 const repo = path.resolve(import.meta.dirname, '../../../..');
-const installed = path.join(repo, 'packages/cli/codex-plugin');
+const installed = codexAsset();
 const roots: string[] = [];
 
 function poisonCandidate(fault: string, right: Parameters<typeof pairedWiringClaim>[0][number]) {

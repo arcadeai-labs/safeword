@@ -13,6 +13,7 @@ import path from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 
 import { testingCoreBlock } from '../../src/testing/shared-core.js';
+import { codexAsset } from '../helpers/codex-candidate.js';
 import {
   captureNodeBaseline,
   discriminateNodeTests,
@@ -120,10 +121,7 @@ it.each(['Promise', 'tools', 'text'])('rejects a producer that shadows %s', bind
 
 function installedTestingProcedure() {
   const target = path.join(temporary(), 'SKILL.md');
-  copyFileSync(
-    path.join(import.meta.dirname, '../../codex-plugin/internal/testing/SKILL.md'),
-    target,
-  );
+  copyFileSync(codexAsset('internal/testing/SKILL.md'), target);
   const body = readFileSync(target, 'utf8');
   return { target, body, marker: 'SAFEWORD:TESTING_CORE_START' };
 }

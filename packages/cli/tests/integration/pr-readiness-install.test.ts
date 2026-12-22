@@ -17,6 +17,7 @@ import {
   writeTestFile,
 } from '../helpers.js';
 import { candidatePlugin } from '../helpers/claude-candidate.js';
+import { codexAsset } from '../helpers/codex-candidate.js';
 
 vi.mock('../../src/claude-plugin/profile.js', () => ({
   observeClaudeProfile: () => ({}),
@@ -34,8 +35,7 @@ vi.mock('../../src/codex-plugin/operations.js', async importOriginal => ({
   observeCodexMigration: () => createResult({ state: 'action_required' }),
 }));
 
-const REPO_ROOT = nodePath.resolve(import.meta.dirname, '../../../..');
-const CODEX_PLUGIN = nodePath.join(REPO_ROOT, 'packages/cli/codex-plugin');
+const CODEX_PLUGIN = codexAsset();
 const CLAUDE_PLUGIN = candidatePlugin;
 const VERSION = JSON.parse(readFileSync(nodePath.join(CODEX_PLUGIN, 'package.json'), 'utf8')) as {
   version: string;

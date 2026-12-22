@@ -11,6 +11,7 @@ import type * as PersonasModule from '../../src/utils/personas.js';
 import type { PersonaValidationError, ResolvedPersona } from '../../src/utils/personas.js';
 import type * as JtbdModule from '../../templates/hooks/lib/jtbd.js';
 import type { JtbdGateVerdict } from '../../templates/hooks/lib/jtbd.js';
+import { codexAsset } from '../../tests/helpers/codex-candidate.js';
 import type { SafewordWorld } from './world.js';
 
 const jiti = createJiti(import.meta.url);
@@ -90,7 +91,7 @@ function installAndReadAssets(current: PersonaCodeState): void {
 
   const bddGuidanceRoot =
     current.surface === 'OpenAI Codex'
-      ? nodePath.join(repoRoot, 'packages/cli/codex-plugin/skills/bdd/references')
+      ? codexAsset('skills/bdd/references')
       : nodePath.join(current.projectRoot, '.safeword/skills/bdd');
   current.personaGuidance = readFileSync(
     nodePath.join(current.projectRoot, '.project/personas.md'),

@@ -6,7 +6,7 @@
  * turns that into seconds.
  *
  * Surfaces covered:
- *   1. Codex plugin              -> bun run generate:codex-plugin
+ *   1. Codex candidate or release snapshot
  *   2. Claude plugin candidate (commit the bundle only on a version bump)
  *   3. Claude historical catalogue + plugin release contract
  *                                -> bun run generate:claude-historical-catalogue
@@ -27,9 +27,9 @@ import {
   renderCursorRuleWrapper,
 } from '../src/cursor-wrappers.js';
 import { readCanonicalCommandWrappers } from '../src/host-contract/catalogue.js';
-import { generateTestingCore } from './generate-testing-core.js';
-import { snapshotMode } from './lib/claude-snapshot.js';
+import { generatePluginInputs } from './generate-plugin-inputs.js';
 import { LIFECYCLE_FIXTURE_ROOT, lifecycleFixtureSurface } from './lib/lifecycle-fixtures.js';
+import { snapshotMode } from './lib/plugin-snapshot.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -163,11 +163,10 @@ const lifecycleFixtureRoot = process.env.SAFEWORD_LIFECYCLE_FIXTURE_ROOT ?? LIFE
 const GENERATORS_IN_ORDER = [
   'generate-cursor-wrappers.ts',
   'generate-claude-historical-catalogue.ts',
-  'generate-codex-plugin.ts',
 ] as const;
 
 const fixMode = process.argv.includes('--fix');
-generateTestingCore(!fixMode);
+generatePluginInputs(!fixMode);
 
 if (fixMode) {
   for (const script of GENERATORS_IN_ORDER) {
@@ -175,6 +174,7 @@ if (fixMode) {
     await runBunScript(script);
   }
   if (snapshotMode(repoRoot, process.env.SAFEWORD_SNAPSHOT_BASE || 'HEAD') === 'release') {
+    await runBunScript('generate-codex-plugin.ts');
     console.log('→ generate-claude-plugin.ts (release)');
     await runBunScript('generate-claude-plugin.ts');
   }
@@ -190,9 +190,8 @@ const lifecycleFailure = await lifecycleFixtureSurface({
 const surfaceResults = await Promise.all([
   checkScript({
     surface: 'Codex plugin',
-    script: 'generate-codex-plugin.ts',
-    args: ['--check'],
-    fix: 'bun run generate:codex-plugin',
+    script: 'check-codex-snapshot.ts',
+    fix: 'check the candidate inputs or regenerate both plugins for a version bump',
   }),
   checkScript({
     surface: 'Claude candidate / release snapshot and historical catalogue',

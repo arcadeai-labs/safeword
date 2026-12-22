@@ -3,15 +3,7 @@ name: ticket-system
 description: Ticket system and work logs for context anchoring. Use when
   creating tickets, managing work logs, or anchoring context across multi-step
   tasks or sessions. Do NOT use for simple patches or single-step tasks.
-user-invocable: false
 ---
-
-## Packaged runtime
-
-Resolve [the bundled Safeword runtime](../../runtime/cli.js) relative to this containing asset, not the project working directory.
-Before each shell block, assign SAFEWORD_PLUGIN_RUNTIME to that resolved absolute file path in a separate shell statement ending with a semicolon, then invoke the helper in that same shell call.
-Do not use `SAFEWORD_PLUGIN_RUNTIME=... bun "$SAFEWORD_PLUGIN_RUNTIME" ...`: the shell expands the argument before applying that environment assignment.
-Keep PROJECT_DIR bound to the actual project. Never substitute a project helper or another agent cache.
 
 # Ticket System
 
@@ -176,6 +168,6 @@ single-action task.
 | Making decision with long-term impact OR trade-offs                    | Use the configured architecture document                              |
 | Recording a structural or hard-to-reverse decision as its own record   | Use the configured architecture document's ADR format                 |
 | Planning a feature's implementation before TDD starts                  | Use the `$safeword:bdd` implementation-plan phase                     |
-| Guarding a temporary upstream workaround so its removal isn't missed   | Use the `../testing/SKILL.md` tripwire procedure                        |
+| Guarding a temporary upstream workaround so its removal isn't missed   | Use the `$safeword:testing` tripwire procedure                        |
 | Task needs context anchoring                                           | Use the ticket fields described below                                 |
 | Starting execution of a plan, ticket, or spec                          | Append a timestamped entry to the ticket's work log                   |

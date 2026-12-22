@@ -15,6 +15,7 @@ import path from 'node:path';
 
 import { afterEach, expect, it } from 'vitest';
 
+import { codexAsset } from '../helpers/codex-candidate.js';
 import { isolatedBuildIdentity } from '../helpers/codex-isolated-build.js';
 import { createTrustedReviewerDirectory, REVIEWER_CAPABILITIES } from '../review-fixtures.js';
 
@@ -35,7 +36,7 @@ function fixture(bound: boolean, fault = 'ok', wrong?: 'project' | 'profile' | '
     profile = path.join(root, 'profile');
   for (const dir of [project, profile]) mkdirSync(dir);
   const installed = path.join(root, 'package');
-  cpSync(path.join(repo, 'packages/cli/codex-plugin'), installed, { recursive: true });
+  cpSync(codexAsset(), installed, { recursive: true });
   const runtime = path.join(installed, 'runtime/cli.js');
   const scope = { project, profile, runtime };
   const binding = { ...scope, ...(wrong && { [wrong]: path.join(root, 'foreign') }) };

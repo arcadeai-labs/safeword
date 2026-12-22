@@ -21,12 +21,13 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import nodePath from 'node:path';
+
+import { safewordCli } from '../lib/safeword-cli.ts';
 import process from 'node:process';
 
 import { getActiveTicket } from '../lib/active-ticket.ts';
 import { architectureDocumentNudgeForProject } from '../lib/architecture-document-nudge.ts';
-import { architectureReviewReason } from '../lib/architecture-review-gate.ts';
-import { evaluateDoneEvidence, evaluateSessionDoneEvidence } from '../lib/done-gate.ts';
+import { evaluateDoneEvidence } from '../lib/done-gate.ts';
 import { updateTicketStatus } from '../lib/hierarchy.ts';
 import {
   canonicalPathForGate,
@@ -40,16 +41,18 @@ import {
   readSessionState,
   settleOwedDoneGate,
 } from '../lib/quality-state.ts';
+import { isTerminalHandoffCorrectionEnabled } from '../lib/review-ledger.ts';
+import { evaluateDecisionBriefCompliance, renderDecisionBriefCorrection } from '../lib/quality.ts';
 import { recordRetroDebugEvent } from '../lib/retro-debug.ts';
 import { decideRetroFilingGate, formatCodexFilingDispatch } from '../lib/retro-filing-gate.ts';
 import { RETRO_CHILD_ENV, retroChildArgs } from '../lib/retro-extract.ts';
 import { resolveRunIdentity, type RunIdentity } from '../lib/run-identity.ts';
-import { safewordCli } from '../lib/safeword-cli.ts';
 import { installCrashCapture, readSelfReportConfig } from '../lib/self-report.ts';
 import {
   countCompletedToolUsesCodex,
   countToolUsesCodex,
   decideRetroRun,
+  hasCompletedToolUseInCurrentCodexTurn,
   type OffsetState,
   resolveCodexSessionId,
   type RetroTriggerInput,
@@ -62,6 +65,17 @@ interface CodexStopInput extends RetroTriggerInput {
   scenario_request_presented?: boolean;
   cwd?: string;
   stop_hook_active?: boolean;
+  last_assistant_message?: string | null;
+}
+
+async function hasCurrentTurnToolEvidence(input: CodexStopInput): Promise<boolean> {
+  if (!input.transcript_path) return false;
+  try {
+    const transcript = await Bun.file(input.transcript_path).text();
+    return hasCompletedToolUseInCurrentCodexTurn(transcript, input.turn_id);
+  } catch {
+    return false;
+  }
 }
 
 // Codex Stop requires valid JSON output; `{}` is the valid "no continuation" response.
@@ -157,8 +171,17 @@ function completeSessionDoneTicket(
   input: CodexStopInput,
 ): DoneTransitionResult {
   const runIdentity = resolveRunIdentity(input, { runtime: 'codex' });
-  const completion = evaluateSessionDoneEvidence(projectDirectory, runIdentity);
-  if (!completion) {
+  // No session id and no CODEX_THREAD_ID means no identity at all, and the state
+  // path would collapse to the unscoped `quality-state-undefined.json` every
+  // id-less hook run shares — whatever ticket it names belongs to some other
+  // session. Stop before the read: an unbound session keeps the architecture
+  // advisory's global fallback (isDonePhaseWork, above) but is never a
+  // lifecycle-mutation fallback. Issue #1425; spec SWM1.R1.
+  if (runIdentity.sessionKey === null) {
+    return { completed: false, architectureAdvisory: null };
+  }
+  const ticket = readSessionActiveTicket(projectDirectory, runIdentity);
+  if (!ticket?.folder || ticket.status !== 'in_progress' || ticket.phase !== 'done') {
     return { completed: false, architectureAdvisory: null };
   }
 
@@ -166,7 +189,16 @@ function completeSessionDoneTicket(
   // Cache it now, then discard it if evidence fails rather than letting an
   // advisory obscure the remediation the builder must act on.
   const architectureAdvisory = architectureNudge(projectDirectory, input);
-  const verdict = completion.verdict;
+  const ticketDirectory = nodePath.join(
+    resolveNamespaceRoot(projectDirectory),
+    'tickets',
+    ticket.folder,
+  );
+  const verdict = evaluateDoneEvidence({
+    projectDir: projectDirectory,
+    ticketDir: ticketDirectory,
+    ticketType: ticket.type,
+  });
   if (!verdict.ok) {
     return {
       completed: false,
@@ -175,7 +207,7 @@ function completeSessionDoneTicket(
     };
   }
 
-  updateTicketStatus(completion.ticketDir, 'done', 'done');
+  updateTicketStatus(ticketDirectory, 'done', 'done');
   return { completed: true, architectureAdvisory };
 }
 
@@ -298,19 +330,33 @@ async function main(): Promise<string> {
   // Everything below is advisory; a continuation Stop stays silent.
   if (continuation) return SILENT;
 
-  // The guard uses only this session's ticket, never the advisory's global
-  // fallback. Verify is independent of done evidence; neither may mutate first.
-  const identity = resolveRunIdentity(input, { runtime: 'codex' });
-  const ticket =
-    identity.sessionKey === null ? null : readSessionActiveTicket(projectDirectory, identity);
-  if (ticket) {
-    const reason = architectureReviewReason(projectDirectory, ticket);
-    if (reason) return JSON.stringify({ decision: 'block', reason });
-  }
-
   const completion = completeSessionDoneTicket(projectDirectory, input);
   if (completion.blockReason) {
     return JSON.stringify({ decision: 'block', reason: completion.blockReason });
+  }
+
+  const configPath = nodePath.join(projectDirectory, '.safeword', 'config.json');
+  const rawConfig = existsSync(configPath) ? await Bun.file(configPath).text() : undefined;
+  if (!input.scenario_request_presented && isTerminalHandoffCorrectionEnabled(rawConfig)) {
+    try {
+      const evaluation = evaluateDecisionBriefCompliance(
+        input.last_assistant_message ?? '',
+        undefined,
+        {
+          substantiveEvidence: (await hasCurrentTurnToolEvidence(input))
+            ? 'current-turn-tool'
+            : 'none',
+        },
+      );
+      if (!evaluation.compliant) {
+        return JSON.stringify({
+          decision: 'block',
+          reason: renderDecisionBriefCorrection(evaluation, 'Keep verified evidence intact.'),
+        });
+      }
+    } catch {
+      // A correction evaluator failure must never trap the host at Stop.
+    }
   }
 
   // A successful completion uses the advisory captured before status changed;

@@ -3,6 +3,8 @@ import nodePath from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { codexAsset } from './helpers/codex-candidate.js';
+
 const repoRoot = nodePath.resolve(import.meta.dirname, '../../..');
 const templatesDirectory = nodePath.join(repoRoot, 'packages/cli/templates');
 
@@ -18,10 +20,7 @@ const dogfoodClaudeSkillContent = readFileSync(
   nodePath.join(repoRoot, '.claude/skills/verify/SKILL.md'),
   'utf8',
 );
-const codexPluginSkillContent = readFileSync(
-  nodePath.join(repoRoot, 'packages/cli/codex-plugin/skills/verify/SKILL.md'),
-  'utf8',
-);
+const codexPluginSkillContent = readFileSync(codexAsset('skills/verify/SKILL.md'), 'utf8');
 const dogfoodCursorCommandContent = readFileSync(
   nodePath.join(repoRoot, '.cursor/commands/verify.md'),
   'utf8',

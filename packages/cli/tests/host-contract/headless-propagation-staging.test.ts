@@ -23,6 +23,7 @@ import {
   prepareNativeResourceActor,
 } from '../../scripts/lib/resource-propagation-run.js';
 import { startReviewJob } from '../../src/review/job.js';
+import { codexAsset } from '../helpers/codex-candidate.js';
 import {
   bundleInventory,
   codexWorkflowTemporaryBase,
@@ -176,7 +177,7 @@ it.each([
       const profile = path.join(root, 'profile');
       const project = path.join(root, 'project');
       const installedPath = path.join(profile, 'plugins/cache/candidate');
-      cpSync(path.join(repo, 'packages/cli/codex-plugin'), installedPath, { recursive: true });
+      cpSync(codexAsset(), installedPath, { recursive: true });
       mkdirSync(project);
       writeFileSync(path.join(profile, 'config.toml'), '');
       writeFileSync(path.join(profile, 'auth.json'), '{}');

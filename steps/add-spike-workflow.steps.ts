@@ -1,3 +1,5 @@
+import { testAsset } from '../packages/cli/tests/helpers/claude-candidate.js';
+import { codexAsset } from '../packages/cli/tests/helpers/codex-candidate.js';
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -529,7 +531,7 @@ Given(
       '.cursor/commands/spike.md',
       'packages/cli/codex-plugin/skills/spike/SKILL.md',
     ]) {
-      assert.equal(existsSync(nodePath.join(REPO_ROOT, path)), true, path);
+      assert.equal(existsSync(testAsset(path)), true, path);
     }
   },
 );
@@ -538,10 +540,7 @@ When(
   'each host evaluates workflows eligible for automatic selection',
   function (this: SpikeWorkflowWorld) {
     this.spikeSkill = readSpikeSkill();
-    this.codexSpikeSkill = readFileSync(
-      nodePath.join(REPO_ROOT, 'packages/cli/codex-plugin/skills/spike/SKILL.md'),
-      'utf8',
-    );
+    this.codexSpikeSkill = readFileSync(codexAsset('skills/spike/SKILL.md'), 'utf8');
   },
 );
 

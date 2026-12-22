@@ -24,10 +24,11 @@ import {
 import { assertNativePluginRuntimeAuthority } from '../src/plugin-runtime-authority.js';
 import { withTestingCore } from '../src/testing/shared-core.js';
 import { VERSION as CLI_VERSION } from '../src/version.js';
+import { codexAsset } from './helpers/codex-candidate.js';
 
 const CLI_ROOT = nodePath.resolve(import.meta.dirname, '..');
 const CANONICAL_SKILLS = nodePath.join(CLI_ROOT, 'templates/skills');
-const PLUGIN_SKILLS = nodePath.join(CLI_ROOT, 'codex-plugin/skills');
+const PLUGIN_SKILLS = codexAsset('skills');
 
 function markdownFiles(directory: string, prefix = ''): string[] {
   return readdirSync(directory, { withFileTypes: true })
@@ -118,11 +119,7 @@ describe('generated Codex plugin catalogue', () => {
   it('ships every canonical workflow and its supporting phase material', () => {
     const expectedAssets = expectedPluginAssets();
     const actualAssets = ['skills', 'internal']
-      .flatMap(root =>
-        markdownFiles(nodePath.join(CLI_ROOT, 'codex-plugin', root)).map(path =>
-          nodePath.join(root, path),
-        ),
-      )
+      .flatMap(root => markdownFiles(codexAsset(root)).map(path => nodePath.join(root, path)))
       .toSorted((left, right) => left.localeCompare(right));
 
     expect(actualAssets).toEqual(expectedAssets);

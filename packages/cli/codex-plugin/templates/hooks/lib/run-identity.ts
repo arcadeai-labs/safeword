@@ -1,4 +1,4 @@
-export type AgentRuntime = 'claude' | 'codex' | 'cursor' | 'opencode' | 'antigravity' | 'unknown';
+export type AgentRuntime = 'claude' | 'codex' | 'cursor' | 'opencode' | 'unknown';
 
 export interface RunIdentity {
   runtime: AgentRuntime;
@@ -19,14 +19,7 @@ interface RunIdentityInput {
   generation_id?: unknown;
 }
 
-const RUNTIMES = new Set<AgentRuntime>([
-  'claude',
-  'codex',
-  'cursor',
-  'opencode',
-  'antigravity',
-  'unknown',
-]);
+const RUNTIMES = new Set<AgentRuntime>(['claude', 'codex', 'cursor', 'opencode', 'unknown']);
 const RUNTIME_ENV = 'SAFEWORD_AGENT_RUNTIME';
 
 function asInput(value: unknown): RunIdentityInput {
@@ -140,7 +133,7 @@ export function resolveRunIdentity(
     };
   }
 
-  if (runtime === 'opencode' || runtime === 'antigravity') {
+  if (runtime === 'opencode') {
     const session = firstString('input.session_id', input.session_id);
     return {
       runtime,

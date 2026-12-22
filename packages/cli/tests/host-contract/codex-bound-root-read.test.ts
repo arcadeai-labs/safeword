@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 
 import shapes from '../fixtures/host-contract/codex-bound-command-shapes.json';
+import { codexAsset } from '../helpers/codex-candidate.js';
 import { resourceLoad } from '../helpers/codex-workflow-observation.js';
 
 const roots: string[] = [];
@@ -18,10 +19,7 @@ function control(change: (command: string, root: string) => string = command => 
   roots.push(root);
   const target = path.join(root, 'internal/testing/SKILL.md');
   mkdirSync(path.dirname(target), { recursive: true });
-  copyFileSync(
-    path.join(import.meta.dirname, '../../codex-plugin/internal/testing/SKILL.md'),
-    target,
-  );
+  copyFileSync(codexAsset('internal/testing/SKILL.md'), target);
   const body = readFileSync(target, 'utf8');
   const command = change(
     shapes.read.command.replaceAll('/UNIT_INSTALLED_ROOT', () => root),

@@ -26,6 +26,7 @@ import {
 } from '../src/codex-plugin/hooks.js';
 import { PROJECT_RUNTIME_HELPERS } from '../src/project-runtime-helpers.js';
 import { candidatePlugin } from './helpers/claude-candidate.js';
+import { codexAsset } from './helpers/codex-candidate.js';
 import {
   assertPackedCodexPlugin,
   extractPackedCliPackage,
@@ -449,7 +450,7 @@ describe('Codex plugin release contract', () => {
 
   it('keeps default generation deterministic at the package version', () => {
     const root = nodePath.resolve(import.meta.dirname, '..');
-    const generation = spawnSync('bun', ['scripts/generate-codex-plugin.ts', '--check'], {
+    const generation = spawnSync('bun', ['scripts/check-codex-snapshot.ts'], {
       cwd: root,
       encoding: 'utf8',
     });
@@ -628,7 +629,7 @@ describe('Codex plugin release contract', () => {
       }).not.toThrow();
     }
 
-    expect(runtimeWithoutVerifiedAuthorCopies(nodePath.join(root, 'codex-plugin'), 'codex')).toBe(
+    expect(runtimeWithoutVerifiedAuthorCopies(codexAsset(), 'codex')).toBe(
       // The Claude candidate built from source: plugin/ stays at the last release on feature PRs.
       runtimeWithoutVerifiedAuthorCopies(candidatePlugin, 'claude'),
     );
@@ -652,15 +653,11 @@ describe('Codex plugin release contract', () => {
     const root = nodePath.resolve(import.meta.dirname, '..');
     const fixture = mkdtempSync(nodePath.join(tmpdir(), 'safeword-codex-runtime-'));
     try {
-      const result = spawnSync(
-        'bun',
-        [nodePath.join(root, 'codex-plugin/runtime/cli.js'), '--version'],
-        {
-          cwd: fixture,
-          encoding: 'utf8',
-          env: { ...process.env, BUN_INSTALL_CACHE_DIR: nodePath.join(fixture, 'empty-cache') },
-        },
-      );
+      const result = spawnSync('bun', [codexAsset('runtime/cli.js'), '--version'], {
+        cwd: fixture,
+        encoding: 'utf8',
+        env: { ...process.env, BUN_INSTALL_CACHE_DIR: nodePath.join(fixture, 'empty-cache') },
+      });
       const version = (
         JSON.parse(readFileSync(nodePath.join(root, 'package.json'), 'utf8')) as {
           version: string;
@@ -687,13 +684,9 @@ describe('Codex plugin release contract', () => {
       nodePath.join(repoRoot, '.agents/plugins/marketplace.json'),
       nodePath.join(marketplaceRoot, '.agents/plugins/marketplace.json'),
     );
-    cpSync(
-      nodePath.join(root, 'codex-plugin'),
-      nodePath.join(marketplaceRoot, 'packages/cli/codex-plugin'),
-      {
-        recursive: true,
-      },
-    );
+    cpSync(codexAsset(), nodePath.join(marketplaceRoot, 'packages/cli/codex-plugin'), {
+      recursive: true,
+    });
 
     try {
       const environment = { ...process.env, CLAUDE_PROJECT_DIR: '', CODEX_HOME: codexHome };

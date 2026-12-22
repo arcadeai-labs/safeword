@@ -9,10 +9,11 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
 import { FILER_AGENT_NAME } from '../../templates/hooks/lib/retro-filing-gate.js';
+import { codexAsset } from '../helpers/codex-candidate.js';
 
 const AGENTS_DIR = nodePath.resolve(import.meta.dirname, '../../templates/agents');
 const SKILLS_DIR = nodePath.resolve(import.meta.dirname, '../../templates/skills');
-const PLUGIN_SKILLS_DIR = nodePath.resolve(import.meta.dirname, '../../codex-plugin/internal');
+const PLUGIN_SKILLS_DIR = codexAsset('internal');
 const CURSOR_RULES_DIR = nodePath.resolve(import.meta.dirname, '../../templates/cursor/rules');
 
 describe('safeword-retro-filer agent definitions (GH628F — shipped artifacts parse)', () => {

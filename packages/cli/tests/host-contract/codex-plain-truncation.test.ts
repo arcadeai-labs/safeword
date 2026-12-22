@@ -6,6 +6,7 @@ import { afterEach, expect, it } from 'vitest';
 
 import callback from '../fixtures/host-contract/codex-agent-message.json' with { type: 'json' };
 import shape from '../fixtures/host-contract/codex-plain-truncation-shape.json' with { type: 'json' };
+import { codexAsset } from '../helpers/codex-candidate.js';
 import { type NativeTurn, resourceLoad } from '../helpers/codex-workflow-observation.js';
 
 const roots: string[] = [];
@@ -18,10 +19,7 @@ function observation() {
   const root = mkdtempSync(path.join(tmpdir(), 'safeword-plain-truncation-'));
   roots.push(root);
   const target = path.join(root, 'SKILL.md');
-  copyFileSync(
-    path.join(import.meta.dirname, '../../codex-plugin/internal/testing/SKILL.md'),
-    target,
-  );
+  copyFileSync(codexAsset('internal/testing/SKILL.md'), target);
   const body = readFileSync(target, 'utf8');
   const marker = 'SAFEWORD:TESTING_CORE_START';
   const head = 'Unrelated catalogue output\n';

@@ -10,6 +10,7 @@ import { getStateFilePath } from '../../templates/hooks/lib/quality-state.js';
 import { resolveRunIdentity } from '../../templates/hooks/lib/run-identity.js';
 import architecture from '../fixtures/host-contract/propagation-architecture-case.json';
 import { createTypeScriptPackageJson, setupOrThrow } from '../helpers.js';
+import { codexAsset } from '../helpers/codex-candidate.js';
 
 const fixture = { project: '', plugin: '' };
 
@@ -18,7 +19,7 @@ beforeAll(async () => {
   createTypeScriptPackageJson(fixture.project);
   await setupOrThrow(fixture.project);
   fixture.plugin = nodePath.join(fixture.project, 'installed-codex');
-  cpSync(nodePath.resolve(import.meta.dirname, '../../codex-plugin'), fixture.plugin, {
+  cpSync(codexAsset(), fixture.plugin, {
     recursive: true,
   });
   for (const file of ['codex/stop.ts', 'lib/architecture-review-gate.ts']) {

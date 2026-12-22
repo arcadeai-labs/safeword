@@ -18,6 +18,7 @@ import {
   captureNativePropagationActor,
   retainNativeResourceActor,
 } from '../../scripts/lib/resource-propagation-run.js';
+import { codexAsset } from '../helpers/codex-candidate.js';
 import { CodexNativeCatalogueActor } from '../helpers/codex-native-catalogue.js';
 import { CodexNativeContinuationActor } from '../helpers/codex-native-continuation.js';
 
@@ -36,7 +37,7 @@ it.each(['none', 'missing', 'foreign', 'excess', 'quiet'])(
       writeFileSync(path.join(project, '.safeword/SAFEWORD.md'), 'Synthetic retained project.\n');
       writeFileSync(path.join(project, '.safeword/config.json'), '{}');
       execFileSync('git', ['init', '--quiet'], { cwd: project });
-      cpSync(path.resolve(import.meta.dirname, '../../codex-plugin'), installedPath, {
+      cpSync(codexAsset(), installedPath, {
         recursive: true,
       });
       const binary = path.join(root, 'vendor');
@@ -80,7 +81,7 @@ console.log(JSON.stringify({type:'turn.completed'}));
 `,
       );
       const fixture = { root, profile, project, installedPath, binary };
-      const source = path.resolve(import.meta.dirname, '../../codex-plugin');
+      const source = codexAsset();
       const actor = new CodexNativeContinuationActor(fixture, source);
       const catalogue = retainNativeResourceActor(
         new CodexNativeCatalogueActor(fixture, undefined, 'provisioned', source),

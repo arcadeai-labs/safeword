@@ -13,6 +13,7 @@ import path from 'node:path';
 
 import { afterAll, expect, it } from 'vitest';
 
+import { codexAsset } from '../helpers/codex-candidate.js';
 import {
   codexWorkflowTemporaryBase,
   type HookObservation,
@@ -25,7 +26,7 @@ const profile = path.join(root, 'profile');
 const project = path.join(root, 'project');
 const installedPath = path.join(profile, 'plugins/cache/original');
 mkdirSync(project);
-cpSync(path.resolve(import.meta.dirname, '../../codex-plugin'), installedPath, { recursive: true });
+cpSync(codexAsset(), installedPath, { recursive: true });
 const config = path.join(profile, 'config.toml');
 writeFileSync(config, 'check_for_update_on_startup=false\n');
 const hash = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex');

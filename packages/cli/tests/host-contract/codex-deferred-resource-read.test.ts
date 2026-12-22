@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
-import path from 'node:path';
 
 import { expect, it } from 'vitest';
 
+import { codexAsset } from '../helpers/codex-candidate.js';
 import { resourceLoad } from '../helpers/codex-workflow-observation.js';
 
-const target = path.join(import.meta.dirname, '../../codex-plugin/internal/testing/SKILL.md');
+const target = codexAsset('internal/testing/SKILL.md');
 const body = readFileSync(target, 'utf8');
 const marker = 'SAFEWORD:TESTING_CORE_START';
 

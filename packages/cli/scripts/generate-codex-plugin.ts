@@ -19,13 +19,7 @@ import { writePortableCoreCatalogue } from '../src/host-contract/portable-core.j
 import { CODEX_WORKFLOW_LAYOUT } from '../src/schema-layouts.js';
 import { COMPLETION_HOOK_TIMEOUT_SECONDS } from '../src/templates/config.js';
 import { VERSION } from '../src/version.js';
-import { generateDeliveryCompatibilityRubric } from './generate-delivery-compatibility-rubric.js';
-import { generateExecutionPlanRubric } from './generate-execution-plan-rubric.js';
-import { generatePlanRubric } from './generate-plan-rubric.js';
-import { generateQualityRubric } from './generate-quality-rubric.js';
-import { generateRedRubric } from './generate-red-rubric.js';
-import { generateScenarioRubric } from './generate-scenario-rubric.js';
-import { generateTestingCore } from './generate-testing-core.js';
+import { generatePluginInputs } from './generate-plugin-inputs.js';
 import { generatedTreeDifferences, reconcileGeneratedTree } from './generated-tree-differences.js';
 import { buildPluginCliBundle } from './lib/build-plugin-cli-bundle.js';
 import { parseCodexPluginGenerationOptions } from './lib/codex-plugin-generation.js';
@@ -40,7 +34,12 @@ type NativePluginManifest = Omit<PortablePackageMetadata, 'version'> & {
 const packageRoot = nodePath.resolve(import.meta.dirname, '..');
 const shippedRoot = nodePath.join(packageRoot, 'codex-plugin');
 const authoredShippedFiles = ['.codex-plugin/plugin.json'] as const;
-const options = parseCodexPluginGenerationOptions(process.argv.slice(2), VERSION);
+const args = process.argv.slice(2);
+const candidate = args[0] === '--candidate' && args.length === 2;
+const options = parseCodexPluginGenerationOptions(
+  candidate ? ['--version', VERSION, '--output', ...args.slice(1)] : args,
+  VERSION,
+);
 
 const outputRelativeToShippedRoot =
   options.output === undefined ? undefined : nodePath.relative(shippedRoot, options.output);
@@ -54,18 +53,7 @@ if (
   throw new Error('Custom output must be outside the checked-in Codex plugin directory');
 }
 
-generateTestingCore(options.checkOnly);
-const rubricResults = [
-  generateScenarioRubric(options.checkOnly),
-  generatePlanRubric(options.checkOnly),
-  generateExecutionPlanRubric(options.checkOnly),
-  generateDeliveryCompatibilityRubric(options.checkOnly),
-  generateQualityRubric(options.checkOnly),
-  generateRedRubric(options.checkOnly),
-];
-if (options.checkOnly && rubricResults.includes('stale')) {
-  throw new Error('Cannot check the Codex plugin while a generated runtime rubric is stale.');
-}
+generatePluginInputs(options.checkOnly || candidate);
 
 function writeHookManifest(generatedRoot: string): void {
   // Preserve authored matcher/message metadata, but generate every runtime binding.

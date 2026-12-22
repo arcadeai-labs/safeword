@@ -13,6 +13,7 @@ import path from 'node:path';
 import { afterAll, afterEach, expect, it, vi } from 'vitest';
 
 import hostReleases from '../../src/lifecycle/host-releases.json';
+import { codexAsset } from '../helpers/codex-candidate.js';
 import {
   CodexInternalWorkflowActor,
   codexWorkflowTemporaryBase,
@@ -25,7 +26,7 @@ const root = realpathSync(mkdtempSync(prefix));
 const profile = path.join(root, 'profile');
 const project = path.join(root, 'project');
 const installedPath = path.join(profile, 'plugins/cache/child');
-cpSync(path.resolve(import.meta.dirname, '../../codex-plugin'), installedPath, { recursive: true });
+cpSync(codexAsset(), installedPath, { recursive: true });
 mkdirSync(project);
 writeFileSync(path.join(profile, 'config.toml'), 'check_for_update_on_startup=false\n');
 const hash = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex');

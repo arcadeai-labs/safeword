@@ -25,6 +25,7 @@ import {
   SKIP_INSTALL_ENV,
 } from '../helpers.js';
 import { candidatePlugin } from '../helpers/claude-candidate.js';
+import { codexAsset } from '../helpers/codex-candidate.js';
 import { codexRuntimeBinding } from '../helpers/codex-runtime-binding.js';
 import {
   cleanupTrustedReviewerDirectories,
@@ -35,7 +36,7 @@ import {
 const REPO_ROOT = nodePath.resolve(import.meta.dirname, '../../../..');
 const CLI = nodePath.join(REPO_ROOT, 'packages/cli/dist/cli.js');
 const SOURCE_CLI = nodePath.join(REPO_ROOT, 'packages/cli/src/cli.ts');
-const CODEX_PLUGIN = nodePath.join(REPO_ROOT, 'packages/cli/codex-plugin');
+const CODEX_PLUGIN = codexAsset();
 const CLAUDE_PLUGIN = candidatePlugin;
 const temporaryDirectories: string[] = [];
 

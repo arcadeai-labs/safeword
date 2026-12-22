@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
-import { candidateEnvironment } from './lib/claude-candidate.js';
-import { snapshotMode } from './lib/claude-snapshot.js';
+import { candidateEnvironment } from './lib/plugin-candidate.js';
+import { snapshotMode } from './lib/plugin-snapshot.js';
 
 const root = path.resolve(import.meta.dirname, '../../..');
 const mode = snapshotMode(root, process.env.SAFEWORD_SNAPSHOT_BASE || 'HEAD');

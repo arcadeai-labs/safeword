@@ -16,6 +16,7 @@ import { expect, it } from 'vitest';
 
 import { spoolDrafts } from '../../templates/hooks/lib/retro-draft-spool.js';
 import { initGitRepo, retroDraft } from '../helpers.js';
+import { codexAsset } from '../helpers/codex-candidate.js';
 it('preserves emitted Codex startup, prompt, lint and quality-state context in an owned project', () => {
   const root = mkdtempSync(nodePath.join(tmpdir(), 'codex-context-'));
   try {
@@ -35,7 +36,7 @@ it('preserves emitted Codex startup, prompt, lint and quality-state context in a
       nodePath.join(project, '.safeword/SAFEWORD.md'),
       'CUSTOM-PROJECT-CONTEXT-MUST-NOT-APPEAR\n',
     );
-    cpSync(nodePath.resolve(import.meta.dirname, '../../codex-plugin'), plugin, {
+    cpSync(codexAsset(), plugin, {
       recursive: true,
     });
     const manifest = JSON.parse(readFileSync(nodePath.join(plugin, 'hooks.json'), 'utf8'));

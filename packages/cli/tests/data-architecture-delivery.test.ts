@@ -12,6 +12,7 @@ import {
 import { generateClaudePluginAssets } from '../src/claude-plugin/catalogue.js';
 import { SAFEWORD_SCHEMA } from '../src/schema.js';
 import { setupReconcileTest } from './helpers.js';
+import { codexAsset } from './helpers/codex-candidate.js';
 
 const repoRoot = nodePath.resolve(import.meta.dirname, '../../..');
 const packageRoot = nodePath.join(repoRoot, 'packages/cli');
@@ -81,7 +82,7 @@ function deliveryFixture(): DataArchitectureDeliveryInput {
   );
   // Inspect the complete checked-in payload produced by generate-codex-plugin.ts, including the
   // catalogue, handbook, hooks, runtime helpers, and bundled runtime—not only catalogue assets.
-  const codexAssets = treeAssets(nodePath.join(packageRoot, 'codex-plugin'));
+  const codexAssets = treeAssets(codexAsset());
 
   return {
     inventory: deliveryInventory,

@@ -22,6 +22,7 @@ import { runParity } from '../src/parity.js';
 import { SAFEWORD_SCHEMA } from '../src/schema.js';
 import { VERSION as cliVersion } from '../src/version.js';
 import { candidatePlugin } from './helpers/claude-candidate.js';
+import { codexAsset } from './helpers/codex-candidate.js';
 
 const repoRoot = nodePath.resolve(import.meta.dirname, '../../..');
 const canonicalSkillsDirectory = nodePath.join(repoRoot, 'packages/cli/templates/skills');
@@ -363,7 +364,7 @@ describe('closeout host entry points (93C14D TBU1.R4)', () => {
     const fixture = mkdtempSync(nodePath.join(tmpdir(), 'safeword-closeout-codex-parity-'));
     const pluginDirectory = nodePath.join(fixture, 'codex-plugin');
     try {
-      cpSync(nodePath.join(repoRoot, 'packages/cli/codex-plugin'), pluginDirectory, {
+      cpSync(codexAsset(), pluginDirectory, {
         recursive: true,
       });
       assertCodexPluginCatalogue(canonicalSkillsDirectory, pluginDirectory, cliVersion);

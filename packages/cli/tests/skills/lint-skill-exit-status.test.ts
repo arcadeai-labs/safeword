@@ -1,9 +1,8 @@
 import { readFileSync } from 'node:fs';
-import nodePath from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-const REPOSITORY_ROOT = nodePath.resolve(import.meta.dirname, '../../../..');
+import { testAsset } from '../helpers/claude-candidate.js';
 
 const LINT_SURFACES = [
   'packages/cli/templates/skills/lint/SKILL.md',
@@ -18,7 +17,7 @@ const LINT_COMMAND_SURFACES = [
 ] as const;
 
 function lintInstructions(relativePath: string): string {
-  return readFileSync(nodePath.join(REPOSITORY_ROOT, relativePath), 'utf8');
+  return readFileSync(testAsset(relativePath), 'utf8');
 }
 
 describe('bounded lint instruction behavior (#3515)', () => {

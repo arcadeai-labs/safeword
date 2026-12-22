@@ -3,15 +3,7 @@ name: self-review
 description: Runs when safeword's review gate asks for a spec review — an inline
   self-review of the just-authored spec.md that earns its Tier 1 review stamp.
   Not a user-facing entry point, and never spawns a sub-agent.
-user-invocable: false
 ---
-
-## Packaged runtime
-
-Resolve [the bundled Safeword runtime](../../runtime/cli.js) relative to this containing asset, not the project working directory.
-Before each shell block, assign SAFEWORD_PLUGIN_RUNTIME to that resolved absolute file path in a separate shell statement ending with a semicolon, then invoke the helper in that same shell call.
-Do not use `SAFEWORD_PLUGIN_RUNTIME=... bun "$SAFEWORD_PLUGIN_RUNTIME" ...`: the shell expands the argument before applying that environment assignment.
-Keep PROJECT_DIR bound to the actual project. Never substitute a project helper or another agent cache.
 
 # Self-Review
 
@@ -27,7 +19,7 @@ fast, not shallow.
 ## Review the spec
 
 Use the active project's concrete root path as the working directory for shell
-calls. Run `bun "$SAFEWORD_PLUGIN_RUNTIME" project review-knowledge --json` and use its
+calls. Run `bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.3/runtime/cli.js" project review-knowledge --json` and use its
 current `principles`, `personas`, and `surfaces` source paths and content—not
 labels remembered from intake. These resolve from `paths.principles`,
 `paths.personas`, and `paths.surfaces` when configured. Read those sources with the active ticket's
@@ -45,7 +37,7 @@ I…, I want…, so I can…`), not a restated feature.
 - **Nothing leaks implementation** (file names, function names, libraries) into
   spec-level prose.
 - **A Product Plan owner's Killer Demo earns its payoff**, using the
-  [intake standard](../../skills/bdd/references/DISCOVERY.md#killer-demo): check the value and its
+  [intake standard](../bdd/DISCOVERY.md#killer-demo): check the value and its
   visible proof, not just filled fields. A child contribution does not need a
   second demo.
 
@@ -57,7 +49,7 @@ After reviewing the final `spec.md`, run the stamp helper as a normal shell
 tool call.
 
 ```bash
-bun "$SAFEWORD_PLUGIN_RUNTIME" project runtime write-review-stamp -- spec
+bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.3/runtime/cli.js" project runtime write-review-stamp -- spec
 ```
 
 Confirm the helper prints `[skill-invocation-log] review stamped for spec.md ✓`
@@ -72,7 +64,7 @@ change), log a skip with a reason instead of a review — it clears the same gat
 and records why:
 
 ```bash
-bun "$SAFEWORD_PLUGIN_RUNTIME" project runtime write-review-stamp -- spec --skip "<why this spec needs no review>"
+bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.3/runtime/cli.js" project runtime write-review-stamp -- spec --skip "<why this spec needs no review>"
 ```
 
 To skip, pass `--skip "<reason>"` as one quoted argument. A reason is required — an empty one won't clear the gate.

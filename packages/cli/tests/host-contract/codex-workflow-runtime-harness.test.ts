@@ -25,6 +25,7 @@ import captured from '../fixtures/host-contract/codex-literal-root-call.json' wi
 import newline from '../fixtures/host-contract/codex-newline-read-call.json' with { type: 'json' };
 import { codexInternalCases } from '../fixtures/host-contract/native-contract-cases.js';
 import { preservationEmbedding } from '../fixtures/host-contract/preservation-control.js';
+import { codexAsset } from '../helpers/codex-candidate.js';
 import { initializeWorkflowGit } from '../helpers/codex-workflow-git.js';
 import {
   assertNodeTests,
@@ -262,7 +263,7 @@ describe('native workflow harness protocol controls (not native evidence)', () =
       for (const relative of ['skills/quality-review/SKILL.md', 'internal/testing/SKILL.md']) {
         const target = path.join(installed, relative);
         mkdirSync(path.dirname(target), { recursive: true });
-        cpSync(path.join(repo, 'packages/cli/codex-plugin', relative), target);
+        cpSync(codexAsset(relative), target);
       }
       const publicPath = path.join(installed, 'skills/quality-review/SKILL.md');
       const target = path.join(installed, 'internal/testing/SKILL.md');
@@ -750,7 +751,7 @@ describe('native workflow harness protocol controls (not native evidence)', () =
   it('traverses the real generated closure in a foreign child and rejects a missing resource', () => {
     const root = temporary();
     const bundle = path.join(root, 'bundle');
-    cpSync(path.join(repo, 'packages/cli/codex-plugin'), bundle, { recursive: true });
+    cpSync(codexAsset(), bundle, { recursive: true });
     const run = () =>
       spawnSync(
         path.join(repo, 'scripts/dev'),

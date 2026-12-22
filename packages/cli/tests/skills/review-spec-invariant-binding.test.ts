@@ -3,6 +3,8 @@ import nodePath from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { testAsset } from '../helpers/claude-candidate.js';
+
 const repoRoot = nodePath.resolve(import.meta.dirname, '../../../..');
 
 /**
@@ -16,7 +18,7 @@ const surfaces = [
   'packages/cli/templates/skills/review-spec/SKILL.md',
   '.claude/skills/review-spec/SKILL.md',
   'packages/cli/codex-plugin/skills/review-spec/SKILL.md',
-].map(relative => nodePath.join(repoRoot, relative));
+].map(relative => testAsset(relative));
 
 const canonical = nodePath.join(repoRoot, 'packages/cli/templates/skills/review-spec/SKILL.md');
 

@@ -12,6 +12,7 @@ import nodePath from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { candidatePlugin } from '../helpers/claude-candidate.js';
+import { codexAsset } from '../helpers/codex-candidate.js';
 
 const repoRoot = nodePath.resolve(__dirname, '../../../..');
 const bddCopies = [
@@ -21,7 +22,7 @@ const bddCopies = [
 const planCopyDirectories = [
   ...bddCopies,
   nodePath.join(candidatePlugin, 'skills/bdd'),
-  nodePath.join(repoRoot, 'packages/cli/codex-plugin/skills/bdd/references'),
+  codexAsset('skills/bdd/references'),
 ];
 
 function readCopies(file: string): { path: string; text: string }[] {

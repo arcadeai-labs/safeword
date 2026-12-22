@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import { repoRoot } from './helpers';
 import { candidatePlugin } from './helpers/claude-candidate.js';
+import { codexAsset } from './helpers/codex-candidate.js';
 
 const templatesDirectory = nodePath.join(repoRoot, 'packages/cli/templates');
 
@@ -57,10 +58,7 @@ const selfReviewForms: [string, string][] = [
   ],
   [
     'native Codex self-review skill',
-    readFileSync(
-      nodePath.join(repoRoot, 'packages/cli/codex-plugin/internal/self-review/SKILL.md'),
-      'utf8',
-    ),
+    readFileSync(codexAsset('internal/self-review/SKILL.md'), 'utf8'),
   ],
 ];
 
@@ -203,10 +201,7 @@ const qualityReviewForms: [string, string][] = [
   ],
   [
     'quality-review Codex plugin skill',
-    readFileSync(
-      nodePath.join(repoRoot, 'packages/cli/codex-plugin/skills/quality-review/SKILL.md'),
-      'utf8',
-    ),
+    readFileSync(codexAsset('skills/quality-review/SKILL.md'), 'utf8'),
   ],
 ];
 
@@ -243,13 +238,7 @@ const auditDriftForms: [string, string][] = [
     'audit dogfood claude skill',
     readFileSync(nodePath.join(repoRoot, '.claude/skills/audit/SKILL.md'), 'utf8'),
   ],
-  [
-    'audit Codex plugin skill',
-    readFileSync(
-      nodePath.join(repoRoot, 'packages/cli/codex-plugin/skills/audit/SKILL.md'),
-      'utf8',
-    ),
-  ],
+  ['audit Codex plugin skill', readFileSync(codexAsset('skills/audit/SKILL.md'), 'utf8')],
 ];
 
 describe('audit drift check resolves the local safeword CLI, not @latest (#264)', () => {

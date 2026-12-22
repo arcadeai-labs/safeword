@@ -5,7 +5,7 @@ import nodePath from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
-import { candidateEnvironment } from '../scripts/lib/claude-candidate.js';
+import { candidateEnvironment } from '../scripts/lib/plugin-candidate.js';
 import { TIMEOUT_ACCEPTANCE_LANE } from './helpers';
 import { candidatePlugin } from './helpers/claude-candidate.js';
 

@@ -4,10 +4,12 @@ import nodePath from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { SAFEWORD_SCHEMA } from '../../src/schema.js';
+import { testAsset } from '../helpers/claude-candidate.js';
+import { codexAsset } from '../helpers/codex-candidate.js';
 
 const repoRoot = nodePath.resolve(import.meta.dirname, '../../../..');
 const readRepoFile = (relativePath: string): string =>
-  readFileSync(nodePath.join(repoRoot, relativePath), 'utf8');
+  readFileSync(testAsset(relativePath), 'utf8');
 const workflowBody = (content: string, asset?: string): string => {
   const frontmatterEnd = content.indexOf('---', 3);
   return content
@@ -22,9 +24,7 @@ const workflowBody = (content: string, asset?: string): string => {
       (_text, reference: string) => {
         expect(asset).toBeDefined();
         const target = nodePath.resolve(nodePath.dirname(asset ?? ''), reference);
-        expect(target).toBe(
-          nodePath.join(repoRoot, 'packages/cli/codex-plugin/internal/finish-review/SKILL.md'),
-        );
+        expect(target).toBe(codexAsset('internal/finish-review/SKILL.md'));
         expect(existsSync(target)).toBe(true);
         return '`/finish-review`';
       },
@@ -73,12 +73,9 @@ describe('reviewer-as-customer PR readiness (#3579)', () => {
     expect(codexSkill.replaceAll(/\s+/g, ' ')).toContain(
       'description: Prepare a pull request for human review and decide whether it may leave Draft.',
     );
-    expect(
-      workflowBody(
-        codexSkill,
-        nodePath.join(repoRoot, 'packages/cli/codex-plugin/skills/pr-readiness/SKILL.md'),
-      ),
-    ).toBe(workflowBody(readRepoFile(canonicalPath)));
+    expect(workflowBody(codexSkill, codexAsset('skills/pr-readiness/SKILL.md'))).toBe(
+      workflowBody(readRepoFile(canonicalPath)),
+    );
   });
 
   it('keeps all seven non-negotiables as Ready-for-Review blockers', () => {

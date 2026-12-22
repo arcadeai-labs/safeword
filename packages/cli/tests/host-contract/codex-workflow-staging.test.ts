@@ -19,6 +19,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { validatedResourceRevision } from '../../src/codex-plugin/resource-revision.js';
 import { prepareReviewPacket } from '../../src/review/packet.js';
 import { codexInternalCases } from '../fixtures/host-contract/native-contract-cases.js';
+import { codexAsset } from '../helpers/codex-candidate.js';
 import {
   bundleInventory,
   codexWorkflowTemporaryBase,
@@ -55,7 +56,7 @@ beforeAll(() => {
   const installedPath = path.join(profile, 'plugins/cache/original');
   mkdirSync(project);
   mkdirSync(profile);
-  cpSync(path.join(repo, 'packages/cli/codex-plugin'), installedPath, { recursive: true });
+  cpSync(codexAsset(), installedPath, { recursive: true });
   writeFileSync(path.join(profile, 'config.toml'), '[hooks.state]\nsentinel="DO_NOT_TRANSFER"\n');
   // Deliberately no auth.json. Staging has no reason to open credentials.
   const binary = path.join(root, 'native-forbidden');

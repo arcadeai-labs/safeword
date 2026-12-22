@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { VERSION } from '../../src/version.js';
 import { createTemporaryDirectory, removeTemporaryDirectory } from '../helpers.js';
+import { codexAsset } from '../helpers/codex-candidate.js';
 import { codexRuntimeBinding } from '../helpers/codex-runtime-binding.js';
 
 const repoRoot = nodePath.resolve(import.meta.dirname, '../../../..');
@@ -22,7 +23,7 @@ const templateHelper = nodePath.join(
   'packages/cli/templates/hooks/resolve-verify-ticket.ts',
 );
 const installedSkill = nodePath.join(repoRoot, '.safeword/skills/verify/SKILL.md');
-const codexPluginRoot = nodePath.join(repoRoot, 'packages/cli/codex-plugin');
+const codexPluginRoot = codexAsset();
 
 const hostSurfaces = [
   {

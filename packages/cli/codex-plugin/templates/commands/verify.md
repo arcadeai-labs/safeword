@@ -1,6 +1,5 @@
 ---
-description: |-
-  Verify ticket completion criteria — use when finishing a ticket, before marking work done, or checking acceptance criteria. Runs tests, build, lint, scenarios, and dependency drift checks.
+description: Verify ticket completion criteria — tests, build, lint, scenarios, dependency drift
 ---
 
 Read and follow the instructions in .safeword/skills/verify/SKILL.md

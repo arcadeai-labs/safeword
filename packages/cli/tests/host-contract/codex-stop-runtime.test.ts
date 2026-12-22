@@ -8,6 +8,7 @@ import { expect, it } from 'vitest';
 
 import { spoolDrafts } from '../../templates/hooks/lib/retro-draft-spool.js';
 import { retroDraft } from '../helpers.js';
+import { codexAsset } from '../helpers/codex-candidate.js';
 
 it('preserves packaged Codex Stop filing/no-op, option and two-attempt cap responses', () => {
   const root = mkdtempSync(nodePath.join(tmpdir(), 'codex-stop-relations-'));
@@ -17,7 +18,7 @@ it('preserves packaged Codex Stop filing/no-op, option and two-attempt cap respo
     mkdirSync(nodePath.join(project, '.safeword'), { recursive: true });
     mkdirSync(nodePath.join(root, 'tmp'));
     writeFileSync(nodePath.join(project, '.safeword/SAFEWORD.md'), '# Synthetic owned fixture\n');
-    cpSync(nodePath.resolve(import.meta.dirname, '../../codex-plugin'), plugin, {
+    cpSync(codexAsset(), plugin, {
       recursive: true,
     });
     const manifest = JSON.parse(readFileSync(nodePath.join(plugin, 'hooks.json'), 'utf8'));

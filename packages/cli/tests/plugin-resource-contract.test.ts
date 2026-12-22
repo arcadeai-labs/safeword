@@ -15,6 +15,7 @@ import nodePath from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { candidatePlugin } from './helpers/claude-candidate.js';
+import { codexAsset } from './helpers/codex-candidate.js';
 
 const REPO_ROOT = nodePath.resolve(import.meta.dirname, '../../..');
 
@@ -45,7 +46,7 @@ describe('native plugin resource contract', () => {
 
   it.each([
     ['Claude', candidatePlugin],
-    ['Codex', nodePath.join(REPO_ROOT, 'packages/cli/codex-plugin')],
+    ['Codex', codexAsset()],
   ])(
     'runs template-backed commands from the committed %s plugin bundle',
     (bundleName, pluginSource) => {

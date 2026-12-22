@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { reconcile } from '../../src/reconcile.js';
 import { SAFEWORD_SCHEMA } from '../../src/schema.js';
+import { codexAsset } from '../helpers/codex-candidate.js';
 import { codexRuntimeBinding } from '../helpers/codex-runtime-binding.js';
 import {
   CODEX_REVIEW_KNOWLEDGE_RESOLVER,
@@ -17,8 +18,8 @@ import {
 } from '../helpers/review-entrypoints.js';
 
 const RESOLVER_COMMAND = REVIEW_KNOWLEDGE_RESOLVER;
-const BUNDLED_CLI = nodePath.resolve(import.meta.dirname, '../../codex-plugin/runtime/cli.js');
-const BUNDLED_PACKAGE = nodePath.resolve(import.meta.dirname, '../../codex-plugin/package.json');
+const BUNDLED_CLI = codexAsset('runtime/cli.js');
+const BUNDLED_PACKAGE = codexAsset('package.json');
 const CODEX_MARKETPLACE = JSON.parse(
   readFileSync(
     nodePath.resolve(import.meta.dirname, '../../../../.agents/plugins/marketplace.json'),

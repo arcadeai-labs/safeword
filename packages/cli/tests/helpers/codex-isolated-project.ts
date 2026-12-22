@@ -14,6 +14,7 @@ import {
 import { homedir } from 'node:os';
 import path from 'node:path';
 
+import { codexAsset } from './codex-candidate.js';
 import { nativeWorkflowEnvironment } from './codex-internal-workflows.js';
 import { isolatedBuildIdentity } from './codex-isolated-build.js';
 import { initializeWorkflowGit } from './codex-workflow-git.js';
@@ -31,7 +32,7 @@ export function provisionIsolatedGrade(parent: string, authProfile: string) {
   const profile = path.join(artifacts, 'profile');
   const installed = path.join(artifacts, 'package');
   for (const dir of [project, profile, path.join(project, '.safeword')]) mkdirSync(dir);
-  cpSync(path.join(repo, 'packages/cli/codex-plugin'), installed, { recursive: true });
+  cpSync(codexAsset(), installed, { recursive: true });
   writeFileSync(
     path.join(profile, 'config.toml'),
     'approval_policy = "never"\nsandbox_mode = "read-only"\n',

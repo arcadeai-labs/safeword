@@ -25,6 +25,7 @@ import {
   VALUELESS_GLOBAL_OPTIONS,
 } from '../../templates/hooks/run-review';
 import { candidatePlugin } from '../helpers/claude-candidate.js';
+import { codexAsset } from '../helpers/codex-candidate.js';
 import { codexRuntimePath } from '../helpers/codex-runtime-binding.js';
 
 const templates = nodePath.resolve(import.meta.dirname, '../../templates');
@@ -167,9 +168,7 @@ function normalizedReviewProse(file: string, section: string): string {
       /`((?:\.\.\/)+internal\/finish-review\/SKILL\.md)`/gu,
       (_text, reference: string) => {
         const target = nodePath.resolve(nodePath.dirname(file), reference);
-        expect(target).toBe(
-          nodePath.resolve(templates, '../codex-plugin/internal/finish-review/SKILL.md'),
-        );
+        expect(target).toBe(codexAsset('internal/finish-review/SKILL.md'));
         expect(existsSync(target)).toBe(true);
         return '`finish-review`';
       },
@@ -643,11 +642,7 @@ exit ${status}`,
   });
 
   it('ships the dispatch-authorization contract on every generated review surface', () => {
-    const repoRoot = nodePath.resolve(import.meta.dirname, '../../../..');
-    const generatedRoots = [
-      nodePath.join(candidatePlugin, 'skills'),
-      nodePath.join(repoRoot, 'packages/cli/codex-plugin'),
-    ];
+    const generatedRoots = [nodePath.join(candidatePlugin, 'skills'), codexAsset()];
 
     for (const root of generatedRoots) {
       const inventory = root.endsWith('codex-plugin')
@@ -683,12 +678,11 @@ exit ${status}`,
   });
 
   it('never tells any shipped skill to ask the host for review approval', () => {
-    const repoRoot = nodePath.resolve(import.meta.dirname, '../../../..');
     for (const root of [
       nodePath.join(templates, 'skills'),
       nodePath.join(candidatePlugin, 'skills'),
-      nodePath.join(repoRoot, 'packages/cli/codex-plugin/skills'),
-      nodePath.join(repoRoot, 'packages/cli/codex-plugin/internal'),
+      codexAsset('skills'),
+      codexAsset('internal'),
     ]) {
       for (const relativePath of markdownFiles(root)) {
         const content = readFileSync(nodePath.join(root, relativePath), 'utf8');
@@ -718,7 +712,6 @@ exit ${status}`,
   });
 
   it('keeps the shared quality rubric identical on every template and generated surface', () => {
-    const repoRoot = nodePath.resolve(import.meta.dirname, '../../../..');
     const canonical = markedQualityRubric(readTemplate('skills/quality-review/SKILL.md'));
     for (const path of [
       nodePath.join(templates, 'skills/review-spec/SKILL.md'),
@@ -726,12 +719,9 @@ exit ${status}`,
       nodePath.join(candidatePlugin, 'skills/quality-review/SKILL.md'),
       nodePath.join(candidatePlugin, 'skills/review-spec/SKILL.md'),
       nodePath.join(candidatePlugin, 'skills/bdd/PLAN_IMPLEMENTATION.md'),
-      nodePath.join(repoRoot, 'packages/cli/codex-plugin/skills/quality-review/SKILL.md'),
-      nodePath.join(repoRoot, 'packages/cli/codex-plugin/skills/review-spec/SKILL.md'),
-      nodePath.join(
-        repoRoot,
-        'packages/cli/codex-plugin/skills/bdd/references/PLAN_IMPLEMENTATION.md',
-      ),
+      codexAsset('skills/quality-review/SKILL.md'),
+      codexAsset('skills/review-spec/SKILL.md'),
+      codexAsset('skills/bdd/references/PLAN_IMPLEMENTATION.md'),
     ]) {
       expect(markedQualityRubric(readFileSync(path, 'utf8')), path).toBe(canonical);
     }
@@ -764,7 +754,7 @@ exit ${status}`,
       {
         // Public and internal procedures use their own contained runtime and
         // carry the same managed-progress signal as the wrapper.
-        root: nodePath.join(repoRoot, 'packages/cli/codex-plugin'),
+        root: codexAsset(),
         directories: ['skills', 'internal'],
         reviewEntrypoint: 'SAFEWORD_REVIEW_PROGRESS=1 bun "$SAFEWORD_PLUGIN_RUNTIME" ',
         requiredReviewFiles: [

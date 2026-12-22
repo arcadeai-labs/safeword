@@ -6,6 +6,7 @@ import { afterEach, expect, vi } from 'vitest';
 
 import { createResult } from '../../src/cli-protocol/result.js';
 import { startReviewJob } from '../../src/review/job.js';
+import { codexAsset } from '../helpers/codex-candidate.js';
 import { authenticatedReviewStatus, reviewJobs } from '../helpers/codex-review-authentication.js';
 import { seedWiringReview } from '../helpers/codex-review-wiring.js';
 import type { NativeTurn } from '../helpers/codex-workflow-observation.js';
@@ -73,7 +74,7 @@ async function createReview(roots: string[]) {
   const locations = {
     project,
     profile,
-    installed: path.join(repo, 'packages/cli/codex-plugin'),
+    installed: codexAsset(),
     artifacts: root,
   };
   const before = reviewJobs(project);

@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
 import { afterEach, expect, it } from 'vitest';
+
+import { codexAsset } from '../helpers/codex-candidate.js';
 const roots: string[] = [];
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
@@ -16,7 +18,7 @@ it('characterizes actual packaged Codex native dispatch through shared Write/Bas
     plugin = nodePath.join(root, 'plugin');
   mkdirSync(nodePath.join(project, '.safeword'), { recursive: true });
   writeFileSync(nodePath.join(project, '.safeword/SAFEWORD.md'), '# synthetic project\n');
-  cpSync(nodePath.resolve(import.meta.dirname, '../../codex-plugin'), plugin, { recursive: true });
+  cpSync(codexAsset(), plugin, { recursive: true });
   const manifest = JSON.parse(readFileSync(nodePath.join(plugin, 'hooks.json'), 'utf8')) as {
     hooks: { PreToolUse: { matcher: string; hooks: { command: string }[] }[] };
   };

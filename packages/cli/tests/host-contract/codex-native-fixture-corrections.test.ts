@@ -19,6 +19,7 @@ import hostReleases from '../../src/lifecycle/host-releases.json';
 import { startReviewJob } from '../../src/review/job.js';
 import capturedFrame from '../fixtures/host-contract/codex-0.167-folder-frame.json';
 import { codexInternalCases } from '../fixtures/host-contract/native-contract-cases.js';
+import { codexAsset } from '../helpers/codex-candidate.js';
 import {
   bundleInventory,
   CodexInternalWorkflowActor,
@@ -96,7 +97,7 @@ beforeAll(async () => {
     project = path.join(root, 'project');
   const installedPath = path.join(profile, 'plugins/cache/original');
   mkdirSync(project);
-  cpSync(path.join(repo, 'packages/cli/codex-plugin'), installedPath, { recursive: true });
+  cpSync(codexAsset(), installedPath, { recursive: true });
   writeFileSync(path.join(profile, 'auth.json'), '{}');
   writeFileSync(path.join(profile, 'config.toml'), '[hooks.state]\nsentinel="DO_NOT_TRANSFER"\n');
   const binary = path.join(root, 'vendor');
