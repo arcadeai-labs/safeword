@@ -161,11 +161,12 @@ function applies(
   lane: GraphLane,
   handler: Pick<HostHandlerRegistration, 'host' | 'source_family'> & { event?: string },
 ): boolean {
+  const delivery =
+    handler.host === 'cursor' && handler.source_family === undefined ? 'project-hooks' : 'native';
   return (
     lane.host === handler.host &&
-    !(isGrokCli(lane) && handler.event === 'stop') &&
-    (lane.host !== 'cursor' ||
-      lane.delivery === (handler.source_family === 'cursor-native' ? 'native' : 'project-hooks'))
+    lane.delivery === delivery &&
+    !(isGrokCli(lane) && handler.event === 'stop')
   );
 }
 

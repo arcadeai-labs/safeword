@@ -45,26 +45,11 @@ let directory: string,
   baseRepository: string,
   baseline: string,
   candidate: string,
-  fixtureCandidate: string,
   retained: string,
   incomplete: string,
   binary: string,
   cursorRetained: string,
   unexpectedBaseline: string;
-function currentGeneratedCandidate(revision: string): string {
-  ownerGit(directory, 'checkout', '--detach', '-q', revision);
-  // Dependency paths change in each private clone. Use the same two normal
-  // generators as the shared fixture; never nest the all-surfaces Vitest fixer.
-  for (const script of ['generate-claude-plugin.ts', 'generate-codex-plugin.ts']) {
-    const result = spawnSync('bun', [`scripts/${script}`], {
-      cwd: nodePath.join(directory, 'packages/cli'),
-      encoding: 'utf8',
-      timeout: 60_000,
-    });
-    assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
-  }
-  return commitOwners(directory);
-}
 function check(before = baseline, after = candidate, extra: string[] = []) {
   return checkOwners(directory, before, after, extra);
 }
@@ -112,7 +97,6 @@ import { CURSOR_COMMAND_WRAPPERS } from "../cursor-wrappers.js";`,
     ]),
   );
   unexpectedBaseline = commitOwners(directory);
-  fixtureCandidate = candidate;
   baseRepository = directory;
 }, 60_000);
 beforeEach(() => {
@@ -122,7 +106,7 @@ beforeEach(() => {
     encoding: 'utf8',
   });
   assert.equal(clone.status, 0, clone.stderr);
-  const checkout = spawnSync('git', ['checkout', '--detach', '-q', fixtureCandidate], {
+  const checkout = spawnSync('git', ['checkout', '--detach', '-q', candidate], {
     cwd: directory,
     encoding: 'utf8',
   });
@@ -136,7 +120,6 @@ beforeEach(() => {
     cpSync(nodePath.join(baseRepository, relative), nodePath.join(directory, relative));
   for (const relative of ['node_modules', 'packages/cli/node_modules'])
     symlinkSync(nodePath.join(baseRepository, relative), nodePath.join(directory, relative), 'dir');
-  candidate = currentGeneratedCandidate(fixtureCandidate);
 });
 afterEach(() => {
   rmSync(nodePath.dirname(directory), { recursive: true, force: true });
@@ -292,13 +275,13 @@ describe('committed owner capture through required repository checker', () => {
     expect(repaired.report.data.owner_delta.unadjudicated_baseline_owners).toEqual([]);
   });
   it('hashes raw committed blobs without losing non-UTF8 comment bytes', () => {
-    const currentBinary = currentGeneratedCandidate(binary);
-    const bytes = spawnSync('git', ['cat-file', 'blob', `${currentBinary}:${adapter}`], {
+    ownerGit(directory, 'checkout', '--detach', '-q', binary);
+    const bytes = spawnSync('git', ['cat-file', 'blob', `${binary}:${adapter}`], {
       cwd: directory,
     }).stdout;
     // Full current capture also binds the actual current inputs to that commit.
     writeFileSync(nodePath.join(directory, adapter), bytes);
-    const result = check(baseline, currentBinary);
+    const result = check(baseline, binary);
     expect(result.status).toBe(0);
     const source = result.report.data.owner_delta.candidate.sources.find(
       (row: { path: string }) => row.path === adapter,

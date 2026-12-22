@@ -1,42 +1,23 @@
 /* eslint-disable unicorn/no-top-level-assignment-in-function -- Private fixture lifecycle is owned by Vitest hooks. */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 
+import { ownerGit, seedOwnerHistory } from '../helpers/committed-owners.js';
 import {
   createContractRepoFixture,
   runContractRepoCheck,
 } from '../helpers/contract-repo-fixture.js';
 
-const baseline = 'f48275b5e616010f3ce76bf5baf7329603f9ac57';
 const emitter = 'packages/cli/src/host-contract/owner-inventory.ts';
-let directory: string, controller: string, candidate: string;
-function git(...args: string[]) {
-  const result = spawnSync(
-    'git',
-    ['-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args],
-    {
-      cwd: directory,
-      encoding: 'utf8',
-      env: {
-        ...process.env,
-        GIT_AUTHOR_NAME: 'fixture',
-        GIT_AUTHOR_EMAIL: 'fixture@invalid',
-        GIT_COMMITTER_NAME: 'fixture',
-        GIT_COMMITTER_EMAIL: 'fixture@invalid',
-      },
-    },
-  );
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout.trim();
-}
+let directory: string, controller: string, baseline: string, candidate: string;
 function commit(...paths: string[]) {
-  if (paths.length > 0) git('add', '--', ...paths);
-  git('commit', '--allow-empty', '-qm', 'private owner-current control');
-  return git('rev-parse', 'HEAD');
+  if (paths.length > 0) ownerGit(directory, 'add', '--', ...paths);
+  ownerGit(directory, 'commit', '--allow-empty', '-qm', 'private owner-current control');
+  return ownerGit(directory, 'rev-parse', 'HEAD');
 }
 function check(revision = candidate, preload?: string) {
   const result = spawnSync(
@@ -76,28 +57,7 @@ function rejected(result: ReturnType<typeof check>, code: string) {
 beforeAll(() => {
   controller = createContractRepoFixture({ history: false });
   directory = createContractRepoFixture();
-  const history = nodePath.join(directory, '.git');
-  assert.ok(lstatSync(history).isSymbolicLink());
-  rmSync(history); // Remove only this fixture's read-only history link.
-  const clone = `${directory}-history`;
-  const result = spawnSync(
-    'git',
-    [
-      'clone',
-      '--shared',
-      '--no-checkout',
-      '-q',
-      nodePath.resolve(import.meta.dirname, '../../../..'),
-      clone,
-    ],
-    { encoding: 'utf8' },
-  );
-  assert.equal(result.status, 0, result.stderr);
-  renameSync(nodePath.join(clone, '.git'), history);
-  rmSync(clone, { recursive: true, force: true });
-  git('read-tree', 'HEAD');
-  git('add', '-A', '--', '.', ':!node_modules', ':!packages/cli/node_modules');
-  candidate = commit();
+  ({ baseline, candidate } = seedOwnerHistory(directory));
 }, 60_000);
 afterAll(() => {
   rmSync(nodePath.dirname(controller), { recursive: true, force: true });
@@ -106,7 +66,7 @@ afterAll(() => {
 beforeEach(() => {
   // This is independent private metadata, never the shared history link.
   assert.equal(lstatSync(nodePath.join(directory, '.git')).isSymbolicLink(), false);
-  git('reset', '--mixed', candidate);
+  ownerGit(directory, 'reset', '--mixed', candidate);
 });
 
 it('binds the exact candidate inputs without importing candidate code, and repairs', () => {
