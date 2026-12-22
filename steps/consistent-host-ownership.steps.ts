@@ -1,7 +1,6 @@
 import { candidatePlugin } from '../packages/cli/tests/helpers/claude-candidate.js';
 import assert from 'node:assert/strict';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { After, Given, When, Then } from '@cucumber/cucumber';
 
@@ -141,10 +140,6 @@ Given(
     );
     if (variant === 'implements the workflow policy independently')
       restoreParallelIntakeOwner(this.ownerCheckout);
-    const cli = path.join(this.ownerCheckout, 'packages/cli');
-    for (const host of ['claude', 'codex']) {
-      execFileSync('bun', [`scripts/generate-${host}-plugin.ts`], { cwd: cli, timeout: 60_000 });
-    }
   },
 );
 

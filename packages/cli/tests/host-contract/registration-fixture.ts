@@ -47,7 +47,7 @@ export interface RegistrationReport {
 
 // Source mutations exercise the registration graph. Clean checks also verify generated packages.
 export function registrationFixture(scope: 'source' | 'all') {
-  const root = createContractRepoFixture({ generated: scope === 'all' });
+  const root = createContractRepoFixture({ history: scope === 'all' });
   onTestFinished(() => {
     rmSync(nodePath.dirname(root), { recursive: true, force: true });
   });

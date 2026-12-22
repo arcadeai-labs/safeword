@@ -74,7 +74,7 @@ function rejected(result: ReturnType<typeof check>, code: string) {
   expect(result.report.data.admission_eligible).toBe(false);
 }
 beforeAll(() => {
-  controller = createContractRepoFixture({ generated: false });
+  controller = createContractRepoFixture({ history: false });
   directory = createContractRepoFixture();
   const history = nodePath.join(directory, '.git');
   assert.ok(lstatSync(history).isSymbolicLink());

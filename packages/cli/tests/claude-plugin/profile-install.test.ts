@@ -68,16 +68,21 @@ interface FixtureState {
   readonly marketplaceVersion?: string;
 }
 
-/** The newest release tag older than the CLI, or undefined when tags are not fetched. */
-function newestOlderReleaseTag(): string | undefined {
+/** Prefer a prior release. A fresh repository may only have the current release tag. */
+function releasedPayloadVersion(): string | undefined {
   try {
-    return execFileSync('git', ['tag', '--list', 'v*'], { cwd: REPO_ROOT, encoding: 'utf8' })
+    const versions = execFileSync('git', ['tag', '--list', 'v*'], {
+      cwd: REPO_ROOT,
+      encoding: 'utf8',
+    })
       .split('\n')
       .map(tag => tag.trim().slice(1))
       .filter(version => /^\d+\.\d+\.\d+$/u.test(version))
-      .filter(version => compareVersions(version, SAFEWORD_SCHEMA.version) < 0)
-      .toSorted(compareVersions)
-      .at(-1);
+      .toSorted(compareVersions);
+    return (
+      versions.findLast(version => compareVersions(version, SAFEWORD_SCHEMA.version) < 0) ??
+      versions.find(version => version === SAFEWORD_SCHEMA.version)
+    );
   } catch {
     return undefined;
   }
@@ -1115,7 +1120,7 @@ describe('Claude plugin in the Safeword source repository', () => {
 
   // Proves compatibility with an actual shipped payload, not the current one relabeled.
   // CI checks out full history; a local clone without tags skips.
-  const releasedTag = newestOlderReleaseTag();
+  const releasedTag = releasedPayloadVersion();
   it.skipIf(releasedTag === undefined && process.env.CI !== 'true')(
     'installs and reports the newest real released payload as current',
     () => {

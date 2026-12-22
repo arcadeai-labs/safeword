@@ -99,7 +99,7 @@ it.each([
 ] as const)(
   'rejects %s at the public boundary and clears after repair',
   (_name, scope, codes, change) => {
-    const directory = createContractRepoFixture({ generated: scope === 'all' });
+    const directory = createContractRepoFixture({ history: scope === 'all' });
     fixtures.push(directory);
     const file = nodePath.join(directory, 'packages/cli/tests/fixtures/host-contract/targets.json');
     const original = readFileSync(file, 'utf8');

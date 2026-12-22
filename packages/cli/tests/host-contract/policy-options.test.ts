@@ -226,17 +226,6 @@ it.each([
       path,
       original.replace(from, () => to),
     );
-    const refresh = () => {
-      for (const script of ['generate-claude-plugin.ts', 'generate-codex-plugin.ts']) {
-        const generated = spawnSync('bun', [`scripts/${script}`], {
-          cwd: nodePath.join(root, 'packages/cli'),
-          encoding: 'utf8',
-          timeout: 60_000,
-        });
-        assert.equal(generated.status, 0, `${generated.stdout}${generated.stderr}`);
-      }
-    };
-    refresh();
     const broken = runContractRepoCheck(root);
     const errors = JSON.parse(broken.output).findings.filter(
       (row: { severity: string }) => row.severity === 'error',
@@ -253,7 +242,6 @@ it.each([
       }),
     );
     writeFileSync(path, original);
-    refresh();
     expect(runContractRepoCheck(root).status).toBe(0);
   },
   120_000,

@@ -15,7 +15,7 @@ afterEach(() => {
     rmSync(nodePath.dirname(directory), { recursive: true, force: true });
 });
 function fixture() {
-  const directory = createContractRepoFixture({ generated: true });
+  const directory = createContractRepoFixture();
   fixtures.push(directory);
   return directory;
 }

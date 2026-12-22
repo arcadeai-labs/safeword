@@ -295,6 +295,8 @@ Given(
   { timeout: 60_000 },
   function (this: CoverageWorld) {
     this.checkout = createContractRepoFixture();
+    const initial = codexGenerator(this.checkout, false);
+    assert.equal(initial.status, 0, initial.stderr);
     const canonical = path.join(this.checkout, 'packages/cli/templates', debugOutput);
     const generated = path.join(this.checkout, 'packages/cli/codex-plugin', debugOutput);
     assert.ok(!readFileSync(canonical, 'utf8').includes(revision));

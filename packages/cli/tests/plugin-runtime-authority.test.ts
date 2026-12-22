@@ -49,7 +49,7 @@ describe('native catalogue release authority', () => {
   ] as const)(
     'rejects a project-runtime reference in the generated %s catalogue',
     (host, script) => {
-      const repo = createContractRepoFixture({ generated: false });
+      const repo = createContractRepoFixture({ history: false });
       const root = nodePath.dirname(repo);
       try {
         const cli = nodePath.join(repo, 'packages/cli');

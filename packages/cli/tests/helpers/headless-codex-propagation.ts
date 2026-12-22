@@ -51,7 +51,7 @@ export function stageHeadlessCodexPropagation(
   revisions: PropagationRevisions,
 ) {
   assertOwnedParent(fixture);
-  const source = createContractRepoFixture({ generated: false });
+  const source = createContractRepoFixture({ history: false });
   try {
     return arms.map((arm, index) => {
       const artifacts = mkdtempSync(path.join(fixture.root, 'internal-workflows-'));

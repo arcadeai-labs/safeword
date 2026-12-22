@@ -62,7 +62,7 @@ function overlayTrackedChanges(checkout: string): void {
 }
 
 /** Real tracked repository plus current source under test, with no shared writes. */
-export function createContractRepoFixture(options?: { generated?: boolean }): string {
+export function createContractRepoFixture(options?: { history?: boolean }): string {
   const directory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-contract-repository-'));
   const checkout = nodePath.join(directory, 'repository');
   mkdirSync(checkout);
@@ -82,22 +82,10 @@ export function createContractRepoFixture(options?: { generated?: boolean }): st
   overlayTrackedChanges(checkout);
   for (const relative of ['node_modules', 'packages/cli/node_modules'])
     symlinkSync(nodePath.join(repo, relative), nodePath.join(checkout, relative), 'dir');
-  if (options?.generated ?? true) {
-    // Historical catalogue generation reads tags/blobs only. Retain the actual
-    // read-only history view; never initialize, commit or modify the source repo.
+  // Feature checks build candidates themselves. Preserve the archived marketplace
+  // snapshots and expose the comparison history for read-only Git queries.
+  if (options?.history ?? true)
     symlinkSync(nodePath.join(repo, '.git'), nodePath.join(checkout, '.git'));
-    // Do not use the all-surfaces --fix command here: it invokes Vitest for
-    // lifecycle fixtures. Template bytes are unchanged; only path-sensitive
-    // bundles need reconciliation in this disposable dependency layout.
-    for (const script of ['generate-claude-plugin.ts', 'generate-codex-plugin.ts']) {
-      const generated = run('bun', [`scripts/${script}`], nodePath.join(checkout, 'packages/cli'));
-      assert.equal(
-        generated.status,
-        0,
-        `HOST_CONTRACT_PROOF_UNAVAILABLE: fixture generation\n${generated.stdout}${generated.stderr}`,
-      );
-    }
-  }
   return checkout;
 }
 

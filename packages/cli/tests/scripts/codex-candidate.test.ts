@@ -9,7 +9,7 @@ import { assertMatchingTree } from '../helpers/codex-plugin-package.js';
 import { createContractRepoFixture } from '../helpers/contract-repo-fixture.js';
 
 it('exercises independent runtime and skill changes while both marketplace trees stay released', () => {
-  const repo = createContractRepoFixture({ generated: false });
+  const repo = createContractRepoFixture({ history: false });
   const temporary = path.dirname(repo);
   onTestFinished(() => {
     rmSync(temporary, { recursive: true, force: true });
