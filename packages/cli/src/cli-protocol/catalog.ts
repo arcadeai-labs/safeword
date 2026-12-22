@@ -1,3 +1,4 @@
+import { REVIEW_AUTHOR_CHOICES } from '../review/contract.js';
 import { AGENT_SELECTION_DESCRIPTION } from './agent-selection.js';
 import type { CommandHandler } from './handler.js';
 import { publicHandler } from './public-handlers.js';
@@ -200,7 +201,13 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
       argv: ['conformance', '--agents=opencode', '--offline'],
       environment: { ...MACHINE_ENVIRONMENT, PATH: '' },
     },
-    commandOptions: [agentSelectionOption()],
+    commandOptions: [
+      agentSelectionOption(),
+      {
+        flags: '--runtime <lane>',
+        description: 'Runtime to check: cli (default) or tui (OpenCode only)',
+      },
+    ],
   }),
   command('install', 'Install Safeword for this project and selected agents', 'mutate', {
     networkPolicy: 'declared',
@@ -316,6 +323,16 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
         defaultValue: 'human',
       },
     ],
+  }),
+  command('project audit', 'Collect scoped project audit evidence', 'mutate', {
+    networkPolicy: 'declared',
+    fixture: { argv: ['project', 'audit', '--offline'], environment: MACHINE_ENVIRONMENT },
+    syntax: 'audit',
+  }),
+  command('project verify', 'Run verification lanes and report evidence gaps', 'mutate', {
+    networkPolicy: 'declared',
+    fixture: { argv: ['project', 'verify', '--offline'], environment: MACHINE_ENVIRONMENT },
+    syntax: 'verify',
   }),
   command('project test', 'Run repository test commands', 'mutate', {
     networkPolicy: 'declared',
@@ -912,7 +929,10 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
         defaultValue: 'user',
         valueKind: 'review-route-scope',
       },
-      { flags: '--author <author>', description: 'claude, codex, or opencode' },
+      {
+        flags: '--author <author>',
+        description: REVIEW_AUTHOR_CHOICES,
+      },
       {
         flags: '--route <reviewer[=model]>',
         description: 'Ordered route; repeat for fallbacks',
@@ -938,7 +958,7 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
     commandOptions: [
       {
         flags: '--author <author>',
-        description: 'claude, codex, or opencode; omit to list every author',
+        description: `${REVIEW_AUTHOR_CHOICES}; omit to list every author`,
       },
     ],
     fixture: {
@@ -954,7 +974,10 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
         defaultValue: 'user',
         valueKind: 'review-route-scope',
       },
-      { flags: '--author <author>', description: 'claude, codex, or opencode' },
+      {
+        flags: '--author <author>',
+        description: REVIEW_AUTHOR_CHOICES,
+      },
     ],
     fixture: {
       argv: ['review', 'routes', 'reset', '--scope', 'project', '--author', 'claude'],
@@ -1167,6 +1190,13 @@ const HIDDEN_COMMANDS: readonly CommandDefinition[] = [
   hidden('boundary', {
     commandOptions: [{ flags: '--at <boundary>', description: 'which boundary: commit | push' }],
   }),
+  {
+    ...hidden('hook portable', { syntax: 'portable <behavior>' }),
+    fixture: {
+      argv: ['hook', 'portable', 'session.standing-context'],
+      environment: MACHINE_ENVIRONMENT,
+    },
+  },
   {
     ...hidden('hook codex', {
       syntax: 'codex <event>',

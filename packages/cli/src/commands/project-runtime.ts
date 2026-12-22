@@ -50,14 +50,14 @@ function completedResult(
   });
 }
 
-function packageRoot(): string {
+export function packageRoot(): string {
   const runtimeDirectory = nodePath.basename(import.meta.dirname);
   return runtimeDirectory === 'dist' || runtimeDirectory === 'runtime'
     ? nodePath.dirname(import.meta.dirname)
     : nodePath.resolve(import.meta.dirname, '../..');
 }
 
-function packagedCliPath(): string {
+export function packagedCliPath(): string {
   const runtimeDirectory = nodePath.basename(import.meta.dirname);
   return nodePath.join(
     packageRoot(),

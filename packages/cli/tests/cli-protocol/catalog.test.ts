@@ -125,6 +125,8 @@ describe('CLI command catalog', () => {
       'project sync-tickets',
       'project codify',
       'project test-plan',
+      'project audit',
+      'project verify',
       'project test',
       'project test-execution status',
       'project test-execution remote status',
@@ -234,6 +236,7 @@ describe('CLI command catalog', () => {
     const hidden = commandCatalog.filter(command => command.classification === 'internal');
     expect(hidden.map(command => command.name)).toEqual([
       'boundary',
+      'hook portable',
       'hook codex',
       'codex-hook',
       'hook scenario-handoff',

@@ -15,6 +15,7 @@ import { generatePlanRubric } from './generate-plan-rubric.js';
 import { generateQualityRubric } from './generate-quality-rubric.js';
 import { generateRedRubric } from './generate-red-rubric.js';
 import { generateScenarioRubric } from './generate-scenario-rubric.js';
+import { generateTestingCore } from './generate-testing-core.js';
 import { generatedTreeDifferences, reconcileGeneratedTree } from './generated-tree-differences.js';
 import { buildPluginCliBundle } from './lib/build-plugin-cli-bundle.js';
 import { planningAuthorCopies } from './lib/planning-author-copies.js';
@@ -27,6 +28,7 @@ if (candidate && !process.env.SAFEWORD_CLAUDE_GENERATED_PLUGIN_ROOT) {
   throw new Error('A candidate requires a temporary output directory.');
 }
 const verifySources = checkOnly || candidate;
+generateTestingCore(verifySources);
 const rubricResults = [
   generateScenarioRubric(verifySources),
   generatePlanRubric(verifySources),
@@ -94,13 +96,9 @@ try {
   // in the replacement runtime; the catalogue sealer reads those final bytes.
   writeFileSync(
     nodePath.join(pluginRoot, 'runtime/cli.js'),
-    await buildPluginCliBundle(
-      packageRoot,
-      rootPackageJson.packageManager,
-      'Claude',
-      undefined,
-      planningAuthorCopies(pluginRoot, 'claude'),
-    ),
+    await buildPluginCliBundle(packageRoot, rootPackageJson.packageManager, 'Claude', undefined, {
+      planningCopies: planningAuthorCopies(pluginRoot, 'claude'),
+    }),
   );
   sealClaudePluginCatalogue(pluginRoot, packageJson.version);
 

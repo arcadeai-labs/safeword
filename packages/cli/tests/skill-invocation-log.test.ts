@@ -31,11 +31,18 @@ const skillForms: [string, string][] = [
   ['audit-skill', auditSkill],
 ];
 
-const selfReviewForms: [string, string][] = [
+const selfReviewCommands: [string, string][] = [
   [
     'template self-review command',
     readFileSync(nodePath.join(templatesDirectory, 'commands/self-review.md'), 'utf8'),
   ],
+  [
+    'dogfood cursor self-review command',
+    readFileSync(nodePath.join(repoRoot, '.cursor/commands/self-review.md'), 'utf8'),
+  ],
+];
+
+const selfReviewForms: [string, string][] = [
   [
     'template self-review skill',
     readFileSync(nodePath.join(templatesDirectory, 'skills/self-review/SKILL.md'), 'utf8'),
@@ -45,17 +52,13 @@ const selfReviewForms: [string, string][] = [
     readFileSync(nodePath.join(repoRoot, '.claude/skills/self-review/SKILL.md'), 'utf8'),
   ],
   [
-    'dogfood cursor self-review command',
-    readFileSync(nodePath.join(repoRoot, '.cursor/commands/self-review.md'), 'utf8'),
-  ],
-  [
     'native Claude self-review skill',
     readFileSync(nodePath.join(candidatePlugin, 'skills/self-review/SKILL.md'), 'utf8'),
   ],
   [
     'native Codex self-review skill',
     readFileSync(
-      nodePath.join(repoRoot, 'packages/cli/codex-plugin/skills/self-review/SKILL.md'),
+      nodePath.join(repoRoot, 'packages/cli/codex-plugin/internal/self-review/SKILL.md'),
       'utf8',
     ),
   ],
@@ -233,11 +236,7 @@ describe('skill-invocation log: /quality-review carries its invocation line (W61
   );
 });
 
-// /audit's depcruise drift check (#264) must resolve the locally installed
-// safeword CLI, not pin to the npm registry's `@latest` — otherwise audit
-// behavior depends on whatever the registry currently publishes instead of the
-// repo's installed/pinned version. Mirrors the local-first resolver /verify
-// already uses for `safeword test-plan`.
+// Drift inspection runs from the same package as the audit.
 const auditDriftForms: [string, string][] = [
   ['audit template skill', auditSkill],
   [
@@ -262,18 +261,38 @@ describe('audit drift check resolves the local safeword CLI, not @latest (#264)'
   );
 
   it.each(auditDriftForms)(
-    '%s prefers the locally installed safeword binary before bunx',
-    (_name, content) => {
-      expect(content).toContain('node_modules/.bin/safeword');
-      // The in-repo source checkout is the middle fallback — assert it too so a
-      // regression that drops the dogfood branch can't pass silently.
-      expect(content).toContain('bun packages/cli/src/cli.ts');
-      expect(content).toContain('$SW project sync-config --check');
+    '%s delegates drift inspection to the selected runtime',
+    (name, content) => {
+      expect(content).toContain(
+        name.includes('Codex')
+          ? 'bun "$SAFEWORD_PLUGIN_RUNTIME" project audit --json'
+          : 'bunx safeword project audit --json',
+      );
     },
   );
+  it('reuses the calling package for config inspection without registry fallback', () => {
+    const script = readFileSync(
+      nodePath.join(repoRoot, 'packages/cli/templates/scripts/audit.sh'),
+      'utf8',
+    );
+    expect(script).toContain(
+      '"$SAFEWORD_RUNTIME" "$SAFEWORD_PLUGIN_CLI" project sync-config --check --json',
+    );
+    expect(script).not.toContain('bunx safeword');
+  });
 });
 
 describe('self-review stamps after the review', () => {
+  it.each(selfReviewCommands)('%s delegates to the skill that owns stamping', (_name, content) => {
+    const body = content.split('---', 3)[2];
+    expect(body?.trim()).toBe(
+      'Read and follow the instructions in .safeword/skills/self-review/SKILL.md',
+    );
+    expect(
+      readFileSync(nodePath.join(repoRoot, '.safeword/skills/self-review/SKILL.md'), 'utf8'),
+    ).toBe(readFileSync(nodePath.join(templatesDirectory, 'skills/self-review/SKILL.md'), 'utf8'));
+  });
+
   it.each(selfReviewForms)('%s calls the stamp helper after the review', (_name, content) => {
     expect(content.split('\n').some(line => line.trimStart().startsWith('!`'))).toBe(false);
     const reviewStart = content.indexOf('## Review the spec');

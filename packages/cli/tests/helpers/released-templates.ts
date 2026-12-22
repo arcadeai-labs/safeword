@@ -19,14 +19,12 @@ import { CLAUDE_HISTORICAL_CATALOGUE } from '../../src/claude-plugin/historical-
 
 const fixtureRoot = nodePath.resolve(import.meta.dirname, '../fixtures/claude-legacy-releases');
 
-type ReleaseFiles = Record<string, Record<string, string>>;
+type Release = { files: Record<string, string>; hook_files: Record<string, string> };
 
 function cataloguedDigest(version: string, installedPath: string): string | undefined {
-  const releases = CLAUDE_HISTORICAL_CATALOGUE.releases as unknown as Record<
-    string,
-    { files: ReleaseFiles[string] }
-  >;
-  return releases[version]?.files[installedPath];
+  const releases: Record<string, Release> = CLAUDE_HISTORICAL_CATALOGUE.releases;
+  const release = releases[version];
+  return release?.files[installedPath] ?? release?.hook_files[installedPath];
 }
 
 /** Reads the released template bytes installed at `installedPath`, verified against the catalogue. */

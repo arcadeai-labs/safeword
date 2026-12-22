@@ -213,7 +213,7 @@ describe('packaged audit scope command', () => {
     expect(command).toContain(
       'Read and follow the instructions in .safeword/skills/audit/SKILL.md',
     );
-    expect(skill).toContain('source "$PROJECT_DIR/.safeword/hooks/lib/audit-scope.sh"');
+    expect(skill).toContain('bunx safeword project audit --json');
     expectNoCrossHostRuntime(project);
 
     const result = sourceCursorScope(project, 'main');

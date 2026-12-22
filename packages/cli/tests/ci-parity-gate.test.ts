@@ -28,6 +28,7 @@ describe('CI dogfood parity gate', () => {
     expect(job).toContain('timeout-minutes: 5');
     expect(job).toContain('fetch-depth: 0');
     expect(job).toContain('run: bun run check:cli-contract');
+    expect(job).toContain('run: bun packages/cli/scripts/check-host-contract.ts');
     expect(job).toContain(
       'SAFEWORD_SNAPSHOT_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}',
     );

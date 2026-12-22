@@ -14,7 +14,4 @@ disable-model-invocation: true
 
 # Explain
 
-Explain plainly and concretely in under 200 words. Read any relevant tickets, artifacts, or current state before answering.
-Shorter is better.
-Cover what matters to the user and the next action, if there is one.
-Avoid Safeword jargon; define any terms you need to use.
+Read the relevant ticket, decision or failure and check the current state. With no target, recap the active work. Follow “Talking to the user” in SAFEWORD.md. Keep the recap under 200 words.

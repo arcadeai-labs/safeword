@@ -1,6 +1,6 @@
 # Safeword Architecture
 
-Safeword installs and upgrades coding-agent workflows across Claude Code, Cursor, Codex, and OpenCode. The [generated package map](.project/architecture.generated.md) tracks workspace dependencies. The [CLI module map](packages/cli/architecture.generated.md) describes what each module does.
+Safeword targets Claude Code, Grok Build, Codex, and OpenCode. The [Grok Build decision](.project/architecture-decisions/shared-host-contracts.md#grok-build-local-delivery) covers the planned local Cursor replacement. The [generated package map](.project/architecture.generated.md) tracks workspace dependencies. The [CLI module map](packages/cli/architecture.generated.md) describes what each module does.
 
 ## Table of Contents
 
@@ -231,6 +231,7 @@ prevents new approvals and revalidation without rewriting past records.
 
 ## References
 
+- [Host contracts](.project/architecture-decisions/shared-host-contracts.md)
 - Language Pack Spec: `packages/cli/src/packs/LANGUAGE_PACK_SPEC.md`
 - Ruff docs: https://docs.astral.sh/ruff/
 - golangci-lint docs: https://golangci-lint.run/

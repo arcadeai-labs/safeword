@@ -6,7 +6,7 @@
  *
  * Line shape: `<ISO-timestamp> <session_id> ticket=<id>/<phase> Next: <imperative>`
  * All deterministic fields are hook-sourced; only the Next: imperative comes
- * from the agent's final assistant message (regex on the LAST `**Next:**`
+ * from the agent's final assistant message (regex on the last plain or bold `Next:`
  * occurrence). POSIX append; single-line writes are atomic under PIPE_BUF.
  */
 
@@ -39,7 +39,7 @@ function extractLastNextImperative(text: string): string | null {
   for (let index = lines.length - 1; index >= 0; index--) {
     const line = lines[index];
     if (!line) continue;
-    const match = /^\*\*Next:\*\*\s+(.+)$/.exec(line.trim());
+    const match = /^(?:Next:|\*\*Next:\*\*)\s+(.+)$/.exec(line.trim());
     if (match) {
       const imperative = match[1]?.trim() ?? '';
       return imperative.length > 0 ? imperative : null;

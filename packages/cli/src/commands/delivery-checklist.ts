@@ -28,7 +28,7 @@ import {
   readDeliveryCompatibilities,
 } from '../review/approval-ledger.js';
 import type { ExecutionPlanDeliveryDefinition, ExecutionPlanRecord } from '../review/contract.js';
-import { startReviewJob } from '../review/job.js';
+import { currentDeliveryQualityReview, startReviewJob } from '../review/job.js';
 import { resolveNamespaceRoot } from '../utils/configured-paths.js';
 import { readFrontmatterScalar } from '../utils/frontmatter.js';
 import { resolveTicketDirectory } from '../utils/product-plan-contract.js';
@@ -596,6 +596,16 @@ interface RetainedProofEvidence {
   readonly sourceReviewId?: string;
 }
 
+function retainedReviewId(
+  context: DeliveryContext,
+  invocation: Extract<DeliveryProofSpecification['invocation'], { type: 'review_receipt' }>,
+) {
+  if (invocation.kind === 'plan-execution') return context.admittedReviewId;
+  return invocation.kind === 'quality-review'
+    ? currentDeliveryQualityReview(context.cwd, invocation.targets)
+    : undefined;
+}
+
 function canShareCommandProof(
   context: DeliveryContext,
   item: DeliveryChecklistItem,
@@ -650,9 +660,11 @@ async function runRetainedProof(
 ): Promise<CliResult | RetainedProofEvidence> {
   const itemId = item.id;
   if (proof.method === 'review_receipt') {
-    if (proof.invocation.type === 'review_receipt' && proof.invocation.kind === 'plan-execution') {
-      return { sourceReviewId: context.admittedReviewId };
-    }
+    const sourceReviewId =
+      proof.invocation.type === 'review_receipt'
+        ? retainedReviewId(context, proof.invocation)
+        : undefined;
+    if (sourceReviewId !== undefined) return { sourceReviewId };
     return proofFailure(
       'review_required',
       'The retained proof review is not currently admitted.',

@@ -1,4 +1,5 @@
 import type { ReviewAgent, SupportedReviewAuthor } from './contract.js';
+import { REVIEW_AUTHOR_CHOICES, REVIEW_AUTHORS as REVIEW_AUTHOR_IDS } from './contract.js';
 
 export interface ReviewRoute {
   readonly reviewer: ReviewAgent;
@@ -20,7 +21,7 @@ export class ReviewRouteConfigError extends Error {
  */
 export const MODEL_NAME = /^[\w.:/][\w.:/-]{0,199}$/u;
 const REVIEW_AGENTS = new Set<ReviewAgent>(['claude', 'codex', 'opencode']);
-const REVIEW_AUTHORS = new Set<SupportedReviewAuthor>([...REVIEW_AGENTS, 'cursor']);
+const REVIEW_AUTHORS = new Set<SupportedReviewAuthor>(REVIEW_AUTHOR_IDS);
 
 export function parseConfiguredReviewRoutes(
   config: Record<string, unknown>,
@@ -35,10 +36,7 @@ export function parseConfiguredReviewRoutes(
     key => !REVIEW_AUTHORS.has(key as SupportedReviewAuthor),
   );
   if (unsupportedAuthor !== undefined)
-    throw configError(
-      'contains an unsupported author key; use claude, codex, cursor, or opencode',
-      source,
-    );
+    throw configError(`contains an unsupported author key; use ${REVIEW_AUTHOR_CHOICES}`, source);
   const values = configured[author];
   if (values === undefined) return undefined;
   if (!Array.isArray(values) || values.length === 0)

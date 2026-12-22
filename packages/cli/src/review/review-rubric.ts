@@ -1,3 +1,4 @@
+import { testingCoreBlock } from '../testing/shared-core.js';
 import type { ReviewKind, ReviewPacket } from './contract.js';
 import { DELIVERY_COMPATIBILITY_REVIEW_RUBRIC } from './delivery-compatibility-rubric.generated.js';
 import { EXECUTION_PLAN_REVIEW_RUBRIC } from './execution-plan-rubric.generated.js';
@@ -9,7 +10,7 @@ import { RETROSPECTIVE_POLICY } from './retrospective-policy.js';
 import { SCENARIO_REVIEW_RUBRIC } from './scenario-rubric.generated.js';
 
 const QUALITY_REVIEW_FOCUS =
-  'Check correctness, regressions, edge cases, security and trust boundaries, unnecessary complexity, claims stronger than their proof, and whether public wiring is proven through real collaborators.';
+  'Check correctness, regressions, edge cases, security and trust boundaries, unnecessary complexity, and claims stronger than their proof.';
 
 // General review covers both scenario sets and implemented changes.
 const BLOCKING_FINDING_CHECK =
@@ -45,7 +46,7 @@ export function scenarioReviewRubric(): string {
 }
 
 export function qualityReviewRubric(): string {
-  return composeReviewRubric(QUALITY_REVIEW_FOCUS);
+  return composeReviewRubric(`${QUALITY_REVIEW_FOCUS}\n\n${testingCoreBlock()}`);
 }
 
 /** Generated from the canonical planning skill so author and reviewer cannot drift. */

@@ -1,0 +1,328 @@
+import { spawnSync } from 'node:child_process';
+import {
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import nodePath from 'node:path';
+
+import { type CliResult, createResult } from '../cli-protocol/result.js';
+import { writeDurableFile } from '../codex-plugin/durable-write.js';
+import { writePortableCoreCatalogue } from '../host-contract/portable-core.js';
+import releases from '../lifecycle/host-releases.json' with { type: 'json' };
+import type { LifecycleContext } from '../lifecycle/integrations.js';
+import { openCodeV2PayloadDigest as payloadDigest } from '../opencode/v2-enrollment.js';
+import { generateOwnedPathsModule } from '../owned-paths.js';
+import {
+  ANTIGRAVITY_PROFILE_LAYOUT as layout,
+  PORTABLE_PLUGIN_LAYOUT,
+  SAFEWORD_SCHEMA,
+} from '../schema.js';
+import { getTemplatesDirectory } from '../utils/fs.js';
+import { acquireProfileLock, releaseProfileLock } from '../utils/profile-lock.js';
+import { VERSION } from '../version.js';
+import { portableHooks } from './bindings.js';
+
+interface Registration {
+  projects: string[];
+  version: string;
+  digest: string;
+  files: string[];
+}
+
+function profile(environment: NodeJS.ProcessEnv) {
+  const home = environment.HOME ?? environment.USERPROFILE;
+  if (!home || !nodePath.isAbsolute(home))
+    throw new Error('Antigravity requires a user home directory.');
+  const state = nodePath.join(home, layout.state);
+  return {
+    state,
+    plugin: nodePath.join(home, layout.plugin),
+    record: nodePath.join(state, 'antigravity.json'),
+  };
+}
+
+function registration(path: string): Registration | undefined {
+  if (!existsSync(path)) return;
+  const data = JSON.parse(readFileSync(path, 'utf8'));
+  if (!Array.isArray(data.projects) || !Array.isArray(data.files) || !data.digest)
+    throw new Error('Invalid Antigravity profile registration.');
+  return data;
+}
+
+function inventory(root: string) {
+  return readdirSync(root, { recursive: true, encoding: 'utf8' }).toSorted((a, b) =>
+    a.localeCompare(b),
+  );
+}
+
+function needs(code: string, message: string, command?: string) {
+  return createResult({
+    state: 'action_required',
+    findings: [{ code: `ANTIGRAVITY_${code}`, severity: 'warning', message }],
+    data: { runtime: 'CLI', protection: 'unverified' },
+    nextActions: command
+      ? [{ command, mutates: true, requiresHuman: true }]
+      : [{ kind: 'human', instruction: message, mutates: false, requiresHuman: true }],
+  });
+}
+
+const repair = 'safeword install';
+
+function conflict(plugin: string, record: Registration | undefined): CliResult | undefined {
+  if (!lstatSync(plugin, { throwIfNoEntry: false })) return undefined;
+  if (
+    !record ||
+    !lstatSync(plugin).isDirectory() ||
+    inventory(plugin).some(
+      file =>
+        !record.files.includes(file) || lstatSync(nodePath.join(plugin, file)).isSymbolicLink(),
+    )
+  )
+    return needs(
+      'CONFLICT',
+      `Preserve the existing Antigravity plugin or extra files at ${plugin} before retrying.`,
+    );
+  return undefined;
+}
+
+export function preflight(context: LifecycleContext) {
+  const { plugin, record } = profile(context.environment ?? process.env);
+  return conflict(plugin, registration(record)) ?? createResult({ state: 'healthy' });
+}
+
+export function precondition(context: LifecycleContext): unknown {
+  const { record, plugin } = profile(context.environment ?? process.env);
+  const data = registration(record);
+  if (!data) return false;
+  const selected = data.projects.includes(realpathSync(context.cwd));
+  if (!context.agents.includes('antigravity')) return selected;
+  return (
+    selected && {
+      projects: data.projects,
+      digest: existsSync(plugin) ? payloadDigest(plugin) : undefined,
+    }
+  );
+}
+
+export function renderAntigravityAssets(directory: string) {
+  writePortableCoreCatalogue(
+    getTemplatesDirectory(),
+    directory,
+    VERSION,
+    {},
+    {
+      hooks: portableHooks(),
+      nativeInternalResources: true,
+      runtimeCommand: 'SAFEWORD_AGENT_RUNTIME=antigravity bun "$SAFEWORD_PLUGIN_RUNTIME"',
+    },
+  );
+  writeFileSync(
+    nodePath.join(directory, 'templates/hooks/lib/owned-paths.ts'),
+    generateOwnedPathsModule(SAFEWORD_SCHEMA),
+  );
+  const skills = readdirSync(nodePath.join(directory, 'skills'));
+  for (const name of skills) {
+    const content = readFileSync(nodePath.join(directory, 'skills', name, 'SKILL.md'), 'utf8');
+    if (Buffer.byteLength(content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/u, '')) > 24_000)
+      throw new Error(`Antigravity would truncate the ${name} skill.`);
+  }
+}
+
+function publish(
+  {
+    plugin,
+    record,
+    next,
+    backup,
+  }: { plugin: string; record: string; next: string; backup: string },
+  current: boolean,
+  data: Registration,
+) {
+  mkdirSync(nodePath.dirname(plugin), { recursive: true });
+  if (!current && existsSync(plugin)) renameSync(plugin, backup);
+  try {
+    if (!current) renameSync(next, plugin);
+    writeDurableFile(record, JSON.stringify(data), { mode: 0o600 });
+  } catch (error) {
+    if (!current && !existsSync(next)) renameSync(plugin, next);
+    if (existsSync(backup)) renameSync(backup, plugin);
+    throw error;
+  }
+}
+
+function stageProfile(
+  { state, plugin, record }: ReturnType<typeof profile>,
+  prior: Registration | undefined,
+  projects: string[],
+) {
+  const staging = mkdtempSync(nodePath.join(state, 'install-'));
+  const next = nodePath.join(staging, 'next');
+  const backup = nodePath.join(staging, 'previous');
+  try {
+    renderAntigravityAssets(next);
+    const runtime = PORTABLE_PLUGIN_LAYOUT.runtime;
+    mkdirSync(nodePath.dirname(nodePath.join(next, runtime)), { recursive: true });
+    copyFileSync(
+      nodePath.resolve(getTemplatesDirectory(), '..', 'dist', runtime),
+      nodePath.join(next, runtime),
+    );
+    const digest = payloadDigest(next);
+    const current = existsSync(plugin) && payloadDigest(plugin) === digest;
+    if (current && prior?.digest === digest && projects.length === prior.projects.length)
+      return createResult({ state: 'healthy' });
+    const data = { version: VERSION, digest, projects, files: inventory(next) };
+    publish({ plugin, record, next, backup }, current, data);
+    return createResult({
+      state: 'changed',
+      findings: [
+        {
+          code: 'ANTIGRAVITY_RESTART',
+          severity: 'info',
+          message:
+            'Restart Antigravity CLI and review the Safeword plugin. Protection is unverified.',
+        },
+      ],
+    });
+  } finally {
+    if (!existsSync(backup)) rmSync(staging, { recursive: true, force: true });
+  }
+}
+
+function reconcileProfile(context: LifecycleContext, remove: boolean): CliResult {
+  const { plugin, record, state } = profile(context.environment ?? process.env);
+  const lock = acquireProfileLock(nodePath.join(state, 'antigravity.lock'));
+  if (!lock) return needs('BUSY', 'Retry after the other Antigravity installation finishes.');
+  try {
+    const prior = registration(record);
+    const blocked = conflict(plugin, prior);
+    if (blocked) return blocked;
+    const cwd = realpathSync(context.cwd);
+    const projects = new Set(prior?.projects);
+    const save = (data: Registration) => {
+      writeDurableFile(record, JSON.stringify(data), { mode: 0o600 });
+    };
+    if (remove) {
+      if (!prior || !projects.delete(cwd)) return createResult({ state: 'healthy' });
+      if (projects.size > 0) save({ ...prior, projects: [...projects] });
+      else {
+        rmSync(plugin, { recursive: true, force: true });
+        rmSync(record, { force: true });
+      }
+      return createResult({ state: 'changed' });
+    }
+    projects.add(cwd);
+    return stageProfile({ state, plugin, record }, prior, [...projects]);
+  } finally {
+    releaseProfileLock(lock);
+  }
+}
+
+export function install(context: LifecycleContext) {
+  if (context.projectResult?.state === 'failed') return context.projectResult;
+  return reconcileProfile(context, false);
+}
+export function uninstall(context: LifecycleContext) {
+  return reconcileProfile(context, true);
+}
+
+export function observe(context: LifecycleContext) {
+  return checkAntigravity(context.cwd, context.environment ?? process.env, 'cli', false);
+}
+
+export function checkAntigravity(
+  cwd: string,
+  environment: NodeJS.ProcessEnv,
+  runtime: unknown = 'cli',
+  validate = true,
+) {
+  if (runtime !== 'cli')
+    return createResult({
+      state: 'failed',
+      errors: [
+        {
+          code: 'CONFORMANCE_RUNTIME_INVALID',
+          message: 'Antigravity supports --runtime=cli.',
+          retryable: false,
+        },
+      ],
+    });
+  const { record, plugin } = profile(environment);
+  const data = registration(record);
+  if (!data?.projects.includes(realpathSync(cwd)) || !existsSync(plugin))
+    return needs(
+      'NOT_INSTALLED',
+      'Include antigravity in the project’s selected agents and rerun safeword install.',
+    );
+  const blocked = conflict(plugin, data);
+  if (blocked) return blocked;
+  if (data.version !== VERSION || data.digest !== payloadDigest(plugin))
+    return needs('PLUGIN_DRIFT', 'Repair the Antigravity plugin and restart the CLI.', repair);
+  return inspectHost(environment, cwd, plugin, validate);
+}
+
+function inspectHost(
+  environment: NodeJS.ProcessEnv,
+  cwd: string,
+  plugin: string,
+  validate: boolean,
+) {
+  const agy = (...args: string[]) =>
+    spawnSync('agy', args, { cwd, env: environment, encoding: 'utf8', timeout: 10_000 });
+  const version = agy('--version');
+  if (version.status !== 0 || version.stdout.trim() !== releases.antigravity.version)
+    return needs('VERSION', `Use Antigravity CLI ${releases.antigravity.version} and retry.`);
+  if (validate && agy('plugin', 'validate', plugin, '--strict', '--json').status !== 0)
+    return needs(
+      'VALIDATION_FAILED',
+      `Antigravity rejected the installed plugin. Run agy plugin validate on ${
+        plugin
+      } for details.`,
+    );
+  const list = agy('plugin', 'list', '--json');
+  try {
+    const installed = JSON.parse(list.stdout).find(
+      (row: { name: string; path: string }) =>
+        row.name === 'safeword' && realpathSync(row.path) === realpathSync(plugin),
+    );
+    if (list.status !== 0 || !installed)
+      return needs('UNDISCOVERED', 'Restart Antigravity and check plugin discovery.');
+    if (installed.enabled !== true)
+      return needs(
+        'DISABLED',
+        'Review the Safeword plugin in Antigravity and enable it if trusted.',
+      );
+    return verifyInventory(installed, plugin);
+  } catch {
+    return needs('UNAVAILABLE', 'Check agy plugin list --json and retry.');
+  }
+}
+
+const matches = (actual: string[], expected: string[]) =>
+  JSON.stringify(actual.toSorted((a, b) => a.localeCompare(b))) ===
+  JSON.stringify(expected.toSorted((a, b) => a.localeCompare(b)));
+
+function verifyInventory(
+  installed: { version: string; hooks: string[]; skills: string[] },
+  plugin: string,
+) {
+  if (
+    installed.version !== VERSION ||
+    !matches(installed.hooks, Object.keys(portableHooks())) ||
+    !matches(installed.skills, readdirSync(nodePath.join(plugin, 'skills')))
+  )
+    return needs('INCOMPLETE', 'Antigravity did not load the installed skills and hooks.', repair);
+
+  return needs(
+    'UNVERIFIED',
+    'Antigravity sees the skills and hooks. Verify native enforcement before relying on protection.',
+  );
+}

@@ -463,7 +463,10 @@ function matchedHookWithIf(matcher: string, ifRule: string, command: string) {
   };
 }
 
-const EDIT_TOOLS = 'Edit|Write|MultiEdit|NotebookEdit';
+export const EDIT_TOOLS = 'Edit|Write|MultiEdit|NotebookEdit';
+
+// Match only the retired project registration on upgrade and uninstall.
+export const RETIRED_REPLY_HOOK = hook(`bun ${HOOKS_DIR}/session-reply-format.ts --agent=claude`);
 
 export const SETTINGS_HOOKS = {
   SessionStart: [
@@ -471,7 +474,6 @@ export const SETTINGS_HOOKS = {
     hook(`bun ${HOOKS_DIR}/session-dependency-readiness.ts`),
     asyncRewakeHook(`bun ${HOOKS_DIR}/session-auto-upgrade.ts`),
     hook(`bun ${HOOKS_DIR}/session-safeword-context.ts --agent=claude`),
-    hook(`bun ${HOOKS_DIR}/session-reply-format.ts --agent=claude`),
     hook(`bun ${HOOKS_DIR}/session-version.ts`),
     hook(`bun ${HOOKS_DIR}/session-lint-check.ts`),
     hook(`bun ${HOOKS_DIR}/session-architecture-heal.ts`),

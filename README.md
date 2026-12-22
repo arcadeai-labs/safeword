@@ -16,7 +16,7 @@
 
 - Node `^22.22.3`, `^24.16.0`, or `>=26.3.0`
 - [Bun](https://bun.sh) — Safeword's hooks and native plugin CLI bundles run with Bun
-- Claude Code 2.1.170 or newer, if you use the Claude Code plugin
+- The supported Claude Code release in [current host releases](packages/cli/src/lifecycle/host-releases.json), if you use the Claude Code plugin
 
 **1.0 prereleases:** `safeword@latest` still resolves to the 0.x line. Release
 candidates publish to the npm `next` tag; replace `@latest` with `@next` in the
@@ -30,34 +30,42 @@ bunx safeword@latest install
 ```
 
 By default, this configures the project and installs both the Claude Code and
-Codex plugins. OpenCode and Cursor stay untouched unless you explicitly select
+Codex plugins. OpenCode, Grok Build and Antigravity stay untouched unless you explicitly select
 them:
 
 ```bash
 bunx safeword@latest install --agents=cursor
 # Or install every integration:
-bunx safeword@latest install --agents=claude,codex,opencode,cursor
+bunx safeword@latest install --agents=claude,codex,opencode,cursor,antigravity
 ```
 
-OpenCode is intentionally opt-in because its guard is installed in the current
-user's OpenCode profile. That profile delivery contains Safeword's plugin,
-commands, agents, and skills; the project receives no OpenCode executable
-catalogue and `opencode.json` stays untouched:
+OpenCode is opt-in. Safeword bundles its OpenCode 2 plugin and enrolls the selected project in the OpenCode profile. The plugin provides the commands, agents, and skills.
 
 ```bash
 bunx safeword@latest install --agents=opencode
-bunx safeword@latest conformance --agents=opencode
+bunx safeword@latest conformance --agents=opencode --runtime=cli
+bunx safeword@latest conformance --agents=opencode --runtime=tui
 bunx safeword@latest status --agents=opencode
 ```
 
-`uninstall --agents=opencode` removes the shared Safeword guard from this
-OpenCode profile, so other enrolled projects under the same OpenCode config
-root become unprotected until you reinstall it from one of them.
+Conformance checks the CLI and TUI separately in disposable sessions. Run a tool in the enrolled project from each standalone runtime, then check status to confirm activation. OpenCode Desktop remains advisory.
 
-Conformance runs a credential-free real OpenCode process. Safeword reports the
-exact stable 1.x CLI/TUI version as protected only after that process discovers the
-native catalogue and proves a forbidden tool call produces no side effect.
-OpenCode Desktop remains advisory until it reliably dispatches the same hooks.
+Uninstall removes the selected project's enrollment. The profile keeps the shared plugin entry while another project uses it.
+
+Antigravity CLI is opt-in. Include every agent you want to keep when changing the project selection.
+
+```bash
+safeword install --agents=antigravity
+safeword conformance --agents=antigravity
+safeword status --agents=antigravity
+```
+
+Restart Antigravity CLI and review Safeword in the plugin list. Safeword installs
+one user plugin in `~/.gemini/config/plugins/safeword`. The hooks check the project
+selection. Run `safeword install` again to repair or upgrade the selected integrations.
+Other apps can see a shared profile plugin. Support claims apply only to the runtimes
+tested. The Antigravity check validates the package and discovery. Protection remains
+unverified until native enforcement is demonstrated.
 
 **2. Activate the installed profile plugins:**
 
@@ -242,7 +250,7 @@ Project state remains local in `.safeword/` and the configured namespace root. C
 Safeword is built for people who ship software by directing an AI agent but don't read the code themselves. You stay in control by watching three things — no diff-reading required:
 
 - **When the agent gets stopped.** Safeword blocks the agent when it tries to skip a step — shipping code with no tests, or closing work it hasn't verified. A block is safeword protecting you, not an error: the message says what's needed and the next action to clear it.
-- **The end-of-turn verdict.** When the agent finishes a stretch of work it ends with a plain-English call — **CONFIDENT** (here's what I did and what's next) or **BLOCKED** (here's the one decision I need from you). A decision names the choice, recommendation, reason, impact, and exact reply in its final paragraph, so you can act without reconstructing the conversation. Claude Code, Codex, and Cursor ask the agent to rewrite an incomplete substantive handoff once; set `terminalHandoffCorrection: false` in `.safeword/config.json` only if you need to disable that presentation correction.
+- **Work updates.** Expect a short explanation of the result and a recommendation when there’s a decision to make. Safeword checks completion evidence without asking for a rewrite just to change the format.
 - **`/explain`.** Any time a message doesn't make sense — a block, a verdict, or "where are we?" — type `/explain` for a plain-English version: what it means and what to do next. Works in Cursor (`/explain`), Claude Code (`/safeword:explain`), Codex (`safeword:explain`), and OpenCode (`/safeword-explain`).
 
 You direct in plain language; safeword keeps the agent honest. Auditing the code is the job it's doing for you.

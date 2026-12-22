@@ -138,9 +138,6 @@ function runDoneGate(sessionId: string): { exitCode: number; reason: string } {
     input: JSON.stringify({
       transcript_path: transcriptPath,
       session_id: sessionId,
-      // Tasks fall back to text evidence when no test command runs — supply it
-      // so the task fixtures reach the ledger/skill gates under test.
-      last_assistant_message: '1/1 tests pass',
     }),
     cwd: shared.projectDirectory,
     env: { ...process.env, CLAUDE_PROJECT_DIR: shared.projectDirectory },

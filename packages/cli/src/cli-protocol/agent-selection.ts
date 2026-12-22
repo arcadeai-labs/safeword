@@ -1,4 +1,4 @@
-export type AgentIntegration = 'claude' | 'codex' | 'cursor' | 'opencode';
+export type AgentIntegration = (typeof SUPPORTED_AGENT_INTEGRATIONS)[number];
 
 /** Project configuration is always in scope; `agents` names the integrations. */
 interface AgentSelection {
@@ -14,7 +14,13 @@ export type AgentSelectionResult =
   | { readonly ok: true; readonly selection: AgentSelection }
   | { readonly ok: false; readonly error: AgentSelectionError };
 
-const SUPPORTED_AGENT_INTEGRATIONS = ['claude', 'codex', 'opencode', 'cursor'] as const;
+const SUPPORTED_AGENT_INTEGRATIONS = [
+  'claude',
+  'codex',
+  'opencode',
+  'cursor',
+  'antigravity',
+] as const;
 export const DEFAULT_AGENT_INTEGRATIONS: readonly AgentIntegration[] = Object.freeze([
   'claude',
   'codex',

@@ -22,7 +22,7 @@ export interface ReviewStamp {
   /** The reviewing model, recorded by the orchestrator that assigned it (ticket MR5M3A). Absent on pre-MR5M3A stamps. */
   model?: string;
   /** Author runtime recorded from the validated coordinator result. */
-  author?: 'claude' | 'codex' | 'cursor' | 'opencode';
+  author?: 'claude' | 'codex' | 'cursor' | 'opencode' | 'antigravity';
   /** Actual reviewer runtime recorded from the validated coordinator result. */
   reviewer?: 'claude' | 'codex' | 'cursor' | 'opencode';
   /** Independence earned by the validated route. */
@@ -174,7 +174,7 @@ export function gatePhaseAdvance(phase: string, stamps: readonly ReviewStamp[]):
 // fork review). The content-hash binding in <scope> at least defeats accidental
 // stale-after-edit passes, not deliberate spoofing.
 const REVIEW_LINE =
-  /(?:^|\s)review:(\S+)(?:\s+model:(\S+))?(?:\s+author:(claude|codex|cursor|opencode))?(?:\s+reviewer:(claude|codex|cursor|opencode))?(?:\s+independence:(cross-agent|reduced|degraded|none))?(?:\s+review-id:(\S+))?(?:\s+skip:(.+))?$/;
+  /(?:^|\s)review:(\S+)(?:\s+model:(\S+))?(?:\s+author:(claude|codex|cursor|opencode|antigravity))?(?:\s+reviewer:(claude|codex|cursor|opencode))?(?:\s+independence:(cross-agent|reduced|degraded|none))?(?:\s+review-id:(\S+))?(?:\s+skip:(.+))?$/;
 
 /**
  * Tier 1 (the per-asset inline stamp) is OFF unless `.safeword/config.json` sets
@@ -243,28 +243,10 @@ export function reviewGateAppliesToPhase(rawConfig: string | undefined, phase: s
  * between the event and the check, and what survives them inspects the shape of
  * the reply rather than the change. Ticket KHL52X carries the measurement.
  *
- * Turning it back on restores the phase-review prompt AND the decision-brief
- * ending contract; both are advisory guidance from SessionStart and PostToolUse
- * while this is off. The Stop hook's evidence gates (done, impl-plan,
- * architecture, cumulative artifacts, typecheck advisory) are unaffected either
- * way — a Stop is a fine moment to demand evidence, and a poor one to ask for
- * judgment.
+ * Opting in requests a phase review. The independent evidence gates run either way.
  */
 export function isStopQualityReviewEnabled(rawConfig?: string): boolean {
   return configFlagIsTrue(rawConfig, 'stopQualityReview');
-}
-
-/** Default-on rollout switch for the one-shot native terminal-handoff correction. */
-export function isTerminalHandoffCorrectionEnabled(rawConfig?: string): boolean {
-  if (rawConfig === undefined) return true;
-  try {
-    const config: unknown = JSON.parse(rawConfig);
-    if (!config || typeof config !== 'object' || Array.isArray(config)) return true;
-    return (config as Record<string, unknown>).terminalHandoffCorrection !== false;
-  } catch {
-    // Malformed config must not silently disable a user-facing correctness guard.
-    return true;
-  }
 }
 
 const PHASE_FIELD = /^phase:\s*(\S+)/m;

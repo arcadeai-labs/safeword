@@ -15,6 +15,7 @@ import { reconcile } from '../packages/cli/src/reconcile.ts';
 import { SAFEWORD_SCHEMA } from '../packages/cli/src/schema.ts';
 import { defaultConfiguredPath } from '../packages/cli/src/utils/configured-paths.ts';
 import {
+  readReviewInstructions,
   reviewEntrypoint,
   type ReviewHost,
   type ReviewStage,
@@ -132,26 +133,14 @@ function tracePlan(row: string, deviations = 'None.'): string {
   return `# Impl Plan\n\n**Status:** implemented\n\n## Design alignment\n\n| Principle | Consequence | Proof | Conflict |\n| --- | --- | --- | --- |\n${row}\n\n## Known deviations\n\n${deviations}\n`;
 }
 
-function entrypointPath(host: string, review: string): string {
+function reviewHost(host: string): ReviewHost {
   const hostKey = {
     'Claude Code': 'claude',
     Cursor: 'cursor',
     'OpenAI Codex': 'codex',
   }[host] as ReviewHost | undefined;
   assert.ok(hostKey, `unknown review host: ${host}`);
-  const entrypoint = reviewEntrypoint(hostKey, review as ReviewStage);
-  return entrypoint.host === 'codex'
-    ? nodePath.join(ROOT, 'packages/cli/codex-plugin', entrypoint.path)
-    : entrypoint.path;
-}
-
-function instructionsFor(directory: string, path: string, resolver: string): string {
-  const absolute = nodePath.isAbsolute(path) ? path : nodePath.join(directory, path);
-  const content = readFileSync(absolute, 'utf8');
-  if (content.includes(resolver)) return content;
-  const reference = content.match(/@?((?:\.claude|\.safeword)\/skills\/[\w./-]+)/u)?.[1];
-  assert.ok(reference, `${path} does not reference a review procedure`);
-  return readFileSync(nodePath.join(directory, reference), 'utf8');
+  return hostKey;
 }
 
 After(function (this: KnowledgeWorld) {
@@ -179,10 +168,11 @@ When(
   '{string} launches its installed {string} review entry point',
   function (this: KnowledgeWorld, host: string, review: string) {
     const directory = project(this);
-    const entrypoint = entrypointPath(host, review);
+    const entrypoint = reviewEntrypoint(reviewHost(host), review as ReviewStage);
     const viaCodexPlugin = host === 'OpenAI Codex';
     const resolver = viaCodexPlugin ? CODEX_RESOLVER : RESOLVER;
-    assert.ok(instructionsFor(directory, entrypoint, resolver).includes(resolver));
+    const root = viaCodexPlugin ? nodePath.join(ROOT, 'packages/cli/codex-plugin') : directory;
+    assert.ok(readReviewInstructions(root, entrypoint).includes(resolver));
     const result = viaCodexPlugin
       ? spawnSync('bun', [CODEX_CLI, 'project', 'review-knowledge', '--cwd', directory, '--json'], {
           encoding: 'utf8',

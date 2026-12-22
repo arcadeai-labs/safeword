@@ -398,7 +398,7 @@ function createProject(world: PlanWorld): string {
   // fixture deliberately carries only the planning state under test.
   writeFileSync(
     nodePath.join(project, '.safeword', 'config.json'),
-    `${JSON.stringify({ reviewGate: false, terminalHandoffCorrection: false }, undefined, 2)}\n`,
+    `${JSON.stringify({ reviewGate: false }, undefined, 2)}\n`,
   );
   world.projectDirectory = project;
   world.ticketDirectory = nodePath.join(project, '.project', 'tickets', TICKET_FOLDER);

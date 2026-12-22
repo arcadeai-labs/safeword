@@ -138,13 +138,31 @@ async function statusHandler(invocation: CommandInvocation): Promise<CliResult> 
 async function conformanceHandler(invocation: CommandInvocation): Promise<CliResult> {
   const parsed = parseAgentSelection(invocation.options.agents);
   if (!parsed.ok) return invalidAgentSelection('conformance', parsed.error);
+  if (parsed.selection.agents.length === 1 && parsed.selection.agents[0] === 'antigravity') {
+    const { checkAntigravity } = await import('../antigravity/profile.js');
+    return checkAntigravity(invocation.cwd, process.env, invocation.options.runtime);
+  }
   if (parsed.selection.agents.length !== 1 || parsed.selection.agents[0] !== 'opencode') {
     return createResult({
       state: 'failed',
       errors: [
         {
           code: 'CONFORMANCE_AGENT_UNSUPPORTED',
-          message: 'Conformance currently requires exactly --agents=opencode.',
+          message: 'Select --agents=opencode or --agents=antigravity for conformance.',
+          retryable: false,
+        },
+      ],
+      data: { command: 'conformance' },
+    });
+  }
+  const lane = invocation.options.runtime;
+  if (lane !== undefined && lane !== 'cli' && lane !== 'tui') {
+    return createResult({
+      state: 'failed',
+      errors: [
+        {
+          code: 'CONFORMANCE_RUNTIME_INVALID',
+          message: 'Select --runtime=cli or --runtime=tui.',
           retryable: false,
         },
       ],
@@ -152,7 +170,11 @@ async function conformanceHandler(invocation: CommandInvocation): Promise<CliRes
     });
   }
   const { runOpenCodeConformance } = await import('../opencode/conformance.js');
-  return runOpenCodeConformance(process.env);
+  return runOpenCodeConformance(process.env, {
+    shippedPackage: true,
+    projectDirectory: invocation.cwd,
+    runtime: lane === 'tui' ? 'TUI' : 'CLI',
+  });
 }
 
 async function doctorHandler(invocation: CommandInvocation): Promise<CliResult> {
@@ -592,6 +614,16 @@ const HANDLERS: Readonly<Record<string, CommandHandler>> = {
   'project review-knowledge': reviewKnowledgeHandler,
   'project public-retros': publicRetrosHandler,
   'project retro-drain': retroDrainHandler,
+  'project audit': async invocation => {
+    if (invocation.offline) return onlineRequired('project audit');
+    const { runProjectChecks } = await import('../commands/project-checks.js');
+    return runProjectChecks(invocation.cwd, 'audit');
+  },
+  'project verify': async invocation => {
+    if (invocation.offline) return onlineRequired('project verify');
+    const { runProjectChecks } = await import('../commands/project-checks.js');
+    return runProjectChecks(invocation.cwd, 'verify');
+  },
   'project test': projectTestHandler,
   'project test-execution status': testExecutionStatusHandler,
   'project test-execution remote status': remoteWorkflowStatusHandler,
@@ -666,6 +698,10 @@ const HANDLERS: Readonly<Record<string, CommandHandler>> = {
   'hook go-lint': () =>
     Promise.resolve(
       createResult({ state: 'healthy', data: { command: 'hook go-lint', internal: true } }),
+    ),
+  'hook portable': () =>
+    Promise.resolve(
+      createResult({ state: 'healthy', data: { command: 'hook portable', internal: true } }),
     ),
   'hook codex': () =>
     Promise.resolve(

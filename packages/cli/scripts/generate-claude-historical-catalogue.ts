@@ -10,13 +10,15 @@ import ts from 'typescript';
 import { CLAUDE_HISTORICAL_CATALOGUE as FROZEN_CATALOGUE } from '../src/claude-plugin/historical-catalogue.generated.js';
 import { normalizeSafewordHookCommands } from '../src/utils/hooks.js';
 import { generatePlanningContracts } from './generate-planning-contracts.js';
+import { generateTestingCore } from './generate-testing-core.js';
 
+generateTestingCore(process.argv.includes('--check'));
 generatePlanningContracts(process.argv.includes('--check'));
 
 interface ReleaseRecord {
   files: Record<string, string>;
   hook_files: Record<string, string>;
-  hooks: Record<string, string[]>;
+  hooks: Record<string, readonly string[]>;
 }
 
 const root = nodePath.resolve(import.meta.dirname, '../../..');
@@ -167,7 +169,7 @@ async function main(): Promise<void> {
   // longer carries their git tags. Their records are frozen in the committed catalogue;
   // only the `current` record is derived from the working tree.
   for (const [version, record] of Object.entries(FROZEN_CATALOGUE.releases)) {
-    releases[version] = structuredClone(record) as ReleaseRecord;
+    releases[version] = record;
     for (const fingerprint of Object.values(record.hooks).flat()) {
       hookEntries[fingerprint] = (FROZEN_CATALOGUE.hook_entries as Record<string, unknown>)[
         fingerprint

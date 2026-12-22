@@ -149,11 +149,11 @@ If you separately request another review of those scenarios, an unresolved resul
 
 `plan-implementation` and `plan-execution` keep their specialist reviews. General `quality-review` remains available for other work.
 
-Terminal handoff correction is independent of review. It is on by default for Claude Code, Codex, and Cursor: when a substantive final reply does not satisfy the shared `terminal-handoff/v1` decision or action form, the native Stop boundary requests one terminal-paragraph rewrite. Set `terminalHandoffCorrection: false` to disable only that presentation correction. Missing or malformed values keep the safe default; evidence, completion, and safety gates are unaffected.
+The shared handbook guides work updates. Safeword no longer retries a reply to change its format. You can remove the old `terminalHandoffCorrection` setting.
 
 Two further review knobs, both opt-in and default off:
 
-- `stopQualityReview: true` — restores the review prompt and the decision-brief reply contract that used to fire whenever the agent finished a turn. Off by default: measured across 13 concurrent sessions it intervened once in roughly 220 turn-ends, to reformat a reply, and never produced a code change — the moment an agent stops has no relationship to the work it just did. The Stop hook's evidence gates (done, impl-plan, architecture, cumulative artifacts, typecheck advisory) are unaffected and always run; so is the phase-exit review gate above, which fires when work actually moves between phases.
+- `stopQualityReview: true` — requests an additional phase review on eligible turns. Off by default. Checks for completion evidence, planning, architecture and type errors run independently.
 - `architectureReviewGate: true` — a new-flow feature can't reach verify/done until its `impl-plan.md` design has been independently reviewed: the Decisions section must cite evidence (URL or `[n]` marker), and the review stamp binds to the plan's content hash — editing the design after review invalidates it. A reduced-independence review satisfies it.
 
 Adversarial reviews use `crossAgentReview` to choose their reviewer route:

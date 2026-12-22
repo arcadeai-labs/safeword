@@ -23,7 +23,6 @@ import {
   AUTO_UPGRADE_LOCK_MESSAGE,
   releaseAutoUpgradeLock,
 } from '../../templates/hooks/lib/auto-upgrade-lock.js';
-import { REPLY_FORMAT_REMINDER } from '../../templates/hooks/lib/quality.js';
 import {
   createTemporaryDirectory,
   createTypeScriptPackageJson,
@@ -70,7 +69,6 @@ beforeAll(async () => {
   // run. These cases assert the Stop-time review fires, which is opt-in now.
   writeGateConfig(shared.projectDirectory, {
     stopQualityReview: true,
-    terminalHandoffCorrection: false,
   });
 });
 
@@ -673,31 +671,16 @@ describe('E2E: UserPromptSubmit Hooks', () => {
       expect(result.stdout.trim().split('\n').at(-1)).toBe('- Avoid bloat.');
     });
 
-    it('leads with the two anchor bullets in a stable order', () => {
-      const result = runPromptQuestionsHook(shared.projectDirectory, 'Ship the auth fix');
-
-      // Position, not just presence: the anchors are assembled separately from the
-      // situational lines precisely so no later push can displace them.
-      expect(result.exitCode).toBe(0);
-      expect(result.stdout.trim().split('\n').slice(0, 2)).toEqual([
-        '- Contribute before asking. Embed open questions in your contribution.',
-        `- ${REPLY_FORMAT_REMINDER}`,
-      ]);
-    });
-
-    it('proactively reminds Claude how to format substantive work updates', () => {
+    it('keeps the opening question guidance without a reply template', () => {
       const result = runPromptQuestionsHook(
         shared.projectDirectory,
         'Summarize the completed work',
       );
-
       expect(result.exitCode).toBe(0);
-      expect(result.stdout).toContain('- Reply format: lead with the answer.');
-      expect(result.stdout).toContain('substantive work update');
-      expect(result.stdout).toContain('**CONFIDENT**');
-      expect(result.stdout).toContain('**BLOCKED**');
-      expect(result.stdout).toContain('**Next:**');
-      expect(result.stdout).toContain('**Need:**');
+      expect(result.stdout.trim().split('\n', 1)[0]).toBe(
+        '- Contribute before asking. Embed open questions in your contribution.',
+      );
+      expect(result.stdout).not.toMatch(/Reply format:|CONFIDENT|BLOCKED/);
     });
 
     it('keeps active implement/TDD prompts free of the decision-brief demand', () => {
@@ -730,9 +713,7 @@ describe('E2E: UserPromptSubmit Hooks', () => {
         );
 
         expect(result.exitCode).toBe(0);
-        expect(result.stdout).toContain('- Reply format: lead with the answer.');
-        expect(result.stdout).not.toContain('**CONFIDENT**/**BLOCKED**');
-        expect(result.stdout).not.toContain(REPLY_FORMAT_REMINDER);
+        expect(result.stdout).not.toMatch(/Reply format:|CONFIDENT|BLOCKED/);
       } finally {
         clearIssuesDirectory(shared.projectDirectory);
         rmSync(`${shared.projectDirectory}/.project/quality-state-test-session.json`, {
@@ -848,7 +829,6 @@ describe('E2E: Phase-Aware Quality Review', () => {
       const result = runStopHookForPhase(shared.projectDirectory);
 
       expect(result.reason).toContain('Phase: intake');
-      expect(result.reason).toContain('CONFIDENT');
     });
 
     it('Scenario 2: Shows scenario prompts during define-behavior phase', () => {
@@ -865,7 +845,6 @@ describe('E2E: Phase-Aware Quality Review', () => {
       const result = runStopHookForPhase(shared.projectDirectory);
 
       expect(result.reason).toContain('Phase: define-behavior');
-      expect(result.reason).toContain('CONFIDENT');
       expect(result.reason).toContain('a falsifiable outcome for each Rule');
       expect(result.reason).toContain('inherited from the parent');
     });
@@ -890,8 +869,6 @@ describe('E2E: Phase-Aware Quality Review', () => {
       const result = runStopHookForPhase(shared.projectDirectory);
 
       expect(result.reason).toContain('Phase: implement');
-      expect(result.reason).toContain('CONFIDENT');
-      expect(result.reason).toContain('BLOCKED');
     });
 
     it('Scenario 4: Hard blocks done phase without verify.md', () => {
@@ -946,7 +923,7 @@ describe('E2E: Phase-Aware Quality Review', () => {
   });
 
   describe('Edge Cases - Fallbacks', () => {
-    it('Scenario 5: Falls back to implement when no phase field', () => {
+    it('Scenario 5: Uses generic evidence when no phase field', () => {
       setupIssuesDirectory(shared.projectDirectory, [
         {
           id: '001',
@@ -958,12 +935,11 @@ describe('E2E: Phase-Aware Quality Review', () => {
 
       const result = runStopHookForPhase(shared.projectDirectory);
 
-      // Default implementation review (binary form)
-      expect(result.reason).toContain('CONFIDENT');
-      expect(result.reason).toContain('BLOCKED');
+      // Phase-neutral review
+      expect(result.reason).toContain('Work update: check what changed');
     });
 
-    it('Scenario 6: Falls back to implement for unknown phase', () => {
+    it('Scenario 6: Uses generic evidence for unknown phase', () => {
       setupIssuesDirectory(shared.projectDirectory, [
         {
           id: '001',
@@ -976,9 +952,8 @@ describe('E2E: Phase-Aware Quality Review', () => {
 
       const result = runStopHookForPhase(shared.projectDirectory);
 
-      // Default implementation review (binary form)
-      expect(result.reason).toContain('CONFIDENT');
-      expect(result.reason).toContain('BLOCKED');
+      // Phase-neutral review
+      expect(result.reason).toContain('Work update: check what changed');
     });
   });
 
@@ -1055,8 +1030,8 @@ describe('E2E: Phase-Aware Quality Review', () => {
 
       const result = runStopHookForPhase(shared.projectDirectory);
 
-      // Default implementation review (fallback)
-      expect(result.reason).toContain('CONFIDENT');
+      // Phase-neutral review
+      expect(result.reason).toContain('Work update: check what changed');
     });
 
     it('Scenario 10: Falls back when issues directory empty', () => {
@@ -1064,8 +1039,8 @@ describe('E2E: Phase-Aware Quality Review', () => {
 
       const result = runStopHookForPhase(shared.projectDirectory);
 
-      // Default implementation review (fallback)
-      expect(result.reason).toContain('CONFIDENT');
+      // Phase-neutral review
+      expect(result.reason).toContain('Work update: check what changed');
     });
   });
 
@@ -1170,7 +1145,7 @@ describe('E2E: Phase-Aware Quality Review', () => {
       const result = runStopHookForPhase(shared.projectDirectory);
 
       // Should show normal implementation review, not artifact block
-      expect(result.reason).toContain('CONFIDENT');
+      expect(result.reason).toContain('Phase: implement');
       expect(result.reason).not.toContain('test-definitions.md');
     });
   });
@@ -1404,7 +1379,7 @@ describe('E2E: Phase-Aware Quality Review', () => {
 
 describe('E2E: Stop Hook', () => {
   describe('stop-quality.ts', () => {
-    it('returns the concise correction through the installed Stop entry point', () => {
+    it('keeps optional review independent of the retired format setting', () => {
       const transcriptPath = createMultiMessageTranscript(shared.projectDirectory, [
         { text: 'Let me edit that file.', toolUse: 'Edit' },
       ]);
@@ -1422,13 +1397,11 @@ describe('E2E: Stop Hook', () => {
 
         expect(result.exitCode).toBe(0);
         expect(output.decision).toBe('block');
-        expect(output.reason).toContain('no recognized verdict');
-        expect(output.reason).not.toContain('Apply SAFEWORD.md');
-        expect(output.reason).not.toContain('Phase: implement');
+        expect(output.reason).toContain('Work update: check what changed');
+        expect(output.reason).not.toContain('no recognized verdict');
       } finally {
         writeGateConfig(shared.projectDirectory, {
           stopQualityReview: true,
-          terminalHandoffCorrection: false,
         });
       }
     });
@@ -1502,7 +1475,7 @@ describe('E2E: Stop Hook', () => {
 
       expect(result.exitCode).toBe(0);
       expect(output.decision).toBe('block');
-      expect(output.reason).toContain('CONFIDENT');
+      expect(output.reason).toContain('Work update: check what changed');
     });
 
     it('exits silently when no edit tools are used', () => {
@@ -1550,7 +1523,7 @@ describe('E2E: Stop Hook', () => {
 
       expect(result.exitCode).toBe(0);
       expect(output.decision).toBe('block');
-      expect(output.reason).toContain('CONFIDENT');
+      expect(output.reason).toContain('Work update: check what changed');
     });
 
     it('exits with error when usage limit reached in last message', () => {

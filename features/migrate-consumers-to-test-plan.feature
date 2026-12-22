@@ -1,8 +1,7 @@
 Feature: migrate consumers to test-plan
 
   test-runner.ts and /verify must obtain their per-language test/build commands from
-  `safeword project test-plan` — one source of truth — instead of each carrying its own
-  language logic. The shell plan and stop-hook runner both consume the resolved
+  the resolver behind `safeword project test-plan`. The shell plan and stop-hook runner both consume the resolved
   plan, execute available suites, and fail closed when a suite or required runner
   is unavailable; the active scenarios below exercise both consumers.
 
@@ -99,9 +98,9 @@ Feature: migrate consumers to test-plan
   Rule: /verify obtains its commands from test-plan (no inline language bash)
 
     @migrate-consumers.SM1.AC2
-    Scenario: verify section 2 evals test-plan for both test and build, with no inline language branches
+    Scenario: Verify runs tests and builds from the shared plan without inline language branches
       When I read the verify source surfaces
       Then the verify command points to the verify skill
-      And section 2 of the verify skill evaluates "project test-plan --format sh"
+      And section 2 of the verify skill uses "project verify --json" to run the shared test plan
       And section 2 of the verify skill contains no inline language test branch ("uv run pytest", "go test", "cargo test")
       And section 2 of the verify skill contains no inline language build branch ("go build", "cargo build")

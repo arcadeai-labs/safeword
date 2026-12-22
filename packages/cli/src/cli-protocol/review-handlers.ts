@@ -19,6 +19,10 @@ import type {
   ReviewFailure,
   ReviewKind,
 } from '../review/contract.js';
+import {
+  REVIEW_AUTHOR_CHOICES,
+  REVIEW_AUTHORS as REVIEW_ROUTE_AUTHORS,
+} from '../review/contract.js';
 import type {
   PlanningContextError,
   PlanningContractCopyError,
@@ -200,10 +204,8 @@ export async function retrospectiveCloseGateHandler(
   return retrospectiveCloseGate(invocation.cwd, ticket, ledger);
 }
 
-function reviewRouteAuthor(value: unknown): 'claude' | 'codex' | 'cursor' | 'opencode' | undefined {
-  return typeof value === 'string' && ['claude', 'codex', 'cursor', 'opencode'].includes(value)
-    ? (value as 'claude' | 'codex' | 'cursor' | 'opencode')
-    : undefined;
+function reviewRouteAuthor(value: unknown) {
+  return REVIEW_ROUTE_AUTHORS.find(author => author === value);
 }
 
 function reviewRoutesFailure(command: string, error: unknown): CliResult {
@@ -281,16 +283,12 @@ export async function reviewRoutesSetHandler(invocation: CommandInvocation): Pro
   });
 }
 
-const REVIEW_ROUTE_AUTHORS = ['claude', 'codex', 'cursor', 'opencode'] as const;
 const REVIEW_ROUTE_CONFIG_KEY = 'crossAgentReviewRoutes';
 
 export async function reviewRoutesListHandler(invocation: CommandInvocation): Promise<CliResult> {
   const requested = reviewRouteAuthor(invocation.options.author);
   if (requested === undefined && invocation.options.author !== undefined)
-    return invalidOperand(
-      'review routes list',
-      'Provide --author as claude, codex, cursor, or opencode.',
-    );
+    return invalidOperand('review routes list', `Provide --author as ${REVIEW_AUTHOR_CHOICES}.`);
   // Without --author, list every author. Reviewer routing is the thing users
   // come here to discover, so the read-only command should answer without
   // first requiring the vocabulary it exists to teach.

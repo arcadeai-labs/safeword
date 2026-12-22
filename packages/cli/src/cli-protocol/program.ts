@@ -1,3 +1,4 @@
+import nodePath from 'node:path';
 import process from 'node:process';
 
 import type { OutputConfiguration } from 'commander';
@@ -68,6 +69,18 @@ function registerInternalCommands(program: Command): void {
       console.log(JSON.stringify(await goLint(options)));
     },
   );
+
+  hook
+    .command(findCommandDefinition('hook portable').registration.syntax, { hidden: true })
+    .action(async (behavior: string) => {
+      const { readFileSync } = await import('node:fs');
+      const { dispatchPortableHook } = await import('../antigravity/hooks.js');
+      const raw = readFileSync(0, 'utf8').trim();
+      if (!raw) return;
+      const root = nodePath.resolve(nodePath.dirname(process.argv[1] ?? ''), '..');
+      const response = dispatchPortableHook(behavior, JSON.parse(raw), root);
+      if (response) process.stdout.write(JSON.stringify(response));
+    });
 
   const hookCodex = hook
     .command(hookDefinition.registration.syntax, { hidden: true })

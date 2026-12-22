@@ -208,7 +208,9 @@ describe('convergent setup', () => {
 
   it('uses the concise shared renderer for an ordinary interactive-style invocation', async () => {
     const directory = createTemporaryDirectory();
-    const result = await runCliWithoutInstall(['setup', '--cwd', directory], { cwd: directory });
+    const result = await runCliWithoutInstall(['setup', '--agents=none', '--cwd', directory], {
+      cwd: directory,
+    });
 
     expect(result.exitCode).toBe(0);
     const nextLines = result.stdout.split('\n').filter(line => line.startsWith('Next:'));
@@ -359,7 +361,16 @@ describe('convergent setup', () => {
     );
 
     const result = await runCliWithoutInstall(
-      ['setup', '--json', '--no-input', '--offline', '--cwd', directory, '--no-modify'],
+      [
+        'setup',
+        '--agents=none',
+        '--json',
+        '--no-input',
+        '--offline',
+        '--cwd',
+        directory,
+        '--no-modify',
+      ],
       { cwd: directory },
     );
 

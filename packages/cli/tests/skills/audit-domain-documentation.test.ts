@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
   mkdirSync,
@@ -14,21 +13,12 @@ import nodePath from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { realBunExecutable } from '../helpers.js';
-import { extractFencedBashBlock } from '../helpers/fenced-bash.js';
+import { auditFixture } from '../helpers/audit.js';
 
 const ROOT = nodePath.resolve(import.meta.dirname, '../../../..');
 
 function readSurface(relativePath: string): string {
   return readFileSync(nodePath.join(ROOT, relativePath), 'utf8');
-}
-
-/**
- * Extract the domain-docs bash block by its sentinel marker rather than by
- * ordinal — robust to bash blocks added earlier in the skill.
- */
-function extractDomainDocumentationBlock(): string {
-  const content = readSurface('packages/cli/templates/skills/audit/SKILL.md');
-  return extractFencedBashBlock(content, 'domain-docs-check');
 }
 
 function writeExecutable(directory: string, name: string, body: string): void {
@@ -38,12 +28,6 @@ function writeExecutable(directory: string, name: string, body: string): void {
   chmodSync(executablePath, 0o755);
 }
 
-/**
- * Materialize a fixture project, run the extracted domain-docs block against it,
- * and return combined stdout+stderr. `bun` is NOT stubbed: the block's
- * `[ -d "$NS_ROOT" ]` fallback resolves the fixture's `.project/` even though
- * the real resolver hook is absent in the temp dir.
- */
 function runDomainDocumentationCheck(
   files: Record<string, string>,
   resolver: 'available' | 'unavailable' = 'available',
@@ -55,7 +39,7 @@ function runDomainDocumentationCheck(
   const binDirectory = nodePath.join(projectDirectory, 'fake-bin');
   try {
     mkdirSync(binDirectory);
-    // Exercise the pinned local-CLI rung before the source or bunx fallbacks.
+    // Isolate feature discovery while running the actual namespace and persona resolvers.
     writeExecutable(
       nodePath.join(projectDirectory, 'node_modules', '.bin'),
       'safeword',
@@ -72,31 +56,12 @@ function runDomainDocumentationCheck(
       mkdirSync(nodePath.dirname(absolutePath), { recursive: true });
       writeFileSync(absolutePath, content);
     }
-    const auditScopePath = nodePath.join(projectDirectory, '.safeword/hooks/lib/audit-scope.sh');
-    mkdirSync(nodePath.dirname(auditScopePath), { recursive: true });
-    writeFileSync(auditScopePath, readSurface('packages/cli/templates/hooks/lib/audit-scope.sh'));
-    const namespaceResolverPath = nodePath.join(
-      projectDirectory,
-      '.safeword/hooks/resolve-namespace-root.ts',
-    );
-    writeFileSync(
-      namespaceResolverPath,
-      readSurface('packages/cli/templates/hooks/resolve-namespace-root.ts'),
-    );
-    writeFileSync(
-      nodePath.join(projectDirectory, '.safeword/hooks/lib/namespace-root.ts'),
-      readSurface('packages/cli/templates/hooks/lib/namespace-root.ts'),
-    );
-    const result = spawnSync('bash', ['-c', extractDomainDocumentationBlock()], {
-      cwd: projectDirectory,
-      env: {
-        ...process.env,
-        CLAUDE_PROJECT_DIR: projectDirectory,
-        PATH: `${binDirectory}:/usr/bin:/bin`,
-      },
-      encoding: 'utf8',
+    const result = auditFixture(projectDirectory, 'domains', {
+      PATH: `${binDirectory}:/usr/bin:/bin`,
+      SAFEWORD_RUNTIME: 'bash',
+      SAFEWORD_PLUGIN_CLI: nodePath.join(projectDirectory, 'node_modules/.bin/safeword'),
     });
-    return { output: `${result.stdout ?? ''}${result.stderr ?? ''}`, status: result.status ?? 0 };
+    return { output: result.stdout + result.stderr, status: result.status };
   } finally {
     rmSync(projectDirectory, { recursive: true, force: true });
   }
@@ -432,8 +397,7 @@ describe('audit domain-documentation skill guidance parity', () => {
     relativePath => {
       const content = readSurface(relativePath);
 
-      // The check exists and carries its sentinel + codes.
-      expect(content).toContain('domain-docs-check');
+      expect(content).toContain('project audit --json');
       expect(content).toContain('Namespace Domain Docs');
       // Codes appear in the Report Format legend, not only inline.
       expect(content).toContain('[E008] Surface drift');
@@ -446,12 +410,9 @@ describe('audit domain-documentation skill guidance parity', () => {
     },
   );
 
-  it('does not use a positional $1 in the domain-docs block (clobbered by skill-arg substitution)', () => {
-    // Skill/command injection substitutes positional $1 in the block body, so a
-    // shell function reading "$1" breaks in a live session. Named vars survive.
-    const block = extractDomainDocumentationBlock();
-
-    expect(block).not.toContain('"$1"');
-    expect(block).toContain('"$dd_file"');
+  it('keeps shell positional parameters outside skill argument substitution', () => {
+    const skill = readSurface('packages/cli/templates/skills/audit/SKILL.md');
+    expect(skill).not.toContain('"$1"');
+    expect(readSurface('packages/cli/templates/scripts/audit.sh')).toContain('"$dd_file"');
   });
 });
