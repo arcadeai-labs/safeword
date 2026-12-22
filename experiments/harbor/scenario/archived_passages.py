@@ -17,6 +17,15 @@ from scenario.passage_inventory import conditional_proof, inventory_report
 HERE = Path(__file__).resolve().parent
 CONTROLS = HERE / "controls"
 TICKETS = HERE.parents[2] / ".project/tickets"
+# The study's ticket folders. The public repository does not include them.
+STUDY_TICKETS = tuple(
+    TICKETS / name
+    for name in (
+        "2E0WFX-conditional-scenario-guidance",
+        "NC3PZV-evaluate-scenario-guidance",
+        "W0AFZM-useful-feature-splits",
+    )
+)
 BEGIN = "<!-- m3-passage-evidence:start -->"
 END = "<!-- m3-passage-evidence:end -->"
 

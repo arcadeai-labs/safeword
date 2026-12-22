@@ -29,6 +29,8 @@ const committedPath = nodePath.join(
   'packages/cli/src/claude-plugin/historical-catalogue.generated.ts',
 );
 const outputPath = process.env.SAFEWORD_CLAUDE_CATALOGUE_PATH ?? committedPath;
+// Digest of the 0.x release records, which never change: those releases are closed.
+const CLOSED_RELEASES_SHA256 = '79312f2b9a7e760753fa79ca4131d71cf4e1af9f7e543d53497b7569f22867a5';
 
 function git(...args: string[]): string {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8' });
@@ -222,6 +224,20 @@ async function main(): Promise<void> {
   }
   if (['0.68.0', '0.69.0', '0.72.0'].some(version => releases[version] === undefined)) {
     throw new Error('Required Claude legacy fixture tags are missing.');
+  }
+  // The committed records can only stand in for the tags while they still match the closed
+  // set, so both paths check the same digest.
+  const closedHookEntries = Object.values(releases)
+    .flatMap(record => Object.values(record.hooks).flat())
+    .map(fingerprint => [fingerprint, hookEntries[fingerprint]]);
+  const closedDigest = sha256(
+    JSON.stringify(stable({ releases, hook_entries: closedHookEntries })),
+  );
+  if (closedDigest !== CLOSED_RELEASES_SHA256) {
+    throw new Error(
+      `Claude 0.x release records no longer match the closed set (digest ${closedDigest}); ` +
+        'restore packages/cli/src/claude-plugin/historical-catalogue.generated.ts from main.',
+    );
   }
   const currentConfig = readFileSync(
     nodePath.join(root, 'packages/cli/src/templates/config.ts'),

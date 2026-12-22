@@ -8,10 +8,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from scenario.archived_passages import TICKETS
+from scenario.archived_passages import STUDY_TICKETS
 
-# The study records live in ticket folders, which the public repository does not include.
-needs_study_records = unittest.skipUnless(TICKETS.is_dir(), "needs the study's ticket records")
+needs_study_records = unittest.skipUnless(
+    all(folder.is_dir() for folder in STUDY_TICKETS), "needs the study's ticket records"
+)
 
 
 class PublishedPassagesTests(unittest.TestCase):
