@@ -43,16 +43,39 @@ const intended = [
   ],
   ['retrospective.extract', 'stop-retro.ts', 'Stop', 'stop', 'observe', 'background'],
 ] as const; // Literal intended oracle, not obtained from the production registry.
-function rows(current: RegistrationReport, id?: string) {
-  return current.data.behavior_adoptions.filter(row =>
-    id === undefined ? intended.some(([key]) => key === row.behavior_id) : id === row.behavior_id,
+function claudeRows(current: RegistrationReport, id?: string) {
+  return current.data.behavior_adoptions.filter(
+    row =>
+      row.host === 'claude' &&
+      (id === undefined
+        ? intended.some(([key]) => key === row.behavior_id)
+        : id === row.behavior_id),
   );
 }
+
 it('adopts each intended prompt and Stop owner with its actual execution and guarantee', () => {
   const current = registrationFixture('all').report();
-  expect(rows(current), 'PROMPT_STOP_SHARED_FAMILY_ADOPTION_MISSING').toHaveLength(16);
+  expect(claudeRows(current), 'PROMPT_STOP_SHARED_FAMILY_ADOPTION_MISSING').toHaveLength(16);
+  const shared = current.data.behavior_adoptions.filter(
+    row => row.host !== 'claude' && intended.some(([key]) => key === row.behavior_id),
+  );
+  const portablePrompt = {
+    host: 'antigravity',
+    event: 'UserPromptSubmit',
+    source_family: 'agent-plugins',
+    trigger: 'prompt_submit',
+    guarantees: ['observe'],
+  };
+  expect(shared.toSorted((a, b) => a.behavior_id.localeCompare(b.behavior_id))).toMatchObject([
+    { ...portablePrompt, behavior_id: 'prompt.timestamp', owner: 'hooks/prompt-timestamp.ts' },
+    {
+      ...portablePrompt,
+      behavior_id: 'retrospective.filing-nudge',
+      owner: 'hooks/prompt-retro-nudge.ts',
+    },
+  ]);
   for (const [id, owner, event, trigger, guarantee, execution] of intended) {
-    const pair = rows(current, id);
+    const pair = claudeRows(current, id);
     expect(pair).toHaveLength(2);
     expect(
       pair
@@ -114,7 +137,7 @@ it.each([
   const original = readFileSync(path, 'utf8');
   writeFileSync(path, `${original}\n${mutation}\n`);
   const changed = report();
-  expect(rows(changed, id)).toEqual([]);
+  expect(claudeRows(changed, id)).toEqual([]);
   expect(changed.findings).toContainEqual(
     expect.objectContaining({
       code: 'HOST_CONTRACT_BINDING_ADOPTION_MISSING',
@@ -122,7 +145,7 @@ it.each([
     }),
   );
   writeFileSync(path, original);
-  expect(rows(report(), id)).toHaveLength(2);
+  expect(claudeRows(report(), id)).toHaveLength(2);
 });
 
 it.each([
@@ -148,7 +171,7 @@ it.each([
     }),
   );
   writeFileSync(path, original);
-  expect(rows(report(), 'quality.stop')).toHaveLength(2);
+  expect(claudeRows(report(), 'quality.stop')).toHaveLength(2);
 });
 it('does not classify a retrospective registration by owner path after route removal', () => {
   const { root, report } = registrationFixture('source');
@@ -159,7 +182,7 @@ it('does not classify a retrospective registration by owner path after route rem
     `${original}\nconst routes = PRODUCTION_INTEGRATIONS.find(row => row.id === 'claude')!.behaviorRoutes! as BehaviorRoute[]; for (let i = routes.length - 1; i >= 0; i--) if (routes[i]?.behavior === 'retrospective.extract') routes.splice(i, 1);\n`,
   );
   const current = report();
-  expect(rows(current, 'retrospective.extract')).toEqual([]);
+  expect(claudeRows(current, 'retrospective.extract')).toEqual([]);
   expect(current.findings).toContainEqual(
     expect.objectContaining({
       code: 'UNCLASSIFIED_HOST_CONTRACT_HANDLER',
@@ -167,5 +190,5 @@ it('does not classify a retrospective registration by owner path after route rem
     }),
   );
   writeFileSync(path, original);
-  expect(rows(report(), 'retrospective.extract')).toHaveLength(2);
+  expect(claudeRows(report(), 'retrospective.extract')).toHaveLength(2);
 });

@@ -6,18 +6,12 @@ import process from 'node:process';
 import { hasCursorProjectAssets } from '../lifecycle/cursor.js';
 import { ReviewPacketError } from '../review/packet-error.js';
 import { cursorPlanningContractPath, SAFEWORD_SCHEMA } from '../schema.js';
+import { packageRoot } from '../utils/package-paths.js';
 import { PLANNING_AUTHOR_COPIES } from './contracts.generated.js';
 import type { PlanningAuthorCopyIdentity, PlanningPhase } from './phase-contract.js';
 
 function digest(bytes: Buffer): string {
   return createHash('sha256').update(bytes).digest('hex');
-}
-
-function packageRoot(): string {
-  const directory = nodePath.basename(import.meta.dirname);
-  return directory === 'dist' || directory === 'runtime'
-    ? nodePath.dirname(import.meta.dirname)
-    : nodePath.resolve(import.meta.dirname, '../..');
 }
 
 export class PlanningContractCopyError extends ReviewPacketError {

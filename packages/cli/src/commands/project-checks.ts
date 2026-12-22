@@ -6,8 +6,8 @@ import nodePath from 'node:path';
 import { type CliResult, createResult, type Finding } from '../cli-protocol/result.js';
 import { renderShellPlan } from '../test-plan/render.js';
 import { resolveTestPlan } from '../test-plan/resolve.js';
+import { packagedCliPath, packageRoot } from '../utils/package-paths.js';
 import { validatePersonaReference } from '../utils/personas.js';
-import { packagedCliPath, packageRoot } from './project-runtime.js';
 
 interface Check {
   name: string;

@@ -46,6 +46,8 @@ it('keeps editor continuation off the Grok CLI while retaining both editor deliv
 it('rejects a shared behavior with no routes even when its owner is already registered', () => {
   const file = path.join(fixture.root, 'packages/cli/templates/hooks/lib/behavior-contract.ts');
   const original = readFileSync(file);
+  const portable = path.join(fixture.root, 'packages/cli/src/antigravity/bindings.ts');
+  const originalBindings = readFileSync(portable);
   try {
     appendFileSync(
       file,
@@ -54,6 +56,16 @@ SHARED_BEHAVIOR_BINDINGS.push({
   id: 'probe.missing', owner: 'hooks/pre-tool-quality.ts',
   requireExplicitRoutes: true, trigger: 'pre_tool', guarantees: ['reject_action'],
 });
+`,
+    );
+    // Antigravity creates a real route from the shared declaration. Remove
+    // only that generated probe binding so the missing-route case is genuine.
+    appendFileSync(
+      portable,
+      `
+const probe = portableBindings.findIndex(row => row.behavior === 'probe.missing');
+if (probe < 0) throw new Error('Expected automatic Antigravity route');
+portableBindings.splice(probe, 1);
 `,
     );
     const report = check();
@@ -65,6 +77,7 @@ SHARED_BEHAVIOR_BINDINGS.push({
         expect.objectContaining({ message: expect.stringContaining(`probe.missing/${lane.id}`) }),
       );
   } finally {
+    writeFileSync(portable, originalBindings);
     writeFileSync(file, original);
   }
 }, 60_000);
