@@ -20,7 +20,8 @@ def move_control() -> dict[str, Any]:
                     {
                         "kind": "read",
                         "stage": "draft",
-                        "passages": ["drafting"] + (["dispatch"] if arm == "intact" else []),
+                        "passages": ["drafting"]
+                        + (["dispatch"] if arm == "intact" else []),
                         "complete": True,
                     },
                     {
@@ -89,7 +90,9 @@ class MoveEvidenceTests(unittest.TestCase):
         self.assertEqual(result["decision"], "test again")
         self.assertEqual(result["location"], "during drafting")
         self.assertIn("codex/unseen: review passage receipt missing", result["reasons"])
-        self.assertEqual(result["followup"], "verify delivery to the Codex recipient at review")
+        self.assertEqual(
+            result["followup"], "verify delivery to the Codex recipient at review"
+        )
         evidence = result["comparisons"]["codex/unseen"]["moved"]
         self.assertEqual(evidence["draft_read"], "absent")
         self.assertEqual(evidence["destination_read"], "unknown")
@@ -143,7 +146,11 @@ class MoveEvidenceTests(unittest.TestCase):
 
     def test_observed_dispatch_loss_respects_owner_baseline(self) -> None:
         for baseline, decision, followup in (
-            ("during drafting", "keep the drafting instruction", "cite the failed Codex dispatch"),
+            (
+                "during drafting",
+                "keep the drafting instruction",
+                "cite the failed Codex dispatch",
+            ),
             (
                 "at review only",
                 "keep pending owner decision",
@@ -163,7 +170,9 @@ class MoveEvidenceTests(unittest.TestCase):
                 self.assertEqual(result["location"], baseline)
                 self.assertEqual(result["followup"], followup)
                 self.assertIn("codex/unseen: failed dispatch", result["reasons"])
-                self.assertIs(result["comparisons"]["codex/unseen"]["moved"]["dispatch"], False)
+                self.assertIs(
+                    result["comparisons"]["codex/unseen"]["moved"]["dispatch"], False
+                )
 
     def test_claude_loses_unseen_boundary(self) -> None:
         packet = move_control()

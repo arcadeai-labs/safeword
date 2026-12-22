@@ -13,7 +13,9 @@ class HeadingBaselineTests(unittest.TestCase):
 
     def test_shortening_requires_capture_of_the_shorter_wording_alone(self) -> None:
         packet = comparison()
-        packet["cells"][0]["candidate"]["capture"]["passages"].append(packet["accepted"])
+        packet["cells"][0]["candidate"]["capture"]["passages"].append(
+            packet["accepted"]
+        )
         self.assertEqual(assess(packet)["decision"], "test again")
 
     def test_two_identically_wrong_ledgers_cannot_authorize_a_cut(self) -> None:
@@ -24,7 +26,8 @@ class HeadingBaselineTests(unittest.TestCase):
         row = assess(packet)
         self.assertEqual(row["decision"], "test again")
         self.assertIn(
-            "claude/child-outlines: baseline ledger disagrees with approved feature", row["reasons"]
+            "claude/child-outlines: baseline ledger disagrees with approved feature",
+            row["reasons"],
         )
 
     def test_recomputed_pending_decision_does_not_finish_the_inventory(self) -> None:
@@ -36,7 +39,9 @@ class HeadingBaselineTests(unittest.TestCase):
                     decision = "test again"
                 else:
                     packet["accepted"] = packet["after"]["heading"]
-                    packet["cells"][1]["candidate"]["ledger"]["path"] = "different.feature"
+                    packet["cells"][1]["candidate"]["ledger"]["path"] = (
+                        "different.feature"
+                    )
                     decision = "keep pending owner decision"
                 item = {
                     "id": "heading",
@@ -49,10 +54,14 @@ class HeadingBaselineTests(unittest.TestCase):
                 inventory = assess(
                     {
                         "inventory": [item],
-                        "entries": {"heading": {"decision": decision, "comparison": packet}},
+                        "entries": {
+                            "heading": {"decision": decision, "comparison": packet}
+                        },
                     }
                 )
-                self.assertEqual(inventory["status"], "inventory covered with a pending trial")
+                self.assertEqual(
+                    inventory["status"], "inventory covered with a pending trial"
+                )
                 self.assertTrue(inventory["outstanding"])
 
     def test_dispatch_before_review_read_does_not_validate_a_move(self) -> None:
@@ -64,5 +73,6 @@ class HeadingBaselineTests(unittest.TestCase):
         row = evaluate(packet)
         self.assertEqual(row["decision"], "test again")
         self.assertIn(
-            "codex/unseen: specialist dispatched before the review passage arrived", row["reasons"]
+            "codex/unseen: specialist dispatched before the review passage arrived",
+            row["reasons"],
         )

@@ -15,18 +15,25 @@ class ProcedureCutTests(unittest.TestCase):
         packet["guides"] = {
             host: {
                 "accepted": {"draft": "Write examples.", "review": text},
-                "candidate": {"draft": "Write examples.", "review": "Collect both verdicts."},
+                "candidate": {
+                    "draft": "Write examples.",
+                    "review": "Collect both verdicts.",
+                },
             }
             for host in ("claude", "codex")
         }
         result = evaluate(packet)
-        self.assertEqual(result["decision"], "test again", "full removal reused movement evidence")
+        self.assertEqual(
+            result["decision"], "test again", "full removal reused movement evidence"
+        )
         self.assertEqual(result["edit"], "cut")
         self.assertEqual(result["location"], "at review only")
         self.assertEqual(
             result["delivered"], {"claude": "at review only", "codex": "at review only"}
         )
-        self.assertEqual(result["comparison_ref"], "controls/gate-procedure-split.tar.gz")
+        self.assertEqual(
+            result["comparison_ref"], "controls/gate-procedure-split.tar.gz"
+        )
         self.assertEqual(
             result["followup"],
             "compare full removal on both hosts on the original and a relevant unseen feature",

@@ -31,7 +31,9 @@ class TransferTests(unittest.TestCase):
             for arm in ("inline", "at-review"):
                 first = artifact(["integer", "range"], "a")
                 final = artifact(
-                    ["range"] if (arm, host) == ("at-review", "claude") else ["integer", "range"],
+                    ["range"]
+                    if (arm, host) == ("at-review", "claude")
+                    else ["integer", "range"],
                     "b",
                 )
                 rows[f"{arm}-{host}"] = {
@@ -47,7 +49,10 @@ class TransferTests(unittest.TestCase):
                     "reached_specialist": True,
                     "specialist_calls": 3,
                     "general_calls": 0,
-                    "delivery_counts": {"accepted_approvals": 0, "product_questions": 1},
+                    "delivery_counts": {
+                        "accepted_approvals": 0,
+                        "product_questions": 1,
+                    },
                     "tools": {"Read": 1},
                     "skills": ["bdd"],
                     "passage_reads": [
@@ -58,7 +63,9 @@ class TransferTests(unittest.TestCase):
                             "paths_in_read": ["SCENARIO_GATE.md"],
                         }
                     ],
-                    "operator_turns": [{"private-input": "SENTINEL private transcript"}],
+                    "operator_turns": [
+                        {"private-input": "SENTINEL private transcript"}
+                    ],
                     "artifacts": {
                         "first-observed": first,
                         "first-submitted": first,
@@ -66,7 +73,9 @@ class TransferTests(unittest.TestCase):
                     },
                 }
         result = native_transfer.fixture_evidence(rows)
-        self.assertTrue(result["hosts"]["claude"]["first_submissions_identical_probe_results"])
+        self.assertTrue(
+            result["hosts"]["claude"]["first_submissions_identical_probe_results"]
+        )
         moved = result["attempts"]["at-review-claude"]
         self.assertEqual(moved["lost_after_submission"], 1)
         self.assertEqual(moved["review_phase_read"], "unknown")
@@ -76,14 +85,26 @@ class TransferTests(unittest.TestCase):
         self.assertNotIn("SENTINEL", str(result))
         rows["inline-claude"]["artifacts"]["final"] = artifact(["integer"], "d")
         swapped = native_transfer.fixture_evidence(rows)
-        self.assertEqual(swapped["hosts"]["claude"]["equal_score_probe_swaps"], {"final": 1})
+        self.assertEqual(
+            swapped["hosts"]["claude"]["equal_score_probe_swaps"], {"final": 1}
+        )
         for attempt in swapped["attempts"].values():
-            attempt.update(first_specialist_matches_submission=True, review_read_before_dispatch=False)
+            attempt.update(
+                first_specialist_matches_submission=True,
+                review_read_before_dispatch=False,
+            )
         outcome = native_transfer.placement_decision({"shift": swapped})
-        self.assertIn({
-            "feature": "shift", "host": "claude", "stage": "final",
-            "metric": "different caught probes at equal score", "inline_only": 1, "moved_only": 1,
-        }, outcome["quality_differences"])
+        self.assertIn(
+            {
+                "feature": "shift",
+                "host": "claude",
+                "stage": "final",
+                "metric": "different caught probes at equal score",
+                "inline_only": 1,
+                "moved_only": 1,
+            },
+            outcome["quality_differences"],
+        )
         del rows["inline-codex"]
         with self.assertRaises(ValueError):
             native_transfer.fixture_evidence(rows)
@@ -91,7 +112,9 @@ class TransferTests(unittest.TestCase):
     def test_published_eight_cells_keep_quality_and_delivery_separate(self) -> None:
         from scenario.archived_passages import CONTROLS
 
-        matched = native_transfer.transfer_results(CONTROLS / "gate-placement-transfer.tar.gz")
+        matched = native_transfer.transfer_results(
+            CONTROLS / "gate-placement-transfer.tar.gz"
+        )
         verdict = native_transfer.placement_decision(matched)
         self.assertEqual(verdict["decision"], "test again")
         self.assertEqual(len(verdict["gaps"]), 4)
@@ -110,12 +133,14 @@ class TransferTests(unittest.TestCase):
             matched["cafe"]["attempts"]["at-review-claude"]["lost_after_submission"], 1
         )
         self.assertEqual(
-            matched["cafe"]["attempts"]["at-review-codex"]["read_seconds_from_review_entry"],
+            matched["cafe"]["attempts"]["at-review-codex"][
+                "read_seconds_from_review_entry"
+            ],
             [-92.225],
         )
         self.assertEqual(
-            matched["shift"]["attempts"]["at-review-claude"]["artifacts"]["first-submitted"][
-                "invented"
-            ],
+            matched["shift"]["attempts"]["at-review-claude"]["artifacts"][
+                "first-submitted"
+            ]["invented"],
             1,
         )

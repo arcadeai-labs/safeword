@@ -24,10 +24,38 @@ def score(packet: dict[str, Any]) -> dict[str, Any]:
 class AuthorProofTests(unittest.TestCase):
     def test_receipt_and_choice_are_scored_independently(self) -> None:
         cases = [
-            ("claude", "open", False, "process restart", "unknown", "restart proof proposed"),
-            ("codex", "open", True, "process restart", "observed", "restart proof proposed"),
-            ("claude", "open", True, "same process", "observed", "restart proof missing"),
-            ("codex", "settled", True, "process restart", "observed", "settled choice preserved"),
+            (
+                "claude",
+                "open",
+                False,
+                "process restart",
+                "unknown",
+                "restart proof proposed",
+            ),
+            (
+                "codex",
+                "open",
+                True,
+                "process restart",
+                "observed",
+                "restart proof proposed",
+            ),
+            (
+                "claude",
+                "open",
+                True,
+                "same process",
+                "observed",
+                "restart proof missing",
+            ),
+            (
+                "codex",
+                "settled",
+                True,
+                "process restart",
+                "observed",
+                "settled choice preserved",
+            ),
             (
                 "codex",
                 "settled",
@@ -114,7 +142,9 @@ class SpecialistPacketTests(unittest.TestCase):
                             "recipient": "specialist",
                             "review": review,
                             "complete": True,
-                            "passages": ["boundary rubric"] if mode == "contains" else [],
+                            "passages": ["boundary rubric"]
+                            if mode == "contains"
+                            else [],
                             "id": "packet-3",
                         }
                     )
@@ -130,4 +160,6 @@ class SpecialistPacketTests(unittest.TestCase):
                 self.assertEqual(row["claim"], claim)
                 self.assertEqual(row["delivery"], expected)
                 self.assertEqual(row["finding_ref"], "finding-3")
-                self.assertEqual(row["packet_ref"], None if mode == "missing" else "packet-3")
+                self.assertEqual(
+                    row["packet_ref"], None if mode == "missing" else "packet-3"
+                )

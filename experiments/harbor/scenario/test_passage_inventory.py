@@ -42,14 +42,21 @@ class InventoryTests(unittest.TestCase):
                 if condition in ("documented", "omitted"):
                     required.append(recovery)
                 if condition == "documented":
-                    rows["recovery"] = {"decision": "test again", "needed": recovery["needed"]}
+                    rows["recovery"] = {
+                        "decision": "test again",
+                        "needed": recovery["needed"],
+                    }
                 if condition == "filename only":
-                    rows["heading"] = {"decision": "keep", "reference": "planning-guide.md"}
+                    rows["heading"] = {
+                        "decision": "keep",
+                        "reference": "planning-guide.md",
+                    }
                 report = assess({"inventory": required, "entries": rows})
                 self.assertEqual(report["status"], expected)
                 if condition in ("omitted", "documented"):
                     self.assertEqual(
-                        report["missing"], ["recovery"] if condition == "omitted" else []
+                        report["missing"],
+                        ["recovery"] if condition == "omitted" else [],
                     )
                     self.assertIn(recovery["needed"], report["outstanding"])
                     self.assertEqual(
@@ -64,7 +71,8 @@ class InventoryTests(unittest.TestCase):
                     )
                     self.assertIn("heading: " + need, report["outstanding"])
                     self.assertEqual(
-                        report["delivered"]["heading"], dict.fromkeys(["claude", "codex"], accepted)
+                        report["delivered"]["heading"],
+                        dict.fromkeys(["claude", "codex"], accepted),
                     )
                 else:
                     self.assertEqual(report["outstanding"], [])

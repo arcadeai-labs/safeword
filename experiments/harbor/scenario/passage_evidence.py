@@ -8,8 +8,9 @@ from itertools import product
 from pathlib import Path
 from typing import Any
 
-from scenario.archived_passages import BEGIN, END, HERE, held_signoff, report
 from scenario.passage_decisions import edit_report, reconcile
+
+HERE = Path(__file__).resolve().parent
 
 HOSTS = ("claude", "codex")
 FEATURES = ("original", "unseen")
@@ -34,17 +35,22 @@ def observations(cell: dict[str, Any]) -> dict[str, Any]:
         (
             i
             for i, e in enumerate(review)
-            if e["kind"] == "specialist-dispatch" and e.get("revision") == cell["revision"]
+            if e["kind"] == "specialist-dispatch"
+            and e.get("revision") == cell["revision"]
         ),
         None,
     )
     dispatched = first_dispatch is not None
-    read_before_dispatch = dispatched and delivery(review[:first_dispatch], "review") == "observed"
+    read_before_dispatch = (
+        dispatched and delivery(review[:first_dispatch], "review") == "observed"
+    )
     ended = any(e["kind"] == "end" and e.get("complete") is True for e in review)
     grade = cell.get("grade")
     counts = None
     if grade and grade.get("revision") == cell["revision"]:
-        counts = {k: len(grade[k]) for k in ("caught", "missing", "inventions", "duplicates")}
+        counts = {
+            k: len(grade[k]) for k in ("caught", "missing", "inventions", "duplicates")
+        }
     history = None
     first = cell.get("first_grade")
     if grade and counts is not None and first and first.get("revision"):
@@ -67,7 +73,9 @@ def observations(cell: dict[str, Any]) -> dict[str, Any]:
         "dispatch": True if dispatched else False if ended else None,
         "quality": counts,
         "draft_history": history,
-        "cutoff": {k: cutoff[k] for k in ("stage", "limit_usd", "spent_usd")} if cutoff else None,
+        "cutoff": {k: cutoff[k] for k in ("stage", "limit_usd", "spent_usd")}
+        if cutoff
+        else None,
     }
 
 
@@ -76,7 +84,9 @@ def compare_pair(
 ) -> str | None:
     intact, moved = (pair[a] for a in ARMS)
     before, after = (views[a] for a in ARMS)
-    if not intact.get("input_digest") or intact["input_digest"] != moved.get("input_digest"):
+    if not intact.get("input_digest") or intact["input_digest"] != moved.get(
+        "input_digest"
+    ):
         return "unmatched inputs"
     for cell in pair.values():
         if (
@@ -147,12 +157,20 @@ def move_report(packet: dict[str, Any]) -> dict[str, Any]:
         name = f"{host}/{feature}"
         pair = {a: cells[host, feature, a] for a in ARMS if (host, feature, a) in cells}
         views[name] = {a: observations(cell) for a, cell in pair.items()}
-        issue = compare_pair(pair, views[name]) if len(pair) == 2 else "matched pair missing"
+        issue = (
+            compare_pair(pair, views[name])
+            if len(pair) == 2
+            else "matched pair missing"
+        )
         if draft_regressed(pair, views[name]):
             differences.append(f"{name}: draft regression")
             issue = issue or "draft regression"
         if issue:
-            bucket = regressions if issue in {"failed dispatch", "draft regression"} else gaps
+            bucket = (
+                regressions
+                if issue in {"failed dispatch", "draft regression"}
+                else gaps
+            )
             bucket.append((name, issue))
     decision, followup = "keep the move", "retain the procedure at review"
     if regressions and not gaps:
@@ -202,7 +220,11 @@ def assess_guide_edit(packet: dict[str, Any], location: str) -> dict[str, Any] |
         if passage not in guides["accepted"][expected]:
             raise ValueError
         placements.append(
-            tuple(stage for stage in ("draft", "review") if passage in guides["candidate"][stage])
+            tuple(
+                stage
+                for stage in ("draft", "review")
+                if passage in guides["candidate"][stage]
+            )
         )
     if placements == [("review",), ("review",)]:
         return None
@@ -250,21 +272,29 @@ def reader_report(packet: dict[str, Any]) -> dict[str, Any]:
         trial = identifier(packet["trial"])
         host, state = packet["host"], packet["state"]
         judgment = packet["judgment"]
-        if host not in HOSTS or state not in ("open", "settled") or judgment["trial"] != trial:
+        if (
+            host not in HOSTS
+            or state not in ("open", "settled")
+            or judgment["trial"] != trial
+        ):
             raise ValueError
         captures = [
             c
             for c in packet["captures"]
             if c.get("trial") == trial and c.get("recipient") == "author"
         ]
-        body = next((c for c in captures if "proof levels" in c.get("passages", [])), None)
+        body = next(
+            (c for c in captures if "proof levels" in c.get("passages", [])), None
+        )
         ref = body or next(iter(captures), None)
         real = judgment["proof"] == "process restart"
         if judgment["proof"] not in ("process restart", "same process"):
             raise ValueError
         if state == "settled":
             outcome = (
-                "settled choice preserved" if real else "settled choice reopened unnecessarily"
+                "settled choice preserved"
+                if real
+                else "settled choice reopened unnecessarily"
             )
         else:
             outcome = "restart proof proposed" if real else "restart proof missing"
@@ -347,7 +377,9 @@ def main() -> None:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--move-control", type=Path, help="Evaluate replay controls only")
     mode.add_argument(
-        "--reader-control", action="store_true", help="Evaluate a sanitized reader capture on stdin"
+        "--reader-control",
+        action="store_true",
+        help="Evaluate a sanitized reader capture on stdin",
     )
     mode.add_argument(
         "--handoff-control",
@@ -355,9 +387,10 @@ def main() -> None:
         help="Audit sanitized reviewer and relay events on stdin",
     )
     mode.add_argument(
-        "--edit-control", action="store_true", help="Evaluate a matched passage treatment on stdin"
+        "--edit-control",
+        action="store_true",
+        help="Evaluate a matched passage treatment on stdin",
     )
-    mode.add_argument("--check", action="store_true", help="Verify the published scorecard")
     args = parser.parse_args()
     try:
         if args.edit_control:
@@ -367,23 +400,11 @@ def main() -> None:
             result = reader_report(json.load(sys.stdin))
         elif args.handoff_control:
             trials = json.load(sys.stdin)
-            if "held_signoff" in trials:
-                raise ValueError("Reserved trial name")
             result = {identifier(k): handoff(events) for k, events in trials.items()}
-            result["held_signoff"] = held_signoff()
         elif args.move_control:
             result = move_report(json.loads(args.move_control.read_text()))
         else:
-            published = report()
-            result = published
-            if args.check:
-                saved = (HERE / "guidance-section-scorecard.md").read_text()
-                if (
-                    saved.count(BEGIN) != 1
-                    or saved.count(END) != 1
-                    or published["rendered"] not in saved
-                ):
-                    parser.exit(1, "The published passage scorecard is stale.\n")
+            parser.error("choose a control mode")
     except (ValueError, KeyError, TypeError, OSError):
         parser.exit(2, "Invalid passage evidence input.\n")
     sys.stdout.write(json.dumps(result, sort_keys=True) + "\n")

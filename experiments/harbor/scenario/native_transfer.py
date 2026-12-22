@@ -99,16 +99,21 @@ def fixture_evidence(cells: dict[str, dict[str, Any]]) -> dict[str, Any]:
                 raise ValueError("Changed probe inventory")
             lost = len(submitted[0] - final[0])
         target = "SCENARIO_GATE.md" if cell["arm"] == "at-review" else "SCENARIOS.md"
-        reads = [event for event in cell["passage_reads"] if target in event["paths_in_read"]]
+        reads = [
+            event for event in cell["passage_reads"] if target in event["paths_in_read"]
+        ]
         # Stage names come from the collector; unfamiliar labels cannot establish receipt at review.
         observed = any(
-            r["stage"] in {"during review", "at review", "after entering review"} for r in reads
+            r["stage"] in {"during review", "at review", "after entering review"}
+            for r in reads
         )
         attempts[key] = {
             "artifacts": stages,
             "lost_after_submission": lost,
             "review_phase_read": "observed" if observed else "unknown",
-            "passage_reads": [{k: r[k] for k in ("file", "line", "stage")} for r in reads],
+            "passage_reads": [
+                {k: r[k] for k in ("file", "line", "stage")} for r in reads
+            ],
             "bundle_sha256": digest(cell["bundle_sha256"]),
             "bundle_revision": cell["bundle_revision"],
             "stop": cell["stop"],
@@ -131,7 +136,12 @@ def fixture_evidence(cells: dict[str, dict[str, Any]]) -> dict[str, Any]:
             inline, moved = (grade_sets(c, stage) for c in pair)
             if inline and moved and set.union(*inline) != set.union(*moved):
                 raise ValueError("Different probe inventory between placements")
-            if inline and moved and len(inline[0]) == len(moved[0]) and inline[0] != moved[0]:
+            if (
+                inline
+                and moved
+                and len(inline[0]) == len(moved[0])
+                and inline[0] != moved[0]
+            ):
                 swapped_probes[stage] = len(inline[0] - moved[0])
         hosts[host] = {
             "equal_score_probe_swaps": swapped_probes,
@@ -142,7 +152,11 @@ def fixture_evidence(cells: dict[str, dict[str, Any]]) -> dict[str, Any]:
             if moved_final and inline_final
             else None,
         }
-    return {"feature": next(iter(cells.values()))["feature"], "attempts": attempts, "hosts": hosts}
+    return {
+        "feature": next(iter(cells.values()))["feature"],
+        "attempts": attempts,
+        "hosts": hosts,
+    }
 
 
 def verify_saved_grades(
@@ -156,11 +170,13 @@ def verify_saved_grades(
         if hashlib.sha256(feature).hexdigest() != stats["feature_sha256"]:
             raise ValueError("Saved feature does not match the reported revision")
         grade = json.loads(read(f"{lane}/{stage}-grade.json"))
-        caught = {key for key, probe in grade["result"]["probes"].items() if probe["killed"]}
+        caught = {
+            key for key, probe in grade["result"]["probes"].items() if probe["killed"]
+        }
         missed = set(grade["result"]["probes"]) - caught
-        if (caught, missed) != grade_sets(cell, stage) or grade["input_sha256"] != stats[
-            "grade_digest"
-        ]:
+        if (caught, missed) != grade_sets(cell, stage) or grade[
+            "input_sha256"
+        ] != stats["grade_digest"]:
             raise ValueError("Reported score disagrees with the archived grade")
         if (stats["invented"], stats["duplicates"]) != tuple(
             len(grade["result"][k]) for k in ("invented", "duplicates")
@@ -180,7 +196,8 @@ def verify_fixture(
         verify_saved_grades(lane, cell, row, read)
         reviews = json.loads(read(lane + "/review-receipts.json"))
         specialists = sorted(
-            (r for r in reviews if r["kind"] == "scenario-gate"), key=lambda r: r["started_at"]
+            (r for r in reviews if r["kind"] == "scenario-gate"),
+            key=lambda r: r["started_at"],
         )
         if (
             len(specialists) != row["specialist_calls"]
@@ -195,7 +212,8 @@ def verify_fixture(
                 first["independence"] == "cross-agent"
                 and first["reviewer"] != cell["host"]
                 and any(
-                    t["path"] == submitted["path"] and t["digest"] == submitted["feature_sha256"]
+                    t["path"] == submitted["path"]
+                    and t["digest"] == submitted["feature_sha256"]
                     for t in first["targets"]
                 )
             )
@@ -226,7 +244,9 @@ def verify_fixture(
             and isinstance(r.get("time_ns"), int)
         ]
         offsets = (
-            [round((r["time_ns"] - stage_start) / 1e9, 3) for r in timed] if stage_start else []
+            [round((r["time_ns"] - stage_start) / 1e9, 3) for r in timed]
+            if stage_start
+            else []
         )
         row["read_seconds_from_review_entry"] = offsets
         row["review_phase_read"] = (
@@ -315,10 +335,14 @@ def placement_decision(results: dict[str, dict[str, Any]]) -> dict[str, Any]:
             if moved["review_phase_read"] != "observed":
                 gaps.append(f"{fixture}/{host}: no review-time passage receipt")
             elif not moved["review_read_before_dispatch"]:
-                gaps.append(f"{fixture}/{host}: review passage not confirmed before dispatch")
+                gaps.append(
+                    f"{fixture}/{host}: review passage not confirmed before dispatch"
+                )
             for row in (inline, moved):
                 if not row["first_specialist_matches_submission"]:
-                    gaps.append(f"{fixture}/{host}: missing specialist submission identity")
+                    gaps.append(
+                        f"{fixture}/{host}: missing specialist submission identity"
+                    )
             for stage in STAGES:
                 before, after = (r["artifacts"][stage] for r in (inline, moved))
                 if before is None or after is None:
@@ -326,14 +350,16 @@ def placement_decision(results: dict[str, dict[str, Any]]) -> dict[str, Any]:
                     continue
                 swaps = study["hosts"][host]["equal_score_probe_swaps"].get(stage)
                 if swaps:
-                    differences.append({
-                        "feature": fixture,
-                        "host": host,
-                        "stage": stage,
-                        "metric": "different caught probes at equal score",
-                        "inline_only": swaps,
-                        "moved_only": swaps,
-                    })
+                    differences.append(
+                        {
+                            "feature": fixture,
+                            "host": host,
+                            "stage": stage,
+                            "metric": "different caught probes at equal score",
+                            "inline_only": swaps,
+                            "moved_only": swaps,
+                        }
+                    )
                 for metric in ("caught", "invented", "duplicates"):
                     if before[metric] != after[metric]:
                         differences.append(

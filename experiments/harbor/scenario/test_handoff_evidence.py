@@ -48,21 +48,13 @@ class HandoffTests(unittest.TestCase):
             check=True,
         )
         rows = json.loads(completed.stdout)
-        actual = rows["held_signoff"]
-        self.assertAlmostEqual(actual["total_usd"], 2.9047, places=4)
-        self.assertEqual(actual["reason"], "combined_cap")
         self.assertEqual(
-            [
-                actual[k]
-                for k in ("authored_approval_messages", "presented_approvals", "accepted_approvals")
-            ],
-            [1, 0, 0],
+            rows["repaired"],
+            {"forwarded": 1, "premature": 0, "accepted": 1, "completed": ["r2"]},
         )
         self.assertEqual(
-            rows["repaired"], {"forwarded": 1, "premature": 0, "accepted": 1, "completed": ["r2"]}
-        )
-        self.assertEqual(
-            rows["early"], {"forwarded": 1, "premature": 1, "accepted": 1, "completed": []}
+            rows["early"],
+            {"forwarded": 1, "premature": 1, "accepted": 1, "completed": []},
         )
 
         for trial in ("specialist_only", "general_only", "late"):

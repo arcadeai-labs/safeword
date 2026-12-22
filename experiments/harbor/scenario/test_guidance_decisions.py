@@ -42,7 +42,10 @@ def comparison(passage: str = "heading", new: str = "Short heading.") -> dict[st
                     "invented": [],
                     "duplicates": [],
                 },
-                "ledger": {"path": "features/demo.feature", "pairs": [["R1", "An outline <id>"]]},
+                "ledger": {
+                    "path": "features/demo.feature",
+                    "pairs": [["R1", "An outline <id>"]],
+                },
             }
         cells.append({"host": host, "fixture": fixture, **pair})
     return {
@@ -77,7 +80,9 @@ class BorrowerTests(unittest.TestCase):
                 packet["cells"][0]["candidate"]["grade"]["caught"] = []
                 row = assess(packet)
                 self.assertEqual(row["decision"], decision)
-                self.assertEqual(row["delivered"], dict.fromkeys(["claude", "codex"], accepted))
+                self.assertEqual(
+                    row["delivered"], dict.fromkeys(["claude", "codex"], accepted)
+                )
                 self.assertIn("claude/equipment: lost graded boundary", row["reasons"])
 
 
@@ -91,11 +96,15 @@ class HeadingTests(unittest.TestCase):
             with self.subTest(new=new, regression=regression):
                 packet = comparison(new=new)
                 if regression:
-                    packet["cells"][1]["candidate"]["ledger"]["pairs"] = [["R1", "An outline"]]
+                    packet["cells"][1]["candidate"]["ledger"]["pairs"] = [
+                        ["R1", "An outline"]
+                    ]
                 row = assess(packet)
                 self.assertEqual(row["decision"], decision)
                 text = packet["accepted"] if regression else new
-                self.assertEqual(row["delivered"], dict.fromkeys(["claude", "codex"], text))
+                self.assertEqual(
+                    row["delivered"], dict.fromkeys(["claude", "codex"], text)
+                )
                 self.assertEqual(
                     set(row["comparisons"]),
                     {
@@ -107,14 +116,16 @@ class HeadingTests(unittest.TestCase):
                 )
                 if regression:
                     self.assertIn(
-                        "claude/child-outlines: ledger title or path changed", row["reasons"]
+                        "claude/child-outlines: ledger title or path changed",
+                        row["reasons"],
                     )
 
     def test_path_regression_alone(self) -> None:
         packet = comparison()
         packet["cells"][3]["candidate"]["ledger"]["path"] = "features/stale.feature"
         self.assertIn(
-            "codex/child-outlines: ledger title or path changed", assess(packet)["reasons"]
+            "codex/child-outlines: ledger title or path changed",
+            assess(packet)["reasons"],
         )
 
 
@@ -156,5 +167,6 @@ class InconclusiveTests(unittest.TestCase):
                 self.assertEqual(row["decision"], "test again")
                 self.assertTrue(any(reason in entry for entry in row["reasons"]), row)
                 self.assertEqual(
-                    row["delivered"], dict.fromkeys(["claude", "codex"], packet["accepted"])
+                    row["delivered"],
+                    dict.fromkeys(["claude", "codex"], packet["accepted"]),
                 )

@@ -113,7 +113,7 @@ inferring a match from paths and timestamps.
 
 ### Checking a scenario-guidance decision
 
-From `experiments/harbor`, run `uv run --locked python -m scenario.passage_evidence --check`. This reads the frozen controls, replays the production feature and ledger parsers and compares the generated section with the [guidance scorecard](guidance-section-scorecard.md). A stale block, missing inventory entry or conflicting receipt fails the command. Run without `--check` to inspect the JSON report and its `rendered` field.
+The evidence section of the [guidance scorecard](guidance-section-scorecard.md) is frozen. Its raw inputs live in the private safeword archive, so the public repository no longer regenerates or re-checks it.
 
 For a procedure move, compare the same passage on the original and relevant unseen feature on each host. Check the drafting read, first draft, first specialist submission, final feature, review-time passage read and actual dispatch independently. A missing review-time read leaves delivery unknown. Keep any observed first-to-final quality change in the report. Record whether dimensions still specify a lower-level proof. Preserve every cutoff with settled spend and grade the saved artifacts wherever available.
 

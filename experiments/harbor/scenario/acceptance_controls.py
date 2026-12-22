@@ -6,7 +6,7 @@ import sys
 from collections.abc import Mapping
 from typing import Any
 
-from scenario.archived_passages import borrower_results, held_signoff
+from scenario.archived_passages import borrower_results
 from scenario.passage_decisions import edit_report, reconcile
 from scenario.passage_evidence import handoff, move_report, reader_report
 from scenario.test_guidance_decisions import comparison
@@ -15,7 +15,8 @@ from scenario.test_passage_evidence import move_control
 
 def author(g: list[str]) -> Mapping[str, object]:
     m = re.fullmatch(
-        r"the (Claude Code|Codex) author starts with the restart proof (open|settled)", g[0]
+        r"the (Claude Code|Codex) author starts with the restart proof (open|settled)",
+        g[0],
     )
     if m is None:
         raise ValueError("Unknown restart proof control")
@@ -54,7 +55,9 @@ def specialist(g: list[str]) -> Mapping[str, object]:
                 "review": "specialist",
                 "id": "packet",
                 "complete": True,
-                "passages": ["boundary rubric"] if "contains the rubric" in g[1] else [],
+                "passages": ["boundary rubric"]
+                if "contains the rubric" in g[1]
+                else [],
             }
         )
     return reader_report(
@@ -81,9 +84,10 @@ def exchanges() -> Mapping[str, object]:
         {"event": kind, "revision": "corrected", "request": "first"}
         for kind in ("forward", "accept")
     ]
-    approvals = [review(kind, "approved", "corrected") for kind in ("specialist", "general")]
+    approvals = [
+        review(kind, "approved", "corrected") for kind in ("specialist", "general")
+    ]
     return {
-        "shift": held_signoff(),
         "repaired": handoff(
             [review("specialist", "changes_requested", "first"), *approvals, *actions]
         ),
@@ -122,7 +126,10 @@ def inventory(condition: str) -> Mapping[str, object]:
             }
         )
         if "entry names" in condition:
-            rows["recovery"] = {"decision": "test again", "needed": required[-1]["needed"]}
+            rows["recovery"] = {
+                "decision": "test again",
+                "needed": required[-1]["needed"],
+            }
     if "skipped the passage" in condition:
         rows[name] = {"decision": "keep", "reference": "filename"}
     return reconcile({"inventory": required, "entries": rows})
@@ -160,9 +167,17 @@ def heading(g: list[str]) -> Mapping[str, object]:
 
 def inconclusive(g: list[str]) -> Mapping[str, object]:
     edit, accepted = (
-        g[0].removeprefix("the maintainer proposes ").split(" and both hosts currently deliver ")
+        g[0]
+        .removeprefix("the maintainer proposes ")
+        .split(" and both hosts currently deliver ")
     )
-    key = "heading" if "heading" in edit else "procedure" if "dispatch" in edit else "example"
+    key = (
+        "heading"
+        if "heading" in edit
+        else "procedure"
+        if "dispatch" in edit
+        else "example"
+    )
     new = "" if edit.startswith("removing") else "changed passage"
     p = comparison(key, new)
     p["before"][key] = p["accepted"] = accepted
