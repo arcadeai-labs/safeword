@@ -24,9 +24,10 @@ type ReleaseFiles = Record<string, Record<string, string>>;
 function cataloguedDigest(version: string, installedPath: string): string | undefined {
   const releases = CLAUDE_HISTORICAL_CATALOGUE.releases as unknown as Record<
     string,
-    { files: ReleaseFiles[string] }
+    { files: ReleaseFiles[string]; hook_files: ReleaseFiles[string] }
   >;
-  return releases[version]?.files[installedPath];
+  const release = releases[version];
+  return release?.files[installedPath] ?? release?.hook_files[installedPath];
 }
 
 /** Reads the released template bytes installed at `installedPath`, verified against the catalogue. */

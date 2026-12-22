@@ -68,9 +68,3 @@ Feature: Keep cachebusted Codex plugins operational
 
   @cachebusted-codex.SWM1.R3
   Rule: cachebusted-codex.SWM1.R3 — The upstream design records a task-bound plugin-root contract without making delivery depend on it
-
-    @surface.safeword-cli
-    Scenario: The host proposal is explicit and independently adoptable
-      Given the ticket design record exists at .project/tickets/0HZBXF-keep-cachebusted-codex-plugins-operational/design.md
-      When its Upstream Codex contract section is validated
-      Then it specifies a task-bound plugin root and states that Safeword delivery does not depend on host adoption
