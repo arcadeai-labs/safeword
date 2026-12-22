@@ -117,8 +117,8 @@ export function detectHostLintToolchain(entries: readonly string[]): boolean {
  * the host toolchain was told at every session start to install ESLint (#3792).
  * ESLint is the fallback for repos with no host toolchain — not a requirement.
  */
-export function shouldWarnMissingEslint(entries: readonly string[]): boolean {
-  return !detectHostLintToolchain(entries) && !detectEslintConfig(entries);
+export function shouldWarnMissingEslint(entries: readonly string[], explicit = false): boolean {
+  return (explicit || !detectHostLintToolchain(entries)) && !detectEslintConfig(entries);
 }
 
 /**
@@ -126,8 +126,8 @@ export function shouldWarnMissingEslint(entries: readonly string[]): boolean {
  * not nag a repo that deliberately uses a non-Prettier formatter — those shops
  * don't want Prettier installed (ticket V7GGJZ).
  */
-export function shouldWarnMissingPrettier(entries: readonly string[]): boolean {
-  return !detectAlternativeFormatter(entries) && !detectPrettierConfig(entries);
+export function shouldWarnMissingPrettier(entries: readonly string[], explicit = false): boolean {
+  return (explicit || !detectAlternativeFormatter(entries)) && !detectPrettierConfig(entries);
 }
 
 /**

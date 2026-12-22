@@ -1,6 +1,6 @@
 {
   "name": "safeword",
-  "version": "3.0.3",
+  "version": "3.0.4",
   "description": "Safeword workflow guidance and gates for Codex.",
   "author": {
     "name": "Arcade AI"

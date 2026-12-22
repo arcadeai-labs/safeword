@@ -7,6 +7,8 @@ import nodePath from 'node:path';
 
 import {
   detectAlternativeFormatter,
+  detectEslintConfig,
+  detectPrettierConfig,
   shouldWarnMissingEslint,
   shouldWarnMissingPrettier,
 } from './lib/lint-config.ts';
@@ -56,27 +58,77 @@ if (hostToolchain?.kind === 'unavailable') {
 // language-only worktrees (for example Go services) should stay quiet.
 const pkgJsonFile = Bun.file(`${projectDir}/package.json`);
 if (await pkgJsonFile.exists()) {
-  if (shouldWarnMissingEslint(entries)) {
-    warnings.push("ESLint config not found - run 'bun run lint' may fail");
-  }
-
-  // Skip Prettier warnings when a non-Prettier formatter owns the repo (V7GGJZ):
-  // a Biome/dprint/oxfmt/deno shop deliberately doesn't use Prettier.
-  if (shouldWarnMissingPrettier(entries)) {
-    warnings.push('Prettier config not found - formatting may be inconsistent');
-  }
-
+  let pkgJson: PackageManifest | undefined;
   try {
-    const pkgJson = await pkgJsonFile.text();
-    if (hostLintConfig === undefined && !pkgJson.includes('"eslint"')) {
-      warnings.push("ESLint not in package.json - run 'bun add -D eslint'");
-    }
-    if (!ownsAlternativeFormatter && !pkgJson.includes('"prettier"')) {
-      warnings.push("Prettier not in package.json - run 'bun add -D prettier'");
-    }
+    pkgJson = (await pkgJsonFile.json()) as PackageManifest;
   } catch (error) {
     if (process.env.DEBUG) console.error('[session-lint-check] package.json parse error:', error);
   }
+
+  const manifest = pkgJson ?? {};
+  const workspacePackages = Array.isArray(manifest.workspaces)
+    ? manifest.workspaces
+    : manifest.workspaces?.packages;
+  const workspaceRoot =
+    (Array.isArray(workspacePackages) && workspacePackages.length > 0) ||
+    entries.includes('pnpm-workspace.yaml');
+
+  // Workspace manifests can be orchestration-only. Explicit root tooling
+  // still needs setup when a different linter or formatter is also present.
+  const hasEslint = declaresDependency(manifest, 'eslint');
+  const hasPrettier = declaresDependency(manifest, 'prettier');
+  const hasInlinePrettierConfig = manifest.prettier !== undefined;
+  const explicitEslint =
+    hasEslint || detectEslintConfig(entries) || invokesTool(manifest, 'eslint');
+  const explicitPrettier =
+    hasPrettier ||
+    hasInlinePrettierConfig ||
+    detectPrettierConfig(entries) ||
+    invokesTool(manifest, 'prettier');
+  const checkEslint = explicitEslint || (!workspaceRoot && hostLintConfig === undefined);
+  const checkPrettier = explicitPrettier || (!workspaceRoot && !ownsAlternativeFormatter);
+
+  if (checkEslint && shouldWarnMissingEslint(entries, explicitEslint)) {
+    warnings.push("ESLint config not found - run 'bun run lint' may fail");
+  }
+  if (
+    checkPrettier &&
+    !hasInlinePrettierConfig &&
+    shouldWarnMissingPrettier(entries, explicitPrettier)
+  ) {
+    warnings.push('Prettier config not found - formatting may be inconsistent');
+  }
+  if (pkgJson && checkEslint && !hasEslint) {
+    warnings.push("ESLint not in package.json - run 'bun add -D eslint'");
+  }
+  if (pkgJson && checkPrettier && !hasPrettier) {
+    warnings.push("Prettier not in package.json - run 'bun add -D prettier'");
+  }
+}
+
+interface PackageManifest {
+  workspaces?: unknown[] | { packages?: unknown[] };
+  prettier?: unknown;
+  dependencies?: Record<string, unknown>;
+  devDependencies?: Record<string, unknown>;
+  peerDependencies?: Record<string, unknown>;
+  optionalDependencies?: Record<string, unknown>;
+  scripts?: Record<string, unknown>;
+}
+
+function declaresDependency(manifest: PackageManifest, tool: string): boolean {
+  return [
+    manifest.dependencies,
+    manifest.devDependencies,
+    manifest.peerDependencies,
+    manifest.optionalDependencies,
+  ].some(dependencies => dependencies != null && Object.hasOwn(dependencies, tool));
+}
+
+function invokesTool(manifest: PackageManifest, tool: string): boolean {
+  return Object.values(manifest.scripts ?? {}).some(
+    script => typeof script === 'string' && script.split(/[\s;&|]+/u).includes(tool),
+  );
 }
 
 // Output warnings if any
