@@ -9,7 +9,10 @@ import {
 import { resolveNamespaceRoot } from '../../templates/hooks/lib/namespace-root.js';
 import { deliveryGit } from '../../templates/hooks/lib/pr-readiness-guard.js';
 import { hashArtifact } from '../../templates/hooks/lib/review-ledger.js';
-import { SKILL_INVOCATIONS_LOG } from '../../templates/hooks/lib/skill-invocation-log.js';
+import {
+  latestAudit,
+  SKILL_INVOCATIONS_LOG,
+} from '../../templates/hooks/lib/skill-invocation-log.js';
 import { closurePreimages, reviewedRevisions } from '../review/delivery-revisions.js';
 import { deliveryReview } from '../review/job.js';
 
@@ -25,14 +28,9 @@ function auditRecord(root: string, directory: string, ticket: string): Audit | u
     const entries = readFileSync(
       nodePath.join(resolveNamespaceRoot(root), SKILL_INVOCATIONS_LOG),
       'utf8',
-    )
-      .split(/\r?\n/u)
-      .toReversed();
-    for (const entry of entries) {
-      const [, timestamp, scopeText] = /^(\S+) \S+ audit (\{.*\})$/u.exec(entry) ?? [];
-      if (!scopeText || !Number.isFinite(Date.parse(timestamp ?? ''))) continue;
-      const scope = JSON.parse(scopeText) as Audit & { report: string; lines: number };
-      if (scope.ticket !== ticket) continue;
+    ).split(/\r?\n/u);
+    const scope = latestAudit(entries, ticket)?.scope;
+    if (scope) {
       // Earlier records counted physical lines. Use the matching line count
       // convention to locate the verdict below the original evidence.
       const lines = [auditReportLines(report), report.split(/\r?\n/u)].find(
@@ -40,11 +38,15 @@ function auditRecord(root: string, directory: string, ticket: string): Audit | u
           hashArtifact(candidate.slice(0, scope.lines).join('\n').trimEnd()) === scope.report,
       );
       if (!lines) return;
+      if (scope.verdict !== undefined) return scope.verdict === 'pass' ? scope : undefined;
+      // Older audits recorded their verdict only in the appended report.
       const passed = withoutFencedCode(lines.join('\n'))
         .split('\n')
         .slice(scope.lines)
         .some(line =>
-          /^\s*(?:[-*] )?(?:\*\*)?Audit passed(?: with warnings)?(?:\*\*)?\.?\s*$/iu.test(line),
+          /^\s*(?:[-*] )?(?:\*\*)?Audit passed(?: with warnings)?(?:\*\*)?(?: [—–-] no findings)?\.?\s*$/iu.test(
+            line,
+          ),
         );
       return passed ? scope : undefined;
     }
@@ -85,7 +87,7 @@ export function featureEvidenceGap(
   const audit = auditRecord(root, directory, ticket);
   const commit = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
   if (!audit || !commit.test(audit.head) || !commit.test(audit.base))
-    return 'Run the audit for this ticket with the passing verification report in place. Append “Audit passed” to verify.md only after the checks pass.';
+    return 'This ticket has no completed passing audit for the current evidence. Run /audit with the passing verification report in place.';
   const git = (...args: string[]) => deliveryGit(root, args);
   const folder = nodePath.relative(root, directory).split(nodePath.sep).join('/');
   try {

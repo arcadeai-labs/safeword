@@ -9,6 +9,7 @@ import {
   type Effect,
   invalidOperand,
 } from '../cli-protocol/result.js';
+import { deliveryClosure } from './delivery-closure.js';
 
 const COMMAND = 'project pr-ready';
 const CONTEXT_OVERRIDES = [
@@ -88,6 +89,10 @@ function selectedProject(cwd: string, run: Runner): ProjectSelection {
   }
 }
 
+function deliveryStatus(project: string, ticket: string) {
+  return deliveryClosure(project, ticket, 'ticket delivery-status').data;
+}
+
 function localStillCurrent(
   project: string,
   head: string,
@@ -98,7 +103,7 @@ function localStillCurrent(
   return (
     current.status === 0 &&
     current.stdout.trim() === head &&
-    evaluatePrReadiness(project, undefined, environment).ok
+    evaluatePrReadiness(project, undefined, environment, deliveryStatus).ok
   );
 }
 
@@ -144,7 +149,7 @@ export function runProjectPrReady(cwd: string, pull?: string): CliResult {
   const project = selection.directory;
   // There is no hook session here. Undefined deliberately selects the durable
   // exact-HEAD receipt rather than another session's active ticket.
-  const readiness = evaluatePrReadiness(project, undefined, environment);
+  const readiness = evaluatePrReadiness(project, undefined, environment, deliveryStatus);
   if (!readiness.ok)
     return blocked(
       'PR_READY_NOT_FINISHED',

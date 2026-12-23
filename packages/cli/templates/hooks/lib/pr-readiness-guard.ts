@@ -8,6 +8,7 @@ import { withoutFencedCode } from './markdown-structure.js';
 import { resolveNamespaceRoot } from './namespace-root.js';
 import { frontmatterOf } from './phase-provenance.js';
 import { readSessionState } from './quality-state.js';
+import { askTrustedSafeword } from './safeword-cli.js';
 import { analyzeScenarioFormat } from './scenario-format.js';
 import { commandWords, splitShellSegments } from './shell-segments.js';
 import { activeScenarioKey } from './skill-nudge.js';
@@ -261,10 +262,7 @@ export function inspectDelivery(
   }
   const receipt = readReceipt(projectDirectory);
   try {
-    if (
-      git('rev-parse', '--show-prefix') ||
-      git('status', '--porcelain', '--untracked-files=normal', '--ignore-submodules=none')
-    ) {
+    if (git('status', '--porcelain', '--untracked-files=normal', '--ignore-submodules=none')) {
       return result(
         'stale',
         'The delivery checkout has uncommitted changes. Review them before verifying the current commit.',
@@ -290,10 +288,29 @@ export function inspectDelivery(
   );
 }
 
+// Installed hooks cannot import the CLI's review engine. Ask the same read-only
+// question the CLI answers in-process, without running tests or fetching packages.
+function deliveryStatus(project: string, ticket: string, environment: NodeJS.ProcessEnv): unknown {
+  const answer = askTrustedSafeword(
+    project,
+    ['ticket', 'delivery-status', ticket, '--offline'],
+    ({ stdout }) => {
+      try {
+        return (JSON.parse(stdout) as { data?: unknown }).data;
+      } catch {
+        return undefined;
+      }
+    },
+    environment,
+  );
+  return answer.kind === 'answered' ? answer.value : undefined;
+}
+
 export function evaluatePrReadiness(
   projectDirectory: string,
   sessionId: string | undefined,
   environment: NodeJS.ProcessEnv = process.env,
+  statusFor: (project: string, ticket: string, env: NodeJS.ProcessEnv) => unknown = deliveryStatus,
 ): PrReadinessVerdict {
   const state = readSessionState(projectDirectory, sessionId);
   const receipt = readReceipt(projectDirectory);
@@ -312,7 +329,28 @@ export function evaluatePrReadiness(
     };
   }
   const status = inspectDelivery(projectDirectory, ticketId, environment);
-  return status.closure === 'verified'
-    ? { ok: true }
-    : { ok: false, reason: `This change is not finished. ${status.reason}` };
+  if (status.closure !== 'verified')
+    return { ok: false, reason: `This change is not finished. ${status.reason}` };
+  if (status.ticket.type === 'feature' && existsSync(nodePath.join(status.directory, 'spec.md'))) {
+    const current = statusFor(projectDirectory, ticketId, environment) as
+      Record<string, unknown> | undefined;
+    if (
+      current?.command !== 'ticket delivery-status' ||
+      current.ticket_id !== ticketId ||
+      current.head_sha !== status.head
+    )
+      return {
+        ok: false,
+        reason: `Could not confirm the current review. Run safeword ticket delivery-status ${ticketId} in this checkout.`,
+      };
+    if (current.closure !== 'verified')
+      return {
+        ok: false,
+        reason:
+          typeof current.gap === 'string'
+            ? current.gap
+            : 'Recheck the feature before making the pull request Ready.',
+      };
+  }
+  return { ok: true };
 }

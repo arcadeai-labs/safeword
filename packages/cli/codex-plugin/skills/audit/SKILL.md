@@ -17,7 +17,7 @@ For feature delivery, first confirm $safeword:verify has finished and saved the 
 ticket report. Keep the inspected commit fixed through the audit. If verification
 is incomplete, return to it and run a fresh audit afterwards.
 
-Log this audit once. As soon as `[skill-invocation-log] audit ✓` appears, go straight to **Scope**. Start any batch of checks there.
+Start this audit once. As soon as `[skill-invocation-log] audit ✓` appears, go straight to **Scope**. If the base is unclear, use the known PR base as `SAFEWORD_AUDIT_BASE_REF` throughout. Ask only if the intended branch is genuinely unknown.
 
 Claude Code expands the `!` line automatically and passes `${CLAUDE_SESSION_ID}` when available. The helper also resolves Claude remote-container ids from the runtime environment, and on Cursor and Codex the pre-shell hook (beforeShellExecution / PreToolUse) bridges the session id to the helper.
 
@@ -40,14 +40,11 @@ For task, patch, or no-ticket work, this proof isn't required — note it's miss
 ## Scope
 
 The invocation captures the feature, inspected commits and verification report.
-Only after all checks pass, append `Audit passed` on its own line to the unchanged
-`verify.md`, then add the findings. Leave a failed or interrupted audit open.
-For a diff, label the inspected commit and the merge base separately, once.
-If review asks for clarification, append it below the findings.
-Repeat the audit if the underlying evidence or scope changes.
+Leave that evidence unchanged until the checks finish. Record the outcome in
+**Summary** below. Repeat the audit if the evidence or scope changes.
 
-Default to the current working tree's change from `origin/main`, falling back to
-local `main`. The shared scope helper prints its exact merge-base SHA and changed
+Use the remote default branch, falling back to an unambiguous `main` or
+`master`. The shared scope helper prints its exact merge-base SHA and changed
 files. Treat that printed list as the audit boundary for every review below.
 
 - Review changed source, tests, agent configuration, documentation, and learning
@@ -60,8 +57,8 @@ files. Treat that printed list as the audit boundary for every review below.
   findings are noise for a feature diff.
 
 Run a **repository audit** only when the user explicitly asks for a full,
-repository-wide, or baseline audit, or when neither `origin/main` nor `main`
-exists. In that mode retain the prior whole-project checks and report the mode
+repository-wide, or baseline audit, or for standalone work without a default
+branch. In that mode retain the prior whole-project checks and report the mode
 prominently. Do not silently widen a Git-aware diff audit.
 
 For an explicit repository audit, set `AUDIT_SCOPE_REQUEST=repository` in the
@@ -1080,6 +1077,22 @@ Report findings by severity with codes:
 ---
 
 ### Summary
+
+For a feature, run this once from the same project after completing the checks.
+Use `audit-passed` for a pass including warnings, or substitute `audit-failed`
+for a failure. An interrupted audit has no result.
+
+```bash
+PROJECT_DIR="$(
+  top=$(git rev-parse --show-toplevel 2> /dev/null)
+  if [ -f "$top/.safeword/SAFEWORD.md" ]; then echo "$top"; else echo "${CLAUDE_PROJECT_DIR:-${top:-$PWD}}"; fi
+)"
+bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.4/runtime/cli.js" project record-skill-invocation --cwd "$PROJECT_DIR" audit-passed "${CLAUDE_SESSION_ID:-}"
+```
+
+The helper records the verdict and appends it to `verify.md`. Add findings in
+your own words below it. Name the inspected commit and merge base once.
+If recording fails, resolve the reported cause before closing.
 
 ```
 Errors: N | Warnings: N | Passed: N

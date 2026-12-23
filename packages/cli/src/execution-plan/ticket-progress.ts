@@ -25,7 +25,7 @@ export function gitText(root: string, args: string[]): string {
 // Review identities include trailing newlines. Preserve the exact Git bytes.
 export function committedText(root: string, commit: string, path: string): string | undefined {
   try {
-    return gitText(root, ['show', `${commit}:${path}`]);
+    return gitText(root, ['show', `${commit}:./${path}`]);
   } catch {
     return undefined;
   }

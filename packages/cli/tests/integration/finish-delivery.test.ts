@@ -674,6 +674,61 @@ function qualityReview(cwd: string) {
   };
 }
 
+it('withdraws verified closure when a later review objects to just one approved file', () => {
+  withTask((work, cwd) => {
+    reviewedFeature(work, cwd, 'no review');
+    const review = qualityReview(cwd);
+    const approval = review.run(
+      '--context',
+      `${ticketPath}/spec.md`,
+      '--',
+      'answer.cjs',
+      `${ticketPath}/ticket.md`,
+      `${ticketPath}/verify.md`,
+    );
+    expect(approval.status).toBe('approved');
+    expect(work.verify().state).toBe('changed');
+    const receipt = work.read(receiptPath);
+    const tests = work.attempts();
+    const bin = installReviewer();
+    writeTestFile(
+      bin,
+      'claude',
+      String.raw`${claudeReviewerShellPrelude()}
+printf '{"schema_version":1,"dispatch_id":"%s","reviewer_agent":"claude","verdict":"request_changes","summary":"Incorrect result","findings":[{"severity":"error","message":"Check the answer"}]}\n' "$dispatch_id"`,
+    );
+    const objectTo = (file: string) => {
+      const result = runCliSync(
+        ['review', 'run', 'quality-review', '--json', '--no-input', '--', file],
+        {
+          cwd,
+          env: {
+            PATH: `${bin}:/usr/bin:/bin`,
+            SAFEWORD_AGENT_RUNTIME: 'codex',
+            SAFEWORD_NO_UPDATE_CHECK: '1',
+            SAFEWORD_REVIEW_KEY_ROOT: nodePath.join(cwd, '.review-keys'),
+          },
+        },
+      );
+      const { data } = JSON.parse(result.stdout);
+      expect(data.status).toBe('changes_requested');
+      return data.review_id as string;
+    };
+    objectTo('obsolete.cjs');
+    expect(work.status().state).toBe('healthy');
+    expect(work.ready()).toBe(true);
+    const objection = objectTo('answer.cjs');
+    expect(review.status(approval.review_id).data.status).toBe('superseded');
+    const blocked = { state: 'action_required', data: { gap: expect.stringContaining(objection) } };
+    expect.soft(work.status()).toMatchObject(blocked);
+    expect.soft(work.ready()).toBe(false);
+    expect(work.read(receiptPath)).toBe(receipt);
+    expect.soft(work.verify()).toMatchObject(blocked);
+    expect.soft(work.attempts()).toEqual(tests);
+    expect(existsSync(nodePath.join(cwd, receiptPath))).toBe(false);
+  });
+});
+
 it('points a stale saved diff to the current whole-change approval only while it covers the work', () => {
   withTask((work, cwd) => {
     work.git('update-ref', 'refs/remotes/origin/main', work.head);
@@ -930,6 +985,51 @@ it('accepts the documented warning verdict after a recorded audit', () => {
     work.commit('record the passing audit with warnings');
     const result = work.verify();
     expect(result.state, JSON.stringify(result)).toBe('changed');
+  });
+});
+
+it('records the completed audit on master and keeps the verdict independent of the summary', () => {
+  withTask((work, cwd) => {
+    reviewedFeature(work, cwd, 'no audit');
+    work.git('switch', '-qc', 'delivery', 'HEAD^');
+    work.git('update-ref', 'refs/heads/master', work.git('rev-parse', 'origin/main'));
+    work.git('update-ref', '-d', 'refs/remotes/origin/main');
+    work.git('update-ref', '-d', 'refs/heads/main');
+    work.write('.project/quality-state-test.json', JSON.stringify({ activeTicket: 'ABC123' }));
+    const record = (name: string) =>
+      runCliSync(['project', 'record-skill-invocation', name, 'test', '--json'], {
+        cwd,
+        env: { SAFEWORD_AGENT_RUNTIME: 'claude' },
+      });
+    const report = `${ticketPath}/verify.md`;
+    const original = work.read(report);
+    expect(record('audit').exitCode).toBe(0);
+    work.write(report, `${original}\nDifferent evidence\n`);
+    expect(record('audit-passed').exitCode).not.toBe(0);
+    work.write(report, original);
+    expect(record('audit-passed').exitCode).toBe(0);
+    expect(work.read(report)).toContain('Audit passed');
+    work.write(report, `${original}\nNo issues found in the two examples.\n`);
+    closeFeature(work, `${ticketPath}/ticket.md`, 'complete');
+    expect(work.verify().state).toBe('changed');
+    expect(work.ready()).toBe(true);
+  });
+});
+
+it('points to a missing base before a feature audit starts', () => {
+  withTask((work, cwd) => {
+    reviewedFeature(work, cwd, 'no audit');
+    work.git('switch', '-qc', 'delivery', 'HEAD^');
+    work.write('.project/quality-state-test.json', JSON.stringify({ activeTicket: 'ABC123' }));
+    const log = '.project/skill-invocations.log';
+    const before = work.read(log);
+    const result = runCliSync(['project', 'record-skill-invocation', 'audit', 'test', '--json'], {
+      cwd,
+      env: { SAFEWORD_AGENT_RUNTIME: 'claude', SAFEWORD_AUDIT_BASE_REF: 'missing-base' },
+    });
+    expect(result.exitCode).not.toBe(0);
+    expect(result.stdout).toContain('SAFEWORD_AUDIT_BASE_REF');
+    expect(work.read(log)).toBe(before);
   });
 });
 

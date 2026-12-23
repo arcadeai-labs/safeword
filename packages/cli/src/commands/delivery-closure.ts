@@ -47,6 +47,23 @@ export function deliveryClosure(cwd: string, ticketId: string, command: Command)
   const effects = { files, network };
   function inspect() {
     const status = inspectDelivery(root, ticketId);
+    if (status.canVerify && status.head && status.ticket.type === 'feature') {
+      const missing =
+        featureEvidenceGap(root, status.directory, ticketId, status.head) ??
+        contributorClosureGap(root, ticketId, status.directory);
+      if (missing)
+        return {
+          ...status,
+          closure: 'unverified' as const,
+          missing: true,
+          reason: missing,
+          nextActions: [],
+        };
+    }
+    return nextStep(status);
+  }
+
+  function nextStep(status: ReturnType<typeof inspectDelivery>) {
     const { ticket } = status;
     function suggest(reason: string, lookup: string) {
       return {
@@ -120,14 +137,8 @@ export function deliveryClosure(cwd: string, ticketId: string, command: Command)
       return report(before, `Ignore ${target} in Git before running final checks.`);
     }
     invalidate(target);
+    if ('missing' in before) return report(before);
     const { directory, ticket, head } = before;
-    const evidenceGap = () =>
-      ticket.type === 'feature'
-        ? (featureEvidenceGap(root, directory, ticketId, head) ??
-          contributorClosureGap(root, ticketId, directory))
-        : undefined;
-    const missing = evidenceGap();
-    if (missing) return report(inspect(), missing);
     network.push({
       kind: 'project-tests',
       target: 'Configured project test commands may access the network',
@@ -147,14 +158,17 @@ export function deliveryClosure(cwd: string, ticketId: string, command: Command)
         'The checkout changed during verification. Review the changes and verify the final commit again.',
       );
     // The ignored proof and review records can change during tests without moving HEAD.
-    const lost = evidenceGap();
-    if (lost) return report(after, lost);
+    if ('missing' in after) return report(after);
     atomicWriteFile(
       receipt,
       `${JSON.stringify({ schema_version: 2, ticket_id: ticketId, head_sha: head })}\n`,
     );
     files.push({ kind: 'receipt', target, operation: 'write' });
-    return report(inspect(), undefined, before.closure !== 'verified');
+    return report(
+      { ...after, closure: 'verified', reason: undefined, nextActions: [] },
+      undefined,
+      before.closure !== 'verified',
+    );
   }
 
   let lock: string | undefined;

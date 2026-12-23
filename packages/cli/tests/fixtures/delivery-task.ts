@@ -86,7 +86,11 @@ function taskProject(cwd: string) {
       },
     });
     expect(result.timedOut).toBe(false);
-    const body = JSON.parse(result.stdout) as { state: string; schema_version: number };
+    const body = JSON.parse(result.stdout) as {
+      state: string;
+      schema_version: number;
+      data: unknown;
+    };
     expect(body, result.stderr).toMatchObject({
       schema_version: 1,
       data: { command: `ticket ${command}` },
@@ -101,7 +105,13 @@ function taskProject(cwd: string) {
     read,
     attempts: () =>
       existsSync(nodePath.join(cwd, 'attempts')) ? read('attempts').trim().split('\n') : [],
-    ready: () => evaluatePrReadiness(cwd, undefined).ok,
+    ready: () =>
+      evaluatePrReadiness(
+        cwd,
+        undefined,
+        process.env,
+        () => invoke('delivery-status', '--offline').data,
+      ).ok,
     status: () => invoke('delivery-status', '--offline'),
     verify: (...flags: string[]) => invoke('verify-closure', ...flags),
   };

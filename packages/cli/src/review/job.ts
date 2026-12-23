@@ -1528,19 +1528,11 @@ function readTargets(cwd: string, record: ReviewJobRecord): string[] {
 
 /** Other authenticated reviews of the approval's kind that read a file it read, newest first. */
 function sameWorkReviews(cwd: string, approval: ReviewJobRecord): ReviewJobRecord[] {
-  if (!existsSync(jobsDirectory(cwd))) return [];
   const reviewed = new Set(readTargets(cwd, approval));
-  return readdirSync(jobsDirectory(cwd))
-    .filter(name => /^[a-f\d-]{36}\.json$/u.test(name) && name !== `${approval.id}.json`)
-    .flatMap(name => {
-      try {
-        return [readJob(cwd, name.slice(0, -5))];
-      } catch {
-        return []; // An unauthenticated record cannot overturn an authenticated verdict.
-      }
-    })
+  return reviewJobs(cwd)
     .filter(
       other =>
+        other.id !== approval.id &&
         other.kind === approval.kind &&
         readTargets(cwd, other).some(target => reviewed.has(target)),
     )
@@ -2560,7 +2552,7 @@ function hasCurrentFingerprint(cwd: string, record: ReviewJobRecord): boolean {
 
 function reviewJobs(cwd: string) {
   const directory = jobsDirectory(cwd);
-  if (!existsSync(directory)) return [];
+  if (!existsSync(directory) || !reviewIntegrityKeyExists()) return [];
   return readdirSync(directory).flatMap(file => {
     if (!file.endsWith('.json') || !isJobId(file.slice(0, -5))) return [];
     try {
@@ -2686,12 +2678,29 @@ function deliveryObjections(cwd: string, current: ReviewJobRecord): PriorReview[
   });
 }
 
+function collectReview(id: string) {
+  return { gap: `Collect the existing review with safeword review status ${id}.` };
+}
+
+// A review of even one file can overturn the whole-change approval.
+function currentDeliveryApproval(cwd: string, approval: ReviewJobRecord) {
+  const newer = supersedingReview(cwd, approval);
+  if (!newer) return { approval };
+  if (newer.running) return collectReview(newer.id);
+  return {
+    gap: `A later review requested changes to part of the approved work. Check the findings from review ${newer.id} before repeating the whole-change review.`,
+  };
+}
+
 /** Resolve current whole-change reviews without dispatching another reviewer. */
-export function deliveryReview(cwd: string, spec: string, revisions: Iterable<DeliveryRevision>) {
+export function deliveryReview(
+  cwd: string,
+  spec: string,
+  revisions: Iterable<DeliveryRevision>,
+): { approval: ReviewJobRecord; gap?: never } | { gap: string; approval?: never } {
   const matches = matchingDeliveryReviews(cwd, scopedReviews(cwd, spec), revisions);
-  const pending = [...matches].find(job => job.state === 'running' || job.state === 'launching');
-  if (pending)
-    return { gap: `Collect the existing review with safeword review status ${pending.id}.` };
+  const pending = [...matches].find(job => isActiveReviewJob(job) && !isActiveJobPastDeadline(job));
+  if (pending) return collectReview(pending.id);
   const approvals: ReviewJobRecord[] = [];
   const resolved = resolvedObjections(matches);
   for (const job of matches) {
@@ -2704,7 +2713,7 @@ export function deliveryReview(cwd: string, spec: string, revisions: Iterable<De
     if (hasIndependentApproval(data)) approvals.push(job);
   }
   const approval = approvals.toSorted(newestFirst)[0];
-  if (approval) return { approval };
+  if (approval) return currentDeliveryApproval(cwd, approval);
   return {
     gap: 'Request one independent review of every changed file. Include the ticket spec as a target if changed, otherwise as context.',
   };

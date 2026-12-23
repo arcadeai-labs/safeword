@@ -60,9 +60,21 @@ export function closurePreimages(
 }
 
 function changedPaths(root: string, from: string, to: string) {
-  return gitText(root, ['diff', '--name-only', '--no-renames', '-z', from, to, '--'])
+  // Keep changes outside a nested project visible to whole-change review.
+  const prefix = gitText(root, ['rev-parse', '--show-prefix']).trimEnd();
+  return gitText(root, [
+    'diff',
+    '--no-relative',
+    '--name-only',
+    '--no-renames',
+    '-z',
+    from,
+    to,
+    '--',
+  ])
     .split('\0')
-    .filter(Boolean);
+    .filter(Boolean)
+    .map(path => (prefix ? paths.posix.relative(prefix, path) : path));
 }
 
 // Review status may substitute only this plan's committed checklist progress.
@@ -88,7 +100,16 @@ export function addedPatchSpec(root: string, targets: ReadonlySet<string>): stri
   if (targets.size !== 1 || ![...targets][0]?.endsWith('.diff')) return;
   const base = auditBase(root, 'HEAD');
   if (!base) return;
-  const added = gitText(root, ['diff', '--diff-filter=A', '--name-only', '-z', base, 'HEAD', '--']);
+  const added = gitText(root, [
+    'diff',
+    '--relative',
+    '--diff-filter=A',
+    '--name-only',
+    '-z',
+    base,
+    'HEAD',
+    '--',
+  ]);
   return added
     .split('\0')
     .find(

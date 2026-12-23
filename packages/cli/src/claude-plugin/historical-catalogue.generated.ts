@@ -8,11 +8,11 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/agents/safeword-reviewer.md':
         '54f2b47dec3639b711b7c2557b017c452b4667aa7092296a01328c7b5668efaf',
       '.claude/skills/audit/SKILL.md':
-        '3f3014b6b12ec8ae28c58f75cac5214430b3fd71b857c8a259695bbe3ab87cc0',
+        'dd19391e001953b64562bc061003215d10a32c8c996333cb7b2c4ce398910f75',
       '.claude/skills/bdd/DISCOVERY.md':
         '27681dc600d4eec5f08f1b747edb6348709a0e661eb74f0ff8c6d01ce86395e5',
       '.claude/skills/bdd/DONE.md':
-        'c239442c5587df2da04395d369c3f18bc7ffe97cf9576a58b1b0334961537d1f',
+        'f83149342269cf9617f77d008007000da0a2ae3b4d8751bf7dd53ee961114c18',
       '.claude/skills/bdd/PLAN_EXECUTION.md':
         'b32e1b0778773165d0a66bd49d0a57ffc7653c8707381d89090268b3dc56853d',
       '.claude/skills/bdd/PLAN_IMPLEMENTATION.md':
@@ -28,7 +28,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/bdd/TDD.md':
         '2b6ef154a62054d7a72d4df670416147b6445f8a957c2c0f3aee494df49c8a8b',
       '.claude/skills/bdd/VERIFY.md':
-        '85420d02518e07575f8616bfe4dd75d415581d54b9c539a60037fc5c01434507',
+        '3cc18d180334d6a7057e97422bf4af45df7af19b1cbde663a843c85c7894fac5',
       '.claude/skills/brainstorm/SKILL.md':
         'fe99638bd1621cbd5fe3780a8d39023d4b175e3be2aef2e60d0ebe7558848f2e',
       '.claude/skills/cleanup-zombies/SKILL.md':

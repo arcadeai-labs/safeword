@@ -21,13 +21,18 @@ function git(projectDirectory: string, args: string[]): string | undefined {
 /** Match the diff inspected by audit-scope.sh, both at invocation and at closure. */
 export function auditBase(root: string, head: string): string | undefined {
   const configured = process.env.SAFEWORD_AUDIT_BASE_REF;
-  for (const ref of configured ? [configured] : ['origin/main', 'main']) {
-    const tip = git(root, ['rev-parse', '--verify', '--end-of-options', ref]);
-    if (!tip) continue;
-    const base = git(root, ['merge-base', tip, head]);
-    if (base && (base !== head || configured)) return base;
+  const commit = (ref: string) =>
+    git(root, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${ref}^{commit}`]);
+  let tip = configured ? commit(configured) : commit('origin/HEAD');
+  if (!configured && !tip) {
+    const main = commit('origin/main') ?? commit('main');
+    const master = commit('origin/master') ?? commit('master');
+    if (main && master && main !== master) return;
+    tip = main ?? master;
   }
-  return undefined;
+  if (!tip) return;
+  const base = git(root, ['merge-base', tip, head]);
+  return base === head && !configured ? undefined : base;
 }
 
 /** Select the nearest divergence point, trusting local default-branch refs as Git does. */
