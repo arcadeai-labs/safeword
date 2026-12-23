@@ -42,7 +42,7 @@ case "$1" in
   version) if [ -n "$GO_LINT_REMOVE_PACKAGE" ]; then mv -- "$GO_LINT_REMOVE_PACKAGE" "$GO_LINT_REMOVE_PACKAGE-moved"; fi; printf '2.13.2\n'; exit 0 ;;
   fmt) if [ "$GO_LINT_FORMAT_FAIL" = 1 ]; then printf 'formatter unavailable\n' >&2; exit 2; fi; exit 0 ;;
   run)
-    if [ "$GO_LINT_HOLD" = 1 ]; then printf '%s' "$$" > "$GO_LINT_READY"; exec sleep 60; fi
+    if [ "$GO_LINT_HOLD" = 1 ]; then printf '%s' "$$" > "$GO_LINT_READY.tmp"; mv -- "$GO_LINT_READY.tmp" "$GO_LINT_READY"; exec sleep 60; fi
     if [ "$GO_LINT_BLOCK_CLEANUP" = 1 ]; then rm -- "$3"; mkdir -- "$3"; fi
     printf '%s\n' "$GO_LINT_DIAGNOSTIC"; exit 1 ;;
 esac
@@ -231,6 +231,8 @@ describe('Go lint process boundary', () => {
           readdirSync(root).filter(name => name.startsWith('.safeword-go-lint-')),
         ).toHaveLength(1);
         const linterPid = Number(readFileSync(env.GO_LINT_READY, 'utf8'));
+        // PID 0 would probe this process group, which is always alive.
+        expect(linterPid).toBeGreaterThan(0);
         child.kill(signal);
         const termination = await exited;
         expect(termination.signal).toBe(signal);

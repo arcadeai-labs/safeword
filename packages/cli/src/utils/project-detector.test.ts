@@ -4,10 +4,14 @@
  * These are pure unit tests for the detectProjectType function.
  */
 
-import { spawnSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import nodePath from 'node:path';
 import process from 'node:process';
+import { promisify } from 'node:util';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -24,6 +28,53 @@ import {
   detectProjectType,
   detectPythonType,
 } from './project-detector.js';
+
+const execute = promisify(execFile);
+
+/** Serve one tiny `typescript` package so Bun's auto-install needs no network. */
+async function startTypescriptRegistry(): Promise<{ url: string; close: () => void }> {
+  const directory = createTemporaryDirectory();
+  let tarball: Buffer;
+  try {
+    writeTestFile(directory, 'package/package.json', '{"name":"typescript","version":"5.9.3"}\n');
+    tarball = execFileSync('tar', ['-czf', '-', '-C', directory, 'package']);
+  } finally {
+    removeTemporaryDirectory(directory);
+  }
+  const integrity = `sha512-${createHash('sha512').update(tarball).digest('base64')}`;
+  let url = '';
+  const server = createServer((request, response) => {
+    if (request.url === '/typescript.tgz') {
+      response.end(tarball);
+      return;
+    }
+    response.setHeader('content-type', 'application/json');
+    response.end(
+      JSON.stringify({
+        name: 'typescript',
+        'dist-tags': { latest: '5.9.3' },
+        versions: {
+          '5.9.3': {
+            name: 'typescript',
+            version: '5.9.3',
+            dist: { tarball: `${url}typescript.tgz`, integrity },
+          },
+        },
+      }),
+    );
+  });
+  await new Promise<void>(resolve => {
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+  return {
+    url,
+    close: () => {
+      server.closeAllConnections();
+      server.close();
+    },
+  };
+}
 
 describe('detectProjectType', () => {
   describe('Test 4.1: Detects TypeScript project', () => {
@@ -389,11 +440,12 @@ describe('detectProjectType', () => {
       expect(detectProjectType({}, project).typescriptAvailable).toBe(false);
     });
 
-    it('ignores the Bun global install cache when the CLI runs under Bun', () => {
+    it('ignores the Bun global install cache when the CLI runs under Bun', async () => {
       // Bun's resolver falls back to its install cache, auto-installing a missing
       // package from the registry. Isolate that cache, prove Bun's own resolver
       // finds typescript through it, then require detection to ignore it.
       const bunCache = createTemporaryDirectory();
+      const registry = await startTypescriptRegistry();
       try {
         const detector = nodePath.join(import.meta.dirname, 'project-detector.ts');
         const manifest = JSON.stringify(nodePath.join(cwd, 'package.json'));
@@ -407,12 +459,16 @@ describe('detectProjectType', () => {
             available: detectProjectType({}, ${JSON.stringify(cwd)}).typescriptAvailable,
           }));`;
         writeTestFile(cwd, 'package.json', '{"name":"fixture"}\n');
-        const result = spawnSync('bun', ['--eval', script], {
+        // Async: a synchronous spawn would block the registry this process serves.
+        const { stdout } = await execute('bun', ['--eval', script], {
           cwd,
-          encoding: 'utf8',
-          env: { ...process.env, BUN_INSTALL_CACHE_DIR: bunCache },
+          env: {
+            ...process.env,
+            BUN_CONFIG_REGISTRY: registry.url,
+            BUN_INSTALL_CACHE_DIR: bunCache,
+          },
         });
-        const { resolved, available } = JSON.parse(result.stdout) as {
+        const { resolved, available } = JSON.parse(stdout) as {
           resolved: string | null;
           available: boolean;
         };
@@ -420,6 +476,7 @@ describe('detectProjectType', () => {
         expect(resolved, 'Bun did not resolve typescript through its cache').toContain(bunCache);
         expect(available).toBe(false);
       } finally {
+        registry.close();
         removeTemporaryDirectory(bunCache);
       }
     });
