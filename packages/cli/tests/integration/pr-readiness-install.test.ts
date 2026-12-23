@@ -22,6 +22,7 @@ import { codexAsset } from '../helpers/codex-candidate.js';
 vi.mock('../../src/claude-plugin/profile.js', () => ({
   observeClaudeProfile: () => ({}),
   claudeInstallRequiresMutation: () => true,
+  plannedClaudeUserSettingsEffects: () => [],
 }));
 
 vi.mock('../../src/claude-plugin/status.js', () => ({

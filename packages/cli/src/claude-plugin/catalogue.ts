@@ -419,7 +419,7 @@ function pluginManifest(): string {
         'AI coding agent workflows: BDD, auto-linting, quality reviews, debugging, and refactoring. Run safeword install in a project to enroll it.',
       author: { name: 'safeword' },
       homepage: 'https://safeword.dev',
-      repository: 'https://github.com/ArcadeAI/safeword',
+      repository: 'https://github.com/arcadeai-labs/safeword',
       license: 'MIT',
       skills: skillsPlaceholder,
       keywords: keywordsPlaceholder,

@@ -1,12 +1,12 @@
 # SAFEWORD - AI Agent Configuration CLI
 
-[![CI](https://github.com/ArcadeAI/safeword/actions/workflows/ci.yml/badge.svg)](https://github.com/ArcadeAI/safeword/actions/workflows/ci.yml)
+[![CI](https://github.com/arcadeai-labs/safeword/actions/workflows/ci.yml/badge.svg)](https://github.com/arcadeai-labs/safeword/actions/workflows/ci.yml)
 
 **Problem**: AI agents write code without tests, skip design validation, and lack consistency across projects.
 
 **Solution**: Portable patterns and guides that enforce test-first development (BDD/TDD), quality standards, and best practices across all your projects.
 
-**Repository**: <https://github.com/ArcadeAI/safeword>
+**Repository**: <https://github.com/arcadeai-labs/safeword>
 
 ---
 
@@ -947,4 +947,4 @@ paths and runtime identity would still point at the base version.
 
 - **Claude Code docs**: <https://code.claude.com/docs>
 - **OpenAI Codex docs**: <https://developers.openai.com/codex>
-- **This repo**: <https://github.com/ArcadeAI/safeword>
+- **This repo**: <https://github.com/arcadeai-labs/safeword>

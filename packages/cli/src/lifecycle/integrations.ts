@@ -8,7 +8,7 @@ import {
   pluginHookManifest,
   projectHookCommand,
 } from '../claude-plugin/hook-manifest.js';
-import { type CliResult, createResult, type Effects } from '../cli-protocol/result.js';
+import { type CliResult, createResult, type Effect, type Effects } from '../cli-protocol/result.js';
 import { codexPluginHookCommand } from '../codex-plugin/hooks.js';
 import {
   cursorPluginBindings,
@@ -365,11 +365,19 @@ function installEffects(agent: 'claude' | 'codex', scope: 'project' | 'user'): E
 
 function claudeEffects(context: LifecycleContext): Effects {
   const observed = context.observation as
-    { readonly installRequired?: boolean; readonly plugin?: unknown } | undefined;
+    | {
+        readonly installRequired?: boolean;
+        readonly plugin?: unknown;
+        readonly userSettingsEffects?: readonly Effect[];
+      }
+    | undefined;
   if (context.operation === 'install') {
-    return observed?.installRequired === false
-      ? EMPTY_EFFECTS
-      : installEffects('claude', context.scope);
+    if (observed?.installRequired === false) return EMPTY_EFFECTS;
+    const effects = installEffects('claude', context.scope);
+    return {
+      ...effects,
+      configuration: [...effects.configuration, ...(observed?.userSettingsEffects ?? [])],
+    };
   }
   if (context.operation === 'check') return EMPTY_EFFECTS;
   return observed?.plugin === undefined
@@ -645,8 +653,11 @@ const claude = defineIntegrationAdapter({
     async observePrecondition(context) {
       if (context.operation === 'uninstall' && !context.agents.includes('claude'))
         return claudeRetainsProject(context.cwd, context.environment);
-      const { claudeInstallRequiresMutation, observeClaudeProfile } =
-        await import('../claude-plugin/profile.js');
+      const {
+        claudeInstallRequiresMutation,
+        observeClaudeProfile,
+        plannedClaudeUserSettingsEffects,
+      } = await import('../claude-plugin/profile.js');
       return {
         ...observeClaudeProfile(
           context.cwd,
@@ -654,6 +665,7 @@ const claude = defineIntegrationAdapter({
         ),
         ...(context.operation === 'install' && {
           installRequired: claudeInstallRequiresMutation(context.cwd, context.scope),
+          userSettingsEffects: plannedClaudeUserSettingsEffects(context.cwd, context.scope),
         }),
       };
     },

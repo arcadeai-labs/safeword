@@ -109,6 +109,7 @@ vi.mock('../../src/claude-plugin/profile.js', () => ({
   observeClaudeProfile: () =>
     profileState.claude ? { plugin: { installed: true } } : { plugin: undefined },
   claudeInstallRequiresMutation: () => !profileState.claude,
+  plannedClaudeUserSettingsEffects: () => [],
   uninstallClaudePlugin: () => {
     const changed = profileState.claude;
     profileState.claude = false;

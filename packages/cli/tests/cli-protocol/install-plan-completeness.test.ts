@@ -433,7 +433,7 @@ fs.writeFileSync('package-lock.json', JSON.stringify({ lockfileVersion: 3 }) + '
     });
     writeFileSync(
       nodePath.join(runtime.codexHome, 'config.toml'),
-      '[marketplaces.safeword]\nsource = "https://github.com/ArcadeAI/safeword.git"\nref = "main"\n',
+      '[marketplaces.safeword]\nsource = "https://github.com/arcadeai-labs/safeword.git"\nref = "main"\n',
     );
     const environment = {
       CODEX_HOME: runtime.codexHome,
@@ -534,7 +534,7 @@ fs.writeFileSync('package-lock.json', JSON.stringify({ lockfileVersion: 3 }) + '
     });
     writeFileSync(
       nodePath.join(runtime.codexHome, 'config.toml'),
-      '[marketplaces.safeword]\nsource = "https://github.com/ArcadeAI/safeword.git"\nref = "main"\n',
+      '[marketplaces.safeword]\nsource = "https://github.com/arcadeai-labs/safeword.git"\nref = "main"\n',
     );
     const environment = {
       CODEX_HOME: runtime.codexHome,
@@ -616,7 +616,7 @@ fs.writeFileSync('package-lock.json', JSON.stringify({ lockfileVersion: 3 }) + '
     });
     writeFileSync(
       nodePath.join(runtime.codexHome, 'config.toml'),
-      '[marketplaces.safeword]\nsource = "https://github.com/ArcadeAI/safeword.git"\nref = "main"\n',
+      '[marketplaces.safeword]\nsource = "https://github.com/arcadeai-labs/safeword.git"\nref = "main"\n',
     );
     const environment = {
       CODEX_HOME: runtime.codexHome,
@@ -676,7 +676,7 @@ fs.writeFileSync('package-lock.json', JSON.stringify({ lockfileVersion: 3 }) + '
     });
     writeFileSync(
       nodePath.join(runtime.codexHome, 'config.toml'),
-      '[marketplaces.safeword]\nsource = "https://github.com/ArcadeAI/safeword.git"\nref = "main"\n',
+      '[marketplaces.safeword]\nsource = "https://github.com/arcadeai-labs/safeword.git"\nref = "main"\n',
     );
     const environment = {
       CODEX_HOME: runtime.codexHome,
@@ -818,11 +818,11 @@ set -eu
 case "$*" in
   '--version') echo '2.1.170' ;;
   'plugin marketplace list --json')
-    echo '[{"name":"safeword","source":{"source":"git","url":"https://github.com/ArcadeAI/safeword.git","ref":"${marketplaceReference}"}}]'
+    echo '[{"name":"safeword","source":{"source":"git","url":"https://github.com/arcadeai-labs/safeword.git","ref":"${marketplaceReference}"}}]'
     ;;
   'plugin marketplace add '*' --scope project')
     mkdir -p .claude
-    echo '{"extraKnownMarketplaces":{"safeword":{"source":{"source":"git","url":"https://github.com/ArcadeAI/safeword.git","ref":"${marketplaceReference}"}}}}' > .claude/settings.json
+    echo '{"extraKnownMarketplaces":{"safeword":{"source":{"source":"git","url":"https://github.com/arcadeai-labs/safeword.git","ref":"${marketplaceReference}"}}}}' > .claude/settings.json
     ;;
   'plugin list --json')
     if [ -f ${JSON.stringify(claudeInstalled)} ]; then

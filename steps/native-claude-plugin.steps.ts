@@ -81,7 +81,7 @@ const REPO_ROOT = nodePath.resolve(import.meta.dirname, '..');
 const PLUGIN_ROOT = candidatePlugin;
 const EXPECTED_VERSION = SAFEWORD_SCHEMA.version;
 const OFFICIAL_MARKETPLACE_REF = EXPECTED_VERSION.includes('-') ? `v${EXPECTED_VERSION}` : 'stable';
-const OFFICIAL_MARKETPLACE_SOURCE = `https://github.com/ArcadeAI/safeword.git#${OFFICIAL_MARKETPLACE_REF}`;
+const OFFICIAL_MARKETPLACE_SOURCE = `https://github.com/arcadeai-labs/safeword.git#${OFFICIAL_MARKETPLACE_REF}`;
 
 function pluginCachePath(root: string): string {
   return nodePath.join(root, 'cache', 'safeword', EXPECTED_VERSION);
@@ -2037,7 +2037,7 @@ Given(
           {
             name: 'safeword',
             source: 'git',
-            url: 'https://github.com/ArcadeAI/safeword.git',
+            url: 'https://github.com/arcadeai-labs/safeword.git',
             ref: `v${EXPECTED_VERSION}`,
           },
         ],
@@ -2285,7 +2285,7 @@ Given(
         {
           name: 'safeword',
           source: 'git',
-          url: 'https://github.com/ArcadeAI/safeword.git',
+          url: 'https://github.com/arcadeai-labs/safeword.git',
           ref: `v${EXPECTED_VERSION}`,
         },
       ],
@@ -3639,7 +3639,7 @@ Then(
       {
         name: 'safeword',
         source: 'git',
-        url: 'https://github.com/ArcadeAI/safeword.git',
+        url: 'https://github.com/arcadeai-labs/safeword.git',
         ref: OFFICIAL_MARKETPLACE_REF,
       },
     ]);
