@@ -22,7 +22,7 @@ import type { SafewordWorld } from './world.js';
 const CLI_PATH = nodePath.resolve(import.meta.dirname, '../../dist/cli.js');
 const REPO_PLUGIN = nodePath.resolve(import.meta.dirname, '../../../../plugin');
 const OFFERED_VERSION = '1.1.0';
-const MARKETPLACE_URL = 'https://github.com/ArcadeAI/safeword.git';
+const MARKETPLACE_URL = 'https://github.com/arcadeai-labs/safeword.git';
 // installClaudePlugin expects the prerelease-aware ref officialMarketplaceSource() uses.
 const MARKETPLACE_REF = SAFEWORD_SCHEMA.version.includes('-')
   ? `v${SAFEWORD_SCHEMA.version}`
