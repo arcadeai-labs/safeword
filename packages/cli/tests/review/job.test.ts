@@ -1281,6 +1281,10 @@ describe('durable review jobs', () => {
     const executableWorker = COMPLETE_WORKER.replace(
       'reviewer_output: {',
       () => APPROVED_RED_ATTESTATION,
+    ).replace(
+      "record.state = 'completed';",
+      // Like the real worker, save our own PID: the launcher may not have recorded it yet.
+      "record.state = 'completed'; record.pid = process.pid;",
     );
     // Keep the worker alive after publishing its signed result, until the retry returns.
     const held = nodePath.join(cwd, 'hold-worker');
