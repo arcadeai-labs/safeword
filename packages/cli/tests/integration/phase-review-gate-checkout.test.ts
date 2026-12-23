@@ -1,8 +1,8 @@
 /**
  * A session launched in one enrolled checkout advances a ticket in another
  * (arcadeai-labs/safeword issue 16). The gate decides from the stamps of the
- * checkout that owns the ticket, waits for a slow receipt lookup it still has
- * time for, and names the stamp log it read when it refuses.
+ * checkout that owns the ticket, waits for a slow receipt lookup without letting
+ * a stuck one use up the time, and names the stamp log it read when it refuses.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -18,6 +18,7 @@ const GATE_PATH = nodePath.resolve(__dirname, '../../templates/hooks/pre-tool-qu
 const STAMP_PATH = nodePath.resolve(__dirname, '../../templates/hooks/write-review-stamp.ts');
 const TICKET = 'T1AAAA-cross-checkout';
 const REVIEW_ID = 'b3f1c2d4-0000-4000-8000-000000000016';
+const NEWER_REVIEW_ID = 'b3f1c2d4-0000-4000-8000-000000000017';
 
 const TICKET_BODY = `---
 id: T1AAAA
@@ -51,23 +52,23 @@ describe('phase gate for a ticket in another checkout (issue 16)', () => {
     expect(spawnSync('git', ['init', '-q', '-b', 'main', directory]).status).toBe(0);
   }
 
-  /** The one Safeword CLI both sides ask about a review, answering after `delayMs`. */
-  function installCli(delayMs: number): void {
-    const answer = JSON.stringify({
-      data: {
-        review_id: REVIEW_ID,
-        status: 'approved',
-        review_kind: 'quality-review',
-        review_targets: [`.project/tickets/${TICKET}/ticket.md`],
-        independence: 'cross-agent',
-        author_agent: 'claude',
-        actual_reviewer: 'codex',
-      },
-    });
+  /** The one Safeword CLI both sides ask about a review, slowed for the reviews in `delaysMs`. */
+  function installCli(delaysMs: Record<string, number> = {}): void {
+    const answer = {
+      status: 'approved',
+      review_kind: 'quality-review',
+      review_targets: [`.project/tickets/${TICKET}/ticket.md`],
+      independence: 'cross-agent',
+      author_agent: 'claude',
+      actual_reviewer: 'codex',
+    };
     mkdirSync(nodePath.join(pluginRoot, 'runtime'), { recursive: true });
     writeFileSync(
       nodePath.join(pluginRoot, 'runtime', 'cli.js'),
-      `await Bun.sleep(${delayMs});\nprocess.stdout.write(${JSON.stringify(answer)});\n`,
+      `const id = process.argv[process.argv.indexOf('status') + 1];
+await Bun.sleep(${JSON.stringify(delaysMs)}[id] ?? 0);
+process.stdout.write(JSON.stringify({ data: { review_id: id, ...${JSON.stringify(answer)} } }));
+`,
     );
   }
 
@@ -80,7 +81,7 @@ describe('phase gate for a ticket in another checkout (issue 16)', () => {
     SAFEWORD_PLUGIN_CLI: '',
   });
 
-  function stampIntakeIn(directory: string): void {
+  function stampIntakeIn(directory: string, reviewId = REVIEW_ID): void {
     const result = spawnSync(
       'bun',
       [
@@ -90,7 +91,7 @@ describe('phase gate for a ticket in another checkout (issue 16)', () => {
         '--phase',
         'intake',
         '--review-id',
-        REVIEW_ID,
+        reviewId,
         '--author-agent',
         'claude',
         '--reviewer-agent',
@@ -131,7 +132,7 @@ describe('phase gate for a ticket in another checkout (issue 16)', () => {
     pluginRoot = nodePath.join(root, 'plugin');
     enrol(launch);
     enrol(owner);
-    installCli(0);
+    installCli();
   });
 
   afterEach(() => {
@@ -152,7 +153,15 @@ describe('phase gate for a ticket in another checkout (issue 16)', () => {
 
   it('waits for the only CLI that can confirm the stamp instead of reporting it missing', () => {
     stampIntakeIn(owner);
-    installCli(5500);
+    installCli({ [REVIEW_ID]: 5500 });
+
+    expectHookAllow(advanceOwnerTicket());
+  }, 30_000);
+
+  it('leaves time to confirm an older stamp when the lookup of the newest one hangs', () => {
+    stampIntakeIn(owner);
+    stampIntakeIn(owner, NEWER_REVIEW_ID);
+    installCli({ [NEWER_REVIEW_ID]: 60_000 });
 
     expectHookAllow(advanceOwnerTicket());
   }, 30_000);
