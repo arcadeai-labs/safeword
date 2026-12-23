@@ -548,7 +548,7 @@ Then(
   'the aggregate event blocks the prompt without writing execution proof',
   function (this: NativeClaudePluginWorld) {
     assert.equal(this.cacheFixture?.result?.status, 2, this.cacheFixture?.result?.output);
-    assert.match(this.cacheFixture?.result?.output ?? '', /blocked prompt submission/u);
+    assert.match(this.cacheFixture?.result?.output ?? '', /blocked your prompt/u);
     assert.ok(this.cacheFixture);
     assert.equal(
       existsSync(executionProofV2Path(this.cacheFixture.data, this.cacheFixture.project)),

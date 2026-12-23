@@ -279,6 +279,32 @@ describe('product inspiration evidence', () => {
     expect(result.ok).toBe(false);
   });
 
+  it('quotes a product table format its own validator accepts', () => {
+    const evaluate = (table: string) =>
+      evaluateProductInspiration({
+        ticketContent: activatedTicket(),
+        specContent: productSpec(table),
+        evaluationDate: '2026-08-09',
+      });
+    const cells = {
+      reference: VALID_PRODUCT_ROW,
+      search:
+        '| file actionable work | who defaults research well | Linear and GitHub | workflow tools | default research workflow | 2026-08-09 | official docs | no comparable behavior | retained: keep the existing direction |',
+    };
+    for (const [kind, row] of Object.entries(cells)) {
+      const heading = kind === 'search' ? '### Product Unsuccessful Search\n\n' : '';
+      const header = kind === 'search' ? '| Customer job | Framed question |' : PRODUCT_HEADER;
+      const refused = evaluate(`${heading}${header}\n| --- |\n${row}`);
+      if (refused.ok) throw new Error('Expected the broken table to be refused.');
+      const quoted = refused.reason
+        .matchAll(/`(\|[^`]*\|)`/g)
+        .map(match => match[1])
+        .toArray();
+      expect(quoted).toHaveLength(2);
+      expect(evaluate(`${heading}${quoted.join('\n')}\n${row}`).ok).toBe(true);
+    }
+  });
+
   it('accepts the exact complete product unsuccessful-search path', () => {
     const table = [
       '| Customer job | Framed question | Products attempted | Source categories | Queries attempted | Search date | Sources inspected | Why none transfers | Decision retained |',

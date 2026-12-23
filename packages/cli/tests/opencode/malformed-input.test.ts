@@ -87,7 +87,7 @@ describe('OpenCode covered input validation', () => {
         { tool, sessionID: `session-${index}`, callID: `call-${index}` },
         { args },
       );
-      await expect(operation).rejects.toThrow('Safeword denied this OpenCode tool call.');
+      await expect(operation).rejects.toThrow('Safeword blocked this OpenCode tool call.');
     }
   });
 });

@@ -8,6 +8,9 @@ export interface OpenCodeProfilePluginOptions {
 
 const DEFAULT_MARKER_TIMEOUT_MILLISECONDS = 50;
 
+/** First sentence of every generic block; the protection check looks for it in OpenCode's output. */
+export const OPENCODE_DENIAL = 'Safeword blocked this OpenCode tool call.';
+
 function profilePluginSource(markerTimeoutMilliseconds: number): string {
   return String.raw`import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -22,7 +25,7 @@ const profileErrorPath = path.join(profileRoot, 'safeword', 'profile-error-v1.js
 const activationRoot = path.join(profileRoot, 'safeword', 'activation-v1');
 const MARKER_TIMEOUT_MILLISECONDS = ${markerTimeoutMilliseconds};
 const INCOMPLETE_FEATURE_EVIDENCE_EXIT_CODE = 3;
-const DENIAL = 'Safeword denied this OpenCode tool call.';
+const DENIAL = "${OPENCODE_DENIAL} The reason cannot be shown here. Check the active Safeword ticket's requirements and the call's arguments before retrying; if every call is blocked, run safeword install --agents=opencode.";
 const INCOMPLETE_FEATURE_EVIDENCE = 'Safeword blocked this ticket close because its feature evidence is incomplete. Check test-definitions.md and its referenced feature source: complete every scenario, fix missing or malformed evidence, remove @wip, and retry.';
 const REPAIR = 'Safeword cannot run its OpenCode guard. Run safeword install --agents=opencode.';
 

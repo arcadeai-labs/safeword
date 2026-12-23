@@ -105,6 +105,17 @@ export function resolveOpenCodeConfigRoot(input: PlatformEnvironment): string | 
   return home === undefined ? undefined : nodePath.join(home, '.config', 'opencode');
 }
 
+const UNREADABLE_PROFILE =
+  'Safeword cannot read its OpenCode profile: the plugin or identity file is not what Safeword wrote. Move plugins/safeword.js and safeword/identity-v1.json aside in the OpenCode config directory, then run `safeword install --agents=opencode`.';
+const UNRECOGNIZED_CONTENT =
+  'An OpenCode profile path contains unrecognized content; Safeword preserved it. Move plugins/safeword.js and safeword/identity-v1.json aside in the OpenCode config directory';
+const COLLISION_MESSAGES = {
+  install: `${UNRECOGNIZED_CONTENT}, then run \`safeword install --agents=opencode\`.`,
+  uninstall: `${UNRECOGNIZED_CONTENT}, run \`safeword install --agents=opencode\` to restore a clean profile, then run \`safeword uninstall --agents=opencode\` again.`,
+} as const;
+const IDENTITY_MISSING =
+  'Safeword left the OpenCode plugin in place because its identity file is missing. Run `safeword install --agents=opencode`, then `safeword uninstall --agents=opencode` again. If install reports unrecognized content, move plugins/safeword.js aside.';
+
 export function openCodeProfilePaths(root: string): OpenCodeProfilePaths {
   const safeword = nodePath.join(root, 'safeword');
   return {
@@ -222,14 +233,14 @@ export function uninstallOpenCodeProfile(root: string): CliResult {
   if (plugin.kind === 'file' && identity.kind === 'absent') {
     return actionRequired(
       'OPENCODE_IDENTITY_MISSING',
-      'The OpenCode plugin has no verifiable Safeword identity; Safeword preserved it.',
+      IDENTITY_MISSING,
       'safeword install --agents=opencode',
     );
   }
   if (plugin.kind === 'collision' || identity.kind !== 'identity') {
     return actionRequired(
       'OPENCODE_PROFILE_COLLISION',
-      'An OpenCode profile path contains unrecognized content; Safeword preserved it.',
+      COLLISION_MESSAGES.uninstall,
       'safeword install --agents=opencode',
     );
   }
@@ -536,7 +547,7 @@ function profilePresenceProblem(
   if (plugin.kind === 'collision' || identityFile.kind !== 'file') {
     return actionRequired(
       'OPENCODE_PROFILE_COLLISION',
-      'The Safeword OpenCode profile cannot be verified.',
+      UNREADABLE_PROFILE,
       'safeword install --agents=opencode',
       UNAVAILABLE_PROTECTION,
     );
@@ -556,7 +567,7 @@ export function observeOpenCodeProfile(
   if (identityFile.kind !== 'file') {
     return actionRequired(
       'OPENCODE_PROFILE_COLLISION',
-      'The Safeword OpenCode profile cannot be verified.',
+      UNREADABLE_PROFILE,
       'safeword install --agents=opencode',
       UNAVAILABLE_PROTECTION,
     );
@@ -570,7 +581,7 @@ export function observeOpenCodeProfile(
   if (identity === undefined) {
     return actionRequired(
       'OPENCODE_IDENTITY_COLLISION',
-      'The Safeword OpenCode identity cannot be verified.',
+      UNREADABLE_PROFILE,
       'safeword install --agents=opencode',
       UNAVAILABLE_PROTECTION,
     );
@@ -583,7 +594,7 @@ export function observeOpenCodeProfile(
   if (hasCurrentProfileError(paths.profileError, identity)) {
     return actionRequired(
       'OPENCODE_MARKER_RESOLUTION_FAILED',
-      'OpenCode project classification could not be verified.',
+      'In a recent OpenCode session, Safeword could not tell whether the open project uses Safeword. Check that .safeword in that project and its parent folders is readable, then fully restart OpenCode, reopen a Safeword project and start a session to clear this.',
       'safeword install --agents=opencode',
       {
         installed: true,
@@ -836,21 +847,21 @@ function terminalObservationResult(
   if (observation.ownership === 'collision') {
     return actionRequired(
       'OPENCODE_PROFILE_COLLISION',
-      'An OpenCode profile path contains unrecognized content; Safeword preserved it.',
+      COLLISION_MESSAGES[operation],
       'safeword install --agents=opencode',
     );
   }
   if (operation === 'uninstall' && observation.detail === 'plugin-only') {
     return actionRequired(
       'OPENCODE_IDENTITY_MISSING',
-      'The OpenCode plugin has no verifiable Safeword identity; Safeword preserved it.',
+      IDENTITY_MISSING,
       'safeword install --agents=opencode',
     );
   }
   if (operation === 'uninstall' && observation.detail === 'plugin-modified') {
     return actionRequired(
       'OPENCODE_PLUGIN_DRIFT',
-      'The managed OpenCode plugin was modified; Safeword preserved it.',
+      'Someone edited the OpenCode plugin after Safeword installed it, so uninstall left it in place. Copy the file elsewhere if you want to keep the edits. Then run `safeword install --agents=opencode`, which overwrites them, and `safeword uninstall --agents=opencode` again.',
       'safeword install --agents=opencode',
     );
   }

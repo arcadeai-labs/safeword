@@ -13,9 +13,9 @@
       "packages/cli/tests/tracker-connect/connect.test.ts",
       "writes github provider + target and prints the App/PAT handoff"
     ],
-    "Connecting linear writes config and prints the Arcade OAuth handoff": [
+    "Connecting linear writes config and says it cannot connect yet": [
       "packages/cli/tests/tracker-connect/connect.test.ts",
-      "writes linear provider + team and prints the Arcade handoff"
+      "writes linear provider + team and says Linear cannot connect yet"
     ],
     "Re-connecting a different provider leaves no stale provider": [
       "packages/cli/tests/tracker-connect/connect.test.ts",

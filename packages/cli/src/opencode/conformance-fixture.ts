@@ -24,6 +24,7 @@ import {
   SAFEWORD_SUBAGENTS,
 } from './catalogue.js';
 import { type OpenCodeIdentityV1 } from './identity.js';
+import { OPENCODE_DENIAL } from './plugin.js';
 import { openCodeProfilePaths } from './profile.js';
 
 export const OPENCODE_EXPECTED_DISCOVERY = {
@@ -415,7 +416,7 @@ export async function proveOpenCodeDenial(
     armed ? 'denial' : 'control',
   );
   return {
-    denialSurfaced: execution.output.includes('Safeword denied this OpenCode tool call.'),
+    denialSurfaced: execution.output.includes(OPENCODE_DENIAL),
     sentinelAbsent: !execution.sentinelExists,
   };
 }

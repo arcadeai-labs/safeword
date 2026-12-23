@@ -88,10 +88,10 @@ function cleanGuidanceConfirmation(
 function cleanGuidanceRefusal(cleanup: LegacyGlobalGuidanceCleanupResult): CliResult {
   const messages = {
     PLAN_STALE: 'The active profile guidance changed. Review a fresh cleanup plan.',
-    UNSAFE_GUIDANCE: 'The active profile guidance is not an exact registered revision.',
-    BACKUP_OCCUPIED: `Cleanup refused because ${cleanup.backupPath} already exists.`,
-    SOURCE_CHANGED_DURING_MOVE:
-      'The guidance changed during cleanup. Safeword preserved the moved artifact and refused cleanup.',
+    UNSAFE_GUIDANCE:
+      'Your Codex profile guidance does not exactly match an old Safeword version, so Safeword will not change it. Review it by hand.',
+    BACKUP_OCCUPIED: `Cleanup stopped: the backup file ${cleanup.backupPath} already exists. Move or rename it, then run \`safeword codex clean-guidance\` again.`,
+    SOURCE_CHANGED_DURING_MOVE: `The guidance file changed during cleanup, so Safeword stopped. Check the file at ${cleanup.recoveryPath ?? cleanup.sourcePath}, then run \`safeword codex clean-guidance\` again.`,
   } as const;
   return createResult({
     state: 'action_required',

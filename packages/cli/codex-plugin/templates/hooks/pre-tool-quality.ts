@@ -1205,7 +1205,7 @@ if (isCanonicalTicketEdit) {
           : `Phase "${exitedPhase}" has no independent review stamp that still counts: ${newestRejection}.`,
         rejectionNamesNextStep
           ? undefined
-          : `Run safeword review run ${reviewKindForPhase(exitedPhase)} on ${leavingReview ? 'the saved feature and test-definitions.md ledger with the scenario context' : 'the phase output'} and record its receipt with write-review-stamp.ts --phase ${exitedPhase}.`,
+          : `Run safeword review run ${reviewKindForPhase(exitedPhase)} on ${leavingReview ? 'the saved feature and test-definitions.md ledger with the scenario context' : 'the phase output'}, then record it with \`safeword project runtime write-review-stamp -- --review-id <review_id> --independence <independence> --author-agent <author_agent> --reviewer-agent <actual_reviewer> --phase ${exitedPhase}\`, taking the values from the review result.`,
       );
     }
     const satisfying = stamps.findLast(
@@ -1223,7 +1223,7 @@ if (isCanonicalTicketEdit) {
     ) {
       deny(
         'Scenario acceptance is required before planning.',
-        'Present the current independently reviewed scenarios and record the operator’s acceptance before advancing.',
+        "Run `safeword review status <review-id>` with the scenario review's ID, then send the approval request it supplies as your entire reply. Advance after the user approves.",
       );
     }
   }

@@ -27,7 +27,8 @@ export function createVerifyClient(): VerifyClient {
       if (provider === 'linear') {
         return Promise.resolve({
           ok: false,
-          missing: 'Linear verification needs the Arcade integration — not wired yet',
+          missing:
+            'Safeword cannot connect Linear yet. Link an existing issue with `safeword ticket new <slug> --issue <key>`, or sync tickets with `safeword tracker sync --plan` and `--apply-results`',
         });
       }
       try {

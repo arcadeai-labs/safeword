@@ -3646,12 +3646,12 @@ var init_historical_catalogue_generated = __esm(() => {
         ".safeword/hooks/pre-tool-config-guard.ts": "6cf974642f71ee8091f19a8d8c68246f4a2dcdba86c7f5966ea22f992c43636a",
         ".safeword/hooks/pre-tool-dependency-readiness.ts": "83d1369a1db26474ce498565e1f67711834137276234ca697de3be0f1abbafff",
         ".safeword/hooks/pre-tool-git-bare-fix.sh": "0c75b7be01af1312cbbe86cf5964fb23520c8b9ef90f49075dd74e27ba58d414",
-        ".safeword/hooks/pre-tool-quality.ts": "6415ae2898c87e757da9cd3240a055ff22df5876b810bf51d21923ffe8cc1f59",
+        ".safeword/hooks/pre-tool-quality.ts": "72ab5949a6ced7830d51c627215d7e854f85765185cd2e373f6b576ec476a58a",
         ".safeword/hooks/pre-tool-stale-main.ts": "6a7c2d75a9955f661f620ee20f4210bec09fa206625d84363cd0376fc56fdf5d",
         ".safeword/hooks/prompt-questions.ts": "9530f46a7a6fe6128d6b50bd682e119a28512fb2d01c4ed9ed74f7a07ed0fc66",
         ".safeword/hooks/prompt-retro-nudge.ts": "78353d6f47adb0ed9969e83b40429d5792a98789dff67ec0bc4d5a024b1da457",
         ".safeword/hooks/prompt-timestamp.ts": "d7939e98528717fed556adf65dcb9fd3c24fac530ba76be2db9c5faebbac27f3",
-        ".safeword/hooks/scenario-handoff.ts": "78e5f41d9e4d69802968b56c623cb4154e662ab532d8102c577538d2f6d0b719",
+        ".safeword/hooks/scenario-handoff.ts": "f6f4f76fee6fd0f46234ab5c973b2359d10078e9075d205ef6a8c50266cdf093",
         ".safeword/hooks/session-architecture-heal.ts": "df1a80f23728a6a084ae728b83e23dd831fd4236da6e670ddeb5473bc3da6355",
         ".safeword/hooks/session-auto-upgrade.ts": "58403ff9922ae1423becd4e9a682fb91d9b68db4881f4c0d8c5e46edc3ea8fc2",
         ".safeword/hooks/session-bun-check.sh": "47e97a2f787228347213521d8391ab6b001e19270aed8e2795f13d6ea0603c29",
@@ -3663,7 +3663,7 @@ var init_historical_catalogue_generated = __esm(() => {
         ".safeword/hooks/session-safeword-context.ts": "0c54231000694c482d4b2c92fa1bf55f4c6211910c310f2d29836cdb61719937",
         ".safeword/hooks/session-start-reentry.ts": "b9f02a92eec2b195833660e9f5becab80e44a217094c188cd47b4ca9f7d1900d",
         ".safeword/hooks/session-version.ts": "86dcaa6afab2b74c42328b6fccc974c9eec8d7faba8cdf4086c8d464aa1828a1",
-        ".safeword/hooks/stop-quality.ts": "a0f9a8f60552c5ef56aa5710a7ce622b74bc4a9542829cb558df48913a0ea62e",
+        ".safeword/hooks/stop-quality.ts": "f97bc984ba7afa3beb22e2d0f9c9fd37a61f8e05021bc9ffec135e0f498fbff8",
         ".safeword/hooks/stop-reentry.ts": "a84d34d0798c83177d6ccc733299e9632e8485b700ef92ec53f153d68a1cfba5",
         ".safeword/hooks/stop-retro-filing.ts": "e9c1d905b4f394d04a97e6892a8f8ecb9c44d067c31c86a39590c2e5b450c05a",
         ".safeword/hooks/stop-retro.ts": "ecdb55e277a4188e5daf1c9a9de3f5e28bed724a14064e374eb4db10a9d0921e",
@@ -18070,7 +18070,7 @@ function backupPayloadsAreValid(cwd, manifest) {
 function validateRecoveryEntry(cwd, backupDirectory, entry, allowBefore) {
   const current = observedImage(cwd, entry.path);
   if (!imagesMatch(current, entry.after) && !(allowBefore && imagesMatch(current, entry.before))) {
-    throw new CodexMigrationError("RECOVERY_CONFLICT", `Codex recovery conflict at ${entry.path}; no files were restored.`);
+    throw new CodexMigrationError("RECOVERY_CONFLICT", `Codex recovery stopped: ${entry.path} no longer matches the version the migration recorded, so no files were restored. Save your edits, put back the version the migration wrote (or, if the migration was interrupted, the version from before it), then run \`safeword codex recover\`.`);
   }
   if (entry.before.kind === "file") {
     if (entry.before.payload === undefined) {
@@ -34532,7 +34532,7 @@ async function retryRelayDeadLetterCommand(requestId, dependencies) {
   try {
     rearmed = await rearmRelayDeadLetter(dependencies.projectDirectory, requestId);
   } catch {
-    error("retro relay: request identity must be a lowercase UUIDv4.");
+    error(`retro relay: could not rearm ${requestId}; run \`safeword retro-relay-retry\` to list current state, then retry.`);
     return false;
   }
   if (!rearmed) {
@@ -36113,13 +36113,13 @@ function replaceExactPlanSnapshot(input, updated) {
   try {
     descriptor = openSync4(lockPath, constants2.O_CREAT | constants2.O_EXCL | constants2.O_WRONLY, 384);
   } catch {
-    return updateFailure("delivery_update_pending", "Another Delivery Checklist update is in progress.");
+    return updateFailure("delivery_update_pending", `Another Delivery Checklist update is in progress. Retry shortly. If none is running, delete ${lockPath}.`);
   }
   const temporary = `${input.path}.${randomUUID8()}.tmp`;
   try {
     closeSync4(descriptor);
     if (readFileSync34(input.path, "utf8") !== input.expectedContent) {
-      return updateFailure("execution_plan_changed", "execution-plan.md changed while proof was being recorded; retry with the retained receipt.");
+      return updateFailure("execution_plan_changed", "execution-plan.md changed while proof was being recorded. Run the same record-delivery-proof command again; it reruns the proof.");
     }
     writeFileSync12(temporary, updated);
     renameSync6(temporary, input.path);
@@ -39466,7 +39466,7 @@ var init_planning_context_error = __esm(() => {
         data: "the active data architecture guide"
       };
       const setting = settings[contextRole] ?? `paths.${contextRole}`;
-      let message = `Required planning ${contextRole} at ${contextPath} are unavailable. Restore that source or correct ${setting}, then rerun the planning review.`;
+      let message = `Safeword could not use the required planning ${contextRole} at ${contextPath}: it is missing, unreadable or has invalid content. Fix it or correct ${setting}, then rerun the planning review.`;
       if (typeof declaration === "string") {
         message = `The reviewed plan at ${contextPath} needs one parseable ${declaration} declaration. Add the plan decision or a justified skip, then rerun the planning review.`;
       } else if (declaration) {
@@ -72610,7 +72610,7 @@ function validateNarrativeImplementationEvidence(recordedDecisions, baseline, ev
 function validateProductReferences(section, baseline, evaluationDate) {
   const table = parseExactTable(section, PRODUCT_HEADER, PRODUCT_DELIMITER, 7);
   if (!table)
-    return evidenceFailure("The product inspiration table does not match v1 grammar.");
+    return evidenceFailure(`The Product Inspiration table is not in the required format. Use these two lines exactly, once, then rows with all 7 cells filled: \`${PRODUCT_HEADER}\` and \`${PRODUCT_DELIMITER}\``);
   for (const row of table.rows) {
     const [reference, checkedOn, , , , , impact] = row;
     if (!isHttpsUrl(reference))
@@ -72627,7 +72627,7 @@ function validateProductReferences(section, baseline, evaluationDate) {
 function validateProductSearch(searchSection, baseline, evaluationDate) {
   const table = parseExactTable(searchSection, PRODUCT_SEARCH_HEADER, PRODUCT_SEARCH_DELIMITER, 9);
   if (!table || table.rows.length !== 1) {
-    return evidenceFailure("The product unsuccessful-search table does not match v1 grammar.");
+    return evidenceFailure(`The \`### Product Unsuccessful Search\` table is not in the required format. Use these two lines exactly, once, then one row with all 9 cells filled: \`${PRODUCT_SEARCH_HEADER}\` and \`${PRODUCT_SEARCH_DELIMITER}\``);
   }
   const row = table.rows[0];
   if (!dateInRange(row[5], baseline, evaluationDate)) {
@@ -72763,11 +72763,11 @@ function evaluateImplementationInspiration(input) {
   }
   const decisions = extractSection(input.planContent, "## Decisions", 2);
   if (decisions === undefined) {
-    return evidenceFailure("Recorded Decisions has a missing decision entry and no justified applicability skip.");
+    return evidenceFailure(NO_USABLE_DECISION);
   }
   const recordedDecisions = extractSection(decisions, "### Recorded Decisions", 3);
   if (recordedDecisions === undefined) {
-    return evidenceFailure("Recorded Decisions has a missing decision entry and no justified applicability skip.");
+    return evidenceFailure(NO_USABLE_DECISION);
   }
   const narrativeEvidence = validateNarrativeImplementationEvidence(recordedDecisions, baseline, input.evaluationDate);
   if (narrativeEvidence !== undefined)
@@ -72777,7 +72777,7 @@ function evaluateImplementationInspiration(input) {
     return { ok: true, path: "not-applicable" };
   }
   if (recordedRows.length === 0) {
-    return evidenceFailure("Recorded Decisions has a missing decision entry and no justified applicability skip.");
+    return evidenceFailure(NO_USABLE_DECISION);
   }
   const section = extractSection(decisions, "### Implementation Inspiration", 3);
   if (section === undefined) {
@@ -72791,7 +72791,7 @@ function evaluateImplementationInspiration(input) {
   }
   return hasSearch ? validateImplementationSearch(searchSection, recordedRows, baseline, input.evaluationDate) : validateImplementationReferences(section, recordedRows, baseline, input.evaluationDate);
 }
-var TICKET_MARKER = "inspiration_contract: v1", SCAFFOLD_SENTINEL = "inspiration_contract_scaffold: v1", SPEC_MARKER = "<!-- safeword:inspiration-contract:v1 -->", PRODUCT_HEADER = "| Reference | Checked on | Source version / edition | Customer-value evidence | Principle to borrow | Non-copy boundary | Decision impact |", PRODUCT_DELIMITER = "| --- | --- | --- | --- | --- | --- | --- |", PRODUCT_SEARCH_HEADER = "| Customer job | Framed question | Products attempted | Source categories | Queries attempted | Search date | Sources inspected | Why none transfers | Decision retained |", PRODUCT_SEARCH_DELIMITER = "| --- | --- | --- | --- | --- | --- | --- | --- | --- |", IMPLEMENTATION_INSPIRATION_GRAMMAR, IMPLEMENTATION_HEADER, IMPLEMENTATION_DELIMITER, IMPLEMENTATION_SEARCH_HEADER, IMPLEMENTATION_SEARCH_DELIMITER, EVIDENCE_REMEDIATION = "Complete one evidence record as the packaged table, labeled prose or bullets, or the exact unsuccessful-search table; keep every required field current and non-empty.", NARRATIVE_EVIDENCE_FIELDS;
+var TICKET_MARKER = "inspiration_contract: v1", SCAFFOLD_SENTINEL = "inspiration_contract_scaffold: v1", SPEC_MARKER = "<!-- safeword:inspiration-contract:v1 -->", PRODUCT_HEADER = "| Reference | Checked on | Source version / edition | Customer-value evidence | Principle to borrow | Non-copy boundary | Decision impact |", PRODUCT_DELIMITER = "| --- | --- | --- | --- | --- | --- | --- |", PRODUCT_SEARCH_HEADER = "| Customer job | Framed question | Products attempted | Source categories | Queries attempted | Search date | Sources inspected | Why none transfers | Decision retained |", PRODUCT_SEARCH_DELIMITER = "| --- | --- | --- | --- | --- | --- | --- | --- | --- |", IMPLEMENTATION_INSPIRATION_GRAMMAR, IMPLEMENTATION_HEADER, IMPLEMENTATION_DELIMITER, IMPLEMENTATION_SEARCH_HEADER, IMPLEMENTATION_SEARCH_DELIMITER, EVIDENCE_REMEDIATION = "Complete one evidence record and keep every required field current and non-empty. Implementation formats (table, labeled prose or bullets, unsuccessful-search table) are in impl-plan-template.md, in .safeword/templates/ or packaged with the Safeword plugin; product evidence goes in the Product Inspiration table or the `### Product Unsuccessful Search` table.", NO_USABLE_DECISION = "No usable entry in `## Decisions` > `### Recorded Decisions`. Add rows under `| Decision | Choice | Alternatives considered | Rejected because |` with unique Decision names and no empty cells, or write `Decision evidence applicability: skip: <reason>` in that section.", NARRATIVE_EVIDENCE_FIELDS;
 var init_inspiration = __esm(() => {
   IMPLEMENTATION_INSPIRATION_GRAMMAR = {
     referenceHeading: "### Implementation Inspiration",
@@ -76996,9 +76996,8 @@ function handoffSteps(provider, target) {
     ];
   }
   return [
-    "Authorize safeword in Arcade (OAuth) and approve in your browser:",
-    "  https://api.arcade.dev/oauth/authorize",
-    "Arcade holds the Linear token; safeword stores only the Arcade key."
+    "Safeword cannot connect Linear yet, so there is nothing to authorize.",
+    "To link an existing Linear issue, run `safeword ticket new <slug> --issue <key>`."
   ];
 }
 
@@ -77179,7 +77178,7 @@ function createVerifyClient() {
       if (provider === "linear") {
         return Promise.resolve({
           ok: false,
-          missing: "Linear verification needs the Arcade integration \u2014 not wired yet"
+          missing: "Safeword cannot connect Linear yet. Link an existing issue with `safeword ticket new <slug> --issue <key>`, or sync tickets with `safeword tracker sync --plan` and `--apply-results`"
         });
       }
       try {
@@ -78078,7 +78077,7 @@ function loadSidecarOrRefuse(dependencies) {
   const loaded = loadTrackerMap(dependencies.sidecarPath);
   if (loaded.ok)
     return { ok: true, map: loaded.map };
-  dependencies.log(`Tracker-map sidecar is ${loaded.reason}. Refusing to recreate issues blindly \u2014 ` + "pass --reset-tracker-map to rebuild it.");
+  dependencies.log(`The tracker map is ${loaded.reason}, so sync stopped to avoid duplicate issues. Restore the tracker map file. ` + "Run `safeword tracker sync --reset-tracker-map` only if every ticket should be created as a new issue.");
   return { ok: false, exitCode: 1 };
 }
 async function projectOne(args) {
@@ -78112,7 +78111,7 @@ async function syncTracker(dependencies) {
   const { config, log } = dependencies;
   const provider = supportedProvider(config.provider);
   if (provider === undefined) {
-    log("No tracker configured; run `safeword install` to add one.");
+    log("No tracker configured; run `safeword tracker connect github` to add one.");
     return { exitCode: 0 };
   }
   if (!resolveCredential(provider, { env: dependencies.env, keychain: dependencies.keychain }).ok) {
@@ -83400,7 +83399,7 @@ var init_status = __esm(() => {
     errored: "repair the reported Claude plugin error",
     unproven: "/reload-plugins",
     "scope-overlap": undefined,
-    coexistence: "resolve reported legacy conflicts",
+    coexistence: "run `safeword claude status --json` and check data.legacy: remove or keep the conflicting files and hooks it lists, and fix any settings_error",
     "cleanup-ready": "safeword claude cleanup",
     "plugin-mode": undefined
   };
@@ -84206,7 +84205,7 @@ const profileErrorPath = path.join(profileRoot, 'safeword', 'profile-error-v1.js
 const activationRoot = path.join(profileRoot, 'safeword', 'activation-v1');
 const MARKER_TIMEOUT_MILLISECONDS = ${markerTimeoutMilliseconds};
 const INCOMPLETE_FEATURE_EVIDENCE_EXIT_CODE = 3;
-const DENIAL = 'Safeword denied this OpenCode tool call.';
+const DENIAL = "${OPENCODE_DENIAL} The reason cannot be shown here. Check the active Safeword ticket's requirements and the call's arguments before retrying; if every call is blocked, run safeword install --agents=opencode.";
 const INCOMPLETE_FEATURE_EVIDENCE = 'Safeword blocked this ticket close because its feature evidence is incomplete. Check test-definitions.md and its referenced feature source: complete every scenario, fix missing or malformed evidence, remove @wip, and retry.';
 const REPAIR = 'Safeword cannot run its OpenCode guard. Run safeword install --agents=opencode.';
 
@@ -84482,7 +84481,7 @@ function generateOpenCodeProfilePlugin(options = {}) {
   const markerTimeoutMilliseconds = configured !== undefined && Number.isFinite(configured) && configured > 0 ? configured : DEFAULT_MARKER_TIMEOUT_MILLISECONDS;
   return profilePluginSource(markerTimeoutMilliseconds);
 }
-var DEFAULT_MARKER_TIMEOUT_MILLISECONDS = 50;
+var DEFAULT_MARKER_TIMEOUT_MILLISECONDS = 50, OPENCODE_DENIAL = "Safeword blocked this OpenCode tool call.";
 var init_plugin = __esm(() => {
   init_quality_state();
   init_config();
@@ -84624,10 +84623,10 @@ function uninstallOpenCodeProfile(root) {
     return createResult({ state: "healthy" });
   }
   if (plugin.kind === "file" && identity.kind === "absent") {
-    return actionRequired("OPENCODE_IDENTITY_MISSING", "The OpenCode plugin has no verifiable Safeword identity; Safeword preserved it.", "safeword install --agents=opencode");
+    return actionRequired("OPENCODE_IDENTITY_MISSING", IDENTITY_MISSING, "safeword install --agents=opencode");
   }
   if (plugin.kind === "collision" || identity.kind !== "identity") {
-    return actionRequired("OPENCODE_PROFILE_COLLISION", "An OpenCode profile path contains unrecognized content; Safeword preserved it.", "safeword install --agents=opencode");
+    return actionRequired("OPENCODE_PROFILE_COLLISION", COLLISION_MESSAGES.uninstall, "safeword install --agents=opencode");
   }
   const dispatcherProblem = managedDispatcherProblem(paths, identity.value);
   if (dispatcherProblem !== undefined)
@@ -84808,7 +84807,7 @@ function profilePresenceProblem(plugin, identityFile) {
     return actionRequired("OPENCODE_IDENTITY_MISSING", "The OpenCode plugin has no verifiable Safeword identity.", "safeword install --agents=opencode", UNAVAILABLE_PROTECTION);
   }
   if (plugin.kind === "collision" || identityFile.kind !== "file") {
-    return actionRequired("OPENCODE_PROFILE_COLLISION", "The Safeword OpenCode profile cannot be verified.", "safeword install --agents=opencode", UNAVAILABLE_PROTECTION);
+    return actionRequired("OPENCODE_PROFILE_COLLISION", UNREADABLE_PROFILE, "safeword install --agents=opencode", UNAVAILABLE_PROTECTION);
   }
   return;
 }
@@ -84820,7 +84819,7 @@ function observeOpenCodeProfile(root, input = {}) {
   if (presenceProblem !== undefined)
     return presenceProblem;
   if (identityFile.kind !== "file") {
-    return actionRequired("OPENCODE_PROFILE_COLLISION", "The Safeword OpenCode profile cannot be verified.", "safeword install --agents=opencode", UNAVAILABLE_PROTECTION);
+    return actionRequired("OPENCODE_PROFILE_COLLISION", UNREADABLE_PROFILE, "safeword install --agents=opencode", UNAVAILABLE_PROTECTION);
   }
   let identity;
   try {
@@ -84829,7 +84828,7 @@ function observeOpenCodeProfile(root, input = {}) {
     identity = undefined;
   }
   if (identity === undefined) {
-    return actionRequired("OPENCODE_IDENTITY_COLLISION", "The Safeword OpenCode identity cannot be verified.", "safeword install --agents=opencode", UNAVAILABLE_PROTECTION);
+    return actionRequired("OPENCODE_IDENTITY_COLLISION", UNREADABLE_PROFILE, "safeword install --agents=opencode", UNAVAILABLE_PROTECTION);
   }
   const profileRemovable = profileIsRemovable(paths, plugin, identity);
   const bindingProblem = observeIdentityBindings(plugin, identity, profileRemovable);
@@ -84839,7 +84838,7 @@ function observeOpenCodeProfile(root, input = {}) {
   if (catalogueProblem !== undefined)
     return catalogueProblem;
   if (hasCurrentProfileError(paths.profileError, identity)) {
-    return actionRequired("OPENCODE_MARKER_RESOLUTION_FAILED", "OpenCode project classification could not be verified.", "safeword install --agents=opencode", {
+    return actionRequired("OPENCODE_MARKER_RESOLUTION_FAILED", "In a recent OpenCode session, Safeword could not tell whether the open project uses Safeword. Check that .safeword in that project and its parent folders is readable, then fully restart OpenCode, reopen a Safeword project and start a session to clear this.", "safeword install --agents=opencode", {
       installed: true,
       activated: false,
       pre_tool: "block",
@@ -85007,13 +85006,13 @@ function removeManagedProfile(root, paths, identity) {
 }
 function terminalObservationResult(observation, operation) {
   if (observation.ownership === "collision") {
-    return actionRequired("OPENCODE_PROFILE_COLLISION", "An OpenCode profile path contains unrecognized content; Safeword preserved it.", "safeword install --agents=opencode");
+    return actionRequired("OPENCODE_PROFILE_COLLISION", COLLISION_MESSAGES[operation], "safeword install --agents=opencode");
   }
   if (operation === "uninstall" && observation.detail === "plugin-only") {
-    return actionRequired("OPENCODE_IDENTITY_MISSING", "The OpenCode plugin has no verifiable Safeword identity; Safeword preserved it.", "safeword install --agents=opencode");
+    return actionRequired("OPENCODE_IDENTITY_MISSING", IDENTITY_MISSING, "safeword install --agents=opencode");
   }
   if (operation === "uninstall" && observation.detail === "plugin-modified") {
-    return actionRequired("OPENCODE_PLUGIN_DRIFT", "The managed OpenCode plugin was modified; Safeword preserved it.", "safeword install --agents=opencode");
+    return actionRequired("OPENCODE_PLUGIN_DRIFT", "Someone edited the OpenCode plugin after Safeword installed it, so uninstall left it in place. Copy the file elsewhere if you want to keep the edits. Then run `safeword install --agents=opencode`, which overwrites them, and `safeword uninstall --agents=opencode` again.", "safeword install --agents=opencode");
   }
   if (observation.ownership === "absent" && operation === "uninstall") {
     return createResult({ state: "healthy" });
@@ -85112,7 +85111,7 @@ function reconcileOpenCodeProfile(input) {
       removeEmptyDirectory(paths.safeword);
   }
 }
-var PROFILE_LOCK_WAIT_MS = 500, PROFILE_LOCK_RETRY_MS = 10, PROFILE_LOCK_SLEEP, UNAVAILABLE_PROTECTION;
+var PROFILE_LOCK_WAIT_MS = 500, PROFILE_LOCK_RETRY_MS = 10, PROFILE_LOCK_SLEEP, UNREADABLE_PROFILE = "Safeword cannot read its OpenCode profile: the plugin or identity file is not what Safeword wrote. Move plugins/safeword.js and safeword/identity-v1.json aside in the OpenCode config directory, then run `safeword install --agents=opencode`.", UNRECOGNIZED_CONTENT = "An OpenCode profile path contains unrecognized content; Safeword preserved it. Move plugins/safeword.js and safeword/identity-v1.json aside in the OpenCode config directory", COLLISION_MESSAGES, IDENTITY_MISSING = "Safeword left the OpenCode plugin in place because its identity file is missing. Run `safeword install --agents=opencode`, then `safeword uninstall --agents=opencode` again. If install reports unrecognized content, move plugins/safeword.js aside.", UNAVAILABLE_PROTECTION;
 var init_profile2 = __esm(() => {
   init_result();
   init_durable_write();
@@ -85124,6 +85123,10 @@ var init_profile2 = __esm(() => {
   init_plugin();
   init_plugin();
   PROFILE_LOCK_SLEEP = new Int32Array(new SharedArrayBuffer(4));
+  COLLISION_MESSAGES = {
+    install: `${UNRECOGNIZED_CONTENT}, then run \`safeword install --agents=opencode\`.`,
+    uninstall: `${UNRECOGNIZED_CONTENT}, run \`safeword install --agents=opencode\` to restore a clean profile, then run \`safeword uninstall --agents=opencode\` again.`
+  };
   UNAVAILABLE_PROTECTION = {
     installed: false,
     activated: false,
@@ -85426,7 +85429,7 @@ exit 0
 async function proveOpenCodeDenial(executable, environment, profile, armed = true) {
   const execution = await executeSentinelFixture(executable, environment, profile, armed ? "denial" : "control");
   return {
-    denialSurfaced: execution.output.includes("Safeword denied this OpenCode tool call."),
+    denialSurfaced: execution.output.includes(OPENCODE_DENIAL),
     sentinelAbsent: !execution.sentinelExists
   };
 }
@@ -85487,6 +85490,7 @@ var init_conformance_fixture = __esm(() => {
   init_cursor_wrappers();
   init_fs();
   init_catalogue2();
+  init_plugin();
   init_profile2();
   OPENCODE_EXPECTED_DISCOVERY = {
     command: "bdd",
@@ -90490,13 +90494,20 @@ function hasValidTransactionHeader(value) {
 function hasValidTransactionEntries(value) {
   return Array.isArray(value.entries) && value.entries.length > 0 && value.entries.length <= 1024;
 }
+function transactionRecord(bytes, path) {
+  let cause;
+  try {
+    const value = record2(JSON.parse(bytes.toString("utf8")));
+    if (hasValidTransactionHeader(value) && hasValidTransactionEntries(value))
+      return value;
+  } catch (error) {
+    cause = error;
+  }
+  throw new Error(`Claude cleanup record ${path} is malformed, so recovery cannot use it. Keep a copy, move it aside, then run \`safeword claude status\`.`, { cause });
+}
 function parseTransaction(cwd) {
   const bytes = readTransactionBytes(transactionPath(cwd));
-  const parsed = JSON.parse(bytes.toString("utf8"));
-  const value = record2(parsed);
-  if (!hasValidTransactionHeader(value) || !hasValidTransactionEntries(value)) {
-    throw new Error("Claude cleanup transaction is malformed.");
-  }
+  const value = transactionRecord(bytes, transactionPath(cwd));
   const entryValues = value.entries;
   const entries = entryValues.map((entry) => validateCleanupEntry(entry));
   if (new Set(entries.map((entry) => entry.path)).size !== entries.length) {
@@ -90570,7 +90581,7 @@ function pendingRecoveryEntries(projectRoot, transaction) {
       pending.push({ entry, expectedSha256: current });
       continue;
     }
-    throw new Error(`Claude recovery conflict at ${entry.path}`);
+    throw new Error(`Claude recovery conflict: ${entry.path} was edited after cleanup was planned. Save your edits, restore the file (for example from Git), then run \`safeword claude recover\`.`);
   }
   return pending;
 }
@@ -90620,7 +90631,11 @@ function recoverClaudeCleanup(cwd) {
       state: "failed",
       errors: [{ code: "CLAUDE_RECOVERY_CONFLICT", message: String(error), retryable: true }],
       nextActions: [
-        { command: "resolve the reported recovery conflict", mutates: false, requiresHuman: true }
+        {
+          command: 'fix the problem reported above, then run `safeword claude recover`; for a "recovery conflict", first restore the named file to its content from before cleanup (for example from Git)',
+          mutates: false,
+          requiresHuman: true
+        }
       ],
       data: { command: "claude recover", classification: "recovery-required" }
     });
@@ -94410,7 +94425,7 @@ function currentReview(context) {
   }
   return {
     ok: false,
-    reason: latestReviewRejection(context) ?? "The current Implementation Plan has no current authenticated Implementation Plan review receipt."
+    reason: latestReviewRejection(context) ?? `The Implementation Plan has no current recorded independent review. Run \`safeword review run plan-implementation\` on impl-plan.md, record it with \`${RECORD_PLAN_REVIEW}\`, then approve again.`
   };
 }
 function reviewTargetsPath(data, cwd, expectedPath) {
@@ -94617,7 +94632,7 @@ function result2(context, status, changedFiles, finding, options = {}) {
     nextActions: status === "pending" ? [
       {
         kind: "human",
-        instruction: `Run safeword ticket approve-plan ${context.ticketId} in an interactive terminal.`,
+        instruction: `If impl-plan.md has no current recorded review, run \`safeword review run plan-implementation\` on it, then record it with \`${RECORD_PLAN_REVIEW}\`. Then run \`safeword ticket approve-plan ${context.ticketId}\` in an interactive terminal.`,
         mutates: false,
         requiresHuman: true
       }
@@ -94757,7 +94772,7 @@ async function approvePlanResult(cwd, ticketId, options) {
     });
   }
 }
-var EXECUTION_DISCOVERY_HEADING = "### Execution discovery requiring fresh planning review";
+var RECORD_PLAN_REVIEW = "safeword project runtime write-review-stamp -- --review-id <review_id> --independence <independence> --author-agent <author_agent> --reviewer-agent <actual_reviewer> --phase plan-implementation", EXECUTION_DISCOVERY_HEADING = "### Execution discovery requiring fresh planning review";
 var init_plan_approval = __esm(() => {
   init_plan_gate();
   init_result();
@@ -95812,7 +95827,7 @@ async function runRetainedProof(context, proof, item, revision) {
     if (proof.invocation.type === "review_receipt" && proof.invocation.kind === "plan-execution") {
       return { sourceReviewId: context.admittedReviewId };
     }
-    return proofFailure("review_required", "The retained proof review is not currently admitted.", context.ticketId, itemId, proof.id);
+    return proofFailure("review_required", "This proof asks for a review receipt other than plan-execution, which cannot be recorded. Fix the proof's invocation in execution-plan.md, then rerun plan-execution review.", context.ticketId, itemId, proof.id);
   }
   if (proof.invocation.type !== "command") {
     return proofFailure("invalid_execution_plan", "The retained command proof has an invalid invocation.", context.ticketId, itemId, proof.id);
@@ -100383,8 +100398,7 @@ async function runUserPromptSubmit(projectDirectory) {
       hook_event_name: "UserPromptSubmit"
     });
     if (handoff.status === "unbound") {
-      process25.stderr.write(`This reply has no matching current scenario request in this session.
-`);
+      process25.stderr.write("Your reply doesn't match a current scenario approval request in this session. Run `safeword review status <review-id>` again, then reply with the new approval line.\n");
       process25.exitCode = 2;
       return;
     }
@@ -102975,9 +102989,9 @@ function cleanGuidanceConfirmation(diagnostic, observation, plan) {
 function cleanGuidanceRefusal(cleanup) {
   const messages = {
     PLAN_STALE: "The active profile guidance changed. Review a fresh cleanup plan.",
-    UNSAFE_GUIDANCE: "The active profile guidance is not an exact registered revision.",
-    BACKUP_OCCUPIED: `Cleanup refused because ${cleanup.backupPath} already exists.`,
-    SOURCE_CHANGED_DURING_MOVE: "The guidance changed during cleanup. Safeword preserved the moved artifact and refused cleanup."
+    UNSAFE_GUIDANCE: "Your Codex profile guidance does not exactly match an old Safeword version, so Safeword will not change it. Review it by hand.",
+    BACKUP_OCCUPIED: `Cleanup stopped: the backup file ${cleanup.backupPath} already exists. Move or rename it, then run \`safeword codex clean-guidance\` again.`,
+    SOURCE_CHANGED_DURING_MOVE: `The guidance file changed during cleanup, so Safeword stopped. Check the file at ${cleanup.recoveryPath ?? cleanup.sourcePath}, then run \`safeword codex clean-guidance\` again.`
   };
   return createResult({
     state: "action_required",
@@ -104384,7 +104398,7 @@ async function reviewContinueHandler(invocation) {
       errors: [
         {
           code: "REVIEW_CONTINUATION_ORIGIN_UNVERIFIED",
-          message: "A supported local agent origin is required to continue this review.",
+          message: "Cannot tell which agent is running this. Run `safeword review continue` from a Claude Code, Codex, Cursor, or OpenCode session.",
           retryable: false
         }
       ],
@@ -104396,7 +104410,7 @@ async function reviewContinueHandler(invocation) {
   const failure = invocation.options.failure;
   const hostFailure = typeof failure === "string" && ["not_installed", "unsupported", "launch_failed", "process_failed", "timed_out"].includes(failure) ? failure : undefined;
   if (typeof id !== "string" || tier !== "fresh-context" && tier !== "self-review" || failure !== undefined && hostFailure === undefined || (typeof outputPath !== "string" || outputPath.trim() === "") === (hostFailure === undefined))
-    return invalidOperand("review continue", "Provide a review id, --tier fresh-context|self-review, and exactly one of --output <json-file> or --failure <kind>.");
+    return invalidOperand("review continue", "Provide a review id, --tier fresh-context|self-review, and exactly one of --output <json-file> or --failure not_installed|unsupported|launch_failed|process_failed|timed_out.");
   if (hostFailure !== undefined) {
     await Promise.resolve().then(() => init_job());
     return submitReviewContinuation(invocation.cwd, id, tier, undefined, {
@@ -105065,7 +105079,7 @@ async function planningContractCheckHandler(invocation) {
   const ticket = invocation.operands[0];
   const phase = invocation.operands[1];
   if (typeof ticket !== "string" || ticket === "" || phase !== "product-plan" && phase !== "plan-implementation" && phase !== "plan-execution") {
-    return invalidOperand("ticket planning-contract-check", "Supply a ticket id and a canonical planning phase.");
+    return invalidOperand("ticket planning-contract-check", "Supply a ticket id and a phase: product-plan, plan-implementation, or plan-execution.");
   }
   await Promise.resolve().then(() => init_planning_contract_check());
   return checkPlanningContractCopy(invocation.cwd, ticket, phase);

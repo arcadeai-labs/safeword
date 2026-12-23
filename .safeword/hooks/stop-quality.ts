@@ -317,7 +317,7 @@ function checkArchitectureReviewGate(ticketInfo: TicketInfo): void {
     : [];
   if (!reviewGateForIndependentDesign(scope, stamps).ok) {
     hardBlockDone(
-      'Architecture review gate: the impl-plan design has no independent design review at its current content. Run `safeword review run plan-implementation ...`, then record its author_agent, actual_reviewer, and independence with `bun .safeword/hooks/write-review-stamp.ts impl-plan`; add a model only when independently verified.',
+      'Architecture review gate: the current impl-plan.md has no independent design review. Run `safeword review run plan-implementation ...`, then record it with `safeword project runtime write-review-stamp -- --review-id <review_id> --independence <independence> --author-agent <author_agent> --reviewer-agent <actual_reviewer> impl-plan`, taking the values from the review result; add --model only when independently verified.',
     );
   }
 }

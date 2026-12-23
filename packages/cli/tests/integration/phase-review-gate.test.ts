@@ -327,6 +327,10 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
     writeFileSync(ticketFile, ticketBody('scenario-gate'));
     writeConfig([phase]);
     expectHookDeny(runGateWrite('plan-implementation'), 'no independent review stamp');
+    expectHookDeny(
+      runGateWrite('plan-implementation'),
+      'safeword project runtime write-review-stamp -- --review-id <review_id> --independence <independence>',
+    );
     stampVerifiedPhase('scenario-gate');
     expectHookDeny(runGateWrite('plan-implementation'), 'Scenario acceptance');
     recordChatApproval();

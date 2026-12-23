@@ -2013,7 +2013,7 @@ describe('Claude plugin dispatcher', () => {
     );
     expect(result.status, result.stderr).toBe(2);
     expect(result.stdout).toBe('');
-    expect(result.stderr).toContain('sibling hook failed; later checks did not run');
+    expect(result.stderr).toContain('one of its hooks failed; later checks did not run');
     expect(result.stderr).toContain('earlier denial');
     expect(existsSync(nodePath.join(pluginData, 'execution-proofs-v2'))).toBe(false);
   });

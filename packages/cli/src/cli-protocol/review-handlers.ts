@@ -735,7 +735,8 @@ export async function reviewContinueHandler(invocation: CommandInvocation): Prom
       errors: [
         {
           code: 'REVIEW_CONTINUATION_ORIGIN_UNVERIFIED',
-          message: 'A supported local agent origin is required to continue this review.',
+          message:
+            'Cannot tell which agent is running this. Run `safeword review continue` from a Claude Code, Codex, Cursor, or OpenCode session.',
           retryable: false,
         },
       ],
@@ -760,7 +761,7 @@ export async function reviewContinueHandler(invocation: CommandInvocation): Prom
   )
     return invalidOperand(
       'review continue',
-      'Provide a review id, --tier fresh-context|self-review, and exactly one of --output <json-file> or --failure <kind>.',
+      'Provide a review id, --tier fresh-context|self-review, and exactly one of --output <json-file> or --failure not_installed|unsupported|launch_failed|process_failed|timed_out.',
     );
   if (hostFailure !== undefined) {
     const { submitReviewContinuation } = await import('../review/job.js');

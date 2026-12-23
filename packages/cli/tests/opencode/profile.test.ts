@@ -447,6 +447,26 @@ describe('OpenCode profile boundary', () => {
     expect(readFileSync(paths.dispatcher)).toEqual(canonical);
   });
 
+  it('names a way out of unrecognized content that does not loop through install', () => {
+    const root = temporaryDirectory();
+    const paths = openCodeProfilePaths(root);
+    expect(installOpenCodeProfile(root).state).toBe('changed');
+    writeFileSync(paths.identity, 'not json\n');
+
+    const install = JSON.stringify(installOpenCodeProfile(root).findings);
+    const uninstall = JSON.stringify(uninstallOpenCodeProfile(root).findings);
+
+    expect(install).toContain('Move plugins/safeword.js and safeword/identity-v1.json aside');
+    expect(install).not.toContain('uninstall');
+    expect(uninstall).toContain('Move plugins/safeword.js and safeword/identity-v1.json aside');
+    expect(uninstall).toContain('safeword uninstall --agents=opencode');
+
+    rmSync(paths.plugin);
+    rmSync(paths.identity);
+    expect(installOpenCodeProfile(root).state).toBe('changed');
+    expect(uninstallOpenCodeProfile(root).state).toBe('changed');
+  });
+
   it('does not mutate while another profile transaction owns the lock', () => {
     const root = temporaryDirectory();
     const paths = openCodeProfilePaths(root);

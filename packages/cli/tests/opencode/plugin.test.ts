@@ -140,7 +140,7 @@ describe('generated OpenCode profile plugin', () => {
       const denied = JSON.stringify(toolInput).includes('deny');
 
       if (denied)
-        await expect(operation()).rejects.toThrow('Safeword denied this OpenCode tool call.');
+        await expect(operation()).rejects.toThrow('Safeword blocked this OpenCode tool call.');
       else await operation();
 
       expect(existsSync(sentinel)).toBe(!denied);
@@ -166,7 +166,8 @@ describe('generated OpenCode profile plugin', () => {
       label: 'generic',
       exitCode: 2,
       tool: 'bash',
-      expected: 'Safeword denied this OpenCode tool call.',
+      expected:
+        "Safeword blocked this OpenCode tool call. The reason cannot be shown here. Check the active Safeword ticket's requirements and the call's arguments before retrying; if every call is blocked, run safeword install --agents=opencode.",
     },
     {
       label: 'unfinished-feature',

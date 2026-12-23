@@ -11,9 +11,10 @@ describe('tracker-connect handoff steps', () => {
     expect(text).toContain('acme/demo');
   });
 
-  it('linear names the Arcade authorize step', () => {
+  it('linear says it cannot connect yet and names a route that works', () => {
     const text = handoffSteps('linear', { team: 'ENG' }).join('\n');
-    expect(text).toMatch(/Arcade/i);
-    expect(text).toMatch(/authorize/i);
+    expect(text).toContain('cannot connect Linear yet');
+    expect(text).toContain('--issue <key>');
+    expect(text).not.toContain('https://');
   });
 });

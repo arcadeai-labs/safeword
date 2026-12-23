@@ -15,7 +15,9 @@ if (result.status === 'withheld') {
       : {};
   console.log(JSON.stringify({ continue: false, stopReason: result.context, ...denial }));
 } else if (result.status === 'unbound') {
-  process.stderr.write('This reply has no matching current scenario request in this session.\n');
+  process.stderr.write(
+    'That approval does not match a current scenario request in this session. Ask the agent to present the scenarios again, then reply with the approval line it gives.\n',
+  );
   process.exitCode = 2;
 } else if (result.context) {
   console.log(

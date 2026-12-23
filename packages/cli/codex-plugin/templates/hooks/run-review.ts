@@ -167,7 +167,9 @@ export function runReview(arguments_: string[]): never {
     supportsReview(candidate_, timeout, process.env),
   );
   if (!candidate) {
-    console.error('No review-capable Safeword CLI found.');
+    console.error(
+      'No Safeword CLI that can run reviews was found. Install or update Safeword (`safeword install`), then retry the review.',
+    );
     process.exit(1);
   }
   const result = spawnSync(candidate[0], [...candidate[1], ...arguments_], {

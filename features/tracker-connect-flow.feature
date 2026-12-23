@@ -39,11 +39,11 @@ Feature: Tracker connect/onboarding flow — interactive wiring
       And the printed steps name the safeword App install or a PAT
 
     @tracker-connect-flow.TB1.AC2
-    Scenario: Connecting linear writes config and prints the Arcade OAuth handoff
+    Scenario: Connecting linear writes config and says it cannot connect yet
       Given a project with no tracker configured
       When connect runs for linear with target team ENG
       Then config records provider linear and the target team
-      And the printed steps name the Arcade authorize step
+      And the printed steps say Linear cannot connect yet and name a route that works
 
     @tracker-connect-flow.TB1.AC2
     Scenario: Re-connecting a different provider leaves no stale provider
