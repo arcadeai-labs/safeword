@@ -6,12 +6,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { spoolDrafts } from '../../templates/hooks/lib/retro-draft-spool.js';
 import { decideRetroFilingNudge, formatRetroNudge } from '../../templates/hooks/lib/retro-nudge.js';
-import { retroDraft as draft } from '../helpers.js';
+import { retroDraft as draft, writeSelfReportConfig } from '../helpers.js';
 
 describe('retro nudge decision (BNGK9W — one factual line per unfiled batch)', () => {
   let projectDirectory: string;
   beforeEach(() => {
     projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'retro-nudge-'));
+    writeSelfReportConfig(projectDirectory, { file: true });
   });
   afterEach(() => {
     rmSync(projectDirectory, { recursive: true, force: true });
@@ -27,6 +28,12 @@ describe('retro nudge decision (BNGK9W — one factual line per unfiled batch)',
     expect(line).toBeDefined();
     expect(line).not.toContain('\n'); // exactly one line
     expect(line).toContain('3'); // references the count
+  });
+
+  it('stays silent about local drafts in a project that has not opted in', () => {
+    rmSync(nodePath.join(projectDirectory, '.safeword', 'config.json'));
+    spoolDrafts(projectDirectory, 'sess-1', [draft('retro:aaaaaaaaaaaa')]);
+    expect(decideRetroFilingNudge(projectDirectory, 'sess-1')).toBeUndefined();
   });
 
   it('stays silent when there are no unfiled drafts', () => {

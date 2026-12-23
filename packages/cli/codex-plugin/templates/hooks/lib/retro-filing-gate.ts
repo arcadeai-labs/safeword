@@ -151,7 +151,7 @@ function formatDispatch(count: number, spoolPath: string, carrier: FilingCarrier
     `Invoke ${carrier.invocation} that spool path so it files them through your GitHub access, ` +
     `then end the turn. Only ${carrier.drainAuthority} drains the spool. ` +
     `${carrier.inlineProhibition}, and do not narrate or summarize the filing in this or later ` +
-    `responses. If the ${carrier.noun} or write access to ArcadeAI/safeword is unavailable, ` +
+    `responses. If the ${carrier.noun} or write access to arcadeai-labs/safeword is unavailable, ` +
     `state that in one line and stop.`
   );
 }
