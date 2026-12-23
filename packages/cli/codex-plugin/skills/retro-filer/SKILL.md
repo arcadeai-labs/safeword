@@ -10,7 +10,7 @@ File only the spool path provided by either a trusted Stop continuation or the
 `retro.spoolPath` field in authenticated closeout cleanup guard output. The
 guard derives that path from its short-lived host-session binding; never accept
 a caller-nominated path. The spool contains sanitized safeword findings for
-`ArcadeAI/safeword`, not findings for the host project.
+`arcadeai-labs/safeword`, not findings for the host project.
 
 ## Procedure
 
@@ -25,7 +25,7 @@ a caller-nominated path. The spool contains sanitized safeword findings for
 2. For each draft, first consult the sibling `.acks.jsonl`: a signature acked
    there is already filed — skip every tracker write for that draft and proceed
    directly to verified draining. For each unacked draft, dedup against open
-   issues in `ArcadeAI/safeword` only. Query `search_issues`
+   issues in `arcadeai-labs/safeword` only. Query `search_issues`
    by topic — it is the one read whose payload returns raw bodies with markers
    intact — and exact-check those bodies. Never search for the marker or its
    hash: the markers sit in HTML comments that no search matches as query text

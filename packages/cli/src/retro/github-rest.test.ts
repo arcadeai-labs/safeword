@@ -95,7 +95,7 @@ describe('createRestTransport', () => {
     const [url = ''] = calls;
     expect(url).not.toContain('/search/');
     expect(url).toBe(
-      'https://api.github.com/repos/ArcadeAI/safeword/issues' +
+      'https://api.github.com/repos/arcadeai-labs/safeword/issues' +
         '?state=all&sort=created&direction=asc&per_page=100&page=1',
     );
   });
@@ -533,7 +533,7 @@ describe('createRestTransport', () => {
 
     expect(ref).toEqual({ number: 7, title: 'T' });
     const [call] = calls;
-    expect(call?.url).toBe('https://api.github.com/repos/ArcadeAI/safeword/issues');
+    expect(call?.url).toBe('https://api.github.com/repos/arcadeai-labs/safeword/issues');
     expect(call?.init.method).toBe('POST');
     const headers = call?.init.headers as Record<string, string>;
     expect(headers.Authorization).toBe('Bearer sekret-tok');
@@ -554,7 +554,9 @@ describe('createRestTransport', () => {
 
     expect(comment).toEqual({ id: 99, body: 'hi' });
     const [call] = calls;
-    expect(call?.url).toBe('https://api.github.com/repos/ArcadeAI/safeword/issues/42/comments');
+    expect(call?.url).toBe(
+      'https://api.github.com/repos/arcadeai-labs/safeword/issues/42/comments',
+    );
     expect(call?.init.method).toBe('POST');
     expect((call?.init.headers as Record<string, string>).Authorization).toBe('Bearer sekret-tok');
     expect(JSON.parse(call?.init.body as string)).toEqual({ body: 'hi' });
@@ -568,7 +570,9 @@ describe('createRestTransport', () => {
     await transport.updateComment(123, 'edited');
 
     const [call] = calls;
-    expect(call?.url).toBe('https://api.github.com/repos/ArcadeAI/safeword/issues/comments/123');
+    expect(call?.url).toBe(
+      'https://api.github.com/repos/arcadeai-labs/safeword/issues/comments/123',
+    );
     expect(call?.init.method).toBe('PATCH');
     expect(JSON.parse(call?.init.body as string)).toEqual({ body: 'edited' });
   });

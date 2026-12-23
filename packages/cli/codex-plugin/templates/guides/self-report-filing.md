@@ -13,9 +13,9 @@ already sanitized.
 
 ## Where to file
 
-Issues go on the **upstream `ArcadeAI/safeword` repo** — these are safeword's own
+Issues go on the **upstream `arcadeai-labs/safeword` repo** — these are safeword's own
 bugs, not the host project's. **Never** file them on the host project's tracker.
-If your GitHub access can't write to `ArcadeAI/safeword`, say so briefly and skip —
+If your GitHub access can't write to `arcadeai-labs/safeword`, say so briefly and skip —
 do not improvise another target.
 
 ## Procedure
@@ -30,8 +30,8 @@ do not improvise another target.
    one per distinct failure signature, already sanitized.
 
 2. **Dedup, then file — one issue per signature.** For each draft:
-   - Search `ArcadeAI/safeword` issues for the draft's exact `title`
-     (GitHub MCP `search_issues` with `repo:ArcadeAI/safeword "<title>"`, or
+   - Search `arcadeai-labs/safeword` issues for the draft's exact `title`
+     (GitHub MCP `search_issues` with `repo:arcadeai-labs/safeword "<title>"`, or
      `gh issue list --search "<title>"`). Transport is your choice — MCP or `gh`.
    - **If an open issue with that title exists** → add a brief comment noting it
      recurred (include the occurrence count from the draft body). Do **not** open a
@@ -51,7 +51,7 @@ contract (`packages/cli/src/schema.ts` → `contracts`) keeps the two guides
 from forking again (#801). Guide-specific rules follow them.
 
 - **Autonomous** — no human approval; sanitization + dedup + caps are the safeguards, not a human gate.
-- **Upstream only** — `ArcadeAI/safeword`, never the host project's tracker.
+- **Upstream only** — `arcadeai-labs/safeword`, never the host project's tracker.
 - **Code owns egress** — nothing leaves beyond what the sanitized output contains.
 
 Specific to this playbook:

@@ -176,7 +176,7 @@ describe('formatFilingDispatch (GH628F — one dispatch action plus silence cont
     const tail =
       'so it files them through your GitHub access, then end the turn. ' +
       'Only %DRAIN% drains the spool. %PROHIBIT%, and do not narrate or summarize the filing in ' +
-      'this or later responses. If the %NOUN% or write access to ArcadeAI/safeword is ' +
+      'this or later responses. If the %NOUN% or write access to arcadeai-labs/safeword is ' +
       'unavailable, state that in one line and stop.';
 
     expect(formatFilingDispatch(2, '/p/s.jsonl')).toBe(

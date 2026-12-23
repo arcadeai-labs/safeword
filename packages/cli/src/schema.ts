@@ -562,7 +562,7 @@ function prReviewWorkflowFile(templatePath: string): ManagedFileDefinition {
 // substrings, so a rewrap would break the check.
 const SHARED_FILING_INVARIANTS = [
   '- **Autonomous** — no human approval; sanitization + dedup + caps are the safeguards, not a human gate.',
-  "- **Upstream only** — `ArcadeAI/safeword`, never the host project's tracker.",
+  "- **Upstream only** — `arcadeai-labs/safeword`, never the host project's tracker.",
   '- **Code owns egress** — nothing leaves beyond what the sanitized output contains.',
 ];
 
