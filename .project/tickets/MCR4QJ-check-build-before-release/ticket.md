@@ -3,7 +3,7 @@ id: MCR4QJ
 slug: check-build-before-release
 type: task
 phase: implement
-status: in_progress
+status: blocked
 created: 2026-12-23T17:17:14.054Z
 last_modified: 2026-12-23T17:17:14.054Z
 scope:
@@ -49,3 +49,4 @@ done_when:
 - 2026-12-23T17:41Z Compared the planning author command from `main` (7bfb0f299) with this branch for both hosts, a first and later replies, and plain and quoted text. All 12 commands are byte-identical. The hidden check now also retries an early reservation after 100 others.
 - 2026-12-23T17:42Z Codex's last review (96fbcba5) found no fault in the code. Its one open point is the real Claude and Codex runs, which come next on a local 3.0.5 build. The full CLI suite passed on this branch: 12,452 passed, 21 skipped.
 - 2026-12-23T17:39:03.590Z Phase: intake → implement
+- 2026-12-23T17:45Z Blocked until arcadeai-labs/safeword PR 43 merges. The real runs need a 3.0.5 build that contains it.
