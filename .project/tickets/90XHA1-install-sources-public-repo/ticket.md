@@ -2,13 +2,15 @@
 id: 90XHA1
 slug: install-sources-public-repo
 type: task
-phase: verify
-status: in_progress
+phase: done
+status: done
 created: 2026-12-23T00:59:19.428Z
 last_modified: 2026-12-23T07:27:00.000Z
 scope:
   - Claude plugin installs add the marketplace from arcadeai-labs/safeword and move an ArcadeAI/safeword registration (git URL or GitHub shorthand) there, keeping the existing ref rules
-  - A project install also moves a user-level ArcadeAI/safeword entry, restoring it if the move fails, because Claude refuses a project marketplace whose source differs from the user-level entry
+  - A project install also moves a user-level ArcadeAI/safeword entry, even when the project already uses the public repository, because Claude refuses a project marketplace whose source differs from the user-level entry
+  - If replacing the project's old address fails, the user-level entry is restored with it. After any other partial failure, running the install again finishes the move
+  - The install preview and result name the change to the user's Claude settings, and a settings file that is a symlink is updated through the link
   - Codex plugin installs add the marketplace from arcadeai-labs/safeword and replace an ArcadeAI/safeword registration with it
   - Public links that point users at the repository (README, docs site footers, docs site GitHub and edit links, the authored plugin/README.md, Claude catalogue and Codex plugin metadata, this repo's dogfood marketplace declaration)
   - Install tests and step fixtures that assert the official source
@@ -62,3 +64,18 @@ done_when:
 - 2026-12-23T07:25:48.879Z Phase: intake → implement
 - 2026-12-23T07:42Z Codex review 50ab4c79 (cross-agent) approved all 27 hand-edited files. The stamp writer cannot bind it here ("did not cover the work"), because this checkout's `origin` shares no history with the public repository, so the implement exit is a skip citing that review. Every check is recorded in verify.md: 601/601 acceptance scenarios; the full CLI suite passed 12438 and its 3 failures passed when their files were rerun.
 - 2026-12-23T07:41:20.094Z Phase: implement → verify
+- 2026-12-23T15:45Z The maintainer asked for a check that nothing here is brittle or annoying before merging. Trying it with the real CLIs in throwaway profiles found two problems, both fixed with tests that failed first:
+  - Linked settings: when the Claude user settings file was a symlink, as dotfiles setups make it, the install stopped with "Claude profile metadata is not a regular file". Claude itself writes through the link, so the move now does too. This removes the known limit logged at 05:55Z.
+  - Silent preview: `safeword plan install` did not say that the user's own settings would change. The preview and the result now both say "safeword marketplace address in your Claude user settings".
+  - The real Codex CLI 0.178.0 replaced the old address and installed plugin 3.0.4, which until then only the fake runtime had shown.
+- 2026-12-23T16:41Z Rebased the check onto the branch of arcadeai-labs/safeword PR 13, which merges first. Codex review 89fd721e requested one change:
+  - Fixed: when the project already used the public repository, an install left the old user-level entry in place, although the preview could say it would move. Any install now moves it, and `claudeInstallRequiresMutation` counts it as work to do. The new test failed first. The real Claude CLI moved the entry, kept the plugin enabled, and a second preview listed no more changes.
+- 2026-12-23T16:41Z Codex review 16ac6657 asked for the user-level entry to be put back when a later step fails while the project is already on the public address. Not changed, for the reason logged at 02:27Z for a newly added marketplace: the project stays on the public address, so restoring the entry would bring back an address the user cannot reach and a mismatch Claude refuses. The scope now covers partial failures.
+- 2026-12-23T16:50Z Codex approved the ticket (review 780b2064) and raised one more partial failure in the code (review 5fc6d663): the public marketplace is added, then writing the auto-update setting to the same file fails, and the user-level entry goes back to the old address. Not changed. It needs a disk error between two writes to one file, the install reports the failure, and running it again moves the entry, which is the case the 16:41Z test covers. The scope sentence it cited promised more than that and is now narrower.
+- 2026-12-23T17:05Z Codex approved the ticket (ee9cdde5) and `verify.md` (97a0a509) and requested two code changes (review 09756fdf). Both are fixed, each with a test that failed first:
+  - Linked settings, user scope: `safeword claude install --scope user` still stopped when the user settings file was a symlink, because only the project install resolved it. The shared settings-path helper now resolves the user settings for every step. A linked project settings file is still refused, as before.
+  - Missing from a failed result: some errors are thrown without the list of finished changes, so a settings move that had already happened was reported as "changed: false". A failed install now always reports its own running list.
+  - The real Claude CLI 2.1.337, installing for the user with linked settings on the old address, kept the link and the other settings, moved the address, and installed and enabled plugin 3.0.4.
+- 2026-12-23T17:10Z Codex review 8ecea07f asked for a refusal when the project is already on the public address but the user-level entry pins the old one to a version newer than this CLI. Not changed, as decided at 03:10Z: that pin names a version the user cannot fetch, the entry is left alone, and the plugin on the public address keeps working. Claude itself refuses the mismatch if the marketplace is added again.
+- 2026-12-23T17:20Z Closed. Codex approved the ticket (c8840a26) and `verify.md` (a1ceb1e2). The user asked for this to be finished and merged when green.
+- 2026-12-23T17:15:39.201Z Phase: verify → done

@@ -82241,6 +82241,7 @@ import {
   mkdtempSync as mkdtempSync9,
   openSync as openSync10,
   readFileSync as readFileSync69,
+  realpathSync as realpathSync18,
   rmSync as rmSync15,
   statSync as statSync12
 } from "fs";
@@ -82323,7 +82324,10 @@ function officialMarketplaceSource() {
   return `${MARKETPLACE_BASE}#${ref}`;
 }
 function scopedSettingsPath(cwd, scope) {
-  return scope === "project" ? nodePath100.join(cwd, ".claude/settings.json") : nodePath100.join(claudeConfigDirectory(), "settings.json");
+  if (scope === "project")
+    return nodePath100.join(cwd, ".claude/settings.json");
+  const path = nodePath100.join(claudeConfigDirectory(), "settings.json");
+  return existsSync50(path) ? realpathSync18(path) : path;
 }
 function isJsonObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -82560,8 +82564,8 @@ function failedResult(error, scope, effects = []) {
   }
   return createResult({
     state: "failed",
-    changed: failure.effects.length > 0,
-    effects: { configuration: failure.effects },
+    changed: effects.length > 0,
+    effects: { configuration: effects },
     errors: [{ code: failure.code, message: failure.message, retryable: true }],
     nextActions: [
       {
@@ -82723,6 +82727,7 @@ function ensureMarketplace(cwd, scope, effects) {
   assertTrustedMarketplace(before);
   const autoUpdatePreference = marketplaceAutoUpdatePreference(before.declaration, scope);
   if (marketplaceIsCurrent(before)) {
+    moveLegacyUserDeclaration(cwd, scope, effects);
     if (autoUpdatePreference !== false)
       enableMarketplaceAutoUpdate(cwd, scope, effects);
     return;
@@ -82766,20 +82771,29 @@ function ensureMarketplace(cwd, scope, effects) {
     }
   };
 }
-function moveLegacyUserDeclaration(cwd, scope, effects) {
+function movesLegacyUserDeclaration(cwd, scope) {
   const declaration = scope === "project" ? scopedMarketplaceDeclaration(cwd, "user") : undefined;
-  const snapshot = declaration !== undefined && marketplaceSource(declaration).url === LEGACY_MARKETPLACE_BASE && marketplaceSourceStatus(declaration) !== "conflict" ? captureFile(scopedSettingsPath(cwd, "user")) : undefined;
+  return declaration !== undefined && marketplaceSource(declaration).url === LEGACY_MARKETPLACE_BASE && marketplaceSourceStatus(declaration) !== "conflict";
+}
+function plannedClaudeUserSettingsEffects(cwd, scope) {
+  try {
+    return movesLegacyUserDeclaration(cwd, scope) ? [USER_SETTINGS_MOVE_EFFECT] : [];
+  } catch {
+    return [];
+  }
+}
+function moveLegacyUserDeclaration(cwd, scope, effects) {
+  const snapshot = movesLegacyUserDeclaration(cwd, scope) ? captureFile(scopedSettingsPath(cwd, "user")) : undefined;
   if (snapshot?.contents === undefined || snapshot.mode === undefined) {
     return () => {};
   }
   const contents = snapshot.contents.toString("utf8");
   const sourceEdit = modify(contents, ["extraKnownMarketplaces", MARKETPLACE_NAME, "source"], canonicalMarketplaceSource(), {});
-  const effect = { kind: "update", target: MARKETPLACE_NAME, operation: "user" };
   writeDurableFile(snapshot.path, applyEdits(contents, sourceEdit), { mode: snapshot.mode });
-  effects.push(effect);
+  effects.push(USER_SETTINGS_MOVE_EFFECT);
   return () => {
     restoreFile(snapshot);
-    const index = effects.indexOf(effect);
+    const index = effects.indexOf(USER_SETTINGS_MOVE_EFFECT);
     if (index !== -1)
       effects.splice(index, 1);
   };
@@ -83000,8 +83014,9 @@ function claudeInstallRequiresMutation(cwd, scope) {
     if (observeClaudeProfile(projectRoot, scope).health !== "current")
       return true;
     const marketplace = observeMarketplace(projectRoot, scope, []);
-    if (!marketplaceIsCurrent(marketplace))
+    if (!marketplaceIsCurrent(marketplace) || movesLegacyUserDeclaration(projectRoot, scope)) {
       return true;
+    }
     const settings = readScopedSettings(projectRoot, scope);
     const declaration = marketplace.declaration;
     if (!isJsonObject(settings) || declaration === undefined)
@@ -83043,7 +83058,7 @@ function installClaudePlugin(cwd, scope = "project") {
       findings: releasedPluginFindings(safewordPlugin(plugins, scope, projectRoot)),
       effects: {
         configuration: effects,
-        network: effects.filter((effect) => effect.target === MARKETPLACE_NAME && effect.operation === scope && ["add", "update"].includes(effect.kind) || effect.target === CLAUDE_PLUGIN_ID && ["install", "update"].includes(effect.kind)).map((effect) => ({ ...effect, target: "Claude plugin marketplace" }))
+        network: effects.filter((effect) => effect.target === MARKETPLACE_NAME && ["add", "update"].includes(effect.kind) || effect.target === CLAUDE_PLUGIN_ID && ["install", "update"].includes(effect.kind)).map((effect) => ({ ...effect, target: "Claude plugin marketplace" }))
       },
       nextActions: effects.length === 0 ? [] : [{ command: "/reload-plugins", mutates: false, requiresHuman: true }],
       data: {
@@ -83110,7 +83125,7 @@ function uninstallClaudePlugin(cwd, scope = "project") {
     });
   }
 }
-var MINIMUM_CLAUDE_VERSION, CLAUDE_COMMAND_TIMEOUT_MS = 30000, MAXIMUM_CLAUDE_OUTPUT_BYTES, MARKETPLACE_NAME = "safeword", MARKETPLACE_BASE = "https://github.com/arcadeai-labs/safeword.git", MARKETPLACE_REPO = "arcadeai-labs/safeword", LEGACY_MARKETPLACE_BASE = "https://github.com/ArcadeAI/safeword.git", LEGACY_MARKETPLACE_REPO = "ArcadeAI/safeword", ClaudeProfileError, DIAGNOSTIC_FAILURES;
+var MINIMUM_CLAUDE_VERSION, CLAUDE_COMMAND_TIMEOUT_MS = 30000, MAXIMUM_CLAUDE_OUTPUT_BYTES, MARKETPLACE_NAME = "safeword", MARKETPLACE_BASE = "https://github.com/arcadeai-labs/safeword.git", MARKETPLACE_REPO = "arcadeai-labs/safeword", LEGACY_MARKETPLACE_BASE = "https://github.com/ArcadeAI/safeword.git", LEGACY_MARKETPLACE_REPO = "ArcadeAI/safeword", USER_SETTINGS_MOVE_EFFECT, ClaudeProfileError, DIAGNOSTIC_FAILURES;
 var init_profile = __esm(() => {
   init_main();
   init_dogfood();
@@ -83124,6 +83139,11 @@ var init_profile = __esm(() => {
   init_project_root();
   MINIMUM_CLAUDE_VERSION = [2, 1, 170];
   MAXIMUM_CLAUDE_OUTPUT_BYTES = 10 * 1024 * 1024;
+  USER_SETTINGS_MOVE_EFFECT = {
+    kind: "update",
+    target: `${MARKETPLACE_NAME} marketplace address in your Claude user settings`,
+    operation: "user"
+  };
   ClaudeProfileError = class ClaudeProfileError extends Error {
     code;
     effects;
@@ -83217,7 +83237,7 @@ var init_hook_manifest = __esm(() => {
 });
 
 // src/claude-plugin/status.ts
-import { existsSync as existsSync51, readFileSync as readFileSync70, realpathSync as realpathSync18 } from "fs";
+import { existsSync as existsSync51, readFileSync as readFileSync70, realpathSync as realpathSync19 } from "fs";
 import nodePath101 from "path";
 function jsonObject(path) {
   try {
@@ -83254,7 +83274,7 @@ function proofIsCurrent(plugin, cwd) {
   let canonicalRoot;
   let canonicalProjectRoot;
   try {
-    canonicalRoot = realpathSync18(plugin.installPath);
+    canonicalRoot = realpathSync19(plugin.installPath);
     canonicalProjectRoot = canonicalClaudeProjectRoot(cwd);
   } catch {
     return false;
@@ -83349,7 +83369,7 @@ function equivalentClaudeInstallations(installations) {
       return false;
     }
     try {
-      return realpathSync18(left.installPath) === realpathSync18(right.installPath);
+      return realpathSync19(left.installPath) === realpathSync19(right.installPath);
     } catch {
       return false;
     }
@@ -84542,7 +84562,7 @@ import {
   lstatSync as lstatSync21,
   readdirSync as readdirSync30,
   readFileSync as readFileSync73,
-  realpathSync as realpathSync19,
+  realpathSync as realpathSync20,
   rmdirSync as rmdirSync5,
   rmSync as rmSync17
 } from "fs";
@@ -84788,7 +84808,7 @@ function hasPassingConformance(directory, identity, opencodeVersion) {
 function observeProtectionEvidence(paths, identity, input) {
   let expectedProjectSha256;
   try {
-    expectedProjectSha256 = input.projectDirectory === undefined ? undefined : sha2567(realpathSync19(input.projectDirectory));
+    expectedProjectSha256 = input.projectDirectory === undefined ? undefined : sha2567(realpathSync20(input.projectDirectory));
   } catch {
     expectedProjectSha256 = "";
   }
@@ -85540,7 +85560,7 @@ __export(exports_conformance, {
 });
 import { spawnSync as spawnSync18 } from "child_process";
 import { createHash as createHash41 } from "crypto";
-import { accessSync as accessSync4, constants as constants7, lstatSync as lstatSync22, readFileSync as readFileSync75, realpathSync as realpathSync20, statSync as statSync13 } from "fs";
+import { accessSync as accessSync4, constants as constants7, lstatSync as lstatSync22, readFileSync as readFileSync75, realpathSync as realpathSync21, statSync as statSync13 } from "fs";
 import nodePath109 from "path";
 function resolveExecutable(environment) {
   const extensions = process.platform === "win32" ? (environment.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";") : [""];
@@ -85550,7 +85570,7 @@ function resolveExecutable(environment) {
       const candidate = nodePath109.resolve(directory, `opencode${extension.toLowerCase()}`);
       try {
         accessSync4(candidate, process.platform === "win32" ? constants7.F_OK : constants7.X_OK);
-        const resolved = realpathSync20(candidate);
+        const resolved = realpathSync21(candidate);
         if (statSync13(resolved).isFile())
           return resolved;
       } catch {}
@@ -85878,7 +85898,13 @@ function installEffects(agent, scope) {
 function claudeEffects(context) {
   const observed = context.observation;
   if (context.operation === "install") {
-    return observed?.installRequired === false ? EMPTY_EFFECTS3 : installEffects("claude", context.scope);
+    if (observed?.installRequired === false)
+      return EMPTY_EFFECTS3;
+    const effects = installEffects("claude", context.scope);
+    return {
+      ...effects,
+      configuration: [...effects.configuration, ...observed?.userSettingsEffects ?? []]
+    };
   }
   if (context.operation === "check")
     return EMPTY_EFFECTS3;
@@ -86008,7 +86034,8 @@ var init_integrations = __esm(() => {
         return {
           ...observeClaudeProfile(context.cwd, context.agents.includes("claude") ? context.scope : undefined),
           ...context.operation === "install" && {
-            installRequired: claudeInstallRequiresMutation(context.cwd, context.scope)
+            installRequired: claudeInstallRequiresMutation(context.cwd, context.scope),
+            userSettingsEffects: plannedClaudeUserSettingsEffects(context.cwd, context.scope)
           }
         };
       }
@@ -90805,7 +90832,7 @@ import {
   lstatSync as lstatSync27,
   openSync as openSync14,
   readFileSync as readFileSync85,
-  realpathSync as realpathSync21
+  realpathSync as realpathSync22
 } from "fs";
 import nodePath125 from "path";
 function parseRemoteSetup(value) {
@@ -90866,8 +90893,8 @@ function validatePersonalFile(metadata, path) {
   return;
 }
 function validatePersonalDirectory(cwd, path) {
-  const expectedDirectory = nodePath125.join(realpathSync21(cwd), ".safeword");
-  if (realpathSync21(nodePath125.dirname(path)) !== expectedDirectory) {
+  const expectedDirectory = nodePath125.join(realpathSync22(cwd), ".safeword");
+  if (realpathSync22(nodePath125.dirname(path)) !== expectedDirectory) {
     return { path, error: "must remain inside the project Safeword directory" };
   }
   return;
@@ -93492,7 +93519,7 @@ var init_project_knowledge = __esm(() => {
 });
 
 // templates/hooks/lib/principle-trace.ts
-import { existsSync as existsSync64, realpathSync as realpathSync22, statSync as statSync16 } from "fs";
+import { existsSync as existsSync64, realpathSync as realpathSync23, statSync as statSync16 } from "fs";
 import nodePath136 from "path";
 function rowCells2(line) {
   return line.trim().replace(/^\|/u, "").replace(/(?<!\\)\|$/u, "").split(/(?<!\\)\|/u).map((cell) => cell.replaceAll(String.raw`\|`, "|").trim());
@@ -93563,8 +93590,8 @@ function proofResolves(projectDirectory, proof) {
   }
   if (!existsSync64(resolved) || !statSync16(resolved).isFile())
     return false;
-  const realProjectDirectory = realpathSync22(projectDirectory);
-  const realTarget = realpathSync22(resolved);
+  const realProjectDirectory = realpathSync23(projectDirectory);
+  const realTarget = realpathSync23(resolved);
   const realRelative = nodePath136.relative(realProjectDirectory, realTarget);
   if (realRelative.startsWith(`..${nodePath136.sep}`) || realRelative === ".." || nodePath136.isAbsolute(realRelative)) {
     return false;
@@ -97270,7 +97297,7 @@ var init_pr_readiness_guard = __esm(() => {
 
 // src/commands/project-pr-ready.ts
 import { spawnSync as spawnSync25 } from "child_process";
-import { realpathSync as realpathSync23 } from "fs";
+import { realpathSync as realpathSync24 } from "fs";
 function isPullRecord(value) {
   return typeof value.number === "number" && Number.isSafeInteger(value.number) && value.number > 0 && typeof value.headRefOid === "string" && typeof value.isDraft === "boolean" && typeof value.state === "string";
 }
@@ -97300,7 +97327,7 @@ function selectedProject(cwd, run) {
       result: blocked2("PR_READY_NOT_WORKTREE", "Run from a Git worktree, or select it with --cwd.")
     };
   try {
-    const project = realpathSync23(result.stdout.trim());
+    const project = realpathSync24(result.stdout.trim());
     if (!hasSafewordProjectMarker(project))
       return {
         ok: false,
@@ -97566,7 +97593,7 @@ var init_public_retros = __esm(() => {
 });
 
 // templates/hooks/lib/drain-retro-spool.ts
-import { existsSync as existsSync76, lstatSync as lstatSync30, realpathSync as realpathSync24 } from "fs";
+import { existsSync as existsSync76, lstatSync as lstatSync30, realpathSync as realpathSync25 } from "fs";
 import nodePath154 from "path";
 function drainRetroSpool(inputPath, mode = "drain") {
   const spoolPath = nodePath154.resolve(inputPath);
@@ -97588,7 +97615,7 @@ function drainRetroSpool(inputPath, mode = "drain") {
       message: "Refusing a symlinked retro spool or acknowledgement path"
     };
   }
-  if (existsSync76(spoolPath) && (!existsSync76(draftsDirectory) || nodePath154.dirname(realpathSync24(spoolPath)) !== realpathSync24(draftsDirectory))) {
+  if (existsSync76(spoolPath) && (!existsSync76(draftsDirectory) || nodePath154.dirname(realpathSync25(spoolPath)) !== realpathSync25(draftsDirectory))) {
     return {
       state: "refused",
       message: "Refusing a retro spool outside its canonical drafts directory"
@@ -98185,7 +98212,7 @@ var init_prepare = __esm(() => {
 
 // src/commands/ticket-split.ts
 import { createHash as createHash55 } from "crypto";
-import { existsSync as existsSync80, mkdirSync as mkdirSync33, readFileSync as readFileSync106, realpathSync as realpathSync25, rmSync as rmSync24, unlinkSync as unlinkSync11 } from "fs";
+import { existsSync as existsSync80, mkdirSync as mkdirSync33, readFileSync as readFileSync106, realpathSync as realpathSync26, rmSync as rmSync24, unlinkSync as unlinkSync11 } from "fs";
 import path12 from "path";
 function childTargets(parent, source, child, slug) {
   if (!/^[\dA-HJKMNP-TV-Z]{6}$/u.test(child.id) || child.slug !== slug || child.folder !== path12.join(path12.dirname(parent), `${child.id}-${child.slug}`) || child.feature !== path12.join(path12.dirname(source), `${child.slug}.feature`))
@@ -98336,7 +98363,7 @@ function splitTicketResult(root, id, file) {
   try {
     if (!/^[\w.-]+$/u.test(id) || id === "." || id === "..")
       throw new Error("Invalid ticket ID.");
-    const cwd = realpathSync25(root);
+    const cwd = realpathSync26(root);
     if (readTicketBridgeConfig(cwd).provider !== "none")
       throw new Error("This split requires local ticket identities; the configured tracker needs its own split workflow.");
     const planBytes = readFileSync106(path12.resolve(cwd, file), "utf8");
@@ -98893,7 +98920,7 @@ var init_scenario_handoff = __esm(() => {
 
 // src/review/scenario-handoff.ts
 import { createHash as createHash56 } from "crypto";
-import { existsSync as existsSync84, mkdirSync as mkdirSync35, readFileSync as readFileSync107, realpathSync as realpathSync26, statSync as statSync21 } from "fs";
+import { existsSync as existsSync84, mkdirSync as mkdirSync35, readFileSync as readFileSync107, realpathSync as realpathSync27, statSync as statSync21 } from "fs";
 import path14 from "path";
 function readOptional(file) {
   return existsSync84(file) ? readFileSync107(file, "utf8") : undefined;
@@ -98987,15 +99014,15 @@ function reviewEvidence(cwd, ticket) {
 }
 function reviewedFiles(cwd, ticket, jobs) {
   const files = {};
-  const canonicalRoot = realpathSync26.native(cwd);
-  const canonicalTicket = realpathSync26.native(path14.resolve(cwd, ticket));
+  const canonicalRoot = realpathSync27.native(cwd);
+  const canonicalTicket = realpathSync27.native(path14.resolve(cwd, ticket));
   for (const job of jobs) {
     const dependencies = job.review_identity?.dependencies.map((source) => source.path) ?? [];
     const inputs = [...job.targets, ...job.context ?? [], ...dependencies];
-    if (inputs.every((name) => realpathSync26.native(path14.resolve(cwd, name)) !== canonicalTicket))
+    if (inputs.every((name) => realpathSync27.native(path14.resolve(cwd, name)) !== canonicalTicket))
       throw new Error("The review packet does not identify the active ticket.");
     for (const name of inputs) {
-      const absolute = realpathSync26.native(path14.resolve(cwd, name));
+      const absolute = realpathSync27.native(path14.resolve(cwd, name));
       files[path14.relative(canonicalRoot, absolute)] = hash(readFileSync107(absolute));
     }
   }
@@ -99222,10 +99249,10 @@ function acceptedScenarioDecision(cwd, target) {
   if (!target)
     return false;
   try {
-    const root = realpathSync26.native(cwd);
-    const ticket = path14.relative(root, realpathSync26.native(path14.resolve(root, target)));
+    const root = realpathSync27.native(cwd);
+    const ticket = path14.relative(root, realpathSync27.native(path14.resolve(root, target)));
     const namespace = resolveNamespaceRoot(root);
-    const canonicalTickets = realpathSync26.native(path14.join(namespace, "tickets"));
+    const canonicalTickets = realpathSync27.native(path14.join(namespace, "tickets"));
     const ticketsRoot = path14.relative(root, canonicalTickets);
     if (path14.basename(ticket) !== "ticket.md" || path14.dirname(path14.dirname(ticket)) !== ticketsRoot)
       return false;
@@ -99679,7 +99706,7 @@ var init_process = __esm(() => {
 
 // src/commands/go-lint.ts
 import { spawnSync as spawnSync28 } from "child_process";
-import { realpathSync as realpathSync27, writeFileSync as writeFileSync44 } from "fs";
+import { realpathSync as realpathSync28, writeFileSync as writeFileSync44 } from "fs";
 import path16 from "path";
 function within(file, root) {
   const relative = path16.relative(root, file);
@@ -99701,12 +99728,12 @@ function context(options) {
   if (!options.file || !options.projectRoot || !options.originalCwd) {
     throw new Error("Go lint helper requires --file, --project-root and --original-cwd; update Safeword if hooks and runtime differ");
   }
-  const root = realpathSync27(options.projectRoot);
-  const file = realpathSync27(options.file);
+  const root = realpathSync28(options.projectRoot);
+  const file = realpathSync28(options.file);
   if (!within(file, root)) {
     throw new Error(`Edited file ${file} resolves outside the Safeword project root ${root}; Go lint and formatting were skipped.`);
   }
-  return { root, file, cwd: path16.dirname(file), originalCwd: realpathSync27(options.originalCwd) };
+  return { root, file, cwd: path16.dirname(file), originalCwd: realpathSync28(options.originalCwd) };
 }
 function configWarnings(config, root) {
   if (!config.source) {

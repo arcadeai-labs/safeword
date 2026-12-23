@@ -375,6 +375,41 @@ describe('plan and remove wiring', () => {
     );
   });
 
+  it.each([
+    ['names the user settings change', 'ArcadeAI/safeword', true],
+    ['names no user settings change', 'arcadeai-labs/safeword', false],
+  ])('%s when user settings register %s', async (_title, repo, moves) => {
+    const directory = createTemporaryDirectory();
+    configureMinimalProject(directory);
+    const { bin, claudeConfig } = createUserScopedClaudeHost(directory);
+    const source = {
+      source: 'git',
+      url: `https://github.com/${repo}.git`,
+      ref: CURRENT_MARKETPLACE_REF,
+    };
+    writeFileSync(
+      nodePath.join(claudeConfig, 'settings.json'),
+      JSON.stringify({ extraKnownMarketplaces: { safeword: { source } } }),
+    );
+
+    const preview = await runCli(
+      ['plan', 'install', '--agents=claude', '--json', '--no-input', '--cwd', directory],
+      {
+        cwd: directory,
+        env: { CLAUDE_CONFIG_DIR: claudeConfig, PATH: `${bin}:${process.env.PATH ?? ''}` },
+      },
+    );
+    const envelope = JSON.parse(preview.stdout) as {
+      data: { plan: { effects: { configuration: { target: string }[] } } };
+    };
+    const targets = envelope.data.plan.effects.configuration.map(effect => effect.target);
+
+    expect(targets).toContain('safeword@safeword');
+    expect(targets.includes('safeword marketplace address in your Claude user settings')).toBe(
+      moves,
+    );
+  });
+
   it('plans Claude convergence when the plugin is current but its marketplace is missing', async () => {
     const directory = createTemporaryDirectory();
     configureMinimalProject(directory);

@@ -8,6 +8,7 @@ import {
   mkdtempSync,
   openSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
 } from 'node:fs';
@@ -42,6 +43,12 @@ const MARKETPLACE_REPO = 'arcadeai-labs/safeword';
 // it. Registrations of it are moved to the public repository like an outdated ref.
 const LEGACY_MARKETPLACE_BASE = 'https://github.com/ArcadeAI/safeword.git';
 const LEGACY_MARKETPLACE_REPO = 'ArcadeAI/safeword';
+// Names the file, because it belongs to the user rather than the project.
+const USER_SETTINGS_MOVE_EFFECT: Effect = {
+  kind: 'update',
+  target: `${MARKETPLACE_NAME} marketplace address in your Claude user settings`,
+  operation: 'user',
+};
 
 export type ClaudePluginScope = 'project' | 'user';
 
@@ -194,9 +201,10 @@ function officialMarketplaceSource(): string {
 }
 
 function scopedSettingsPath(cwd: string, scope: ClaudePluginScope): string {
-  return scope === 'project'
-    ? nodePath.join(cwd, '.claude/settings.json')
-    : nodePath.join(claudeConfigDirectory(), 'settings.json');
+  if (scope === 'project') return nodePath.join(cwd, '.claude/settings.json');
+  const path = nodePath.join(claudeConfigDirectory(), 'settings.json');
+  // Often a symlink into a dotfiles folder. Claude writes through it, so do the same.
+  return existsSync(path) ? realpathSync(path) : path;
 }
 
 function isJsonObject(value: unknown): value is JsonObject {
@@ -545,8 +553,9 @@ function failedResult(
   }
   return createResult({
     state: 'failed',
-    changed: failure.effects.length > 0,
-    effects: { configuration: failure.effects },
+    // The install's own list, because some errors are thrown without knowing what already changed.
+    changed: effects.length > 0,
+    effects: { configuration: effects },
     errors: [{ code: failure.code, message: failure.message, retryable: true }],
     nextActions: [
       {
@@ -815,6 +824,7 @@ function ensureMarketplace(
   assertTrustedMarketplace(before);
   const autoUpdatePreference = marketplaceAutoUpdatePreference(before.declaration, scope);
   if (marketplaceIsCurrent(before)) {
+    moveLegacyUserDeclaration(cwd, scope, effects);
     if (autoUpdatePreference !== false) enableMarketplaceAutoUpdate(cwd, scope, effects);
     return undefined;
   }
@@ -872,6 +882,26 @@ function ensureMarketplace(
   };
 }
 
+function movesLegacyUserDeclaration(cwd: string, scope: ClaudePluginScope): boolean {
+  const declaration = scope === 'project' ? scopedMarketplaceDeclaration(cwd, 'user') : undefined;
+  // An untrusted pin, such as a newer version, stays put, and Claude refuses the mismatch.
+  return (
+    declaration !== undefined &&
+    marketplaceSource(declaration).url === LEGACY_MARKETPLACE_BASE &&
+    marketplaceSourceStatus(declaration) !== 'conflict'
+  );
+}
+
+/** What an install will change in the user's own Claude settings, for its preview. */
+export function plannedClaudeUserSettingsEffects(cwd: string, scope: ClaudePluginScope): Effect[] {
+  try {
+    return movesLegacyUserDeclaration(cwd, scope) ? [USER_SETTINGS_MOVE_EFFECT] : [];
+  } catch {
+    // Unreadable settings change nothing here; the install itself reports them.
+    return [];
+  }
+}
+
 /**
  * Claude refuses a project marketplace whose source differs from the user-level entry of the same
  * name, so a user-level registration of the old name moves to the public repository with the
@@ -882,14 +912,9 @@ function moveLegacyUserDeclaration(
   scope: ClaudePluginScope,
   effects: Effect[],
 ): () => void {
-  const declaration = scope === 'project' ? scopedMarketplaceDeclaration(cwd, 'user') : undefined;
-  // An untrusted pin, such as a newer version, stays put, and Claude refuses the mismatch.
-  const snapshot =
-    declaration !== undefined &&
-    marketplaceSource(declaration).url === LEGACY_MARKETPLACE_BASE &&
-    marketplaceSourceStatus(declaration) !== 'conflict'
-      ? captureFile(scopedSettingsPath(cwd, 'user'))
-      : undefined;
+  const snapshot = movesLegacyUserDeclaration(cwd, scope)
+    ? captureFile(scopedSettingsPath(cwd, 'user'))
+    : undefined;
   if (snapshot?.contents === undefined || snapshot.mode === undefined) {
     return () => {
       // Nothing moved, so nothing to restore.
@@ -902,12 +927,11 @@ function moveLegacyUserDeclaration(
     canonicalMarketplaceSource(),
     {},
   );
-  const effect: Effect = { kind: 'update', target: MARKETPLACE_NAME, operation: 'user' };
   writeDurableFile(snapshot.path, applyEdits(contents, sourceEdit), { mode: snapshot.mode });
-  effects.push(effect);
+  effects.push(USER_SETTINGS_MOVE_EFFECT);
   return () => {
     restoreFile(snapshot);
-    const index = effects.indexOf(effect);
+    const index = effects.indexOf(USER_SETTINGS_MOVE_EFFECT);
     if (index !== -1) effects.splice(index, 1);
   };
 }
@@ -1234,7 +1258,9 @@ export function claudeInstallRequiresMutation(cwd: string, scope: ClaudePluginSc
     const projectRoot = canonicalClaudeProjectRoot(cwd);
     if (observeClaudeProfile(projectRoot, scope).health !== 'current') return true;
     const marketplace = observeMarketplace(projectRoot, scope, []);
-    if (!marketplaceIsCurrent(marketplace)) return true;
+    if (!marketplaceIsCurrent(marketplace) || movesLegacyUserDeclaration(projectRoot, scope)) {
+      return true;
+    }
     const settings = readScopedSettings(projectRoot, scope);
     const declaration = marketplace.declaration;
     if (!isJsonObject(settings) || declaration === undefined) return true;
@@ -1282,9 +1308,7 @@ export function installClaudePlugin(cwd: string, scope: ClaudePluginScope = 'pro
         network: effects
           .filter(
             effect =>
-              (effect.target === MARKETPLACE_NAME &&
-                effect.operation === scope &&
-                ['add', 'update'].includes(effect.kind)) ||
+              (effect.target === MARKETPLACE_NAME && ['add', 'update'].includes(effect.kind)) ||
               (effect.target === CLAUDE_PLUGIN_ID && ['install', 'update'].includes(effect.kind)),
           )
           .map(effect => ({ ...effect, target: 'Claude plugin marketplace' })),

@@ -2,10 +2,12 @@ import { execFileSync } from 'node:child_process';
 import {
   chmodSync,
   cpSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import nodePath from 'node:path';
@@ -1023,13 +1025,108 @@ describe('Claude marketplace update enrollment', () => {
         autoUpdate: true,
       });
       expect(userSettings.theme).toBe('dark');
+      // The report says which file changed, because it is outside the project.
       expect(result.effects?.configuration).toContainEqual({
         kind: 'update',
-        target: 'safeword',
+        target: 'safeword marketplace address in your Claude user settings',
         operation: 'user',
       });
       // Rewriting the user's settings file touches no network.
       expect(result.effects?.network.map(effect => effect.operation)).not.toContain('user');
+    });
+
+    it('moves when the project already uses the public repository', () => {
+      const { project } = fixture(true, OFFICIAL_MARKETPLACE_REF, {
+        CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE: '1',
+      });
+      const userSettingsPath = writeUserSettings();
+      expect(claudeInstallRequiresMutation(project, 'project')).toBe(true);
+
+      const result = installClaudePlugin(project);
+
+      expect(result.effects?.configuration).toEqual([
+        {
+          kind: 'update',
+          target: 'safeword marketplace address in your Claude user settings',
+          operation: 'user',
+        },
+      ]);
+      expect(readFileSync(userSettingsPath, 'utf8')).toContain('arcadeai-labs/safeword');
+      expect(claudeInstallRequiresMutation(project, 'project')).toBe(false);
+    });
+
+    /** Move the settings into a dotfiles folder and leave a link behind. */
+    function linkToDotfile(path: string): string {
+      const dotfile = nodePath.join(createTemporaryDirectory(), 'claude-settings.json');
+      directories.push(nodePath.dirname(dotfile));
+      renameSync(path, dotfile);
+      symlinkSync(dotfile, path);
+      return dotfile;
+    }
+
+    it('moves in the linked file when the settings are a symlink', () => {
+      const { project } = fixture(true, OFFICIAL_MARKETPLACE_REF, undefined, {
+        marketplaceDeclaredSource: legacySource,
+        marketplaceListedSource: legacySource,
+      });
+      const userSettingsPath = writeUserSettings();
+      const dotfile = linkToDotfile(userSettingsPath);
+
+      const result = installClaudePlugin(project);
+
+      expect(result.state, JSON.stringify(result)).toBe('action_required');
+      expect(lstatSync(userSettingsPath).isSymbolicLink()).toBe(true);
+      expect(readFileSync(dotfile, 'utf8')).toContain('arcadeai-labs/safeword');
+    });
+
+    it('moves in the linked file when Safeword is installed for the user', () => {
+      const { project, settingsPath } = fixture(true, OFFICIAL_MARKETPLACE_REF, undefined, {
+        marketplaceDeclaredSource: legacySource,
+        marketplaceListedSource: legacySource,
+      });
+      // The fixture's fake Claude serves the project scope; point it at the user scope instead.
+      const userSettingsPath = writeUserSettings();
+      rmSync(settingsPath);
+      const executable = nodePath.join(nodePath.dirname(project), 'bin/claude');
+      writeFileSync(
+        executable,
+        readFileSync(executable, 'utf8')
+          .replaceAll(settingsPath, () => userSettingsPath)
+          .replaceAll('--scope project', '--scope user')
+          .replaceAll('"scope":"project"', '"scope":"user"'),
+      );
+      const dotfile = linkToDotfile(userSettingsPath);
+
+      const result = installClaudePlugin(project, 'user');
+
+      expect(result.state, JSON.stringify(result)).toBe('action_required');
+      expect(lstatSync(userSettingsPath).isSymbolicLink()).toBe(true);
+      expect(JSON.parse(readFileSync(dotfile, 'utf8'))).toMatchObject({
+        theme: 'dark',
+        extraKnownMarketplaces: {
+          safeword: { source: { url: 'https://github.com/arcadeai-labs/safeword.git' } },
+        },
+      });
+    });
+
+    it('is reported when a later step of the install fails', () => {
+      const { project, settingsPath } = fixture(true);
+      const userSettingsPath = writeUserSettings();
+      const settings = JSON.parse(readFileSync(settingsPath, 'utf8')) as object;
+      writeFileSync(settingsPath, JSON.stringify({ ...settings, env: 'malformed' }));
+
+      const result = installClaudePlugin(project);
+
+      expect(result.state).toBe('failed');
+      expect(readFileSync(userSettingsPath, 'utf8')).toContain('arcadeai-labs/safeword');
+      expect(result.changed).toBe(true);
+      expect(result.effects?.configuration).toEqual([
+        {
+          kind: 'update',
+          target: 'safeword marketplace address in your Claude user settings',
+          operation: 'user',
+        },
+      ]);
     });
 
     it('is left alone when it pins a version newer than this CLI', () => {
