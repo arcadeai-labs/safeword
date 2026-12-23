@@ -27,8 +27,15 @@ import { trustedEnvironment } from './safeword-cli.js';
  * lookup is a local record read, and a route that cannot answer in seconds is
  * not going to. Exhausting the budget yields undefined — an unwitnessed claim,
  * which fails closed, rather than a hung hook.
+ *
+ * A lone route may take longer: nothing waits behind it, and giving up early
+ * reports a recorded stamp as missing (arcadeai-labs/safeword#16). It still stops
+ * short of the budget, to leave time for an older stamp's review. Codex also lets
+ * an edit through when its hook passes 30 seconds, and its hook checks every
+ * ticket in a patch before answering.
  */
 const ROUTE_TIMEOUT_MS = 5000;
+const LONE_ROUTE_TIMEOUT_MS = 8000;
 const TOTAL_BUDGET_MS = 12_000;
 
 export function readReviewReceipt(
@@ -36,9 +43,9 @@ export function readReviewReceipt(
   projectDirectory: string,
   deadline = Date.now() + TOTAL_BUDGET_MS,
 ): ReviewReceipt | undefined {
-  for (const [command, argumentPrefix, workingDirectory] of receiptReviewCandidates(
-    projectDirectory,
-  )) {
+  const routes = receiptReviewCandidates(projectDirectory);
+  const routeTimeout = routes.length === 1 ? LONE_ROUTE_TIMEOUT_MS : ROUTE_TIMEOUT_MS;
+  for (const [command, argumentPrefix, workingDirectory] of routes) {
     const remaining = deadline - Date.now();
     if (remaining <= 0) return undefined;
 
@@ -56,7 +63,7 @@ export function readReviewReceipt(
           id,
           '--json',
         ]),
-        timeout: Math.min(ROUTE_TIMEOUT_MS, remaining),
+        timeout: Math.min(routeTimeout, remaining),
       },
     );
     // A route that could not run, said nothing, or answered unintelligibly has
