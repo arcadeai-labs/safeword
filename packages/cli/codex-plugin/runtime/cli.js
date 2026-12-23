@@ -19796,16 +19796,11 @@ function pluginObservationFromList(output) {
     observation: "observed"
   };
 }
-function isOfficialSafewordGitSource(source) {
+function officialSafewordRepo(source) {
   if (source === undefined)
-    return false;
-  const normalized = source.toLowerCase().replace(/\/$/u, "").replace(/\.git$/u, "");
-  return new Set([
-    "arcadeai/safeword",
-    "git@github.com:arcadeai/safeword",
-    "https://github.com/arcadeai/safeword",
-    "ssh://git@github.com/arcadeai/safeword"
-  ]).has(normalized);
+    return;
+  const repo = source.toLowerCase().replace(/\/$/u, "").replace(/\.git$/u, "").replace(/^(?:git@github\.com:|https:\/\/github\.com\/|ssh:\/\/git@github\.com\/)/u, "");
+  return [MARKETPLACE_SOURCE, LEGACY_MARKETPLACE_SOURCE].includes(repo) ? repo : undefined;
 }
 function observeCodexPlugin(environment = process.env) {
   return pluginObservationFromList(run("codex", ["plugin", "list", "--json"], environment));
@@ -19900,14 +19895,15 @@ function marketplaceNeedsReplacement(ref, pinnedVersion) {
 }
 function refreshOfficialGitMarketplace(marketplace, environment) {
   const source = marketplace.marketplaceSource?.source;
-  if (!isOfficialSafewordGitSource(source)) {
+  const repo = officialSafewordRepo(source);
+  if (repo === undefined) {
     throw new CodexMigrationError("PLUGIN_MARKETPLACE_FAILED", `The configured Codex marketplace named safeword does not point to ${MARKETPLACE_SOURCE}; plugin installation did not run.`);
   }
   const configured = configuredSafewordMarketplace(environment);
   const ref = configured?.ref;
   const pinnedVersion = ref === undefined ? undefined : exactVersionReference(ref);
   assertMarketplacePinIsNotNewer(ref, pinnedVersion);
-  if (marketplaceNeedsReplacement(ref, pinnedVersion)) {
+  if (repo === LEGACY_MARKETPLACE_SOURCE || marketplaceNeedsReplacement(ref, pinnedVersion)) {
     return replaceCodexMarketplace({
       ...configured,
       source: configured?.source ?? source
@@ -20465,7 +20461,7 @@ function recoverCodexMigration(cwd = process.cwd(), options = {}) {
   }
   return changed;
 }
-var MARKETPLACE_SOURCE = "ArcadeAI/safeword", PLUGIN_ID = "safeword@safeword", CODEX_CONFIG_PATH2, CODEX_MIGRATION_MESSAGES;
+var MARKETPLACE_SOURCE = "arcadeai-labs/safeword", LEGACY_MARKETPLACE_SOURCE = "arcadeai/safeword", PLUGIN_ID = "safeword@safeword", CODEX_CONFIG_PATH2, CODEX_MIGRATION_MESSAGES;
 var init_operations = __esm(() => {
   init_dist2();
   init_result();
@@ -82441,7 +82437,7 @@ function marketplaceSource(entry) {
       url = packedSource.slice(0, separator);
       ref = packedSource.slice(separator + 1);
       kind = undefined;
-    } else if (packedSource === MARKETPLACE_BASE) {
+    } else if ([MARKETPLACE_BASE, LEGACY_MARKETPLACE_BASE].includes(packedSource)) {
       url = packedSource;
       kind = undefined;
     }
@@ -82451,16 +82447,22 @@ function marketplaceSource(entry) {
 function gitHubShorthandUrl(kind, repo) {
   if (kind !== "github" || typeof repo !== "string")
     return;
-  return repo.toLowerCase() === MARKETPLACE_REPO.toLowerCase() ? MARKETPLACE_BASE : repo;
+  if (repo.toLowerCase() === MARKETPLACE_REPO.toLowerCase())
+    return MARKETPLACE_BASE;
+  if (repo.toLowerCase() === LEGACY_MARKETPLACE_REPO.toLowerCase())
+    return LEGACY_MARKETPLACE_BASE;
+  return repo;
 }
 function marketplaceSourceStatus(entry) {
   const { url, ref, kind } = marketplaceSource(entry);
-  if (url !== MARKETPLACE_BASE)
+  const legacy = url === LEGACY_MARKETPLACE_BASE;
+  if (url !== MARKETPLACE_BASE && !legacy)
     return "conflict";
   if (kind !== undefined && (typeof kind !== "string" || !["url", "git", "github"].includes(kind))) {
     return "conflict";
   }
-  return marketplaceReferenceStatus(ref);
+  const status = marketplaceReferenceStatus(ref);
+  return legacy && status === "current" ? "stale" : status;
 }
 function marketplaceReferenceStatus(ref) {
   if (ref === "stable")
@@ -82724,27 +82726,56 @@ function ensureMarketplace(cwd, scope, effects) {
   assertMarketplacePluginCanChange(cwd, scope, effects);
   const effectKind = marketplaceEffectKind(before);
   let replacement;
-  if (effectKind === "update" && before.declaration !== undefined && before.shared !== undefined) {
-    replacement = replaceStaleMarketplace(cwd, scope, effects);
-  } else {
-    runClaude(cwd, ["plugin", "marketplace", "add", officialMarketplaceSource(), "--scope", scope], effects);
-  }
-  effects.push({
-    kind: effectKind,
-    target: MARKETPLACE_NAME,
-    operation: scope
-  });
+  const restoreUserDeclaration = moveLegacyUserDeclaration(cwd, scope, effects);
   try {
+    if (effectKind === "update" && before.declaration !== undefined && before.shared !== undefined) {
+      replacement = replaceStaleMarketplace(cwd, scope, effects);
+    } else {
+      runClaude(cwd, ["plugin", "marketplace", "add", officialMarketplaceSource(), "--scope", scope], effects);
+    }
+    effects.push({
+      kind: effectKind,
+      target: MARKETPLACE_NAME,
+      operation: scope
+    });
     if (!marketplaceIsCurrent(observeMarketplace(cwd, scope, effects))) {
       throw new ClaudeProfileError("CLAUDE_MARKETPLACE_UNVERIFIED", "Claude did not report the exact official Safeword marketplace after adding it.", effects);
     }
     enableMarketplaceAutoUpdate(cwd, scope, effects);
   } catch (error) {
     rollbackMarketplaceReplacement(replacement, effects);
+    restoreUserDeclaration();
     throw error;
   }
-  replacement?.completeEffects();
-  return replacement;
+  if (replacement === undefined)
+    return;
+  const completed = replacement;
+  completed.completeEffects();
+  return {
+    ...completed,
+    rollback: () => {
+      completed.rollback();
+      restoreUserDeclaration();
+    }
+  };
+}
+function moveLegacyUserDeclaration(cwd, scope, effects) {
+  const declaration = scope === "project" ? scopedMarketplaceDeclaration(cwd, "user") : undefined;
+  const snapshot = declaration !== undefined && marketplaceSource(declaration).url === LEGACY_MARKETPLACE_BASE && marketplaceSourceStatus(declaration) !== "conflict" ? captureFile(scopedSettingsPath(cwd, "user")) : undefined;
+  if (snapshot?.contents === undefined || snapshot.mode === undefined) {
+    return () => {};
+  }
+  const contents = snapshot.contents.toString("utf8");
+  const sourceEdit = modify(contents, ["extraKnownMarketplaces", MARKETPLACE_NAME, "source"], canonicalMarketplaceSource(), {});
+  const effect = { kind: "update", target: MARKETPLACE_NAME, operation: "user" };
+  writeDurableFile(snapshot.path, applyEdits(contents, sourceEdit), { mode: snapshot.mode });
+  effects.push(effect);
+  return () => {
+    restoreFile(snapshot);
+    const index = effects.indexOf(effect);
+    if (index !== -1)
+      effects.splice(index, 1);
+  };
 }
 function assertConvergeablePluginVersion(plugin, effects) {
   if (typeof plugin.version !== "string" || !isSafePackageVersion(plugin.version)) {
@@ -83005,7 +83036,7 @@ function installClaudePlugin(cwd, scope = "project") {
       findings: releasedPluginFindings(safewordPlugin(plugins, scope, projectRoot)),
       effects: {
         configuration: effects,
-        network: effects.filter((effect) => effect.target === MARKETPLACE_NAME && ["add", "update"].includes(effect.kind) || effect.target === CLAUDE_PLUGIN_ID && ["install", "update"].includes(effect.kind)).map((effect) => ({ ...effect, target: "Claude plugin marketplace" }))
+        network: effects.filter((effect) => effect.target === MARKETPLACE_NAME && effect.operation === scope && ["add", "update"].includes(effect.kind) || effect.target === CLAUDE_PLUGIN_ID && ["install", "update"].includes(effect.kind)).map((effect) => ({ ...effect, target: "Claude plugin marketplace" }))
       },
       nextActions: effects.length === 0 ? [] : [{ command: "/reload-plugins", mutates: false, requiresHuman: true }],
       data: {
@@ -83072,7 +83103,7 @@ function uninstallClaudePlugin(cwd, scope = "project") {
     });
   }
 }
-var MINIMUM_CLAUDE_VERSION, CLAUDE_COMMAND_TIMEOUT_MS = 30000, MAXIMUM_CLAUDE_OUTPUT_BYTES, MARKETPLACE_NAME = "safeword", MARKETPLACE_BASE = "https://github.com/ArcadeAI/safeword.git", MARKETPLACE_REPO = "ArcadeAI/safeword", ClaudeProfileError, DIAGNOSTIC_FAILURES;
+var MINIMUM_CLAUDE_VERSION, CLAUDE_COMMAND_TIMEOUT_MS = 30000, MAXIMUM_CLAUDE_OUTPUT_BYTES, MARKETPLACE_NAME = "safeword", MARKETPLACE_BASE = "https://github.com/arcadeai-labs/safeword.git", MARKETPLACE_REPO = "arcadeai-labs/safeword", LEGACY_MARKETPLACE_BASE = "https://github.com/ArcadeAI/safeword.git", LEGACY_MARKETPLACE_REPO = "ArcadeAI/safeword", ClaudeProfileError, DIAGNOSTIC_FAILURES;
 var init_profile = __esm(() => {
   init_main();
   init_dogfood();

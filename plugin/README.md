@@ -38,7 +38,7 @@ remain a visible `scope-overlap`; neither declaration is removed automatically.
 ### From GitHub
 
 ```
-/plugin marketplace add ArcadeAI/safeword
+/plugin marketplace add arcadeai-labs/safeword
 /plugin install safeword@safeword
 ```
 
@@ -103,5 +103,5 @@ cache; uninstalling the plugin removes that Claude delivery surface.
 ## Learn more
 
 - [Website](https://safeword.dev)
-- [GitHub](https://github.com/ArcadeAI/safeword)
+- [GitHub](https://github.com/arcadeai-labs/safeword)
 - [CLI documentation](https://safeword.dev/reference/cli/)

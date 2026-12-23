@@ -36,8 +36,12 @@ const MINIMUM_CLAUDE_VERSION = [2, 1, 170] as const;
 const CLAUDE_COMMAND_TIMEOUT_MS = 30_000;
 const MAXIMUM_CLAUDE_OUTPUT_BYTES = 10 * 1024 * 1024;
 const MARKETPLACE_NAME = 'safeword';
-const MARKETPLACE_BASE = 'https://github.com/ArcadeAI/safeword.git';
-const MARKETPLACE_REPO = 'ArcadeAI/safeword';
+const MARKETPLACE_BASE = 'https://github.com/arcadeai-labs/safeword.git';
+const MARKETPLACE_REPO = 'arcadeai-labs/safeword';
+// GitHub resolves the old name to the private development archive, so public users cannot fetch
+// it. Registrations of it are moved to the public repository like an outdated ref.
+const LEGACY_MARKETPLACE_BASE = 'https://github.com/ArcadeAI/safeword.git';
+const LEGACY_MARKETPLACE_REPO = 'ArcadeAI/safeword';
 
 export type ClaudePluginScope = 'project' | 'user';
 
@@ -360,7 +364,7 @@ function marketplaceSource(entry: JsonObject): {
       url = packedSource.slice(0, separator);
       ref = packedSource.slice(separator + 1);
       kind = undefined;
-    } else if (packedSource === MARKETPLACE_BASE) {
+    } else if ([MARKETPLACE_BASE, LEGACY_MARKETPLACE_BASE].includes(packedSource)) {
       url = packedSource;
       kind = undefined;
     }
@@ -369,7 +373,7 @@ function marketplaceSource(entry: JsonObject): {
 }
 
 /**
- * `claude plugin marketplace add ArcadeAI/safeword` — the form the Claude Code
+ * `claude plugin marketplace add arcadeai-labs/safeword` — the form the Claude Code
  * docs lead with — registers a GitHub shorthand source carrying a `repo` and
  * neither a URL nor a ref. Resolve it to the repository it names so the
  * same-repository comparison recognises it. The absent ref still leaves it
@@ -378,19 +382,23 @@ function marketplaceSource(entry: JsonObject): {
  */
 function gitHubShorthandUrl(kind: unknown, repo: unknown): unknown {
   if (kind !== 'github' || typeof repo !== 'string') return undefined;
-  return repo.toLowerCase() === MARKETPLACE_REPO.toLowerCase() ? MARKETPLACE_BASE : repo;
+  if (repo.toLowerCase() === MARKETPLACE_REPO.toLowerCase()) return MARKETPLACE_BASE;
+  if (repo.toLowerCase() === LEGACY_MARKETPLACE_REPO.toLowerCase()) return LEGACY_MARKETPLACE_BASE;
+  return repo;
 }
 
 function marketplaceSourceStatus(entry: JsonObject): MarketplaceSourceStatus {
   const { url, ref, kind } = marketplaceSource(entry);
-  if (url !== MARKETPLACE_BASE) return 'conflict';
+  const legacy = url === LEGACY_MARKETPLACE_BASE;
+  if (url !== MARKETPLACE_BASE && !legacy) return 'conflict';
   if (
     kind !== undefined &&
     (typeof kind !== 'string' || !['url', 'git', 'github'].includes(kind))
   ) {
     return 'conflict';
   }
-  return marketplaceReferenceStatus(ref);
+  const status = marketplaceReferenceStatus(ref);
+  return legacy && status === 'current' ? 'stale' : status;
 }
 
 function marketplaceReferenceStatus(ref: unknown): MarketplaceSourceStatus {
@@ -819,21 +827,26 @@ function ensureMarketplace(
   assertMarketplacePluginCanChange(cwd, scope, effects);
   const effectKind = marketplaceEffectKind(before);
   let replacement: MarketplaceReplacement | undefined;
-  if (effectKind === 'update' && before.declaration !== undefined && before.shared !== undefined) {
-    replacement = replaceStaleMarketplace(cwd, scope, effects);
-  } else {
-    runClaude(
-      cwd,
-      ['plugin', 'marketplace', 'add', officialMarketplaceSource(), '--scope', scope],
-      effects,
-    );
-  }
-  effects.push({
-    kind: effectKind,
-    target: MARKETPLACE_NAME,
-    operation: scope,
-  });
+  const restoreUserDeclaration = moveLegacyUserDeclaration(cwd, scope, effects);
   try {
+    if (
+      effectKind === 'update' &&
+      before.declaration !== undefined &&
+      before.shared !== undefined
+    ) {
+      replacement = replaceStaleMarketplace(cwd, scope, effects);
+    } else {
+      runClaude(
+        cwd,
+        ['plugin', 'marketplace', 'add', officialMarketplaceSource(), '--scope', scope],
+        effects,
+      );
+    }
+    effects.push({
+      kind: effectKind,
+      target: MARKETPLACE_NAME,
+      operation: scope,
+    });
     if (!marketplaceIsCurrent(observeMarketplace(cwd, scope, effects))) {
       throw new ClaudeProfileError(
         'CLAUDE_MARKETPLACE_UNVERIFIED',
@@ -844,10 +857,59 @@ function ensureMarketplace(
     enableMarketplaceAutoUpdate(cwd, scope, effects);
   } catch (error) {
     rollbackMarketplaceReplacement(replacement, effects);
+    restoreUserDeclaration();
     throw error;
   }
-  replacement?.completeEffects();
-  return replacement;
+  if (replacement === undefined) return undefined;
+  const completed = replacement;
+  completed.completeEffects();
+  return {
+    ...completed,
+    rollback: () => {
+      completed.rollback();
+      restoreUserDeclaration();
+    },
+  };
+}
+
+/**
+ * Claude refuses a project marketplace whose source differs from the user-level entry of the same
+ * name, so a user-level registration of the old name moves to the public repository with the
+ * project. Returns the restore for a failed install.
+ */
+function moveLegacyUserDeclaration(
+  cwd: string,
+  scope: ClaudePluginScope,
+  effects: Effect[],
+): () => void {
+  const declaration = scope === 'project' ? scopedMarketplaceDeclaration(cwd, 'user') : undefined;
+  // An untrusted pin, such as a newer version, stays put, and Claude refuses the mismatch.
+  const snapshot =
+    declaration !== undefined &&
+    marketplaceSource(declaration).url === LEGACY_MARKETPLACE_BASE &&
+    marketplaceSourceStatus(declaration) !== 'conflict'
+      ? captureFile(scopedSettingsPath(cwd, 'user'))
+      : undefined;
+  if (snapshot?.contents === undefined || snapshot.mode === undefined) {
+    return () => {
+      // Nothing moved, so nothing to restore.
+    };
+  }
+  const contents = snapshot.contents.toString('utf8');
+  const sourceEdit = modify(
+    contents,
+    ['extraKnownMarketplaces', MARKETPLACE_NAME, 'source'],
+    canonicalMarketplaceSource(),
+    {},
+  );
+  const effect: Effect = { kind: 'update', target: MARKETPLACE_NAME, operation: 'user' };
+  writeDurableFile(snapshot.path, applyEdits(contents, sourceEdit), { mode: snapshot.mode });
+  effects.push(effect);
+  return () => {
+    restoreFile(snapshot);
+    const index = effects.indexOf(effect);
+    if (index !== -1) effects.splice(index, 1);
+  };
 }
 
 function assertConvergeablePluginVersion(plugin: JsonObject, effects: readonly Effect[]): void {
@@ -1220,7 +1282,9 @@ export function installClaudePlugin(cwd: string, scope: ClaudePluginScope = 'pro
         network: effects
           .filter(
             effect =>
-              (effect.target === MARKETPLACE_NAME && ['add', 'update'].includes(effect.kind)) ||
+              (effect.target === MARKETPLACE_NAME &&
+                effect.operation === scope &&
+                ['add', 'update'].includes(effect.kind)) ||
               (effect.target === CLAUDE_PLUGIN_ID && ['install', 'update'].includes(effect.kind)),
           )
           .map(effect => ({ ...effect, target: 'Claude plugin marketplace' })),

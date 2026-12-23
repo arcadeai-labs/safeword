@@ -83,10 +83,12 @@ case "$*" in
       printf '{"marketplaces":[{"name":"safeword","marketplaceSource":{"sourceType":"local","source":"%s"}}]}\n' "$local_source"
     elif [ "$(printenv SAFEWORD_MISMATCHED_GIT_MARKETPLACE 2>/dev/null || true)" = "1" ]; then
       echo '{"marketplaces":[{"name":"safeword","marketplaceSource":{"sourceType":"git","source":"https://example.com/untrusted/safeword.git"}}]}'
-    elif [ "$(printenv SAFEWORD_SSH_GIT_MARKETPLACE 2>/dev/null || true)" = "1" ]; then
-      echo '{"marketplaces":[{"name":"safeword","marketplaceSource":{"sourceType":"git","source":"git@github.com:ArcadeAI/safeword.git"}}]}'
-    elif [ '${pluginInitiallyInstalled}' = 'true' ]; then
+    elif [ "$(printenv SAFEWORD_LEGACY_GIT_MARKETPLACE 2>/dev/null || true)" = "1" ]; then
       echo '{"marketplaces":[{"name":"safeword","marketplaceSource":{"sourceType":"git","source":"https://github.com/ArcadeAI/safeword.git"}}]}'
+    elif [ "$(printenv SAFEWORD_SSH_GIT_MARKETPLACE 2>/dev/null || true)" = "1" ]; then
+      echo '{"marketplaces":[{"name":"safeword","marketplaceSource":{"sourceType":"git","source":"git@github.com:arcadeai-labs/safeword.git"}}]}'
+    elif [ '${pluginInitiallyInstalled}' = 'true' ]; then
+      echo '{"marketplaces":[{"name":"safeword","marketplaceSource":{"sourceType":"git","source":"https://github.com/arcadeai-labs/safeword.git"}}]}'
     else
       echo '{"marketplaces":[]}'
     fi

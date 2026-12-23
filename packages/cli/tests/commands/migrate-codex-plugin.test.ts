@@ -677,7 +677,7 @@ command = 'echo "keep this user hook"'
     const fixture = createMigrationFixture(LEGACY_HOOK_CONFIG, { pluginVersion: '0.68.0' });
     writeFileSync(
       nodePath.join(fixture.directory, 'profile/config.toml'),
-      `[marketplaces.safeword]\nsource = "https://github.com/ArcadeAI/safeword.git"\nref = "${REQUIRED_MARKETPLACE_REF}"\n`,
+      `[marketplaces.safeword]\nsource = "https://github.com/arcadeai-labs/safeword.git"\nref = "${REQUIRED_MARKETPLACE_REF}"\n`,
     );
     const before = readFileSync(fixture.configPath, 'utf8');
 
@@ -713,7 +713,7 @@ command = 'echo "keep this user hook"'
     const fixture = createMigrationFixture('', { pluginVersion: '0.68.0' });
     writeFileSync(
       nodePath.join(fixture.directory, 'profile/config.toml'),
-      `[marketplaces.safeword]\nsource = "https://github.com/ArcadeAI/safeword.git"\nref = "${REQUIRED_MARKETPLACE_REF}"\n`,
+      `[marketplaces.safeword]\nsource = "https://github.com/arcadeai-labs/safeword.git"\nref = "${REQUIRED_MARKETPLACE_REF}"\n`,
     );
 
     const result = await runCodexCommand(fixture, ['codex', 'install', '--json'], {
@@ -774,7 +774,7 @@ command = 'echo "keep this user hook"'
       errors: [
         {
           code: 'PLUGIN_MARKETPLACE_FAILED',
-          message: expect.stringContaining('does not point to ArcadeAI/safeword'),
+          message: expect.stringContaining('does not point to arcadeai-labs/safeword'),
         },
       ],
     });
@@ -787,7 +787,7 @@ command = 'echo "keep this user hook"'
     const fixture = createMigrationFixture('', { pluginVersion: '0.68.0' });
     writeFileSync(
       nodePath.join(fixture.directory, 'profile/config.toml'),
-      `[marketplaces.safeword]\nsource = "git@github.com:ArcadeAI/safeword.git"\nref = "${REQUIRED_MARKETPLACE_REF}"\n`,
+      `[marketplaces.safeword]\nsource = "git@github.com:arcadeai-labs/safeword.git"\nref = "${REQUIRED_MARKETPLACE_REF}"\n`,
     );
 
     const result = await runCodexCommand(fixture, ['codex', 'install'], {
@@ -800,11 +800,33 @@ command = 'echo "keep this user hook"'
     expect(calls).toContain('plugin add safeword@safeword --json');
   });
 
+  it('moves a marketplace registered under the old ArcadeAI/safeword name to the public repository', async () => {
+    // GitHub resolves ArcadeAI/safeword to the private development archive, so public users
+    // can no longer fetch it even when the ref is current.
+    const fixture = createMigrationFixture('', { pluginVersion: '0.68.0' });
+    writeFileSync(
+      nodePath.join(fixture.directory, 'profile/config.toml'),
+      `[marketplaces.safeword]\nsource = "https://github.com/ArcadeAI/safeword.git"\nref = "${REQUIRED_MARKETPLACE_REF}"\n`,
+    );
+
+    const result = await runCodexCommand(fixture, ['codex', 'install', '--json'], {
+      SAFEWORD_LEGACY_GIT_MARKETPLACE: '1',
+    });
+
+    expect(result.exitCode, result.stdout).toBe(2);
+    const calls = readFileSync(fixture.logPath, 'utf8');
+    expect(calls).toContain('plugin marketplace remove safeword --json');
+    expect(calls).toContain(
+      `plugin marketplace add arcadeai-labs/safeword --ref ${REQUIRED_MARKETPLACE_REF}`,
+    );
+    expect(calls).toContain('plugin add safeword@safeword --json');
+  });
+
   it('moves an official main-branch marketplace onto the required release reference before installing', async () => {
     const fixture = createMigrationFixture('', { pluginVersion: '0.68.0' });
     writeFileSync(
       nodePath.join(fixture.directory, 'profile/config.toml'),
-      '[marketplaces.safeword]\nsource = "https://github.com/ArcadeAI/safeword.git"\nref = "main"\n',
+      '[marketplaces.safeword]\nsource = "https://github.com/arcadeai-labs/safeword.git"\nref = "main"\n',
     );
 
     const result = await runCodexCommand(fixture, ['codex', 'install', '--json']);
@@ -824,7 +846,7 @@ command = 'echo "keep this user hook"'
     const calls = readFileSync(fixture.logPath, 'utf8');
     expect(calls).toContain('plugin marketplace remove safeword --json');
     expect(calls).toContain(
-      `plugin marketplace add ArcadeAI/safeword --ref ${REQUIRED_MARKETPLACE_REF}`,
+      `plugin marketplace add arcadeai-labs/safeword --ref ${REQUIRED_MARKETPLACE_REF}`,
     );
     expect(calls).not.toContain('plugin marketplace upgrade safeword --json');
     expect(calls.indexOf('plugin marketplace remove')).toBeLessThan(
@@ -840,7 +862,7 @@ command = 'echo "keep this user hook"'
     const fixture = createMigrationFixture('', { pluginVersion: '0.85.0' });
     writeFileSync(
       nodePath.join(fixture.directory, 'profile/config.toml'),
-      '[marketplaces.safeword]\nsource = "https://github.com/ArcadeAI/safeword.git"\nref = "stable"\n',
+      '[marketplaces.safeword]\nsource = "https://github.com/arcadeai-labs/safeword.git"\nref = "stable"\n',
     );
 
     await runCodexCommand(fixture, ['codex', 'install', '--json']);
@@ -848,7 +870,7 @@ command = 'echo "keep this user hook"'
     const calls = readFileSync(fixture.logPath, 'utf8');
     expect(calls).toContain('plugin marketplace remove safeword --json');
     expect(calls).toContain(
-      `plugin marketplace add ArcadeAI/safeword --ref ${REQUIRED_MARKETPLACE_REF}`,
+      `plugin marketplace add arcadeai-labs/safeword --ref ${REQUIRED_MARKETPLACE_REF}`,
     );
     expect(calls).toContain('plugin add safeword@safeword --json');
   });
@@ -858,7 +880,7 @@ command = 'echo "keep this user hook"'
     const fixture = createMigrationFixture('', { pluginVersion: '0.85.0' });
     writeFileSync(
       nodePath.join(fixture.directory, 'profile/config.toml'),
-      `[marketplaces.safeword]\nsource = "https://github.com/ArcadeAI/safeword.git"\nref = "${REQUIRED_MARKETPLACE_REF}"\n`,
+      `[marketplaces.safeword]\nsource = "https://github.com/arcadeai-labs/safeword.git"\nref = "${REQUIRED_MARKETPLACE_REF}"\n`,
     );
 
     await runCodexCommand(fixture, ['codex', 'install', '--json']);
@@ -872,7 +894,7 @@ command = 'echo "keep this user hook"'
     const fixture = createMigrationFixture('', { pluginVersion: '0.68.0' });
     writeFileSync(
       nodePath.join(fixture.directory, 'profile/config.toml'),
-      '[marketplaces.safeword]\nsource = "https://github.com/ArcadeAI/safeword.git"\nref = "main"\n',
+      '[marketplaces.safeword]\nsource = "https://github.com/arcadeai-labs/safeword.git"\nref = "main"\n',
     );
 
     const result = await runCodexCommand(fixture, ['codex', 'install', '--json'], {
@@ -905,7 +927,7 @@ command = 'echo "keep this user hook"'
     const fixture = createMigrationFixture('', { pluginVersion: '0.68.0' });
     writeFileSync(
       nodePath.join(fixture.directory, 'profile/config.toml'),
-      '[marketplaces.safeword]\nsource = "https://github.com/ArcadeAI/safeword.git"\nref = "main"\n',
+      '[marketplaces.safeword]\nsource = "https://github.com/arcadeai-labs/safeword.git"\nref = "main"\n',
     );
 
     const result = await runCodexCommand(fixture, ['codex', 'install', '--json'], {
@@ -928,7 +950,7 @@ command = 'echo "keep this user hook"'
       recovery: [
         {
           command: expect.stringContaining(
-            "'codex' 'plugin' 'marketplace' 'add' 'https://github.com/ArcadeAI/safeword.git' '--ref' 'main'",
+            "'codex' 'plugin' 'marketplace' 'add' 'https://github.com/arcadeai-labs/safeword.git' '--ref' 'main'",
           ),
         },
       ],
@@ -979,7 +1001,7 @@ command = 'echo "keep this user hook"'
       const fixture = createMigrationFixture('', { pluginVersion: '0.68.0' });
       writeFileSync(
         nodePath.join(fixture.directory, 'profile/config.toml'),
-        `[marketplaces.safeword]\nsource = "ArcadeAI/safeword"\nref = "${ref}"\n`,
+        `[marketplaces.safeword]\nsource = "arcadeai-labs/safeword"\nref = "${ref}"\n`,
       );
 
       const result = await runCodexCommand(fixture, ['codex', 'install', '--json']);
@@ -1137,7 +1159,7 @@ command = 'echo "keep this user hook"'
         ],
       });
       const calls = readFileSync(fixture.logPath, 'utf8');
-      expect(calls).not.toContain('plugin marketplace add ArcadeAI/safeword');
+      expect(calls).not.toContain('plugin marketplace add arcadeai-labs/safeword');
       expect(calls).not.toContain('plugin marketplace upgrade safeword --json');
     },
   );
@@ -1191,7 +1213,7 @@ command = 'echo "keep this user hook"'
     expect(existsSync(nodePath.join(directory, '.codex'))).toBe(false);
     const calls = readFileSync(logPath, 'utf8');
     expect(calls).toContain(
-      `plugin marketplace add ArcadeAI/safeword --ref ${REQUIRED_MARKETPLACE_REF} --sparse .agents/plugins --sparse packages/cli/codex-plugin --json`,
+      `plugin marketplace add arcadeai-labs/safeword --ref ${REQUIRED_MARKETPLACE_REF} --sparse .agents/plugins --sparse packages/cli/codex-plugin --json`,
     );
     expect(calls).toContain('plugin add safeword@safeword --json');
     expect(calls).toContain('plugin list --json');
