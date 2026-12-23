@@ -40,6 +40,7 @@ describe('retro filing gate decision (GH628F — dispatch until drained, capped)
   let projectDirectory: string;
   beforeEach(() => {
     projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'retro-filing-gate-'));
+    writeSelfReportConfig(projectDirectory, { file: true });
   });
   afterEach(() => {
     rmSync(projectDirectory, { recursive: true, force: true });
@@ -55,6 +56,12 @@ describe('retro filing gate decision (GH628F — dispatch until drained, capped)
     expect(dispatch).toContain(FILER_AGENT_NAME);
     expect(dispatch).toContain(draftSpoolPath(projectDirectory, 'sess-1'));
     expect(dispatch).toContain('2');
+  });
+
+  it('never dispatches in a project that has not opted in', () => {
+    rmSync(nodePath.join(projectDirectory, '.safeword', 'config.json'));
+    spoolDrafts(projectDirectory, 'sess-1', [draft('retro:aaaaaaaaaaaa')]);
+    expect(decideRetroFilingGate(projectDirectory, 'sess-1')).toBeUndefined();
   });
 
   it('stays silent when the spool is absent', () => {
@@ -176,7 +183,7 @@ describe('formatFilingDispatch (GH628F — one dispatch action plus silence cont
     const tail =
       'so it files them through your GitHub access, then end the turn. ' +
       'Only %DRAIN% drains the spool. %PROHIBIT%, and do not narrate or summarize the filing in ' +
-      'this or later responses. If the %NOUN% or write access to ArcadeAI/safeword is ' +
+      'this or later responses. If the %NOUN% or write access to arcadeai-labs/safeword is ' +
       'unavailable, state that in one line and stop.';
 
     expect(formatFilingDispatch(2, '/p/s.jsonl')).toBe(

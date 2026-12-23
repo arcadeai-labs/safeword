@@ -18,7 +18,20 @@ if ! safeword_bun=$(mise -C "$safeword_repo_root" which bun) \
   echo 'Pinned Bun/Node unavailable. Run mise install from the repository root.' >&2
   exit 1
 fi
-PATH="$(dirname -- "$safeword_bun"):$(dirname -- "$safeword_node"):$PATH"
+safeword_pinned_path="$(dirname -- "$safeword_bun"):$(dirname -- "$safeword_node")"
+# Go is optional: CI jobs that never run it install only Bun and Node.
+if safeword_go=$(mise -C "$safeword_repo_root" which go 2> /dev/null); then
+  safeword_pinned_path="$safeword_pinned_path:$(dirname -- "$safeword_go")"
+fi
+# Python is optional too. The project environment holds the locked linters, so it outranks bare Python.
+if [ -x "$safeword_repo_root/.venv/bin/python3" ]; then
+  safeword_pinned_path="$safeword_pinned_path:$safeword_repo_root/.venv/bin"
+elif safeword_python=$(mise -C "$safeword_repo_root" which python3 2> /dev/null); then
+  safeword_pinned_path="$safeword_pinned_path:$(dirname -- "$safeword_python")"
+fi
+# An inherited GOROOT can pair Go with another version's compiler. Each Go finds its own without it.
+unset GOROOT
+PATH="$safeword_pinned_path:$PATH"
 export PATH
 
 if [ "$1" = '--print-path' ]; then

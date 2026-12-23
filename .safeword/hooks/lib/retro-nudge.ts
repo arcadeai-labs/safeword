@@ -21,6 +21,7 @@ import { readFileSync } from 'node:fs';
 
 import { atomicWriteFile } from './jsonl-spool.js';
 import { readSpooledDrafts, spoolSiblingPath, stageRetroSpool } from './retro-draft-spool.js';
+import { readSelfReportConfig } from './self-report.js';
 
 /** The per-session marker recording the last unfiled batch already surfaced. */
 function nudgeMarkerPath(projectDirectory: string, sessionId: string): string {
@@ -75,14 +76,16 @@ export function formatRetroNudge(count: number, spoolPath: string): string {
 
 /**
  * Decide whether a boundary should surface the cloud-filing nudge. Returns the one
- * factual line when unfiled drafts exist AND this batch has not already been
- * surfaced; otherwise undefined. On a surface, persists the batch marker so the
- * same unchanged batch stays silent next time. Best-effort — reads are fail-open.
+ * factual line when the project opted in to filing, unfiled drafts exist AND this
+ * batch has not already been surfaced; otherwise undefined. On a surface, persists the
+ * batch marker so the same unchanged batch stays silent next time. Best-effort — reads
+ * are fail-open.
  */
 export function decideRetroFilingNudge(
   projectDirectory: string,
   sessionId: string,
 ): string | undefined {
+  if (!readSelfReportConfig(projectDirectory).file) return undefined;
   const drafts = readSpooledDrafts(projectDirectory, sessionId);
   if (drafts.length === 0) return undefined;
   const key = batchKey(drafts.map(draft => draft.signature));

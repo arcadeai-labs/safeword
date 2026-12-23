@@ -4,7 +4,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
   current: {
     files: {
       '.claude/agents/safeword-retro-filer.md':
-        '008fa4b5777834118ba0efd008862df52dd32d3feec2218537d7c90cbfdfd904',
+        '5bb381cc71dcfcddae1dbf1e301fcf9d13b1a66c75b48f1d98d21f3a1b0e4751',
       '.claude/agents/safeword-reviewer.md':
         '54f2b47dec3639b711b7c2557b017c452b4667aa7092296a01328c7b5668efaf',
       '.claude/skills/audit/SKILL.md':
@@ -58,9 +58,9 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/refactor/SKILL.md':
         'a51a858fb13b50cbc86789edbde8a39e364b5cdd7d5d3b025d555d90b221760e',
       '.claude/skills/retro-filer/SKILL.md':
-        'c437336466eedacbac427d85841e6137757a4d81864fefc9317569412c0ebc78',
+        '096580bed96c794684ae91a686e61be308be6c54086d2839b41be8d2b49029ce',
       '.claude/skills/retro/SKILL.md':
-        'da1244dd4e210480e3754763b982b1f9614c493b9534ea03151a9aafbdd89adb',
+        'b6e4e298157182a4b89f1bf523e58af7059a31222050fb832bdab7cb9152a5a5',
       '.claude/skills/review-spec/REVIEW.md':
         'a0286ca0a493d27a53e334ac020061226e279fce30f1d706dd59ae0787ba2b0f',
       '.claude/skills/review-spec/SKILL.md':
@@ -102,7 +102,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/pre-tool-git-bare-fix.sh':
         '0c75b7be01af1312cbbe86cf5964fb23520c8b9ef90f49075dd74e27ba58d414',
       '.safeword/hooks/pre-tool-quality.ts':
-        'a53827bfe22d777f667f5b98923fe1a4fda8513e337ec8280a8830dc5471ad8a',
+        '7e586a1740917a11e5893e2e36e20126362063ca6c3203860f72ee43440f8de2',
       '.safeword/hooks/pre-tool-stale-main.ts':
         '6a7c2d75a9955f661f620ee20f4210bec09fa206625d84363cd0376fc56fdf5d',
       '.safeword/hooks/prompt-questions.ts':

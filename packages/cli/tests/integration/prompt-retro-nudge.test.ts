@@ -18,6 +18,7 @@ import {
   removeTemporaryDirectory,
   retroDraft as draft,
   TIMEOUT_QUICK,
+  writeSelfReportConfig,
 } from '../helpers';
 
 const SAFEWORD_ROOT = nodePath.resolve(import.meta.dirname, '../../../..');
@@ -38,6 +39,7 @@ describe('prompt-retro-nudge hook (BNGK9W — surface unfiled drafts once per ba
   beforeEach(() => {
     projectDirectory = createTemporaryDirectory();
     mkdirSync(nodePath.join(projectDirectory, '.git'), { recursive: true });
+    writeSelfReportConfig(projectDirectory, { file: true });
   });
   afterEach(() => {
     removeTemporaryDirectory(projectDirectory);

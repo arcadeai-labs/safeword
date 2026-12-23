@@ -3,7 +3,7 @@ import nodePath from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { createTemporaryDirectory, runCli } from '../helpers.js';
+import { createTemporaryDirectory, runCli, writeSelfReportConfig } from '../helpers.js';
 import { blockChildren, blockWrites } from '../helpers/io-failure.js';
 
 function installFakeGitHubCli(directory: string): { bin: string; log: string } {
@@ -469,6 +469,7 @@ describe('configured public-command wiring', () => {
     'drives retro run through extraction, egress, triage, and recoverable spooling via the %s',
     async (_label, command) => {
       const directory = createTemporaryDirectory();
+      writeSelfReportConfig(directory, { file: true });
       const github = installFakeGitHubCli(directory);
       const transcript = nodePath.join(directory, 'transcript.jsonl');
       const findings = nodePath.join(directory, 'findings.json');
@@ -538,6 +539,58 @@ describe('configured public-command wiring', () => {
       ).toBe(true);
     },
   );
+
+  it('saves retro findings and makes no GitHub call until the project opts in', async () => {
+    const directory = createTemporaryDirectory();
+    const github = installFakeGitHubCli(directory);
+    const transcript = nodePath.join(directory, 'transcript.jsonl');
+    const findings = nodePath.join(directory, 'findings.json');
+    writeFileSync(transcript, '{"type":"user","message":"the gate omitted its source"}\n');
+    writeFileSync(
+      findings,
+      JSON.stringify([
+        {
+          category: 'rough-edge',
+          title: 'Coverage gate message omits file and number',
+          safeword_surface: 'hooks/stop-quality.ts',
+          what_happened: 'The coverage gate blocked with no file and no number.',
+          why_friction: 'I could not tell the user how to unblock.',
+          repro: 'safeword check after an edit that drops coverage',
+        },
+      ]),
+    );
+
+    const result = await runCli(
+      [
+        'retro',
+        'run',
+        '--transcript',
+        transcript,
+        '--findings',
+        findings,
+        '--session-id',
+        'kept-local',
+        '--json',
+        '--no-input',
+        '--cwd',
+        directory,
+      ],
+      {
+        cwd: directory,
+        env: { ...githubEnvironment(github), GITHUB_TOKEN: '', SAFEWORD_GH_TOKEN_FAIL: '1' },
+      },
+    );
+
+    expect(result.exitCode, result.stdout).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      effects: { network: [] },
+      findings: [{ code: 'RETRO_FINDINGS_NOT_POSTED' }],
+      data: { agent_filing_needed: false },
+    });
+    expect(
+      readFileSync(nodePath.join(directory, '.safeword/retro-drafts/kept-local.jsonl'), 'utf8'),
+    ).toContain('Coverage gate message omits file and number');
+  });
 
   it('drives retro reconcile into the real credential/network composition root', async () => {
     const directory = createTemporaryDirectory();

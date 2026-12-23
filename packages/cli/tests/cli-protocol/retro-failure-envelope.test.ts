@@ -42,6 +42,41 @@ describe('retro run failure envelope', () => {
     });
   });
 
+  it('says findings were not posted and how to turn on public posting', async () => {
+    retro.execute.mockResolvedValue({
+      extractionSucceeded: true,
+      restTransportAvailable: true,
+      outcome: { ok: true, notPosted: 2, agentFilingNeeded: false },
+    });
+    const directory = createTemporaryDirectory();
+    let result;
+    try {
+      result = await publicHandler('retro run')({
+        cwd: directory,
+        noInput: true,
+        offline: false,
+        options: { transcript: 'session.jsonl' },
+        operands: [],
+      });
+    } finally {
+      removeTemporaryDirectory(directory);
+    }
+
+    expect(result).toMatchObject({
+      state: 'healthy',
+      effects: { network: [] },
+      findings: [
+        {
+          code: 'RETRO_FINDINGS_NOT_POSTED',
+          message:
+            'Saved 2 findings on this machine and opened no GitHub issues. To post findings as public GitHub issues on arcadeai-labs/safeword, set selfReport.file to true in .safeword/config.json.',
+          severity: 'info',
+        },
+      ],
+      data: { agent_filing_needed: false },
+    });
+  });
+
   it('preserves partial mutation evidence when a collaborator reports failure', async () => {
     retro.execute.mockImplementation((_options: unknown, directory: string) => {
       const spool = nodePath.join(directory, '.safeword/retro-drafts/partial-session.jsonl');

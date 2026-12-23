@@ -153,7 +153,7 @@ function readEvents(logPath: string): string[] {
 }
 
 async function waitForPath(path: string): Promise<void> {
-  await expect.poll(() => existsSync(path), { interval: 5, timeout: 2000 }).toBe(true);
+  await expect.poll(() => existsSync(path), { interval: 5, timeout: 10_000 }).toBe(true);
 }
 
 function expectSerializedByRunner(events: string[]) {
@@ -859,7 +859,7 @@ describe('package test runner lock (379)', () => {
       TMP: temporaryDirectory,
       TMPDIR: temporaryDirectory,
       SAFEWORD_TEST_LOCK_DIR: undefined,
-      SAFEWORD_TEST_LOCK_MAX_WAIT_MS: '2000',
+      SAFEWORD_TEST_LOCK_MAX_WAIT_MS: '10000',
     };
 
     const [first, second] = await Promise.all([

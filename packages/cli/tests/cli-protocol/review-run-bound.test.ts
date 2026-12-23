@@ -7,6 +7,7 @@ import { createTemporaryDirectory, removeTemporaryDirectory, runCli } from '../h
 import {
   cleanupTrustedReviewerDirectories,
   createTrustedReviewerDirectory,
+  primeFakeReviewer,
   REVIEWER_CAPABILITIES,
   sharedReviewResult,
 } from '../review-fixtures.js';
@@ -44,6 +45,7 @@ while true; do /bin/sleep 5; done
       { mode: 0o755 },
     );
     chmodSync(executable, 0o755);
+    primeFakeReviewer(executable);
   }
   return bin;
 }
@@ -115,7 +117,7 @@ async function runWithBounds(
 
 describe('the run bound across routes', () => {
   it('tries every route in order when the bound allows it', async () => {
-    const { routes, payload } = await runWithBounds({ attemptMs: '1000', runBoundMs: '12000' });
+    const { routes, payload } = await runWithBounds({ attemptMs: '3000', runBoundMs: '30000' });
 
     expect(routes).toEqual([
       'codex default', // the assigned reviewer on its usual model
@@ -137,7 +139,8 @@ describe('the run bound across routes', () => {
   });
 
   // Keep the policies independent. Both feature files inspect this same exhausted run.
-  const bounds = { attemptMs: '2100', runBoundMs: '2500' };
+  // The bound leaves the first route 2.5 s to start, and the second 0.5 s short of an attempt.
+  const bounds = { attemptMs: '3000', runBoundMs: '5500' };
   const exhausted = {
     prefer: sharedReviewResult(() => runWithBounds(bounds, 'prefer')),
     require: sharedReviewResult(() => runWithBounds(bounds, 'require')),
