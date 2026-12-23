@@ -45,13 +45,17 @@ upload flag. Keep raw session transcripts in their local archive.
 ## Release build check
 
 Before tagging a release, have Claude and Codex each build a small feature with
-Safeword on the release commit. The other provider reviews the work. Set up the
-two accounts as described in the [intake runner](intake/README.md), then run:
+Safeword on the release commit. The other provider reviews the work, using the
+reviewer Safeword ships: Claude's newest Opus, or the Codex model named in
+`packages/cli/src/review/policy.ts`. A different reviewer can block work that
+users would get through. Set up the two accounts as described in the
+[intake runner](intake/README.md), then run:
 
 ```sh
-uv run --locked python resolve_comparison.py jobs/release-models.json --author sonnet --claude-reviewer sonnet
-uv run --locked python -m delivery.run jobs/release-codex codex --comparison jobs/release-models.json --revision <release commit>
-uv run --locked python -m delivery.run jobs/release-claude claude --comparison jobs/release-models.json --revision <release commit>
+uv run --locked python resolve_comparison.py jobs/codex-models.json --author sonnet
+uv run --locked python resolve_comparison.py jobs/claude-models.json --author sonnet --codex-model gpt-6.1-sol
+uv run --locked python -m delivery.run jobs/release-codex codex --comparison jobs/codex-models.json --revision <release commit>
+uv run --locked python -m delivery.run jobs/release-claude claude --comparison jobs/claude-models.json --revision <release commit>
 ```
 
 A run passes when the hidden checks pass, the feature ticket is closed and the
