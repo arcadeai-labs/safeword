@@ -130,7 +130,7 @@ To disable a specific hook, remove the safeword hook entry from that agent's con
 
 Independent-review requirements on top of the always-on gates.
 
-Work moves through phases — `intake`, `define-behavior`, `scenario-gate`, `plan-implementation`, `plan-execution`, `implement`, `verify`, `done` — and a phase change is an edit to `phase:` in the ticket's `ticket.md`. The phase-exit review gate reads that edit before it lands and blocks it until the phase you are leaving carries an independent review stamp (written after a fresh-context review run via `safeword review run`), or an explicitly logged skip reason.
+Work moves through phases — `intake`, `define-behavior`, `scenario-gate`, `plan-implementation`, `plan-execution`, `implement`, `verify`, `done` — and a phase change is an edit to `phase:` in the ticket's `ticket.md`. The phase-exit review gate reads that edit before it lands and blocks it until the phase you are leaving carries an independent review stamp (written after a fresh-context review run via `safeword review run`), or an explicitly logged skip reason. Reopening a closed ticket, by moving it out of `done`, needs no review; the exits after it do.
 
 **This gate is on at every exit by default**, including on a fresh install with no `reviewGate` key. Choose which exits it guards:
 

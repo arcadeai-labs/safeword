@@ -1186,6 +1186,7 @@ if (isCanonicalTicketEdit) {
   const leavingReview = feature && exitedPhase === 'scenario-gate';
   if (
     exitedPhase !== undefined &&
+    exitedPhase !== 'done' && // Leaving done reopens the ticket; it advances nothing.
     !enteringReview &&
     !reopeningDraft &&
     (reviewGateAppliesTo(exitedPhase) || (leavingReview && reviewGateAppliesTo('define-behavior')))

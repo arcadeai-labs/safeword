@@ -511,6 +511,21 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
     expectHookAllow(runGateWrite('plan-implementation'));
   });
 
+  it.each(['implement', 'verify'])('reopens a closed ticket to %s without a done review', phase => {
+    const closed = ticketBody('done')
+      .replace('type: feature', 'type: task')
+      .replace('status: in_progress', 'status: done');
+    writeFileSync(ticketFile, closed);
+
+    expectHookAllow(runGateEdit('done', phase));
+  });
+
+  it('still reviews the next phase exit after a ticket is reopened', () => {
+    writeFileSync(ticketFile, ticketBody('implement').replace('type: feature', 'type: task'));
+
+    expectHookDeny(runGateEdit('implement', 'verify'), 'Phase "implement" has no independent');
+  });
+
   it('allows a ticket.md edit that does not change the phase', () => {
     expectHookAllow(runGateWrite('define-behavior'));
   });
