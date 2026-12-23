@@ -1,12 +1,12 @@
 # SAFEWORD - AI Agent Configuration CLI
 
-[![CI](https://github.com/ArcadeAI/safeword/actions/workflows/ci.yml/badge.svg)](https://github.com/ArcadeAI/safeword/actions/workflows/ci.yml)
+[![CI](https://github.com/arcadeai-labs/safeword/actions/workflows/ci.yml/badge.svg)](https://github.com/arcadeai-labs/safeword/actions/workflows/ci.yml)
 
 **Problem**: AI agents write code without tests, skip design validation, and lack consistency across projects.
 
 **Solution**: Portable patterns and guides that enforce test-first development (BDD/TDD), quality standards, and best practices across all your projects.
 
-**Repository**: <https://github.com/ArcadeAI/safeword>
+**Repository**: <https://github.com/arcadeai-labs/safeword>
 
 ---
 
@@ -180,6 +180,10 @@ bunx safeword@latest project public-retros off
 
 That command records `publicRetrospectiveCollection: false` in
 `.safeword/config.json`.
+
+Separately, Safeword can post sanitized findings as public issues on
+`arcadeai-labs/safeword` from your GitHub account. This is off by default. To turn it
+on, set `selfReport.file` to `true` in `.safeword/config.json`.
 
 ---
 
@@ -854,8 +858,8 @@ scripts/dev bun install --frozen-lockfile
 
 Prefix the development commands below with `scripts/dev`, for example
 `scripts/dev bun run test:all` from the repository root (or use
-`../../scripts/dev` from `packages/cli`). The launcher resolves Bun and Node
-from `mise.toml` and puts their directories first on PATH for the command and
+`../../scripts/dev` from `packages/cli`). The launcher resolves Bun, Node, Go and Python
+from `mise.toml` (Python from the project's `.venv` when it exists) and puts their directories first on PATH for the command and
 its child processes. The commit and pre-push hooks use the same launcher, and Safeword's
 end-of-turn test run puts any project's mise-pinned tools first on PATH the same way. This works in
 terminals, IDEs, and non-interactive agent shells without changing your shell profile. A bare `bun` can still select a different global
@@ -935,4 +939,4 @@ paths and runtime identity would still point at the base version.
 
 - **Claude Code docs**: <https://code.claude.com/docs>
 - **OpenAI Codex docs**: <https://developers.openai.com/codex>
-- **This repo**: <https://github.com/ArcadeAI/safeword>
+- **This repo**: <https://github.com/arcadeai-labs/safeword>

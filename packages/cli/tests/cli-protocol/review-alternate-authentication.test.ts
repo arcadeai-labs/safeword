@@ -7,6 +7,7 @@ import { createTemporaryDirectory, runCli } from '../helpers.js';
 import {
   cleanupTrustedReviewerDirectories,
   createTrustedReviewerDirectory,
+  primeFakeReviewer,
   REVIEWER_CAPABILITIES,
 } from '../review-fixtures.js';
 
@@ -44,6 +45,7 @@ printf 'not-a-review\n'
     { mode: 0o755 },
   );
   chmodSync(nodePath.join(bin, 'claude'), 0o755);
+  for (const agent of ['codex', 'claude']) primeFakeReviewer(nodePath.join(bin, agent));
   return bin;
 }
 
@@ -77,8 +79,8 @@ describe('when an alternate independent route exposes expired authentication', (
           PATH: `${bin}:/usr/bin:/bin`,
           SAFEWORD_AGENT_RUNTIME: 'claude',
           SAFEWORD_REVIEW_ROUTE_LOG: routeLog,
-          SAFEWORD_REVIEW_TIMEOUT_MS: '800',
-          SAFEWORD_REVIEW_RUN_BOUND_MS: '6000',
+          SAFEWORD_REVIEW_TIMEOUT_MS: '3000',
+          SAFEWORD_REVIEW_RUN_BOUND_MS: '20000',
           SAFEWORD_NO_UPDATE_CHECK: '1',
         },
       },

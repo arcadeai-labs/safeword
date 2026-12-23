@@ -1382,10 +1382,19 @@ const PHASE_EXIT_KINDS: ReadonlySet<ReviewKind> = new Set([
   'plan-execution',
 ]);
 
-/** Other authenticated reviews of the approval's kind that share a target, newest first. */
+/**
+ * Files a review read: its targets minus those it excluded as oversized generated output. A
+ * running review has no exclusions yet, and a malformed exclusion list waives nothing.
+ */
+function readTargets(cwd: string, record: ReviewJobRecord): string[] {
+  const targets = effectiveReviewTargets(cwd, record) ?? record.targets;
+  return targets.map(target => nodePath.resolve(cwd, target));
+}
+
+/** Other authenticated reviews of the approval's kind that read a file it read, newest first. */
 function sameWorkReviews(cwd: string, approval: ReviewJobRecord): ReviewJobRecord[] {
   if (!existsSync(jobsDirectory(cwd))) return [];
-  const reviewed = new Set(approval.targets.map(target => nodePath.resolve(cwd, target)));
+  const reviewed = new Set(readTargets(cwd, approval));
   return readdirSync(jobsDirectory(cwd))
     .filter(name => /^[a-f\d-]{36}\.json$/u.test(name) && name !== `${approval.id}.json`)
     .flatMap(name => {
@@ -1398,7 +1407,7 @@ function sameWorkReviews(cwd: string, approval: ReviewJobRecord): ReviewJobRecor
     .filter(
       other =>
         other.kind === approval.kind &&
-        other.targets.some(target => reviewed.has(nodePath.resolve(cwd, target))),
+        readTargets(cwd, other).some(target => reviewed.has(target)),
     )
     .toSorted((left, right) => right.started_at.localeCompare(left.started_at));
 }

@@ -33,6 +33,7 @@ import {
   repoRoot,
   retroDraft as draft,
   TIMEOUT_QUICK,
+  writeSelfReportConfig,
 } from '../helpers';
 import { blockWrites } from '../helpers/io-failure';
 
@@ -75,8 +76,7 @@ describe('retro spool survives a deleted worktree (#5467)', () => {
     root = createTemporaryDirectory();
     primary = nodePath.join(root, 'primary');
     worktree = nodePath.join(root, 'linked');
-    mkdirSync(nodePath.join(primary, '.safeword'), { recursive: true });
-    writeFileSync(nodePath.join(primary, '.safeword', 'config.json'), '{}\n');
+    writeSelfReportConfig(primary, { file: true });
     git(primary, 'init', '-q', '-b', 'main');
     git(primary, 'config', 'user.email', 'test@example.com');
     git(primary, 'config', 'user.name', 'Test');

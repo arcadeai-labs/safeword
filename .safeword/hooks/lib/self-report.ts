@@ -83,11 +83,10 @@ const MAX_RECORDS_PER_FILE = 200;
 
 /**
  * Per-project self-observation policy (`.safeword/config.json` → `selfReport`).
- * Defaults are all-on: capture + surface + FILE. Records are sanitized at capture
- * (allowlist only — no customer data can leave), so safeword files issues about
- * its own bugs autonomously, no human approval. Filing targets the upstream
- * safeword repo; an install whose agent lacks write access there simply no-ops.
- * Set `file: false` to keep an install watch-only.
+ * Capture and surfacing contact no server, so they default to on. Filing opens
+ * public GitHub issues on the upstream safeword repo under the user's own account,
+ * so it stays off until the project sets `file: true`. A missing or malformed
+ * config never turns it on.
  */
 export interface SelfReportConfig {
   capture: boolean;
@@ -95,7 +94,7 @@ export interface SelfReportConfig {
   file: boolean;
 }
 
-const SELF_REPORT_DEFAULTS: SelfReportConfig = { capture: true, surface: true, file: true };
+const SELF_REPORT_DEFAULTS: SelfReportConfig = { capture: true, surface: true, file: false };
 
 /** Read the `selfReport` policy, falling back to defaults on any missing/bad input. */
 export function readSelfReportConfig(projectDirectory: string): SelfReportConfig {

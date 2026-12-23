@@ -7,7 +7,7 @@
   "selfReport": {
     "capture": true,
     "surface": true,
-    "file": true
+    "file": false
   },
   "testExecution": "remote-preferred",
   "remoteTest": {

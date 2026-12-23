@@ -16,7 +16,7 @@ import {
   type SpooledDraft,
 } from '../../templates/hooks/lib/retro-draft-spool.js';
 import { decideRetroFilingNudge } from '../../templates/hooks/lib/retro-nudge.js';
-import { retroDraft as draft, sealedRetroDraft } from '../helpers.js';
+import { retroDraft as draft, sealedRetroDraft, writeSelfReportConfig } from '../helpers.js';
 import { blockWrites, sinkWrites } from '../helpers/io-failure.js';
 
 const DRAIN_RETRO_SPOOL = nodePath.resolve(
@@ -28,6 +28,7 @@ describe('fileSpooledDrafts (BNGK9W — the agent filing seam: post each verbati
   let projectDirectory: string;
   beforeEach(() => {
     projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'retro-filing-'));
+    writeSelfReportConfig(projectDirectory, { file: true });
   });
   afterEach(() => {
     rmSync(projectDirectory, { recursive: true, force: true });

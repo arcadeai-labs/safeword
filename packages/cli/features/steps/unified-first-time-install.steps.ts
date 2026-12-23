@@ -202,7 +202,7 @@ function initializeHosts(world: UnifiedInstallWorld): void {
   }
   for (const path of [claudeLog, codexLog, githubLog, claudeFailure]) writeFileSync(path, '');
 
-  const marketplaceUrl = 'https://github.com/ArcadeAI/safeword.git';
+  const marketplaceUrl = 'https://github.com/arcadeai-labs/safeword.git';
   const marketplaceReference = SAFEWORD_SCHEMA.version.includes('-')
     ? `v${SAFEWORD_SCHEMA.version}`
     : 'stable';
@@ -291,7 +291,7 @@ case "$*" in
   '--version') echo 'codex 0.141.0' ;;
   'plugin marketplace list --json')
     if [ "$(cat "$SAFEWORD_CODEX_MARKETPLACE")" = 'official' ]; then
-      echo '{"marketplaces":[{"name":"safeword","marketplaceSource":{"sourceType":"git","source":"https://github.com/ArcadeAI/safeword.git"}}]}'
+      echo '{"marketplaces":[{"name":"safeword","marketplaceSource":{"sourceType":"git","source":"https://github.com/arcadeai-labs/safeword.git"}}]}'
     else
       echo '{"marketplaces":[]}'
     fi

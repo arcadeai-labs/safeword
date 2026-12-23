@@ -54,6 +54,14 @@ import { mkdirSync, openSync, closeSync, readFileSync, realpathSync, renameSync,
 import { dirname, join } from 'node:path';
 const id = process.env.SAFEWORD_REVIEW_JOB_ID;
 const path = join(process.cwd(), '.safeword', 'state', 'reviews', id + '.json');
+// The real worker takes the record lock. This one waits for the launcher to save its PID instead:
+// publishing sooner can leave the launcher's PID in the result or let the launcher overwrite it.
+let launch = JSON.parse(readFileSync(path, 'utf8'));
+while (launch.state === 'launching') {
+  process.kill(launch.pid, 0); // Throws if the launcher has died, so this worker exits too.
+  await new Promise(resolve => setTimeout(resolve, 5));
+  launch = JSON.parse(readFileSync(path, 'utf8'));
+}
 const record = JSON.parse(readFileSync(path, 'utf8'));
 record.state = 'completed';
 record.updated_at = new Date().toISOString();
@@ -1647,10 +1655,15 @@ describe('durable review jobs', () => {
     );
 
     await startReviewJob({ cwd, kind: 'executable-red', targets: ['input.md'], execution });
-    expect(executableRedGate(cwd, execution.scenario, execution.ledger)).toMatchObject({
-      state: 'healthy',
-      data: { command: 'review gate executable-red', status: 'approved' },
-    });
+    await vi.waitFor(
+      () => {
+        expect(executableRedGate(cwd, execution.scenario, execution.ledger)).toMatchObject({
+          state: 'healthy',
+          data: { command: 'review gate executable-red', status: 'approved' },
+        });
+      },
+      { timeout: 3000 },
+    );
     // The write-time gate requires the GREEN SHA to name a real commit (#6987).
     spawnSync('git', ['init', '-q'], { cwd });
     const greenSha = spawnSync(
@@ -1890,7 +1903,12 @@ describe('durable review jobs', () => {
     const result = await review();
     const id = (result.data as { review_id: string }).review_id;
     const gate = () => executableRedGate(cwd, execution.scenario, execution.ledger);
-    expect(gate().data).toMatchObject({ status: 'approved', review_id: id });
+    await vi.waitFor(
+      () => {
+        expect(gate().data).toMatchObject({ status: 'approved', review_id: id });
+      },
+      { timeout: 3000 },
+    );
     writePlan(completed);
     expect(gate().data).toMatchObject({ status: 'approved', review_id: id });
     expect(reviewJobStatus(cwd, id).data).toMatchObject({ status: 'approved' });
@@ -1960,10 +1978,15 @@ describe('durable review jobs', () => {
       ),
     );
 
-    expect(executableRedGate(cwd, execution.scenario, execution.ledger)).toMatchObject({
-      state: 'healthy',
-      data: { command: 'review gate executable-red', status: 'approved' },
-    });
+    await vi.waitFor(
+      () => {
+        expect(executableRedGate(cwd, execution.scenario, execution.ledger)).toMatchObject({
+          state: 'healthy',
+          data: { command: 'review gate executable-red', status: 'approved' },
+        });
+      },
+      { timeout: 3000 },
+    );
   });
 
   it('returns a typed stale denial when a reviewed proof target was deleted', async () => {
@@ -2046,10 +2069,15 @@ describe('durable review jobs', () => {
     expect((retried.data as { review_id: string }).review_id).not.toBe(
       (degraded.data as { review_id: string }).review_id,
     );
-    expect(executableRedGate(cwd, execution.scenario, execution.ledger)).toMatchObject({
-      state: 'healthy',
-      data: { command: 'review gate executable-red', status: 'approved' },
-    });
+    await vi.waitFor(
+      () => {
+        expect(executableRedGate(cwd, execution.scenario, execution.ledger)).toMatchObject({
+          state: 'healthy',
+          data: { command: 'review gate executable-red', status: 'approved' },
+        });
+      },
+      { timeout: 3000 },
+    );
   });
 
   it('blocks GREEN when claimed reviewer provenance contradicts the signed verdict author', async () => {
@@ -2121,10 +2149,15 @@ describe('durable review jobs', () => {
     vi.stubEnv('SAFEWORD_CLI_ENTRYPOINT', worker(cwd, approvedWorker));
     await startReviewJob({ cwd, kind: 'executable-red', targets: ['input.md'], execution });
 
-    expect(executableRedGate(cwd, execution.scenario, execution.ledger)).toMatchObject({
-      state: 'healthy',
-      data: { command: 'review gate executable-red', status: 'approved' },
-    });
+    await vi.waitFor(
+      () => {
+        expect(executableRedGate(cwd, execution.scenario, execution.ledger)).toMatchObject({
+          state: 'healthy',
+          data: { command: 'review gate executable-red', status: 'approved' },
+        });
+      },
+      { timeout: 3000 },
+    );
   });
 
   it('blocks GREEN when an approved review carries passing execution evidence', async () => {
@@ -3344,11 +3377,15 @@ describe('the newest finished review of the same work decides (CMEH27)', () => {
     cwd: string,
     verdict: 'approve' | 'request_changes',
     targets: string[] = ['input.md'],
+    excluded: string[] = [],
   ): Promise<string> {
-    vi.stubEnv(
-      'SAFEWORD_CLI_ENTRYPOINT',
-      worker(cwd, verdict === 'approve' ? COMPLETE_WORKER : REQUEST_CHANGES_WORKER),
+    const verdictWorker = verdict === 'approve' ? COMPLETE_WORKER : REQUEST_CHANGES_WORKER;
+    const exclusions = `excluded_targets: ${JSON.stringify(excluded)},`;
+    const source = verdictWorker.replace(
+      "actual_reviewer: 'codex', independence: 'cross-agent',",
+      () => `actual_reviewer: 'codex', independence: 'cross-agent', ${exclusions}`,
     );
+    vi.stubEnv('SAFEWORD_CLI_ENTRYPOINT', worker(cwd, source));
     vi.stubEnv('SAFEWORD_REVIEW_FOREGROUND_MS', '3000');
     const result = await startReviewJob({ cwd, kind: 'quality-review', targets });
     return (result.data as { review_id: string }).review_id;
@@ -3483,6 +3520,34 @@ describe('the newest finished review of the same work decides (CMEH27)', () => {
       status: 'superseded',
       superseded_by: overlapping,
     });
+  });
+
+  it('ignores an overlap on a file either review excluded instead of reading', async () => {
+    const cwd = project();
+    writeFileSync(nodePath.join(cwd, 'generated.js'), 'export {};\n');
+    writeFileSync(nodePath.join(cwd, 'other.md'), 'separate work\n');
+    const approval = await finishedReview(
+      cwd,
+      'approve',
+      ['input.md', 'generated.js'],
+      ['generated.js'],
+    );
+    const objection = await finishedReview(cwd, 'request_changes', ['generated.js', 'other.md']);
+    retime(cwd, approval, 0, 1);
+    retime(cwd, objection, 2, 3);
+    expect(statusOf(cwd, approval)).toMatchObject({ status: 'approved' });
+
+    const readsGenerated = await finishedReview(cwd, 'approve', ['input.md', 'generated.js']);
+    const skippedGenerated = await finishedReview(
+      cwd,
+      'request_changes',
+      ['generated.js', 'other.md'],
+      ['generated.js'],
+    );
+    retime(cwd, readsGenerated, 4, 5);
+    retime(cwd, skippedGenerated, 6, 7);
+
+    expect(statusOf(cwd, readsGenerated)).toMatchObject({ status: 'approved' });
   });
 
   it('lets an objection that finished after the approval started win, even when it started first', async () => {
