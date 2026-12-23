@@ -62,7 +62,7 @@ const HELP = `Usage:
   bun write-review-stamp.ts [options] --phase <phase>
 
 Options:
-  --ticket <folder>         Select the ticket folder to stamp
+  --ticket <folder>         Select the ticket folder to stamp, e.g. ABC123-my-ticket
   --model <id>              Record the verified reviewer model
   --author-agent <agent>    Record claude, codex, cursor, or opencode as author
   --reviewer-agent <agent>  Record claude, codex, cursor, or opencode as reviewer
@@ -111,9 +111,9 @@ function singleLine(text: string): string {
 // A bare path component — no whitespace, separators, or `..`. The ticket and
 // artifact names index into `tickets/<folder>/<artifact>.md`, so a separator
 // would let the path escape the tickets dir; reject it at the boundary.
-function bareName(value: string, label: string): string {
+function bareName(value: string, label: string, example = ''): string {
   if (/[\s/\\]/.test(value) || value.includes('..')) {
-    fail(`${label} must be a bare name (no whitespace, slashes, or "..")`);
+    fail(`${label} must be a bare name (no whitespace, slashes, or "..")${example}`);
   }
   return value;
 }
@@ -186,7 +186,7 @@ function parseArguments(argv: string[]): ParsedArguments {
       fail(`${flag} requires a value, got flag-like "${value}"`);
     }
     if (flag === '--ticket') {
-      explicitTicket = bareName(value, '--ticket');
+      explicitTicket = bareName(value, '--ticket', ', such as the folder name ABC123-my-ticket');
     } else if (flag === '--skip') {
       const reason = singleLine(value);
       if (reason === '') fail('--skip reason must not be blank — a real reason is the audit trail');

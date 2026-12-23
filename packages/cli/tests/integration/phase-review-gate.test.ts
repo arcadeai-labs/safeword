@@ -280,6 +280,22 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
     },
   );
 
+  it('says why the newest recorded review no longer counts', () => {
+    writeFileSync(ticketFile, ticketBody('implement'));
+    stampVerifiedPhase('implement');
+    expectHookAllow(runGateEdit('implement', 'verify'));
+    const reviewId = 'b3f1c2d4-0000-4000-8000-000000000003';
+    const file = nodePath.join(pluginRoot, `response-${reviewId}.json`);
+    const response = JSON.parse(readFileSync(file, 'utf8'));
+    response.data.status = 'stale';
+    writeFileSync(file, JSON.stringify(response));
+
+    const result = runGateEdit('implement', 'verify');
+
+    expectHookDeny(result, `review ${reviewId} is stale`);
+    expectHookDeny(result, 'context files');
+  });
+
   it.each([true, false])(
     'requires the specialist to cover the ledger (feature declared: %s)',
     declared => {

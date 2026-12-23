@@ -3646,7 +3646,7 @@ var init_historical_catalogue_generated = __esm(() => {
         ".safeword/hooks/pre-tool-config-guard.ts": "6cf974642f71ee8091f19a8d8c68246f4a2dcdba86c7f5966ea22f992c43636a",
         ".safeword/hooks/pre-tool-dependency-readiness.ts": "83d1369a1db26474ce498565e1f67711834137276234ca697de3be0f1abbafff",
         ".safeword/hooks/pre-tool-git-bare-fix.sh": "0c75b7be01af1312cbbe86cf5964fb23520c8b9ef90f49075dd74e27ba58d414",
-        ".safeword/hooks/pre-tool-quality.ts": "29ece98679d3988374d94130a3bb176fcd603f2539cccb5f9d9c7df847e0203f",
+        ".safeword/hooks/pre-tool-quality.ts": "8e4faf456c9fb950ce9adf8293ce1ecf096273576486e8d69bcdbff5f73d39c0",
         ".safeword/hooks/pre-tool-stale-main.ts": "6a7c2d75a9955f661f620ee20f4210bec09fa206625d84363cd0376fc56fdf5d",
         ".safeword/hooks/prompt-questions.ts": "9530f46a7a6fe6128d6b50bd682e119a28512fb2d01c4ed9ed74f7a07ed0fc66",
         ".safeword/hooks/prompt-retro-nudge.ts": "78353d6f47adb0ed9969e83b40429d5792a98789dff67ec0bc4d5a024b1da457",
@@ -38752,7 +38752,12 @@ function resolveBaseline(root, environment) {
       continue;
     if (result.status !== 0)
       unavailable("Git could not resolve the default branch for lockfile review");
-    const commit = metadata(root, ["merge-base", "HEAD", ref], environment).trim();
+    const base = git(root, ["merge-base", "HEAD", ref], environment);
+    if (base.status === 1)
+      unavailable(`${ref} shares no history with HEAD, so this lockfile has no review baseline; check that it tracks this repository, or fetch its missing history`);
+    if (base.status !== 0)
+      unavailable("Git could not read the lockfile baseline metadata");
+    const commit = decodeReviewText(base.stdout, "lockfile Git metadata").trim();
     if (!/^[a-f0-9]{40,64}$/u.test(commit))
       unavailable("Default branch has no lockfile review baseline");
     return { ref, commit };
@@ -97181,8 +97186,7 @@ function evaluateTicket(projectDirectory, ticketId, receipt, environment) {
 function evaluatePrReadiness(projectDirectory, sessionId, environment = process.env) {
   const state = readSessionState(projectDirectory, sessionId);
   const receipt = readReceipt(projectDirectory);
-  const receiptTicketId = receipt && getTicketInfo(projectDirectory, receipt.ticket_id).folder ? receipt.ticket_id : undefined;
-  const ticketId = state?.activeTicket ?? state?.recentCompletedTicket ?? receiptTicketId;
+  const ticketId = [state?.activeTicket, state?.recentCompletedTicket, receipt?.ticket_id].find((id) => id && getTicketInfo(projectDirectory, id).folder);
   if (!ticketId) {
     return {
       ok: false,
