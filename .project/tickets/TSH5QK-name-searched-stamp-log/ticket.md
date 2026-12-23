@@ -2,7 +2,7 @@
 id: TSH5QK
 slug: name-searched-stamp-log
 type: task
-phase: implement
+phase: verify
 status: in_progress
 created: 2026-12-23T01:20:19.707Z
 last_modified: 2026-12-23T01:20:19.707Z
@@ -35,3 +35,5 @@ done_when:
 - 2026-12-23T01:25:00Z Reproduced with throwaway fixtures: two enrolled git checkouts A and B, a phase stamp written from B's directory with `CLAUDE_PROJECT_DIR=A`, then the pre-tool hook launched for A (cwd and `CLAUDE_PROJECT_DIR` both A) on an Edit of B's `phase:` line. Current source, the `b4dfa7d` dogfood hooks and the installed 3.0.3 plugin hooks all allow it: `resolveProjectDirectory` resolves the edit to B by the edited file, and the gate reads B's log. No copy picked A, so the wrong-folder explanation is ruled out.
 - 2026-12-23T01:21:31.196Z Phase: intake → implement
 - 2026-12-23T01:40:00Z Root cause: the receipt lookup timed out. The incident's stamp cited a review, and the gate keeps such a stamp only after a Safeword CLI confirms the review. `readReviewReceipt` gives each route 5 seconds, even when it is the only one, and treats a timeout as no witness, so the refusal says the stamp is missing. Timings from the session records, 27 phase edits: every allowed edit returned in under 4.5 s, refusals with no stamp in about 0.06 s, and the only two unexplained refusals, the incident and the one-off in issue 16, in 5.41 s and 5.59 s. The same stamp was accepted 8 minutes later with no restamp. The project hooks' only route is `bun x --bun safeword@1.2.0` (the version pinned in `.safeword/version`), measured at 2.0 to 2.9 s when cached. Scope widened from the message alone to include this fix, after the intake review; the implement review covers both.
+- 2026-12-23T03:15:00Z Phase: implement → verify. The last route in the receipt lookup now uses what is left of the 12-second budget, and the refusal names the log it read. Codex approved the code and test (review 28062013). Codex then became unavailable, so the review that also covers the regenerated fixture hashes (c4aab6e3) was done by Claude and is stamped as degraded, not independent.
+- 2026-12-23T03:11:55.388Z Phase: implement → verify

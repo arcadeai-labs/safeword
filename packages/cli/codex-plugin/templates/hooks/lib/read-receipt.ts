@@ -25,8 +25,9 @@ import { trustedEnvironment } from './safeword-cli.js';
  * Per-route and total budgets. This runs inside blocking hooks (PreToolUse,
  * Stop), so an unresponsive route must not stall the user's tool call: a status
  * lookup is a local record read, and a route that cannot answer in seconds is
- * not going to. Exhausting the budget yields undefined — an unwitnessed claim,
- * which fails closed, rather than a hung hook.
+ * not going to. The route cap applies only while another route waits its turn.
+ * Exhausting the budget yields undefined — an unwitnessed claim, which fails
+ * closed, rather than a hung hook.
  */
 const ROUTE_TIMEOUT_MS = 5000;
 const TOTAL_BUDGET_MS = 12_000;
@@ -36,11 +37,13 @@ export function readReviewReceipt(
   projectDirectory: string,
   deadline = Date.now() + TOTAL_BUDGET_MS,
 ): ReviewReceipt | undefined {
-  for (const [command, argumentPrefix, workingDirectory] of receiptReviewCandidates(
-    projectDirectory,
-  )) {
+  const routes = receiptReviewCandidates(projectDirectory);
+  for (const [index, [command, argumentPrefix, workingDirectory]] of routes.entries()) {
     const remaining = deadline - Date.now();
     if (remaining <= 0) return undefined;
+    // The route cap saves time for the routes behind this one; the last has none, and
+    // giving up early would report a recorded stamp as missing (arcadeai-labs/safeword#16).
+    const isLastRoute = index === routes.length - 1;
 
     const run = spawnSync(
       command,
@@ -56,7 +59,7 @@ export function readReviewReceipt(
           id,
           '--json',
         ]),
-        timeout: Math.min(ROUTE_TIMEOUT_MS, remaining),
+        timeout: isLastRoute ? remaining : Math.min(ROUTE_TIMEOUT_MS, remaining),
       },
     );
     // A route that could not run, said nothing, or answered unintelligibly has
