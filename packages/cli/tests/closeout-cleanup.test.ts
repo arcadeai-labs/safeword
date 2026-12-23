@@ -822,6 +822,39 @@ describe('closeout cleanup guard (93C14D TBU1.R2/R3)', () => {
     }
   });
 
+  it('stops asking for filing once the project turns posting off', () => {
+    const root = mkdtempSync(nodePath.join(tmpdir(), 'closeout-retro-posting-turned-off-'));
+    const id = 'claude-posting-turned-off';
+    const transcript = nodePath.join(root, 'transcript.jsonl');
+    try {
+      spawnSync('git', ['init', '--quiet', root], { encoding: 'utf8' });
+      writeSelfReportConfig(root, { file: true });
+      writeFileSync(transcript, `${JSON.stringify({ session_id: id, cwd: root })}\n`);
+      const binding = {
+        runtime: 'claude' as const,
+        id,
+        projectRoot: root,
+        transcriptPath: transcript,
+      };
+      const spool = draftSpoolPath(root, id);
+      mkdirSync(nodePath.dirname(spool), { recursive: true });
+      const draft = { signature: 'retro:kept', title: 'Kept', body: 'Kept.', labels: ['retro'] };
+      writeFileSync(spool, `${JSON.stringify(draft)}\n`);
+
+      expect(runBoundRetro(root, binding, filingNeededRetroResult).failure).toBe('filing');
+      writeSelfReportConfig(root, { file: false });
+
+      expect(runBoundRetro(root, binding, filingNeededRetroResult)).toMatchObject({
+        complete: true,
+        pendingDrafts: 0,
+        failure: undefined,
+      });
+      expect(readFileSync(spool, 'utf8')).toContain('retro:kept');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('fails closed after bounded extraction windows when the transcript never settles', () => {
     const root = mkdtempSync(nodePath.join(tmpdir(), 'closeout-retro-continuous-append-'));
     const id = 'codex-continuous-append';

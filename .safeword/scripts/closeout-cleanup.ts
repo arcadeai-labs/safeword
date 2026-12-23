@@ -1478,11 +1478,13 @@ function retroObservationFromReceipt(
     receipt.pendingDraftSignatures.length > 0 &&
     receipt.pendingDraftSignatures.every(signature => acknowledgedSignatures.has(signature)) &&
     pendingDrafts === 0;
+  // A receipt from before the project turned posting off still lists drafts nobody will file.
   const complete =
-    pendingDrafts === 0 &&
-    (receipt.pendingDraftSignatures.length > 0
-      ? capturedDraftsAcknowledged
-      : !receipt.agentFilingNeeded);
+    !readSelfReportConfig(root).file ||
+    (pendingDrafts === 0 &&
+      (receipt.pendingDraftSignatures.length > 0
+        ? capturedDraftsAcknowledged
+        : !receipt.agentFilingNeeded));
   return {
     bound: true,
     complete,

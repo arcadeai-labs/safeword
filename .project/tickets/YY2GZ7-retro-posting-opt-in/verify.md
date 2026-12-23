@@ -1,13 +1,13 @@
 # Verify — retro-posting-opt-in (YY2GZ7)
 
-Run 2026-12-23 on branch `retro-files-to-public-repo`, on top of the merge with public `main` at `fa03a4654`. The website, mypy, Harbor and `bun audit` checks ran before that merge, which changed no Python, website or dependency files.
+Run 2026-12-23 on branch `retro-files-to-public-repo`, on top of the merge with public `main` at `d6c72a436`, with the closeout receipt fix in the worktree. Every check below ran on that state.
 
 ## Verify Checklist
 
-**Test Suite:** ✓ 12447/12447 tests pass (23 skipped), in a full run on the merged branch. Relay: 198 passed, 1 skipped. Collector: 153 passed. Harbor: 138 run, 6 skipped. Two earlier full runs had failures:
+**Test Suite:** ✓ 12452/12452 tests pass (21 skipped). The full run passed 12451 and failed one, in `tests/integration/delivery-checklist-boundary.test.ts`: its stand-in reviewer did not start within the probe's time limit (`probe_timed_out`). This change does not touch that code, and the whole file passed when rerun (22/22). Relay: 198 passed, 1 skipped. Collector: 153 passed. Harbor: 138 run, 6 skipped. Two full runs before the last two merges from `main` also had failures:
 
 - The first failed two tests that expected posting to be on by default (`tests/commands/codex-hook.test.ts`, `tests/review/scenario-handoff.test.ts`). They now opt in.
-- The second, with lint and the acceptance scenarios running beside it, failed `tests/cli-protocol/review-alternate-authentication.test.ts` (an 800 ms reviewer limit) and `tests/go-lint/lifecycle.test.ts` (SIGHUP; the linter process outlived a 10 s wait). Neither reads this repository's config, and both passed 3 of 3 reruns alone and the final full run. The SIGHUP test had failed the same way on 2026-12-22, before this change; its cause is unknown.
+- The second, with lint and the acceptance scenarios running beside it, failed `tests/cli-protocol/review-alternate-authentication.test.ts` (an 800 ms reviewer limit) and `tests/go-lint/lifecycle.test.ts` (SIGHUP). Both passed 3 of 3 reruns alone and every full run since. The SIGHUP failure was the test reading the linter's process ID before it was written; arcadeai-labs/safeword PR 22, now merged in, fixes it.
 
 **Gherkin:** ✅ Acceptance lane passes: 601 scenarios, 12429 steps.
 **Build:** ✅ Success (CLI and website).
@@ -40,3 +40,4 @@ This repository's own config (added to the scope on 2026-12-23 at 14:12Z): `read
 - Three test files edited later: review 12a282b0 requested one change about the relay, which is out of scope and switched off. The ticket log has the answer.
 - This repository's own config, added later: review 258616c2 approved it with the ticket's current text.
 - `tests/hooks/self-report.test.ts` was not sent, because its existing fake credentials trip the review's secret check.
+- Closeout receipt fix, made after Cursor Bugbot's finding on the pull request: review 1b5e15f6 requested the same rule for a fresh run. Closeout cannot reach that case while posting is off (the ticket log says why), and review ffe17234 approved the fix with that evidence. The new test in `closeout-cleanup.test.ts` failed first; the file passes 134/134.
