@@ -2,7 +2,7 @@
 id: DWGSKA
 slug: reopen-closed-tickets
 type: task
-phase: implement
+phase: verify
 status: in_progress
 created: 2026-12-22T23:59:23.015Z
 last_modified: 2026-12-22T23:59:23.015Z
@@ -30,3 +30,4 @@ done_when:
 
 - 2026-12-22T23:59:23.015Z Started: Created ticket DWGSKA
 - 2026-12-23T00:00:12.058Z Phase: intake → implement
+- 2026-12-23T00:10:06.478Z Phase: implement → verify
