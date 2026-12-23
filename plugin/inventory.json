@@ -19,7 +19,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "9990845d4cee1860963e2b985b054e95554c9105ac9f31420450e5743555c4e7"
+      "sha256": "be87269861a91c0abf91cf3937a90c114e6dead186db244eca37bc24d18b41e6"
     },
     {
       "path": "resources/guides/architecture-guide.md",
@@ -155,11 +155,11 @@
     },
     {
       "path": "runtime/cli.js",
-      "sha256": "3ebca91607c124600809d74fbc0cf45440f17d5aca71ccdca8b797583d8a2fa0"
+      "sha256": "ab8490d7783099faac42935e7bfa25f1b363a0a707fcef3af05430fb92ed2087"
     },
     {
       "path": "runtime/dispatch.js",
-      "sha256": "39f05bcb265903fb880d7184a45605c5cee85b37eb9157601d980c56fbe06174"
+      "sha256": "fe5091179c52ce0ce6b28f1e190f0e6f5a23e740b2ff9884fe9cfef93923ec23"
     },
     {
       "path": "runtime/event-groups.json",
@@ -212,6 +212,10 @@
     {
       "path": "runtime/hooks/lib/checkbox-transitions.ts",
       "sha256": "a9d1fada716e909e0107fc3d1eef39d6298bfa6858c7124a063e9a59f93f5dae"
+    },
+    {
+      "path": "runtime/hooks/lib/child-exit.ts",
+      "sha256": "e244fbdd4ece90b2b279c23c0d1ae2bc322bad358ddc9e98ea843696cb8353a0"
     },
     {
       "path": "runtime/hooks/lib/closeout-binding.ts",
@@ -295,7 +299,7 @@
     },
     {
       "path": "runtime/hooks/lib/lint-config.ts",
-      "sha256": "496321a3c4dd5b6a6d9fc8a070b4bdaa800715288321ac2f7f7906afb4e1f8b2"
+      "sha256": "5864be0f6c21f09e83b5fb887939df91b4d26b357f90a11457a25918b0977e99"
     },
     {
       "path": "runtime/hooks/lib/lint.ts",
@@ -367,7 +371,7 @@
     },
     {
       "path": "runtime/hooks/lib/read-receipt.ts",
-      "sha256": "5a1ca24e69092b6073a350829d62077bbbc565ded074cf2d4cd9e597c5d2638e"
+      "sha256": "132cc17d67e164278daeae8831f0de1fb60b2e6e634493f448ffccf251cbb1d8"
     },
     {
       "path": "runtime/hooks/lib/readiness-pointer.ts",
@@ -419,7 +423,7 @@
     },
     {
       "path": "runtime/hooks/lib/review-receipt.ts",
-      "sha256": "5055d3eaa125f462941d38222d4754bf77b11d9e0c94c1cfd53f3077cd8fdd6b"
+      "sha256": "1e959c5c3587fd5fc7ffd305313a3cf7161b1a281e65d118fa0698cf5225c7d9"
     },
     {
       "path": "runtime/hooks/lib/review-trigger.ts",
@@ -579,7 +583,7 @@
     },
     {
       "path": "runtime/hooks/session-architecture-heal.ts",
-      "sha256": "8eedd3ac81844dd2676505d313135c24c8d9ad0b7eec2f7f7734c0870cb7ae90"
+      "sha256": "df1a80f23728a6a084ae728b83e23dd831fd4236da6e670ddeb5473bc3da6355"
     },
     {
       "path": "runtime/hooks/session-auto-upgrade.ts",
@@ -611,7 +615,7 @@
     },
     {
       "path": "runtime/hooks/session-lint-check.ts",
-      "sha256": "7278a5b62db029b9eb7f4438a7a58d60fe9790c57b6e2fa8a8be645ae8bda88b"
+      "sha256": "b4fcd8f763c9951f2255dfb48de8cb2f2ee0fbb3af392b17111a8e3a0e3e6027"
     },
     {
       "path": "runtime/hooks/session-reply-format.ts",
@@ -627,7 +631,7 @@
     },
     {
       "path": "runtime/hooks/session-version.ts",
-      "sha256": "7480f836ec466c06b9bc81384710fa32e33fce67070788b1766965282d778e72"
+      "sha256": "86dcaa6afab2b74c42328b6fccc974c9eec8d7faba8cdf4086c8d464aa1828a1"
     },
     {
       "path": "runtime/hooks/stop-quality.ts",
@@ -1171,7 +1175,7 @@
     },
     {
       "path": "templates/hooks/cursor/gate-adapter.ts",
-      "sha256": "3c6a1f0d8d04d7e7888630f27772e448fa5082417d4c0b6f79d212161da0c1ce"
+      "sha256": "e8917cbd7f930b68873e3df77380f7df7de66806d48b1e2c3d784d6cf5bb3ef8"
     },
     {
       "path": "templates/hooks/cursor/post-tool-quality.ts",
@@ -1232,6 +1236,10 @@
     {
       "path": "templates/hooks/lib/checkbox-transitions.ts",
       "sha256": "a9d1fada716e909e0107fc3d1eef39d6298bfa6858c7124a063e9a59f93f5dae"
+    },
+    {
+      "path": "templates/hooks/lib/child-exit.ts",
+      "sha256": "e244fbdd4ece90b2b279c23c0d1ae2bc322bad358ddc9e98ea843696cb8353a0"
     },
     {
       "path": "templates/hooks/lib/closeout-binding.ts",
@@ -1315,7 +1323,7 @@
     },
     {
       "path": "templates/hooks/lib/lint-config.ts",
-      "sha256": "496321a3c4dd5b6a6d9fc8a070b4bdaa800715288321ac2f7f7906afb4e1f8b2"
+      "sha256": "5864be0f6c21f09e83b5fb887939df91b4d26b357f90a11457a25918b0977e99"
     },
     {
       "path": "templates/hooks/lib/lint.ts",
@@ -1383,7 +1391,7 @@
     },
     {
       "path": "templates/hooks/lib/read-receipt.ts",
-      "sha256": "5a1ca24e69092b6073a350829d62077bbbc565ded074cf2d4cd9e597c5d2638e"
+      "sha256": "132cc17d67e164278daeae8831f0de1fb60b2e6e634493f448ffccf251cbb1d8"
     },
     {
       "path": "templates/hooks/lib/readiness-pointer.ts",
@@ -1435,7 +1443,7 @@
     },
     {
       "path": "templates/hooks/lib/review-receipt.ts",
-      "sha256": "5055d3eaa125f462941d38222d4754bf77b11d9e0c94c1cfd53f3077cd8fdd6b"
+      "sha256": "1e959c5c3587fd5fc7ffd305313a3cf7161b1a281e65d118fa0698cf5225c7d9"
     },
     {
       "path": "templates/hooks/lib/review-trigger.ts",
@@ -1595,7 +1603,7 @@
     },
     {
       "path": "templates/hooks/session-architecture-heal.ts",
-      "sha256": "8eedd3ac81844dd2676505d313135c24c8d9ad0b7eec2f7f7734c0870cb7ae90"
+      "sha256": "df1a80f23728a6a084ae728b83e23dd831fd4236da6e670ddeb5473bc3da6355"
     },
     {
       "path": "templates/hooks/session-auto-upgrade.ts",
@@ -1627,7 +1635,7 @@
     },
     {
       "path": "templates/hooks/session-lint-check.ts",
-      "sha256": "7278a5b62db029b9eb7f4438a7a58d60fe9790c57b6e2fa8a8be645ae8bda88b"
+      "sha256": "b4fcd8f763c9951f2255dfb48de8cb2f2ee0fbb3af392b17111a8e3a0e3e6027"
     },
     {
       "path": "templates/hooks/session-reply-format.ts",
@@ -1643,7 +1651,7 @@
     },
     {
       "path": "templates/hooks/session-version.ts",
-      "sha256": "7480f836ec466c06b9bc81384710fa32e33fce67070788b1766965282d778e72"
+      "sha256": "86dcaa6afab2b74c42328b6fccc974c9eec8d7faba8cdf4086c8d464aa1828a1"
     },
     {
       "path": "templates/hooks/stop-quality.ts",

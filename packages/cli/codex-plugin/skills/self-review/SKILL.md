@@ -19,7 +19,7 @@ fast, not shallow.
 ## Review the spec
 
 Use the active project's concrete root path as the working directory for shell
-calls. Run `bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.3/runtime/cli.js" project review-knowledge --json` and use its
+calls. Run `bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.4/runtime/cli.js" project review-knowledge --json` and use its
 current `principles`, `personas`, and `surfaces` source paths and content—not
 labels remembered from intake. These resolve from `paths.principles`,
 `paths.personas`, and `paths.surfaces` when configured. Read those sources with the active ticket's
@@ -49,7 +49,7 @@ After reviewing the final `spec.md`, run the stamp helper as a normal shell
 tool call.
 
 ```bash
-bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.3/runtime/cli.js" project runtime write-review-stamp -- spec
+bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.4/runtime/cli.js" project runtime write-review-stamp -- spec
 ```
 
 Confirm the helper prints `[skill-invocation-log] review stamped for spec.md ✓`
@@ -64,7 +64,7 @@ change), log a skip with a reason instead of a review — it clears the same gat
 and records why:
 
 ```bash
-bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.3/runtime/cli.js" project runtime write-review-stamp -- spec --skip "<why this spec needs no review>"
+bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.4/runtime/cli.js" project runtime write-review-stamp -- spec --skip "<why this spec needs no review>"
 ```
 
 To skip, pass `--skip "<reason>"` as one quoted argument. A reason is required — an empty one won't clear the gate.
