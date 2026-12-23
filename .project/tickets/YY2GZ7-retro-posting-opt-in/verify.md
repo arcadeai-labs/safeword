@@ -1,10 +1,14 @@
 # Verify — retro-posting-opt-in (YY2GZ7)
 
-Run 2026-12-23 on branch `retro-files-to-public-repo`, on top of the merge with public `main` at `ac5479508`, with the change uncommitted in the worktree.
+Run 2026-12-23 on branch `retro-files-to-public-repo`, on top of the merge with public `main` at `fa03a4654`. The website, mypy, Harbor and `bun audit` checks ran before that merge, which changed no Python, website or dependency files.
 
 ## Verify Checklist
 
-**Test Suite:** ✓ 12441/12441 tests pass (23 skipped). The full run passed 12439 and failed 2, in `tests/commands/codex-hook.test.ts` and `tests/review/scenario-handoff.test.ts`: both expected posting to be on by default. They now opt in, and both files pass on rerun (126/126). The full suite was not repeated after that edit, which touched only test files. Relay: 198 passed, 1 skipped, after the same fix to one test. Collector: 153 passed. Harbor: 138 run, 6 skipped. A second full run at 14:12Z, after this repository's own config changed, passed 12439 and failed 2 different tests: `tests/cli-protocol/review-alternate-authentication.test.ts` (an 800 ms reviewer limit) and `tests/go-lint/lifecycle.test.ts` (SIGHUP; the linter process outlived a 10 s wait). Lint and the acceptance scenarios were running at the same time. Neither test reads this repository's config, and both files passed 3 of 3 reruns alone (15/15 each time). Relay, collector, Harbor and all 601 scenarios passed again.
+**Test Suite:** ✓ 12447/12447 tests pass (23 skipped), in a full run on the merged branch. Relay: 198 passed, 1 skipped. Collector: 153 passed. Harbor: 138 run, 6 skipped. Two earlier full runs had failures:
+
+- The first failed two tests that expected posting to be on by default (`tests/commands/codex-hook.test.ts`, `tests/review/scenario-handoff.test.ts`). They now opt in.
+- The second, with lint and the acceptance scenarios running beside it, failed `tests/cli-protocol/review-alternate-authentication.test.ts` (an 800 ms reviewer limit) and `tests/go-lint/lifecycle.test.ts` (SIGHUP; the linter process outlived a 10 s wait). Neither reads this repository's config, and both passed 3 of 3 reruns alone and the final full run. The SIGHUP test had failed the same way on 2026-12-22, before this change; its cause is unknown.
+
 **Gherkin:** ✅ Acceptance lane passes: 601 scenarios, 12429 steps.
 **Build:** ✅ Success (CLI and website).
 **Lint:** ✅ Clean (eslint, prettier, Gherkin lint).
