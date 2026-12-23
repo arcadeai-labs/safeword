@@ -108,6 +108,11 @@ case "$*" in
       echo 'marketplace unavailable' >&2
       exit 9
     fi
+    if [ "$(printenv SAFEWORD_FAIL_FIRST_MARKETPLACE_ADD 2>/dev/null || true)" = "1" ] &&
+      [ "$(grep -c 'plugin marketplace add' "$SAFEWORD_CODEX_LOG")" = "1" ]; then
+      echo 'marketplace unavailable' >&2
+      exit 9
+    fi
     echo '{"marketplaceName":"safeword"}'
     ;;
   'plugin add safeword@safeword --json')

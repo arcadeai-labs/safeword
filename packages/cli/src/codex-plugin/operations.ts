@@ -262,7 +262,9 @@ function replaceCodexMarketplace(
         { cause: error, profileChanged: true, recoveryCommand: restoreCommand },
       );
     }
-    throw error;
+    // A move off the old address restores the address it was moving to, so the retry finished it.
+    const moved = source === MARKETPLACE_SOURCE && configured.ref === requiredReference;
+    if (!moved) throw error;
   }
   return true;
 }
@@ -305,7 +307,14 @@ function refreshOfficialGitMarketplace(
   const ref = configured?.ref;
   const pinnedVersion = ref === undefined ? undefined : exactVersionReference(ref);
   assertMarketplacePinIsNotNewer(ref, pinnedVersion);
-  if (repo === LEGACY_MARKETPLACE_SOURCE || marketplaceNeedsReplacement(ref, pinnedVersion)) {
+  if (repo === LEGACY_MARKETPLACE_SOURCE) {
+    // Users cannot fetch the old address, so a failed move retries the public one.
+    return replaceCodexMarketplace(
+      { source: MARKETPLACE_SOURCE, ref: requiredMarketplaceReference() },
+      environment,
+    );
+  }
+  if (marketplaceNeedsReplacement(ref, pinnedVersion)) {
     return replaceCodexMarketplace(
       {
         ...configured,

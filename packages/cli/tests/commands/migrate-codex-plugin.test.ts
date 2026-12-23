@@ -966,6 +966,40 @@ command = 'echo "keep this user hook"'
     expect(calls).not.toContain('plugin add safeword@safeword --json');
   });
 
+  it('never sends a user back to the old address when moving off it fails', async () => {
+    const fixture = createMigrationFixture('', { pluginVersion: '0.68.0' });
+    writeFileSync(
+      nodePath.join(fixture.directory, 'profile/config.toml'),
+      '[marketplaces.safeword]\nsource = "https://github.com/ArcadeAI/safeword.git"\nref = "v0.68.0"\n',
+    );
+
+    const result = await runCodexCommand(fixture, ['codex', 'install', '--json'], {
+      SAFEWORD_FAIL_PLUGIN_INSTALL: '1',
+      SAFEWORD_LEGACY_GIT_MARKETPLACE: '1',
+    });
+
+    expect(result.exitCode).toBe(1);
+    expect(JSON.parse(result.stdout).recovery[0].command).toContain(
+      `'codex' 'plugin' 'marketplace' 'add' 'arcadeai-labs/safeword' '--ref' '${REQUIRED_MARKETPLACE_REF}'`,
+    );
+    expect(readFileSync(fixture.logPath, 'utf8')).not.toContain('ArcadeAI/safeword');
+  });
+
+  it('carries on when retrying the move off the old address works', async () => {
+    const fixture = createMigrationFixture('', { pluginVersion: '0.68.0' });
+
+    const result = await runCodexCommand(fixture, ['codex', 'install', '--json'], {
+      SAFEWORD_FAIL_FIRST_MARKETPLACE_ADD: '1',
+      SAFEWORD_LEGACY_GIT_MARKETPLACE: '1',
+    });
+
+    expect(result.exitCode, result.stdout).toBe(2);
+    expect(JSON.parse(result.stdout)).toMatchObject({ changed: true, errors: [] });
+    const calls = readFileSync(fixture.logPath, 'utf8');
+    expect(calls.match(/plugin marketplace add arcadeai-labs\/safeword/gu)).toHaveLength(2);
+    expect(calls).toContain('plugin add safeword@safeword --json');
+  });
+
   it('shell-quotes an untrusted marketplace source in double-failure recovery', async () => {
     const fixture = createMigrationFixture('', { pluginVersion: '0.68.0' });
     const sentinel = nodePath.join(fixture.directory, 'should-not-run');

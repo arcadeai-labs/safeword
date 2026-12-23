@@ -19876,7 +19876,9 @@ function replaceCodexMarketplace(configured, environment) {
       ].map((argument) => shellQuote2(argument)).join(" ");
       throw new CodexMigrationError("PLUGIN_MARKETPLACE_FAILED", `Safeword ${requiredReference} marketplace enrollment failed and the previous Safeword marketplace could not be restored. The profile no longer has that marketplace; restore it with \`${restoreCommand}\`. Enrollment error: ${String(error)}. Restore error: ${String(restorationError)}`, { cause: error, profileChanged: true, recoveryCommand: restoreCommand });
     }
-    throw error;
+    const moved = source === MARKETPLACE_SOURCE && configured.ref === requiredReference;
+    if (!moved)
+      throw error;
   }
   return true;
 }
@@ -19903,7 +19905,10 @@ function refreshOfficialGitMarketplace(marketplace, environment) {
   const ref = configured?.ref;
   const pinnedVersion = ref === undefined ? undefined : exactVersionReference(ref);
   assertMarketplacePinIsNotNewer(ref, pinnedVersion);
-  if (repo === LEGACY_MARKETPLACE_SOURCE || marketplaceNeedsReplacement(ref, pinnedVersion)) {
+  if (repo === LEGACY_MARKETPLACE_SOURCE) {
+    return replaceCodexMarketplace({ source: MARKETPLACE_SOURCE, ref: requiredMarketplaceReference() }, environment);
+  }
+  if (marketplaceNeedsReplacement(ref, pinnedVersion)) {
     return replaceCodexMarketplace({
       ...configured,
       source: configured?.source ?? source
