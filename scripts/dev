@@ -18,7 +18,14 @@ if ! safeword_bun=$(mise -C "$safeword_repo_root" which bun) \
   echo 'Pinned Bun/Node unavailable. Run mise install from the repository root.' >&2
   exit 1
 fi
-PATH="$(dirname -- "$safeword_bun"):$(dirname -- "$safeword_node"):$PATH"
+safeword_pinned_path="$(dirname -- "$safeword_bun"):$(dirname -- "$safeword_node")"
+# Go is optional: CI jobs that never run it install only Bun and Node. An inherited GOROOT can pair
+# the pinned compiler with another SDK, so let the pinned Go find its own.
+if safeword_go=$(mise -C "$safeword_repo_root" which go 2> /dev/null); then
+  safeword_pinned_path="$safeword_pinned_path:$(dirname -- "$safeword_go")"
+  unset GOROOT
+fi
+PATH="$safeword_pinned_path:$PATH"
 export PATH
 
 if [ "$1" = '--print-path' ]; then
