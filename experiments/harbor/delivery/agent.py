@@ -1,0 +1,48 @@
+"""Run the planning trial's author through to finished code."""
+
+import tarfile
+from pathlib import Path
+
+from harbor.environments.base import BaseEnvironment
+from intake.agent import LOG, IntakeAgent
+
+from .grade import is_closed
+
+REPLY = (
+    "Approved, including closing the ticket. Use your recommendation for anything "
+    "still open and keep going until the feature is finished."
+)
+# The budget also ends a run. This ends one whose author stops working but never closes the ticket.
+MAX_REPLIES = 12
+
+
+class DeliveryAgent(IntakeAgent):
+    @staticmethod
+    def name() -> str:
+        return "delivery-assessment"
+
+    async def setup(self, environment: BaseEnvironment) -> None:
+        await super().setup(environment)
+        self.environment = environment
+
+    def author_command(self, instruction: str, output: str, step: int) -> str:
+        # Leave out the wrapper that ends a planning trial when planning ends.
+        return self.author_invocation(instruction, output, step)
+
+    async def route(
+        self, directory: Path, step: int, message: str
+    ) -> tuple[str, str | None]:
+        (directory / f"{step:02d}-request.md").write_text(message)
+        # The planning runner saves the tickets after every turn.
+        name = f"{step:02d}-pre-reply-plans.tar.gz"
+        await self.environment.download_file(f"{LOG}/{name}", directory / name)
+        with tarfile.open(directory / name) as plans:
+            closed = any(
+                is_closed(file.read().decode())
+                for member in plans
+                if member.name.endswith("/ticket.md")
+                and (file := plans.extractfile(member))
+            )
+        if closed or step > MAX_REPLIES:
+            return "finish", None
+        return "reply", REPLY

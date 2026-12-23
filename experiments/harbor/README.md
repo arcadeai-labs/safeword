@@ -13,6 +13,7 @@ be checked together when upgrading Harbor.
 
 Use [the comparison suite](#manual-baseline-suite) to measure finished patches,
 [the intake runner](intake/README.md) to assess plans before coding,
+[the release build check](#release-build-check) to see Claude or Codex finish a feature,
 [the handbook comparisons](handbook/README.md) to test session instructions, and
 [the scorecard](scorecard-template.md) to interpret the results.
 
@@ -40,6 +41,26 @@ metadata, and verifier results. Review future fixtures before adding the
 upload flag. Keep raw session transcripts in their local archive.
 
 [Harbor integration docs](https://docs.langchain.com/langsmith/harbor-integrations)
+
+## Release build check
+
+Before tagging a release, have Claude and Codex each build a small feature with
+Safeword on the release commit. The other provider reviews the work. Set up the
+two accounts as described in the [intake runner](intake/README.md), then run:
+
+```sh
+uv run --locked python resolve_comparison.py jobs/release-models.json --author sonnet --claude-reviewer sonnet
+uv run --locked python -m delivery.run jobs/release-codex codex --comparison jobs/release-models.json --revision <release commit>
+uv run --locked python -m delivery.run jobs/release-claude claude --comparison jobs/release-models.json --revision <release commit>
+```
+
+A run passes when the hidden checks pass, the feature ticket is closed and the
+other provider approved at least one review. Each part is reported separately.
+Every stop gets the same approval, so nobody has to answer. The default budget
+is $3 per run, estimated at API prices. A run that hits its budget before
+passing is inconclusive.
+
+These runs use real accounts, so CI only runs their offline tests.
 
 ## Engine
 

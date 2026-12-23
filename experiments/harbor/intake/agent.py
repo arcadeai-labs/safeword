@@ -215,7 +215,7 @@ class IntakeAgent(BaseAgent):
                     error.add_note(f"Setup failure handling: {secondary}")
             raise
 
-    def author_command(self, instruction: str, output: str, step: int) -> str:
+    def author_invocation(self, instruction: str, output: str, step: int) -> str:
         prefix = f'env PATH="{BASE}/meter:/app/node_modules/.bin:$PATH" '
         if self.host == "claude":
             tools = f"Read(/{CLAUDE}/**),Skill(safeword:*),Bash"
@@ -239,7 +239,10 @@ class IntakeAgent(BaseAgent):
             supervisor = f"node {LOG}/supervise-codex.mjs"
             args = f"{LOG}/comparison.json {self.budget} {CODEX_HOME}"
         command += f" 2>&1 | python3 -u {BASE}/stamp_trace.py {output}"
-        invocation = f"{supervisor} {Q(command)} {args}"
+        return f"{supervisor} {Q(command)} {args}"
+
+    def author_command(self, instruction: str, output: str, step: int) -> str:
+        invocation = self.author_invocation(instruction, output, step)
         runtime = self.runtime
         reviewer = self.reviewer
         return (

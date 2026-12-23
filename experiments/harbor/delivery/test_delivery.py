@@ -1,0 +1,244 @@
+import io
+import json
+import os
+import subprocess
+import tarfile
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import Mock, patch
+
+from intake.agent import IntakeAgent
+
+from delivery.agent import MAX_REPLIES, REPLY, DeliveryAgent
+from delivery.grade import grade
+from delivery.run import HERE, build_fixture
+
+SOLUTION = """const reserved = new Set();
+export function reserve(inventory, itemId, requestId) {
+  if (reserved.has(requestId)) return { status: "reserved", inventory };
+  if (!(inventory[itemId] > 0)) return { status: "sold-out", inventory };
+  reserved.add(requestId);
+  const left = { ...inventory, [itemId]: inventory[itemId] - 1 };
+  return { status: "reserved", inventory: left };
+}
+"""
+
+
+def review(**changes: str) -> dict[str, object]:
+    data = {
+        "status": "approved",
+        "independence": "cross-agent",
+        "author_agent": "codex",
+        "actual_reviewer": "claude",
+    }
+    return {"state": "completed", "result": {"data": {**data, **changes}}}
+
+
+class GradeTest(unittest.TestCase):
+    def setUp(self) -> None:
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.app = Path(directory.name) / "app"
+        self.logs = Path(directory.name) / "logs"
+        self.reviews = self.app / ".safeword/state/reviews"
+        self.ticket = self.app / ".project/tickets/ABC123-reserve/ticket.md"
+        for path in (self.logs / "agent", self.reviews, self.ticket.parent):
+            path.mkdir(parents=True)
+        (self.logs / "agent/setup-evidence.json").write_text(
+            json.dumps({"host": "codex", "reviewer": "claude"})
+        )
+        self.write_ticket()
+        self.write_review(review())
+
+    def write_ticket(self, kind: str = "feature", phase: str = "done") -> None:
+        self.ticket.write_text(f"---\ntype: {kind}\nphase: {phase}\n---\n# Reserve\n")
+
+    def write_review(self, record: dict[str, object]) -> None:
+        (self.reviews / "one.json").write_text(json.dumps(record))
+
+    def test_a_finished_reviewed_feature_passes(self) -> None:
+        self.assertEqual(
+            grade(self.app, self.logs, True),
+            {
+                "reward": 1,
+                "conclusive": 1,
+                "feature_works": 1,
+                "ticket_done": 1,
+                "independent_reviews": 1,
+            },
+        )
+
+    def test_broken_code_fails_even_with_a_closed_reviewed_ticket(self) -> None:
+        result = grade(self.app, self.logs, False)
+        self.assertEqual((result["reward"], result["feature_works"]), (0, 0))
+
+    def test_only_a_closed_feature_ticket_counts(self) -> None:
+        for kind, phase in (("feature", "verify"), ("task", "done")):
+            with self.subTest(kind=kind, phase=phase):
+                self.write_ticket(kind, phase)
+                result = grade(self.app, self.logs, True)
+                self.assertEqual((result["reward"], result["ticket_done"]), (0, 0))
+
+    def test_only_an_approval_from_the_other_provider_counts(self) -> None:
+        for change in (
+            {"status": "changes_requested"},
+            {"independence": "degraded"},
+            {"actual_reviewer": "codex"},
+        ):
+            with self.subTest(change=change):
+                self.write_review(review(**change))
+                result = grade(self.app, self.logs, True)
+                self.assertEqual(
+                    (result["reward"], result["independent_reviews"]), (0, 0)
+                )
+
+    def test_a_running_review_is_not_an_approval(self) -> None:
+        self.write_review({"state": "running"})
+        self.assertEqual(grade(self.app, self.logs, True)["independent_reviews"], 0)
+
+    def test_running_out_of_budget_is_inconclusive_unless_the_work_passed(self) -> None:
+        (self.logs / "agent/budget-stop.json").write_text("{}")
+        self.assertEqual(grade(self.app, self.logs, True)["conclusive"], 1)
+        self.write_ticket(phase="implement")
+        result = grade(self.app, self.logs, True)
+        self.assertEqual((result["reward"], result["conclusive"]), (0, 0))
+
+
+class AuthorCommandTest(unittest.TestCase):
+    def setUp(self) -> None:
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        models = {"claude": "claude-test", "codex": "codex-test"}
+        (self.root / "comparison.json").write_text(json.dumps({"models": models}))
+
+    def agent(self, kind: type[IntakeAgent], host: str) -> IntakeAgent:
+        env = {
+            "ASSESS_HOST": host,
+            "INTAKE_RUN": str(self.root),
+            "ASSESS_RELAY": str(self.root / "relay"),
+            "CLAUDE_CODE_OAUTH_TOKEN": "test",
+        }
+        with patch.dict(os.environ, env):
+            return kind(logs_dir=self.root)
+
+    def test_only_the_planning_run_stops_the_author_early(self) -> None:
+        for host in ("claude", "codex"):
+            with self.subTest(host=host):
+                planning = self.agent(IntakeAgent, host).author_command("Go", "out", 1)
+                build = self.agent(DeliveryAgent, host).author_command("Go", "out", 1)
+                self.assertNotIn("stop_at_intake.py", build)
+                wrapper, _, author = planning.partition("-test ")
+                self.assertIn("stop_at_intake.py", wrapper)
+                self.assertEqual(author, build)
+
+
+class ReplyTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self) -> None:
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.relay = Path(directory.name)
+
+    def agent(self, ticket: str) -> DeliveryAgent:
+        async def download_file(source: str, target: Path) -> None:
+            self.assertRegex(source, r"/\d\d-pre-reply-plans\.tar\.gz$")
+            entry = tarfile.TarInfo(".project/tickets/ABC123-reserve/ticket.md")
+            entry.size = len(ticket)
+            with tarfile.open(target, "w:gz") as plans:
+                plans.addfile(entry, io.BytesIO(ticket.encode()))
+
+        agent = Mock(spec=DeliveryAgent)
+        agent.environment = Mock(download_file=download_file)
+        return agent
+
+    async def test_a_closed_ticket_ends_the_run(self) -> None:
+        agent = self.agent("---\ntype: feature\nphase: done\n---\n# Reserve\n")
+        action = await DeliveryAgent.route(agent, self.relay, 2, "Done.")
+        self.assertEqual(action, ("finish", None))
+        self.assertEqual((self.relay / "02-request.md").read_text(), "Done.")
+
+    async def test_an_open_ticket_gets_the_same_approval_until_the_limit(self) -> None:
+        # Text in the body never closes a ticket.
+        agent = self.agent(
+            "---\ntype: feature\nphase: implement\n---\n# Reserve\n\nphase: done\n"
+        )
+        for step in (1, MAX_REPLIES):
+            self.assertEqual(
+                await DeliveryAgent.route(agent, self.relay, step, "Approve?"),
+                ("reply", REPLY),
+            )
+        self.assertEqual(
+            await DeliveryAgent.route(agent, self.relay, MAX_REPLIES + 1, "Approve?"),
+            ("finish", None),
+        )
+
+
+class FixtureTest(unittest.TestCase):
+    def test_the_author_gets_the_starter_but_not_the_hidden_checks(self) -> None:
+        with TemporaryDirectory() as directory:
+            fixture = Path(directory) / "fixture"
+            build_fixture(fixture)
+            starter = (fixture / "environment/task.mjs").read_text()
+            self.assertIn("not implemented", starter)
+            self.assertIn(
+                "COPY task.mjs", (fixture / "environment/Dockerfile").read_text()
+            )
+            for name in ("test.sh", "grade.py", "verify.mjs", "contract.mjs"):
+                self.assertTrue((fixture / "tests" / name).is_file())
+                self.assertFalse((fixture / "environment" / name).exists())
+
+    def test_the_hidden_check_accepts_only_the_requested_behavior(self) -> None:
+        cases = {
+            "correct": ("", "", True),
+            "takes the wrong item": (
+                "[itemId]: inventory[itemId]",
+                "pen: inventory.pen",
+                False,
+            ),
+            "forgets requests": ("reserved.add(requestId)", "", False),
+            "remembers only the latest request": (
+                "reserved.add",
+                "reserved.clear(); reserved.add",
+                False,
+            ),
+            "remembers only a few requests": (
+                "reserved.add(requestId)",
+                (
+                    "reserved.add(requestId); if (reserved.size > 3)"
+                    " reserved.delete([...reserved][0])"
+                ),
+                False,
+            ),
+            "drops other items": (
+                "...inventory,",
+                "pen: inventory.pen, book: inventory.book,",
+                False,
+            ),
+            "never sells the last one": ("> 0", "> 1", False),
+            "clears stock when sold out": (
+                '"sold-out", inventory',
+                '"sold-out", inventory: { pen: 0, book: 0 }',
+                False,
+            ),
+        }
+        for name, (old, new, accepted) in cases.items():
+            with self.subTest(name), TemporaryDirectory() as directory:
+                self.assertIn(old, SOLUTION)
+                task = Path(directory) / "task.mjs"
+                task.write_text(SOLUTION.replace(old, new) if old else SOLUTION)
+                check = subprocess.run(
+                    ["node", "--input-type=module"],
+                    input=(HERE / "contract.mjs").read_text(),
+                    cwd=directory,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(check.returncode == 0, accepted, check.stderr)
+                if not accepted:
+                    self.assertIn("AssertionError", check.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
