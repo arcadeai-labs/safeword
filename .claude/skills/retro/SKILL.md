@@ -1,8 +1,8 @@
 ---
 name: retro
 description: Run a safeword retrospective on the current session on demand — pull friction
-  (bugs / rough edges / gaps) out of the session transcript and file it upstream through
-  the outbound safety check. Use when the user says "run a retro",
+  (bugs / rough edges / gaps) out of the session transcript and, if the project opted in,
+  file it upstream through the outbound safety check. Use when the user says "run a retro",
   "/retro", "retrospective on this session", or wants to capture friction before the
   session ends. The retro also auto-fires at Stop; this is the manual, on-demand path.
 allowed-tools: '*'
@@ -10,7 +10,7 @@ allowed-tools: '*'
 
 # Retro
 
-Mine THIS session's transcript for safeword friction and file it — the manual counterpart
+Mine THIS session's transcript for safeword friction — the manual counterpart
 to the Stop-hook auto-trigger. This skill is thin: it resolves the transcript path (which
 a user-invoked command, unlike the Stop hook, does not receive in a payload), then defers
 to the existing guides and the `safeword retro run` CLI, which owns extraction, the egress
@@ -96,7 +96,10 @@ while Safeword is asking the user to refresh a stale project toolchain.
 
 ## 3. Filing is code-owned — do not hand-write issues
 
-Everything flows through the egress guard, then files upstream:
+Everything flows through the egress guard. Findings are saved locally and not posted to
+GitHub unless `selfReport.file` is `true` in `.safeword/config.json`; the CLI says so and
+how to turn it on. Tell the user, and leave the setting to them. In a project that opted
+in, findings file upstream as public issues:
 
 - **Lane 1 (token available):** the CLI files via REST and drains the spool, silently.
 - **Lane 2 (no token / cloud):** the CLI spools the sanitized, post-egress drafts and a

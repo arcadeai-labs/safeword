@@ -64,7 +64,7 @@ import {
 import { DIGEST_CAP, runHeadlessExtraction } from '../../templates/hooks/lib/retro-extract.js';
 import { decideRetroFilingGate } from '../../templates/hooks/lib/retro-filing-gate.js';
 import { captureRetroFilingFault, readReports } from '../../templates/hooks/lib/self-report.js';
-import { assertTestCliFresh, readJsonlFile } from '../helpers.js';
+import { assertTestCliFresh, readJsonlFile, writeSelfReportConfig } from '../helpers.js';
 import { sinkWrites } from '../helpers/io-failure.js';
 import { relayReadinessArtifact, validRelayReadinessManifest } from '../helpers/relay-readiness.js';
 
@@ -826,6 +826,7 @@ describe('retro command configuration, extraction, egress, and relay execution',
 
   it('keeps the real command on native filing when the build attestation is disabled', async () => {
     const project = mkdtempSync(nodePath.join(tmpdir(), 'retro-disabled-attestation-project-'));
+    writeSelfReportConfig(project, { file: true });
     const outbox = mkdtempSync(nodePath.join(tmpdir(), 'retro-disabled-attestation-outbox-'));
     const transcript = nodePath.join(project, 'transcript.jsonl');
     writeFileSync(transcript, 'transcript content');
@@ -2266,6 +2267,7 @@ describe('retro command configuration, extraction, egress, and relay execution',
 
   it('traces empty post-egress spool calls separately from extraction failure', async () => {
     const projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'retro-empty-spool-'));
+    writeSelfReportConfig(projectDirectory, { file: true });
     const debugLog = nodePath.join(projectDirectory, 'retro-debug.jsonl');
     const previousDebugLog = process.env.SAFEWORD_RETRO_DEBUG_LOG;
     let events: Record<string, unknown>[] | undefined;
@@ -2320,6 +2322,7 @@ describe('runRetro transport selection (BNGK9W — spool → try-REST → drain 
   let projectDirectory: string;
   beforeEach(() => {
     projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'retro-transport-'));
+    writeSelfReportConfig(projectDirectory, { file: true });
   });
   afterEach(() => {
     rmSync(projectDirectory, { recursive: true, force: true });
@@ -2357,6 +2360,23 @@ describe('runRetro transport selection (BNGK9W — spool → try-REST → drain 
     ]);
     expect(readSpooledDrafts(projectDirectory, 'sess-a')).toEqual([]); // fully drained
     expect(outcome.agentFilingNeeded).toBe(false);
+  });
+
+  it('retro-transcript-mining.TB1.AC1.findings_are_not_posted_until_the_project_opts_in', async () => {
+    rmSync(nodePath.join(projectDirectory, '.safeword', 'config.json'));
+    const transport = new FakeGitHub();
+    const search = vi.spyOn(transport, 'searchBySignature');
+
+    const outcome = await runRetro(
+      { transcript: '/t.jsonl' },
+      dependencies({ transport, projectDirectory, extract: () => Promise.resolve(twoFindings) }),
+    );
+
+    expect(outcome).toMatchObject({ ok: true, notPosted: 2, agentFilingNeeded: false });
+    expect(outcome.result).toBeUndefined();
+    expect(search).not.toHaveBeenCalled();
+    expect(transport.calls.createIssue).toBe(0);
+    expect(readSpooledDrafts(projectDirectory, 'sess-a')).toHaveLength(2);
   });
 
   it('retains tracker-filed drafts when their acknowledgement cannot be persisted', async () => {
@@ -2520,6 +2540,7 @@ describe('executeRetroCommand filing-fault capture (#1936)', () => {
   let projectDirectory: string;
   beforeEach(() => {
     projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'retro-filing-fault-'));
+    writeSelfReportConfig(projectDirectory, { file: true });
   });
   afterEach(() => {
     rmSync(projectDirectory, { recursive: true, force: true });

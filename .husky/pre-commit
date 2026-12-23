@@ -101,11 +101,21 @@ if git diff --cached --name-only | grep -q '^packages/cli/templates/'; then
   fi
 fi
 
-# Check all five surfaces, including an isolated Claude build on feature branches.
+# Check all five surfaces, including isolated Claude and Codex builds on feature branches.
 # Version bumps must also include an up-to-date marketplace snapshot.
+# For CLI source alone, check the Codex candidate or the versioned release snapshot.
 # Bypassable with --no-verify.
 if git diff --cached --name-only | grep -qE '^(packages/cli/package\.json$|packages/cli/templates/|packages/cli/codex-plugin/|packages/cli/src/cursor-wrappers\.ts|plugin/|\.claude/|\.agents/|\.cursor/|\.safeword/)'; then
   bun packages/cli/scripts/check-generated-surfaces.ts || exit 1
+elif git diff --cached --name-only | grep -q '^packages/cli/src/'; then
+  # The comparison reads the working tree, so a regenerated but unstaged bundle
+  # would pass while the commit keeps the stale one.
+  if [ -n "$(git status --porcelain -- packages/cli/codex-plugin)" ]; then
+    echo "pre-commit: packages/cli/codex-plugin/ has unstaged changes, so this commit would keep the old Codex bundle." >&2
+    echo "  Stage them with \`git add packages/cli/codex-plugin\`, then commit again." >&2
+    exit 1
+  fi
+  bun packages/cli/scripts/check-generated-surfaces.ts --codex-only || exit 1
 fi
 
 # Boundary reconciliation gate (CDRJTW, #810 slice 1): warn-and-record over

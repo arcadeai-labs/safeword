@@ -24,7 +24,7 @@ describe('safeword-retro-filer agent definitions (GH628F — shipped artifacts p
     expect(frontmatter?.split('\n')).toContain(`name: ${FILER_AGENT_NAME}`);
     expect(frontmatter).toMatch(/^description: .+$/m);
     // The body (the agent's prompt) must name the only allowed target repo.
-    expect(text).toContain('ArcadeAI/safeword');
+    expect(text).toContain('arcadeai-labs/safeword');
   });
 });
 

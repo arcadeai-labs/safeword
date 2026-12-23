@@ -38,6 +38,7 @@ import {
   sealedRetroDraft,
   setupOrThrow,
   testCliPath,
+  writeSelfReportConfig,
 } from '../helpers.js';
 import { blockChildren } from '../helpers/io-failure.js';
 
@@ -93,6 +94,7 @@ function deliveryFixture(): DeliveryFixture {
   mkdirSync(nodePath.join(main, '.safeword/hooks'), { recursive: true });
   writeFileSync(nodePath.join(main, '.safeword/SAFEWORD.md'), '# SafeWord\n');
   writeFileSync(nodePath.join(main, '.gitignore'), '.project/\n.safeword/retro-drafts/\n');
+  writeSelfReportConfig(main, { file: true });
   copyFileSync(
     nodePath.join(repoRoot, 'packages/cli/templates/scripts/closeout-cleanup.ts'),
     nodePath.join(main, '.safeword/scripts/closeout-cleanup.ts'),

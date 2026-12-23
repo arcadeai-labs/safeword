@@ -48,6 +48,7 @@ describe('stop-retro-filing hook (GH628F — sanctioned dispatch continuation)',
   let projectDirectory: string;
   beforeEach(() => {
     projectDirectory = createTemporaryDirectory();
+    writeConfig(projectDirectory, { file: true });
   });
   afterEach(() => {
     removeTemporaryDirectory(projectDirectory);
@@ -70,9 +71,9 @@ describe('stop-retro-filing hook (GH628F — sanctioned dispatch continuation)',
     expect(result.stdout.trim()).toBe('');
   });
 
-  it('stays silent when selfReport.file is off', () => {
+  it('stays silent in a project that never opted in', () => {
     spoolDrafts(projectDirectory, 'sess-1', [draft('retro:aaaaaaaaaaaa', 'Alpha')]);
-    writeConfig(projectDirectory, { file: false });
+    rmSync(nodePath.join(projectDirectory, '.safeword', 'config.json'));
     const result = runHook(projectDirectory, { session_id: 'sess-1' });
     expect(result.status).toBe(0);
     expect(result.stdout.trim()).toBe('');
@@ -122,7 +123,7 @@ describe('stop-retro-filing hook (GH628F — sanctioned dispatch continuation)',
 // nothing, decides exactly as an ack-clean evaluation, captures an
 // allowlist-shaped RetroBareDrain, and leaves the retro spool untouched.
 // ---------------------------------------------------------------------------
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 import { readSessionReports } from '../../templates/hooks/lib/self-report.js';
 
@@ -130,6 +131,7 @@ describe('stop-retro-filing tripwire wiring (GH644A — observe, never surface)'
   let projectDirectory: string;
   beforeEach(() => {
     projectDirectory = createTemporaryDirectory();
+    writeConfig(projectDirectory, { file: true });
   });
   afterEach(() => {
     removeTemporaryDirectory(projectDirectory);

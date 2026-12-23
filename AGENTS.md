@@ -166,7 +166,7 @@ Local `bun publish` is still gated by `packages/cli/scripts/check-bun-publish.js
 ### Local Toolchain
 
 Run repository development commands through `scripts/dev` so `mise.toml` selects
-Bun and Node for the command and its child processes in non-interactive shells. Shell activation and the root
+Bun, Node, Go and Python for the command and its child processes in non-interactive shells. Shell activation and the root
 `packageManager` declaration alone do not make a bare `bun` honor the pin.
 
 - Setup: `mise install`, then `scripts/dev bun install --frozen-lockfile`
