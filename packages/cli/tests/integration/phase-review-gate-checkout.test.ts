@@ -3,10 +3,11 @@
  * (arcadeai-labs/safeword issue 16). The gate decides from the stamps of the
  * checkout that owns the ticket, waits for a slow receipt lookup without letting
  * a stuck one use up the time, and names the stamp log it read when it refuses.
+ * The Codex adapter, which checks every ticket in a patch, stops at a refusal.
  */
 
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
@@ -15,6 +16,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { expectHookAllow, expectHookDeny, type HookResult } from '../helpers';
 
 const GATE_PATH = nodePath.resolve(__dirname, '../../templates/hooks/pre-tool-quality.ts');
+const CODEX_GATE_PATH = nodePath.resolve(
+  __dirname,
+  '../../templates/hooks/codex/pre-tool-quality.ts',
+);
 const STAMP_PATH = nodePath.resolve(__dirname, '../../templates/hooks/write-review-stamp.ts');
 const TICKET = 'T1AAAA-cross-checkout';
 const REVIEW_ID = 'b3f1c2d4-0000-4000-8000-000000000016';
@@ -137,6 +142,40 @@ process.stdout.write(JSON.stringify({ data: { review_id: id, ...${JSON.stringify
 
   afterEach(() => {
     rmSync(root, { recursive: true, force: true });
+  });
+
+  it("stops at a Codex patch's first refused ticket instead of looking up the rest", () => {
+    stampIntakeIn(owner);
+    const asked = nodePath.join(root, 'asked');
+    writeFileSync(
+      nodePath.join(pluginRoot, 'runtime', 'cli.js'),
+      `require('node:fs').writeFileSync(${JSON.stringify(asked)}, '');`,
+    );
+    const update = (directory: string): string =>
+      `*** Update File: ${nodePath.join(directory, '.project', 'tickets', TICKET, 'ticket.md')}
+@@
+-phase: intake
++phase: implement
+`;
+    const result = spawnSync('bun', [CODEX_GATE_PATH], {
+      cwd: launch,
+      input: JSON.stringify({
+        session_id: 'sess-1',
+        cwd: launch,
+        tool_name: 'apply_patch',
+        tool_input: {
+          command: `*** Begin Patch\n${update(launch)}${update(owner)}*** End Patch\n`,
+        },
+      }),
+      encoding: 'utf8',
+      env: environment(),
+    });
+
+    expectHookDeny(
+      { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' },
+      nodePath.join(launch, '.project', 'skill-invocations.log'),
+    );
+    expect(existsSync(asked)).toBe(false);
   });
 
   it("allows the edit on the owning checkout's stamp", () => {
