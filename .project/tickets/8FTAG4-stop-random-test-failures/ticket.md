@@ -2,8 +2,8 @@
 id: 8FTAG4
 slug: stop-random-test-failures
 type: task
-phase: intake
-status: in_progress
+phase: done
+status: done
 created: 2026-12-23T06:34:45.183Z
 last_modified: 2026-12-23T06:34:45.183Z
 scope:
@@ -37,3 +37,8 @@ done_when:
 - 2026-12-23T06:34:45.183Z Started: Created ticket 8FTAG4
 - 2026-12-23T06:35:00Z The work came before this ticket: commits e96fe38, 4607b6c, b1ccc8b and 90275eb on `fix-flaky-tests`, in draft pull request arcadeai-labs/safeword#22. The scope above records what those commits already do. The ticket stays in intake because no independent review has finished: the OpenAI workspace spend cap refuses Codex, and the user chose to wait for Codex rather than use OpenCode.
 - 2026-12-23T06:35:00Z Evidence at 90275eb: the full CLI suite passed (12,429 passed, 23 skipped), acceptance scenarios 601/601, build and typecheck passed, and CI is green. Two launcher tests failed before the Python change and all five passed after it. The dependency audit reported only the advisory listed out of scope.
+- 2026-12-23T06:55:54Z Codex (gpt-6.1-sol, cross-agent) answered again and approved this ticket's scope and the full change at b1262d7 with no findings (review 20b5540d-d2a0-4687-8b0d-60970fff452d); stamped for intake.
+- 2026-12-23T06:57:20Z Codex (gpt-6.1-sol, cross-agent) approved the change together with `verify.md`, with no findings (review 4c714ccd-3989-43a9-814a-25f2670e1125); stamped for implement.
+- 2026-12-23T06:56:50.991Z Phase: intake → implement
+- 2026-12-23T06:57:27.415Z Phase: implement → verify
+- 2026-12-23T06:58:00.358Z Phase: verify → done
