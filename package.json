@@ -54,6 +54,9 @@
     "safeword": "workspace:*",
     "tsx": "4.23.16"
   },
+  "patchedDependencies": {
+    "pacote@21.5.1": "patches/pacote@21.5.1.patch"
+  },
   "overrides": {
     "@felipecrs/decompress-tarxz": "5.0.6",
     "@types/estree": "^1.0.9",
@@ -73,12 +76,14 @@
     "eslint-plugin-jsx-a11y>minimatch": "3.1.5",
     "minimatch@3.1.5>brace-expansion": "1.1.22",
     "nanoid": "3.3.18",
+    "node-gyp": "13.2.0",
     "postcss": "8.5.23",
     "@cucumber/cucumber>semver": "7.8.6",
     "sharp": "0.35.5",
     "smol-toml": "1.9.0",
     "source-map-js": "1.2.2",
     "svgo": "^4.1.0",
+    "tar": "8.1.12",
     "turbo": "2.9.18",
     "undici": "8.12.2",
     "vite": "8.3.7",
