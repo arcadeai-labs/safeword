@@ -54,6 +54,10 @@ import { mkdirSync, openSync, closeSync, readFileSync, realpathSync, renameSync,
 import { dirname, join } from 'node:path';
 const id = process.env.SAFEWORD_REVIEW_JOB_ID;
 const path = join(process.cwd(), '.safeword', 'state', 'reviews', id + '.json');
+// The real worker takes the record lock. This one waits for the launcher to save its PID instead:
+// publishing sooner can leave the launcher's PID in the result or let the launcher overwrite it.
+for (let tries = 0; tries < 2000 && JSON.parse(readFileSync(path, 'utf8')).state === 'launching'; tries++)
+  await new Promise(resolve => setTimeout(resolve, 5));
 const record = JSON.parse(readFileSync(path, 'utf8'));
 record.state = 'completed';
 record.updated_at = new Date().toISOString();
@@ -1281,10 +1285,6 @@ describe('durable review jobs', () => {
     const executableWorker = COMPLETE_WORKER.replace(
       'reviewer_output: {',
       () => APPROVED_RED_ATTESTATION,
-    ).replace(
-      "record.state = 'completed';",
-      // Like the real worker, save our own PID: the launcher may not have recorded it yet.
-      "record.state = 'completed'; record.pid = process.pid;",
     );
     // Keep the worker alive after publishing its signed result, until the retry returns.
     const held = nodePath.join(cwd, 'hold-worker');

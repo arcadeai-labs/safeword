@@ -7,15 +7,16 @@ status: in_progress
 created: 2026-12-23T06:55:42.702Z
 last_modified: 2026-12-23T06:55:42.702Z
 scope:
-  - "The fake review worker in the test 'deduplicates identical executable-RED review requests' records its own process ID, as the real worker does"
+  - "The shared fake review worker in `packages/cli/tests/review/job.test.ts` (`COMPLETE_WORKER`) waits for the launcher to save its process ID before it publishes a result"
+  - "The per-test edit from the first version of this fix is removed, so the fix no longer depends on matching a line of the fake worker's text"
 out_of_scope:
-  - "`packages/cli/src/review/job.ts`: the real worker already records its process ID before it does anything else"
-  - "The shared `COMPLETE_WORKER` fixture and every other test in `packages/cli/tests/review/job.test.ts`"
+  - "`packages/cli/src/review/job.ts`: the real worker already claims the record under its lock, so it has neither problem"
+  - "The five tests that expect an approval right after a review starts, which fail if a worker is slow to exit: a different cause that was there before this change"
   - "Time limits"
 done_when:
-  - "With the launching process paused right after it spawns the worker, the test fails before the change and passes after it"
-  - "The test passes at least 20 times in a row at normal timing, and the rest of `job.test.ts` passes"
-  - "Typecheck and lint are clean on the changed file"
+  - "With the launcher paused right after it spawns the worker, or paused just before it saves the worker's process ID, the affected tests fail before the change and all of `job.test.ts` passes after it"
+  - "'deduplicates identical executable-RED review requests' passes at least 20 times in a row at normal timing"
+  - "Typecheck and lint are clean on the changed file, and CI is green on the pull request"
 ---
 
 # Stop the executable-RED retry test from failing at random in CI
@@ -28,6 +29,10 @@ done_when:
 
 <!-- Progress history, not part of the accepted contract: record scope and decisions above. -->
 
+- 2026-12-23T16:17:00Z GREEN for the final version on Node 24.18.1, whole `job.test.ts` (109 tests) each time: overwrite forced on every review 1/1, launcher paused 400 ms 1/1, paused 60 ms 3/3, normal timing 3/3. 'deduplicates identical executable-RED review requests' alone at normal timing: 25/25. Typecheck, ESLint and Prettier are clean. Codex (cross-agent) approved the final test file with no findings (review bda64e18-4eab-4f93-8287-065e1c7173dd).
+- 2026-12-23T15:58:00Z Decided: the fake worker waits until the launcher has saved its process ID (at most about 10 seconds), and the per-test edit goes. Rejected: saving the worker's own ID in the shared fixture. It does not stop the overwrite (58 failures either way). Also rejected: only asserting that the per-test edit applied, which leaves the overwrite in place.
+- 2026-12-23T15:56:00Z Found a second random failure with the same trigger. The fake worker publishes without the record lock, so a launcher that saves the worker's ID late can overwrite a finished result; the review then reads as "worker exited". Seen once by chance in 'refuses a stamp citing an approval a later objection overturned' with a 60 ms pause, and once in 75 runs of a pause-length sweep. Forced on every review, it fails 58 of 109 tests, including the one this ticket started from, with or without the first fix.
+- 2026-12-23T15:33:00Z Reopened the approach after a second review: the first fix used `.replace()` on a line of the fake worker, which silently does nothing if that line is reworded. Confirmed from the code.
 - 2026-12-23T07:06:00Z GREEN on Node 24.18.1. With the launcher paused after the spawn: 10/10 pass at 400 ms and 5/5 at 40 ms, and the saved process ID is the worker's every time. Normal timing: 25/25. Whole `job.test.ts`: 109/109. Typecheck, ESLint, Prettier and the diff-scoped audit are clean. Codex (cross-agent) approved the changed test with no findings (review c1581ab7-01dd-4ccb-9bce-26e733caf89a). The full suite was not run locally; the pull request's CI covers it.
 - 2026-12-23T07:03:00Z Decided: change only this test's worker, not the shared `COMPLETE_WORKER`, so no other test's behavior moves.
 - 2026-12-23T07:02:00Z RED: the unmodified test fails 5/5 with the launcher paused 400 ms after the spawn, at the same line and with the same assertion as CI (`expected blocked, received approved`). The saved process ID was the launcher's in all five. The pause came from a preload script outside the repository.
