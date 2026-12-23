@@ -88,6 +88,7 @@ describe('connectTracker', () => {
     expect((readConfig().ticketBridge as { provider: string }).provider).toBe('linear');
     expect((readConfig().ticketBridge as { target: { team: string } }).target.team).toBe('ENG');
     expect(logs.join('\n')).toContain('cannot connect Linear yet');
+    expect(logs.join('\n')).toContain('--issue <key>');
   });
 
   it('re-connecting a different provider leaves no stale provider', async () => {
