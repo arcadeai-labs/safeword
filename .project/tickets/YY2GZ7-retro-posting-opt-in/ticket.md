@@ -1,0 +1,47 @@
+---
+id: YY2GZ7
+slug: retro-posting-opt-in
+type: task
+phase: verify
+status: in_progress
+created: 2026-12-23T07:43:31.677Z
+last_modified: 2026-12-23T08:01:00.000Z
+scope:
+  - "`selfReport.file` defaults to `false`; only an explicit `true` in `.safeword/config.json` lets Safeword open GitHub issues from the user's account. A missing or malformed config leaves it off"
+  - "While it is off, `safeword retro` still extracts and saves findings, opens no GitHub issues, and says so and how to turn posting on"
+  - "While it is off, the prompt and stop hooks do not ask the agent to file, and closeout does not report saved findings as unfiled work"
+  - "The retro and self-report-filing guides, the retro skill, README and the configuration reference describe the opt-in and that issues come from the user's GitHub account"
+out_of_scope:
+  - "The public retro collector (`publicRetrospectiveCollection`), a separate documented setting that is on by default and sends sanitized findings to Safeword's collector. This change leaves its behavior alone, and no text here may claim that findings never leave the machine"
+  - "The server-side filing route, which stays disabled until its production checks pass"
+  - "This repository's own checked-in `selfReport.file: true`, which is the maintainer's decision"
+  - "Local capture and surfacing, which stay on, and the end-of-session extraction, which still runs"
+  - "Filing or deleting findings already saved on a machine"
+done_when:
+  - "With no `selfReport.file` setting, or a malformed config, a retro with findings makes no GitHub request and saves them locally"
+  - "With `selfReport.file: true`, posting works as before"
+  - "Retro, self-report, closeout, wiring and schema tests and the acceptance scenarios pass, and all 5 generated surfaces are current"
+---
+
+# Post Safeword findings publicly only when a project opts in
+
+**Goal:** Safeword opens public GitHub issues about its own problems only for projects that turned that on.
+
+**Why:** Those issues come from the user's own GitHub account. People don't expect a development tool to do that without asking.
+
+## Work Log
+
+<!-- Progress history, not part of the accepted contract: record scope and decisions above. -->
+
+- 2026-12-23T07:43:31.677Z Started: Created ticket YY2GZ7
+- 2026-12-23T07:46Z Decided by the maintainer: opening public GitHub issues becomes opt-in ("Make it optin"). It ships in the pull request that points posting at the public repository, because that change would otherwise turn on public posting for everyone.
+- 2026-12-23T07:46Z Built in a scratch copy of `9f453ae0b` while this checkout held another change: the new tests failed first (8 failed, 326 passed), then passed with the code. Older tests that expect posting now opt in explicitly. Combined onto this branch after merging public main `ac5479508`, with no conflicts.
+- 2026-12-23T07:55Z Codex approved the first version of this ticket (review 5d780bf9) and requested one change to the code (review 9dcc43b9): the public retro collector can still send sanitized findings while posting is off, so "on this machine only" was false.
+  - Fixed: the message, guides and skill now say that findings are saved and that no GitHub issues are opened. The tests failed first on the old wording.
+  - Clarified: this ticket now covers GitHub issues only, which is what the maintainer decided. Whether the collector should also be opt-in is a separate question for the maintainer.
+- 2026-12-23T07:57Z The full run found three older tests that assumed posting was on by default: one in `codex-hook.test.ts`, one in `scenario-handoff.test.ts`, and ORR-010 in the relay's `cli-wiring.integration.test.ts`. Each now opts in explicitly; no product code changed. The two CLI files pass 126/126 and the relay suite passes 198.
+- 2026-12-23T07:59Z Codex reviewed those three files (review 12a282b0) and requested one change: the relay tests' shared fixture never opts in, but the relay still files. Answered without a code change:
+  - The server-side relay is out of scope here. Shipped builds have it switched off (`relay-readiness-manifest.json` has `enabled: false`), and it needs four credentials set by hand.
+  - The review expected those assertions to fail; they pass, because the relay never reads `selfReport.file`. Whoever turns the relay on must decide whether it should. The pull request lists this as a risk.
+- 2026-12-23T08:00:29.340Z Phase: intake → implement
+- 2026-12-23T08:00:31.829Z Phase: implement → verify

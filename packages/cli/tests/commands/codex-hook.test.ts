@@ -1232,7 +1232,7 @@ esac
     directories.push(projectDirectory);
     const sessionId = 'prompt-parity-session';
     const spoolDirectory = nodePath.join(projectDirectory, '.safeword', 'retro-drafts');
-    markSafewordProject(projectDirectory);
+    markSafewordProject(projectDirectory, { selfReport: { file: true } });
     mkdirSync(spoolDirectory, { recursive: true });
     writeFileSync(
       nodePath.join(spoolDirectory, `${sessionId}.jsonl`),

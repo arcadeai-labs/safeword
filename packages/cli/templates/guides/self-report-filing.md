@@ -1,10 +1,11 @@
 # Self-Report Filing
 
 **Triggered playbook.** Follow this whenever the Stop surfacing reports captured
-signals **and** `selfReport.file` is on (it is **on by default**). Filing is
-**autonomous — do not ask the user for approval.** The records are sanitized at
-capture (allowlist-only; no customer data), so there is nothing for a human to
-review; waiting for confirmation just drops the signal.
+signals **and** `selfReport.file` is `true`. It is **off by default**, because filing
+opens public GitHub issues under the user's account. If it is off, file nothing, and
+never turn it on yourself. Once the project has opted in, **do not ask for approval per
+issue**: the records are sanitized at capture (allowlist-only; no customer data), so
+waiting for confirmation just drops the signal.
 
 Safeword records its **own** runtime failures (non-zero CLI exits, uncaught hook
 exceptions, gate escalations) to a sanitized, zero-egress spool. This playbook
@@ -50,7 +51,7 @@ The three bold invariants are shared word-for-word with `retro.md`; a parity
 contract (`packages/cli/src/schema.ts` → `contracts`) keeps the two guides
 from forking again (#801). Guide-specific rules follow them.
 
-- **Autonomous** — no human approval; sanitization + dedup + caps are the safeguards, not a human gate.
+- **Opt-in** — file only when `selfReport.file` is `true`; after that, no approval per issue: sanitization + dedup + caps are the safeguards.
 - **Upstream only** — `arcadeai-labs/safeword`, never the host project's tracker.
 - **Code owns egress** — nothing leaves beyond what the sanitized output contains.
 
@@ -149,10 +150,10 @@ a guarantee supplied by prompt text.
 
 ## Config
 
-`.safeword/config.json` → `selfReport` (all default **on**):
+`.safeword/config.json` → `selfReport`. These are the defaults:
 
 ```json
-{ "selfReport": { "capture": true, "surface": true, "file": true } }
+{ "selfReport": { "capture": true, "surface": true, "file": false } }
 ```
 
 - `capture` (default `true`) — record signals to the local spool.
@@ -160,5 +161,6 @@ a guarantee supplied by prompt text.
   distinct signature is mentioned **once per session**: a turn that captured
   nothing new stays silent, because Stop context re-wakes the agent and an
   unconditional mention would loop forever (issue #1163).
-- `file` (default `true`) — file them autonomously per this playbook. Set `false`
-  to keep an install watch-only (capture + surface, no GitHub issues).
+- `file` (default `false`) — set `true` to post signals and retro findings as public
+  GitHub issues on `arcadeai-labs/safeword` per this playbook. While it is off,
+  Safeword opens no issues from this project.

@@ -50,6 +50,7 @@ import {
   verificationCommandFailure,
   workingStateHash,
 } from '../templates/scripts/closeout-cleanup.ts';
+import { writeSelfReportConfig } from './helpers.js';
 import { candidatePlugin } from './helpers/claude-candidate.js';
 
 const repoRoot = nodePath.resolve(import.meta.dirname, '../../..');
@@ -62,6 +63,7 @@ function normalizedCloseoutScript(path: string): string {
       "import {\n  mergeSpoolFile,\n  readAcks,\n  readSpooledDrafts,\n  stageRetroSpool,\n} from '../hooks/lib/retro-draft-spool.ts';",
     )
     .replace('../../runtime/hooks/lib/run-identity.ts', '../hooks/lib/run-identity.ts')
+    .replace('../../runtime/hooks/lib/self-report.ts', '../hooks/lib/self-report.ts')
     .replace(
       'bun "${CLAUDE_PLUGIN_ROOT}"/resources/scripts/closeout-cleanup.ts',
       'bun .safeword/scripts/closeout-cleanup.ts',
@@ -496,6 +498,7 @@ describe('closeout cleanup guard (93C14D TBU1.R2/R3)', () => {
     const transcript = nodePath.join(root, 'transcript.jsonl');
     try {
       spawnSync('git', ['init', '--quiet', root], { encoding: 'utf8' });
+      writeSelfReportConfig(root, { file: true });
       writeFileSync(transcript, `${JSON.stringify({ session_id: id, cwd: root })}\n`);
       const spool = draftSpoolPath(root, id);
       mkdirSync(nodePath.dirname(spool), { recursive: true });
@@ -544,6 +547,7 @@ describe('closeout cleanup guard (93C14D TBU1.R2/R3)', () => {
     const transcript = nodePath.join(root, 'transcript.jsonl');
     try {
       spawnSync('git', ['init', '--quiet', root], { encoding: 'utf8' });
+      writeSelfReportConfig(root, { file: true });
       writeFileSync(transcript, `${JSON.stringify({ session_id: id, cwd: root })}\n`);
       const spool = draftSpoolPath(root, id);
       mkdirSync(nodePath.dirname(spool), { recursive: true });
@@ -587,6 +591,7 @@ describe('closeout cleanup guard (93C14D TBU1.R2/R3)', () => {
     const transcript = nodePath.join(root, 'transcript.jsonl');
     try {
       spawnSync('git', ['init', '--quiet', root], { encoding: 'utf8' });
+      writeSelfReportConfig(root, { file: true });
       writeFileSync(transcript, `${JSON.stringify({ session_id: id, cwd: root })}\n`);
       const spool = draftSpoolPath(root, id);
       mkdirSync(nodePath.dirname(spool), { recursive: true });
@@ -744,6 +749,7 @@ describe('closeout cleanup guard (93C14D TBU1.R2/R3)', () => {
     const transcript = nodePath.join(root, 'transcript.jsonl');
     try {
       spawnSync('git', ['init', '--quiet', root], { encoding: 'utf8' });
+      writeSelfReportConfig(root, { file: true });
       const firstRecord = `${JSON.stringify({ session_id: id, cwd: root })}\n`;
       const lateRecord = `${JSON.stringify({ role: 'assistant', text: 'late finding' })}\n`;
       writeFileSync(transcript, firstRecord);
@@ -783,6 +789,34 @@ describe('closeout cleanup guard (93C14D TBU1.R2/R3)', () => {
         spoolPath: realpathSync(draftSpoolPath(root, id)),
       });
       expect(windows).toEqual(['full', String(firstRecord.length)]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('treats findings kept local as complete when the project has not opted in to filing', () => {
+    const root = mkdtempSync(nodePath.join(tmpdir(), 'closeout-retro-kept-local-'));
+    const id = 'codex-kept-local';
+    const transcript = nodePath.join(root, 'transcript.jsonl');
+    try {
+      spawnSync('git', ['init', '--quiet', root], { encoding: 'utf8' });
+      writeFileSync(transcript, `${JSON.stringify({ session_id: id, cwd: root })}\n`);
+      const binding = {
+        runtime: 'codex' as const,
+        id,
+        projectRoot: root,
+        transcriptPath: transcript,
+      };
+      const spool = draftSpoolPath(root, id);
+      mkdirSync(nodePath.dirname(spool), { recursive: true });
+      const draft = { signature: 'retro:local', title: 'Local', body: 'Kept.', labels: ['retro'] };
+      writeFileSync(spool, `${JSON.stringify(draft)}\n`);
+
+      const retro = runBoundRetro(root, binding, completedRetroResult);
+
+      expect(retro).toMatchObject({ complete: true, pendingDrafts: 0 });
+      expect(retro.spoolPath).toBeUndefined();
+      expect(readFileSync(spool, 'utf8')).toContain('retro:local');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -1686,6 +1720,7 @@ describe('closeout cleanup guard (93C14D TBU1.R2/R3)', () => {
     const transcript = nodePath.join(root, 'transcript.jsonl');
     try {
       spawnSync('git', ['init', '--quiet', root], { encoding: 'utf8' });
+      writeSelfReportConfig(root, { file: true });
       writeFileSync(transcript, `${JSON.stringify({ session_id: id, cwd: root })}\n`);
       const spool = draftSpoolPath(root, id);
       mkdirSync(nodePath.dirname(spool), { recursive: true });

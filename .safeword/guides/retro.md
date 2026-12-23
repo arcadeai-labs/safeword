@@ -7,10 +7,12 @@ catches crashes / non-zero exits / gate escalations; retro catches the
 **experiential** friction those miss — confusing gate messages, awkward flows,
 missing capabilities — by mining the session **transcript**.
 
-Filing is **autonomous** (no human approval) and goes **upstream** to
-`arcadeai-labs/safeword` — these are safeword's _own_ rough edges, reported to the
-maintainers who can fix them. The command sanitizes every field at egress, so
-there is nothing for a human to pre-approve.
+Findings are saved locally and never posted to GitHub unless the project **opted in** by
+setting `selfReport.file` to `true` in `.safeword/config.json`. Then the command files them
+**upstream** as public issues on `arcadeai-labs/safeword` — these are safeword's _own_
+rough edges, reported to the maintainers who can fix them. It sanitizes every field at
+egress, so an opted-in project needs no approval per issue. Never turn the setting on
+yourself; that choice is the user's.
 
 ## Why a fresh-context reader (not your own memory)
 
@@ -94,7 +96,7 @@ The three bold invariants are shared word-for-word with
 `contracts`) keeps the two guides from forking again (#801). Guide-specific
 rules follow them.
 
-- **Autonomous** — no human approval; sanitization + dedup + caps are the safeguards, not a human gate.
+- **Opt-in** — file only when `selfReport.file` is `true`; after that, no approval per issue: sanitization + dedup + caps are the safeguards.
 - **Upstream only** — `arcadeai-labs/safeword`, never the host project's tracker.
 - **Code owns egress** — nothing leaves beyond what the sanitized output contains.
 

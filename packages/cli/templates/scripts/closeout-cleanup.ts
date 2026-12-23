@@ -28,6 +28,7 @@ import {
   stageRetroSpool,
 } from '../hooks/lib/retro-draft-spool.ts';
 import { resolveRunIdentity } from '../hooks/lib/run-identity.ts';
+import { readSelfReportConfig } from '../hooks/lib/self-report.ts';
 
 export const POST_MERGE_VERIFICATION_KINDS = ['verify', 'build', 'typecheck', 'bdd'] as const;
 export const VERIFICATION_COMMAND_TIMEOUT_MS = 60 * 60 * 1000;
@@ -1063,7 +1064,7 @@ function runBoundRetroWindows(
     data?: { agent_filing_needed?: boolean };
     errors?: { message?: string }[];
   }>(retro);
-  const pendingDraftRecords = readSpooledDrafts(root, binding.id);
+  const pendingDraftRecords = draftsAwaitingFiling(root, binding.id);
   const pendingDrafts = pendingDraftRecords.length;
   const agentFilingNeeded = result?.data?.agent_filing_needed;
   const successful =
@@ -1471,7 +1472,7 @@ function retroObservationFromReceipt(
   receipt: RetroReceipt,
 ): CloseoutObservation['retro'] {
   const sessionId = binding.id;
-  const pendingDrafts = readSpooledDrafts(root, sessionId).length;
+  const pendingDrafts = draftsAwaitingFiling(root, sessionId).length;
   const acknowledgedSignatures = new Set(readAcks(root, sessionId).map(ack => ack.signature));
   const capturedDraftsAcknowledged =
     receipt.pendingDraftSignatures.length > 0 &&
@@ -2085,6 +2086,14 @@ function reobserveCleanupTargets(
           }
         : baseline.verification,
   };
+}
+
+/** Unfiled drafts, or none when the project has not opted in to filing them. */
+function draftsAwaitingFiling(
+  root: string,
+  sessionId: string,
+): ReturnType<typeof readSpooledDrafts> {
+  return readSelfReportConfig(root).file ? readSpooledDrafts(root, sessionId) : [];
 }
 
 /** The staged working copy to hand the filer, when drafts are pending and staging succeeded. */

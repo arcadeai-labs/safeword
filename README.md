@@ -181,6 +181,10 @@ bunx safeword@latest project public-retros off
 That command records `publicRetrospectiveCollection: false` in
 `.safeword/config.json`.
 
+Separately, Safeword can post sanitized findings as public issues on
+`arcadeai-labs/safeword` from your GitHub account. This is off by default. To turn it
+on, set `selfReport.file` to `true` in `.safeword/config.json`.
+
 ---
 
 ## How It Works

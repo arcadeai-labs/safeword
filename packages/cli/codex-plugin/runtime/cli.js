@@ -505,7 +505,7 @@ var init_self_report = __esm(() => {
   init_project_directory();
   AGENT_IDS = new Set(["claude", "cursor", "codex", "unknown"]);
   SELF_REPORT_DIR = nodePath4.join(".safeword", "self-reports");
-  SELF_REPORT_DEFAULTS = { capture: true, surface: true, file: true };
+  SELF_REPORT_DEFAULTS = { capture: true, surface: true, file: false };
   SAFEWORD_SEGMENTS = new Set(["safeword", ".safeword"]);
   INTERNAL_TAIL_PREFIXES = ["packages/cli/", "hooks/", "dist/", "templates/"];
   SAFE_FRAME_LABEL = /^(?:async |get |set |new )*[\w$.<>]+(?: \[as [\w$.<>]+\])?$/;
@@ -3624,7 +3624,7 @@ var init_historical_catalogue_generated = __esm(() => {
         ".claude/skills/quality-review/SKILL.md": "722bef588cefda56ee9bf4347d3f1db2f90309bb100cff11e1933d964e827128",
         ".claude/skills/refactor/SKILL.md": "a51a858fb13b50cbc86789edbde8a39e364b5cdd7d5d3b025d555d90b221760e",
         ".claude/skills/retro-filer/SKILL.md": "096580bed96c794684ae91a686e61be308be6c54086d2839b41be8d2b49029ce",
-        ".claude/skills/retro/SKILL.md": "da1244dd4e210480e3754763b982b1f9614c493b9534ea03151a9aafbdd89adb",
+        ".claude/skills/retro/SKILL.md": "b6e4e298157182a4b89f1bf523e58af7059a31222050fb832bdab7cb9152a5a5",
         ".claude/skills/review-spec/REVIEW.md": "a0286ca0a493d27a53e334ac020061226e279fce30f1d706dd59ae0787ba2b0f",
         ".claude/skills/review-spec/SKILL.md": "a239c92a3332d8cc2eda96cfab02643f35e6d04cc9d323b066fe3116e0ddbca7",
         ".claude/skills/self-review/SKILL.md": "ad2be508b31643507792ca708d018532b1343ac3c24b95b77b972df62c48f2d0",
@@ -16380,7 +16380,7 @@ ${NAMESPACE_GITIGNORE_PATTERNS}
     "steps/shared.steps.ts"
   ];
   SHARED_FILING_INVARIANTS = [
-    "- **Autonomous** \u2014 no human approval; sanitization + dedup + caps are the safeguards, not a human gate.",
+    "- **Opt-in** \u2014 file only when `selfReport.file` is `true`; after that, no approval per issue: sanitization + dedup + caps are the safeguards.",
     "- **Upstream only** \u2014 `arcadeai-labs/safeword`, never the host project's tracker.",
     "- **Code owns egress** \u2014 nothing leaves beyond what the sanitized output contains."
   ];
@@ -33951,6 +33951,33 @@ function relayPersistenceErrorMessage(persistence, spoolFailed) {
 function serverRecoveryNeeded(findingCount, outcome) {
   return findingCount > 0 && outcome !== "preserved" && outcome !== "already-owned";
 }
+async function fileDirectly(encounters, drops, dependencies) {
+  const { projectDirectory, sessionId } = dependencies;
+  if (projectDirectory !== undefined && !readSelfReportConfig(projectDirectory).file) {
+    return { ok: true, agentFilingNeeded: false, drops, notPosted: encounters.length };
+  }
+  const provenance = dependencies.resolveProvenance?.();
+  const result = await triage(dependencies.transport, encounters, {
+    sessionId,
+    harness: dependencies.harness,
+    ...provenance && { provenance }
+  });
+  if (projectDirectory === undefined)
+    return { ok: true, result, drops };
+  const acknowledgedCount = result.filedDestinations.filter((destination) => recordFiledAck(projectDirectory, sessionId, destination)).length;
+  drainAcknowledgedDrafts(projectDirectory, sessionId);
+  const remainingDrafts = readSpooledDrafts(projectDirectory, sessionId).length;
+  const agentFilingNeeded = remainingDrafts > 0;
+  recordRetroDebugEvent({
+    event: "retro_cli_filing",
+    sessionId,
+    filedCount: result.filedSignatures.length,
+    acknowledgedCount,
+    remainingDrafts,
+    agentFilingNeeded
+  });
+  return { ok: true, result, agentFilingNeeded, drops };
+}
 async function runRetro(options, dependencies) {
   if (!options.transcript) {
     return {
@@ -34026,27 +34053,7 @@ async function runRetro(options, dependencies) {
       drops
     };
   }
-  const provenance = dependencies.resolveProvenance?.();
-  const result = await triage(dependencies.transport, encounters, {
-    sessionId,
-    harness: dependencies.harness,
-    ...provenance && { provenance }
-  });
-  if (projectDirectory === undefined)
-    return { ok: true, result, drops };
-  const acknowledgedCount = result.filedDestinations.filter((destination) => recordFiledAck(projectDirectory, sessionId, destination)).length;
-  drainAcknowledgedDrafts(projectDirectory, sessionId);
-  const remainingDrafts = readSpooledDrafts(projectDirectory, sessionId).length;
-  const agentFilingNeeded = remainingDrafts > 0;
-  recordRetroDebugEvent({
-    event: "retro_cli_filing",
-    sessionId,
-    filedCount: result.filedSignatures.length,
-    acknowledgedCount,
-    remainingDrafts,
-    agentFilingNeeded
-  });
-  return { ok: true, result, agentFilingNeeded, drops };
+  return fileDirectly(encounters, drops, dependencies);
 }
 function headlessEnvironment(environment, agent) {
   let vendorKeys;
@@ -103768,6 +103775,18 @@ function retroDropFindings(execution) {
     }
   ];
 }
+function retroNotPostedFindings(execution) {
+  const count = execution.outcome.notPosted ?? 0;
+  if (count === 0)
+    return [];
+  return [
+    {
+      code: "RETRO_FINDINGS_NOT_POSTED",
+      message: `Saved ${count} finding${count === 1 ? "" : "s"} on this machine and opened no GitHub issues. To post findings as public GitHub issues on arcadeai-labs/safeword, set selfReport.file to true in .safeword/config.json.`,
+      severity: "info"
+    }
+  ];
+}
 function retroMutationCount(execution) {
   const result = execution.outcome.result;
   if (result === undefined)
@@ -103802,7 +103821,7 @@ function retroRunResult(execution, fileEffects) {
     state: retroRunState(failureMessage, changed),
     changed,
     effects: { files: fileEffects, network: retroNetworkEffects(execution) },
-    findings: retroDropFindings(execution),
+    findings: [...retroDropFindings(execution), ...retroNotPostedFindings(execution)],
     errors,
     data: {
       command: "retro run",
