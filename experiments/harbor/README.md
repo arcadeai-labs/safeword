@@ -56,7 +56,7 @@ uv run --locked python -m delivery.run jobs/release-claude claude --comparison j
 
 A run passes when the hidden checks pass, the feature ticket is closed and the
 other provider approved at least one review. Each part is reported separately.
-Every stop gets the same approval, so nobody has to answer. The default budget
+Every stop gets an approval automatically, so nobody has to answer. The default budget
 is $3 per run, estimated at API prices. A run that hits its budget before
 passing is inconclusive.
 

@@ -158,6 +158,19 @@ class ReplyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(action, ("finish", None))
         self.assertEqual((self.relay / "02-request.md").read_text(), "Done.")
 
+    async def test_scenario_approval_uses_the_words_safeword_records(self) -> None:
+        agent = self.agent("scenario-gate")
+        line = "Approve scenarios 0a462ccf-c9fe-4c5f-a63a-db2997f073f6"
+        for message, reply in (
+            ("Scope\n\nApprove these scenarios and start planning?\n", "Yes"),
+            (f"Send this exact line by itself:\n\n`{line}`", line),
+        ):
+            with self.subTest(message=message):
+                self.assertEqual(
+                    await DeliveryAgent.route(agent, self.relay, 1, message),
+                    ("reply", reply),
+                )
+
     async def test_an_open_ticket_gets_the_same_approval_until_the_limit(self) -> None:
         # Text in the body never closes a ticket.
         agent = self.agent(

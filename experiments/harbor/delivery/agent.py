@@ -1,5 +1,6 @@
 """Run the planning trial's author through to finished code."""
 
+import re
 import tarfile
 from pathlib import Path
 
@@ -14,6 +15,16 @@ REPLY = (
 )
 # The budget also ends a run. This ends one whose author stops working but never closes the ticket.
 MAX_REPLIES = 12
+
+
+def answer(message: str) -> str:
+    # Safeword records scenario approval only from a bare yes to this question,
+    # or from the line it prints when it missed one.
+    if line := re.search(r"Approve scenarios [0-9a-f-]{36}", message):
+        return line.group()
+    if message.rstrip().endswith("Approve these scenarios and start planning?"):
+        return "Yes"
+    return REPLY
 
 
 class DeliveryAgent(IntakeAgent):
@@ -45,4 +56,4 @@ class DeliveryAgent(IntakeAgent):
             )
         if closed or step > MAX_REPLIES:
             return "finish", None
-        return "reply", REPLY
+        return "reply", answer(message)
