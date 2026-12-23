@@ -20,6 +20,7 @@ describe('repository toolchain launcher', () => {
       const pinnedBun = nodePath.join(directory, 'pinned-bun');
       const pinnedNode = nodePath.join(directory, 'pinned-node');
       const pinnedGo = nodePath.join(directory, 'pinned-go');
+      const pinnedPython = nodePath.join(directory, 'pinned-python3');
       const cwd = nodePath.join(directory, 'package');
       for (const path of [scripts, global, pinnedBun, pinnedNode, pinnedGo, cwd]) mkdirSync(path);
       const command = nodePath.join(scripts, 'dev');
@@ -59,6 +60,7 @@ describe('repository toolchain launcher', () => {
         pinnedBun,
         pinnedNode,
         pinnedGo,
+        pinnedPython,
         global,
         '/usr/bin',
         '/bin',
@@ -76,20 +78,47 @@ describe('repository toolchain launcher', () => {
     }
   });
 
-  it('keeps the inherited Go when the pinned one is not installed', () => {
+  it('prefers the project Python environment over the pinned Python', () => {
     const directory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-toolchain-'));
     try {
-      executable(nodePath.join(directory, 'go'), 'echo "inherited-go GOROOT=$GOROOT"');
+      const scripts = nodePath.join(directory, 'scripts');
+      const environment = nodePath.join(directory, '.venv', 'bin');
+      const global = nodePath.join(directory, 'global');
+      for (const path of [scripts, environment, global]) mkdirSync(path, { recursive: true });
+      const command = nodePath.join(scripts, 'dev');
+      copyFileSync(launcher, command);
+      executable(nodePath.join(environment, 'python3'), 'echo project-python');
+      executable(nodePath.join(global, 'python3'), 'echo global-python');
+      executable(
+        nodePath.join(global, 'mise'),
+        String.raw`printf "%s/pinned-%s/%s\n" "$2" "$4" "$4"`,
+      );
+      const result = spawnSync(command, ['python3'], {
+        cwd: tmpdir(),
+        env: { ...process.env, PATH: `${global}:/usr/bin:/bin` },
+        encoding: 'utf8',
+      });
+      expect(result.status).toBe(0);
+      expect(result.stdout.trim()).toBe('project-python');
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('falls back to the inherited Go when the pinned one is not installed', () => {
+    const directory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-toolchain-'));
+    try {
+      executable(nodePath.join(directory, 'go'), 'echo "inherited-go GOROOT=${GOROOT-unset}"');
       executable(
         nodePath.join(directory, 'mise'),
         String.raw`[ "$4" != go ] || exit 1; printf "/pinned/%s\n" "$4"`,
       );
       const result = spawnSync('/bin/sh', [launcher, 'go', 'version'], {
-        env: { ...process.env, GOROOT: '/inherited', PATH: `${directory}:/usr/bin:/bin` },
+        env: { ...process.env, GOROOT: '/another-go', PATH: `${directory}:/usr/bin:/bin` },
         encoding: 'utf8',
       });
       expect(result.status).toBe(0);
-      expect(result.stdout.trim()).toBe('inherited-go GOROOT=/inherited');
+      expect(result.stdout.trim()).toBe('inherited-go GOROOT=unset');
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
