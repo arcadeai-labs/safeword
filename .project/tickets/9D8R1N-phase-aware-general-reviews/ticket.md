@@ -2,7 +2,7 @@
 id: 9D8R1N
 slug: phase-aware-general-reviews
 type: task
-phase: implement
+phase: verify
 status: in_progress
 created: 2026-12-23T00:20:28.781Z
 last_modified: 2026-12-23T00:20:28.781Z
@@ -35,3 +35,4 @@ done_when:
 - 2026-12-23T00:35:00.000Z Replays through Codex, old prompt then new. Two rebuilt implement packets that were really rejected (08e6b364, bda1479b): 4 of 10 rejected, then 0 of 10. An implement review of the Ready-check fix: 0 of 3 rejected, then 1 of 3, for a missing test rather than missing evidence. Pending verify record in two wordings (after 74cc911d): 0 of 8 rejected on both, so the original flip did not recur and no improvement is shown there. Planted code defect and planted false claim: rejected 3 of 3 each on both.
 - 2026-12-23T00:35:00.000Z Accepted effect: an implement review may now approve while a full-suite failure is recorded. The verify phase and the done gate still require a passing suite.
 - 2026-12-23T00:20:52.963Z Phase: intake → implement
+- 2026-12-23T01:06:38.259Z Phase: implement → verify
