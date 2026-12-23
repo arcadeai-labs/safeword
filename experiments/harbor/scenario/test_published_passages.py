@@ -8,8 +8,15 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from scenario.archived_passages import STUDY_TICKETS
+
+needs_study_records = unittest.skipUnless(
+    all(folder.is_dir() for folder in STUDY_TICKETS), "needs the study's ticket records"
+)
+
 
 class PublishedPassagesTests(unittest.TestCase):
+    @needs_study_records
     def test_published_gate_move_keeps_all_shift_attempts(self) -> None:
         run = subprocess.run(
             [sys.executable, "-m", "scenario.passage_evidence", "--check"],
@@ -41,6 +48,7 @@ class PublishedPassagesTests(unittest.TestCase):
             report["rendered"], Path("scenario/guidance-section-scorecard.md").read_text()
         )
 
+    @needs_study_records
     def test_published_read_count_follows_the_saved_placement_evidence(self) -> None:
         from scenario.archived_passages import CONTROLS, report
         from scenario.native_transfer import transfer_results
@@ -56,6 +64,7 @@ class PublishedPassagesTests(unittest.TestCase):
         with TemporaryDirectory() as directory, self.assertRaises(FileNotFoundError):
             transfer_results(Path(directory) / "missing.tar.gz")
 
+    @needs_study_records
     def test_omitted_recovery_entry_is_incomplete(self) -> None:
         from scenario.passage_inventory import inventory_report, required_sections
 

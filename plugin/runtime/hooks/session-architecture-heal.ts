@@ -10,6 +10,7 @@ import { existsSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { safewordCli } from './lib/safeword-cli.ts';
+import { isGitOperationInProgress } from './lib/git-operation.ts';
 import process from 'node:process';
 import { projectEnvironment, readSessionProjectDirectory } from './lib/project-directory.ts';
 
@@ -17,6 +18,13 @@ const projectDir = readSessionProjectDirectory();
 
 // Not a safeword project — nothing to do.
 if (!existsSync(nodePath.join(projectDir, '.safeword'))) {
+  process.exit(0);
+}
+
+// The worktree may contain partially merged structure and staged documents.
+// Let the Git operation finish before regenerating from the worktree.
+if (isGitOperationInProgress(projectDir)) {
+  console.log('Architecture refresh deferred until the current Git operation finishes.');
   process.exit(0);
 }
 

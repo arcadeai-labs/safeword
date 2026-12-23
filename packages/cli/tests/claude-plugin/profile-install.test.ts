@@ -68,23 +68,15 @@ interface FixtureState {
   readonly marketplaceVersion?: string;
 }
 
-/** Prefer a prior release. A fresh repository may only have the current release tag. */
-function releasedPayloadVersion(): string | undefined {
+/** The newest release tag older than the CLI, or undefined when tags are not fetched. */
+function releaseVersions(): string[] {
   try {
-    const versions = execFileSync('git', ['tag', '--list', 'v*'], {
-      cwd: REPO_ROOT,
-      encoding: 'utf8',
-    })
+    return execFileSync('git', ['tag', '--list', 'v*'], { cwd: REPO_ROOT, encoding: 'utf8' })
       .split('\n')
       .map(tag => tag.trim().slice(1))
-      .filter(version => /^\d+\.\d+\.\d+$/u.test(version))
-      .toSorted(compareVersions);
-    return (
-      versions.findLast(version => compareVersions(version, SAFEWORD_SCHEMA.version) < 0) ??
-      versions.find(version => version === SAFEWORD_SCHEMA.version)
-    );
+      .filter(version => /^\d+\.\d+\.\d+$/u.test(version));
   } catch {
-    return undefined;
+    return [];
   }
 }
 
@@ -1119,9 +1111,14 @@ describe('Claude plugin in the Safeword source repository', () => {
   });
 
   // Proves compatibility with an actual shipped payload, not the current one relabeled.
-  // CI checks out full history; a local clone without tags skips.
-  const releasedTag = releasedPayloadVersion();
-  it.skipIf(releasedTag === undefined && process.env.CI !== 'true')(
+  // CI checks out full history, so a CI clone without release tags fails; a local one skips.
+  // The first public release has no older tag to compare with, so that case skips too.
+  const releases = releaseVersions();
+  const releasedTag = releases
+    .filter(version => compareVersions(version, SAFEWORD_SCHEMA.version) < 0)
+    .toSorted(compareVersions)
+    .at(-1);
+  it.skipIf(releasedTag === undefined && (process.env.CI !== 'true' || releases.length > 0))(
     'installs and reports the newest real released payload as current',
     () => {
       expect(releasedTag).toBeDefined();

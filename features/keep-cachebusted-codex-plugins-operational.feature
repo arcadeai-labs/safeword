@@ -65,6 +65,3 @@ Feature: Keep cachebusted Codex plugins operational
       Given the Claude Code and Cursor artifacts match their canonical sources
       When a cachebusted Codex plugin bundle is generated
       Then the Codex bundle names the cachebusted version while the Claude Code and Cursor artifacts remain byte-identical
-
-  @cachebusted-codex.SWM1.R3
-  Rule: cachebusted-codex.SWM1.R3 — The upstream design records a task-bound plugin-root contract without making delivery depend on it

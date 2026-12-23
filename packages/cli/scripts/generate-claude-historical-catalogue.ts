@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,7 +8,6 @@ import { pathToFileURL } from 'node:url';
 import { format, resolveConfig } from 'prettier';
 import ts from 'typescript';
 
-import { CLAUDE_HISTORICAL_CATALOGUE as FROZEN_CATALOGUE } from '../src/claude-plugin/historical-catalogue.generated.js';
 import { normalizeSafewordHookCommands } from '../src/utils/hooks.js';
 import { generatePlanningContracts } from './generate-planning-contracts.js';
 import { generateTestingCore } from './generate-testing-core.js';
@@ -18,7 +18,7 @@ generatePlanningContracts(process.argv.includes('--check'));
 interface ReleaseRecord {
   files: Record<string, string>;
   hook_files: Record<string, string>;
-  hooks: Record<string, readonly string[]>;
+  hooks: Record<string, string[]>;
 }
 
 const root = nodePath.resolve(import.meta.dirname, '../../..');
@@ -26,9 +26,37 @@ const root = nodePath.resolve(import.meta.dirname, '../../..');
 // this file. The acceptance lane points it at a deliberately incomplete copy to
 // prove the contract can actually FAIL, naming the release and path it misses.
 // Unset in every real run, so generation and release behaviour are unchanged.
-const outputPath =
-  process.env.SAFEWORD_CLAUDE_CATALOGUE_PATH ??
-  nodePath.join(root, 'packages/cli/src/claude-plugin/historical-catalogue.generated.ts');
+const committedPath = nodePath.join(
+  root,
+  'packages/cli/src/claude-plugin/historical-catalogue.generated.ts',
+);
+const outputPath = process.env.SAFEWORD_CLAUDE_CATALOGUE_PATH ?? committedPath;
+// Digest of the 0.x release records, which never change: those releases are closed.
+const CLOSED_RELEASES_SHA256 = '79312f2b9a7e760753fa79ca4131d71cf4e1af9f7e543d53497b7569f22867a5';
+
+function git(...args: string[]): string {
+  return execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+}
+
+function supportedTag(tag: string): boolean {
+  const [version, prerelease, extra] = tag.slice(1).split('-', 3);
+  const [major, minor, patch, extraVersion] = version?.split('.', 4) ?? [];
+  return [
+    major === '0',
+    ['68', '69', '70', '71', '72'].includes(minor ?? ''),
+    patch !== undefined && String(Number(patch)) === patch,
+    extraVersion === undefined,
+    prerelease === undefined || /^rc\.\d+$/u.test(prerelease),
+    extra === undefined,
+  ].every(Boolean);
+}
+
+function supportedTags(): string[] {
+  return git('tag', '--list', 'v0.*', '--sort=version:refname')
+    .trim()
+    .split('\n')
+    .filter(tag => supportedTag(tag));
+}
 
 function sha256(content: string): string {
   return createHash('sha256').update(content).digest('hex');
@@ -165,19 +193,53 @@ async function main(): Promise<void> {
         }),
       ]),
     );
-  // The supported legacy releases (0.68–0.72) are immutable, and the public repository no
-  // longer carries their git tags. Their records are frozen in the committed catalogue;
-  // only the `current` record is derived from the working tree.
-  for (const [version, record] of Object.entries(FROZEN_CATALOGUE.releases)) {
-    releases[version] = record;
-    for (const fingerprint of Object.values(record.hooks).flat()) {
-      hookEntries[fingerprint] = (FROZEN_CATALOGUE.hook_entries as Record<string, unknown>)[
-        fingerprint
-      ];
+  const tags = supportedTags();
+  for (const tag of tags) {
+    const hooks = await hooksFromSource(
+      git('show', `${tag}:packages/cli/src/templates/config.ts`),
+      tag,
+    );
+    releases[tag.slice(1)] = {
+      files: filesFromSchema(git('show', `${tag}:packages/cli/src/schema.ts`), path =>
+        git('show', `${tag}:packages/cli/templates/${path}`),
+      ),
+      hook_files: hookFiles(hooks, path => git('show', `${tag}:packages/cli/templates/${path}`)),
+      hooks: fingerprintHooks(hooks),
+    };
+  }
+  if (tags.length === 0) {
+    // The public repository carries no 0.x release tags. Those releases are closed, so
+    // their committed records stand in for the tags; only the current entry is derived.
+    const committed = (await import(pathToFileURL(committedPath).href)) as {
+      CLAUDE_HISTORICAL_CATALOGUE: {
+        releases: Record<string, ReleaseRecord>;
+        hook_entries: Record<string, unknown>;
+      };
+    };
+    const catalogue = committed.CLAUDE_HISTORICAL_CATALOGUE;
+    for (const [version, record] of Object.entries(catalogue.releases)) {
+      releases[version] = record;
+      for (const fingerprint of Object.values(record.hooks).flat()) {
+        hookEntries[fingerprint] = catalogue.hook_entries[fingerprint];
+      }
     }
   }
   if (['0.68.0', '0.69.0', '0.72.0'].some(version => releases[version] === undefined)) {
-    throw new Error('Required frozen Claude legacy release records are missing.');
+    throw new Error('Required Claude legacy fixture tags are missing.');
+  }
+  // The committed records can only stand in for the tags while they still match the closed
+  // set, so both paths check the same digest.
+  const closedHookEntries = Object.values(releases)
+    .flatMap(record => Object.values(record.hooks).flat())
+    .map(fingerprint => [fingerprint, hookEntries[fingerprint]]);
+  const closedDigest = sha256(
+    JSON.stringify(stable({ releases, hook_entries: closedHookEntries })),
+  );
+  if (closedDigest !== CLOSED_RELEASES_SHA256) {
+    throw new Error(
+      `Claude 0.x release records no longer match the closed set (digest ${closedDigest}); ` +
+        'restore packages/cli/src/claude-plugin/historical-catalogue.generated.ts from main.',
+    );
   }
   const currentConfig = readFileSync(
     nodePath.join(root, 'packages/cli/src/templates/config.ts'),

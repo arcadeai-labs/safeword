@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
@@ -144,7 +144,11 @@ describe('Product review role context', () => {
     } else {
       mkdirSync(directory, { recursive: true });
       if (origin === 'pre-existing') {
-        copyFileSync(new URL(`../fixtures/legacy-tickets/${name}.md`, import.meta.url), ticket);
+        // Frontmatter of a ticket that predates the product-plan contract.
+        writeFileSync(
+          ticket,
+          "---\nid: '054'\ntype: feature\nphase: define-behavior\nstatus: cancelled\n---\n# Declarative rule engine\n",
+        );
       } else {
         // Fields the blind Codex trial supplied without the scaffold or product-plan contract.
         writeFileSync(ticket, '---\ntype: feature\nstatus: in_progress\nphase: intake\n---\n');

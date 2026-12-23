@@ -11,7 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { migrateClaudeLegacyAutomatically } from '../../src/claude-plugin/cleanup.js';
 import { CLAUDE_HISTORICAL_CATALOGUE } from '../../src/claude-plugin/historical-catalogue.generated.js';
@@ -24,11 +24,8 @@ import {
   readClaudePluginMode,
 } from '../../src/claude-plugin/migration-state.js';
 import { useIsolatedClaudePluginState } from '../helpers/claude-plugin-state.js';
+import { readHistoricalTemplate } from '../helpers/historical-releases.js';
 import { blockWrites } from '../helpers/io-failure.js';
-import {
-  readHistoricalTemplate,
-  requireHistoricalReleaseFixtures,
-} from '../helpers/released-templates.js';
 
 const roots: string[] = [];
 const hookDigest = 'a'.repeat(64);
@@ -74,10 +71,6 @@ const FIXTURE_VERSIONS = ['0.68.0', '0.69.0', '0.72.0'];
 useIsolatedClaudePluginState();
 
 describe('automatic Claude migration', () => {
-  beforeAll(() => {
-    requireHistoricalReleaseFixtures(FIXTURE_VERSIONS);
-  });
-
   it.each(FIXTURE_VERSIONS)(
     'contracts exact %s released bytes and writes clean plugin mode silently',
     version => {

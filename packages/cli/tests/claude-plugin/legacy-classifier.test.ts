@@ -2,15 +2,12 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { CLAUDE_HISTORICAL_CATALOGUE } from '../../src/claude-plugin/historical-catalogue.generated.js';
 import { historicalHookEntry } from '../../src/claude-plugin/historical-ownership.js';
 import { observeClaudeLegacy } from '../../src/claude-plugin/legacy-classifier.js';
-import {
-  readHistoricalTemplate,
-  requireHistoricalReleaseFixtures,
-} from '../helpers/released-templates.js';
+import { readHistoricalTemplate } from '../helpers/historical-releases.js';
 
 const fixtures: string[] = [];
 
@@ -29,10 +26,6 @@ afterEach(() => {
 const FIXTURE_VERSIONS = ['0.68.0', '0.69.0', '0.72.0'];
 
 describe('Claude legacy classifier', () => {
-  beforeAll(() => {
-    requireHistoricalReleaseFixtures(FIXTURE_VERSIONS);
-  });
-
   it.each(FIXTURE_VERSIONS)('recognizes real %s files and rejects changed bytes', version => {
     const root = fixture();
     const release =

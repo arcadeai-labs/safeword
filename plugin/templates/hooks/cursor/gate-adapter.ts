@@ -12,6 +12,7 @@
 
 import { spawnSync } from 'node:child_process';
 
+import { spawnFailureError } from '../lib/child-exit.js';
 import { detectInspirationArtifactWrite, detectLedgerWrite } from '../lib/bash-ledger-writes.js';
 import { detectBroadProcessKill } from '../lib/process-kill-guard.js';
 import { classifyPrReadinessCommand } from '../lib/pr-readiness-guard.js';
@@ -333,7 +334,7 @@ export function runClaudeHook(options: RunClaudeHookOptions): ClaudeGateResult {
   // so users see a recovery path, not a generic crash.
   const timedOut = (result.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT';
   // `error` => the process never started/timed out; non-zero/null `status` => it crashed.
-  const failed = result.error != null || result.status !== 0;
+  const failed = spawnFailureError(result) !== undefined || result.status !== 0;
   return { stdout: result.stdout ?? '', failed, timedOut };
 }
 
