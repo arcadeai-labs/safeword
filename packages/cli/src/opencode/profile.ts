@@ -106,15 +106,15 @@ export function resolveOpenCodeConfigRoot(input: PlatformEnvironment): string | 
 }
 
 const UNREADABLE_PROFILE =
-  'Safeword cannot read its OpenCode profile: the plugin or identity file is not what Safeword wrote. Move plugins/safeword.js and safeword/identity-v1.json aside in the OpenCode config directory, then run `safeword install --agents=opencode`.';
+  'Safeword cannot read its OpenCode profile: the plugin or identity file is not what Safeword wrote. Move plugins/safeword.js, safeword/identity-v1.json and safeword/dispatcher.mjs aside in the OpenCode config directory, then run `safeword install --agents=opencode`.';
 const UNRECOGNIZED_CONTENT =
-  'An OpenCode profile path contains unrecognized content; Safeword preserved it. Move plugins/safeword.js and safeword/identity-v1.json aside in the OpenCode config directory';
+  'An OpenCode profile path contains unrecognized content; Safeword preserved it. Move plugins/safeword.js, safeword/identity-v1.json and safeword/dispatcher.mjs aside in the OpenCode config directory';
 const COLLISION_MESSAGES = {
   install: `${UNRECOGNIZED_CONTENT}, then run \`safeword install --agents=opencode\`.`,
   uninstall: `${UNRECOGNIZED_CONTENT}, run \`safeword install --agents=opencode\` to restore a clean profile, then run \`safeword uninstall --agents=opencode\` again.`,
 } as const;
 const IDENTITY_MISSING =
-  'Safeword left the OpenCode plugin in place because its identity file is missing. Run `safeword install --agents=opencode`, then `safeword uninstall --agents=opencode` again. If install reports unrecognized content, move plugins/safeword.js aside.';
+  'Safeword left the OpenCode plugin in place because its identity file is missing. Run `safeword install --agents=opencode`, then `safeword uninstall --agents=opencode` again. If install reports unrecognized content, move plugins/safeword.js and safeword/dispatcher.mjs aside.';
 
 export function openCodeProfilePaths(root: string): OpenCodeProfilePaths {
   const safeword = nodePath.join(root, 'safeword');

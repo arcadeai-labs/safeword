@@ -799,7 +799,7 @@ function readTransactionBytes(path: string): Buffer {
 
 function record(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new Error('Claude cleanup transaction is malformed.');
+    throw new Error('Expected a JSON object.');
   }
   return value as Record<string, unknown>;
 }
@@ -964,23 +964,24 @@ function hasValidTransactionEntries(value: Record<string, unknown>): boolean {
   return Array.isArray(value.entries) && value.entries.length > 0 && value.entries.length <= 1024;
 }
 
-function transactionRecord(bytes: Buffer, path: string): Record<string, unknown> {
-  let cause: unknown;
+function parseTransaction(cwd: string): CleanupTransaction {
+  const path = transactionPath(cwd);
+  const bytes = readTransactionBytes(path);
   try {
-    const value = record(JSON.parse(bytes.toString('utf8')));
-    if (hasValidTransactionHeader(value) && hasValidTransactionEntries(value)) return value;
+    return validatedTransaction(JSON.parse(bytes.toString('utf8')));
   } catch (error) {
-    cause = error;
+    throw new Error(
+      `Claude cleanup record ${path} is malformed, so recovery cannot use it. Keep a copy, move it aside, then run \`safeword claude status\`.`,
+      { cause: error },
+    );
   }
-  throw new Error(
-    `Claude cleanup record ${path} is malformed, so recovery cannot use it. Keep a copy, move it aside, then run \`safeword claude status\`.`,
-    { cause },
-  );
 }
 
-function parseTransaction(cwd: string): CleanupTransaction {
-  const bytes = readTransactionBytes(transactionPath(cwd));
-  const value = transactionRecord(bytes, transactionPath(cwd));
+function validatedTransaction(parsed: unknown): CleanupTransaction {
+  const value = record(parsed);
+  if (!hasValidTransactionHeader(value) || !hasValidTransactionEntries(value)) {
+    throw new Error('Claude cleanup header or entries are malformed.');
+  }
   const entryValues = value.entries as unknown[];
   const entries = entryValues.map(entry => validateCleanupEntry(entry));
   if (new Set(entries.map(entry => entry.path)).size !== entries.length) {

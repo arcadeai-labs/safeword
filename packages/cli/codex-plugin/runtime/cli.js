@@ -85111,7 +85111,7 @@ function reconcileOpenCodeProfile(input) {
       removeEmptyDirectory(paths.safeword);
   }
 }
-var PROFILE_LOCK_WAIT_MS = 500, PROFILE_LOCK_RETRY_MS = 10, PROFILE_LOCK_SLEEP, UNREADABLE_PROFILE = "Safeword cannot read its OpenCode profile: the plugin or identity file is not what Safeword wrote. Move plugins/safeword.js and safeword/identity-v1.json aside in the OpenCode config directory, then run `safeword install --agents=opencode`.", UNRECOGNIZED_CONTENT = "An OpenCode profile path contains unrecognized content; Safeword preserved it. Move plugins/safeword.js and safeword/identity-v1.json aside in the OpenCode config directory", COLLISION_MESSAGES, IDENTITY_MISSING = "Safeword left the OpenCode plugin in place because its identity file is missing. Run `safeword install --agents=opencode`, then `safeword uninstall --agents=opencode` again. If install reports unrecognized content, move plugins/safeword.js aside.", UNAVAILABLE_PROTECTION;
+var PROFILE_LOCK_WAIT_MS = 500, PROFILE_LOCK_RETRY_MS = 10, PROFILE_LOCK_SLEEP, UNREADABLE_PROFILE = "Safeword cannot read its OpenCode profile: the plugin or identity file is not what Safeword wrote. Move plugins/safeword.js, safeword/identity-v1.json and safeword/dispatcher.mjs aside in the OpenCode config directory, then run `safeword install --agents=opencode`.", UNRECOGNIZED_CONTENT = "An OpenCode profile path contains unrecognized content; Safeword preserved it. Move plugins/safeword.js, safeword/identity-v1.json and safeword/dispatcher.mjs aside in the OpenCode config directory", COLLISION_MESSAGES, IDENTITY_MISSING = "Safeword left the OpenCode plugin in place because its identity file is missing. Run `safeword install --agents=opencode`, then `safeword uninstall --agents=opencode` again. If install reports unrecognized content, move plugins/safeword.js and safeword/dispatcher.mjs aside.", UNAVAILABLE_PROTECTION;
 var init_profile2 = __esm(() => {
   init_result();
   init_durable_write();
@@ -90393,7 +90393,7 @@ function readTransactionBytes(path) {
 }
 function record2(value) {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new Error("Claude cleanup transaction is malformed.");
+    throw new Error("Expected a JSON object.");
   }
   return value;
 }
@@ -90494,20 +90494,20 @@ function hasValidTransactionHeader(value) {
 function hasValidTransactionEntries(value) {
   return Array.isArray(value.entries) && value.entries.length > 0 && value.entries.length <= 1024;
 }
-function transactionRecord(bytes, path) {
-  let cause;
-  try {
-    const value = record2(JSON.parse(bytes.toString("utf8")));
-    if (hasValidTransactionHeader(value) && hasValidTransactionEntries(value))
-      return value;
-  } catch (error) {
-    cause = error;
-  }
-  throw new Error(`Claude cleanup record ${path} is malformed, so recovery cannot use it. Keep a copy, move it aside, then run \`safeword claude status\`.`, { cause });
-}
 function parseTransaction(cwd) {
-  const bytes = readTransactionBytes(transactionPath(cwd));
-  const value = transactionRecord(bytes, transactionPath(cwd));
+  const path = transactionPath(cwd);
+  const bytes = readTransactionBytes(path);
+  try {
+    return validatedTransaction(JSON.parse(bytes.toString("utf8")));
+  } catch (error) {
+    throw new Error(`Claude cleanup record ${path} is malformed, so recovery cannot use it. Keep a copy, move it aside, then run \`safeword claude status\`.`, { cause: error });
+  }
+}
+function validatedTransaction(parsed) {
+  const value = record2(parsed);
+  if (!hasValidTransactionHeader(value) || !hasValidTransactionEntries(value)) {
+    throw new Error("Claude cleanup header or entries are malformed.");
+  }
   const entryValues = value.entries;
   const entries = entryValues.map((entry) => validateCleanupEntry(entry));
   if (new Set(entries.map((entry) => entry.path)).size !== entries.length) {

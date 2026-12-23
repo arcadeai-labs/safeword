@@ -454,15 +454,19 @@ describe('OpenCode profile boundary', () => {
     writeFileSync(paths.identity, 'not json\n');
 
     const install = JSON.stringify(installOpenCodeProfile(root).findings);
+    writeFileSync(paths.dispatcher, 'older dispatcher\n');
+    const olderDispatcher = JSON.stringify(installOpenCodeProfile(root).nextActions);
     const uninstall = JSON.stringify(uninstallOpenCodeProfile(root).findings);
 
-    expect(install).toContain('Move plugins/safeword.js and safeword/identity-v1.json aside');
+    const aside =
+      'Move plugins/safeword.js, safeword/identity-v1.json and safeword/dispatcher.mjs aside';
+    expect(install).toContain(aside);
     expect(install).not.toContain('uninstall');
-    expect(uninstall).toContain('Move plugins/safeword.js and safeword/identity-v1.json aside');
+    expect(olderDispatcher).toContain(paths.dispatcher);
+    expect(uninstall).toContain(aside);
     expect(uninstall).toContain('safeword uninstall --agents=opencode');
 
-    rmSync(paths.plugin);
-    rmSync(paths.identity);
+    for (const path of [paths.plugin, paths.identity, paths.dispatcher]) rmSync(path);
     expect(installOpenCodeProfile(root).state).toBe('changed');
     expect(uninstallOpenCodeProfile(root).state).toBe('changed');
   });

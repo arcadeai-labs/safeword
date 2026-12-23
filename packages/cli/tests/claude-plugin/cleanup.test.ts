@@ -120,6 +120,19 @@ describe('Claude cleanup recovery', () => {
     expect(existsSync(transaction)).toBe(true);
   });
 
+  it.each([
+    ['plugin mode', { plugin_mode: null }],
+    ['entry', { entries: [null] }],
+  ])('names the record when its %s is damaged', (_part, overrides) => {
+    const { root, transaction } = fixture();
+    writeTransaction(transaction, recognizedLegacy, overrides);
+
+    const message = recoverClaudeCleanup(root).errors[0]?.message;
+
+    expect(message).toContain(nodePath.basename(transaction));
+    expect(message).toContain('safeword claude status');
+  });
+
   it('accepts an all-after forward transaction and retires it idempotently', () => {
     const { root, target, transaction } = fixture();
     writeTransaction(transaction, recognizedLegacy);
