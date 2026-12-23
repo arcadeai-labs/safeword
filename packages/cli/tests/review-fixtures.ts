@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import nodePath from 'node:path';
@@ -88,6 +89,19 @@ if printf '%s' "$*" | /usr/bin/grep -q -- '--help'; then
 fi
 payload=$(cat)
 dispatch_id=$(printf '%s' "$payload" | sed -n 's/.*"dispatch_id":"\([^"]*\)".*/\1/p')`;
+}
+
+/**
+ * macOS scans each new executable on its first launch. That takes ~170 ms idle and far longer when
+ * scans queue under load, so launch a fake once before a timed capability probe does.
+ */
+export function primeFakeReviewer(executable: string): void {
+  const result = spawnSync(executable, ['--version'], { encoding: 'utf8' });
+  if (result.status !== 0) {
+    throw new Error(`Fake reviewer ${executable} did not start: ${result.stderr}`, {
+      cause: result.error,
+    });
+  }
 }
 
 /**
