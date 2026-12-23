@@ -38,4 +38,5 @@ This repository's own config (added to the scope on 2026-12-23 at 14:12Z): `read
 - Ticket: review fccf3d9b approved.
 - Code: review 9dcc43b9 requested one change, which was made; review f578acdd then approved 23 files. It noted, without blocking, that closeout reads a failed command's report from stderr; `main` does the same, so it is not part of this change.
 - Three test files edited later: review 12a282b0 requested one change about the relay, which is out of scope and switched off. The ticket log has the answer.
+- This repository's own config, added later: review 258616c2 approved it with the ticket's current text.
 - `tests/hooks/self-report.test.ts` was not sent, because its existing fake credentials trip the review's secret check.

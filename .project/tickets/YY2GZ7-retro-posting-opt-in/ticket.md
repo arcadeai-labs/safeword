@@ -2,8 +2,8 @@
 id: YY2GZ7
 slug: retro-posting-opt-in
 type: task
-phase: verify
-status: in_progress
+phase: done
+status: done
 created: 2026-12-23T07:43:31.677Z
 last_modified: 2026-12-23T08:01:00.000Z
 scope:
@@ -46,3 +46,5 @@ done_when:
 - 2026-12-23T08:00:29.340Z Phase: intake → implement
 - 2026-12-23T08:00:31.829Z Phase: implement → verify
 - 2026-12-23T14:12Z Decided by the maintainer: this repository's own config stops posting too ("Turn it off"). It is written as `false` rather than removed, because released versions up to 3.0.4 treat a missing setting as on.
+- 2026-12-23T15:20Z Phase: verify → done. The maintainer approved closing the ticket. Codex approved the config change with the ticket text (review 258616c2) and the verification record (review e9422a13).
+- 2026-12-23T15:16:48.971Z Phase: verify → done
