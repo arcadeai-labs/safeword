@@ -3,13 +3,14 @@ id: MCR4QJ
 slug: check-build-before-release
 type: task
 phase: implement
-status: blocked
+status: in_progress
 created: 2026-12-23T17:17:14.054Z
-last_modified: 2026-12-23T17:17:14.054Z
+last_modified: 2026-12-23T21:16:00.000Z
 scope:
   - A Harbor runner in `experiments/harbor/delivery/` that has Claude or Codex build the existing reservation feature with Safeword installed, from request to closed ticket, inside Docker.
   - A verdict with three parts reported separately - the hidden checks pass, a feature ticket is closed, and the other provider approved at least one review.
   - A README section with the commands, saying both hosts must pass on the release commit before a release is tagged.
+  - The Claude install test in `packages/cli/tests/smoke/` runs its skill check in a project that has Safeword turned on. It is part of the same release check and could not pass before.
 out_of_scope:
   - Running it in CI or on every pull request. It uses model accounts and costs money.
   - Changing Safeword itself, the planning runs, or their recorded results.
@@ -18,7 +19,7 @@ out_of_scope:
   - The release itself.
 done_when:
   - The planning runs send the same author command as before, and the build run sends it without the wrapper that stops after planning.
-  - The build run answers every stop with one fixed approval, ends when the ticket closes, and stops after a fixed number of replies if it never does.
+  - The build run answers every stop with a scripted approval in the form Safeword asks for, ends when the ticket closes, and stops after a fixed number of replies if it never does.
   - The verdict passes only when all three parts pass, and a trial cut off by its budget without passing is reported as inconclusive.
   - In Docker, the untouched starter fails the hidden checks and a known-good solution passes them.
   - A real Codex run and a real Claude run each produce a verdict. This needs the user's Claude token.
@@ -33,7 +34,8 @@ done_when:
 ## Design
 
 - **Reuse the planning runner.** It already installs the plugin from a Git revision, sets up the other provider as reviewer, meters one shared budget and saves traces. The only thing that ends its author early is a wrapper around the author command, so the command is split from the wrapper and the build run uses it alone.
-- **Settle the product questions in the request.** This run tests delivery. The planning runs test whether the author asks. With nothing left to decide, one fixed approval reply is enough, so no model classifies questions and no run waits for an operator.
+- **Settle the product questions in the request.** This run tests delivery. The planning runs test whether the author asks. With nothing left to decide, scripted approvals are enough, so no model classifies questions and no run waits for an operator.
+- **Use the reviewers Safeword ships.** A newer reviewer model can block work that users would get through, so the release check names the models in `packages/cli/src/review/policy.ts`.
 - **Use the reservation feature.** Its starter and hidden checks already exist and have been passed by both Safeword and plain runs.
 
 ## Work Log
@@ -50,3 +52,10 @@ done_when:
 - 2026-12-23T17:42Z Codex's last review (96fbcba5) found no fault in the code. Its one open point is the real Claude and Codex runs, which come next on a local 3.0.5 build. The full CLI suite passed on this branch: 12,452 passed, 21 skipped.
 - 2026-12-23T17:39:03.590Z Phase: intake → implement
 - 2026-12-23T17:45Z Blocked until arcadeai-labs/safeword PR 43 merges. The real runs need a 3.0.5 build that contains it.
+- 2026-12-23T17:51Z PR 43 merged (7ccc4e883). The runs use a local 3.0.5 build that differs from it only by version numbers and regenerated plugin files.
+- 2026-12-23T18:05Z Codex run 1 failed with 2 independent approvals. It never got past scenario approval because the script's reply was not one Safeword records. The script now answers "Yes" or the approval line Safeword prints.
+- 2026-12-23T18:16Z Codex run 2 was inconclusive at its $1.89 cap. It passed planning with 8 independent approvals and finished 2 of 4 examples.
+- 2026-12-23T18:41Z Claude run 1 was inconclusive at its $3 cap, still in planning. Its Codex reviewer rejected the scenarios 20 times in a row. The run used gpt-6.2-sol, but Safeword ships gpt-6.1-sol, which approved the same files first time. The setup can now name the exact Codex model.
+- 2026-12-23T21:13Z The user approved one more run per host, up to $6 each. Both started together.
+- 2026-12-23T21:15Z The Claude install test failed on the 3.0.5 build because its project had never turned Safeword on, and Safeword records skill use only in projects that have. `record-skill-invocation.test.ts` checks that refusal on purpose, so the test was wrong. With an enrolled project it passes, 3 of 3.
+- 2026-12-23T21:20Z The Codex install test passes from a checkout of public `main` (7ccc4e883), 2 of 2, including moving an old setup to the plugin from `arcadeai-labs/safeword@main`. On the local 3.0.5 build the plugin half passes. The migration half needs a Git address, so it could not use the unpublished build.
