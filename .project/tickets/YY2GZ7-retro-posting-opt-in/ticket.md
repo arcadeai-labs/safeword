@@ -11,10 +11,10 @@ scope:
   - "While it is off, `safeword retro` still extracts and saves findings, opens no GitHub issues, and says so and how to turn posting on"
   - "While it is off, the prompt and stop hooks do not ask the agent to file, and closeout does not report saved findings as unfiled work"
   - "The retro and self-report-filing guides, the retro skill, README and the configuration reference describe the opt-in and that issues come from the user's GitHub account"
+  - "This repository's own checked-in `.safeword/config.json` sets `selfReport.file: false`, so cloning it doesn't opt anyone in"
 out_of_scope:
   - "The public retro collector (`publicRetrospectiveCollection`), a separate documented setting that is on by default and sends sanitized findings to Safeword's collector. This change leaves its behavior alone, and no text here may claim that findings never leave the machine"
   - "The server-side filing route, which stays disabled until its production checks pass"
-  - "This repository's own checked-in `selfReport.file: true`, which is the maintainer's decision"
   - "Local capture and surfacing, which stay on, and the end-of-session extraction, which still runs"
   - "Filing or deleting findings already saved on a machine"
 done_when:
@@ -45,3 +45,4 @@ done_when:
   - The review expected those assertions to fail; they pass, because the relay never reads `selfReport.file`. Whoever turns the relay on must decide whether it should. The pull request lists this as a risk.
 - 2026-12-23T08:00:29.340Z Phase: intake → implement
 - 2026-12-23T08:00:31.829Z Phase: implement → verify
+- 2026-12-23T14:12Z Decided by the maintainer: this repository's own config stops posting too ("Turn it off"). It is written as `false` rather than removed, because released versions up to 3.0.4 treat a missing setting as on.

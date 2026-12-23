@@ -4,14 +4,14 @@ Run 2026-12-23 on branch `retro-files-to-public-repo`, on top of the merge with 
 
 ## Verify Checklist
 
-**Test Suite:** ✓ 12441/12441 tests pass (23 skipped). The full run passed 12439 and failed 2, in `tests/commands/codex-hook.test.ts` and `tests/review/scenario-handoff.test.ts`: both expected posting to be on by default. They now opt in, and both files pass on rerun (126/126). The full suite was not repeated after that edit, which touched only test files. Relay: 198 passed, 1 skipped, after the same fix to one test. Collector: 153 passed. Harbor: 138 run, 6 skipped.
+**Test Suite:** ✓ 12441/12441 tests pass (23 skipped). The full run passed 12439 and failed 2, in `tests/commands/codex-hook.test.ts` and `tests/review/scenario-handoff.test.ts`: both expected posting to be on by default. They now opt in, and both files pass on rerun (126/126). The full suite was not repeated after that edit, which touched only test files. Relay: 198 passed, 1 skipped, after the same fix to one test. Collector: 153 passed. Harbor: 138 run, 6 skipped. A second full run at 14:12Z, after this repository's own config changed, passed 12439 and failed 2 different tests: `tests/cli-protocol/review-alternate-authentication.test.ts` (an 800 ms reviewer limit) and `tests/go-lint/lifecycle.test.ts` (SIGHUP; the linter process outlived a 10 s wait). Lint and the acceptance scenarios were running at the same time. Neither test reads this repository's config, and both files passed 3 of 3 reruns alone (15/15 each time). Relay, collector, Harbor and all 601 scenarios passed again.
 **Gherkin:** ✅ Acceptance lane passes: 601 scenarios, 12429 steps.
 **Build:** ✅ Success (CLI and website).
 **Lint:** ✅ Clean (eslint, prettier, Gherkin lint).
 **Typecheck:** ✅ Clean (`tsc`, website check, mypy).
 **Scenarios:** ⏭️ Skipped — task ticket, no test-definitions.md. Inline `done_when`: 3/3 met.
 **Refactor:** ✅ No change warranted — a changed default and one early return.
-**PR Scope:** ✅ Diff matches ticket scope: the default in `self-report.ts`; the check in `commands/retro.ts` and its message in `retro-handlers.ts`; the reminder in `retro-nudge.ts`; the closeout report; the guides, skill, README and configuration reference; their tests; regenerated Codex bundle, historical catalogue, lifecycle fixtures and installed copies. `.safeword/version` returns to main's value, which this branch had changed by accident. `plugin/` matches main.
+**PR Scope:** ✅ Diff matches ticket scope: the default in `self-report.ts`; the check in `commands/retro.ts` and its message in `retro-handlers.ts`; the reminder in `retro-nudge.ts`; the closeout report; the guides, skill, README and configuration reference; their tests; regenerated Codex bundle, historical catalogue, lifecycle fixtures and installed copies; and this repository's own `.safeword/config.json`. `.safeword/version` returns to main's value, which this branch had changed by accident. `plugin/` matches main.
 **Dep Drift:** ✅ Clean (no dependency changes).
 **Parent Epic:** N/A
 **Reconcile:** ✅ No pattern deviation.
@@ -26,6 +26,8 @@ Run 2026-12-23 on branch `retro-files-to-public-repo`, on top of the merge with 
 | With no setting, or a malformed config, a retro with findings makes no GitHub request and saves locally | Ran the command both ways with a stand-in `gh`: each saved its finding, exited 0 and said how to opt in; the only `gh` call was the local token lookup. `configured-wiring.test.ts` and `retro.test.ts` cover the missing setting, and `self-report.test.ts` the malformed config | pass   |
 | With `selfReport.file: true`, posting works as before                                                   | The existing posting tests pass with an explicit opt-in, including ORR-010 through the real CLI wiring                                                                                                                                                                             | pass   |
 | Tests and acceptance scenarios pass; all 5 generated surfaces are current                               | Counts above; "All 5 generated surfaces current"                                                                                                                                                                                                                                   | pass   |
+
+This repository's own config (added to the scope on 2026-12-23 at 14:12Z): `readSelfReportConfig` returns `file: false` for this checkout from this branch's code and from the installed 3.0.4 plugin. In an empty project 3.0.4 returns `true`, which is why the setting is written out instead of removed.
 
 **Quality review:** Codex (cross-agent).
 
