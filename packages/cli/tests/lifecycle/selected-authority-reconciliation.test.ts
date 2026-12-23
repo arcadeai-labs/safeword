@@ -25,6 +25,7 @@ vi.mock('../../src/opencode/conformance.js', () => ({ observeOpenCodeVersion: ()
 vi.mock('../../src/claude-plugin/profile.js', () => ({
   observeClaudeProfile: () => ({ plugin: profileState.claude ? { installed: true } : undefined }),
   claudeInstallRequiresMutation: () => false,
+  plannedClaudeUserSettingsEffects: () => [],
   uninstallClaudePlugin: () => {
     const changed = profileState.claude;
     profileState.claude = false;

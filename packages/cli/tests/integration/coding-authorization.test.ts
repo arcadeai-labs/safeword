@@ -42,6 +42,7 @@ import {
   claudeReviewerShellPrelude,
   cleanupTrustedReviewerDirectories,
   createTrustedReviewerDirectory,
+  primeFakeReviewer,
   snapshotReviewedProject,
 } from '../review-fixtures.js';
 
@@ -147,6 +148,7 @@ fi
     { mode: 0o755 },
   );
   chmodSync(executable, 0o755);
+  primeFakeReviewer(executable);
   return bin;
 }
 

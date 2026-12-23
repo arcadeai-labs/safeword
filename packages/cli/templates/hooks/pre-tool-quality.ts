@@ -453,13 +453,17 @@ function usesSeparateEvidencePath(ledgerContent: string, scenario: string): bool
   }
 }
 
+function reviewStampLog(): string {
+  return nodePath.join(resolveNamespaceRoot(projectDirectory), 'skill-invocations.log');
+}
+
 // The review stamps both gates read from the shared skill-invocation-log
 // (write-review-stamp.ts appends to the same file).
 // Verified at the point of reading: the ledger is a plain text file, so a stamp
 // claiming a coordinator verdict is held to that claim here rather than trusted
 // because it is written down (ticket PB1GMZ).
 function recordedReviewStamps(): ReviewStamp[] {
-  const logFile = nodePath.join(resolveNamespaceRoot(projectDirectory), 'skill-invocations.log');
+  const logFile = reviewStampLog();
   if (!existsSync(logFile)) return [];
   return parseReviewStamps(readFileSync(logFile, 'utf8'));
 }
@@ -1195,7 +1199,7 @@ if (isCanonicalTicketEdit) {
     const stamps = verifiedStamps(recordedReviewStamps(), projectDirectory, scope);
     if (!gatePhaseAdvance(scope, stamps).ok) {
       deny(
-        `Phase "${exitedPhase}" has no independent review stamp covering the current work. If you already have approval, check what changed since that review.`,
+        `Phase "${exitedPhase}" has no independent review stamp covering the current work. If you already have approval, check what changed since that review. Stamps were read from ${reviewStampLog()}.`,
         exitedPhase === 'verify'
           ? 'Check an existing approval with safeword review status <review-id>. If needed, run safeword review run quality-review on verify.md alone with the code and tests as --context. Record current approval with write-review-stamp.ts --phase verify --review-id <review-id>.'
           : `Run safeword review run ${reviewKindForPhase(exitedPhase)} on ${leavingReview ? 'the saved feature and test-definitions.md ledger with the scenario context' : 'the phase output'} and record its receipt with write-review-stamp.ts --phase ${exitedPhase}.`,

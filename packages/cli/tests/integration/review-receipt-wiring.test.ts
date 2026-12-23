@@ -750,6 +750,30 @@ describe('review-receipt trust and aggregate budget', () => {
     expect(readFileSync(marker, 'utf8').trim()).toBe(homedir());
   });
 
+  it('leaves time for an older review when both available CLIs hang on the newest', () => {
+    delete process.env.CLAUDE_PLUGIN_ROOT;
+    process.env.CODEX_HOME = pluginRoot;
+    const version = '0.83.1';
+    mkdirSync(nodePath.join(projectRoot, '.safeword'), { recursive: true });
+    writeFileSync(nodePath.join(projectRoot, '.safeword', 'version'), `${version}\n`);
+    const cached = nodePath.join(pluginRoot, 'plugins/cache/safeword/safeword', version, 'runtime');
+    mkdirSync(cached, { recursive: true });
+    writeFileSync(nodePath.join(cached, 'cli.js'), '');
+    // One Bun outside the project runs both the Codex cache and the published package.
+    const trustedBin = nodePath.join(pluginRoot, 'bin');
+    mkdirSync(trustedBin);
+    writeFileSync(
+      nodePath.join(trustedBin, 'bun'),
+      `#!/bin/sh\ncase "$*" in *review-newest*) exec sleep 60 ;; esac\nprintf '%s' '${JSON.stringify({ data: approvedEnvelope })}'\n`,
+      { mode: 0o755 },
+    );
+    process.env.PATH = `${trustedBin}${nodePath.delimiter}${previousPath ?? ''}`;
+    const read = createReviewReceiptReader(projectRoot);
+
+    expect(read('review-newest')).toBeUndefined();
+    expect(read(REVIEW_ID)?.status).toBe('approved');
+  }, 30_000);
+
   it('shares one deadline across distinct matching review ids', () => {
     process.env.CLAUDE_PLUGIN_ROOT = pluginRoot;
     mkdirSync(nodePath.join(pluginRoot, 'runtime'), { recursive: true });

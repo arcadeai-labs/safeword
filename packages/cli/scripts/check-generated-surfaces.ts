@@ -166,6 +166,8 @@ const GENERATORS_IN_ORDER = [
 ] as const;
 
 const fixMode = process.argv.includes('--fix');
+// Pre-commit's mode for commits that change CLI source and no other input.
+const codexOnly = !fixMode && process.argv.includes('--codex-only');
 
 if (fixMode) {
   for (const script of GENERATORS_IN_ORDER) {
@@ -179,27 +181,35 @@ if (fixMode) {
   console.log('→ lifecycle origin-main fixtures (update, then verify)');
 }
 
-// Runs after the generators: the Cursor wrappers write into templates/, which it hashes.
-const lifecycleFailure = await lifecycleFixtureSurface({
-  fix: fixMode,
-  fixtureRoot: lifecycleFixtureRoot,
-});
-
-const surfaceResults = await Promise.all([
-  checkScript({
+function checkCodexPlugin(): Promise<Failure | undefined> {
+  return checkScript({
     surface: 'Codex plugin',
     script: 'generate-codex-plugin.ts',
     args: ['--check'],
     fix: 'bun run generate:codex-plugin',
-  }),
-  checkScript({
-    surface: 'Claude candidate / release snapshot and historical catalogue',
-    script: 'check-claude-snapshot.ts',
-    fix: 'bun run generate:claude-historical-catalogue (then generate:claude-plugin for releases)',
-  }),
-  Promise.resolve(checkCursorWrappers()),
-  Promise.resolve(lifecycleFailure),
-]);
+  });
+}
+
+async function checkAllSurfaces(): Promise<(Failure | undefined)[]> {
+  // Runs after the generators: the Cursor wrappers write into templates/, which it hashes.
+  const lifecycleFailure = await lifecycleFixtureSurface({
+    fix: fixMode,
+    fixtureRoot: lifecycleFixtureRoot,
+  });
+
+  return Promise.all([
+    checkCodexPlugin(),
+    checkScript({
+      surface: 'Claude candidate / release snapshot and historical catalogue',
+      script: 'check-claude-snapshot.ts',
+      fix: 'bun run generate:claude-historical-catalogue (then generate:claude-plugin for releases)',
+    }),
+    Promise.resolve(checkCursorWrappers()),
+    Promise.resolve(lifecycleFailure),
+  ]);
+}
+
+const surfaceResults = codexOnly ? [await checkCodexPlugin()] : await checkAllSurfaces();
 
 const failures = surfaceResults.filter((failure): failure is Failure => failure !== undefined);
 
@@ -219,13 +229,17 @@ if (failures.length > 0) {
     console.error('');
   }
   console.error(
-    'Or regenerate everything in dependency order:\n  bun packages/cli/scripts/check-generated-surfaces.ts --fix\nThen re-stage the regenerated files and commit again.',
+    'Or regenerate everything in dependency order:\n  scripts/dev bun packages/cli/scripts/check-generated-surfaces.ts --fix\nThen re-stage the regenerated files and commit again.',
   );
   process.exit(1);
 }
 
-console.log(
-  fixMode
-    ? 'Verified all 5 surfaces. Stage the regenerated files.'
-    : 'All 5 generated surfaces current.',
-);
+if (codexOnly) {
+  console.log('Codex plugin current.');
+} else {
+  console.log(
+    fixMode
+      ? 'Verified all 5 surfaces. Stage the regenerated files.'
+      : 'All 5 generated surfaces current.',
+  );
+}

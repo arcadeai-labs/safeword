@@ -144,11 +144,12 @@ for (const translated of translatedInputs) {
 const hookDirectory = nodePath.dirname(fileURLToPath(import.meta.url));
 const claudeHookPath = nodePath.join(hookDirectory, '..', 'pre-tool-quality.ts');
 
-const results = translatedInputs.map(translated =>
-  runClaudeHookAsCodex(claudeHookPath, translated),
-);
-
-for (const result of results) {
+// Stop at the first refusal, which refuses the whole patch. Codex lets an edit through
+// when this hook runs past its time limit, so checking the rest could undo the refusal.
+const results: ReturnType<typeof runClaudeHookAsCodex>[] = [];
+for (const translated of translatedInputs) {
+  const result = runClaudeHookAsCodex(claudeHookPath, translated);
+  results.push(result);
   const reason = denialReasonFromHookOutput(result.stdout ?? '');
   if (reason === undefined) continue;
   const codexReason = formatCodexReason(reason);

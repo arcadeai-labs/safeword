@@ -103,9 +103,20 @@ fi
 
 # Check all five surfaces, including an isolated Claude build on feature branches.
 # Version bumps must also include an up-to-date marketplace snapshot.
+# CLI source on its own can only stale the Codex runtime bundle, so it gets just
+# that comparison (about 0.25s, against about 5s for all five).
 # Bypassable with --no-verify.
 if git diff --cached --name-only | grep -qE '^(packages/cli/package\.json$|packages/cli/templates/|packages/cli/codex-plugin/|packages/cli/src/cursor-wrappers\.ts|plugin/|\.claude/|\.agents/|\.cursor/|\.safeword/)'; then
   bun packages/cli/scripts/check-generated-surfaces.ts || exit 1
+elif git diff --cached --name-only | grep -q '^packages/cli/src/'; then
+  # The comparison reads the working tree, so a regenerated but unstaged bundle
+  # would pass while the commit keeps the stale one.
+  if [ -n "$(git status --porcelain -- packages/cli/codex-plugin)" ]; then
+    echo "pre-commit: packages/cli/codex-plugin/ has unstaged changes, so this commit would keep the old Codex bundle." >&2
+    echo "  Stage them with \`git add packages/cli/codex-plugin\`, then commit again." >&2
+    exit 1
+  fi
+  bun packages/cli/scripts/check-generated-surfaces.ts --codex-only || exit 1
 fi
 
 # Boundary reconciliation gate (CDRJTW, #810 slice 1): warn-and-record over

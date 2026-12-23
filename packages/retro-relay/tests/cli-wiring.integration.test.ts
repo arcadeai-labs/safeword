@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -668,6 +668,11 @@ describe('real shared CLI to relay wiring', () => {
   it('[ORR-010] keeps the real CLI composition on native filing with the checked-in disabled manifest', async () => {
     const project = mkdtempSync(path.join(tmpdir(), 'safeword-cli-relay-disabled-'));
     directories.push(project);
+    mkdirSync(path.join(project, '.safeword'));
+    writeFileSync(
+      path.join(project, '.safeword', 'config.json'),
+      JSON.stringify({ selfReport: { file: true } }),
+    );
     const transcript = substantialTranscript(project);
     const finding = {
       category: 'rough-edge',

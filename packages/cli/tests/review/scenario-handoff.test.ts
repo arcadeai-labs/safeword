@@ -1221,6 +1221,10 @@ it('defers a launch-checkout reminder while Claude presents approval in a linked
     mkdirSync(join(project, '.safeword'));
     writeFileSync(join(project, '.safeword/enrolled'), '');
   }
+  writeFileSync(
+    join(launch, '.safeword/config.json'),
+    JSON.stringify({ selfReport: { file: true } }),
+  );
 
   vi.stubEnv('SAFEWORD_REVIEW_KEY_ROOT', join(sandbox, 'state'));
   vi.stubEnv('XDG_STATE_HOME', join(sandbox, 'state'));

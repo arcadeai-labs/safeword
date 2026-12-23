@@ -36,7 +36,7 @@ import { hashArtifact, reviewScope } from '../../templates/hooks/lib/review-ledg
 import { assertTestCliFresh, runCli, testCliPath } from '../helpers.js';
 import { writePlanningInventories } from '../planning-fixtures.js';
 import { PLANNING_ROLE_PRODUCT, writeImplementationRoleInputs } from '../planning-role-fixtures.js';
-import { snapshotReviewedProject } from '../review-fixtures.js';
+import { primeFakeReviewer, snapshotReviewedProject } from '../review-fixtures.js';
 
 const TICKET_ID = 'PLAN42';
 const TICKET_FOLDER = `${TICKET_ID}-review-the-approach`;
@@ -323,7 +323,7 @@ function createFixture(
         NODE_ENV: 'test',
         SAFEWORD_AGENT_RUNTIME: 'codex',
         SAFEWORD_NO_UPDATE_CHECK: '1',
-        SAFEWORD_REVIEW_FOREGROUND_MS: '5000',
+        SAFEWORD_REVIEW_FOREGROUND_MS: '30000',
         SAFEWORD_REVIEW_KEY_ROOT: nodePath.join(root, '.review-keys'),
         SAFEWORD_REVIEW_FAKE_VERDICT: reviewState === 'rejected' ? 'request_changes' : 'approve',
         SAFEWORD_REVIEW_FAKE_FINDING: reviewState === 'approved-warning' ? '1' : '',
@@ -550,7 +550,7 @@ function runImplementationReview(project: Fixture, ticketFolder: string): string
         NODE_ENV: 'test',
         SAFEWORD_AGENT_RUNTIME: 'codex',
         SAFEWORD_NO_UPDATE_CHECK: '1',
-        SAFEWORD_REVIEW_FOREGROUND_MS: '5000',
+        SAFEWORD_REVIEW_FOREGROUND_MS: '30000',
         SAFEWORD_REVIEW_KEY_ROOT: nodePath.join(project.root, '.review-keys'),
       },
     },
@@ -607,6 +607,7 @@ fi
     { mode: 0o755 },
   );
   chmodSync(executable, 0o755);
+  primeFakeReviewer(executable);
   return bin;
 }
 
@@ -954,7 +955,7 @@ describe('implementation-time discoveries return to the affected planning phase'
           PATH: `${reviewerBin}:/usr/bin:/bin`,
           SAFEWORD_AGENT_RUNTIME: 'codex',
           SAFEWORD_NO_UPDATE_CHECK: '1',
-          SAFEWORD_REVIEW_FOREGROUND_MS: '5000',
+          SAFEWORD_REVIEW_FOREGROUND_MS: '30000',
           ...reviewEnvironment(project),
         },
       });
@@ -1028,7 +1029,7 @@ describe('implementation-time discoveries return to the affected planning phase'
           PATH: `${reviewerBin}:/usr/bin:/bin`,
           SAFEWORD_AGENT_RUNTIME: 'codex',
           SAFEWORD_NO_UPDATE_CHECK: '1',
-          SAFEWORD_REVIEW_FOREGROUND_MS: '5000',
+          SAFEWORD_REVIEW_FOREGROUND_MS: '30000',
           SAFEWORD_REVIEW_FAKE_EXECUTION_PLAN_RECORD: JSON.stringify(
             executionPlanRecord(repairedPlan, humanGate),
           ),
@@ -1393,7 +1394,7 @@ describe('a review-blocked design is never presented for human approval', () => 
       PATH: `${bin}:/usr/bin:/bin`,
       SAFEWORD_AGENT_RUNTIME: 'codex',
       SAFEWORD_NO_UPDATE_CHECK: '1',
-      SAFEWORD_REVIEW_FOREGROUND_MS: '5000',
+      SAFEWORD_REVIEW_FOREGROUND_MS: '30000',
       SAFEWORD_REVIEW_KEY_ROOT: keyRoot,
       SAFEWORD_REVIEW_FAKE_VERDICT: 'request_changes',
     };
@@ -1403,6 +1404,8 @@ describe('a review-blocked design is never presented for human approval', () => 
       { cwd: project.root, env: environment },
     );
     expect(reviewed.exitCode, reviewed.stdout).toBe(2);
+    // A review still running in the background also exits 2.
+    expect(JSON.parse(reviewed.stdout)).toMatchObject({ data: { status: 'changes_requested' } });
 
     const result = runApprovalInPty(project, 'n', environment);
 

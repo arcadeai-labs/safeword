@@ -348,7 +348,7 @@ apply their documented validation and defaults.
 | `architectureDocEnforcement`              | `false` on fresh installs | When `true` (or absent on older installs), the commit hook restages a stale generated architecture doc and `safeword project architecture --check` fails on drift. Explicit generation always runs. |
 | `testExecution`                           | `local`                   | `local` or `remote-preferred` for `safeword project test`; a git-ignored `.safeword/config.local.json` can set a personal preference, and `--execution` overrides both.                             |
 | `remoteTest.setupCommand`                 | —                         | Setup command for the managed remote-test workflow (`safeword project test-execution remote setup`).                                                                                                |
-| `selfReport.capture` / `surface` / `file` | `true` / `true` / `true`  | Capture sanitized Safeword failures, surface them at Stop, and file them upstream autonomously. Set `file: false` for watch-only.                                                                   |
+| `selfReport.capture` / `surface` / `file` | `true` / `true` / `false` | Capture sanitized Safeword failures and surface them at Stop. Set `file: true` to also post them and retro findings as public GitHub issues on `arcadeai-labs/safeword` from your GitHub account.   |
 | `publicRetrospectiveCollection`           | `true`                    | Send sanitized retro findings to Safeword's collector. Toggle with `safeword project public-retros off\|on`.                                                                                        |
 | `projectUUID`                             | generated at install      | Random project identifier sent with public retros; contains no account or machine identity.                                                                                                         |
 
@@ -489,6 +489,6 @@ Credentials resolve from the OS keychain or an environment variable only — nev
 
 <footer class="docs-footer">
 
-[GitHub](https://github.com/ArcadeAI/safeword) · MIT License · © 2026
+[GitHub](https://github.com/arcadeai-labs/safeword) · MIT License · © 2026
 
 </footer>
