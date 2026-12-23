@@ -71331,17 +71331,21 @@ function terminalResult(cwd, record) {
     data: { command: "review status", status: "failed", review_id: record.id }
   });
 }
+function readTargets(cwd, record) {
+  const targets = effectiveReviewTargets(cwd, record) ?? record.targets;
+  return targets.map((target) => nodePath68.resolve(cwd, target));
+}
 function sameWorkReviews(cwd, approval) {
   if (!existsSync28(jobsDirectory(cwd)))
     return [];
-  const reviewed = new Set(approval.targets.map((target) => nodePath68.resolve(cwd, target)));
+  const reviewed = new Set(readTargets(cwd, approval));
   return readdirSync15(jobsDirectory(cwd)).filter((name) => /^[a-f\d-]{36}\.json$/u.test(name) && name !== `${approval.id}.json`).flatMap((name) => {
     try {
       return [readJob(cwd, name.slice(0, -5))];
     } catch {
       return [];
     }
-  }).filter((other) => other.kind === approval.kind && other.targets.some((target) => reviewed.has(nodePath68.resolve(cwd, target)))).toSorted((left, right) => right.started_at.localeCompare(left.started_at));
+  }).filter((other) => other.kind === approval.kind && readTargets(cwd, other).some((target) => reviewed.has(target))).toSorted((left, right) => right.started_at.localeCompare(left.started_at));
 }
 function supersedingReview(cwd, approval) {
   if (!PHASE_EXIT_KINDS.has(approval.kind))
