@@ -5,7 +5,7 @@ type: task
 phase: implement
 status: in_progress
 created: 2026-12-23T17:17:14.054Z
-last_modified: 2026-12-23T21:16:00.000Z
+last_modified: 2026-12-23T21:32:00.000Z
 scope:
   - A Harbor runner in `experiments/harbor/delivery/` that has Claude or Codex build the existing reservation feature with Safeword installed, from request to closed ticket, inside Docker.
   - A verdict with three parts reported separately - the hidden checks pass, a feature ticket is closed, and the other provider approved at least one review.
@@ -59,3 +59,6 @@ done_when:
 - 2026-12-23T21:13Z The user approved one more run per host, up to $6 each. Both started together.
 - 2026-12-23T21:15Z The Claude install test failed on the 3.0.5 build because its project had never turned Safeword on, and Safeword records skill use only in projects that have. `record-skill-invocation.test.ts` checks that refusal on purpose, so the test was wrong. With an enrolled project it passes, 3 of 3.
 - 2026-12-23T21:20Z The Codex install test passes from a checkout of public `main` (7ccc4e883), 2 of 2, including moving an old setup to the plugin from `arcadeai-labs/safeword@main`. On the local 3.0.5 build the plugin half passes. The migration half needs a Git address, so it could not use the unpublished build.
+- 2026-12-23T21:21Z Claude run 2 failed, and the result is conclusive. It used about $2.36 and wrote no feature code. The fourth scenario review by Codex returned output Safeword could not use, so Claude followed the fallback and reviewed its own scenarios. Safeword only records scenario approval after a review by another agent, so the approval was ignored. A later status check then stopped Claude's turn without saying how to continue. Version 3.0.4 has the same rule.
+- 2026-12-23T21:25Z Reproduced that dead end in a scratch test on public `main` (7ccc4e883). After a self-review, "yes" is not recorded. After a new review by another agent, the same "yes" is accepted.
+- 2026-12-23T21:30Z Codex run 3 was inconclusive at its $6 cap. The feature passes the hidden checks, all 7 examples are done and the ticket has 13 independent approvals. It was cut off during the final review, before the ticket closed. Reviews by Claude used $3.91 of the $6.02.
