@@ -2,8 +2,8 @@
 id: F8F7N9
 slug: stop-red-review-dedup-test-flake
 type: patch
-phase: implement
-status: in_progress
+phase: done
+status: done
 created: 2026-12-23T06:55:42.702Z
 last_modified: 2026-12-23T06:55:42.702Z
 scope:
@@ -31,6 +31,7 @@ done_when:
 
 <!-- Progress history, not part of the accepted contract: record scope and decisions above. -->
 
+- 2026-12-23T16:41:00Z Implementation-exit review of the final files: Codex (cross-agent) approved with no findings (f762d9de-5313-41b0-b086-112f4cf142c8). Evidence is in `verify.md`. The parent session relayed the owner's approval to close this ticket, mark the pull request Ready and merge it when green.
 - 2026-12-23T16:40:00Z GREEN for the final version, Node 24.18.1. The original test with the launcher paused 25 s: the retry limit fails as the review predicted, the final version passes (a 12 s pause did not reach the limit). Whole `job.test.ts`, 109/109 each: normal timing, overwrite forced on every review, and a slow launcher with a worker that takes 600 ms to exit. The original test alone: 25/25 at normal timing. A fake worker whose launcher dies before registering it exits about 3 ms later and publishes nothing, so it cannot hang a run. ESLint, Prettier and typecheck are clean.
 - 2026-12-23T16:33:00Z Codex requested changes (review aad980af-9451-4d71-90d9-1824550da896): the wait gave up after 2,000 tries and published anyway, which brings the first failure back. Valid. The fake worker now waits for as long as the launcher is alive and exits without publishing if it dies. No further hardening after this unless a check or review finds a real failure.
 - 2026-12-23T16:31:00Z GREEN for the third version, Node 24.18.1. Whole `job.test.ts`: 109/109 at normal timing, 109/109 with the overwrite forced on every review, and 109/109 with a slow launcher (400 ms) and a worker that takes 600 ms to exit. The five exposed tests: 5/5 with a normal launcher and the same slow exit. ESLint, Prettier, typecheck and the diff-scoped audit are clean. Codex (cross-agent) approved the final test file with no findings (review 5973a577-6740-42e5-960d-f2b05f8b0574). CI was dropped from done-when because the merge queue already requires it.
@@ -45,3 +46,5 @@ done_when:
 - 2026-12-23T06:57:00Z Cause read from the code. The launcher saves its own process ID in the review record, spawns the worker, then replaces it with the worker's. The real worker also saves its own ID first, under the record lock (`reviewJobWorkerInput` in `packages/cli/src/review/job.ts`). The fake worker does not, so if the launcher is slow after the spawn, the approved record keeps the launcher's ID. `executableRedGate` then sees a process that is not this review's worker, treats the worker as exited, and approves while it is still running. Both public failures (`main` at e61c333f5 on Node 22, and the first attempt on arcadeai-labs/safeword#31 on Node 24) stop at that first gate check, before the second request is made.
 - 2026-12-23T06:55:42.702Z Started: Created ticket F8F7N9
 - 2026-12-23T07:07:06.571Z Phase: intake → implement
+- 2026-12-23T16:41:18.175Z Phase: implement → verify
+- 2026-12-23T16:42:26.327Z Phase: verify → done
