@@ -48,7 +48,10 @@ import {
   type RetroAgent,
   windowFor,
 } from '../../templates/hooks/lib/retro-extract.js';
-import { captureRetroFilingFault } from '../../templates/hooks/lib/self-report.js';
+import {
+  captureRetroFilingFault,
+  readSelfReportConfig,
+} from '../../templates/hooks/lib/self-report.js';
 import { type Provenance, PROVENANCE_SHA } from '../retro/ledger.js';
 import {
   CHECKED_IN_LOCAL_RETRO_PRODUCTION_ATTESTATION,
@@ -186,6 +189,8 @@ export interface RetroOutcome {
   drops?: { schema: number; surface: number };
   /** True when durable work remains after this bounded filing attempt. */
   agentFilingNeeded?: boolean;
+  /** Findings saved but not posted to GitHub, because the project has not opted in. */
+  notPosted?: number;
   relay?: {
     accepted: number;
     deadLetterBacklog: number;
@@ -337,6 +342,46 @@ function serverRecoveryNeeded(
   return findingCount > 0 && outcome !== 'preserved' && outcome !== 'already-owned';
 }
 
+/** File to the tracker once the project has opted in; until then the saved drafts are not posted. */
+async function fileDirectly(
+  encounters: Encounter[],
+  drops: RetroOutcome['drops'],
+  dependencies: RetroDependencies,
+): Promise<RetroOutcome> {
+  const { projectDirectory, sessionId } = dependencies;
+  if (projectDirectory !== undefined && !readSelfReportConfig(projectDirectory).file) {
+    return { ok: true, agentFilingNeeded: false, drops, notPosted: encounters.length };
+  }
+  const provenance = dependencies.resolveProvenance?.();
+  const result = await triage(dependencies.transport, encounters, {
+    sessionId,
+    harness: dependencies.harness,
+    ...(provenance && { provenance }),
+  });
+
+  if (projectDirectory === undefined) return { ok: true, result, drops };
+
+  // A tracker result alone cannot authorize a drain: persist a destination-bound
+  // ack first, then drain only those signatures whose ack write succeeded. If the
+  // local write fails after a successful post, retaining the draft may cause a
+  // deduped retry, but it cannot silently destroy the finding (#1805).
+  const acknowledgedCount = result.filedDestinations.filter(destination =>
+    recordFiledAck(projectDirectory, sessionId, destination),
+  ).length;
+  drainAcknowledgedDrafts(projectDirectory, sessionId);
+  const remainingDrafts = readSpooledDrafts(projectDirectory, sessionId).length;
+  const agentFilingNeeded = remainingDrafts > 0;
+  recordRetroDebugEvent({
+    event: 'retro_cli_filing',
+    sessionId,
+    filedCount: result.filedSignatures.length,
+    acknowledgedCount,
+    remainingDrafts,
+    agentFilingNeeded,
+  });
+  return { ok: true, result, agentFilingNeeded, drops };
+}
+
 /**
  * Deterministic retro core. Never guesses the transcript path; fails loudly and
  * files nothing when it is missing or unreadable.
@@ -449,34 +494,7 @@ export async function runRetro(
       drops,
     };
   }
-  const provenance = dependencies.resolveProvenance?.();
-  const result = await triage(dependencies.transport, encounters, {
-    sessionId,
-    harness: dependencies.harness,
-    ...(provenance && { provenance }),
-  });
-
-  if (projectDirectory === undefined) return { ok: true, result, drops };
-
-  // A tracker result alone cannot authorize a drain: persist a destination-bound
-  // ack first, then drain only those signatures whose ack write succeeded. If the
-  // local write fails after a successful post, retaining the draft may cause a
-  // deduped retry, but it cannot silently destroy the finding (#1805).
-  const acknowledgedCount = result.filedDestinations.filter(destination =>
-    recordFiledAck(projectDirectory, sessionId, destination),
-  ).length;
-  drainAcknowledgedDrafts(projectDirectory, sessionId);
-  const remainingDrafts = readSpooledDrafts(projectDirectory, sessionId).length;
-  const agentFilingNeeded = remainingDrafts > 0;
-  recordRetroDebugEvent({
-    event: 'retro_cli_filing',
-    sessionId,
-    filedCount: result.filedSignatures.length,
-    acknowledgedCount,
-    remainingDrafts,
-    agentFilingNeeded,
-  });
-  return { ok: true, result, agentFilingNeeded, drops };
+  return fileDirectly(encounters, drops, dependencies);
 }
 
 export interface RetroCliOptions {

@@ -347,6 +347,18 @@ function retroDropFindings(execution: RetroCommandExecution): CliResult['finding
   ];
 }
 
+function retroNotPostedFindings(execution: RetroCommandExecution): CliResult['findings'] {
+  const count = execution.outcome.notPosted ?? 0;
+  if (count === 0) return [];
+  return [
+    {
+      code: 'RETRO_FINDINGS_NOT_POSTED',
+      message: `Saved ${count} finding${count === 1 ? '' : 's'} on this machine and opened no GitHub issues. To post findings as public GitHub issues on arcadeai-labs/safeword, set selfReport.file to true in .safeword/config.json.`,
+      severity: 'info',
+    },
+  ];
+}
+
 function retroMutationCount(execution: RetroCommandExecution): number {
   const result = execution.outcome.result;
   if (result === undefined) return 0;
@@ -385,7 +397,7 @@ function retroRunResult(
     state: retroRunState(failureMessage, changed),
     changed,
     effects: { files: fileEffects, network: retroNetworkEffects(execution) },
-    findings: retroDropFindings(execution),
+    findings: [...retroDropFindings(execution), ...retroNotPostedFindings(execution)],
     errors,
     data: {
       command: 'retro run',

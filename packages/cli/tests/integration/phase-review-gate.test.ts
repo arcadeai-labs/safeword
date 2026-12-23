@@ -301,6 +301,7 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
     writeFileSync(file, JSON.stringify(response));
     const superseded = runGateEdit('implement', 'verify');
     expectHookDeny(superseded, 'wait for it');
+    expectHookDeny(superseded, 'Stamps were read from');
     expect(superseded.stdout).not.toContain('Run safeword review run');
   });
 

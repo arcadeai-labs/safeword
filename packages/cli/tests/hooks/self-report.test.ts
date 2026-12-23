@@ -611,12 +611,19 @@ describe('self-report capture (QYYC5Y)', () => {
       );
     }
 
-    it('defaults to all-on (capture + surface + file) when absent', () => {
+    it('captures and surfaces by default, but posts nothing publicly until opted in', () => {
       expect(readSelfReportConfig(projectDirectory)).toEqual({
         capture: true,
         surface: true,
-        file: true,
+        file: false,
       });
+    });
+
+    it('turns public posting on only for an explicit true', () => {
+      writeConfig({ selfReport: { file: true } });
+      expect(readSelfReportConfig(projectDirectory).file).toBe(true);
+      writeConfig({ selfReport: { file: 'true' } });
+      expect(readSelfReportConfig(projectDirectory).file).toBe(false);
     });
 
     it('reads explicit booleans and ignores non-booleans', () => {
@@ -624,14 +631,14 @@ describe('self-report capture (QYYC5Y)', () => {
       expect(readSelfReportConfig(projectDirectory)).toEqual({
         capture: true, // 'yes' is not a boolean → default (on)
         surface: false,
-        file: false, // explicit opt-out honored
+        file: false,
       });
     });
 
-    it('falls back to defaults (file on) on malformed config', () => {
+    it('keeps public posting off on malformed config', () => {
       mkdirSync(nodePath.join(projectDirectory, '.safeword'), { recursive: true });
       writeFileSync(nodePath.join(projectDirectory, '.safeword', 'config.json'), 'not json');
-      expect(readSelfReportConfig(projectDirectory).file).toBe(true);
+      expect(readSelfReportConfig(projectDirectory).file).toBe(false);
     });
   });
 

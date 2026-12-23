@@ -8,8 +8,8 @@
 Feature: safeword retro — transcript-mining session retrospective
 
   Mines a session transcript for qualitative safeword friction (bugs, rough
-  edges, gaps the deterministic spool can't catch) and files it upstream
-  autonomously, with an automated egress guard — constrained schema, deny-by-
+  edges, gaps the deterministic spool can't catch) and, once the project opts in,
+  files it upstream, with an automated egress guard — constrained schema, deny-by-
   default sanitizer, and a code-owned GitHub write — so raw customer data in the
   transcript can never reach a public issue.
 
@@ -37,11 +37,21 @@ Feature: safeword retro — transcript-mining session retrospective
       Then it exits non-zero with a clear message
       And it files nothing
 
-  Rule: Safeword files autonomously, with no approval step
+  Rule: Safeword files only for a project that opted in, then with no approval step
+
+    @retro-transcript-mining.TB1.AC1
+    Scenario: retro-transcript-mining.TB1.AC1.findings_are_not_posted_until_the_project_opts_in
+      Given a transcript that yields at least one valid finding
+      And the project has not set `selfReport.file` to `true`
+      When `safeword retro --transcript <path>` runs
+      Then the findings are saved on this machine
+      And GitHub is never contacted
+      And the command says how to turn filing on
 
     @retro-transcript-mining.TB1.AC1
     Scenario: retro-transcript-mining.TB1.AC1.findings_are_filed_without_approval
       Given a transcript that yields at least one valid finding
+      And the project set `selfReport.file` to `true`
       When `safeword retro --transcript <path>` runs with the GitHub transport mocked
       Then the create-or-comment transport is invoked for each finding
       And the command does not read an approval from stdin
