@@ -21,7 +21,7 @@ Log this audit once. As soon as `[skill-invocation-log] audit ✓` appears, go s
 
 Claude Code expands the `!` line automatically and passes `${CLAUDE_SESSION_ID}` when available. The helper also resolves Claude remote-container ids from the runtime environment, and on Cursor and Codex the pre-shell hook (beforeShellExecution / PreToolUse) bridges the session id to the helper.
 
-!`PROJECT_DIR="$(top=$(git rev-parse --show-toplevel 2> /dev/null); if [ -f "$top/.safeword/SAFEWORD.md" ]; then echo "$top"; else echo "${CLAUDE_PROJECT_DIR:-${top:-$PWD}}"; fi)" && bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.3/runtime/cli.js" project record-skill-invocation --cwd "$PROJECT_DIR" audit "${CLAUDE_SESSION_ID:-}" || echo "[skill-invocation-log] FAILED - no current-run proof logged"`
+!`PROJECT_DIR="$(top=$(git rev-parse --show-toplevel 2> /dev/null); if [ -f "$top/.safeword/SAFEWORD.md" ]; then echo "$top"; else echo "${CLAUDE_PROJECT_DIR:-${top:-$PWD}}"; fi)" && bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.4/runtime/cli.js" project record-skill-invocation --cwd "$PROJECT_DIR" audit "${CLAUDE_SESSION_ID:-}" || echo "[skill-invocation-log] FAILED - no current-run proof logged"`
 
 If no `[skill-invocation-log] audit ✓` line appears above, run this fallback before continuing:
 
@@ -30,7 +30,7 @@ PROJECT_DIR="$(
   top=$(git rev-parse --show-toplevel 2> /dev/null)
   if [ -f "$top/.safeword/SAFEWORD.md" ]; then echo "$top"; else echo "${CLAUDE_PROJECT_DIR:-${top:-$PWD}}"; fi
 )"
-bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.3/runtime/cli.js" project record-skill-invocation --cwd "$PROJECT_DIR" audit "${CLAUDE_SESSION_ID:-}"
+bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.4/runtime/cli.js" project record-skill-invocation --cwd "$PROJECT_DIR" audit "${CLAUDE_SESSION_ID:-}"
 ```
 
 If the fallback still gives `no run identity`, `[skill-invocation-log] FAILED` or no `audit ✓`, a feature ticket can't be marked done without this proof. Report the exact error and what would resolve it. Handwritten results cannot replace the log.
@@ -88,7 +88,7 @@ PROJECT_DIR="$(
   if [ -f "$top/.safeword/SAFEWORD.md" ]; then echo "$top"; else echo "${CLAUDE_PROJECT_DIR:-${top:-$PWD}}"; fi
 )"
 cd "$PROJECT_DIR" || exit 1
-source /dev/stdin <<< "$(bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.3/runtime/cli.js" project audit-scope)"
+source /dev/stdin <<< "$(bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.4/runtime/cli.js" project audit-scope)"
 audit_scope_initialize "$PROJECT_DIR" || exit $?
 audit_scope_print
 
@@ -598,9 +598,9 @@ PROJECT_DIR="$(
   top=$(git rev-parse --show-toplevel 2> /dev/null)
   if [ -f "$top/.safeword/SAFEWORD.md" ]; then echo "$top"; else echo "${CLAUDE_PROJECT_DIR:-${top:-$PWD}}"; fi
 )"
-source /dev/stdin <<< "$(bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.3/runtime/cli.js" project audit-scope)"
+source /dev/stdin <<< "$(bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.4/runtime/cli.js" project audit-scope)"
 audit_scope_initialize "$PROJECT_DIR" || exit $?
-NS_ROOT="$(bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.3/runtime/cli.js" project namespace-root --cwd "$PROJECT_DIR")"
+NS_ROOT="$(bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.4/runtime/cli.js" project namespace-root --cwd "$PROJECT_DIR")"
 
 learning_is_in_audit_scope() {
   [ "$AUDIT_SCOPE_MODE" = "repository" ] && return 0
@@ -741,14 +741,14 @@ PROJECT_DIR="$(
   top=$(git rev-parse --show-toplevel 2> /dev/null)
   if [ -f "$top/.safeword/SAFEWORD.md" ]; then echo "$top"; else echo "${CLAUDE_PROJECT_DIR:-${top:-$PWD}}"; fi
 )"
-TICKET_PATH="$(bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.3/runtime/cli.js" project runtime resolve-verify-ticket --cwd "$PROJECT_DIR" --)"
+TICKET_PATH="$(bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.4/runtime/cli.js" project runtime resolve-verify-ticket --cwd "$PROJECT_DIR" --)"
 ticket_status=$?
 if [ "$ticket_status" -ne 0 ]; then
   exit "$ticket_status"
 fi
 if [ -n "$TICKET_PATH" ]; then
   PLAN_PATH="$(dirname "$TICKET_PATH")/impl-plan.md"
-  [ ! -f "$PLAN_PATH" ] || bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.3/runtime/cli.js" project runtime audit-principle-trace --cwd "$PROJECT_DIR" -- "$PLAN_PATH"
+  [ ! -f "$PLAN_PATH" ] || bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.4/runtime/cli.js" project runtime audit-principle-trace --cwd "$PROJECT_DIR" -- "$PLAN_PATH"
 fi
 ```
 
@@ -772,18 +772,18 @@ PROJECT_DIR="$(
   top=$(git rev-parse --show-toplevel 2> /dev/null)
   if [ -f "$top/.safeword/SAFEWORD.md" ]; then echo "$top"; else echo "${CLAUDE_PROJECT_DIR:-${top:-$PWD}}"; fi
 )"
-source /dev/stdin <<< "$(bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.3/runtime/cli.js" project audit-scope)"
+source /dev/stdin <<< "$(bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.4/runtime/cli.js" project audit-scope)"
 audit_scope_initialize "$PROJECT_DIR" || exit $?
 
 # Resolve the namespace root (honors config paths.projectRoot in real runs).
 # Fall back on directory existence — robust when the resolver hook is absent.
-NS_ROOT="$(bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.3/runtime/cli.js" project namespace-root --cwd "$PROJECT_DIR" 2> /dev/null)"
+NS_ROOT="$(bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.4/runtime/cli.js" project namespace-root --cwd "$PROJECT_DIR" 2> /dev/null)"
 [ -d "$NS_ROOT" ] || {
   if [ -d "$PROJECT_DIR/.project" ]; then NS_ROOT="$PROJECT_DIR/.project"; else NS_ROOT="$PROJECT_DIR/.safeword-project"; fi
 }
-PERSONAS_FILE="$(bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.3/runtime/cli.js" project namespace-root --cwd "$PROJECT_DIR" --key personas 2> /dev/null)"
-SURFACES_FILE="$(bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.3/runtime/cli.js" project namespace-root --cwd "$PROJECT_DIR" --key surfaces 2> /dev/null)"
-GLOSSARY_FILE="$(bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.3/runtime/cli.js" project namespace-root --cwd "$PROJECT_DIR" --key glossary 2> /dev/null)"
+PERSONAS_FILE="$(bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.4/runtime/cli.js" project namespace-root --cwd "$PROJECT_DIR" --key personas 2> /dev/null)"
+SURFACES_FILE="$(bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.4/runtime/cli.js" project namespace-root --cwd "$PROJECT_DIR" --key surfaces 2> /dev/null)"
+GLOSSARY_FILE="$(bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.4/runtime/cli.js" project namespace-root --cwd "$PROJECT_DIR" --key glossary 2> /dev/null)"
 [ -n "$PERSONAS_FILE" ] || PERSONAS_FILE="$NS_ROOT/personas.md"
 [ -n "$SURFACES_FILE" ] || SURFACES_FILE="$NS_ROOT/surfaces.md"
 [ -n "$GLOSSARY_FILE" ] || GLOSSARY_FILE="$NS_ROOT/glossary.md"

@@ -337,6 +337,16 @@ work. Legacy receipts without this verified field retain strict coverage; raw
 Content-only changes to a still-classified generated exclusion do not stale the
 authored review; removing its eligible classification does.
 
+The newest finished review of the same work decides a phase exit. An approved
+`quality-review`, `scenario-gate`, `plan-implementation`, or `plan-execution`
+review reports `status: superseded`, naming the newer review in
+`data.superseded_by`, while another review of the same kind that shares a target
+is still running, or once one finished with changes requested at or after the
+approval started. Re-running a review therefore cannot outvote an objection.
+Failed, cancelled, and continuation-pending reviews never supersede an approval.
+Review stamps, phase gates, and scenario sign-off all refuse a superseded
+approval.
+
 Supported local Claude Code, Codex, and Cursor installs can quietly send sanitized
 retrospective findings to SafeWord's durable public collector. Collection requires
 no account or registration. The envelope can include the project UUID, normalized

@@ -1493,7 +1493,10 @@ function terminalResult(cwd: string, record: ReviewJobRecord): CliResult {
         newerPatchApproval(cwd, record),
       );
     if (record.result !== undefined)
-      return withReviewProvenance(cwd, record, record.result, prior.excludedTargets);
+      return (
+        supersededResult(cwd, record) ??
+        withReviewProvenance(cwd, record, record.result, prior.excludedTargets)
+      );
   } catch {
     return staleResult(record);
   }
@@ -1503,6 +1506,103 @@ function terminalResult(cwd: string, record: ReviewJobRecord): CliResult {
       { code: 'REVIEW_JOB_INVALID', message: 'The review job has no result.', retryable: true },
     ],
     data: { command: 'review status', status: 'failed', review_id: record.id },
+  });
+}
+
+/** Review kinds whose approval clears a phase exit. */
+const PHASE_EXIT_KINDS: ReadonlySet<ReviewKind> = new Set([
+  'quality-review',
+  'scenario-gate',
+  'plan-implementation',
+  'plan-execution',
+]);
+
+/**
+ * Files a review read: its targets minus those it excluded as oversized generated output. A
+ * running review has no exclusions yet, and a malformed exclusion list waives nothing.
+ */
+function readTargets(cwd: string, record: ReviewJobRecord): string[] {
+  const targets = effectiveReviewTargets(cwd, record) ?? record.targets;
+  return targets.map(target => nodePath.resolve(cwd, target));
+}
+
+/** Other authenticated reviews of the approval's kind that read a file it read, newest first. */
+function sameWorkReviews(cwd: string, approval: ReviewJobRecord): ReviewJobRecord[] {
+  if (!existsSync(jobsDirectory(cwd))) return [];
+  const reviewed = new Set(readTargets(cwd, approval));
+  return readdirSync(jobsDirectory(cwd))
+    .filter(name => /^[a-f\d-]{36}\.json$/u.test(name) && name !== `${approval.id}.json`)
+    .flatMap(name => {
+      try {
+        return [readJob(cwd, name.slice(0, -5))];
+      } catch {
+        return []; // An unauthenticated record cannot overturn an authenticated verdict.
+      }
+    })
+    .filter(
+      other =>
+        other.kind === approval.kind &&
+        readTargets(cwd, other).some(target => reviewed.has(target)),
+    )
+    .toSorted((left, right) => right.started_at.localeCompare(left.started_at));
+}
+
+/**
+ * The newest finished review of the same work decides (ticket CMEH27). An approval stops
+ * counting while another review of its kind that shares a target is still running, or once
+ * one finished with changes requested at or after this approval started. Re-running a review
+ * therefore cannot bury an objection, and an objection that lands mid-review wins the
+ * overlap. Failed, cancelled and continuation-pending reviews never decide.
+ */
+function supersedingReview(
+  cwd: string,
+  approval: ReviewJobRecord,
+): { readonly id: string; readonly running: boolean } | undefined {
+  if (!PHASE_EXIT_KINDS.has(approval.kind)) return undefined;
+  for (const other of sameWorkReviews(cwd, approval)) {
+    if (isActiveReviewJob(other) && !isActiveJobPastDeadline(other))
+      return { id: other.id, running: true };
+    const objected =
+      other.state === 'completed' &&
+      plainRecord(other.result?.data)?.status === 'changes_requested';
+    if (objected && other.updated_at >= approval.started_at)
+      return { id: other.id, running: false };
+  }
+  return undefined;
+}
+
+/**
+ * Whether a review attempt can decide its work: still running, or finished with a verdict.
+ * Failed, cancelled and continuation-pending attempts cannot (ticket CMEH27).
+ */
+export function canDecideReview(record: ReviewJobRecord): boolean {
+  if (record.state === 'launching' || record.state === 'running') return true;
+  const status = plainRecord(record.result?.data)?.status;
+  return record.state === 'completed' && (status === 'approved' || status === 'changes_requested');
+}
+
+function supersededResult(cwd: string, record: ReviewJobRecord): CliResult | undefined {
+  if (plainRecord(record.result?.data)?.status !== 'approved') return undefined;
+  const newer = supersedingReview(cwd, record);
+  if (newer === undefined) return undefined;
+  return createResult({
+    state: 'action_required',
+    findings: [
+      {
+        code: 'REVIEW_SUPERSEDED',
+        message: newer.running
+          ? `Review ${newer.id} of the same files is still running, so this approval does not count until it finishes. Wait for its result, or cancel it.`
+          : `Review ${newer.id} of the same files requested changes after this review started, so this approval no longer counts. Address its findings, then run a new review.`,
+        severity: 'warning',
+      },
+    ],
+    nextActions: [{ command: reviewStatusCommand(newer.id), mutates: false, requiresHuman: false }],
+    data: {
+      command: 'review status',
+      status: 'superseded',
+      review_id: record.id,
+      superseded_by: newer.id,
+    },
   });
 }
 

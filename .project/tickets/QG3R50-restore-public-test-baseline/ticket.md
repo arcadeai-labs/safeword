@@ -2,8 +2,8 @@
 id: QG3R50
 slug: restore-public-test-baseline
 type: task
-phase: verify
-status: in_progress
+phase: done
+status: done
 created: 2026-12-22T19:05:34.526Z
 last_modified: 2026-12-22T19:05:34.526Z
 scope:
@@ -17,7 +17,7 @@ out_of_scope:
   - "Whether later public pull requests carry tickets beyond this one and the review-precedence fix"
   - "Pre-existing proof gaps in features this change only trims"
 done_when:
-  - "Every required check passes on a public pull request: Dogfood parity, CLI contract, Merge ready, Ticket closure"
+  - "The required checks that run before Ready pass on a public pull request (Dogfood parity, CLI contract, Merge ready); Ticket closure, which runs only once the PR is Ready, passes before merge"
   - "With no 0.x tags, the catalogue check passes on the committed catalogue and still fails when a release entry is missing"
   - "In CI, the released-payload test still fails on a clone with no release tags"
   - "The six repaired suites, Harbor and the full suite pass locally"
@@ -33,6 +33,10 @@ done_when:
 
 <!-- Progress history, not part of the accepted contract: record scope and decisions above. -->
 
+- 2026-12-22T21:00:00Z Corrected the first done_when item. As written it required Ticket closure before the ticket could close, but that check runs only after Ready, and Ready requires a closed ticket (verify review 74cc911d hit the loop). Same checks, each at the point it can run: Dogfood parity, CLI contract and Merge ready before closing; Ticket closure before merge.
+- 2026-12-22T20:55:00Z Verify review 6c292d44 approved verify.md, then went stale when this log changed.
+- 2026-12-22T20:53:00Z Clean local full run: 12409/12409 with the pinned go1.25.14 and 8 workers. Three runs at the default worker count each failed different timing-sensitive tests under a load average near 10. Verify reviews 03200ec3 and ab3f26ed had rejected counting isolated reruns as a full-suite pass.
+- 2026-12-22T19:38:00Z Committing this ticket created `.project/tickets`, which made the 4 Harbor study tests run and fail. They now skip unless the study's own three ticket folders exist; review 95a5ca6e approved.
 - 2026-12-22T19:33:00Z Implement exit recorded as a skip, approved by the maintainer, citing review 4a9c89d3 and the missing base. Moved to verify.
 - 2026-12-22T19:09:23Z Implement review 4a9c89d3 (Codex, cross-agent) approved all 18 changed files. The stamp writer cannot bind it: this checkout's `origin` is the private archive, which shares no history with the public repository, so Safeword finds no default-branch base and sees no change set.
 - 2026-12-22T19:07:19Z Implement review 9715d22f (Codex) requested changes: without tags, the catalogue check copied the committed 0.x records into its own expected output, so deleting a release entry still passed. Fix: both paths now compare the 0.x records to a pinned digest taken from the real tags (`CLOSED_RELEASES_SHA256`). Checked with a stand-in git that lists no tags: intact catalogue passes; with one 0.72.0 entry removed it fails on the digest, and with tags it fails naming the missing file.
@@ -42,3 +46,4 @@ done_when:
 - 2026-12-22T17:46:00Z Commit 8f621de44. The port's local verify failed 7 Vitest tests, 1 Gherkin scenario and 4 Harbor tests, each reading a removed ticket record or generated doc. CI's `architecture --check` also needed the six generated docs. Restored the docs, deleted four checks of internal ticket wording, moved two tests to temporary projects, vendored the four released Claude files the migration suites read, and skipped the Harbor study tests without their records. The six repaired suites pass (114 tests).
 - 2026-12-22T19:06:42.100Z Phase: intake → implement
 - 2026-12-22T19:32:40.737Z Phase: implement → verify
+- 2026-12-22T20:55:42.052Z Phase: verify → done

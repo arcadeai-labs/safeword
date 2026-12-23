@@ -66,6 +66,8 @@ export interface ReviewReceipt {
   readonly actualReviewer?: string;
   /** Model explicitly pinned on the coordinator route, when one was pinned. */
   readonly reviewerModel?: string;
+  /** Newer review of the same work that has not approved, so this one no longer decides. */
+  readonly supersededBy?: string;
 }
 
 /**
@@ -263,6 +265,8 @@ function uncoveredSuffix(
 // Stale or missing reviews can lack provenance. Explain the actual failure first.
 export function reviewApprovalGap(receipt: ReviewReceipt): string | undefined {
   if (receipt.status === 'approved') return;
+  if (receipt.status === 'superseded')
+    return `Review ${receipt.reviewId} no longer counts. Check newer review ${receipt.supersededBy ?? 'of the same files'} for its status or findings.`;
   return receipt.status === 'stale'
     ? `Review ${receipt.reviewId} is stale. Review the changed sources again.`
     : `Review ${receipt.reviewId} did not approve (status: ${receipt.status ?? 'unknown'}).`;
