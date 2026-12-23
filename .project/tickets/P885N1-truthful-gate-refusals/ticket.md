@@ -2,7 +2,7 @@
 id: P885N1
 slug: truthful-gate-refusals
 type: task
-phase: implement
+phase: verify
 status: in_progress
 created: 2026-12-23T00:04:00.551Z
 last_modified: 2026-12-23T00:04:00.551Z
@@ -36,3 +36,4 @@ done_when:
 - 2026-12-23T00:20:00.000Z Scope narrowed: the lockfile review keeps refusing a fallback branch. An existing test forbids it on purpose, so only the error message changes.
 - 2026-12-23T00:20:00.000Z RED: the new tests failed on unmodified main for the expected reasons.
 - 2026-12-23T00:09:39.139Z Phase: intake → implement
+- 2026-12-23T01:16:45.157Z Phase: implement → verify
