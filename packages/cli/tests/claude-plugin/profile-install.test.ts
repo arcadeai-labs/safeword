@@ -2,10 +2,12 @@ import { execFileSync } from 'node:child_process';
 import {
   chmodSync,
   cpSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import nodePath from 'node:path';
@@ -218,7 +220,7 @@ function writeKnownMarketplaceState(
   writeFileSync(nodePath.join(installLocation, 'checkout-sentinel'), 'prior marketplace\n');
   const source = sourceOverride ?? {
     source: 'git',
-    url: 'https://github.com/ArcadeAI/safeword.git',
+    url: 'https://github.com/arcadeai-labs/safeword.git',
     ref: reference,
   };
   const contents = typeof reference === 'string' ? { safeword: { source, installLocation } } : {};
@@ -300,7 +302,7 @@ function fixture(
   const declaration: Record<string, unknown> = {
     source: state.marketplaceDeclaredSource ?? {
       source: 'git',
-      url: 'https://github.com/ArcadeAI/safeword.git',
+      url: 'https://github.com/arcadeai-labs/safeword.git',
       ref,
     },
   };
@@ -319,7 +321,7 @@ function fixture(
       safeword: {
         source: {
           source: 'git',
-          url: 'https://github.com/ArcadeAI/safeword.git',
+          url: 'https://github.com/arcadeai-labs/safeword.git',
           ref: OFFICIAL_MARKETPLACE_REF,
         },
       },
@@ -329,7 +331,7 @@ function fixture(
     safeword: {
       source: {
         source: 'git',
-        url: 'https://github.com/ArcadeAI/safeword.git',
+        url: 'https://github.com/arcadeai-labs/safeword.git',
         ref: OFFICIAL_MARKETPLACE_REF,
       },
       installLocation: nodePath.join(configDirectory, 'plugins/marketplaces/safeword'),
@@ -366,12 +368,12 @@ case "$*" in
       cat ${JSON.stringify(listingOverride)}
     elif [ -f ${JSON.stringify(marketplaceState)} ]; then
       marketplace_ref=$(cat ${JSON.stringify(marketplaceState)})
-      printf '[{"name":"safeword","source":{"url":"https://github.com/ArcadeAI/safeword.git","ref":"%s"}}]\n' "$marketplace_ref"
+      printf '[{"name":"safeword","source":{"url":"https://github.com/arcadeai-labs/safeword.git","ref":"%s"}}]\n' "$marketplace_ref"
     else
       echo '[]'
     fi
     ;;
-  'plugin marketplace add https://github.com/ArcadeAI/safeword.git#${OFFICIAL_MARKETPLACE_REF} --scope project') ${persistMarketplace} ;;
+  'plugin marketplace add https://github.com/arcadeai-labs/safeword.git#${OFFICIAL_MARKETPLACE_REF} --scope project') ${persistMarketplace} ;;
   'plugin marketplace remove safeword --scope project') ${marketplaceRemoval} ;;
   'plugin list --json')
     if [ -f ${JSON.stringify(pluginListOverride)} ]; then
@@ -409,6 +411,9 @@ esac
 
 afterEach(() => {
   vi.restoreAllMocks();
+  // restoreAllMocks leaves the spied node:fs implementations a test installed; reset them so a
+  // failure injected by one test cannot reach the next.
+  vi.resetAllMocks();
   process.env.PATH = originalPath;
   if (originalClaudeConfigDirectory === undefined) delete process.env.CLAUDE_CONFIG_DIR;
   else process.env.CLAUDE_CONFIG_DIR = originalClaudeConfigDirectory;
@@ -524,7 +529,7 @@ describe('Claude marketplace update enrollment', () => {
     const result = installClaudePlugin(project);
     expect(result.state).toBe('action_required');
     expect(readFileSync(log, 'utf8')).toContain(
-      `plugin marketplace add https://github.com/ArcadeAI/safeword.git#${OFFICIAL_MARKETPLACE_REF} --scope project`,
+      `plugin marketplace add https://github.com/arcadeai-labs/safeword.git#${OFFICIAL_MARKETPLACE_REF} --scope project`,
     );
   });
 
@@ -733,7 +738,7 @@ describe('Claude marketplace update enrollment', () => {
       expect(result.state, JSON.stringify(result)).toBe('action_required');
       expect(commands).toContain('plugin marketplace remove safeword --scope project');
       expect(commands).toContain(
-        `plugin marketplace add https://github.com/ArcadeAI/safeword.git#${OFFICIAL_MARKETPLACE_REF} --scope project`,
+        `plugin marketplace add https://github.com/arcadeai-labs/safeword.git#${OFFICIAL_MARKETPLACE_REF} --scope project`,
       );
       expect(commands).toContain('plugin install safeword@safeword --scope project');
       expect(commands).not.toContain('plugin marketplace update safeword');
@@ -904,10 +909,10 @@ describe('Claude marketplace update enrollment', () => {
   });
 
   it('repairs a GitHub-shorthand registration of the same repository instead of refusing', () => {
-    // `claude plugin marketplace add ArcadeAI/safeword` is the form the Claude
+    // `claude plugin marketplace add arcadeai-labs/safeword` is the form the Claude
     // Code docs lead with; refusing the install strands the project (#3338).
     const { log, project, settingsPath } = fixture(true, OFFICIAL_MARKETPLACE_REF, undefined, {
-      marketplaceListedSource: { source: 'github', repo: 'ArcadeAI/safeword' },
+      marketplaceListedSource: { source: 'github', repo: 'arcadeai-labs/safeword' },
     });
 
     const result = installClaudePlugin(project);
@@ -929,7 +934,7 @@ describe('Claude marketplace update enrollment', () => {
     const { log, project } = fixture(true, OFFICIAL_MARKETPLACE_REF, undefined, {
       marketplaceDeclaredSource: {
         source: 'git',
-        url: 'https://github.com/ArcadeAI/safeword.git',
+        url: 'https://github.com/arcadeai-labs/safeword.git',
       },
     });
 
@@ -941,13 +946,222 @@ describe('Claude marketplace update enrollment', () => {
 
   it('repairs a packed URL registration of the same repository without a ref', () => {
     const { log, project } = fixture(true, OFFICIAL_MARKETPLACE_REF, undefined, {
-      marketplaceListedSource: { source: 'https://github.com/ArcadeAI/safeword.git' },
+      marketplaceListedSource: { source: 'https://github.com/arcadeai-labs/safeword.git' },
     });
 
     const result = installClaudePlugin(project);
 
     expect(result.state, JSON.stringify(result)).toBe('action_required');
     expect(readFileSync(log, 'utf8')).toContain('plugin marketplace remove safeword');
+  });
+
+  it.each([
+    ['git URL', { source: 'git', url: 'https://github.com/ArcadeAI/safeword.git' }],
+    ['GitHub shorthand', { source: 'github', repo: 'ArcadeAI/safeword' }],
+  ])(
+    'moves a %s registration of the old ArcadeAI/safeword name to the public repository',
+    (_form, source) => {
+      // GitHub resolves ArcadeAI/safeword to the private development archive, so public users
+      // can no longer fetch it even when the ref is current.
+      const legacySource = { ...source, ref: OFFICIAL_MARKETPLACE_REF };
+      const { log, project, settingsPath } = fixture(true, OFFICIAL_MARKETPLACE_REF, undefined, {
+        marketplaceDeclaredSource: legacySource,
+        marketplaceListedSource: legacySource,
+      });
+
+      const result = installClaudePlugin(project);
+      const settings = JSON.parse(readFileSync(settingsPath, 'utf8')) as {
+        extraKnownMarketplaces: { safeword: { source: Record<string, unknown> } };
+      };
+
+      expect(result.state, JSON.stringify(result)).toBe('action_required');
+      expect(readFileSync(log, 'utf8')).toContain(
+        `plugin marketplace add https://github.com/arcadeai-labs/safeword.git#${OFFICIAL_MARKETPLACE_REF} --scope project`,
+      );
+      expect(settings.extraKnownMarketplaces.safeword.source).toMatchObject({
+        url: 'https://github.com/arcadeai-labs/safeword.git',
+      });
+    },
+  );
+
+  describe('a user-level registration of the old name', () => {
+    // Claude refuses a project marketplace whose source differs from the user-level entry of
+    // the same name, so the user-level entry has to move with the project.
+    const legacySource = {
+      source: 'git',
+      url: 'https://github.com/ArcadeAI/safeword.git',
+      ref: OFFICIAL_MARKETPLACE_REF,
+    };
+    function writeUserSettings(source = legacySource): string {
+      const path = nodePath.join(process.env.CLAUDE_CONFIG_DIR ?? '', 'settings.json');
+      const settings = {
+        theme: 'dark',
+        extraKnownMarketplaces: { safeword: { source, autoUpdate: true } },
+      };
+      writeFileSync(path, `${JSON.stringify(settings, undefined, 2)}\n`);
+      return path;
+    }
+
+    it('moves to the public repository together with the project', () => {
+      const { project } = fixture(true, OFFICIAL_MARKETPLACE_REF, undefined, {
+        marketplaceDeclaredSource: legacySource,
+        marketplaceListedSource: legacySource,
+      });
+      const userSettingsPath = writeUserSettings();
+
+      const result = installClaudePlugin(project);
+      const userSettings = JSON.parse(readFileSync(userSettingsPath, 'utf8')) as {
+        theme: string;
+        extraKnownMarketplaces: { safeword: unknown };
+      };
+
+      expect(result.state, JSON.stringify(result)).toBe('action_required');
+      expect(userSettings.extraKnownMarketplaces.safeword).toEqual({
+        source: {
+          source: 'git',
+          url: 'https://github.com/arcadeai-labs/safeword.git',
+          ref: OFFICIAL_MARKETPLACE_REF,
+        },
+        autoUpdate: true,
+      });
+      expect(userSettings.theme).toBe('dark');
+      // The report says which file changed, because it is outside the project.
+      expect(result.effects?.configuration).toContainEqual({
+        kind: 'update',
+        target: 'safeword marketplace address in your Claude user settings',
+        operation: 'user',
+      });
+      // Rewriting the user's settings file touches no network.
+      expect(result.effects?.network.map(effect => effect.operation)).not.toContain('user');
+    });
+
+    it('moves when the project already uses the public repository', () => {
+      const { project } = fixture(true, OFFICIAL_MARKETPLACE_REF, {
+        CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE: '1',
+      });
+      const userSettingsPath = writeUserSettings();
+      expect(claudeInstallRequiresMutation(project, 'project')).toBe(true);
+
+      const result = installClaudePlugin(project);
+
+      expect(result.effects?.configuration).toEqual([
+        {
+          kind: 'update',
+          target: 'safeword marketplace address in your Claude user settings',
+          operation: 'user',
+        },
+      ]);
+      expect(readFileSync(userSettingsPath, 'utf8')).toContain('arcadeai-labs/safeword');
+      expect(claudeInstallRequiresMutation(project, 'project')).toBe(false);
+    });
+
+    /** Move the settings into a dotfiles folder and leave a link behind. */
+    function linkToDotfile(path: string): string {
+      const dotfile = nodePath.join(createTemporaryDirectory(), 'claude-settings.json');
+      directories.push(nodePath.dirname(dotfile));
+      renameSync(path, dotfile);
+      symlinkSync(dotfile, path);
+      return dotfile;
+    }
+
+    it('moves in the linked file when the settings are a symlink', () => {
+      const { project } = fixture(true, OFFICIAL_MARKETPLACE_REF, undefined, {
+        marketplaceDeclaredSource: legacySource,
+        marketplaceListedSource: legacySource,
+      });
+      const userSettingsPath = writeUserSettings();
+      const dotfile = linkToDotfile(userSettingsPath);
+
+      const result = installClaudePlugin(project);
+
+      expect(result.state, JSON.stringify(result)).toBe('action_required');
+      expect(lstatSync(userSettingsPath).isSymbolicLink()).toBe(true);
+      expect(readFileSync(dotfile, 'utf8')).toContain('arcadeai-labs/safeword');
+    });
+
+    it('moves in the linked file when Safeword is installed for the user', () => {
+      const { project, settingsPath } = fixture(true, OFFICIAL_MARKETPLACE_REF, undefined, {
+        marketplaceDeclaredSource: legacySource,
+        marketplaceListedSource: legacySource,
+      });
+      // The fixture's fake Claude serves the project scope; point it at the user scope instead.
+      const userSettingsPath = writeUserSettings();
+      rmSync(settingsPath);
+      const executable = nodePath.join(nodePath.dirname(project), 'bin/claude');
+      writeFileSync(
+        executable,
+        readFileSync(executable, 'utf8')
+          .replaceAll(settingsPath, () => userSettingsPath)
+          .replaceAll('--scope project', '--scope user')
+          .replaceAll('"scope":"project"', '"scope":"user"'),
+      );
+      const dotfile = linkToDotfile(userSettingsPath);
+
+      const result = installClaudePlugin(project, 'user');
+
+      expect(result.state, JSON.stringify(result)).toBe('action_required');
+      expect(lstatSync(userSettingsPath).isSymbolicLink()).toBe(true);
+      expect(JSON.parse(readFileSync(dotfile, 'utf8'))).toMatchObject({
+        theme: 'dark',
+        extraKnownMarketplaces: {
+          safeword: { source: { url: 'https://github.com/arcadeai-labs/safeword.git' } },
+        },
+      });
+    });
+
+    it('is reported when a later step of the install fails', () => {
+      const { project, settingsPath } = fixture(true);
+      const userSettingsPath = writeUserSettings();
+      const settings = JSON.parse(readFileSync(settingsPath, 'utf8')) as object;
+      writeFileSync(settingsPath, JSON.stringify({ ...settings, env: 'malformed' }));
+
+      const result = installClaudePlugin(project);
+
+      expect(result.state).toBe('failed');
+      expect(readFileSync(userSettingsPath, 'utf8')).toContain('arcadeai-labs/safeword');
+      expect(result.changed).toBe(true);
+      expect(result.effects?.configuration).toEqual([
+        {
+          kind: 'update',
+          target: 'safeword marketplace address in your Claude user settings',
+          operation: 'user',
+        },
+      ]);
+    });
+
+    it('is left alone when it pins a version newer than this CLI', () => {
+      const { project } = fixture(true, OFFICIAL_MARKETPLACE_REF, undefined, {
+        marketplaceDeclaredSource: legacySource,
+        marketplaceListedSource: legacySource,
+      });
+      const userSettingsPath = writeUserSettings({ ...legacySource, ref: 'v99.0.0' });
+      const before = readFileSync(userSettingsPath, 'utf8');
+
+      installClaudePlugin(project);
+
+      expect(readFileSync(userSettingsPath, 'utf8')).toBe(before);
+    });
+
+    it.each([
+      ['adding the public marketplace fails', { marketplaceAddFails: true }],
+      [
+        'the plugin check after the move fails',
+        { installedVersion: '0.83.1', unexpectedPayload: true },
+      ],
+    ])('is restored when %s', (_failure, failure) => {
+      const { project } = fixture(true, OFFICIAL_MARKETPLACE_REF, undefined, {
+        ...failure,
+        marketplaceDeclaredSource: legacySource,
+        marketplaceListedSource: legacySource,
+      });
+      const userSettingsPath = writeUserSettings();
+      const before = readFileSync(userSettingsPath, 'utf8');
+
+      const result = installClaudePlugin(project);
+
+      expect(result.state).toBe('failed');
+      expect(readFileSync(userSettingsPath, 'utf8'), JSON.stringify(result.errors)).toBe(before);
+    });
   });
 
   it('still refuses a marketplace registered from a different repository, changing nothing', () => {

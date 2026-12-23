@@ -17,7 +17,7 @@ interface OpenIssue {
   body: string;
 }
 
-const UPSTREAM_REPO = 'ArcadeAI/safeword';
+const UPSTREAM_REPO = 'arcadeai-labs/safeword';
 const ISSUES_BASE = `/repos/${UPSTREAM_REPO}/issues`;
 const API = 'https://api.github.com';
 const GITHUB_TOKEN_ENV_KEY = 'GITHUB_TOKEN';

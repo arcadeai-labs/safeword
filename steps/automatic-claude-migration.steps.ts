@@ -683,7 +683,7 @@ Given(
       settings: {
         enabledPlugins: { 'safeword@safeword': true },
         extraKnownMarketplaces: {
-          safeword: { source: { source: 'github', repo: 'ArcadeAI/safeword' } },
+          safeword: { source: { source: 'github', repo: 'arcadeai-labs/safeword' } },
         },
       },
     });
@@ -1283,19 +1283,19 @@ Then(
 // SWM1.R1 — enrollment survives, scope overlap resolves or stays visible
 // ---------------------------------------------------------------------------
 
-const MARKETPLACE = { source: { source: 'github', repo: 'ArcadeAI/safeword' } };
+const MARKETPLACE = { source: { source: 'github', repo: 'arcadeai-labs/safeword' } };
 const PROJECT_SETTINGS_WITH_ENROLLMENT = `{
   // teammate-owned setting must retain its exact bytes
   "theme": "dark",
   "enabledPlugins": { "safeword@safeword": true },
-  "extraKnownMarketplaces": { "safeword": { "source": { "source": "github", "repo": "ArcadeAI/safeword" } } },
+  "extraKnownMarketplaces": { "safeword": { "source": { "source": "github", "repo": "arcadeai-labs/safeword" } } },
   "hooks": { "SessionStart": [${JSON.stringify(acceptedHookEntry('0.72.0', 'SessionStart'))}] }
 }\n`;
 const PROJECT_SETTINGS_AFTER_CONTRACTION = `{
   // teammate-owned setting must retain its exact bytes
   "theme": "dark",
   "enabledPlugins": { "safeword@safeword": true },
-  "extraKnownMarketplaces": { "safeword": { "source": { "source": "github", "repo": "ArcadeAI/safeword" } } },
+  "extraKnownMarketplaces": { "safeword": { "source": { "source": "github", "repo": "arcadeai-labs/safeword" } } },
   "hooks": {
     "SessionStart": []
   }

@@ -35,6 +35,7 @@ import { PLANNING_ROLE_PRODUCT } from '../planning-role-fixtures.js';
 import {
   cleanupTrustedReviewerDirectories,
   createTrustedReviewerDirectory,
+  primeFakeReviewer,
   sharedReviewResult,
 } from '../review-fixtures.js';
 
@@ -79,6 +80,12 @@ function trustedReviewerRoot(directory: string): string {
   trustedReviewerRoots.set(directory, created);
   return created;
 }
+
+/**
+ * An attempt's limit covers its capability probe too. Stay below the fake's five-second hang but
+ * leave room for process startup under load, or the probe times out instead of the review.
+ */
+const HANGING_REVIEW_TIMEOUT_MS = '2000';
 
 function installFakeReviewer(directory: string, agent: ReviewAgent, modelCatalogue = ''): string {
   const bin = nodePath.join(trustedReviewerRoot(directory), 'bin');
@@ -247,6 +254,7 @@ fi
     { mode: 0o755 },
   );
   chmodSync(executable, 0o755);
+  primeFakeReviewer(executable);
   return bin;
 }
 
@@ -2119,7 +2127,7 @@ describe('cross-agent review public-command wiring', () => {
 
       const result = await runQualityReview(directory, bin, 'claude', {
         SAFEWORD_REVIEW_FAKE_FAILURE: failure,
-        SAFEWORD_REVIEW_TIMEOUT_MS: failure === 'timeout' ? '750' : '5000',
+        SAFEWORD_REVIEW_TIMEOUT_MS: failure === 'timeout' ? HANGING_REVIEW_TIMEOUT_MS : '5000',
       });
 
       expect(result.exitCode).toBe(2);
@@ -2493,8 +2501,8 @@ describe('cross-agent review public-command wiring', () => {
 
     const result = await runQualityReview(directory, bin, 'claude', {
       SAFEWORD_REVIEW_FAKE_FAILURE_CODEX: 'timeout',
-      SAFEWORD_REVIEW_TIMEOUT_MS: '500',
-      SAFEWORD_REVIEW_RUN_BOUND_MS: '2000',
+      SAFEWORD_REVIEW_TIMEOUT_MS: HANGING_REVIEW_TIMEOUT_MS,
+      SAFEWORD_REVIEW_RUN_BOUND_MS: '20000',
     });
 
     expect(result.exitCode, result.stdout).toBe(0);
@@ -2603,7 +2611,9 @@ describe('cross-agent review public-command wiring', () => {
     const result = await runQualityReview(directory, bin, 'claude', {
       SAFEWORD_REVIEW_FAKE_FAILURE_CODEX: 'process',
       SAFEWORD_REVIEW_FAKE_FAILURE_OPENCODE: routeFailure,
-      ...(routeFailure === 'timeout' && { SAFEWORD_REVIEW_TIMEOUT_MS: '500' }),
+      ...(routeFailure === 'timeout' && {
+        SAFEWORD_REVIEW_TIMEOUT_MS: HANGING_REVIEW_TIMEOUT_MS,
+      }),
     });
 
     return { result, launches: readFileSync(log, 'utf8') };

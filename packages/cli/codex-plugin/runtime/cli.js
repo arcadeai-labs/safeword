@@ -505,7 +505,7 @@ var init_self_report = __esm(() => {
   init_project_directory();
   AGENT_IDS = new Set(["claude", "cursor", "codex", "unknown"]);
   SELF_REPORT_DIR = nodePath4.join(".safeword", "self-reports");
-  SELF_REPORT_DEFAULTS = { capture: true, surface: true, file: true };
+  SELF_REPORT_DEFAULTS = { capture: true, surface: true, file: false };
   SAFEWORD_SEGMENTS = new Set(["safeword", ".safeword"]);
   INTERNAL_TAIL_PREFIXES = ["packages/cli/", "hooks/", "dist/", "templates/"];
   SAFE_FRAME_LABEL = /^(?:async |get |set |new )*[\w$.<>]+(?: \[as [\w$.<>]+\])?$/;
@@ -3596,7 +3596,7 @@ var init_historical_catalogue_generated = __esm(() => {
     schema_version: 1,
     current: {
       files: {
-        ".claude/agents/safeword-retro-filer.md": "008fa4b5777834118ba0efd008862df52dd32d3feec2218537d7c90cbfdfd904",
+        ".claude/agents/safeword-retro-filer.md": "5bb381cc71dcfcddae1dbf1e301fcf9d13b1a66c75b48f1d98d21f3a1b0e4751",
         ".claude/agents/safeword-reviewer.md": "54f2b47dec3639b711b7c2557b017c452b4667aa7092296a01328c7b5668efaf",
         ".claude/skills/audit/SKILL.md": "379473dba1ec5a9322adcc4f46a827811b1caa90991cd7b6a14c32234515332c",
         ".claude/skills/bdd/DISCOVERY.md": "27681dc600d4eec5f08f1b747edb6348709a0e661eb74f0ff8c6d01ce86395e5",
@@ -3623,8 +3623,8 @@ var init_historical_catalogue_generated = __esm(() => {
         ".claude/skills/pr-readiness/SKILL.md": "42fc32b8bef9a50d85c5d9ac81dcb3edab91f9d92c3e6bfe842fbabba2eed749",
         ".claude/skills/quality-review/SKILL.md": "722bef588cefda56ee9bf4347d3f1db2f90309bb100cff11e1933d964e827128",
         ".claude/skills/refactor/SKILL.md": "a51a858fb13b50cbc86789edbde8a39e364b5cdd7d5d3b025d555d90b221760e",
-        ".claude/skills/retro-filer/SKILL.md": "c437336466eedacbac427d85841e6137757a4d81864fefc9317569412c0ebc78",
-        ".claude/skills/retro/SKILL.md": "da1244dd4e210480e3754763b982b1f9614c493b9534ea03151a9aafbdd89adb",
+        ".claude/skills/retro-filer/SKILL.md": "096580bed96c794684ae91a686e61be308be6c54086d2839b41be8d2b49029ce",
+        ".claude/skills/retro/SKILL.md": "b6e4e298157182a4b89f1bf523e58af7059a31222050fb832bdab7cb9152a5a5",
         ".claude/skills/review-spec/REVIEW.md": "a0286ca0a493d27a53e334ac020061226e279fce30f1d706dd59ae0787ba2b0f",
         ".claude/skills/review-spec/SKILL.md": "a239c92a3332d8cc2eda96cfab02643f35e6d04cc9d323b066fe3116e0ddbca7",
         ".claude/skills/self-review/SKILL.md": "ad2be508b31643507792ca708d018532b1343ac3c24b95b77b972df62c48f2d0",
@@ -3646,7 +3646,7 @@ var init_historical_catalogue_generated = __esm(() => {
         ".safeword/hooks/pre-tool-config-guard.ts": "6cf974642f71ee8091f19a8d8c68246f4a2dcdba86c7f5966ea22f992c43636a",
         ".safeword/hooks/pre-tool-dependency-readiness.ts": "83d1369a1db26474ce498565e1f67711834137276234ca697de3be0f1abbafff",
         ".safeword/hooks/pre-tool-git-bare-fix.sh": "0c75b7be01af1312cbbe86cf5964fb23520c8b9ef90f49075dd74e27ba58d414",
-        ".safeword/hooks/pre-tool-quality.ts": "29ece98679d3988374d94130a3bb176fcd603f2539cccb5f9d9c7df847e0203f",
+        ".safeword/hooks/pre-tool-quality.ts": "d2c49cd5eff0b763885a0dd4a36c125d5d31cd34c2cf8b1760643d41e8e772f4",
         ".safeword/hooks/pre-tool-stale-main.ts": "6a7c2d75a9955f661f620ee20f4210bec09fa206625d84363cd0376fc56fdf5d",
         ".safeword/hooks/prompt-questions.ts": "9530f46a7a6fe6128d6b50bd682e119a28512fb2d01c4ed9ed74f7a07ed0fc66",
         ".safeword/hooks/prompt-retro-nudge.ts": "78353d6f47adb0ed9969e83b40429d5792a98789dff67ec0bc4d5a024b1da457",
@@ -16380,8 +16380,8 @@ ${NAMESPACE_GITIGNORE_PATTERNS}
     "steps/shared.steps.ts"
   ];
   SHARED_FILING_INVARIANTS = [
-    "- **Autonomous** \u2014 no human approval; sanitization + dedup + caps are the safeguards, not a human gate.",
-    "- **Upstream only** \u2014 `ArcadeAI/safeword`, never the host project's tracker.",
+    "- **Opt-in** \u2014 file only when `selfReport.file` is `true`; after that, no approval per issue: sanitization + dedup + caps are the safeguards.",
+    "- **Upstream only** \u2014 `arcadeai-labs/safeword`, never the host project's tracker.",
     "- **Code owns egress** \u2014 nothing leaves beyond what the sanitized output contains."
   ];
   SESSION_TOKEN_RULE = [String.raw`.replaceAll(/[^\w.-]/g, '_').slice(0, 80) || 'unknown'`];
@@ -19796,16 +19796,11 @@ function pluginObservationFromList(output) {
     observation: "observed"
   };
 }
-function isOfficialSafewordGitSource(source) {
+function officialSafewordRepo(source) {
   if (source === undefined)
-    return false;
-  const normalized = source.toLowerCase().replace(/\/$/u, "").replace(/\.git$/u, "");
-  return new Set([
-    "arcadeai/safeword",
-    "git@github.com:arcadeai/safeword",
-    "https://github.com/arcadeai/safeword",
-    "ssh://git@github.com/arcadeai/safeword"
-  ]).has(normalized);
+    return;
+  const repo = source.toLowerCase().replace(/\/$/u, "").replace(/\.git$/u, "").replace(/^(?:git@github\.com:|https:\/\/github\.com\/|ssh:\/\/git@github\.com\/)/u, "");
+  return [MARKETPLACE_SOURCE, LEGACY_MARKETPLACE_SOURCE].includes(repo) ? repo : undefined;
 }
 function observeCodexPlugin(environment = process.env) {
   return pluginObservationFromList(run("codex", ["plugin", "list", "--json"], environment));
@@ -19881,7 +19876,9 @@ function replaceCodexMarketplace(configured, environment) {
       ].map((argument) => shellQuote2(argument)).join(" ");
       throw new CodexMigrationError("PLUGIN_MARKETPLACE_FAILED", `Safeword ${requiredReference} marketplace enrollment failed and the previous Safeword marketplace could not be restored. The profile no longer has that marketplace; restore it with \`${restoreCommand}\`. Enrollment error: ${String(error)}. Restore error: ${String(restorationError)}`, { cause: error, profileChanged: true, recoveryCommand: restoreCommand });
     }
-    throw error;
+    const moved = source === MARKETPLACE_SOURCE && configured.ref === requiredReference;
+    if (!moved)
+      throw error;
   }
   return true;
 }
@@ -19900,13 +19897,17 @@ function marketplaceNeedsReplacement(ref, pinnedVersion) {
 }
 function refreshOfficialGitMarketplace(marketplace, environment) {
   const source = marketplace.marketplaceSource?.source;
-  if (!isOfficialSafewordGitSource(source)) {
+  const repo = officialSafewordRepo(source);
+  if (repo === undefined) {
     throw new CodexMigrationError("PLUGIN_MARKETPLACE_FAILED", `The configured Codex marketplace named safeword does not point to ${MARKETPLACE_SOURCE}; plugin installation did not run.`);
   }
   const configured = configuredSafewordMarketplace(environment);
   const ref = configured?.ref;
   const pinnedVersion = ref === undefined ? undefined : exactVersionReference(ref);
   assertMarketplacePinIsNotNewer(ref, pinnedVersion);
+  if (repo === LEGACY_MARKETPLACE_SOURCE) {
+    return replaceCodexMarketplace({ source: MARKETPLACE_SOURCE, ref: requiredMarketplaceReference() }, environment);
+  }
   if (marketplaceNeedsReplacement(ref, pinnedVersion)) {
     return replaceCodexMarketplace({
       ...configured,
@@ -20465,7 +20466,7 @@ function recoverCodexMigration(cwd = process.cwd(), options = {}) {
   }
   return changed;
 }
-var MARKETPLACE_SOURCE = "ArcadeAI/safeword", PLUGIN_ID = "safeword@safeword", CODEX_CONFIG_PATH2, CODEX_MIGRATION_MESSAGES;
+var MARKETPLACE_SOURCE = "arcadeai-labs/safeword", LEGACY_MARKETPLACE_SOURCE = "arcadeai/safeword", PLUGIN_ID = "safeword@safeword", CODEX_CONFIG_PATH2, CODEX_MIGRATION_MESSAGES;
 var init_operations = __esm(() => {
   init_dist2();
   init_result();
@@ -33802,7 +33803,7 @@ function createReconcileTransport(token) {
     }
   };
 }
-var UPSTREAM_REPO = "ArcadeAI/safeword", ISSUES_BASE, API = "https://api.github.com", GITHUB_TOKEN_ENV_KEY2 = "GITHUB_TOKEN", PER_PAGE = 100, MAX_COMMENT_PAGES = 20, MAX_ISSUE_PAGES = 10, MAX_DEDUP_PAGES = 200, HttpError;
+var UPSTREAM_REPO = "arcadeai-labs/safeword", ISSUES_BASE, API = "https://api.github.com", GITHUB_TOKEN_ENV_KEY2 = "GITHUB_TOKEN", PER_PAGE = 100, MAX_COMMENT_PAGES = 20, MAX_ISSUE_PAGES = 10, MAX_DEDUP_PAGES = 200, HttpError;
 var init_github_rest = __esm(() => {
   init_gh_cli();
   init_draft();
@@ -33951,6 +33952,33 @@ function relayPersistenceErrorMessage(persistence, spoolFailed) {
 function serverRecoveryNeeded(findingCount, outcome) {
   return findingCount > 0 && outcome !== "preserved" && outcome !== "already-owned";
 }
+async function fileDirectly(encounters, drops, dependencies) {
+  const { projectDirectory, sessionId } = dependencies;
+  if (projectDirectory !== undefined && !readSelfReportConfig(projectDirectory).file) {
+    return { ok: true, agentFilingNeeded: false, drops, notPosted: encounters.length };
+  }
+  const provenance = dependencies.resolveProvenance?.();
+  const result = await triage(dependencies.transport, encounters, {
+    sessionId,
+    harness: dependencies.harness,
+    ...provenance && { provenance }
+  });
+  if (projectDirectory === undefined)
+    return { ok: true, result, drops };
+  const acknowledgedCount = result.filedDestinations.filter((destination) => recordFiledAck(projectDirectory, sessionId, destination)).length;
+  drainAcknowledgedDrafts(projectDirectory, sessionId);
+  const remainingDrafts = readSpooledDrafts(projectDirectory, sessionId).length;
+  const agentFilingNeeded = remainingDrafts > 0;
+  recordRetroDebugEvent({
+    event: "retro_cli_filing",
+    sessionId,
+    filedCount: result.filedSignatures.length,
+    acknowledgedCount,
+    remainingDrafts,
+    agentFilingNeeded
+  });
+  return { ok: true, result, agentFilingNeeded, drops };
+}
 async function runRetro(options, dependencies) {
   if (!options.transcript) {
     return {
@@ -34026,27 +34054,7 @@ async function runRetro(options, dependencies) {
       drops
     };
   }
-  const provenance = dependencies.resolveProvenance?.();
-  const result = await triage(dependencies.transport, encounters, {
-    sessionId,
-    harness: dependencies.harness,
-    ...provenance && { provenance }
-  });
-  if (projectDirectory === undefined)
-    return { ok: true, result, drops };
-  const acknowledgedCount = result.filedDestinations.filter((destination) => recordFiledAck(projectDirectory, sessionId, destination)).length;
-  drainAcknowledgedDrafts(projectDirectory, sessionId);
-  const remainingDrafts = readSpooledDrafts(projectDirectory, sessionId).length;
-  const agentFilingNeeded = remainingDrafts > 0;
-  recordRetroDebugEvent({
-    event: "retro_cli_filing",
-    sessionId,
-    filedCount: result.filedSignatures.length,
-    acknowledgedCount,
-    remainingDrafts,
-    agentFilingNeeded
-  });
-  return { ok: true, result, agentFilingNeeded, drops };
+  return fileDirectly(encounters, drops, dependencies);
 }
 function headlessEnvironment(environment, agent) {
   let vendorKeys;
@@ -71331,17 +71339,21 @@ function terminalResult(cwd, record) {
     data: { command: "review status", status: "failed", review_id: record.id }
   });
 }
+function readTargets(cwd, record) {
+  const targets = effectiveReviewTargets(cwd, record) ?? record.targets;
+  return targets.map((target) => nodePath68.resolve(cwd, target));
+}
 function sameWorkReviews(cwd, approval) {
   if (!existsSync28(jobsDirectory(cwd)))
     return [];
-  const reviewed = new Set(approval.targets.map((target) => nodePath68.resolve(cwd, target)));
+  const reviewed = new Set(readTargets(cwd, approval));
   return readdirSync15(jobsDirectory(cwd)).filter((name) => /^[a-f\d-]{36}\.json$/u.test(name) && name !== `${approval.id}.json`).flatMap((name) => {
     try {
       return [readJob(cwd, name.slice(0, -5))];
     } catch {
       return [];
     }
-  }).filter((other) => other.kind === approval.kind && other.targets.some((target) => reviewed.has(nodePath68.resolve(cwd, target)))).toSorted((left, right) => right.started_at.localeCompare(left.started_at));
+  }).filter((other) => other.kind === approval.kind && readTargets(cwd, other).some((target) => reviewed.has(target))).toSorted((left, right) => right.started_at.localeCompare(left.started_at));
 }
 function supersedingReview(cwd, approval) {
   if (!PHASE_EXIT_KINDS.has(approval.kind))
@@ -82234,6 +82246,7 @@ import {
   mkdtempSync as mkdtempSync9,
   openSync as openSync10,
   readFileSync as readFileSync69,
+  realpathSync as realpathSync18,
   rmSync as rmSync15,
   statSync as statSync12
 } from "fs";
@@ -82316,7 +82329,10 @@ function officialMarketplaceSource() {
   return `${MARKETPLACE_BASE}#${ref}`;
 }
 function scopedSettingsPath(cwd, scope) {
-  return scope === "project" ? nodePath100.join(cwd, ".claude/settings.json") : nodePath100.join(claudeConfigDirectory(), "settings.json");
+  if (scope === "project")
+    return nodePath100.join(cwd, ".claude/settings.json");
+  const path = nodePath100.join(claudeConfigDirectory(), "settings.json");
+  return existsSync50(path) ? realpathSync18(path) : path;
 }
 function isJsonObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -82437,7 +82453,7 @@ function marketplaceSource(entry) {
       url = packedSource.slice(0, separator);
       ref = packedSource.slice(separator + 1);
       kind = undefined;
-    } else if (packedSource === MARKETPLACE_BASE) {
+    } else if ([MARKETPLACE_BASE, LEGACY_MARKETPLACE_BASE].includes(packedSource)) {
       url = packedSource;
       kind = undefined;
     }
@@ -82447,16 +82463,22 @@ function marketplaceSource(entry) {
 function gitHubShorthandUrl(kind, repo) {
   if (kind !== "github" || typeof repo !== "string")
     return;
-  return repo.toLowerCase() === MARKETPLACE_REPO.toLowerCase() ? MARKETPLACE_BASE : repo;
+  if (repo.toLowerCase() === MARKETPLACE_REPO.toLowerCase())
+    return MARKETPLACE_BASE;
+  if (repo.toLowerCase() === LEGACY_MARKETPLACE_REPO.toLowerCase())
+    return LEGACY_MARKETPLACE_BASE;
+  return repo;
 }
 function marketplaceSourceStatus(entry) {
   const { url, ref, kind } = marketplaceSource(entry);
-  if (url !== MARKETPLACE_BASE)
+  const legacy = url === LEGACY_MARKETPLACE_BASE;
+  if (url !== MARKETPLACE_BASE && !legacy)
     return "conflict";
   if (kind !== undefined && (typeof kind !== "string" || !["url", "git", "github"].includes(kind))) {
     return "conflict";
   }
-  return marketplaceReferenceStatus(ref);
+  const status = marketplaceReferenceStatus(ref);
+  return legacy && status === "current" ? "stale" : status;
 }
 function marketplaceReferenceStatus(ref) {
   if (ref === "stable")
@@ -82547,8 +82569,8 @@ function failedResult(error, scope, effects = []) {
   }
   return createResult({
     state: "failed",
-    changed: failure.effects.length > 0,
-    effects: { configuration: failure.effects },
+    changed: effects.length > 0,
+    effects: { configuration: effects },
     errors: [{ code: failure.code, message: failure.message, retryable: true }],
     nextActions: [
       {
@@ -82710,6 +82732,7 @@ function ensureMarketplace(cwd, scope, effects) {
   assertTrustedMarketplace(before);
   const autoUpdatePreference = marketplaceAutoUpdatePreference(before.declaration, scope);
   if (marketplaceIsCurrent(before)) {
+    moveLegacyUserDeclaration(cwd, scope, effects);
     if (autoUpdatePreference !== false)
       enableMarketplaceAutoUpdate(cwd, scope, effects);
     return;
@@ -82720,27 +82743,65 @@ function ensureMarketplace(cwd, scope, effects) {
   assertMarketplacePluginCanChange(cwd, scope, effects);
   const effectKind = marketplaceEffectKind(before);
   let replacement;
-  if (effectKind === "update" && before.declaration !== undefined && before.shared !== undefined) {
-    replacement = replaceStaleMarketplace(cwd, scope, effects);
-  } else {
-    runClaude(cwd, ["plugin", "marketplace", "add", officialMarketplaceSource(), "--scope", scope], effects);
-  }
-  effects.push({
-    kind: effectKind,
-    target: MARKETPLACE_NAME,
-    operation: scope
-  });
+  const restoreUserDeclaration = moveLegacyUserDeclaration(cwd, scope, effects);
   try {
+    if (effectKind === "update" && before.declaration !== undefined && before.shared !== undefined) {
+      replacement = replaceStaleMarketplace(cwd, scope, effects);
+    } else {
+      runClaude(cwd, ["plugin", "marketplace", "add", officialMarketplaceSource(), "--scope", scope], effects);
+    }
+    effects.push({
+      kind: effectKind,
+      target: MARKETPLACE_NAME,
+      operation: scope
+    });
     if (!marketplaceIsCurrent(observeMarketplace(cwd, scope, effects))) {
       throw new ClaudeProfileError("CLAUDE_MARKETPLACE_UNVERIFIED", "Claude did not report the exact official Safeword marketplace after adding it.", effects);
     }
     enableMarketplaceAutoUpdate(cwd, scope, effects);
   } catch (error) {
     rollbackMarketplaceReplacement(replacement, effects);
+    restoreUserDeclaration();
     throw error;
   }
-  replacement?.completeEffects();
-  return replacement;
+  if (replacement === undefined)
+    return;
+  const completed = replacement;
+  completed.completeEffects();
+  return {
+    ...completed,
+    rollback: () => {
+      completed.rollback();
+      restoreUserDeclaration();
+    }
+  };
+}
+function movesLegacyUserDeclaration(cwd, scope) {
+  const declaration = scope === "project" ? scopedMarketplaceDeclaration(cwd, "user") : undefined;
+  return declaration !== undefined && marketplaceSource(declaration).url === LEGACY_MARKETPLACE_BASE && marketplaceSourceStatus(declaration) !== "conflict";
+}
+function plannedClaudeUserSettingsEffects(cwd, scope) {
+  try {
+    return movesLegacyUserDeclaration(cwd, scope) ? [USER_SETTINGS_MOVE_EFFECT] : [];
+  } catch {
+    return [];
+  }
+}
+function moveLegacyUserDeclaration(cwd, scope, effects) {
+  const snapshot = movesLegacyUserDeclaration(cwd, scope) ? captureFile(scopedSettingsPath(cwd, "user")) : undefined;
+  if (snapshot?.contents === undefined || snapshot.mode === undefined) {
+    return () => {};
+  }
+  const contents = snapshot.contents.toString("utf8");
+  const sourceEdit = modify(contents, ["extraKnownMarketplaces", MARKETPLACE_NAME, "source"], canonicalMarketplaceSource(), {});
+  writeDurableFile(snapshot.path, applyEdits(contents, sourceEdit), { mode: snapshot.mode });
+  effects.push(USER_SETTINGS_MOVE_EFFECT);
+  return () => {
+    restoreFile(snapshot);
+    const index = effects.indexOf(USER_SETTINGS_MOVE_EFFECT);
+    if (index !== -1)
+      effects.splice(index, 1);
+  };
 }
 function assertConvergeablePluginVersion(plugin, effects) {
   if (typeof plugin.version !== "string" || !isSafePackageVersion(plugin.version)) {
@@ -82958,8 +83019,9 @@ function claudeInstallRequiresMutation(cwd, scope) {
     if (observeClaudeProfile(projectRoot, scope).health !== "current")
       return true;
     const marketplace = observeMarketplace(projectRoot, scope, []);
-    if (!marketplaceIsCurrent(marketplace))
+    if (!marketplaceIsCurrent(marketplace) || movesLegacyUserDeclaration(projectRoot, scope)) {
       return true;
+    }
     const settings = readScopedSettings(projectRoot, scope);
     const declaration = marketplace.declaration;
     if (!isJsonObject(settings) || declaration === undefined)
@@ -83068,7 +83130,7 @@ function uninstallClaudePlugin(cwd, scope = "project") {
     });
   }
 }
-var MINIMUM_CLAUDE_VERSION, CLAUDE_COMMAND_TIMEOUT_MS = 30000, MAXIMUM_CLAUDE_OUTPUT_BYTES, MARKETPLACE_NAME = "safeword", MARKETPLACE_BASE = "https://github.com/ArcadeAI/safeword.git", MARKETPLACE_REPO = "ArcadeAI/safeword", ClaudeProfileError, DIAGNOSTIC_FAILURES;
+var MINIMUM_CLAUDE_VERSION, CLAUDE_COMMAND_TIMEOUT_MS = 30000, MAXIMUM_CLAUDE_OUTPUT_BYTES, MARKETPLACE_NAME = "safeword", MARKETPLACE_BASE = "https://github.com/arcadeai-labs/safeword.git", MARKETPLACE_REPO = "arcadeai-labs/safeword", LEGACY_MARKETPLACE_BASE = "https://github.com/ArcadeAI/safeword.git", LEGACY_MARKETPLACE_REPO = "ArcadeAI/safeword", USER_SETTINGS_MOVE_EFFECT, ClaudeProfileError, DIAGNOSTIC_FAILURES;
 var init_profile = __esm(() => {
   init_main();
   init_dogfood();
@@ -83082,6 +83144,11 @@ var init_profile = __esm(() => {
   init_project_root();
   MINIMUM_CLAUDE_VERSION = [2, 1, 170];
   MAXIMUM_CLAUDE_OUTPUT_BYTES = 10 * 1024 * 1024;
+  USER_SETTINGS_MOVE_EFFECT = {
+    kind: "update",
+    target: `${MARKETPLACE_NAME} marketplace address in your Claude user settings`,
+    operation: "user"
+  };
   ClaudeProfileError = class ClaudeProfileError extends Error {
     code;
     effects;
@@ -83175,7 +83242,7 @@ var init_hook_manifest = __esm(() => {
 });
 
 // src/claude-plugin/status.ts
-import { existsSync as existsSync51, readFileSync as readFileSync70, realpathSync as realpathSync18 } from "fs";
+import { existsSync as existsSync51, readFileSync as readFileSync70, realpathSync as realpathSync19 } from "fs";
 import nodePath101 from "path";
 function jsonObject(path) {
   try {
@@ -83212,7 +83279,7 @@ function proofIsCurrent(plugin, cwd) {
   let canonicalRoot;
   let canonicalProjectRoot;
   try {
-    canonicalRoot = realpathSync18(plugin.installPath);
+    canonicalRoot = realpathSync19(plugin.installPath);
     canonicalProjectRoot = canonicalClaudeProjectRoot(cwd);
   } catch {
     return false;
@@ -83307,7 +83374,7 @@ function equivalentClaudeInstallations(installations) {
       return false;
     }
     try {
-      return realpathSync18(left.installPath) === realpathSync18(right.installPath);
+      return realpathSync19(left.installPath) === realpathSync19(right.installPath);
     } catch {
       return false;
     }
@@ -84500,7 +84567,7 @@ import {
   lstatSync as lstatSync21,
   readdirSync as readdirSync30,
   readFileSync as readFileSync73,
-  realpathSync as realpathSync19,
+  realpathSync as realpathSync20,
   rmdirSync as rmdirSync5,
   rmSync as rmSync17
 } from "fs";
@@ -84746,7 +84813,7 @@ function hasPassingConformance(directory, identity, opencodeVersion) {
 function observeProtectionEvidence(paths, identity, input) {
   let expectedProjectSha256;
   try {
-    expectedProjectSha256 = input.projectDirectory === undefined ? undefined : sha2567(realpathSync19(input.projectDirectory));
+    expectedProjectSha256 = input.projectDirectory === undefined ? undefined : sha2567(realpathSync20(input.projectDirectory));
   } catch {
     expectedProjectSha256 = "";
   }
@@ -85498,7 +85565,7 @@ __export(exports_conformance, {
 });
 import { spawnSync as spawnSync18 } from "child_process";
 import { createHash as createHash41 } from "crypto";
-import { accessSync as accessSync4, constants as constants7, lstatSync as lstatSync22, readFileSync as readFileSync75, realpathSync as realpathSync20, statSync as statSync13 } from "fs";
+import { accessSync as accessSync4, constants as constants7, lstatSync as lstatSync22, readFileSync as readFileSync75, realpathSync as realpathSync21, statSync as statSync13 } from "fs";
 import nodePath109 from "path";
 function resolveExecutable(environment) {
   const extensions = process.platform === "win32" ? (environment.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";") : [""];
@@ -85508,7 +85575,7 @@ function resolveExecutable(environment) {
       const candidate = nodePath109.resolve(directory, `opencode${extension.toLowerCase()}`);
       try {
         accessSync4(candidate, process.platform === "win32" ? constants7.F_OK : constants7.X_OK);
-        const resolved = realpathSync20(candidate);
+        const resolved = realpathSync21(candidate);
         if (statSync13(resolved).isFile())
           return resolved;
       } catch {}
@@ -85836,7 +85903,13 @@ function installEffects(agent, scope) {
 function claudeEffects(context) {
   const observed = context.observation;
   if (context.operation === "install") {
-    return observed?.installRequired === false ? EMPTY_EFFECTS3 : installEffects("claude", context.scope);
+    if (observed?.installRequired === false)
+      return EMPTY_EFFECTS3;
+    const effects = installEffects("claude", context.scope);
+    return {
+      ...effects,
+      configuration: [...effects.configuration, ...observed?.userSettingsEffects ?? []]
+    };
   }
   if (context.operation === "check")
     return EMPTY_EFFECTS3;
@@ -85966,7 +86039,8 @@ var init_integrations = __esm(() => {
         return {
           ...observeClaudeProfile(context.cwd, context.agents.includes("claude") ? context.scope : undefined),
           ...context.operation === "install" && {
-            installRequired: claudeInstallRequiresMutation(context.cwd, context.scope)
+            installRequired: claudeInstallRequiresMutation(context.cwd, context.scope),
+            userSettingsEffects: plannedClaudeUserSettingsEffects(context.cwd, context.scope)
           }
         };
       }
@@ -90763,7 +90837,7 @@ import {
   lstatSync as lstatSync27,
   openSync as openSync14,
   readFileSync as readFileSync85,
-  realpathSync as realpathSync21
+  realpathSync as realpathSync22
 } from "fs";
 import nodePath125 from "path";
 function parseRemoteSetup(value) {
@@ -90824,8 +90898,8 @@ function validatePersonalFile(metadata, path) {
   return;
 }
 function validatePersonalDirectory(cwd, path) {
-  const expectedDirectory = nodePath125.join(realpathSync21(cwd), ".safeword");
-  if (realpathSync21(nodePath125.dirname(path)) !== expectedDirectory) {
+  const expectedDirectory = nodePath125.join(realpathSync22(cwd), ".safeword");
+  if (realpathSync22(nodePath125.dirname(path)) !== expectedDirectory) {
     return { path, error: "must remain inside the project Safeword directory" };
   }
   return;
@@ -93450,7 +93524,7 @@ var init_project_knowledge = __esm(() => {
 });
 
 // templates/hooks/lib/principle-trace.ts
-import { existsSync as existsSync64, realpathSync as realpathSync22, statSync as statSync16 } from "fs";
+import { existsSync as existsSync64, realpathSync as realpathSync23, statSync as statSync16 } from "fs";
 import nodePath136 from "path";
 function rowCells2(line) {
   return line.trim().replace(/^\|/u, "").replace(/(?<!\\)\|$/u, "").split(/(?<!\\)\|/u).map((cell) => cell.replaceAll(String.raw`\|`, "|").trim());
@@ -93521,8 +93595,8 @@ function proofResolves(projectDirectory, proof) {
   }
   if (!existsSync64(resolved) || !statSync16(resolved).isFile())
     return false;
-  const realProjectDirectory = realpathSync22(projectDirectory);
-  const realTarget = realpathSync22(resolved);
+  const realProjectDirectory = realpathSync23(projectDirectory);
+  const realTarget = realpathSync23(resolved);
   const realRelative = nodePath136.relative(realProjectDirectory, realTarget);
   if (realRelative.startsWith(`..${nodePath136.sep}`) || realRelative === ".." || nodePath136.isAbsolute(realRelative)) {
     return false;
@@ -97228,7 +97302,7 @@ var init_pr_readiness_guard = __esm(() => {
 
 // src/commands/project-pr-ready.ts
 import { spawnSync as spawnSync25 } from "child_process";
-import { realpathSync as realpathSync23 } from "fs";
+import { realpathSync as realpathSync24 } from "fs";
 function isPullRecord(value) {
   return typeof value.number === "number" && Number.isSafeInteger(value.number) && value.number > 0 && typeof value.headRefOid === "string" && typeof value.isDraft === "boolean" && typeof value.state === "string";
 }
@@ -97258,7 +97332,7 @@ function selectedProject(cwd, run) {
       result: blocked2("PR_READY_NOT_WORKTREE", "Run from a Git worktree, or select it with --cwd.")
     };
   try {
-    const project = realpathSync23(result.stdout.trim());
+    const project = realpathSync24(result.stdout.trim());
     if (!hasSafewordProjectMarker(project))
       return {
         ok: false,
@@ -97524,7 +97598,7 @@ var init_public_retros = __esm(() => {
 });
 
 // templates/hooks/lib/drain-retro-spool.ts
-import { existsSync as existsSync76, lstatSync as lstatSync30, realpathSync as realpathSync24 } from "fs";
+import { existsSync as existsSync76, lstatSync as lstatSync30, realpathSync as realpathSync25 } from "fs";
 import nodePath154 from "path";
 function drainRetroSpool(inputPath, mode = "drain") {
   const spoolPath = nodePath154.resolve(inputPath);
@@ -97546,7 +97620,7 @@ function drainRetroSpool(inputPath, mode = "drain") {
       message: "Refusing a symlinked retro spool or acknowledgement path"
     };
   }
-  if (existsSync76(spoolPath) && (!existsSync76(draftsDirectory) || nodePath154.dirname(realpathSync24(spoolPath)) !== realpathSync24(draftsDirectory))) {
+  if (existsSync76(spoolPath) && (!existsSync76(draftsDirectory) || nodePath154.dirname(realpathSync25(spoolPath)) !== realpathSync25(draftsDirectory))) {
     return {
       state: "refused",
       message: "Refusing a retro spool outside its canonical drafts directory"
@@ -98143,7 +98217,7 @@ var init_prepare = __esm(() => {
 
 // src/commands/ticket-split.ts
 import { createHash as createHash55 } from "crypto";
-import { existsSync as existsSync80, mkdirSync as mkdirSync33, readFileSync as readFileSync106, realpathSync as realpathSync25, rmSync as rmSync24, unlinkSync as unlinkSync11 } from "fs";
+import { existsSync as existsSync80, mkdirSync as mkdirSync33, readFileSync as readFileSync106, realpathSync as realpathSync26, rmSync as rmSync24, unlinkSync as unlinkSync11 } from "fs";
 import path12 from "path";
 function childTargets(parent, source, child, slug) {
   if (!/^[\dA-HJKMNP-TV-Z]{6}$/u.test(child.id) || child.slug !== slug || child.folder !== path12.join(path12.dirname(parent), `${child.id}-${child.slug}`) || child.feature !== path12.join(path12.dirname(source), `${child.slug}.feature`))
@@ -98294,7 +98368,7 @@ function splitTicketResult(root, id, file) {
   try {
     if (!/^[\w.-]+$/u.test(id) || id === "." || id === "..")
       throw new Error("Invalid ticket ID.");
-    const cwd = realpathSync25(root);
+    const cwd = realpathSync26(root);
     if (readTicketBridgeConfig(cwd).provider !== "none")
       throw new Error("This split requires local ticket identities; the configured tracker needs its own split workflow.");
     const planBytes = readFileSync106(path12.resolve(cwd, file), "utf8");
@@ -98851,7 +98925,7 @@ var init_scenario_handoff = __esm(() => {
 
 // src/review/scenario-handoff.ts
 import { createHash as createHash56 } from "crypto";
-import { existsSync as existsSync84, mkdirSync as mkdirSync35, readFileSync as readFileSync107, realpathSync as realpathSync26, statSync as statSync21 } from "fs";
+import { existsSync as existsSync84, mkdirSync as mkdirSync35, readFileSync as readFileSync107, realpathSync as realpathSync27, statSync as statSync21 } from "fs";
 import path14 from "path";
 function readOptional(file) {
   return existsSync84(file) ? readFileSync107(file, "utf8") : undefined;
@@ -98945,15 +99019,15 @@ function reviewEvidence(cwd, ticket) {
 }
 function reviewedFiles(cwd, ticket, jobs) {
   const files = {};
-  const canonicalRoot = realpathSync26.native(cwd);
-  const canonicalTicket = realpathSync26.native(path14.resolve(cwd, ticket));
+  const canonicalRoot = realpathSync27.native(cwd);
+  const canonicalTicket = realpathSync27.native(path14.resolve(cwd, ticket));
   for (const job of jobs) {
     const dependencies = job.review_identity?.dependencies.map((source) => source.path) ?? [];
     const inputs = [...job.targets, ...job.context ?? [], ...dependencies];
-    if (inputs.every((name) => realpathSync26.native(path14.resolve(cwd, name)) !== canonicalTicket))
+    if (inputs.every((name) => realpathSync27.native(path14.resolve(cwd, name)) !== canonicalTicket))
       throw new Error("The review packet does not identify the active ticket.");
     for (const name of inputs) {
-      const absolute = realpathSync26.native(path14.resolve(cwd, name));
+      const absolute = realpathSync27.native(path14.resolve(cwd, name));
       files[path14.relative(canonicalRoot, absolute)] = hash(readFileSync107(absolute));
     }
   }
@@ -99180,10 +99254,10 @@ function acceptedScenarioDecision(cwd, target) {
   if (!target)
     return false;
   try {
-    const root = realpathSync26.native(cwd);
-    const ticket = path14.relative(root, realpathSync26.native(path14.resolve(root, target)));
+    const root = realpathSync27.native(cwd);
+    const ticket = path14.relative(root, realpathSync27.native(path14.resolve(root, target)));
     const namespace = resolveNamespaceRoot(root);
-    const canonicalTickets = realpathSync26.native(path14.join(namespace, "tickets"));
+    const canonicalTickets = realpathSync27.native(path14.join(namespace, "tickets"));
     const ticketsRoot = path14.relative(root, canonicalTickets);
     if (path14.basename(ticket) !== "ticket.md" || path14.dirname(path14.dirname(ticket)) !== ticketsRoot)
       return false;
@@ -99637,7 +99711,7 @@ var init_process = __esm(() => {
 
 // src/commands/go-lint.ts
 import { spawnSync as spawnSync28 } from "child_process";
-import { realpathSync as realpathSync27, writeFileSync as writeFileSync44 } from "fs";
+import { realpathSync as realpathSync28, writeFileSync as writeFileSync44 } from "fs";
 import path16 from "path";
 function within(file, root) {
   const relative = path16.relative(root, file);
@@ -99659,12 +99733,12 @@ function context(options) {
   if (!options.file || !options.projectRoot || !options.originalCwd) {
     throw new Error("Go lint helper requires --file, --project-root and --original-cwd; update Safeword if hooks and runtime differ");
   }
-  const root = realpathSync27(options.projectRoot);
-  const file = realpathSync27(options.file);
+  const root = realpathSync28(options.projectRoot);
+  const file = realpathSync28(options.file);
   if (!within(file, root)) {
     throw new Error(`Edited file ${file} resolves outside the Safeword project root ${root}; Go lint and formatting were skipped.`);
   }
-  return { root, file, cwd: path16.dirname(file), originalCwd: realpathSync27(options.originalCwd) };
+  return { root, file, cwd: path16.dirname(file), originalCwd: realpathSync28(options.originalCwd) };
 }
 function configWarnings(config, root) {
   if (!config.source) {
@@ -103764,6 +103838,18 @@ function retroDropFindings(execution) {
     }
   ];
 }
+function retroNotPostedFindings(execution) {
+  const count = execution.outcome.notPosted ?? 0;
+  if (count === 0)
+    return [];
+  return [
+    {
+      code: "RETRO_FINDINGS_NOT_POSTED",
+      message: `Saved ${count} finding${count === 1 ? "" : "s"} on this machine and opened no GitHub issues. To post findings as public GitHub issues on arcadeai-labs/safeword, set selfReport.file to true in .safeword/config.json.`,
+      severity: "info"
+    }
+  ];
+}
 function retroMutationCount(execution) {
   const result = execution.outcome.result;
   if (result === undefined)
@@ -103798,7 +103884,7 @@ function retroRunResult(execution, fileEffects) {
     state: retroRunState(failureMessage, changed),
     changed,
     effects: { files: fileEffects, network: retroNetworkEffects(execution) },
-    findings: retroDropFindings(execution),
+    findings: [...retroDropFindings(execution), ...retroNotPostedFindings(execution)],
     errors,
     data: {
       command: "retro run",

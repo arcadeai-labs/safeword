@@ -1,7 +1,7 @@
 ---
 name: check-retros
 description: Inspects SafeWord's production retro collector, durable relay, receipts, and filed GitHub issues. Use when checking whether retros are flowing, investigating a receipt or queue state, or reviewing recent retro submissions. Do not use to submit a retro or mutate production recovery state.
-compatibility: Requires Node.js 22+, scoped retro operator credentials via environment or macOS Keychain, Railway CLI access to the production project, GitHub CLI access to ArcadeAI/safeword, and outbound HTTPS.
+compatibility: Requires Node.js 22+, scoped retro operator credentials via environment or macOS Keychain, Railway CLI access to the production project, GitHub CLI access to arcadeai-labs/safeword, and outbound HTTPS.
 audience: maintainer
 ---
 
@@ -26,7 +26,7 @@ Inspect the repository's production retro system without exposing credentials or
 - Collector service: `retro-collector`
 - Relay health: `https://retro-relay-production.up.railway.app/health`
 - Collector health: `https://retro-collector-production.up.railway.app/health`
-- Upstream tracker: `ArcadeAI/safeword`
+- Upstream tracker: `arcadeai-labs/safeword`
 
 ## Routine check
 
@@ -42,7 +42,7 @@ Inspect the repository's production retro system without exposing credentials or
 3. List recent filed retros:
 
    ```sh
-   gh issue list --repo ArcadeAI/safeword --state all --label retro \
+   gh issue list --repo arcadeai-labs/safeword --state all --label retro \
      --limit 20 --json number,title,state,createdAt,updatedAt,url,labels
    ```
 
@@ -73,7 +73,7 @@ node "$ROOT/.claude/skills/check-retros/scripts/check-retros.mjs" "$@"
 Read the raw REST representation directly:
 
 ```sh
-gh api repos/ArcadeAI/safeword/issues/<issue-number> \
+gh api repos/arcadeai-labs/safeword/issues/<issue-number> \
   --jq 'if has("pull_request") then error("number is a pull request") else {number, title, state, labels: [.labels[].name], body} end'
 ```
 

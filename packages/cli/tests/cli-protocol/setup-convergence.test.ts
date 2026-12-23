@@ -321,7 +321,7 @@ describe('convergent setup', () => {
             safeword: {
               source: {
                 source: 'git',
-                url: 'https://github.com/ArcadeAI/safeword.git',
+                url: 'https://github.com/arcadeai-labs/safeword.git',
                 ref: 'stable',
               },
             },
