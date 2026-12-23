@@ -38451,7 +38451,7 @@ function readPlanningAuthor(root, phase, identity, verifyWholeCopy = true) {
   return bytes.toString("utf8");
 }
 function packagedPlanningAuthor(phase, verifyWholeCopy = true) {
-  const copies = typeof { "product-plan": { relativePath: "skills/bdd/references/DISCOVERY.md", sha256: "ee6cd2a830b699f343c53400bfe67a15a4141c1a64c82b4db6c511da5a367f15" }, "plan-implementation": { relativePath: "skills/bdd/references/PLAN_IMPLEMENTATION.md", sha256: "9fa9504c269cf497848bea8632aad1a3010383f32ffd558875917f497aaf04d4" }, "plan-execution": { relativePath: "skills/bdd/references/PLAN_EXECUTION.md", sha256: "02006c6e8cae136f1cff03fa58642603c3453ff790da23acfa4bf09a95932277" } } === "object" ? { "product-plan": { relativePath: "skills/bdd/references/DISCOVERY.md", sha256: "ee6cd2a830b699f343c53400bfe67a15a4141c1a64c82b4db6c511da5a367f15" }, "plan-implementation": { relativePath: "skills/bdd/references/PLAN_IMPLEMENTATION.md", sha256: "9fa9504c269cf497848bea8632aad1a3010383f32ffd558875917f497aaf04d4" }, "plan-execution": { relativePath: "skills/bdd/references/PLAN_EXECUTION.md", sha256: "02006c6e8cae136f1cff03fa58642603c3453ff790da23acfa4bf09a95932277" } } : PLANNING_AUTHOR_COPIES;
+  const copies = typeof { "product-plan": { relativePath: "skills/bdd/references/DISCOVERY.md", sha256: "e720dc98aff1b513f93cc248bbe93ee4606cd1100a1de94b968ff106b5b521d7" }, "plan-implementation": { relativePath: "skills/bdd/references/PLAN_IMPLEMENTATION.md", sha256: "1a39b283115a57a5006cf64dd4bf50dfc8751d716990b8343467ec2be426cf84" }, "plan-execution": { relativePath: "skills/bdd/references/PLAN_EXECUTION.md", sha256: "a62308bd8035d1ee7da2d130331bf46214c733b485c639f2610c3b4d2f723fb3" } } === "object" ? { "product-plan": { relativePath: "skills/bdd/references/DISCOVERY.md", sha256: "e720dc98aff1b513f93cc248bbe93ee4606cd1100a1de94b968ff106b5b521d7" }, "plan-implementation": { relativePath: "skills/bdd/references/PLAN_IMPLEMENTATION.md", sha256: "1a39b283115a57a5006cf64dd4bf50dfc8751d716990b8343467ec2be426cf84" }, "plan-execution": { relativePath: "skills/bdd/references/PLAN_EXECUTION.md", sha256: "a62308bd8035d1ee7da2d130331bf46214c733b485c639f2610c3b4d2f723fb3" } } : PLANNING_AUTHOR_COPIES;
   return readPlanningAuthor(packageRoot(), phase, copies[phase], verifyWholeCopy);
 }
 function assertActivePlanningAuthorCopy(cwd, phase) {
@@ -71331,17 +71331,21 @@ function terminalResult(cwd, record) {
     data: { command: "review status", status: "failed", review_id: record.id }
   });
 }
+function readTargets(cwd, record) {
+  const targets = effectiveReviewTargets(cwd, record) ?? record.targets;
+  return targets.map((target) => nodePath68.resolve(cwd, target));
+}
 function sameWorkReviews(cwd, approval) {
   if (!existsSync28(jobsDirectory(cwd)))
     return [];
-  const reviewed = new Set(approval.targets.map((target) => nodePath68.resolve(cwd, target)));
+  const reviewed = new Set(readTargets(cwd, approval));
   return readdirSync15(jobsDirectory(cwd)).filter((name) => /^[a-f\d-]{36}\.json$/u.test(name) && name !== `${approval.id}.json`).flatMap((name) => {
     try {
       return [readJob(cwd, name.slice(0, -5))];
     } catch {
       return [];
     }
-  }).filter((other) => other.kind === approval.kind && other.targets.some((target) => reviewed.has(nodePath68.resolve(cwd, target)))).toSorted((left, right) => right.started_at.localeCompare(left.started_at));
+  }).filter((other) => other.kind === approval.kind && readTargets(cwd, other).some((target) => reviewed.has(target))).toSorted((left, right) => right.started_at.localeCompare(left.started_at));
 }
 function supersedingReview(cwd, approval) {
   if (!PHASE_EXIT_KINDS.has(approval.kind))

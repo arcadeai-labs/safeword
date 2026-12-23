@@ -9009,6 +9009,12 @@ function applyEdits(text, edits) {
   return text;
 }
 
+// ../templates/hooks/lib/child-exit.ts
+function spawnFailureError(result) {
+  const code = result.error?.code;
+  return code === 'EPIPE' && result.status !== null ? void 0 : result.error;
+}
+
 // ../templates/hooks/lib/dogfood.ts
 import { existsSync, readFileSync } from 'node:fs';
 import nodePath from 'node:path';
@@ -9381,7 +9387,7 @@ var CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/scenario-handoff.ts':
         '78e5f41d9e4d69802968b56c623cb4154e662ab532d8102c577538d2f6d0b719',
       '.safeword/hooks/session-architecture-heal.ts':
-        '8eedd3ac81844dd2676505d313135c24c8d9ad0b7eec2f7f7734c0870cb7ae90',
+        'df1a80f23728a6a084ae728b83e23dd831fd4236da6e670ddeb5473bc3da6355',
       '.safeword/hooks/session-auto-upgrade.ts':
         '58403ff9922ae1423becd4e9a682fb91d9b68db4881f4c0d8c5e46edc3ea8fc2',
       '.safeword/hooks/session-bun-check.sh':
@@ -9393,7 +9399,7 @@ var CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/session-dependency-readiness.ts':
         '12f2c4e6d598ba26a385d534c146d56788b04e71605e917cbdf3f9f254571c31',
       '.safeword/hooks/session-lint-check.ts':
-        '7278a5b62db029b9eb7f4438a7a58d60fe9790c57b6e2fa8a8be645ae8bda88b',
+        'b4fcd8f763c9951f2255dfb48de8cb2f2ee0fbb3af392b17111a8e3a0e3e6027',
       '.safeword/hooks/session-reply-format.ts':
         '41f7578e93188d5efacdd9ecbf29f72753a6fe98bca71fe321c61f547aeb8532',
       '.safeword/hooks/session-safeword-context.ts':
@@ -9401,7 +9407,7 @@ var CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/session-start-reentry.ts':
         'b9f02a92eec2b195833660e9f5becab80e44a217094c188cd47b4ca9f7d1900d',
       '.safeword/hooks/session-version.ts':
-        '7480f836ec466c06b9bc81384710fa32e33fce67070788b1766965282d778e72',
+        '86dcaa6afab2b74c42328b6fccc974c9eec8d7faba8cdf4086c8d464aa1828a1',
       '.safeword/hooks/stop-quality.ts':
         'a0f9a8f60552c5ef56aa5710a7ce622b74bc4a9542829cb558df48913a0ea62e',
       '.safeword/hooks/stop-reentry.ts':
@@ -13192,8 +13198,9 @@ function runFunctionalCommand(arguments_, input, captureOutput = false) {
     maxBuffer: 10 * 1024 * 1024,
     stdio: ['pipe', captureOutput ? 'pipe' : 'inherit', 'inherit'],
   });
-  if (result.error !== void 0) {
-    process.stderr.write(`Safeword hook command could not start: ${result.error.message}
+  const error = spawnFailureError(result);
+  if (error !== void 0) {
+    process.stderr.write(`Safeword hook command could not start: ${error.message}
 `);
   }
   return {
@@ -13575,6 +13582,16 @@ function verifyPlugin(event, pluginRoot) {
     const identity = readIdentity(pluginRoot);
     verifyManifest(pluginRoot, identity);
     const verifiedAssets = verifyInventory(pluginRoot, identity);
+    const packageContent = verifiedAssets.get('package.json');
+    if (packageContent === void 0) {
+      throw new Error('Safeword Claude plugin verified package metadata is unavailable.');
+    }
+    const { version } = JSON.parse(packageContent.toString('utf8'));
+    if (identity.plugin_version.trim() === '' || identity.plugin_version !== version) {
+      throw new Error(
+        'Safeword Claude plugin identity version does not match its bundled runtime version.',
+      );
+    }
     const eventGroupsContent = verifiedAssets.get('runtime/event-groups.json');
     if (eventGroupsContent === void 0) {
       throw new Error('Safeword Claude plugin verified event groups are unavailable.');
@@ -13719,6 +13736,7 @@ function mainUnsafe(event, mode, command) {
   const verification = verifyPlugin(event, pluginRoot);
   if (verification.kind === 'damaged') return emitDamagedPlugin(verification);
   const { eventGroupsContent, identity } = verification;
+  process.env.SAFEWORD_PLUGIN_VERSION = identity.plugin_version;
   const execution = executeVerifiedPlugin({
     event,
     mode,

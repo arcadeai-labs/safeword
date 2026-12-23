@@ -64,6 +64,8 @@ export interface ReviewReceipt {
   readonly actualReviewer?: string;
   /** Model explicitly pinned on the coordinator route, when one was pinned. */
   readonly reviewerModel?: string;
+  /** Newer review of the same work that has not approved, so this one no longer decides. */
+  readonly supersededBy?: string;
 }
 
 /**
@@ -279,7 +281,9 @@ export function receiptGateVerdict(claim: StampClaim, receipt?: ReviewReceipt): 
       reason:
         receipt.status === 'stale'
           ? `review ${receipt.reviewId} is stale — its sources changed after the review; rerun it against the current sources`
-          : `review ${receipt.reviewId} did not approve (status: ${receipt.status ?? 'unknown'})`,
+          : receipt.status === 'superseded'
+            ? `review ${receipt.reviewId} no longer counts — newer review ${receipt.supersededBy ?? 'of the same files'} has not approved; wait for it, or address its findings and run a new review`
+            : `review ${receipt.reviewId} did not approve (status: ${receipt.status ?? 'unknown'})`,
     };
 
   // A stamp reports the coordinator's provenance verdict; the receipt is where

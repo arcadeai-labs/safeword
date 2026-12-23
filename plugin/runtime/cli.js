@@ -1456,7 +1456,7 @@ var init_pyproject_manifest = () => {};
 
 // src/utils/architecture-fingerprint.ts
 import { createHash } from "crypto";
-import { readdirSync as readdirSync4, readFileSync as readFileSync6 } from "fs";
+import { readdirSync as readdirSync4, readFileSync as readFileSync6, statSync as statSync3 } from "fs";
 import nodePath9 from "path";
 function collectShapeInputs(projectDirectory, skeleton) {
   return {
@@ -1537,10 +1537,15 @@ function collectSchemaFiles(projectDirectory) {
   return schemaFiles.toSorted(byString);
 }
 function scanDirectoryForSchema(projectDirectory, directory, schemaFiles, pending) {
+  if (isRootVenvSitePackages(projectDirectory, directory))
+    return;
   let entries;
   try {
     entries = readdirSync4(directory, { withFileTypes: true });
   } catch {
+    return;
+  }
+  if (directory !== projectDirectory && entries.some((entry) => entry.name === "pyvenv.cfg" && entry.isFile())) {
     return;
   }
   for (const entry of entries) {
@@ -1552,6 +1557,20 @@ function scanDirectoryForSchema(projectDirectory, directory, schemaFiles, pendin
       const absolutePath = nodePath9.join(directory, entry.name);
       schemaFiles.push(nodePath9.relative(projectDirectory, absolutePath).replaceAll("\\", "/"));
     }
+  }
+}
+function isRootVenvSitePackages(projectDirectory, directory) {
+  const parts = nodePath9.relative(projectDirectory, directory).toLowerCase().split(nodePath9.sep);
+  if (parts[0] !== "lib" && parts[0] !== "lib64" || parts.at(-1) !== "site-packages")
+    return false;
+  if (parts.length !== 2 && (parts.length !== 3 || !/^python\d+\.\d+t?$/u.test(parts[1] ?? "")))
+    return false;
+  try {
+    return statSync3(nodePath9.join(projectDirectory, "pyvenv.cfg"), {
+      throwIfNoEntry: false
+    })?.isFile() === true;
+  } catch {
+    return false;
   }
 }
 var SCHEMA_EXTENSIONS, SHAPE_SCAN_EXCLUDED_DIRECTORIES, byString = (a, b) => a.localeCompare(b);
@@ -3633,17 +3652,17 @@ var init_historical_catalogue_generated = __esm(() => {
         ".safeword/hooks/prompt-retro-nudge.ts": "78353d6f47adb0ed9969e83b40429d5792a98789dff67ec0bc4d5a024b1da457",
         ".safeword/hooks/prompt-timestamp.ts": "d7939e98528717fed556adf65dcb9fd3c24fac530ba76be2db9c5faebbac27f3",
         ".safeword/hooks/scenario-handoff.ts": "78e5f41d9e4d69802968b56c623cb4154e662ab532d8102c577538d2f6d0b719",
-        ".safeword/hooks/session-architecture-heal.ts": "8eedd3ac81844dd2676505d313135c24c8d9ad0b7eec2f7f7734c0870cb7ae90",
+        ".safeword/hooks/session-architecture-heal.ts": "df1a80f23728a6a084ae728b83e23dd831fd4236da6e670ddeb5473bc3da6355",
         ".safeword/hooks/session-auto-upgrade.ts": "58403ff9922ae1423becd4e9a682fb91d9b68db4881f4c0d8c5e46edc3ea8fc2",
         ".safeword/hooks/session-bun-check.sh": "47e97a2f787228347213521d8391ab6b001e19270aed8e2795f13d6ea0603c29",
         ".safeword/hooks/session-cleanup-quality.ts": "cfabcc1d6b07b9423f497d32624e99824631131c3749ae1d1ff615b054d49e64",
         ".safeword/hooks/session-compact-context.ts": "9b5276e301d827172bc25bb19e72a52de36eab53b49e7b9bf9385e407e0f851b",
         ".safeword/hooks/session-dependency-readiness.ts": "12f2c4e6d598ba26a385d534c146d56788b04e71605e917cbdf3f9f254571c31",
-        ".safeword/hooks/session-lint-check.ts": "7278a5b62db029b9eb7f4438a7a58d60fe9790c57b6e2fa8a8be645ae8bda88b",
+        ".safeword/hooks/session-lint-check.ts": "b4fcd8f763c9951f2255dfb48de8cb2f2ee0fbb3af392b17111a8e3a0e3e6027",
         ".safeword/hooks/session-reply-format.ts": "41f7578e93188d5efacdd9ecbf29f72753a6fe98bca71fe321c61f547aeb8532",
         ".safeword/hooks/session-safeword-context.ts": "0c54231000694c482d4b2c92fa1bf55f4c6211910c310f2d29836cdb61719937",
         ".safeword/hooks/session-start-reentry.ts": "b9f02a92eec2b195833660e9f5becab80e44a217094c188cd47b4ca9f7d1900d",
-        ".safeword/hooks/session-version.ts": "7480f836ec466c06b9bc81384710fa32e33fce67070788b1766965282d778e72",
+        ".safeword/hooks/session-version.ts": "86dcaa6afab2b74c42328b6fccc974c9eec8d7faba8cdf4086c8d464aa1828a1",
         ".safeword/hooks/stop-quality.ts": "a0f9a8f60552c5ef56aa5710a7ce622b74bc4a9542829cb558df48913a0ea62e",
         ".safeword/hooks/stop-reentry.ts": "a84d34d0798c83177d6ccc733299e9632e8485b700ef92ec53f153d68a1cfba5",
         ".safeword/hooks/stop-retro-filing.ts": "e9c1d905b4f394d04a97e6892a8f8ecb9c44d067c31c86a39590c2e5b450c05a",
@@ -14411,23 +14430,9 @@ ${thresholds}
 `;
 }
 function generateSafewordClippyConfig(existingConfig, cwd) {
-  if (!existingConfig) {
-    return `# Safeword clippy config - standalone (no project config to merge)
-# Used by hooks for LLM enforcement.
-
-${generateClippyThresholds()}
-`;
-  }
-  const configPath = nodePath20.join(cwd, existingConfig);
-  if (!existsSync7(configPath)) {
-    return `# Safeword clippy config - standalone (no project config to merge)
-# Used by hooks for LLM enforcement.
-
-${generateClippyThresholds()}
-`;
-  }
   try {
-    const content = readFileSync12(configPath, "utf8");
+    const configPath = existingConfig && nodePath20.join(cwd, existingConfig);
+    const content = configPath && existsSync7(configPath) ? readFileSync12(configPath, "utf8") : generateClippyConfig();
     const customerKeys = parseClippyKeys(content);
     const gapEntries = Object.entries(SAFEWORD_CLIPPY_THRESHOLDS).filter(([key]) => !customerKeys.has(key)).map(([key, value]) => `${key} = ${String(value)}`);
     const safewordSection = gapEntries.length > 0 ? `
@@ -16592,6 +16597,7 @@ ${NAMESPACE_GITIGNORE_PATTERNS}
       ".safeword/hooks/lib/jsonl-spool.ts": { template: "hooks/lib/jsonl-spool.ts" },
       ".safeword/hooks/lib/namespace-root.ts": { template: "hooks/lib/namespace-root.ts" },
       ".safeword/hooks/lib/project-directory.ts": { template: "hooks/lib/project-directory.ts" },
+      ".safeword/hooks/lib/child-exit.ts": { template: "hooks/lib/child-exit.ts" },
       ".safeword/hooks/lib/drain-retro-spool.ts": { template: "hooks/lib/drain-retro-spool.ts" },
       ".safeword/hooks/lib/retro-draft-spool.ts": { template: "hooks/lib/retro-draft-spool.ts" },
       ".safeword/hooks/lib/retro-debug.ts": { template: "hooks/lib/retro-debug.ts" },
@@ -18910,7 +18916,7 @@ var init_legacy_global_guidance = __esm(() => {
 
 // src/utils/profile-lock.ts
 import { randomUUID as randomUUID3 } from "crypto";
-import { mkdirSync as mkdirSync7, readFileSync as readFileSync19, rmSync as rmSync5, statSync as statSync3, writeFileSync as writeFileSync8 } from "fs";
+import { mkdirSync as mkdirSync7, readFileSync as readFileSync19, rmSync as rmSync5, statSync as statSync4, writeFileSync as writeFileSync8 } from "fs";
 import nodePath30 from "path";
 function readRecord(path) {
   try {
@@ -18925,7 +18931,7 @@ function lockAge(path, now) {
   if (record !== undefined)
     return now - record.acquired_at;
   try {
-    return now - statSync3(path).mtimeMs;
+    return now - statSync4(path).mtimeMs;
   } catch {
     return 0;
   }
@@ -20892,7 +20898,7 @@ var init_retro_debug = __esm(() => {
 // templates/hooks/lib/retro-draft-spool.ts
 import { spawnSync as spawnSync3 } from "child_process";
 import { createHash as createHash10 } from "crypto";
-import { appendFileSync as appendFileSync3, existsSync as existsSync15, mkdirSync as mkdirSync9, readFileSync as readFileSync25, rmSync as rmSync7, statSync as statSync4 } from "fs";
+import { appendFileSync as appendFileSync3, existsSync as existsSync15, mkdirSync as mkdirSync9, readFileSync as readFileSync25, rmSync as rmSync7, statSync as statSync5 } from "fs";
 import nodePath39 from "path";
 function spoolName(sessionId) {
   return `${sessionId.replaceAll(/[^\w.-]/g, "_").slice(0, 80) || "unknown"}${SPOOL_EXTENSION}`;
@@ -21071,7 +21077,7 @@ function withSpoolLock(file, operation, onBusy, waitMs = LOCK_WAIT_MS) {
 }
 function lockIsStale(lock) {
   try {
-    return Date.now() - statSync4(lock).mtimeMs > LOCK_STALE_MS;
+    return Date.now() - statSync5(lock).mtimeMs > LOCK_STALE_MS;
   } catch {
     return false;
   }
@@ -33819,7 +33825,7 @@ import {
   mkdtempSync as mkdtempSync4,
   readFileSync as readFileSync30,
   realpathSync as realpathSync8,
-  statSync as statSync5,
+  statSync as statSync6,
   writeFileSync as writeFileSync11
 } from "fs";
 import { platform, tmpdir as tmpdir2 } from "os";
@@ -34215,7 +34221,7 @@ function physicalProjectPath(projectDirectory) {
 function physicalOutboxPath(outboxDirectory) {
   try {
     const physicalOutbox = realpathSync8(outboxDirectory);
-    return statSync5(physicalOutbox).isDirectory() ? physicalOutbox : undefined;
+    return statSync6(physicalOutbox).isDirectory() ? physicalOutbox : undefined;
   } catch {
     return;
   }
@@ -34543,7 +34549,7 @@ function publicHarness(agent) {
     return "codex";
   return agent === "cursor" ? "cursor" : undefined;
 }
-function localRetroHostClass(agent, environment, socketStatus = statSync5) {
+function localRetroHostClass(agent, environment, socketStatus = statSync6) {
   if (agent !== "cursor")
     return nonCursorHostClass(agent, environment, socketStatus);
   const cursorSocketConfigured = environment.CURSOR_AGENT_SOCKET !== undefined;
@@ -38709,7 +38715,7 @@ import {
   openSync as openSync6,
   readFileSync as readFileSync38,
   rmSync as rmSync9,
-  statSync as statSync6,
+  statSync as statSync7,
   writeFileSync as writeFileSync13
 } from "fs";
 import { tmpdir as tmpdir3 } from "os";
@@ -38813,7 +38819,7 @@ function captureBlob(request, blob, destination) {
   } finally {
     closeSync6(descriptor);
   }
-  if (statSync6(destination).size !== blob.bytes)
+  if (statSync7(destination).size !== blob.bytes)
     unavailable("Git returned an incomplete lockfile baseline");
   const bytes = readFileSync38(destination);
   lockfileText(bytes, `${request.relative} baseline`);
@@ -38821,7 +38827,7 @@ function captureBlob(request, blob, destination) {
 }
 function setMode(path, executable) {
   chmodSync3(path, executable ? 493 : 420);
-  if (Boolean(statSync6(path).mode & 73) !== executable) {
+  if (Boolean(statSync7(path).mode & 73) !== executable) {
     unavailable("This host cannot preserve the lockfile executable mode for review");
   }
 }
@@ -38868,7 +38874,7 @@ function reconstruct(request, directory, isolatedGit, beforeBytes, file) {
     "--whitespace=nowarn",
     patchPath
   ], request.environment);
-  const observed = statSync6(replayPath);
+  const observed = statSync7(replayPath);
   if (applied.status !== 0 || observed.size !== request.bytes.length || digest3(readFileSync38(replayPath)) !== file.representation.source_sha256 || Boolean(observed.mode & 73) !== request.executable) {
     unavailable("The displayed lockfile patch does not reconstruct the exact captured source bytes and mode");
   }
@@ -38913,7 +38919,7 @@ function capturePatch(request, directory, blob) {
   ], request.environment);
   if (run.status !== 1)
     unavailable("No complete changed lockfile patch is available");
-  if (statSync6(patch).size > request.maxFileBytes)
+  if (statSync7(patch).size > request.maxFileBytes)
     tooLarge("Lockfile patch", request.maxFileBytes);
   const raw = lockfileText(readFileSync38(patch), request.relative);
   const content = displayedPatch(raw, request.relative);
@@ -57371,12 +57377,12 @@ var init_planning_context_identity = __esm(() => {
 });
 
 // src/utils/architecture-records.ts
-import { readdirSync as readdirSync10, statSync as statSync7 } from "fs";
+import { readdirSync as readdirSync10, statSync as statSync8 } from "fs";
 import nodePath59 from "path";
 function listArchitectureRecords(resolvedPath) {
   let stats;
   try {
-    stats = statSync7(resolvedPath, { throwIfNoEntry: false });
+    stats = statSync8(resolvedPath, { throwIfNoEntry: false });
   } catch {
     return { kind: "absent", records: [] };
   }
@@ -70415,6 +70421,7 @@ var init_ledger_progress = __esm(() => {
 var exports_job = {};
 __export(exports_job, {
   approvedRetrospectiveReview: () => approvedRetrospectiveReview,
+  canDecideReview: () => canDecideReview,
   cancelReviewJob: () => cancelReviewJob,
   completeReviewJob: () => completeReviewJob,
   executableRedGate: () => executableRedGate,
@@ -70443,7 +70450,7 @@ import {
   readFileSync as readFileSync44,
   realpathSync as realpathSync12,
   renameSync as renameSync9,
-  statSync as statSync8,
+  statSync as statSync9,
   unlinkSync as unlinkSync5,
   writeFileSync as writeFileSync16,
   writeSync
@@ -70785,7 +70792,7 @@ function withFileLock(lock, operation) {
     const ownedLock = fstatSync5(descriptor);
     closeSync9(descriptor);
     try {
-      const currentLock = statSync8(lock);
+      const currentLock = statSync9(lock);
       if (currentLock.dev === ownedLock.dev && currentLock.ino === ownedLock.ino)
         unlinkSync5(lock);
     } catch {}
@@ -70793,11 +70800,11 @@ function withFileLock(lock, operation) {
 }
 function recoverStaleLock(lock) {
   try {
-    const inspected = statSync8(lock);
+    const inspected = statSync9(lock);
     const owner = Number(readFileSync44(lock, "utf8"));
-    const invalidOwnerIsOld = !isProcessId(owner) && Date.now() - statSync8(lock).mtimeMs >= JOB_LOCK_WAIT_MS;
+    const invalidOwnerIsOld = !isProcessId(owner) && Date.now() - statSync9(lock).mtimeMs >= JOB_LOCK_WAIT_MS;
     if (isProcessId(owner) && !processExists(owner) || invalidOwnerIsOld) {
-      const current = statSync8(lock);
+      const current = statSync9(lock);
       if (current.dev === inspected.dev && current.ino === inspected.ino)
         unlinkSync5(lock);
     }
@@ -71308,11 +71315,11 @@ function terminalResult(cwd, record) {
     if (current.fingerprint !== record.source_fingerprint) {
       const accepted = acceptedScenarioResult(cwd, record);
       if (accepted !== undefined)
-        return accepted;
+        return supersededResult(cwd, record) ?? accepted;
       return staleResult(record, changedPlanningSources(record.review_identity, current.reviewIdentity));
     }
     if (record.result !== undefined)
-      return withReviewProvenance(cwd, record, record.result, current.excludedTargets);
+      return supersededResult(cwd, record) ?? withReviewProvenance(cwd, record, record.result, current.excludedTargets);
   } catch {
     return staleResult(record);
   }
@@ -71322,6 +71329,60 @@ function terminalResult(cwd, record) {
       { code: "REVIEW_JOB_INVALID", message: "The review job has no result.", retryable: true }
     ],
     data: { command: "review status", status: "failed", review_id: record.id }
+  });
+}
+function sameWorkReviews(cwd, approval) {
+  if (!existsSync28(jobsDirectory(cwd)))
+    return [];
+  const reviewed = new Set(approval.targets.map((target) => nodePath68.resolve(cwd, target)));
+  return readdirSync15(jobsDirectory(cwd)).filter((name) => /^[a-f\d-]{36}\.json$/u.test(name) && name !== `${approval.id}.json`).flatMap((name) => {
+    try {
+      return [readJob(cwd, name.slice(0, -5))];
+    } catch {
+      return [];
+    }
+  }).filter((other) => other.kind === approval.kind && other.targets.some((target) => reviewed.has(nodePath68.resolve(cwd, target)))).toSorted((left, right) => right.started_at.localeCompare(left.started_at));
+}
+function supersedingReview(cwd, approval) {
+  if (!PHASE_EXIT_KINDS.has(approval.kind))
+    return;
+  for (const other of sameWorkReviews(cwd, approval)) {
+    if (isActiveReviewJob(other) && !isActiveJobPastDeadline(other))
+      return { id: other.id, running: true };
+    const objected = other.state === "completed" && plainRecord2(other.result?.data)?.status === "changes_requested";
+    if (objected && other.updated_at >= approval.started_at)
+      return { id: other.id, running: false };
+  }
+  return;
+}
+function canDecideReview(record) {
+  if (record.state === "launching" || record.state === "running")
+    return true;
+  const status = plainRecord2(record.result?.data)?.status;
+  return record.state === "completed" && (status === "approved" || status === "changes_requested");
+}
+function supersededResult(cwd, record) {
+  if (plainRecord2(record.result?.data)?.status !== "approved")
+    return;
+  const newer = supersedingReview(cwd, record);
+  if (newer === undefined)
+    return;
+  return createResult({
+    state: "action_required",
+    findings: [
+      {
+        code: "REVIEW_SUPERSEDED",
+        message: newer.running ? `Review ${newer.id} of the same files is still running, so this approval does not count until it finishes. Wait for its result, or cancel it.` : `Review ${newer.id} of the same files requested changes after this review started, so this approval no longer counts. Address its findings, then run a new review.`,
+        severity: "warning"
+      }
+    ],
+    nextActions: [{ command: reviewStatusCommand(newer.id), mutates: false, requiresHuman: false }],
+    data: {
+      command: "review status",
+      status: "superseded",
+      review_id: record.id,
+      superseded_by: newer.id
+    }
   });
 }
 function effectiveReviewTargets(cwd, record) {
@@ -72159,7 +72220,7 @@ function inspectReviewWorker(pid, id) {
     return processExists(pid) ? "unavailable" : "mismatch";
   return /\breview run\b/u.test(inspected.stdout) && inspected.stdout.includes(`--worker-job-id ${id}`) ? "match" : "mismatch";
 }
-var COURTESY_WAIT_MS = 75000, POLL_INTERVAL_MS = 100, WORKER_INSPECTION_INTERVAL_MS = 1000, JOB_LOCK_WAIT_MS = 2000;
+var COURTESY_WAIT_MS = 75000, POLL_INTERVAL_MS = 100, WORKER_INSPECTION_INTERVAL_MS = 1000, JOB_LOCK_WAIT_MS = 2000, PHASE_EXIT_KINDS;
 var init_job = __esm(() => {
   init_project_directory();
   init_policy2();
@@ -72177,6 +72238,12 @@ var init_job = __esm(() => {
   init_planning_context_identity();
   init_planning_role_context();
   init_runtime();
+  PHASE_EXIT_KINDS = new Set([
+    "quality-review",
+    "scenario-gate",
+    "plan-implementation",
+    "plan-execution"
+  ]);
 });
 
 // templates/hooks/lib/hierarchy.ts
@@ -75437,7 +75504,7 @@ import {
   readFileSync as readFileSync52,
   renameSync as renameSync11,
   rmSync as rmSync14,
-  statSync as statSync9,
+  statSync as statSync10,
   writeFileSync as writeFileSync19
 } from "fs";
 import nodePath77 from "path";
@@ -75501,7 +75568,7 @@ function recordHandoff(cwd, receipt, ticket, ledger, changedFiles) {
   const temporary = `${ticketPath}.${randomUUID13()}.tmp`;
   try {
     const updated = appendWorkLogEntry(ticket.proposed, `- ${now} Phase: intake \u2192 define-behavior`);
-    writeFileSync19(temporary, updated, { flag: "wx", mode: statSync9(ticketPath).mode & 511 });
+    writeFileSync19(temporary, updated, { flag: "wx", mode: statSync10(ticketPath).mode & 511 });
     if (readFileSync52(ticketPath, "utf8") !== ticket.original || intakeReceipt(cwd, reviewJobStatus(cwd, id).data)?.ticketPath !== ticketPath) {
       return blocked(id, "The ticket or reviewed sources changed. Check the current review before retrying.");
     }
@@ -82168,7 +82235,7 @@ import {
   openSync as openSync10,
   readFileSync as readFileSync69,
   rmSync as rmSync15,
-  statSync as statSync11
+  statSync as statSync12
 } from "fs";
 import { tmpdir as tmpdir7 } from "os";
 import nodePath100 from "path";
@@ -82197,7 +82264,7 @@ function runClaude(cwd, arguments_, effects) {
       }
       throw new ClaudeProfileError("CLAUDE_HOST_UNAVAILABLE", `Claude Code could not be started: ${result.error.message}`, effects);
     }
-    const outputBytes = statSync11(outputPath).size;
+    const outputBytes = statSync12(outputPath).size;
     if (outputBytes > MAXIMUM_CLAUDE_OUTPUT_BYTES) {
       throw new ClaudeProfileError("CLAUDE_PROFILE_OUTPUT_TOO_LARGE", `Claude command output exceeded ${MAXIMUM_CLAUDE_OUTPUT_BYTES} bytes: claude ${arguments_.join(" ")}`, effects);
     }
@@ -85431,7 +85498,7 @@ __export(exports_conformance, {
 });
 import { spawnSync as spawnSync18 } from "child_process";
 import { createHash as createHash41 } from "crypto";
-import { accessSync as accessSync4, constants as constants7, lstatSync as lstatSync22, readFileSync as readFileSync75, realpathSync as realpathSync20, statSync as statSync12 } from "fs";
+import { accessSync as accessSync4, constants as constants7, lstatSync as lstatSync22, readFileSync as readFileSync75, realpathSync as realpathSync20, statSync as statSync13 } from "fs";
 import nodePath109 from "path";
 function resolveExecutable(environment) {
   const extensions = process.platform === "win32" ? (environment.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";") : [""];
@@ -85442,7 +85509,7 @@ function resolveExecutable(environment) {
       try {
         accessSync4(candidate, process.platform === "win32" ? constants7.F_OK : constants7.X_OK);
         const resolved = realpathSync20(candidate);
-        if (statSync12(resolved).isFile())
+        if (statSync13(resolved).isFile())
           return resolved;
       } catch {}
     }
@@ -86764,14 +86831,14 @@ var init_remove = __esm(() => {
 });
 
 // src/lifecycle/nested-install.ts
-import { statSync as statSync13 } from "fs";
+import { statSync as statSync14 } from "fs";
 import nodePath112 from "path";
 function holdsProject(directory) {
   const marker = nodePath112.join(directory, ".safeword");
-  return statSync13(marker, { throwIfNoEntry: false })?.isDirectory() === true;
+  return statSync14(marker, { throwIfNoEntry: false })?.isDirectory() === true;
 }
 function isGitCheckoutRoot(directory) {
-  return statSync13(nodePath112.join(directory, ".git"), { throwIfNoEntry: false }) !== undefined;
+  return statSync14(nodePath112.join(directory, ".git"), { throwIfNoEntry: false }) !== undefined;
 }
 function findEnclosingProject(cwd) {
   let current = nodePath112.resolve(cwd);
@@ -87952,18 +88019,30 @@ import {
   readdirSync as readdirSync36,
   readFileSync as readFileSync83,
   readlinkSync as readlinkSync5,
-  readSync as readSync5
+  readSync as readSync5,
+  writeFileSync as writeFileSync33
 } from "fs";
 import nodePath123 from "path";
-function ensurePackageJson(cwd) {
+function packageJsonNeedsCreation(cwd) {
   const packageJsonPath = nodePath123.join(cwd, "package.json");
-  if (exists(packageJsonPath))
+  const metadata = lstatSync25(packageJsonPath, { throwIfNoEntry: false });
+  if (metadata?.isSymbolicLink() && !existsSync59(packageJsonPath)) {
+    throw new Error("Cannot create package.json through a dangling symbolic link. Repair the link first.");
+  }
+  return metadata === undefined;
+}
+function ensurePackageJson(cwd, packageJsonWasMissing) {
+  if (!packageJsonWasMissing && !packageJsonNeedsCreation(cwd))
     return false;
-  writeJson(packageJsonPath, {
+  const manifest = {
     name: nodePath123.basename(cwd) || "project",
     version: "0.1.0",
     private: true,
     scripts: {}
+  };
+  writeFileSync33(nodePath123.join(cwd, "package.json"), `${JSON.stringify(manifest, undefined, 2)}
+`, {
+    flag: "wx"
   });
   return true;
 }
@@ -88009,11 +88088,13 @@ function plannedJavaScriptPackageFiles(cwd) {
     plannedFileEffect(cwd, selectedLockfile)
   ]);
 }
-function configNeedsCompatibilityUpdate(cwd) {
+function configNeedsCompatibilityUpdate(cwd, packageJsonMissing) {
   try {
     if (shouldApplyFreshInstallDefaults(cwd))
       return true;
     if (publicRetroConfigNeedsUpdate(cwd))
+      return true;
+    if (packageJsonMissing)
       return true;
     if (getMissingPacks(cwd).length > 0)
       return true;
@@ -88190,14 +88271,11 @@ function plannedNamespaceEffects(cwd, migrate) {
     ...existsSync59(nodePath123.join(cwd, ".safeword/config.json")) ? [{ kind: "update", target: ".safeword/config.json" }] : []
   ];
 }
-function plannedPackageJsonEffects(cwd, configured, packageInstallPlanned) {
-  return !existsSync59(nodePath123.join(cwd, "package.json")) && (!configured || packageInstallPlanned) ? [
+function plannedPackageJsonEffects(packageJsonMissing) {
+  return packageJsonMissing ? [
     { kind: "create", target: "package.json" },
     { kind: "update", target: "package.json" }
   ] : [];
-}
-function packageInstallIsPlanned(reconciliationPackages, staleSafeword) {
-  return reconciliationPackages || staleSafeword;
 }
 function retargetLegacyNamespace(effect) {
   return {
@@ -88216,9 +88294,9 @@ function plannedReconciliationEffects(effects, migrate) {
     destructive: effects.destructive.map((effect) => retargetLegacyNamespace(effect))
   };
 }
-function setupPlanningContext(cwd, configured) {
+function setupPlanningContext(cwd, packageJsonMissing) {
   const context = createProjectContext(cwd);
-  if (configured || existsSync59(nodePath123.join(cwd, "package.json")))
+  if (!packageJsonMissing)
     return context;
   return {
     ...context,
@@ -88267,26 +88345,26 @@ function plannedVersionMarkerEffects(cwd, repair) {
 }
 async function createSetupPlan(cwd, schema, options = {}) {
   const configured = existsSync59(nodePath123.join(cwd, ".safeword"));
-  const context = setupPlanningContext(cwd, configured);
+  const packageJsonMissing = packageJsonNeedsCreation(cwd);
+  const context = setupPlanningContext(cwd, packageJsonMissing);
   const reconciliation = await createReconciliationPlan(cwd, configured ? "upgrade" : "install", schema, context);
   const migrateNamespace = shouldMigrateNamespace(planNamespaceMigration(cwd), options.migrateNamespace);
   const reconciliationEffects = plannedReconciliationEffects(reconciliation.plan.effects, migrateNamespace);
   const reconciliationPackages = reconciliationEffects.packages.length > 0;
   const compatibilityFiles = [
-    ...!configured || configNeedsCompatibilityUpdate(cwd) ? [plannedFileEffect(cwd, ".safeword/config.json")] : [],
+    ...!configured || configNeedsCompatibilityUpdate(cwd, packageJsonMissing) ? [plannedFileEffect(cwd, ".safeword/config.json")] : [],
     ...publicRetroConfigNeedsUpdate(cwd) ? [{ kind: "update", target: ".safeword/config.json" }] : [],
     ...plannedOwnershipRecordEffects(cwd, schema, reconciliationEffects.packages)
   ];
   const packageFiles = reconciliationPackages ? plannedJavaScriptPackageFiles(cwd) : [];
   const python = plannedPythonEffects(cwd);
   const staleSafeword = packageJsonSafewordVersionNeedsUpdate(cwd);
-  const packageInstallPlanned = packageInstallIsPlanned(reconciliationPackages, staleSafeword);
   const compatibilityPackage = `safeword@${VERSION}`;
   const combined = combineEffects([
     reconciliationEffects,
     {
       files: uniqueEffects([
-        ...plannedPackageJsonEffects(cwd, configured, packageInstallPlanned),
+        ...plannedPackageJsonEffects(packageJsonMissing),
         ...plannedVersionMarkerEffects(cwd, options.repairVersionMarker),
         ...plannedNamespaceEffects(cwd, migrateNamespace),
         ...compatibilityFiles,
@@ -88364,18 +88442,17 @@ function configurePython(cwd, context, options = {}) {
     installed: installable.length === commands.length && results.every((result) => result.succeeded)
   };
 }
-function publicRetroConfigRefusal(cwd) {
+async function convergeSetup(cwd, options) {
+  let packageJsonWasMissing;
   try {
     validatePublicRetroProjectConfig(cwd);
+    packageJsonWasMissing = packageJsonNeedsCreation(cwd);
   } catch (error) {
     return setupFailure(error, {});
   }
-  return;
+  return convergeSetupValidated(cwd, options, packageJsonWasMissing);
 }
-async function convergeSetup(cwd, options) {
-  return publicRetroConfigRefusal(cwd) ?? convergeSetupValidated(cwd, options);
-}
-async function convergeSetupValidated(cwd, options) {
+async function convergeSetupValidated(cwd, options, packageJsonWasMissing) {
   const configured = existsSync59(nodePath123.join(cwd, ".safeword"));
   const versionGate = configured ? checkProjectVersion(cwd, options.repairVersionMarker === true) : { repaired: false };
   if (versionGate.refusal !== undefined)
@@ -88413,7 +88490,7 @@ async function convergeSetupValidated(cwd, options) {
       ])
     };
     freshDefaultEffects = applyPendingFreshInstallDefaults(cwd);
-    packageJsonCreated = configured ? false : ensurePackageJson(cwd);
+    packageJsonCreated = ensurePackageJson(cwd, packageJsonWasMissing);
     options.progress?.start(configured ? "Reconciling the Safeword upgrade\u2026" : "Setting up Safeword\u2026");
     return await applySetup(cwd, {
       configured,
@@ -89255,7 +89332,6 @@ var init_project_install = __esm(() => {
   init_public_config();
   init_schema();
   init_context();
-  init_fs();
   init_hook_nudge();
   init_install();
   init_namespace_migration();
@@ -92892,7 +92968,7 @@ var init_test_execution = __esm(() => {
 });
 
 // src/learning-sync/index.ts
-import { existsSync as existsSync62, readdirSync as readdirSync37, readFileSync as readFileSync89, writeFileSync as writeFileSync33 } from "fs";
+import { existsSync as existsSync62, readdirSync as readdirSync37, readFileSync as readFileSync89, writeFileSync as writeFileSync34 } from "fs";
 import nodePath132 from "path";
 function parseLearning(filePath) {
   const content = readFileSync89(filePath, "utf8");
@@ -92974,7 +93050,7 @@ function syncLearnings(cwd) {
   if (previousContent === nextContent) {
     return { wrote: false, entries, skipped, indexPath };
   }
-  writeFileSync33(indexPath, nextContent);
+  writeFileSync34(indexPath, nextContent);
   return { wrote: true, entries, skipped, indexPath };
 }
 var LEARNINGS_RELATIVE_PATH = "<namespace-root>/learnings", INDEX_FILENAME2 = "INDEX.md";
@@ -92983,7 +93059,7 @@ var init_learning_sync = __esm(() => {
 });
 
 // src/commands/codify.ts
-import { existsSync as existsSync63, readdirSync as readdirSync38, readFileSync as readFileSync90, writeFileSync as writeFileSync34 } from "fs";
+import { existsSync as existsSync63, readdirSync as readdirSync38, readFileSync as readFileSync90, writeFileSync as writeFileSync35 } from "fs";
 import nodePath133 from "path";
 function codifyResult(cwd, ticket, options) {
   try {
@@ -93019,7 +93095,7 @@ function codifyResult(cwd, ticket, options) {
       }));
     }
     const outputPath = nodePath133.resolve(cwd, options.out);
-    writeFileSync34(outputPath, skeleton, { flag: "wx" });
+    writeFileSync35(outputPath, skeleton, { flag: "wx" });
     return Promise.resolve(createResult({
       state: "changed",
       effects: {
@@ -93345,10 +93421,10 @@ var init_ticket_session = __esm(() => {
 });
 
 // templates/hooks/lib/project-knowledge.ts
-import { readFileSync as readFileSync92, statSync as statSync14 } from "fs";
+import { readFileSync as readFileSync92, statSync as statSync15 } from "fs";
 function isRegularFile(path) {
   try {
-    return statSync14(path).isFile();
+    return statSync15(path).isFile();
   } catch {
     return false;
   }
@@ -93374,7 +93450,7 @@ var init_project_knowledge = __esm(() => {
 });
 
 // templates/hooks/lib/principle-trace.ts
-import { existsSync as existsSync64, realpathSync as realpathSync22, statSync as statSync15 } from "fs";
+import { existsSync as existsSync64, realpathSync as realpathSync22, statSync as statSync16 } from "fs";
 import nodePath136 from "path";
 function rowCells2(line) {
   return line.trim().replace(/^\|/u, "").replace(/(?<!\\)\|$/u, "").split(/(?<!\\)\|/u).map((cell) => cell.replaceAll(String.raw`\|`, "|").trim());
@@ -93443,7 +93519,7 @@ function proofResolves(projectDirectory, proof) {
   if (relative.startsWith(`..${nodePath136.sep}`) || relative === ".." || nodePath136.isAbsolute(relative)) {
     return false;
   }
-  if (!existsSync64(resolved) || !statSync15(resolved).isFile())
+  if (!existsSync64(resolved) || !statSync16(resolved).isFile())
     return false;
   const realProjectDirectory = realpathSync22(projectDirectory);
   const realTarget = realpathSync22(resolved);
@@ -93657,7 +93733,7 @@ import {
   readFileSync as readFileSync94,
   renameSync as renameSync17,
   unlinkSync as unlinkSync8,
-  writeFileSync as writeFileSync35,
+  writeFileSync as writeFileSync36,
   writeSync as writeSync4
 } from "fs";
 import nodePath138 from "path";
@@ -93939,7 +94015,7 @@ function appendDesignDecision(ledgerPath, identity) {
     const generation = currentGeneration + 1;
     publishGeneration(fencePath, generation, owner.token);
     const owned = { ...owner, generation };
-    writeFileSync35(lockPath, `${JSON.stringify(owned)}
+    writeFileSync36(lockPath, `${JSON.stringify(owned)}
 `, { mode: 384 });
     staleFenceForTest(fencePath, generation);
     if (!lockStillOwned(lockPath, fencePath, owned))
@@ -93994,7 +94070,7 @@ function appendDeliveryProof(ledgerPath, identity) {
     const generation = currentGeneration + 1;
     publishGeneration(fencePath, generation, owner.token);
     const owned = { ...owner, generation };
-    writeFileSync35(lockPath, `${JSON.stringify(owned)}
+    writeFileSync36(lockPath, `${JSON.stringify(owned)}
 `, { mode: 384 });
     staleFenceForTest(fencePath, generation);
     if (!lockStillOwned(lockPath, fencePath, owned))
@@ -94048,7 +94124,7 @@ function appendDeliveryCompatibility(ledgerPath, identity) {
     const generation = currentGeneration + 1;
     publishGeneration(fencePath, generation, owner.token);
     const owned = { ...owner, generation };
-    writeFileSync35(lockPath, `${JSON.stringify(owned)}
+    writeFileSync36(lockPath, `${JSON.stringify(owned)}
 `, { mode: 384 });
     staleFenceForTest(fencePath, generation);
     if (!lockStillOwned(lockPath, fencePath, owned))
@@ -94250,7 +94326,7 @@ import {
   mkdirSync as mkdirSync28,
   readFileSync as readFileSync95,
   renameSync as renameSync18,
-  writeFileSync as writeFileSync36
+  writeFileSync as writeFileSync37
 } from "fs";
 import nodePath140 from "path";
 import process19 from "process";
@@ -94464,7 +94540,7 @@ function replaceTicketPhase(context, from, to, notice = "") {
     throw new Error(`Ticket phase "${from}" could not be updated safely.`);
   }
   const temporary = `${context.ticketPath}.${process19.pid}.${randomUUID18()}.tmp`;
-  writeFileSync36(temporary, updated + notice);
+  writeFileSync37(temporary, updated + notice);
   renameSync18(temporary, context.ticketPath);
   return true;
 }
@@ -94482,7 +94558,7 @@ function scaffoldExecutionPlan(context) {
     throw new Error("The installed Execution Plan template is missing. Repair the Safeword installation before approving the plan.");
   }
   try {
-    writeFileSync36(planPath, readFileSync95(templatePath, "utf8"), { flag: "wx" });
+    writeFileSync37(planPath, readFileSync95(templatePath, "utf8"), { flag: "wx" });
   } catch (error) {
     if (error.code === "EEXIST")
       return;
@@ -94695,7 +94771,7 @@ var init_plan_approval = __esm(() => {
 
 // src/commands/review-disposition.ts
 import { randomUUID as randomUUID19 } from "crypto";
-import { existsSync as existsSync68, readFileSync as readFileSync96, renameSync as renameSync19, statSync as statSync16, unlinkSync as unlinkSync9, writeFileSync as writeFileSync37 } from "fs";
+import { existsSync as existsSync68, readFileSync as readFileSync96, renameSync as renameSync19, statSync as statSync17, unlinkSync as unlinkSync9, writeFileSync as writeFileSync38 } from "fs";
 import nodePath141 from "path";
 import process20 from "process";
 import { createInterface as createInterface3 } from "readline/promises";
@@ -94817,7 +94893,7 @@ function writeDisposition(request, ticketPath, kind, finding, before, boundaryDi
       const next = addDisposition(before, request, kind, finding, boundaryDigest);
       const temporary = `${ticketPath}.${randomUUID19()}.tmp`;
       try {
-        writeFileSync37(temporary, next, { flag: "wx", mode: statSync16(ticketPath).mode & 511 });
+        writeFileSync38(temporary, next, { flag: "wx", mode: statSync17(ticketPath).mode & 511 });
         renameSync19(temporary, ticketPath);
       } finally {
         if (existsSync68(temporary))
@@ -95102,7 +95178,7 @@ var init_delivery_admission = __esm(() => {
 // src/execution-plan/delivery-compatibility.ts
 import { spawnSync as spawnSync22 } from "child_process";
 import { createHash as createHash51 } from "crypto";
-import { mkdirSync as mkdirSync29, writeFileSync as writeFileSync38 } from "fs";
+import { mkdirSync as mkdirSync29, writeFileSync as writeFileSync39 } from "fs";
 import nodePath143 from "path";
 function sha25610(value) {
   return createHash51("sha256").update(value).digest("hex");
@@ -95228,7 +95304,7 @@ ${rendered.stdout}`)) {
   const directory = nodePath143.join(input.projectRoot, ".safeword", "state", "reviews", "requests");
   const path = nodePath143.join(directory, `delivery-compatibility-${requestDigest}.md`);
   mkdirSync29(directory, { recursive: true, mode: 448 });
-  writeFileSync38(path, request, { mode: 384 });
+  writeFileSync39(path, request, { mode: 384 });
   return {
     ok: true,
     path,
@@ -96668,7 +96744,7 @@ var init_audit_scope = __esm(() => {
 });
 
 // templates/hooks/lib/cursor-run-identity.ts
-import { existsSync as existsSync72, mkdirSync as mkdirSync30, readFileSync as readFileSync100, rmSync as rmSync21, writeFileSync as writeFileSync39 } from "fs";
+import { existsSync as existsSync72, mkdirSync as mkdirSync30, readFileSync as readFileSync100, rmSync as rmSync21, writeFileSync as writeFileSync40 } from "fs";
 import nodePath149 from "path";
 function nonEmptyString3(value) {
   const trimmed = value?.trim();
@@ -96729,7 +96805,7 @@ var init_cursor_run_identity = __esm(() => {
 
 // templates/hooks/lib/project-state.ts
 import { spawnSync as spawnSync24 } from "child_process";
-import { appendFileSync as appendFileSync6, existsSync as existsSync73, mkdirSync as mkdirSync31, readFileSync as readFileSync101, writeFileSync as writeFileSync40 } from "fs";
+import { appendFileSync as appendFileSync6, existsSync as existsSync73, mkdirSync as mkdirSync31, readFileSync as readFileSync101, writeFileSync as writeFileSync41 } from "fs";
 import nodePath150 from "path";
 function gitAlreadyIgnores(cwd, path) {
   const relativePath = nodePath150.relative(cwd, path);
@@ -96748,7 +96824,7 @@ function ensureTransientStateIgnore(cwd, basename, rule = `/${basename}`) {
   if (gitAlreadyIgnores(cwd, statePath))
     return;
   if (!existsSync73(ignorePath)) {
-    writeFileSync40(ignorePath, `${rule}
+    writeFileSync41(ignorePath, `${rule}
 `, "utf8");
     return;
   }
@@ -97495,11 +97571,11 @@ var init_drain_retro_spool = __esm(() => {
 });
 
 // src/commands/retro-drain.ts
-import { statSync as statSync17 } from "fs";
+import { statSync as statSync18 } from "fs";
 import nodePath155 from "path";
 function spoolSize(path) {
   try {
-    return statSync17(path).size;
+    return statSync18(path).size;
   } catch {
     return;
   }
@@ -97561,7 +97637,7 @@ var init_retro_drain = __esm(() => {
 });
 
 // src/commands/lint-gherkin.ts
-import { existsSync as existsSync77, readFileSync as readFileSync103, statSync as statSync18 } from "fs";
+import { existsSync as existsSync77, readFileSync as readFileSync103, statSync as statSync19 } from "fs";
 import nodePath156 from "path";
 function observeGherkinLint(cwd, files) {
   const featureFiles = files.length === 0 ? discoverFeatureFiles(cwd) : resolveInputFiles(cwd, files);
@@ -97599,7 +97675,7 @@ function lintFile(cwd, filePath) {
   }
   let content;
   try {
-    if (!statSync18(filePath).isFile())
+    if (!statSync19(filePath).isFile())
       throw new Error("not a regular file");
     content = readFileSync103(filePath, "utf8");
   } catch {
@@ -97652,7 +97728,7 @@ import {
   rmdirSync as rmdirSync8,
   rmSync as rmSync22,
   unlinkSync as unlinkSync10,
-  writeFileSync as writeFileSync41
+  writeFileSync as writeFileSync42
 } from "fs";
 import path10 from "path";
 function safePath2(root, relative) {
@@ -97671,7 +97747,7 @@ function publish(file, value, fresh, scratch = path10.dirname(file), mode) {
   mkdirSync32(path10.dirname(file), { recursive: true });
   const temporary = path10.join(scratch, `${randomUUID20()}.tmp`);
   try {
-    writeFileSync41(temporary, value, {
+    writeFileSync42(temporary, value, {
       flag: "wx",
       mode: mode ?? lstatSync31(file, { throwIfNoEntry: false })?.mode ?? 420
     });
@@ -97899,7 +97975,7 @@ var init_rules = __esm(() => {
 });
 
 // src/ticket-split/prepare.ts
-import { existsSync as existsSync79, mkdtempSync as mkdtempSync11, readFileSync as readFileSync105, rmSync as rmSync23, statSync as statSync19 } from "fs";
+import { existsSync as existsSync79, mkdtempSync as mkdtempSync11, readFileSync as readFileSync105, rmSync as rmSync23, statSync as statSync20 } from "fs";
 import { tmpdir as tmpdir9 } from "os";
 import path11 from "path";
 function render(metadata, body) {
@@ -98038,7 +98114,7 @@ ${authored.surfaces}
     const promoted = parentText(split.children.map((c) => c.id));
     publish(safePath2(stage, ticketFile), promoted, false);
     reviewChildren(stage, split);
-    const mode = (file) => statSync19(safePath2(cwd, file)).mode & 511;
+    const mode = (file) => statSync20(safePath2(cwd, file)).mode & 511;
     split.changes.push({
       file: `${parent}/test-definitions-before-split.md`,
       before: null,
@@ -98775,7 +98851,7 @@ var init_scenario_handoff = __esm(() => {
 
 // src/review/scenario-handoff.ts
 import { createHash as createHash56 } from "crypto";
-import { existsSync as existsSync84, mkdirSync as mkdirSync35, readFileSync as readFileSync107, realpathSync as realpathSync26, statSync as statSync20 } from "fs";
+import { existsSync as existsSync84, mkdirSync as mkdirSync35, readFileSync as readFileSync107, realpathSync as realpathSync26, statSync as statSync21 } from "fs";
 import path14 from "path";
 function readOptional(file) {
   return existsSync84(file) ? readFileSync107(file, "utf8") : undefined;
@@ -98849,11 +98925,12 @@ function reviewEvidence(cwd, ticket) {
   const sources = [...new Set([feature, ledger])];
   const history = scenarioReviews(cwd, sources);
   const { legacyGeneralGate, specialistStamp, generalStamp } = scenarioStamps(cwd, folder);
-  const specialist = history.findLast((job) => job.kind === "scenario-gate");
-  const general = history.findLast((job) => job.kind === "quality-review");
+  const decisive = history.filter(canDecideReview);
+  const specialist = decisive.findLast((job) => job.kind === "scenario-gate");
+  const general = decisive.findLast((job) => job.kind === "quality-review");
   const evidence = hash(JSON.stringify([
     legacyGeneralGate,
-    history.map((r) => r.integrity),
+    decisive.map((r) => r.integrity),
     specialistStamp,
     generalStamp
   ]));
@@ -98927,7 +99004,7 @@ function recordAcceptance(handoff, pending) {
   try {
     save(cwd, decisionPath, intent);
     writeDurableFile(file, updated, {
-      mode: statSync20(file).mode & 511,
+      mode: statSync21(file).mode & 511,
       beforeRename: () => {
         const current = currentRevision(cwd, ticket, author, reviewEvidence(cwd, ticket));
         if (JSON.stringify(current) !== JSON.stringify(revision))
@@ -99239,7 +99316,7 @@ var init_scenario_handoff2 = __esm(() => {
 // src/go-lint/config.ts
 import { spawnSync as spawnSync27 } from "child_process";
 import { randomUUID as randomUUID21 } from "crypto";
-import { closeSync as closeSync17, existsSync as existsSync85, openSync as openSync17, readFileSync as readFileSync108, unlinkSync as unlinkSync12, writeFileSync as writeFileSync42 } from "fs";
+import { closeSync as closeSync17, existsSync as existsSync85, openSync as openSync17, readFileSync as readFileSync108, unlinkSync as unlinkSync12, writeFileSync as writeFileSync43 } from "fs";
 import { homedir as homedir8 } from "os";
 import path15 from "path";
 function record3(value) {
@@ -99446,7 +99523,7 @@ function writeTemporary(file, content) {
     const descriptor = openSync17(file, "wx", 384);
     owned = true;
     try {
-      writeFileSync42(descriptor, content);
+      writeFileSync43(descriptor, content);
     } finally {
       closeSync17(descriptor);
     }
@@ -99560,7 +99637,7 @@ var init_process = __esm(() => {
 
 // src/commands/go-lint.ts
 import { spawnSync as spawnSync28 } from "child_process";
-import { realpathSync as realpathSync27, writeFileSync as writeFileSync43 } from "fs";
+import { realpathSync as realpathSync27, writeFileSync as writeFileSync44 } from "fs";
 import path16 from "path";
 function within(file, root) {
   const relative = path16.relative(root, file);
@@ -99618,7 +99695,7 @@ function saveTextReport(config, output, warnings) {
   if (!config.textReport)
     return;
   try {
-    writeFileSync43(config.textReport, `${output}
+    writeFileSync44(config.textReport, `${output}
 `);
   } catch (error) {
     warnings.push(`Go lint report could not be written: ${String(error)}`);
@@ -99675,6 +99752,12 @@ var init_go_lint = __esm(() => {
   init_process();
 });
 
+// templates/hooks/lib/child-exit.ts
+function spawnFailureError(result) {
+  const code = result.error?.code;
+  return code === "EPIPE" && result.status !== null ? undefined : result.error;
+}
+
 // src/commands/codex-hook.ts
 import { spawnSync as spawnSync29 } from "child_process";
 import {
@@ -99686,7 +99769,7 @@ import {
   readFileSync as readFileSync109,
   renameSync as renameSync21,
   rmSync as rmSync25,
-  writeFileSync as writeFileSync44
+  writeFileSync as writeFileSync45
 } from "fs";
 import { tmpdir as tmpdir10 } from "os";
 import nodePath160 from "path";
@@ -99815,7 +99898,7 @@ function writeCodexIdentityCache(input) {
   try {
     const cachePath = nodePath160.join(resolveNamespaceRoot2(input.projectDirectory), input.cacheFile);
     mkdirSync36(nodePath160.dirname(cachePath), { recursive: true });
-    writeFileSync44(cachePath, JSON.stringify({ id: sessionId, skillName, recordedAt: new Date().toISOString() }), "utf8");
+    writeFileSync45(cachePath, JSON.stringify({ id: sessionId, skillName, recordedAt: new Date().toISOString() }), "utf8");
   } catch {}
 }
 function rememberCodexRunIdentity(input) {
@@ -99932,7 +100015,7 @@ function runHookFile(hookPath, rawInput, projectDirectory, packagedContextPath =
     stdio: ["pipe", "pipe", "pipe"]
   });
   return {
-    error: result.error,
+    error: spawnFailureError(result),
     status: result.status ?? undefined,
     stderr: result.stderr ?? "",
     stdout: result.stdout ?? ""
@@ -99960,7 +100043,7 @@ function runPackagedHook(relativePath, rawInput, projectDirectory) {
     if (relativePath === "session-codex-start.ts") {
       temporaryHookDirectory = mkdtempSync12(nodePath160.join(tmpdir10(), "safeword-codex-hook-"));
       cpSync5(nodePath160.dirname(hookPath), temporaryHookDirectory, { recursive: true });
-      writeFileSync44(nodePath160.join(temporaryHookDirectory, "lib", "owned-paths.ts"), generateOwnedPathsModule(SAFEWORD_SCHEMA, packagedNamespaceRootLabel(projectDirectory)), "utf8");
+      writeFileSync45(nodePath160.join(temporaryHookDirectory, "lib", "owned-paths.ts"), generateOwnedPathsModule(SAFEWORD_SCHEMA, packagedNamespaceRootLabel(projectDirectory)), "utf8");
       executableHookPath = nodePath160.join(temporaryHookDirectory, nodePath160.basename(hookPath));
     }
     const packagedContextPath = relativePath === "session-codex-start.ts" ? packagedSafewordHandbookPath() : "";
@@ -99991,9 +100074,9 @@ function snapshotEmbeddedOpenCodePreToolHook(relativePath) {
   const hooksDirectory = nodePath160.join(directory, "hooks");
   const codexDirectory = nodePath160.join(hooksDirectory, "codex");
   mkdirSync36(codexDirectory, { recursive: true });
-  writeFileSync44(nodePath160.join(hooksDirectory, "pre-tool-quality.ts"), embedded.preTool, "utf8");
+  writeFileSync45(nodePath160.join(hooksDirectory, "pre-tool-quality.ts"), embedded.preTool, "utf8");
   const hookPath = nodePath160.join(codexDirectory, "pre-tool-quality.ts");
-  writeFileSync44(hookPath, embedded.codexPreTool, "utf8");
+  writeFileSync45(hookPath, embedded.codexPreTool, "utf8");
   return { directory, hookPath };
 }
 function requiredSourceRewrite(source, expected, replacement, path) {
@@ -100033,7 +100116,7 @@ function rewriteSnapshotImportsForNode(directory, root = directory) {
     const importRewritten = source.replaceAll(/(from\s+['"]|import\s*\(\s*['"])(\.{1,2}\/[^'"]+)\.js(['"])/gu, "$1$2.ts$3");
     const rewritten = rewriteOpenCodeHookRuntime(relativePath, source, importRewritten, path);
     if (rewritten !== source)
-      writeFileSync44(path, rewritten, "utf8");
+      writeFileSync45(path, rewritten, "utf8");
   }
 }
 function snapshotPackagedHook(relativePath) {
@@ -103782,7 +103865,7 @@ init_route_config();
 init_configured_paths();
 init_online_required();
 init_result();
-import { existsSync as existsSync35, readFileSync as readFileSync55, statSync as statSync10 } from "fs";
+import { existsSync as existsSync35, readFileSync as readFileSync55, statSync as statSync11 } from "fs";
 import nodePath79 from "path";
 async function reviewRunHandler(invocation) {
   if (invocation.offline)
@@ -104320,7 +104403,7 @@ async function reviewContinueHandler(invocation) {
   let output;
   try {
     const path = nodePath79.resolve(invocation.cwd, outputPath);
-    const file = statSync10(path);
+    const file = statSync11(path);
     if (!file.isFile() || file.size > 1048576)
       throw new Error("invalid output file");
     const body = readFileSync55(path, "utf8");
