@@ -286,6 +286,7 @@ export function receiptGateVerdict(claim: StampClaim, receipt?: ReviewReceipt): 
           : receipt.status === 'superseded'
             ? `review ${receipt.reviewId} no longer counts — newer review ${receipt.supersededBy ?? 'of the same files'} has not approved; wait for it, or address its findings and run a new review`
             : `review ${receipt.reviewId} did not approve (status: ${receipt.status ?? 'unknown'})`,
+      ...(receipt.status === 'superseded' && { namesNextStep: true }),
     };
 
   // A stamp reports the coordinator's provenance verdict; the receipt is where
@@ -325,6 +326,7 @@ export function receiptGateVerdict(claim: StampClaim, receipt?: ReviewReceipt): 
         reason:
           'Git cannot tell what this branch changed: no default branch (main or master, on origin or local) ' +
           'exists and shares history with HEAD. Fetch the branch this work started from, then retry',
+        namesNextStep: true,
       };
     if (!coversPhase(targets, claim, claim.phase, receipt.excludedTargets))
       return {

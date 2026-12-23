@@ -222,7 +222,14 @@ function stampVerdict(
   });
   if (claim === undefined) return { ok: false, reason: 'its stamp has an unreadable scope' };
 
-  return receiptGateVerdict(claim, readReceipt(stamp.reviewId));
+  const receipt = readReceipt(stamp.reviewId);
+  if (receipt === undefined)
+    return {
+      ok: false,
+      reason: `review ${stamp.reviewId} could not be read, because the lookup timed out or this checkout has no record of it. Retry; if that fails, run a new review here`,
+      namesNextStep: true,
+    };
+  return receiptGateVerdict(claim, receipt);
 }
 
 /**
@@ -235,7 +242,7 @@ export function checkStamps(
   projectDirectory: string,
   scope: string,
   readReceipt = createReviewReceiptReader(projectDirectory),
-): { verified: ReviewStamp[]; newestRejection?: string } {
+): { verified: ReviewStamp[]; newestRejection?: string; rejectionNamesNextStep: boolean } {
   let cached: ClaimContext | undefined;
   const claimContext = (ticketDirectory: string): ClaimContext =>
     (cached ??= reviewClaimContext(projectDirectory, ticketDirectory));
@@ -252,7 +259,12 @@ export function checkStamps(
     .map(({ stamp }) => stamp)
     .reverse();
   const newest = checked[0]?.verdict;
-  return newest?.ok === false ? { verified, newestRejection: newest.reason } : { verified };
+  if (newest?.ok !== false) return { verified, rejectionNamesNextStep: false };
+  return {
+    verified,
+    newestRejection: newest.reason,
+    rejectionNamesNextStep: newest.namesNextStep === true,
+  };
 }
 
 /** The stamps that may be trusted, in ledger order. */

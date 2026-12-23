@@ -52,7 +52,14 @@ export function reviewScope(ticketId: string, artifact: string, contentHash: str
   return `${ticketId}:${artifact}@${contentHash}`;
 }
 
-export type GateVerdict = { ok: true } | { ok: false; reason: string };
+export type GateVerdict =
+  | { ok: true }
+  | {
+      ok: false;
+      reason: string;
+      /** The reason already says what to do, so callers must not add "run a review". */
+      namesNextStep?: true;
+    };
 
 /** Levels that assert a coordinator ran and returned a verdict. */
 const COORDINATOR_CLAIMS = new Set(['cross-agent', 'reduced', 'degraded']);

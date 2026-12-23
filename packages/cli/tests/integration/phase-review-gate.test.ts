@@ -294,6 +294,14 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
 
     expectHookDeny(result, `review ${reviewId} is stale`);
     expectHookDeny(result, 'context files');
+    expectHookDeny(result, 'Run safeword review run');
+
+    // A newer review is already deciding, so asking for another would contradict the reason.
+    response.data.status = 'superseded';
+    writeFileSync(file, JSON.stringify(response));
+    const superseded = runGateEdit('implement', 'verify');
+    expectHookDeny(superseded, 'wait for it');
+    expect(superseded.stdout).not.toContain('Run safeword review run');
   });
 
   it.each([true, false])(

@@ -8,7 +8,7 @@ created: 2026-12-23T00:04:00.551Z
 last_modified: 2026-12-23T00:04:00.551Z
 scope:
   - "Ready check: a ticket named by saved session state is ignored when this checkout has no such ticket, as a receipt's ticket already is"
-  - "Phase gate: when a recorded phase stamp is rejected, the refusal includes the newest stamp's rejection reason, and a stale reason says context files count as sources"
+  - "Phase gate: when a recorded phase stamp is rejected, the refusal includes the newest stamp's rejection reason, and a stale reason says context files count as sources; an unreadable review is reported as unreadable, and the refusal never adds 'run a review' when its reason already names another next step"
   - "Implement stamp: when no default branch shares history with HEAD, the refusal says so instead of blaming the review's coverage"
   - "Large lockfile review: when the chosen default branch shares no history with HEAD, the error names that branch and the cause; it still never falls back to another branch"
   - "Stamp tool: the --ticket error and help show an example folder name"
@@ -19,7 +19,7 @@ out_of_scope:
   - "Accepting a path for --ticket"
 done_when:
   - "Each behavior in scope has a regression test that fails before the change and passes after it"
-  - "No gate allows anything it refused before, except a Ready check whose own ticket is verified at HEAD"
+  - "No gate allows anything it refused before, except a Ready check whose own ticket is verified at HEAD. This branch is stacked on ticket DWGSKA, whose separately reviewed change lets a done ticket reopen; that change is not part of this ticket"
 ---
 
 # Tell people the real reason a gate refused

@@ -1193,17 +1193,19 @@ if (isCanonicalTicketEdit) {
   ) {
     const ticketFolder = nodePath.basename(nodePath.dirname(editedFile));
     const scope = reviewScope(ticketFolder, 'phase', exitedPhase);
-    const { verified: stamps, newestRejection } = checkStamps(
-      recordedReviewStamps(),
-      projectDirectory,
-      scope,
-    );
+    const {
+      verified: stamps,
+      newestRejection,
+      rejectionNamesNextStep,
+    } = checkStamps(recordedReviewStamps(), projectDirectory, scope);
     if (!gatePhaseAdvance(scope, stamps).ok) {
       deny(
         newestRejection === undefined
           ? `Phase "${exitedPhase}" has no independent review stamp — advancing is blocked until a fork review of the phase is logged.`
           : `Phase "${exitedPhase}" has no independent review stamp that still counts: ${newestRejection}.`,
-        `Run safeword review run ${reviewKindForPhase(exitedPhase)} on ${leavingReview ? 'the saved feature and test-definitions.md ledger with the scenario context' : 'the phase output'} and record its receipt with write-review-stamp.ts --phase ${exitedPhase}.`,
+        rejectionNamesNextStep
+          ? undefined
+          : `Run safeword review run ${reviewKindForPhase(exitedPhase)} on ${leavingReview ? 'the saved feature and test-definitions.md ledger with the scenario context' : 'the phase output'} and record its receipt with write-review-stamp.ts --phase ${exitedPhase}.`,
       );
     }
     const satisfying = stamps.findLast(
