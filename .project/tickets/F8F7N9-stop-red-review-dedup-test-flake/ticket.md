@@ -9,14 +9,15 @@ last_modified: 2026-12-23T06:55:42.702Z
 scope:
   - "The shared fake review worker in `packages/cli/tests/review/job.test.ts` (`COMPLETE_WORKER`) waits for the launcher to save its process ID before it publishes a result"
   - "The per-test edit from the first version of this fix is removed, so the fix no longer depends on matching a line of the fake worker's text"
+  - "The five tests that expect an approval right after a review starts wait for the worker to exit first, as two tests in the file already do"
 out_of_scope:
   - "`packages/cli/src/review/job.ts`: the real worker already claims the record under its lock, so it has neither problem"
-  - "The five tests that expect an approval right after a review starts, which fail if a worker is slow to exit: a different cause that was there before this change"
   - "Time limits"
 done_when:
   - "With the launcher paused right after it spawns the worker, or paused just before it saves the worker's process ID, the affected tests fail before the change and all of `job.test.ts` passes after it"
+  - "All of `job.test.ts` passes when the launcher is slow and the worker takes 600 ms to exit"
   - "'deduplicates identical executable-RED review requests' passes at least 20 times in a row at normal timing"
-  - "Typecheck and lint are clean on the changed file, and CI is green on the pull request"
+  - "Typecheck and lint are clean on the changed file"
 ---
 
 # Stop the executable-RED retry test from failing at random in CI
@@ -29,7 +30,9 @@ done_when:
 
 <!-- Progress history, not part of the accepted contract: record scope and decisions above. -->
 
-- 2026-12-23T16:17:00Z GREEN for the final version on Node 24.18.1, whole `job.test.ts` (109 tests) each time: overwrite forced on every review 1/1, launcher paused 400 ms 1/1, paused 60 ms 3/3, normal timing 3/3. 'deduplicates identical executable-RED review requests' alone at normal timing: 25/25. Typecheck, ESLint and Prettier are clean. Codex (cross-agent) approved the final test file with no findings (review bda64e18-4eab-4f93-8287-065e1c7173dd).
+- 2026-12-23T16:31:00Z GREEN for the final version, Node 24.18.1. Whole `job.test.ts`: 109/109 at normal timing, 109/109 with the overwrite forced on every review, and 109/109 with a slow launcher (400 ms) and a worker that takes 600 ms to exit. The five exposed tests: 5/5 with a normal launcher and the same slow exit. ESLint, Prettier, typecheck and the diff-scoped audit are clean. Codex (cross-agent) approved the final test file with no findings (review 5973a577-6740-42e5-960d-f2b05f8b0574). CI was dropped from done-when because the merge queue already requires it.
+- 2026-12-23T16:20:00Z Found that the wait exposed five tests. They expect an approval right after a review starts, but the gate answers "blocked" while the worker is still exiting. With a normal launcher and a worker that takes 600 ms to exit, they already failed. With a slow launcher they used to pass by accident, because the leftover launcher ID hid the live worker; with the wait they fail there too (5 of 109). Fix: those five checks wait for the exit, using the `vi.waitFor` pattern already in the file.
+- 2026-12-23T16:17:00Z GREEN for the second version on Node 24.18.1, whole `job.test.ts` (109 tests) each time: overwrite forced on every review 1/1, launcher paused 400 ms 1/1, paused 60 ms 3/3, normal timing 3/3. 'deduplicates identical executable-RED review requests' alone at normal timing: 25/25. Typecheck, ESLint and Prettier are clean. Codex (cross-agent) approved the final test file with no findings (review bda64e18-4eab-4f93-8287-065e1c7173dd).
 - 2026-12-23T15:58:00Z Decided: the fake worker waits until the launcher has saved its process ID (at most about 10 seconds), and the per-test edit goes. Rejected: saving the worker's own ID in the shared fixture. It does not stop the overwrite (58 failures either way). Also rejected: only asserting that the per-test edit applied, which leaves the overwrite in place.
 - 2026-12-23T15:56:00Z Found a second random failure with the same trigger. The fake worker publishes without the record lock, so a launcher that saves the worker's ID late can overwrite a finished result; the review then reads as "worker exited". Seen once by chance in 'refuses a stamp citing an approval a later objection overturned' with a 60 ms pause, and once in 75 runs of a pause-length sweep. Forced on every review, it fails 58 of 109 tests, including the one this ticket started from, with or without the first fix.
 - 2026-12-23T15:33:00Z Reopened the approach after a second review: the first fix used `.replace()` on a line of the fake worker, which silently does nothing if that line is reworded. Confirmed from the code.
