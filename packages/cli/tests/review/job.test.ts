@@ -56,8 +56,12 @@ const id = process.env.SAFEWORD_REVIEW_JOB_ID;
 const path = join(process.cwd(), '.safeword', 'state', 'reviews', id + '.json');
 // The real worker takes the record lock. This one waits for the launcher to save its PID instead:
 // publishing sooner can leave the launcher's PID in the result or let the launcher overwrite it.
-for (let tries = 0; tries < 2000 && JSON.parse(readFileSync(path, 'utf8')).state === 'launching'; tries++)
+let launch = JSON.parse(readFileSync(path, 'utf8'));
+while (launch.state === 'launching') {
+  process.kill(launch.pid, 0); // Throws if the launcher has died, so this worker exits too.
   await new Promise(resolve => setTimeout(resolve, 5));
+  launch = JSON.parse(readFileSync(path, 'utf8'));
+}
 const record = JSON.parse(readFileSync(path, 'utf8'));
 record.state = 'completed';
 record.updated_at = new Date().toISOString();
