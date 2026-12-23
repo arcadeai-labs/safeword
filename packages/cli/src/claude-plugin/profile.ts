@@ -36,8 +36,8 @@ const MINIMUM_CLAUDE_VERSION = [2, 1, 170] as const;
 const CLAUDE_COMMAND_TIMEOUT_MS = 30_000;
 const MAXIMUM_CLAUDE_OUTPUT_BYTES = 10 * 1024 * 1024;
 const MARKETPLACE_NAME = 'safeword';
-const MARKETPLACE_BASE = 'https://github.com/ArcadeAI/safeword.git';
-const MARKETPLACE_REPO = 'ArcadeAI/safeword';
+const MARKETPLACE_BASE = 'https://github.com/arcadeai-labs/safeword.git';
+const MARKETPLACE_REPO = 'arcadeai-labs/safeword';
 
 export type ClaudePluginScope = 'project' | 'user';
 
@@ -369,7 +369,7 @@ function marketplaceSource(entry: JsonObject): {
 }
 
 /**
- * `claude plugin marketplace add ArcadeAI/safeword` — the form the Claude Code
+ * `claude plugin marketplace add arcadeai-labs/safeword` — the form the Claude Code
  * docs lead with — registers a GitHub shorthand source carrying a `repo` and
  * neither a URL nor a ref. Resolve it to the repository it names so the
  * same-repository comparison recognises it. The absent ref still leaves it

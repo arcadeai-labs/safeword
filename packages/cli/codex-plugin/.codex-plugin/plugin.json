@@ -1,12 +1,12 @@
 {
   "name": "safeword",
-  "version": "3.0.4",
+  "version": "3.0.5",
   "description": "Safeword workflow guidance and gates for Codex.",
   "author": {
     "name": "Arcade AI"
   },
-  "homepage": "https://github.com/ArcadeAI/safeword",
-  "repository": "https://github.com/ArcadeAI/safeword",
+  "homepage": "https://github.com/arcadeai-labs/safeword",
+  "repository": "https://github.com/arcadeai-labs/safeword",
   "license": "MIT",
   "keywords": ["safeword", "codex", "bdd", "tdd", "agent-workflow"],
   "skills": "./skills/",
@@ -18,7 +18,7 @@
     "developerName": "Arcade AI",
     "category": "Developer Tools",
     "capabilities": ["Read", "Write"],
-    "websiteURL": "https://github.com/ArcadeAI/safeword",
+    "websiteURL": "https://github.com/arcadeai-labs/safeword",
     "defaultPrompt": ["Use Safeword to define scenarios before implementation."],
     "brandColor": "#10A37F",
     "screenshots": []

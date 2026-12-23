@@ -33,7 +33,7 @@ function fixtureEnvelope(): Record<string, unknown> {
 }
 
 const RELEASED_V0796_ENVELOPE =
-  '{"version":"v1","finding":"released fixture finding","source":{"harness":"claude-code","hostClass":"local","projectUUID":"018f0f2e-abcd-7def-8abc-def012345678","safewordCliVersion":"0.79.6","repository":"github.com/arcadeai/safeword","agentVersion":"1.2.3","model":"claude-fixture","safewordPluginVersion":"0.79.6","osFamily":"darwin","userIdentity":"legacy-user-fixture"},"sessionScope":"6666666666666666666666666666666666666666666666666666666666666666"}';
+  '{"version":"v1","finding":"released fixture finding","source":{"harness":"claude-code","hostClass":"local","projectUUID":"018f0f2e-abcd-7def-8abc-def012345678","safewordCliVersion":"0.79.6","repository":"github.com/arcadeai-labs/safeword","agentVersion":"1.2.3","model":"claude-fixture","safewordPluginVersion":"0.79.6","osFamily":"darwin","userIdentity":"legacy-user-fixture"},"sessionScope":"6666666666666666666666666666666666666666666666666666666666666666"}';
 
 function fixtureRequest(): { body: Uint8Array; requestId: string } {
   return {

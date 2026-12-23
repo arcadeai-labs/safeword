@@ -55,4 +55,4 @@ The parking-charge trial checked the delivered test against the finished code an
 
 Four preliminary runs used stale plugin integrity metadata and were excluded from the scored results. Estimated spend was $4.16 for the 18 scored trials and $0.66 for the excluded runs. This measures one behavior change. It does not establish a general model ranking.
 
-Later promotion evidence is recorded in [the intake delivery PR](https://github.com/ArcadeAI/safeword/pull/8398) and the [lean-intake scorecard](../../../.project/tickets/3TJD0A-reliable-lean-intake/scorecard.md).
+Later promotion evidence is recorded in [the intake delivery PR](https://github.com/arcadeai-labs/safeword/pull/8398) and the [lean-intake scorecard](../../../.project/tickets/3TJD0A-reliable-lean-intake/scorecard.md).

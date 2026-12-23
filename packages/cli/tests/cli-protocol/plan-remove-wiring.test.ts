@@ -63,7 +63,7 @@ function createUserScopedClaudeHost(
           safeword: {
             source: {
               source: 'git',
-              url: 'https://github.com/ArcadeAI/safeword.git',
+              url: 'https://github.com/arcadeai-labs/safeword.git',
               ref: CURRENT_MARKETPLACE_REF,
             },
             autoUpdate,
@@ -81,7 +81,7 @@ printf '%s\n' "$*" >> ${JSON.stringify(log)}
 case "$*" in
   '--version') echo '2.1.170' ;;
   'plugin marketplace list --json')
-    ${marketplaceCurrent ? `echo '[{"name":"safeword","source":{"url":"https://github.com/ArcadeAI/safeword.git","ref":"${CURRENT_MARKETPLACE_REF}"}}]'` : "echo '[]'"}
+    ${marketplaceCurrent ? `echo '[{"name":"safeword","source":{"url":"https://github.com/arcadeai-labs/safeword.git","ref":"${CURRENT_MARKETPLACE_REF}"}}]'` : "echo '[]'"}
     ;;
   'plugin list --json')
     if [ -f ${JSON.stringify(removed)} ]; then

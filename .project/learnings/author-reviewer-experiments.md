@@ -15,7 +15,7 @@ progress ledger made 27 of 60 pairs of drafts identical to the reviewer. Moving
 the extra checks into the supplied dimensions file restored all 60 distinctions.
 This measured what was visible. It could not tell us what the reviewer understood.
 
-In a [separate reviewer experiment](https://github.com/ArcadeAI/safeword/issues/9805),
+In a [separate reviewer experiment](https://github.com/arcadeai-labs/safeword/issues/9805),
 we moved the same named checks from supporting context (`dimensions.md`) into
 the reviewed file (`test-definitions.md`) beside each scenario. Useful catches
 rose from 5/12 to 10/12. Reviews demanding duplicate work fell from 6/18 to 0/18.
@@ -23,7 +23,7 @@ The specialist still approved one flawed draft and missed the Claude threshold.
 We kept the workflow unchanged. The study left open whether proximity helped
 or whether reviewers paid closer attention to the file under review.
 
-The [first author experiment](https://github.com/ArcadeAI/safeword/issues/9815)
+The [first author experiment](https://github.com/arcadeai-labs/safeword/issues/9815)
 tested one extra paragraph across 20 first drafts. It saved one return on Codex
 and added one on Claude. Two Claude drafts used an outline heading the ledger
 checker rejected. One still failed after repair and specialist approval. We kept
@@ -50,7 +50,7 @@ the bug is restored. Pick a failure the phase can actually expose.
 
 Record the promise, a plausible wrong result, the first place the evidence was
 lost, one change to test and what would make you keep the baseline. Use the
-[shared evaluation ticket](https://github.com/ArcadeAI/safeword/issues/9807)
+[shared evaluation ticket](https://github.com/arcadeai-labs/safeword/issues/9807)
 for the paired comparison. Hold the other role fixed. Grade saved work independently
 of approval, separate first drafts from repairs and report each host separately.
 Count a newly discovered real blocker as useful. Track unnecessary work even

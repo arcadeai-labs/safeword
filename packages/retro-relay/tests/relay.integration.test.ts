@@ -102,7 +102,7 @@ function draft(overrides: Partial<FileRetroDraftRequest> = {}): FileRetroDraftRe
     requestId: 'request-1479',
     retryDeadlineAt: '2099-01-01T00:00:00.000Z',
     installationId: 42,
-    repository: 'arcadeai/safeword',
+    repository: 'arcadeai-labs/safeword',
     canonicalKey: 'canonical:abc123',
     legacySignature: 'retro:def456',
     title: 'Retry-safe retro filing',
@@ -319,7 +319,7 @@ async function fixture(
       credentialId: `${harness}-integration`,
       harness,
       installationId: 42,
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       roles,
       secret: secretCharacter.repeat(64),
       subject: `${harness}-subject`,
@@ -442,7 +442,7 @@ describe('retry-safe retro relay', () => {
     ]);
     const stored = setup.store.load({
       installationId: 42,
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       requestId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
       tenantId: 'tenant-1',
     });
@@ -479,7 +479,7 @@ describe('retry-safe retro relay', () => {
       installationId: 42,
       labels: ['self-report', 'retro'],
       legacySignature: `retro:${identity}`,
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       requestId,
       retryDeadlineAt: '2026-08-30T20:00:00.000Z',
       title: findings[0],
@@ -506,7 +506,7 @@ describe('retry-safe retro relay', () => {
     expect(
       setup.store.load({
         installationId: 42,
-        repository: 'arcadeai/safeword',
+        repository: 'arcadeai-labs/safeword',
         requestId,
         tenantId: 'tenant-1',
       }),
@@ -526,7 +526,7 @@ describe('retry-safe retro relay', () => {
         credentialId: `${harness}-without-ingest`,
         harness,
         installationId: 42,
-        repository: 'arcadeai/safeword',
+        repository: 'arcadeai-labs/safeword',
         roles: [...roles],
         secret: secretCharacter.repeat(32),
         subject: `${harness}-without-ingest`,
@@ -652,8 +652,8 @@ describe('retry-safe retro relay', () => {
 
     await expect(
       Promise.all([
-        provider.token(42, 'arcadeai/safeword'),
-        provider.token(42, 'arcadeai/safeword'),
+        provider.token(42, 'arcadeai-labs/safeword'),
+        provider.token(42, 'arcadeai-labs/safeword'),
       ]),
     ).resolves.toEqual(['ghs_installation_secret', 'ghs_installation_secret']);
     expect(github.tokenRequests).toHaveLength(1);
@@ -938,7 +938,7 @@ describe('retry-safe retro relay', () => {
       setup.store.load({
         tenantId: 'tenant-1',
         installationId: 42,
-        repository: 'arcadeai/safeword',
+        repository: 'arcadeai-labs/safeword',
         requestId: draft().requestId,
       })?.state,
     ).toBe('retryable');
@@ -986,7 +986,7 @@ describe('retry-safe retro relay', () => {
       setup.store.load({
         tenantId: 'tenant-1',
         installationId: 42,
-        repository: 'arcadeai/safeword',
+        repository: 'arcadeai-labs/safeword',
         requestId: request.requestId,
       })?.state,
     ).toBe('ambiguous');
@@ -1002,7 +1002,7 @@ describe('retry-safe retro relay', () => {
       setup.store.receipt({
         tenantId: 'tenant-1',
         installationId: 42,
-        repository: 'arcadeai/safeword',
+        repository: 'arcadeai-labs/safeword',
         requestId: draft().requestId,
       }),
     ).toMatchObject({ state: 'ambiguous' });
@@ -1018,7 +1018,7 @@ describe('retry-safe retro relay', () => {
     const create = (title: string) =>
       client.createIssue({
         installationId: 42,
-        repository: 'arcadeai/safeword',
+        repository: 'arcadeai-labs/safeword',
         title,
         body: title,
         labels: ['retro'],
@@ -1067,7 +1067,7 @@ describe('retry-safe retro relay', () => {
         setup.store.load({
           tenantId: 'tenant-1',
           installationId: 42,
-          repository: 'arcadeai/safeword',
+          repository: 'arcadeai-labs/safeword',
           requestId: draft().requestId,
         })?.state,
       ).toBe('retryable');
@@ -1085,7 +1085,7 @@ describe('retry-safe retro relay', () => {
         setup.store.load({
           tenantId: 'tenant-1',
           installationId: 42,
-          repository: 'arcadeai/safeword',
+          repository: 'arcadeai-labs/safeword',
           requestId: draft().requestId,
         })?.state,
       ).toBe('retryable');
@@ -1105,7 +1105,7 @@ describe('retry-safe retro relay', () => {
         setup.store.load({
           tenantId: 'tenant-1',
           installationId: 42,
-          repository: 'arcadeai/safeword',
+          repository: 'arcadeai-labs/safeword',
           requestId: draft().requestId,
         })?.state,
       ).toBe('retryable');
@@ -1128,7 +1128,7 @@ describe('retry-safe retro relay', () => {
       setup.store.load({
         tenantId: 'tenant-1',
         installationId: 42,
-        repository: 'arcadeai/safeword',
+        repository: 'arcadeai-labs/safeword',
         requestId: draft().requestId,
       })?.nextAttemptAt,
     ).toBe('2026-07-27T00:10:00.000Z');
@@ -1171,10 +1171,10 @@ describe('retry-safe retro relay', () => {
       client.scanExactMarker({
         installationId: 42,
         marker: '<!-- request -->',
-        repository: 'arcadeai/safeword',
+        repository: 'arcadeai-labs/safeword',
       }),
     ).resolves.toEqual({ complete: false, matches: [] });
-    expect(invalidations).toEqual([[42, 'arcadeai/safeword']]);
+    expect(invalidations).toEqual([[42, 'arcadeai-labs/safeword']]);
   });
 
   it('rate-limits operator reconciliation independently of filing credentials', async () => {
@@ -1323,7 +1323,7 @@ describe('retry-safe retro relay', () => {
 
     const durableBeforeReconcile = reopened.load({
       installationId: 42,
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       requestId: draft().requestId,
       tenantId: 'tenant-1',
     });
@@ -1355,7 +1355,7 @@ describe('retry-safe retro relay', () => {
     ).rejects.toMatchObject({ status: 503 });
     const retryable = setup.store.load({
       installationId: 42,
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       requestId: draft().requestId,
       tenantId: 'tenant-1',
     });
@@ -1402,7 +1402,7 @@ describe('retry-safe retro relay', () => {
       'a lone request marker',
       requestScopeMarker({
         installationId: 42,
-        repository: 'arcadeai/safeword',
+        repository: 'arcadeai-labs/safeword',
         requestId: draft().requestId,
         tenantId: 'tenant-1',
       }),
@@ -1449,7 +1449,7 @@ describe('retry-safe retro relay', () => {
       const durable = reopened.load({
         tenantId: 'tenant-1',
         installationId: 42,
-        repository: 'arcadeai/safeword',
+        repository: 'arcadeai-labs/safeword',
         requestId: draft().requestId,
       });
       if (durable === undefined) throw new Error('missing ambiguous request');
@@ -1512,7 +1512,7 @@ describe('retry-safe retro relay', () => {
     const durable = reopened.load({
       tenantId: 'tenant-1',
       installationId: 42,
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       requestId: draft().requestId,
     });
     if (durable === undefined) throw new Error('missing ambiguous request');
@@ -1548,7 +1548,7 @@ describe('retry-safe retro relay', () => {
     const durable = setup.store.load({
       tenantId: 'tenant-1',
       installationId: 42,
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       requestId: draft().requestId,
     });
     if (durable === undefined) throw new Error('missing ambiguous request');
@@ -1606,7 +1606,7 @@ describe('retry-safe retro relay', () => {
     const durable = setup.store.load({
       tenantId: 'tenant-1',
       installationId: 42,
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       requestId: original.requestId,
     });
     if (durable === undefined) throw new Error('missing dead-letter request');
@@ -1670,7 +1670,7 @@ describe('retry-safe retro relay', () => {
     const durable = setup.store.load({
       tenantId: 'tenant-1',
       installationId: 42,
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       requestId: original.requestId,
     });
     if (durable === undefined) throw new Error('missing dead-letter request');
@@ -1710,7 +1710,7 @@ describe('retry-safe retro relay', () => {
     const durable = setup.store.load({
       tenantId: 'tenant-1',
       installationId: 42,
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       requestId: draft().requestId,
     });
     if (durable === undefined) throw new Error('missing ambiguous request');
@@ -1752,7 +1752,7 @@ describe('retry-safe retro relay', () => {
     const durable = setup.store.load({
       tenantId: 'tenant-1',
       installationId: 42,
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       requestId: draft().requestId,
     });
     if (durable === undefined) throw new Error('missing ambiguous request');
@@ -1942,7 +1942,7 @@ describe('retry-safe retro relay', () => {
     const ambiguous = setup.store.load({
       tenantId: 'tenant-1',
       installationId: 42,
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       requestId: draft().requestId,
     });
     if (ambiguous === undefined) throw new Error('missing ambiguous request');
@@ -1993,7 +1993,7 @@ describe('retry-safe retro relay', () => {
       client.scanExactMarker({
         installationId: 42,
         marker: '<!-- no-match -->',
-        repository: 'arcadeai/safeword',
+        repository: 'arcadeai-labs/safeword',
       }),
     ).resolves.toEqual({ complete: false, matches: [] });
   });
@@ -2012,7 +2012,7 @@ describe('retry-safe retro relay', () => {
       client.scanExactMarker({
         installationId: 42,
         marker,
-        repository: 'arcadeai/safeword',
+        repository: 'arcadeai-labs/safeword',
       }),
     ).resolves.toEqual({
       complete: true,
@@ -2035,7 +2035,7 @@ describe('retry-safe retro relay', () => {
       client.scanExactMarker({
         installationId: 42,
         marker,
-        repository: 'arcadeai/safeword',
+        repository: 'arcadeai-labs/safeword',
       }),
     ).resolves.toEqual({
       complete: true,
@@ -2089,7 +2089,7 @@ describe('retry-safe retro relay', () => {
       installationId: 42,
       installationToken: 'ghs_installation_secret',
       labels: [],
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       title: 'occupy capacity',
     });
     while (github.createBodies.length === 0) await delay(1);
@@ -2098,7 +2098,7 @@ describe('retry-safe retro relay', () => {
       client.scanExactMarker({
         installationId: 42,
         marker: '<!-- no-match -->',
-        repository: 'arcadeai/safeword',
+        repository: 'arcadeai-labs/safeword',
       }),
     ).resolves.toEqual({ complete: false, matches: [] });
     await expect(occupyingCreate).resolves.toBeGreaterThan(0);

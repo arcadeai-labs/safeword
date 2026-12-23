@@ -22,7 +22,7 @@ describe('buildPublicRetroSource', () => {
     );
     writeFileSync(
       nodePath.join(directory, '.git', 'config'),
-      '[remote "origin"]\nurl = git@github.com:ArcadeAI/safeword.git\n[user]\nemail = dev@example.com\n',
+      '[remote "origin"]\nurl = git@github.com:arcadeai-labs/safeword.git\n[user]\nemail = dev@example.com\n',
     );
 
     expect(
@@ -36,7 +36,7 @@ describe('buildPublicRetroSource', () => {
       hostClass: 'unknown',
       osFamily: 'darwin',
       projectUUID: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-      repository: 'github.com/arcadeai/safeword',
+      repository: 'github.com/arcadeai-labs/safeword',
       safewordCliVersion: '0.79.0',
     });
   });
@@ -51,7 +51,7 @@ describe('buildPublicRetroSource', () => {
     );
     writeFileSync(
       nodePath.join(directory, '.git', 'config'),
-      '[remote "origin"]\nurl = https://creduser-9f2c:credsecret-9f2c@github.com/ArcadeAI/Safeword.git\n[user]\nemail = private@example.test\n',
+      '[remote "origin"]\nurl = https://creduser-9f2c:credsecret-9f2c@github.com/ArcadeAI-Labs/Safeword.git\n[user]\nemail = private@example.test\n',
     );
 
     const source = buildPublicRetroSource(directory, {
@@ -66,7 +66,7 @@ describe('buildPublicRetroSource', () => {
     );
 
     expect(JSON.parse(envelope)).toMatchObject({
-      source: { repository: 'github.com/arcadeai/safeword' },
+      source: { repository: 'github.com/arcadeai-labs/safeword' },
     });
     expect(envelope).not.toContain('creduser-9f2c');
     expect(envelope).not.toContain('credsecret-9f2c');
@@ -155,15 +155,15 @@ describe('buildPublicRetroSource', () => {
 
 describe('normalizeRepoRemote', () => {
   it.each([
-    ['git@github.com:ArcadeAI/safeword.git', 'github.com/arcadeai/safeword'],
-    ['github.com:ArcadeAI/safeword.git', 'github.com/arcadeai/safeword'],
-    ['https://github.com/ArcadeAI/safeword/', 'github.com/arcadeai/safeword'],
-    ['ssh://git@github.com/ArcadeAI/safeword.git', 'github.com/arcadeai/safeword'],
+    ['git@github.com:arcadeai-labs/safeword.git', 'github.com/arcadeai-labs/safeword'],
+    ['github.com:arcadeai-labs/safeword.git', 'github.com/arcadeai-labs/safeword'],
+    ['https://github.com/arcadeai-labs/safeword/', 'github.com/arcadeai-labs/safeword'],
+    ['ssh://git@github.com/arcadeai-labs/safeword.git', 'github.com/arcadeai-labs/safeword'],
     [
-      'https://x-access-token:ghp_fixture_secret_1234567890@github.com/ArcadeAI/Safeword.git',
-      'github.com/arcadeai/safeword',
+      'https://x-access-token:ghp_fixture_secret_1234567890@github.com/ArcadeAI-Labs/Safeword.git',
+      'github.com/arcadeai-labs/safeword',
     ],
-    ['https://GitHub.COM/ArcadeAI/Safeword.git', 'github.com/arcadeai/safeword'],
+    ['https://GitHub.COM/ArcadeAI-Labs/Safeword.git', 'github.com/arcadeai-labs/safeword'],
   ])('canonicalizes the supported GitHub remote %s', (remote, expected) => {
     expect(normalizeRepoRemote(remote)).toBe(expected);
   });
@@ -214,14 +214,14 @@ describe('collectPublicGitContext', () => {
     writeFileSync(
       nodePath.join(gitDirectory, 'config'),
       `[remote "origin"]
-  url = https://x-access-token:fixture-secret@github.com/ArcadeAI/Safeword.git
+  url = https://x-access-token:fixture-secret@github.com/ArcadeAI-Labs/Safeword.git
 [user]
   email = local@example.com
 `,
     );
 
     expect(collectPublicGitContext(directory)).toEqual({
-      repository: 'github.com/arcadeai/safeword',
+      repository: 'github.com/arcadeai-labs/safeword',
     });
   });
 
@@ -231,11 +231,11 @@ describe('collectPublicGitContext', () => {
     mkdirSync(gitDirectory);
     writeFileSync(
       nodePath.join(gitDirectory, 'config'),
-      '[remote "origin"]\nurl = "git@github.com:ArcadeAI/safeword.git" # primary\n[user]\nemail = dev@example.com ; local\n',
+      '[remote "origin"]\nurl = "git@github.com:arcadeai-labs/safeword.git" # primary\n[user]\nemail = dev@example.com ; local\n',
     );
 
     expect(collectPublicGitContext(directory)).toEqual({
-      repository: 'github.com/arcadeai/safeword',
+      repository: 'github.com/arcadeai-labs/safeword',
     });
   });
 
@@ -257,7 +257,7 @@ describe('collectPublicGitContext', () => {
     mkdirSync(gitDirectory);
     writeFileSync(
       nodePath.join(gitDirectory, 'config'),
-      '[url "https://internal.example/"]\ninsteadOf = https://github.com/\n[remote "origin"]\nurl = https://github.com/ArcadeAI/safeword.git\n',
+      '[url "https://internal.example/"]\ninsteadOf = https://github.com/\n[remote "origin"]\nurl = https://github.com/arcadeai-labs/safeword.git\n',
     );
 
     expect(collectPublicGitContext(directory)).toEqual({});
@@ -272,7 +272,7 @@ describe('collectPublicGitContext', () => {
       `[include]
   path = /private/identity
 [remote "origin"]
-  url = git@github.com:ArcadeAI/safeword.git
+  url = git@github.com:arcadeai-labs/safeword.git
 [user]
   email = local@example.com
 `,
@@ -287,7 +287,7 @@ describe('collectPublicGitContext', () => {
     mkdirSync(gitDirectory);
     writeFileSync(
       nodePath.join(gitDirectory, 'config'),
-      '[include] path = /private/config\n[remote "origin"] url = git@github.com:ArcadeAI/safeword.git\n',
+      '[include] path = /private/config\n[remote "origin"] url = git@github.com:arcadeai-labs/safeword.git\n',
     );
 
     expect(collectPublicGitContext(directory)).toEqual({});

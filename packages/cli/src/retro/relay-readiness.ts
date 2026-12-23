@@ -219,7 +219,7 @@ function validMeasurementEvidence(
   return (
     hasMeasurementShape(record) &&
     (metric === 'drainThroughput' ? record.version === 2 : record.version === 1) &&
-    record.repository === 'ArcadeAI/safeword' &&
+    record.repository === 'arcadeai-labs/safeword' &&
     record.metric === metric &&
     record.measuredAt === artifact.measuredAt &&
     record.sampleSize === artifact.sampleSize &&
@@ -261,7 +261,7 @@ export async function validateRelayReadiness(
       if (
         prerequisite?.issue !== issue ||
         prerequisite?.state !== 'closed' ||
-        prerequisite?.url !== `https://github.com/ArcadeAI/safeword/issues/${issue}` ||
+        prerequisite?.url !== `https://github.com/arcadeai-labs/safeword/issues/${issue}` ||
         !COMMIT_PATTERN.test(prerequisite?.mergedCommit ?? '')
       ) {
         return { enabled: false };

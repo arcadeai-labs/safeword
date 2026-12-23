@@ -218,7 +218,7 @@ function writeKnownMarketplaceState(
   writeFileSync(nodePath.join(installLocation, 'checkout-sentinel'), 'prior marketplace\n');
   const source = sourceOverride ?? {
     source: 'git',
-    url: 'https://github.com/ArcadeAI/safeword.git',
+    url: 'https://github.com/arcadeai-labs/safeword.git',
     ref: reference,
   };
   const contents = typeof reference === 'string' ? { safeword: { source, installLocation } } : {};
@@ -300,7 +300,7 @@ function fixture(
   const declaration: Record<string, unknown> = {
     source: state.marketplaceDeclaredSource ?? {
       source: 'git',
-      url: 'https://github.com/ArcadeAI/safeword.git',
+      url: 'https://github.com/arcadeai-labs/safeword.git',
       ref,
     },
   };
@@ -319,7 +319,7 @@ function fixture(
       safeword: {
         source: {
           source: 'git',
-          url: 'https://github.com/ArcadeAI/safeword.git',
+          url: 'https://github.com/arcadeai-labs/safeword.git',
           ref: OFFICIAL_MARKETPLACE_REF,
         },
       },
@@ -329,7 +329,7 @@ function fixture(
     safeword: {
       source: {
         source: 'git',
-        url: 'https://github.com/ArcadeAI/safeword.git',
+        url: 'https://github.com/arcadeai-labs/safeword.git',
         ref: OFFICIAL_MARKETPLACE_REF,
       },
       installLocation: nodePath.join(configDirectory, 'plugins/marketplaces/safeword'),
@@ -366,12 +366,12 @@ case "$*" in
       cat ${JSON.stringify(listingOverride)}
     elif [ -f ${JSON.stringify(marketplaceState)} ]; then
       marketplace_ref=$(cat ${JSON.stringify(marketplaceState)})
-      printf '[{"name":"safeword","source":{"url":"https://github.com/ArcadeAI/safeword.git","ref":"%s"}}]\n' "$marketplace_ref"
+      printf '[{"name":"safeword","source":{"url":"https://github.com/arcadeai-labs/safeword.git","ref":"%s"}}]\n' "$marketplace_ref"
     else
       echo '[]'
     fi
     ;;
-  'plugin marketplace add https://github.com/ArcadeAI/safeword.git#${OFFICIAL_MARKETPLACE_REF} --scope project') ${persistMarketplace} ;;
+  'plugin marketplace add https://github.com/arcadeai-labs/safeword.git#${OFFICIAL_MARKETPLACE_REF} --scope project') ${persistMarketplace} ;;
   'plugin marketplace remove safeword --scope project') ${marketplaceRemoval} ;;
   'plugin list --json')
     if [ -f ${JSON.stringify(pluginListOverride)} ]; then
@@ -524,7 +524,7 @@ describe('Claude marketplace update enrollment', () => {
     const result = installClaudePlugin(project);
     expect(result.state).toBe('action_required');
     expect(readFileSync(log, 'utf8')).toContain(
-      `plugin marketplace add https://github.com/ArcadeAI/safeword.git#${OFFICIAL_MARKETPLACE_REF} --scope project`,
+      `plugin marketplace add https://github.com/arcadeai-labs/safeword.git#${OFFICIAL_MARKETPLACE_REF} --scope project`,
     );
   });
 
@@ -733,7 +733,7 @@ describe('Claude marketplace update enrollment', () => {
       expect(result.state, JSON.stringify(result)).toBe('action_required');
       expect(commands).toContain('plugin marketplace remove safeword --scope project');
       expect(commands).toContain(
-        `plugin marketplace add https://github.com/ArcadeAI/safeword.git#${OFFICIAL_MARKETPLACE_REF} --scope project`,
+        `plugin marketplace add https://github.com/arcadeai-labs/safeword.git#${OFFICIAL_MARKETPLACE_REF} --scope project`,
       );
       expect(commands).toContain('plugin install safeword@safeword --scope project');
       expect(commands).not.toContain('plugin marketplace update safeword');
@@ -904,10 +904,10 @@ describe('Claude marketplace update enrollment', () => {
   });
 
   it('repairs a GitHub-shorthand registration of the same repository instead of refusing', () => {
-    // `claude plugin marketplace add ArcadeAI/safeword` is the form the Claude
+    // `claude plugin marketplace add arcadeai-labs/safeword` is the form the Claude
     // Code docs lead with; refusing the install strands the project (#3338).
     const { log, project, settingsPath } = fixture(true, OFFICIAL_MARKETPLACE_REF, undefined, {
-      marketplaceListedSource: { source: 'github', repo: 'ArcadeAI/safeword' },
+      marketplaceListedSource: { source: 'github', repo: 'arcadeai-labs/safeword' },
     });
 
     const result = installClaudePlugin(project);
@@ -929,7 +929,7 @@ describe('Claude marketplace update enrollment', () => {
     const { log, project } = fixture(true, OFFICIAL_MARKETPLACE_REF, undefined, {
       marketplaceDeclaredSource: {
         source: 'git',
-        url: 'https://github.com/ArcadeAI/safeword.git',
+        url: 'https://github.com/arcadeai-labs/safeword.git',
       },
     });
 
@@ -941,7 +941,7 @@ describe('Claude marketplace update enrollment', () => {
 
   it('repairs a packed URL registration of the same repository without a ref', () => {
     const { log, project } = fixture(true, OFFICIAL_MARKETPLACE_REF, undefined, {
-      marketplaceListedSource: { source: 'https://github.com/ArcadeAI/safeword.git' },
+      marketplaceListedSource: { source: 'https://github.com/arcadeai-labs/safeword.git' },
     });
 
     const result = installClaudePlugin(project);

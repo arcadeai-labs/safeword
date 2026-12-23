@@ -22,7 +22,7 @@ const DRAIN_BUDGET_MS = REQUEST_DEADLINE_MS + RELAY_OVERALL_HEADROOM_MS;
 export interface RelayDrainMeasurement {
   measuredAt: string;
   metric: 'drainThroughput';
-  repository: 'ArcadeAI/safeword';
+  repository: 'arcadeai-labs/safeword';
   result: {
     acceptedCount: number;
     backlogSize: number;
@@ -56,7 +56,7 @@ function measurementDrafts() {
     installationId: 42,
     labels: ['retro'],
     legacySignature: `drain-measurement-${index}`,
-    repository: 'arcadeai/safeword',
+    repository: 'arcadeai-labs/safeword',
     sourceKey: `drain-measurement-${index}`,
     title: `Drain measurement ${index}`,
   }));
@@ -122,7 +122,7 @@ export async function measureRelayDrainThroughput(
     return {
       measuredAt: new Date().toISOString(),
       metric: 'drainThroughput',
-      repository: 'ArcadeAI/safeword',
+      repository: 'arcadeai-labs/safeword',
       result: {
         acceptedCount: result.accepted,
         backlogSize: BACKLOG_SIZE,

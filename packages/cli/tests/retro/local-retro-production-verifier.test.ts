@@ -11,7 +11,7 @@ import type {
 import { digestLocalRetroReadinessManifest } from '../../src/retro/local-retro-readiness.js';
 import { relayReadinessArtifact, validRelayReadinessManifest } from '../helpers/relay-readiness.js';
 
-const repo = 'ArcadeAI/safeword';
+const repo = 'arcadeai-labs/safeword';
 const tenantId = 'production';
 const installationId = 12_345;
 const harnesses = ['claude-code', 'codex', 'cursor'] as const;
@@ -201,7 +201,7 @@ function harnessResponses(fault?: ProductionFault): Map<string, Response> {
     ];
     if (fault === 'missing-raw-marker' && harness === 'claude-code') markers.pop();
     responses.set(
-      `/repos/ArcadeAI/safeword/issues/${issueNumber}`,
+      `/repos/arcadeai-labs/safeword/issues/${issueNumber}`,
       Response.json({
         body: canaryIssueBody(fault, harness, findings, markers),
         state: canaryIssueState(fault, harness),

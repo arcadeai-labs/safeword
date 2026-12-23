@@ -129,7 +129,7 @@ function relayRequest(
       installationId: 42,
       labels: ['retro'],
       legacySignature: 'legacy',
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       sourceKey,
       title: 'title',
     },
@@ -561,7 +561,7 @@ describe('retro command configuration, extraction, egress, and relay execution',
     );
     writeFileSync(
       nodePath.join(project, '.git/config'),
-      '[remote "origin"]\nurl = git@github.com:ArcadeAI/safeword.git\n',
+      '[remote "origin"]\nurl = git@github.com:arcadeai-labs/safeword.git\n',
     );
     const route = resolvePublicRetroRoute({
       agent: 'codex',
@@ -589,7 +589,7 @@ describe('retro command configuration, extraction, egress, and relay execution',
 
       expect(outcome.ok).toBe(true);
       expect(body.source).toMatchObject({
-        repository: 'github.com/arcadeai/safeword',
+        repository: 'github.com/arcadeai-labs/safeword',
       });
       expect(body.source.osFamily).toEqual(expect.any(String));
       expect(body.source).not.toHaveProperty('model');
@@ -647,7 +647,7 @@ describe('retro command configuration, extraction, egress, and relay execution',
       );
       writeFileSync(
         nodePath.join(project, '.git/config'),
-        '[remote "origin"]\nurl = git@github.com:ArcadeAI/safeword.git\n',
+        '[remote "origin"]\nurl = git@github.com:arcadeai-labs/safeword.git\n',
       );
       const route = resolvePublicRetroRoute({
         agent: 'codex',
@@ -681,7 +681,7 @@ describe('retro command configuration, extraction, egress, and relay execution',
         hostClass: 'unknown',
         projectUUID: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
         safewordCliVersion: expect.any(String),
-        repository: 'github.com/arcadeai/safeword',
+        repository: 'github.com/arcadeai-labs/safeword',
         osFamily: expect.any(String),
       });
       for (const sentinel of sentinels) expect(envelope).not.toContain(sentinel);
@@ -739,7 +739,7 @@ describe('retro command configuration, extraction, egress, and relay execution',
             SAFEWORD_RETRO_RELAY_CREDENTIAL: 'swc_test',
             SAFEWORD_RETRO_RELAY_INSTALLATION_ID: '42',
             SAFEWORD_RETRO_RELAY_OUTBOX: 'relative/outbox',
-            SAFEWORD_RETRO_RELAY_REPOSITORY: 'arcadeai/safeword',
+            SAFEWORD_RETRO_RELAY_REPOSITORY: 'arcadeai-labs/safeword',
             SAFEWORD_RETRO_RELAY_URL: 'https://relay.invalid',
           },
           project,
@@ -759,7 +759,7 @@ describe('retro command configuration, extraction, egress, and relay execution',
       expect(
         resolveRelayConfig(
           {
-            SAFEWORD_RETRO_RELAY_REPOSITORY: 'arcadeai/safeword',
+            SAFEWORD_RETRO_RELAY_REPOSITORY: 'arcadeai-labs/safeword',
           },
           project,
         ),
@@ -788,7 +788,7 @@ describe('retro command configuration, extraction, egress, and relay execution',
             SAFEWORD_RETRO_RELAY_CREDENTIAL: 'swc_test',
             SAFEWORD_RETRO_RELAY_INSTALLATION_ID: '42',
             SAFEWORD_RETRO_RELAY_OUTBOX: 'relative/outbox',
-            SAFEWORD_RETRO_RELAY_REPOSITORY: 'arcadeai/safeword',
+            SAFEWORD_RETRO_RELAY_REPOSITORY: 'arcadeai-labs/safeword',
             SAFEWORD_RETRO_RELAY_URL: 'https://relay.invalid',
           },
           extract,
@@ -841,7 +841,7 @@ describe('retro command configuration, extraction, egress, and relay execution',
             SAFEWORD_RETRO_RELAY_CREDENTIAL: 'swc_test',
             SAFEWORD_RETRO_RELAY_INSTALLATION_ID: '42',
             SAFEWORD_RETRO_RELAY_OUTBOX: outbox,
-            SAFEWORD_RETRO_RELAY_REPOSITORY: 'arcadeai/safeword',
+            SAFEWORD_RETRO_RELAY_REPOSITORY: 'arcadeai-labs/safeword',
             SAFEWORD_RETRO_RELAY_URL: 'https://relay.invalid',
           },
           extract: () => Promise.resolve([rawFinding()]),
@@ -918,7 +918,7 @@ describe('retro command configuration, extraction, egress, and relay execution',
             SAFEWORD_RETRO_RELAY_CREDENTIAL: 'swc_test',
             SAFEWORD_RETRO_RELAY_INSTALLATION_ID: '42',
             SAFEWORD_RETRO_RELAY_OUTBOX: outbox,
-            SAFEWORD_RETRO_RELAY_REPOSITORY: 'arcadeai/safeword',
+            SAFEWORD_RETRO_RELAY_REPOSITORY: 'arcadeai-labs/safeword',
             SAFEWORD_RETRO_RELAY_URL: 'https://relay.invalid',
           },
           extract: () => Promise.resolve([rawFinding()]),
@@ -978,7 +978,7 @@ describe('retro command configuration, extraction, egress, and relay execution',
             installationId: 42,
             readiness: { enabled: true },
             relayUrl: 'https://relay.invalid',
-            repository: 'arcadeai/safeword',
+            repository: 'arcadeai-labs/safeword',
           },
         }),
       );
@@ -1002,7 +1002,7 @@ describe('retro command configuration, extraction, egress, and relay execution',
             installationId: 42,
             readiness: { enabled: true },
             relayUrl: 'not a URL',
-            repository: 'arcadeai/safeword',
+            repository: 'arcadeai-labs/safeword',
           },
         }),
       );
@@ -1029,7 +1029,7 @@ describe('retro command configuration, extraction, egress, and relay execution',
       installationId: 42,
       readiness: { enabled: true },
       relayUrl: 'https://relay.invalid',
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
     };
     try {
       await runRetro(
@@ -1092,7 +1092,7 @@ describe('retro command configuration, extraction, egress, and relay execution',
       installationId: 42,
       readiness: { enabled: true },
       relayUrl: 'https://relay.invalid',
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
     };
     try {
       await runRetro(
@@ -1156,7 +1156,7 @@ describe('retro command configuration, extraction, egress, and relay execution',
               installationId: 42,
               readiness: { enabled: true },
               relayUrl: 'https://relay.invalid',
-              repository: 'arcadeai/safeword',
+              repository: 'arcadeai-labs/safeword',
             },
             transport,
           }),
@@ -1218,7 +1218,7 @@ describe('retro command configuration, extraction, egress, and relay execution',
               installationId: 42,
               readiness: { enabled: true },
               relayUrl: 'https://relay.invalid',
-              repository: 'arcadeai/safeword',
+              repository: 'arcadeai-labs/safeword',
             },
             transport,
           }),
@@ -1259,7 +1259,7 @@ describe('retro command configuration, extraction, egress, and relay execution',
             installationId: 42,
             readiness: { enabled: true },
             relayUrl: 'https://relay.invalid',
-            repository: 'arcadeai/safeword',
+            repository: 'arcadeai-labs/safeword',
           },
         }),
       );
@@ -1288,7 +1288,7 @@ describe('retro command configuration, extraction, egress, and relay execution',
       installationId: 42,
       readiness: { enabled: true },
       relayUrl: 'https://relay.invalid',
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
     };
     const first = rawFinding({ title: 'Finding A' });
     const second = rawFinding({
@@ -1365,7 +1365,7 @@ describe('retro command configuration, extraction, egress, and relay execution',
       installationId: 42,
       readiness: { enabled: true },
       relayUrl: 'https://relay.invalid',
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
     };
     const runFire = (windowStart: number) =>
       runRetro(
@@ -1827,7 +1827,7 @@ describe('retro command configuration, extraction, egress, and relay execution',
             installationId: 42,
             readiness: { enabled: true },
             relayUrl: 'https://relay.invalid',
-            repository: 'arcadeai/safeword',
+            repository: 'arcadeai-labs/safeword',
           },
         }),
       );
@@ -3484,7 +3484,7 @@ describe('relay dead-letter recovery command', () => {
       installationId: 42,
       labels: ['retro'],
       legacySignature: 'legacy',
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       sourceKey: 'source',
       title: 'title',
     };
@@ -3545,7 +3545,7 @@ describe('relay dead-letter recovery command', () => {
       installationId: 42,
       labels: ['retro'],
       legacySignature: 'legacy',
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       sourceKey: 'source',
       title: 'title',
     };
@@ -3608,7 +3608,7 @@ describe('relay dead-letter recovery command', () => {
       installationId: 42,
       labels: ['retro'],
       legacySignature: 'legacy',
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       sourceKey: 'source',
       title: 'title',
     };

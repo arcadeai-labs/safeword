@@ -23,7 +23,7 @@ Calibrate controls before the trial. Try a known bad result and a correct altern
 
 ## Worked reviewer protocol
 
-[The scenario comparison](https://github.com/ArcadeAI/safeword/issues/9806) asked whether one specialist checking all binding proof could replace the former pair. The baseline ran general review only after specialist approval. The candidate also changed specialist instructions. The comparison estimates the effect of that policy as a whole. The released workflow has one specialist and one owner decision.
+[The scenario comparison](https://github.com/arcadeai-labs/safeword/issues/9806) asked whether one specialist checking all binding proof could replace the former pair. The baseline ran general review only after specialist approval. The candidate also changed specialist instructions. The comparison estimates the effect of that policy as a whole. The released workflow has one specialist and one owner decision.
 
 1. Freeze three sets of 20 independent synthetic products in sequence. Each product has one planted defect and one intended correct control. Calibrate with the shipped specialist. Run each draft through each policy once per host. Keep the policy and scoring rules fixed across sets.
 2. Use Claude Code 2.1.337 requesting `claude-opus-5-5` and Codex CLI 0.178.0 requesting `gpt-6.1-sol`. Use fresh Codex repair sessions in both arms. Six workers, 180 seconds per attempt, one retry only on timeout. Stop if all six opening jobs are unavailable.

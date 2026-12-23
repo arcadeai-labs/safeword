@@ -2,7 +2,7 @@
 
 Covers: GitHub rulesets, `bypass_mode: "pull_request"`, gh CLI pre-flight check, REST merge endpoint, bypass-vs-admin-override.
 
-> Extracted from May 2026 merge-control hardening on `ArcadeAI/safeword`.
+> Extracted from May 2026 merge-control hardening on `arcadeai-labs/safeword`.
 
 ---
 
@@ -22,7 +22,7 @@ Goal: Alex and Nate can merge their own PRs without satisfying code-owner-review
 After the ruleset was in place, `gh pr merge 126 --squash --delete-branch` refused:
 
 ```
-X Pull request ArcadeAI/safeword#126 is not mergeable: the base branch policy prohibits the merge.
+X Pull request arcadeai-labs/safeword#126 is not mergeable: the base branch policy prohibits the merge.
 To use administrator privileges to immediately merge the pull request, add the `--admin` flag.
 ```
 
@@ -46,10 +46,10 @@ Skip gh CLI's pre-flight; call the merge endpoint directly. The bypass kicks in 
 
 ```bash
 # Merge via the REST endpoint (bypass applies automatically for the actor).
-gh api -X PUT repos/ArcadeAI/safeword/pulls/<N>/merge -f merge_method=squash
+gh api -X PUT repos/arcadeai-labs/safeword/pulls/<N>/merge -f merge_method=squash
 
 # REST merge does NOT auto-delete the head branch — do it explicitly.
-gh api -X DELETE repos/ArcadeAI/safeword/git/refs/heads/<branch-name>
+gh api -X DELETE repos/arcadeai-labs/safeword/git/refs/heads/<branch-name>
 ```
 
 Confirmed empirically: PR #126 merged this way produced `mergedBy: TheMostlyGreat`, and the GitHub rule-suites endpoint records it as a bypass evaluation (see next section).
@@ -61,7 +61,7 @@ Confirmed empirically: PR #126 merged this way produced `mergedBy: TheMostlyGrea
 GitHub's own ground truth for "did this merge use the ruleset bypass" is the rule-suites endpoint:
 
 ```bash
-gh api '/repos/ArcadeAI/safeword/rulesets/rule-suites?ref=refs/heads/main&time_period=day'
+gh api '/repos/arcadeai-labs/safeword/rulesets/rule-suites?ref=refs/heads/main&time_period=day'
 ```
 
 Each entry shows `actor_name`, `pushed_at`, `before_sha`/`after_sha`, and `result`. A `result: "bypass"` entry confirms the merge resolved via a bypass-actor grant, not a rule satisfaction. Use this any time you want to confirm a configuration change works without guessing.

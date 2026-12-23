@@ -271,7 +271,7 @@ describe('BDD proof regression corpus (issue #2335)', () => {
       expectedVerdict: 'reject',
       pattern: 'umbrella-verdict',
       neighboringValidCase: 'real-cli-exit-code',
-      provenance: 'ArcadeAI/safeword#2328-pre-hardening',
+      provenance: 'arcadeai-labs/safeword#2328-pre-hardening',
     });
   });
 

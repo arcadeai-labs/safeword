@@ -37,7 +37,7 @@ describe('buildPublicRetroEnvelope', () => {
         ...requiredInput.source,
         harness,
         hostClass: 'unknown',
-        repository: 'github.com/arcadeai/safeword',
+        repository: 'github.com/arcadeai-labs/safeword',
         agentVersion,
         model,
         osFamily: 'darwin',
@@ -52,7 +52,7 @@ describe('buildPublicRetroEnvelope', () => {
       hostClass: 'unknown',
       projectUUID: '018f0f2e-abcd-7def-8abc-def012345678',
       safewordCliVersion: '0.78.8',
-      repository: 'github.com/arcadeai/safeword',
+      repository: 'github.com/arcadeai-labs/safeword',
       agentVersion,
       model,
       osFamily: 'darwin',
@@ -68,7 +68,7 @@ describe('buildPublicRetroEnvelope', () => {
         safewordPluginVersion: '0.78.8',
         model: 'fixture-model',
         agentVersion: '1.2.3',
-        repository: 'github.com/arcadeai/safeword',
+        repository: 'github.com/arcadeai-labs/safeword',
         safewordCliVersion: '0.78.8',
         projectUUID: '018F0F2E-ABCD-7DEF-8ABC-DEF012345678',
         hostClass: 'local',
@@ -77,7 +77,7 @@ describe('buildPublicRetroEnvelope', () => {
     });
 
     const expected =
-      '{"version":"v2","findings":["fixture finding"],"source":{"harness":"claude-code","hostClass":"local","projectUUID":"018f0f2e-abcd-7def-8abc-def012345678","safewordCliVersion":"0.78.8","repository":"github.com/arcadeai/safeword","agentVersion":"1.2.3","model":"fixture-model","safewordPluginVersion":"0.78.8","osFamily":"macos"},"sessionScope":"724a847e56e94bd49967250b1b27444314f1e479700c1751c3723d9852e6bee0"}';
+      '{"version":"v2","findings":["fixture finding"],"source":{"harness":"claude-code","hostClass":"local","projectUUID":"018f0f2e-abcd-7def-8abc-def012345678","safewordCliVersion":"0.78.8","repository":"github.com/arcadeai-labs/safeword","agentVersion":"1.2.3","model":"fixture-model","safewordPluginVersion":"0.78.8","osFamily":"macos"},"sessionScope":"724a847e56e94bd49967250b1b27444314f1e479700c1751c3723d9852e6bee0"}';
 
     expect(new TextDecoder().decode(built.bytes)).toBe(expected);
     expect(built.sessionScope).toBe(

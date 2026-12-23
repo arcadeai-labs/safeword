@@ -606,7 +606,7 @@ describe('Claude plugin dispatcher', () => {
     const projectDirectory = temporary('safeword-plugin-migration-project-');
     const pluginData = temporary('safeword-plugin-migration-data-');
     const configDirectory = temporary('safeword-plugin-migration-config-');
-    const marketplace = { source: { source: 'github', repo: 'ArcadeAI/safeword' } };
+    const marketplace = { source: { source: 'github', repo: 'arcadeai-labs/safeword' } };
     const target = releasedAsset(projectDirectory);
     promptSettings(projectDirectory, marketplace);
     writeFileSync(
@@ -635,7 +635,9 @@ describe('Claude plugin dispatcher', () => {
     const initial = dispatchPrompt(projectDirectory, pluginData, configDirectory, 'initial-clean');
     expect(initial.status, initial.stderr).toBe(0);
     const target = releasedAsset(projectDirectory);
-    promptSettings(projectDirectory, { source: { source: 'github', repo: 'ArcadeAI/safeword' } });
+    promptSettings(projectDirectory, {
+      source: { source: 'github', repo: 'arcadeai-labs/safeword' },
+    });
 
     const rescanned = dispatchPrompt(projectDirectory, pluginData, configDirectory, 'rescanned');
     expect(rescanned.status, rescanned.stderr).toBe(0);
@@ -647,7 +649,9 @@ describe('Claude plugin dispatcher', () => {
     const pluginData = temporary('safeword-plugin-transient-attention-data-');
     const configDirectory = temporary('safeword-plugin-transient-attention-config-');
     const target = releasedAsset(projectDirectory);
-    promptSettings(projectDirectory, { source: { source: 'github', repo: 'ArcadeAI/safeword' } });
+    promptSettings(projectDirectory, {
+      source: { source: 'github', repo: 'arcadeai-labs/safeword' },
+    });
     const attentionPath = pluginStatePath(pluginData, projectDirectory, 'attention-v1.json');
     mkdirSync(nodePath.dirname(attentionPath), { recursive: true });
     writeFileSync(
@@ -672,7 +676,9 @@ describe('Claude plugin dispatcher', () => {
     const projectDirectory = temporary('safeword-plugin-empty-command-project-');
     const pluginData = temporary('safeword-plugin-empty-command-data-');
     const target = releasedAsset(projectDirectory);
-    promptSettings(projectDirectory, { source: { source: 'github', repo: 'ArcadeAI/safeword' } });
+    promptSettings(projectDirectory, {
+      source: { source: 'github', repo: 'arcadeai-labs/safeword' },
+    });
     const environment = isolatedClaudeEnvironment(projectDirectory, pluginData);
 
     const result = spawnSync(
@@ -740,7 +746,7 @@ describe('Claude plugin dispatcher', () => {
     cpSync(PLUGIN_ROOT, pluginRoot, { recursive: true });
     const target = releasedAsset(projectDirectory);
     promptSettings(projectDirectory, {
-      source: { source: 'github', repo: 'ArcadeAI/safeword' },
+      source: { source: 'github', repo: 'arcadeai-labs/safeword' },
     });
     const eventGroupsPath = nodePath.join(pluginRoot, 'runtime/event-groups.json');
     const eventGroups = JSON.parse(readFileSync(eventGroupsPath, 'utf8')) as {
@@ -772,7 +778,9 @@ describe('Claude plugin dispatcher', () => {
     const configDirectory = temporary('safeword-plugin-jsonc-config-');
     const pluginRoot = nodePath.join(temporary('safeword-plugin-jsonc-root-'), 'plugin');
     cpSync(PLUGIN_ROOT, pluginRoot, { recursive: true });
-    promptSettings(projectDirectory, { source: { source: 'github', repo: 'ArcadeAI/safeword' } });
+    promptSettings(projectDirectory, {
+      source: { source: 'github', repo: 'arcadeai-labs/safeword' },
+    });
     const settingsPath = nodePath.join(projectDirectory, '.claude/settings.json');
     const settings = JSON.parse(readFileSync(settingsPath, 'utf8')) as Record<string, unknown>;
     writeFileSync(
@@ -809,7 +817,7 @@ describe('Claude plugin dispatcher', () => {
       );
       cpSync(PLUGIN_ROOT, pluginRoot, { recursive: true });
       promptSettings(projectDirectory, {
-        source: { source: 'github', repo: 'ArcadeAI/safeword' },
+        source: { source: 'github', repo: 'arcadeai-labs/safeword' },
       });
       const projectSettings = nodePath.join(projectDirectory, '.claude/settings.json');
       const settings = readFileSync(projectSettings, 'utf8');
@@ -848,7 +856,9 @@ describe('Claude plugin dispatcher', () => {
       'plugin',
     );
     cpSync(PLUGIN_ROOT, pluginRoot, { recursive: true });
-    promptSettings(projectDirectory, { source: { source: 'github', repo: 'ArcadeAI/safeword' } });
+    promptSettings(projectDirectory, {
+      source: { source: 'github', repo: 'arcadeai-labs/safeword' },
+    });
     const settingsPath = nodePath.join(projectDirectory, '.claude/settings.json');
     writeFileSync(settingsPath, `${readFileSync(settingsPath, 'utf8')} unexpected-token\n`);
 
@@ -927,7 +937,9 @@ describe('Claude plugin dispatcher', () => {
       'plugin',
     );
     cpSync(PLUGIN_ROOT, pluginRoot, { recursive: true });
-    promptSettings(projectDirectory, { source: { source: 'github', repo: 'ArcadeAI/safeword' } });
+    promptSettings(projectDirectory, {
+      source: { source: 'github', repo: 'arcadeai-labs/safeword' },
+    });
     const settings = readFileSync(nodePath.join(projectDirectory, '.claude/settings.json'), 'utf8');
     const hookReference = /\.safeword\/hooks\/[^\s"';&|)]+/u.exec(settings)?.[0];
     if (hookReference === undefined) throw new Error('Historical settings have no hook path.');
@@ -959,7 +971,9 @@ describe('Claude plugin dispatcher', () => {
       'plugin',
     );
     cpSync(PLUGIN_ROOT, pluginRoot, { recursive: true });
-    promptSettings(projectDirectory, { source: { source: 'github', repo: 'ArcadeAI/safeword' } });
+    promptSettings(projectDirectory, {
+      source: { source: 'github', repo: 'arcadeai-labs/safeword' },
+    });
     const settings = readFileSync(nodePath.join(projectDirectory, '.claude/settings.json'), 'utf8');
     const hookReference = /\.safeword\/hooks\/[^\s"';&|)]+/u.exec(settings)?.[0];
     if (hookReference === undefined) throw new Error('Historical settings have no hook path.');
@@ -1024,7 +1038,9 @@ describe('Claude plugin dispatcher', () => {
     const pluginData = nodePath.join(temporary('safeword-plugin-proof-failure-data-'), 'not-a-dir');
     const configDirectory = temporary('safeword-plugin-proof-failure-config-');
     const target = releasedAsset(projectDirectory);
-    promptSettings(projectDirectory, { source: { source: 'github', repo: 'ArcadeAI/safeword' } });
+    promptSettings(projectDirectory, {
+      source: { source: 'github', repo: 'arcadeai-labs/safeword' },
+    });
     blockChildren(pluginData);
 
     const result = dispatchPrompt(projectDirectory, pluginData, configDirectory, 'proof-failure');
@@ -1544,7 +1560,9 @@ describe('Claude plugin dispatcher', () => {
     const pluginData = temporary('safeword-plugin-stale-marker-data-');
     const configDirectory = temporary('safeword-plugin-stale-marker-config-');
     const target = releasedAsset(projectDirectory);
-    promptSettings(projectDirectory, { source: { source: 'github', repo: 'ArcadeAI/safeword' } });
+    promptSettings(projectDirectory, {
+      source: { source: 'github', repo: 'arcadeai-labs/safeword' },
+    });
     const markerDirectory = nodePath.join(projectDirectory, '.safeword/claude-plugin');
     mkdirSync(markerDirectory, { recursive: true });
     writeFileSync(

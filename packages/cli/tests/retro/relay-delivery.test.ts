@@ -103,7 +103,7 @@ function request(overrides: Record<string, unknown> = {}) {
   return createRelayRequest(
     {
       installationId: 42,
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       canonicalKey: 'canonical:abc123',
       legacySignature: 'retro:def456',
       title: 'Retry-safe filing',
@@ -1642,7 +1642,7 @@ describe('immutable relay delivery spool', () => {
       installationId: 42,
       labels: ['retro'],
       legacySignature: 'legacy',
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       title: 'title',
     };
     const reordered = {
@@ -1666,7 +1666,7 @@ describe('immutable relay delivery spool', () => {
       installationId: 42,
       labels: ['retro'],
       legacySignature: 'retro:first',
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       sourceKey: 'session:0',
       title: 'First',
     };
@@ -1695,7 +1695,7 @@ describe('immutable relay delivery spool', () => {
       installationId: 42,
       labels: ['retro'],
       legacySignature: 'retro:one',
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       sourceKey: 'one-source',
       title: 'One',
     };
@@ -1716,7 +1716,7 @@ describe('immutable relay delivery spool', () => {
       installationId: 42,
       labels: ['retro'],
       legacySignature: 'retro:reserved',
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       sourceKey: 'reserved-source',
       title: 'Reserved',
     };
@@ -1749,7 +1749,7 @@ describe('immutable relay delivery spool', () => {
         installationId: 42,
         labels: ['retro'],
         legacySignature: 'retro:durable',
-        repository: 'arcadeai/safeword',
+        repository: 'arcadeai-labs/safeword',
         sourceKey: `durable-${state}`,
         title: 'Durable',
       };
@@ -1802,7 +1802,7 @@ describe('immutable relay delivery spool', () => {
       installationId: 42,
       labels: ['retro'],
       legacySignature: 'retro:poisoned',
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       sourceKey: 'source-poisoned',
       title: 'Poisoned',
     });
@@ -1816,7 +1816,7 @@ describe('immutable relay delivery spool', () => {
         installationId: 42,
         labels: ['retro'],
         legacySignature: 'retro:healthy',
-        repository: 'arcadeai/safeword',
+        repository: 'arcadeai-labs/safeword',
         sourceKey: 'source-healthy',
         title: 'Healthy',
       }),
@@ -1831,7 +1831,7 @@ describe('immutable relay delivery spool', () => {
       installationId: 42,
       labels: ['retro'],
       legacySignature: 'retro:collision',
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       sourceKey: 'same-source',
       title: 'First',
     };
@@ -2502,7 +2502,7 @@ describe('immutable relay delivery spool', () => {
         installationId: 42,
         labels: ['retro'],
         legacySignature: 'retro:signature',
-        repository: 'arcadeai/safeword',
+        repository: 'arcadeai-labs/safeword',
         sourceKey: 'source-dead-letter',
         title: 'title',
       },
@@ -2570,7 +2570,7 @@ describe('immutable relay delivery spool', () => {
       installationId: 42,
       labels: ['retro'],
       legacySignature: 'retro:new',
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       sourceKey: 'source-new',
       title: 'New finding',
     });
@@ -2664,7 +2664,7 @@ describe('immutable relay delivery spool', () => {
       installationId: 42,
       labels: ['retro'],
       legacySignature: `retro:new-${index}`,
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       sourceKey: `new-${index}`,
       title: `New ${index}`,
     }));
@@ -3254,7 +3254,7 @@ describe('relay readiness provenance', () => {
     const content = JSON.stringify({
       measuredAt: manifest.measurements.drainThroughput.measuredAt,
       metric: 'drainThroughput',
-      repository: 'ArcadeAI/safeword',
+      repository: 'arcadeai-labs/safeword',
       result: {
         acceptedCount: 2,
         backlogSize: 300,
@@ -3288,7 +3288,7 @@ describe('relay readiness provenance', () => {
       JSON.stringify({
         measuredAt: drainArtifact.measuredAt,
         metric: 'drainThroughput',
-        repository: 'ArcadeAI/safeword',
+        repository: 'arcadeai-labs/safeword',
         result: { acceptedCount: 2, backlogSize: 300, durationMs: 700, relayLatencyMs: 80 },
         sampleSize: 300,
         version: 1,
@@ -3296,7 +3296,7 @@ describe('relay readiness provenance', () => {
       JSON.stringify({
         measuredAt: drainArtifact.measuredAt,
         metric: 'drainThroughput',
-        repository: 'ArcadeAI/safeword',
+        repository: 'arcadeai-labs/safeword',
         result: {
           acceptedCount: 2,
           backlogSize: 300,

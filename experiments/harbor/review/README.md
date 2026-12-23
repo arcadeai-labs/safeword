@@ -2,7 +2,7 @@
 
 Start with one promise and a plausible wrong result. **Where do they first look the same?** Test a change there. A shorter review loop can mean better drafts, a missing check or a reviewer approving a defect.
 
-Use the [protocol](protocol.md) before collecting evidence and the [scorecard](scorecard.md) before revealing which version produced each result. [Replay three decisions](replay.md) without model calls. These are research tools for [#9807](https://github.com/ArcadeAI/safeword/issues/9807). They add no steps to the shipped workflow.
+Use the [protocol](protocol.md) before collecting evidence and the [scorecard](scorecard.md) before revealing which version produced each result. [Replay three decisions](replay.md) without model calls. These are research tools for [#9807](https://github.com/arcadeai-labs/safeword/issues/9807). They add no steps to the shipped workflow.
 
 ## Locate the loss
 
@@ -48,4 +48,4 @@ A scanner skipped the second table. Review also suggested at most one classifica
 
 Observe the real classifier by line independently. A helper counter can miss a bypass. An exact total of six would reject the faster valid scanner. A useful optimization can stay when performance is open. Count a new obligation if the tests require it. Report broken setup separately from a test that runs and rejects a valid result.
 
-In the [repair study](https://github.com/ArcadeAI/safeword/issues/9807#how-to-test-a-repair-for-scope-creep), all eight approved suites with the limit required missed the direct call. The scope benefit repeated only on Claude. Keep the released guidance. The original general review trials remain in the research clone.
+In the [repair study](https://github.com/arcadeai-labs/safeword/issues/9807#how-to-test-a-repair-for-scope-creep), all eight approved suites with the limit required missed the direct call. The scope benefit repeated only on Claude. Keep the released guidance. The original general review trials remain in the research clone.

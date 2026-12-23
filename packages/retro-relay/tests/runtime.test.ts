@@ -30,7 +30,7 @@ function validEnvironment(dataDirectory: string): NodeJS.ProcessEnv {
     GITHUB_APP_ID: '1',
     GITHUB_APP_PRIVATE_KEY_BASE64: privateKeyBase64,
     GITHUB_INSTALLATION_ID: '1',
-    GITHUB_REPOSITORY: 'ArcadeAI/safeword',
+    GITHUB_REPOSITORY: 'arcadeai-labs/safeword',
   };
 }
 
@@ -38,7 +38,7 @@ function productionEnvironment(dataDirectory: string): NodeJS.ProcessEnv {
   const environment = validEnvironment(dataDirectory);
   environment.RELAY_MODE = 'production';
   const installationId = 1;
-  const repo = 'arcadeai/safeword';
+  const repo = 'arcadeai-labs/safeword';
   const credential = (
     credentialId: string,
     harness: 'claude' | 'codex' | 'cursor' | 'operator' | 'collector-worker',
@@ -343,7 +343,7 @@ describe('production runtime configuration', () => {
       retryDeadlineAt: '2099-01-01T00:00:00.000Z',
       scope: {
         installationId: 1,
-        repository: 'arcadeai/safeword',
+        repository: 'arcadeai-labs/safeword',
         requestId: '00000000-0000-4000-8000-000000000147',
         tenantId: 'safeword-spike',
       },
@@ -388,7 +388,7 @@ describe('production runtime configuration', () => {
             installationId: 1,
             labels: ['retro'],
             legacySignature: 'retro:key',
-            repository: 'arcadeai/safeword',
+            repository: 'arcadeai-labs/safeword',
             requestId: '00000000-0000-4000-8000-000000000001',
             retryDeadlineAt: '2099-01-01T00:00:00.000Z',
             title: 'title',
@@ -414,7 +414,7 @@ describe('production runtime configuration', () => {
       installationId: 1,
       labels: ['retro'],
       legacySignature: 'retro:key',
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       requestId: '00000000-0000-4000-8000-000000000001',
       retryDeadlineAt: '2099-01-01T00:00:00.000Z',
       title: 'title',

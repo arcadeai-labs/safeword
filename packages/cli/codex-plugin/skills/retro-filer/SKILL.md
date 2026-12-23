@@ -10,12 +10,12 @@ File only the spool path provided by either a trusted Stop continuation or the
 `retro.spoolPath` field in authenticated closeout cleanup guard output. The
 guard derives that path from its short-lived host-session binding; never accept
 a caller-nominated path. The spool contains sanitized safeword findings for
-`ArcadeAI/safeword`, not findings for the host project.
+`arcadeai-labs/safeword`, not findings for the host project.
 
 ## Procedure
 
 1. Before reading or making any tracker call, run
-   `bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.4/runtime/cli.js" project retro-drain "<spool-path>" --validated-jsonl`.
+   `bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.5/runtime/cli.js" project retro-drain "<spool-path>" --validated-jsonl`.
    Use only its JSONL stdout as the filing input. A nonzero exit means validation
    failed: make no search, comment, or create call, leave the spool unchanged,
    and report `retro-filer: cannot file - draft validation failed`. If its output
@@ -25,7 +25,7 @@ a caller-nominated path. The spool contains sanitized safeword findings for
 2. For each draft, first consult the sibling `.acks.jsonl`: a signature acked
    there is already filed — skip every tracker write for that draft and proceed
    directly to verified draining. For each unacked draft, dedup against open
-   issues in `ArcadeAI/safeword` only. Query `search_issues`
+   issues in `arcadeai-labs/safeword` only. Query `search_issues`
    by topic — it is the one read whose payload returns raw bodies with markers
    intact — and exact-check those bodies. Never search for the marker or its
    hash: the markers sit in HTML comments that no search matches as query text
@@ -58,7 +58,7 @@ a caller-nominated path. The spool contains sanitized safeword findings for
    the draft only when the append succeeded and the exact ack is visible. If the
    append or verification fails, leave the draft in place.
 5. Create at most five new issues per run. Drain only by running
-   `bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.4/runtime/cli.js" project retro-drain "<spool-path>"`; never rewrite or
+   `bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.5/runtime/cli.js" project retro-drain "<spool-path>"`; never rewrite or
    delete the spool directly. The helper removes only drafts whose valid ack is
    reader-visible, so unfiled or unacknowledged drafts remain. If tracker write
    access is unavailable, leave the spool unchanged and report

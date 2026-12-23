@@ -161,7 +161,7 @@ it('transfers collector acceptance through the real relay contract', async () =>
     credentialId: 'collector-worker-integration',
     harness: 'collector-worker',
     installationId: 42,
-    repository: 'arcadeai/safeword',
+    repository: 'arcadeai-labs/safeword',
     roles: ['ingest'],
     secret: 'e'.repeat(64),
     subject: 'collector-worker-integration',
@@ -223,7 +223,7 @@ it('transfers collector acceptance through the real relay contract', async () =>
 
     const stored = relayStore.load({
       installationId: 42,
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       requestId,
       tenantId: 'tenant-1',
     });

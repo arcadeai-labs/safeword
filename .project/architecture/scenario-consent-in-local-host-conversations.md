@@ -8,4 +8,4 @@ Before granting approval, the coordinator checks the independent review and curr
 
 Pending questions are per session. The first verified approval under the ticket lock establishes one shared decision. Both reader versions authenticate the stored body before parsing it, so extra fields do not change signature verification. After rollback the earlier reader requires the original full phrase for a presented request.
 
-The [earlier proposal](https://github.com/ArcadeAI/safeword/blob/51ff8c8f8/.project/architecture/scenario-consent-in-local-host-conversations.md) also covered transferring, replacing and withdrawing a decision across chats. [#9439](https://github.com/ArcadeAI/safeword/issues/9439) tracks those cases and any migration they require.
+The [earlier proposal](https://github.com/arcadeai-labs/safeword/blob/51ff8c8f8/.project/architecture/scenario-consent-in-local-host-conversations.md) also covered transferring, replacing and withdrawing a decision across chats. [#9439](https://github.com/arcadeai-labs/safeword/issues/9439) tracks those cases and any migration they require.

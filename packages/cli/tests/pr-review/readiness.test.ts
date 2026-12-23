@@ -246,7 +246,7 @@ it('keeps the published status context stable for anyone who required it', () =>
 describe('readiness status wiring against the GitHub boundary', () => {
   it('reads the pull request and posts the status to its head SHA', async () => {
     const requests: { body: unknown; method: string; url: string }[] = [];
-    vi.stubEnv('GITHUB_REPOSITORY', 'ArcadeAI/safeword');
+    vi.stubEnv('GITHUB_REPOSITORY', 'arcadeai-labs/safeword');
     vi.stubEnv('SAFEWORD_PR_NUMBER', '4242');
     vi.stubEnv('GITHUB_TOKEN', 'test-token');
     vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
@@ -290,7 +290,7 @@ describe('readiness status wiring against the GitHub boundary', () => {
       {
         body: undefined,
         method: 'GET',
-        url: 'https://api.github.com/repos/ArcadeAI/safeword/pulls/4242',
+        url: 'https://api.github.com/repos/arcadeai-labs/safeword/pulls/4242',
       },
       {
         body: {
@@ -299,7 +299,7 @@ describe('readiness status wiring against the GitHub boundary', () => {
           state: 'success',
         },
         method: 'POST',
-        url: `https://api.github.com/repos/ArcadeAI/safeword/statuses/${HEAD}`,
+        url: `https://api.github.com/repos/arcadeai-labs/safeword/statuses/${HEAD}`,
       },
     ]);
   });

@@ -25,7 +25,7 @@ const body = JSON.stringify({
     hostClass: 'local',
     projectUUID: randomUUID(),
     safewordCliVersion: 'production-canary',
-    repository: 'ArcadeAI/safeword',
+    repository: 'arcadeai-labs/safeword',
     model: 'production-canary',
     osFamily: 'linux',
   },

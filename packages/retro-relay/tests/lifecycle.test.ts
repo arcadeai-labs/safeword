@@ -30,7 +30,7 @@ function databasePath(): string {
 function scope(requestId: string): RequestScope {
   return {
     installationId: 42,
-    repository: 'arcadeai/safeword',
+    repository: 'arcadeai-labs/safeword',
     requestId,
     tenantId: 'tenant-1',
   };
@@ -88,7 +88,7 @@ function createVersionOne(databaseFile: string): void {
       payload_hash, payload_nonce, payload_ciphertext, payload_tag, state,
       issue_number, request_marker, accepted_at, filed_at
     ) VALUES (
-      'tenant-1', 42, 'arcadeai/safeword', 'migrated-v1', 'receipt-v1',
+      'tenant-1', 42, 'arcadeai-labs/safeword', 'migrated-v1', 'receipt-v1',
       'hash-v1', x'01', x'02', x'03', 'filed',
       41, '<!-- request:migrated-v1 -->', '2026-01-01T00:00:00.000Z',
       '2026-01-01T00:01:00.000Z'
@@ -130,7 +130,7 @@ function createVersionTwo(databaseFile: string): void {
       payload_hash, payload_nonce, payload_ciphertext, payload_tag, state,
       issue_number, request_marker, accepted_at, filed_at, next_attempt_at
     ) VALUES (
-      'tenant-1', 42, 'arcadeai/safeword', 'migrated-v2', 'receipt-v2',
+      'tenant-1', 42, 'arcadeai-labs/safeword', 'migrated-v2', 'receipt-v2',
       'hash-v2', x'01', x'02', x'03', 'accepted',
       NULL, '<!-- request:migrated-v2 -->', '2026-01-01T00:00:00.000Z', NULL,
       '2026-01-01T00:00:00.000Z'

@@ -21,8 +21,8 @@ describe('upstream monitor source adapters', () => {
   );
 
   it('parses an owner/repo repository name', () => {
-    expect(parseGitHubRepo('ArcadeAI/safeword')).toEqual({
-      owner: 'ArcadeAI',
+    expect(parseGitHubRepo('arcadeai-labs/safeword')).toEqual({
+      owner: 'arcadeai-labs',
       repo: 'safeword',
     });
   });

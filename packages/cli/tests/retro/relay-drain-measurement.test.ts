@@ -167,7 +167,7 @@ describe('relay drain-throughput measurement producer', () => {
 
     expect(artifact).toMatchObject({
       metric: 'drainThroughput',
-      repository: 'ArcadeAI/safeword',
+      repository: 'arcadeai-labs/safeword',
       result: {
         backlogSize: 300,
         overallDeadlineMs: 750,

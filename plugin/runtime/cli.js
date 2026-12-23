@@ -3596,7 +3596,7 @@ var init_historical_catalogue_generated = __esm(() => {
     schema_version: 1,
     current: {
       files: {
-        ".claude/agents/safeword-retro-filer.md": "008fa4b5777834118ba0efd008862df52dd32d3feec2218537d7c90cbfdfd904",
+        ".claude/agents/safeword-retro-filer.md": "5bb381cc71dcfcddae1dbf1e301fcf9d13b1a66c75b48f1d98d21f3a1b0e4751",
         ".claude/agents/safeword-reviewer.md": "54f2b47dec3639b711b7c2557b017c452b4667aa7092296a01328c7b5668efaf",
         ".claude/skills/audit/SKILL.md": "379473dba1ec5a9322adcc4f46a827811b1caa90991cd7b6a14c32234515332c",
         ".claude/skills/bdd/DISCOVERY.md": "27681dc600d4eec5f08f1b747edb6348709a0e661eb74f0ff8c6d01ce86395e5",
@@ -3623,7 +3623,7 @@ var init_historical_catalogue_generated = __esm(() => {
         ".claude/skills/pr-readiness/SKILL.md": "42fc32b8bef9a50d85c5d9ac81dcb3edab91f9d92c3e6bfe842fbabba2eed749",
         ".claude/skills/quality-review/SKILL.md": "722bef588cefda56ee9bf4347d3f1db2f90309bb100cff11e1933d964e827128",
         ".claude/skills/refactor/SKILL.md": "a51a858fb13b50cbc86789edbde8a39e364b5cdd7d5d3b025d555d90b221760e",
-        ".claude/skills/retro-filer/SKILL.md": "c437336466eedacbac427d85841e6137757a4d81864fefc9317569412c0ebc78",
+        ".claude/skills/retro-filer/SKILL.md": "096580bed96c794684ae91a686e61be308be6c54086d2839b41be8d2b49029ce",
         ".claude/skills/retro/SKILL.md": "da1244dd4e210480e3754763b982b1f9614c493b9534ea03151a9aafbdd89adb",
         ".claude/skills/review-spec/REVIEW.md": "a0286ca0a493d27a53e334ac020061226e279fce30f1d706dd59ae0787ba2b0f",
         ".claude/skills/review-spec/SKILL.md": "a239c92a3332d8cc2eda96cfab02643f35e6d04cc9d323b066fe3116e0ddbca7",
@@ -16381,7 +16381,7 @@ ${NAMESPACE_GITIGNORE_PATTERNS}
   ];
   SHARED_FILING_INVARIANTS = [
     "- **Autonomous** \u2014 no human approval; sanitization + dedup + caps are the safeguards, not a human gate.",
-    "- **Upstream only** \u2014 `ArcadeAI/safeword`, never the host project's tracker.",
+    "- **Upstream only** \u2014 `arcadeai-labs/safeword`, never the host project's tracker.",
     "- **Code owns egress** \u2014 nothing leaves beyond what the sanitized output contains."
   ];
   SESSION_TOKEN_RULE = [String.raw`.replaceAll(/[^\w.-]/g, '_').slice(0, 80) || 'unknown'`];
@@ -19801,10 +19801,10 @@ function isOfficialSafewordGitSource(source) {
     return false;
   const normalized = source.toLowerCase().replace(/\/$/u, "").replace(/\.git$/u, "");
   return new Set([
-    "arcadeai/safeword",
-    "git@github.com:arcadeai/safeword",
-    "https://github.com/arcadeai/safeword",
-    "ssh://git@github.com/arcadeai/safeword"
+    "arcadeai-labs/safeword",
+    "git@github.com:arcadeai-labs/safeword",
+    "https://github.com/arcadeai-labs/safeword",
+    "ssh://git@github.com/arcadeai-labs/safeword"
   ]).has(normalized);
 }
 function observeCodexPlugin(environment = process.env) {
@@ -20465,7 +20465,7 @@ function recoverCodexMigration(cwd = process.cwd(), options = {}) {
   }
   return changed;
 }
-var MARKETPLACE_SOURCE = "ArcadeAI/safeword", PLUGIN_ID = "safeword@safeword", CODEX_CONFIG_PATH2, CODEX_MIGRATION_MESSAGES;
+var MARKETPLACE_SOURCE = "arcadeai-labs/safeword", PLUGIN_ID = "safeword@safeword", CODEX_CONFIG_PATH2, CODEX_MIGRATION_MESSAGES;
 var init_operations = __esm(() => {
   init_dist2();
   init_result();
@@ -33414,7 +33414,7 @@ function validMeasurementEvidence(content, metric, artifact) {
   const record = parseObject(content);
   if (record === undefined)
     return false;
-  return hasMeasurementShape(record) && (metric === "drainThroughput" ? record.version === 2 : record.version === 1) && record.repository === "ArcadeAI/safeword" && record.metric === metric && record.measuredAt === artifact.measuredAt && record.sampleSize === artifact.sampleSize && hasValidResult(record.result, artifact.sampleSize, metric, record.version);
+  return hasMeasurementShape(record) && (metric === "drainThroughput" ? record.version === 2 : record.version === 1) && record.repository === "arcadeai-labs/safeword" && record.metric === metric && record.measuredAt === artifact.measuredAt && record.sampleSize === artifact.sampleSize && hasValidResult(record.result, artifact.sampleSize, metric, record.version);
 }
 async function validateRelayReadiness(manifest, dependencies) {
   if (!manifest.enabled)
@@ -33429,7 +33429,7 @@ async function validateRelayReadiness(manifest, dependencies) {
     const expectedIssues = [1474, 1481];
     for (const [index, issue] of expectedIssues.entries()) {
       const prerequisite = manifest.prerequisites[index];
-      if (prerequisite?.issue !== issue || prerequisite?.state !== "closed" || prerequisite?.url !== `https://github.com/ArcadeAI/safeword/issues/${issue}` || !COMMIT_PATTERN2.test(prerequisite?.mergedCommit ?? "")) {
+      if (prerequisite?.issue !== issue || prerequisite?.state !== "closed" || prerequisite?.url !== `https://github.com/arcadeai-labs/safeword/issues/${issue}` || !COMMIT_PATTERN2.test(prerequisite?.mergedCommit ?? "")) {
         return { enabled: false };
       }
     }
@@ -33802,7 +33802,7 @@ function createReconcileTransport(token) {
     }
   };
 }
-var UPSTREAM_REPO = "ArcadeAI/safeword", ISSUES_BASE, API = "https://api.github.com", GITHUB_TOKEN_ENV_KEY2 = "GITHUB_TOKEN", PER_PAGE = 100, MAX_COMMENT_PAGES = 20, MAX_ISSUE_PAGES = 10, MAX_DEDUP_PAGES = 200, HttpError;
+var UPSTREAM_REPO = "arcadeai-labs/safeword", ISSUES_BASE, API = "https://api.github.com", GITHUB_TOKEN_ENV_KEY2 = "GITHUB_TOKEN", PER_PAGE = 100, MAX_COMMENT_PAGES = 20, MAX_ISSUE_PAGES = 10, MAX_DEDUP_PAGES = 200, HttpError;
 var init_github_rest = __esm(() => {
   init_gh_cli();
   init_draft();
@@ -83068,7 +83068,7 @@ function uninstallClaudePlugin(cwd, scope = "project") {
     });
   }
 }
-var MINIMUM_CLAUDE_VERSION, CLAUDE_COMMAND_TIMEOUT_MS = 30000, MAXIMUM_CLAUDE_OUTPUT_BYTES, MARKETPLACE_NAME = "safeword", MARKETPLACE_BASE = "https://github.com/ArcadeAI/safeword.git", MARKETPLACE_REPO = "ArcadeAI/safeword", ClaudeProfileError, DIAGNOSTIC_FAILURES;
+var MINIMUM_CLAUDE_VERSION, CLAUDE_COMMAND_TIMEOUT_MS = 30000, MAXIMUM_CLAUDE_OUTPUT_BYTES, MARKETPLACE_NAME = "safeword", MARKETPLACE_BASE = "https://github.com/arcadeai-labs/safeword.git", MARKETPLACE_REPO = "arcadeai-labs/safeword", ClaudeProfileError, DIAGNOSTIC_FAILURES;
 var init_profile = __esm(() => {
   init_main();
   init_dogfood();

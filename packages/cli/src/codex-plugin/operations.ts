@@ -58,7 +58,7 @@ import { preparedCodexProjectBootstrap } from './project-bootstrap.js';
 
 export { codexInstallRequiresMutation } from './migration.js';
 
-const MARKETPLACE_SOURCE = 'ArcadeAI/safeword';
+const MARKETPLACE_SOURCE = 'arcadeai-labs/safeword';
 const PLUGIN_ID = 'safeword@safeword';
 const CODEX_CONFIG_PATH = CODEX_MIGRATION_SCHEMA.paths.config;
 type CodexPluginList = {
@@ -114,10 +114,10 @@ function isOfficialSafewordGitSource(source: string | undefined): boolean {
     .replace(/\/$/u, '')
     .replace(/\.git$/u, '');
   return new Set([
-    'arcadeai/safeword',
-    'git@github.com:arcadeai/safeword',
-    'https://github.com/arcadeai/safeword',
-    'ssh://git@github.com/arcadeai/safeword',
+    'arcadeai-labs/safeword',
+    'git@github.com:arcadeai-labs/safeword',
+    'https://github.com/arcadeai-labs/safeword',
+    'ssh://git@github.com/arcadeai-labs/safeword',
   ]).has(normalized);
 }
 

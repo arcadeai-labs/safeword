@@ -70,7 +70,7 @@ function validEnvironment(directory: string): NodeJS.ProcessEnv {
     GITHUB_APP_ID: '1',
     GITHUB_APP_PRIVATE_KEY_BASE64: privateKeyBase64,
     GITHUB_INSTALLATION_ID: '1',
-    GITHUB_REPOSITORY: 'arcadeai/safeword',
+    GITHUB_REPOSITORY: 'arcadeai-labs/safeword',
     RELAY_MODE: 'spike',
   };
 }
@@ -85,7 +85,7 @@ function productionEnvironment(directory: string): NodeJS.ProcessEnv {
           credentialId: `bdd-${harness}`,
           harness,
           installationId: 1,
-          repository: 'arcadeai/safeword',
+          repository: 'arcadeai-labs/safeword',
           roles:
             harness === 'operator'
               ? ['reconcile', 'operate']

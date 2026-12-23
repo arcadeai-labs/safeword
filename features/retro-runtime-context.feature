@@ -58,11 +58,11 @@ Feature: Attach useful runtime context to retros without signup
 
     Scenario Outline: Claude Code and Codex use one complete source contract
       Given a <harness> retrospective with every required source fact and a runnable public route
-      And project identity "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", SafeWord CLI version "0.79.6", repository "github.com/arcadeai/safeword", and operating-system family "darwin" are available
+      And project identity "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", SafeWord CLI version "0.79.6", repository "github.com/arcadeai-labs/safeword", and operating-system family "darwin" are available
       And undocumented environment signals claim agent version <agent_version> and model <model>
       When SafeWord prepares its public retrospective
       Then the canonical envelope version on the wire is "v2"
-      And the v2 source contains exactly harness <harness_value>, host class "unknown", project identity "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", SafeWord CLI version "0.79.6", repository "github.com/arcadeai/safeword", and operating-system family "darwin"
+      And the v2 source contains exactly harness <harness_value>, host class "unknown", project identity "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", SafeWord CLI version "0.79.6", repository "github.com/arcadeai-labs/safeword", and operating-system family "darwin"
       And agent version, model, and SafeWord plugin version are omitted
 
       Examples:
@@ -72,9 +72,9 @@ Feature: Attach useful runtime context to retros without signup
 
     Scenario: Cursor uses the same bounded current source profile
       Given a Cursor retrospective with every required source fact and a runnable public route
-      And project identity "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", SafeWord CLI version "0.79.6", repository "github.com/arcadeai/safeword", and operating-system family "darwin" are available
+      And project identity "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", SafeWord CLI version "0.79.6", repository "github.com/arcadeai-labs/safeword", and operating-system family "darwin" are available
       When SafeWord prepares its public retrospective
-      Then the v2 source contains exactly harness "cursor", host class "unknown", project identity "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", SafeWord CLI version "0.79.6", repository "github.com/arcadeai/safeword", and operating-system family "darwin"
+      Then the v2 source contains exactly harness "cursor", host class "unknown", project identity "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", SafeWord CLI version "0.79.6", repository "github.com/arcadeai-labs/safeword", and operating-system family "darwin"
       And agent version, model, and SafeWord plugin version are omitted
 
     Scenario: Configured project identity is the emitted project identity
@@ -181,11 +181,11 @@ Feature: Attach useful runtime context to retros without signup
   Rule: retro-runtime-context.TBU1.R1 — Runtime context contains only explicitly allowlisted facts and never transcript, source, machine, or arbitrary environment content
 
     Scenario: Available approved facts form the complete current source profile
-      Given the runtime supplies harness "codex", host class "unknown", project identity "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", SafeWord CLI version "0.79.6", repository "github.com/arcadeai/safeword", and operating-system family "darwin"
+      Given the runtime supplies harness "codex", host class "unknown", project identity "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", SafeWord CLI version "0.79.6", repository "github.com/arcadeai-labs/safeword", and operating-system family "darwin"
       And undocumented environment signals claim agent version "agent-1.2.3" and model "model-fixture"
       And unapproved inputs contain transcript sentinel "transcript-private-9f2c", source-code sentinel "source-private-9f2c", command-argument sentinel "argv-private-9f2c", hostname sentinel "host-private-9f2c", credential sentinel "secret-private-9f2c", arbitrary environment sentinel "env-private-9f2c", and `GITHUB_ACTOR` sentinel "actor-private-9f2c"
       When SafeWord prepares its public retrospective
-      Then its source contains exactly harness "codex", host class "unknown", project identity "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", SafeWord CLI version "0.79.6", repository "github.com/arcadeai/safeword", and operating-system family "darwin"
+      Then its source contains exactly harness "codex", host class "unknown", project identity "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", SafeWord CLI version "0.79.6", repository "github.com/arcadeai-labs/safeword", and operating-system family "darwin"
       And agent version, model, and SafeWord plugin version are omitted
       And none of "transcript-private-9f2c", "source-private-9f2c", "argv-private-9f2c", "host-private-9f2c", "secret-private-9f2c", "env-private-9f2c", or "actor-private-9f2c" appears in the envelope
 
@@ -215,9 +215,9 @@ Feature: Attach useful runtime context to retros without signup
         | 257   | omitted  |
 
     Scenario: Supported repository remotes are canonicalized without credentials
-      Given the Git origin is `https://creduser-9f2c:credsecret-9f2c@GitHub.com/ArcadeAI/safeword.git`
+      Given the Git origin is `https://creduser-9f2c:credsecret-9f2c@GitHub.com/arcadeai-labs/safeword.git`
       When SafeWord prepares its public retrospective
-      Then repository is `github.com/arcadeai/safeword`
+      Then repository is `github.com/arcadeai-labs/safeword`
       And neither `creduser-9f2c` nor `credsecret-9f2c` appears in the envelope
 
     Scenario: A supported non-GitHub remote preserves its public host and path
@@ -282,10 +282,10 @@ Feature: Attach useful runtime context to retros without signup
 
     Scenario: One unavailable enrichment preserves the other optional context
       Given a sanitized retrospective with every required source fact and a runnable public route whose model signal is unavailable
-      And repository "github.com/arcadeai/safeword", agent version "agent-1.2.3", and operating-system family "darwin" are available
+      And repository "github.com/arcadeai-labs/safeword", agent version "agent-1.2.3", and operating-system family "darwin" are available
       When the existing retro CLI delivery boundary runs
       Then exactly one public retrospective is accepted without model
-      And repository remains "github.com/arcadeai/safeword", agent version remains "agent-1.2.3", and operating-system family remains "darwin"
+      And repository remains "github.com/arcadeai-labs/safeword", agent version remains "agent-1.2.3", and operating-system family remains "darwin"
       And existing private recovery still completes successfully
 
     Scenario: Disabled Cursor public retros do not disclose runtime context

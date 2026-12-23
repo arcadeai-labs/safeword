@@ -30,14 +30,14 @@ export function validRelayReadinessManifest(): RelayReadinessManifest {
         issue: 1474,
         mergedCommit: 'c'.repeat(40),
         state: 'closed',
-        url: 'https://github.com/ArcadeAI/safeword/issues/1474',
+        url: 'https://github.com/arcadeai-labs/safeword/issues/1474',
       },
       {
         closedAt: '2026-07-24T00:00:00.000Z',
         issue: 1481,
         mergedCommit: 'd'.repeat(40),
         state: 'closed',
-        url: 'https://github.com/ArcadeAI/safeword/issues/1481',
+        url: 'https://github.com/arcadeai-labs/safeword/issues/1481',
       },
     ],
     reviewedAt: '2026-07-26T00:00:00.000Z',
@@ -54,7 +54,7 @@ export function relayReadinessMeasurementContent(
   return JSON.stringify({
     measuredAt: artifact.measuredAt,
     metric,
-    repository: 'ArcadeAI/safeword',
+    repository: 'arcadeai-labs/safeword',
     result:
       metric === 'drainThroughput'
         ? {

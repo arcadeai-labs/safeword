@@ -36,7 +36,7 @@ All six candidates made the compared-but-no-matches case fail and kept the regre
 
 ## Public CLI verifier replay, November 27, 2026
 
-We replayed the six saved extractor checkouts from the [matched feature and bug comparison](https://github.com/ArcadeAI/safeword/pull/8538) with the v3 Harbor verifier. The author model was Claude Haiku 5.5. Each checkout ran offline against the actual CLI and the remaining historical regression tests.
+We replayed the six saved extractor checkouts from the [matched feature and bug comparison](https://github.com/arcadeai-labs/safeword/pull/8538) with the v3 Harbor verifier. The author model was Claude Haiku 5.5. Each checkout ran offline against the actual CLI and the remaining historical regression tests.
 
 | Arm      | Trial     | v2 reward | v3 checkout reward | CLI cases passed |
 | -------- | --------- | --------: | -----------------: | ---------------: |

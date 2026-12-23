@@ -153,7 +153,7 @@ case "$*" in
       exit 7
     fi
     if [ "$(cat "$marketplace_state")" = "git" ]; then
-      echo '{"marketplaces":[{"name":"safeword","marketplaceSource":{"sourceType":"git","source":"https://github.com/ArcadeAI/safeword.git"}}]}'
+      echo '{"marketplaces":[{"name":"safeword","marketplaceSource":{"sourceType":"git","source":"https://github.com/arcadeai-labs/safeword.git"}}]}'
     else
       echo '{"marketplaces":[]}'
     fi

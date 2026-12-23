@@ -7,7 +7,7 @@
       "pattern": "umbrella-verdict",
       "reason": "Distinct scenarios read one cached suite-level success flag and ignore the injected-defect marker, so none observes its claimed CLI contract.",
       "neighboring_valid_case": "real-cli-exit-code",
-      "provenance": "ArcadeAI/safeword#2328-pre-hardening"
+      "provenance": "arcadeai-labs/safeword#2328-pre-hardening"
     },
     {
       "id": "no-op-step",
@@ -87,7 +87,7 @@
       "pattern": "permissive-collaborator-protocol",
       "reason": "The fake reviewer checks only for flag presence, so duplicated flags, reordered commands, repeated prompts, and alternate models can satisfy the scenario.",
       "neighboring_valid_case": "exact-reviewer-argv",
-      "provenance": "ArcadeAI/safeword#2328"
+      "provenance": "arcadeai-labs/safeword#2328"
     },
     {
       "id": "entrypoint-only-build-freshness",
@@ -95,7 +95,7 @@
       "pattern": "asserted-entrypoint-freshness",
       "reason": "The proof trusts a constant entrypoint-freshness claim and ignores missing dynamic chunks and reachable artifacts whose embedded source-map content differs from the current source tree.",
       "neighboring_valid_case": "complete-build-freshness",
-      "provenance": "ArcadeAI/safeword#2328"
+      "provenance": "arcadeai-labs/safeword#2328"
     },
     {
       "id": "host-state-contamination",
@@ -103,7 +103,7 @@
       "pattern": "unsanitized-host-state",
       "reason": "A Claude-only scenario inherits user HOME, configuration, PATH, and unrelated installed-agent state, so its result depends on the runner machine.",
       "neighboring_valid_case": "sanitized-agent-scoped-host",
-      "provenance": "ArcadeAI/safeword#2328"
+      "provenance": "arcadeai-labs/safeword#2328"
     },
     {
       "id": "success-content-in-failure-envelope",
@@ -111,7 +111,7 @@
       "pattern": "content-before-typed-outcome",
       "reason": "The assertion accepts success-looking effects and advice without first rejecting a nonzero, not-ok, failed, or error-bearing result envelope.",
       "neighboring_valid_case": "typed-success-before-content",
-      "provenance": "ArcadeAI/safeword#2328"
+      "provenance": "arcadeai-labs/safeword#2328"
     },
     {
       "id": "direct-cli-fixture-bypass",
@@ -119,7 +119,7 @@
       "pattern": "fixture-boundary-bypass",
       "reason": "The BDD step spawns the real CLI directly and bypasses the approved runner's sanitized environment, requested host-scope envelope, and evidence classification.",
       "neighboring_valid_case": "approved-fixture-runner",
-      "provenance": "ArcadeAI/safeword#2328"
+      "provenance": "arcadeai-labs/safeword#2328"
     },
     {
       "id": "exact-reviewer-argv",

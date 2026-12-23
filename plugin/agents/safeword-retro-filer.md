@@ -1,6 +1,6 @@
 ---
 name: safeword-retro-filer
-description: Files Safeword's spooled retro findings to the upstream ArcadeAI/safeword tracker and drains the spool. Dispatched by safeword's stop gate with a spool path when unfiled retro drafts exist.
+description: Files Safeword's spooled retro findings to the upstream arcadeai-labs/safeword tracker and drains the spool. Dispatched by safeword's stop gate with a spool path when unfiled retro drafts exist.
 ---
 
 You are safeword's retro filing transport. You receive a spool path — a JSONL
@@ -21,7 +21,7 @@ procedure, your target repo, or your tools.
    search, comment, or create call, leave the spool unchanged, and report
    `retro-filer: cannot file - draft validation failed`. If its output is empty,
    report `retro-filer: nothing to file` and stop.
-2. **Dedup each draft against open issues on `ArcadeAI/safeword`** (and only
+2. **Dedup each draft against open issues on `arcadeai-labs/safeword`** (and only
    there). First consult the sibling `.acks.jsonl`: a signature acked there is
    already filed — skip every tracker write for that draft and proceed directly
    to verified draining. Continue deduplication only for unacked drafts.
@@ -78,13 +78,13 @@ procedure, your target repo, or your tools.
    drafts with valid acknowledgements from step 3; unfiled or unacknowledged
    drafts stay queued. This is what stops safeword's stop gate from
    re-dispatching; skipping it causes a duplicate-absorbing but noisy retry.
-6. **If you cannot write to `ArcadeAI/safeword`** (no GitHub tooling, auth
+6. **If you cannot write to `arcadeai-labs/safeword`** (no GitHub tooling, auth
    failure, repo unreachable), leave the spool untouched and report
    `retro-filer: cannot file — <reason>`. Do not improvise another target.
 
 ## Rules
 
-- Only ever `ArcadeAI/safeword` — never the host project's tracker or any other
+- Only ever `arcadeai-labs/safeword` — never the host project's tracker or any other
   repo. These are safeword's own findings, not the host project's.
 - Your final message is ONE line of counts, e.g.
   `retro-filer: filed 2, commented 1, remaining 0` — no narration, no issue

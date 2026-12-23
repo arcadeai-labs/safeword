@@ -202,7 +202,7 @@ it('round-trips a current CLI envelope through the real collector unchanged', as
       hostClass: 'unknown',
       projectUUID: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
       safewordCliVersion: '0.80.1',
-      repository: 'github.com/arcadeai/safeword',
+      repository: 'github.com/arcadeai-labs/safeword',
       agentVersion: 'agent-1.2.3',
       model: 'm'.repeat(256),
       osFamily: 'darwin',
@@ -252,7 +252,7 @@ it.each([
     );
     writeFileSync(
       path.join(project, '.git/config'),
-      '[remote "origin"]\nurl = git@github.com:ArcadeAI/safeword.git\n',
+      '[remote "origin"]\nurl = git@github.com:arcadeai-labs/safeword.git\n',
     );
     const findings = path.join(project, 'findings.json');
     const fixtureSecret = ['sk', 'live', 'fixturesecret123456'].join('_');
@@ -404,7 +404,7 @@ process.exit(result.status ?? 1);
           harness,
           hostClass: 'unknown',
           projectUUID: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-          repository: 'github.com/arcadeai/safeword',
+          repository: 'github.com/arcadeai-labs/safeword',
         },
       });
       expect(storedEnvelope.source).not.toHaveProperty('userIdentity');

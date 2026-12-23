@@ -52,7 +52,7 @@ LangSmith offers a manual-only control for the workspace.
 
 ## First Safeword comparison
 
-[#5751](https://github.com/ArcadeAI/safeword/issues/5751) tracks the real
+[#5751](https://github.com/arcadeai-labs/safeword/issues/5751) tracks the real
 comparison. Pin the Claude Code version and start with a real-derived task,
 checking baseline and full install before adding skills-only and hooks-only
 arms. The synthetic task above verifies the integration, not Safeword's effect.

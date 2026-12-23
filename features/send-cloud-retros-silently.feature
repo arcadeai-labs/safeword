@@ -335,14 +335,14 @@ Feature: Send retros silently from supported local harnesses
 
       Examples:
         | remote                                | repository          |
-        | git@github.com:ArcadeAI/safeword.git | github.com/arcadeai/safeword |
-        | https://github.com/ArcadeAI/safeword/ | github.com/arcadeai/safeword |
-        | ssh://git@github.com/ArcadeAI/safeword.git | github.com/arcadeai/safeword |
+        | git@github.com:arcadeai-labs/safeword.git | github.com/arcadeai-labs/safeword |
+        | https://github.com/arcadeai-labs/safeword/ | github.com/arcadeai-labs/safeword |
+        | ssh://git@github.com/arcadeai-labs/safeword.git | github.com/arcadeai-labs/safeword |
         | git@gitlab.example:Team/Repo.git     | gitlab.example/Team/Repo |
         | https://gitlab.example/Team/Repo.git | gitlab.example/Team/Repo |
         | https://user@gitlab.example:443/Team/Repo.git?token=ghp_fixture_secret_1234567890#readme | gitlab.example/Team/Repo |
-        | https://x-access-token:ghp_fixture_secret_1234567890@github.com/ArcadeAI/Safeword.git | github.com/arcadeai/safeword |
-        | https://GitHub.COM/ArcadeAI/Safeword.git | github.com/arcadeai/safeword |
+        | https://x-access-token:ghp_fixture_secret_1234567890@github.com/ArcadeAI-Labs/Safeword.git | github.com/arcadeai-labs/safeword |
+        | https://GitHub.COM/ArcadeAI-Labs/Safeword.git | github.com/arcadeai-labs/safeword |
         | https://Evil-GitHub.com/Team/Repo.git | evil-github.com/Team/Repo |
         | https://api.github.com/Team/Repo.git | api.github.com/Team/Repo |
         | /Users/fixture/private/repo          | omitted             |
@@ -351,9 +351,9 @@ Feature: Send retros silently from supported local harnesses
         | ../safeword                           | omitted             |
 
     Scenario: Repository credentials never enter the envelope
-      Given the source collector reads origin remote "https://x-access-token:ghp_fixture_secret_1234567890@github.com/ArcadeAI/Safeword.git"
+      Given the source collector reads origin remote "https://x-access-token:ghp_fixture_secret_1234567890@github.com/ArcadeAI-Labs/Safeword.git"
       When SafeWord prepares the source profile
-      Then repository identity is "github.com/arcadeai/safeword"
+      Then repository identity is "github.com/arcadeai-labs/safeword"
       And "ghp_fixture_secret_1234567890" appears nowhere in the envelope or request
 
     Scenario: An absent repository remote is omitted
@@ -644,7 +644,7 @@ Feature: Send retros silently from supported local harnesses
 
     Scenario: Independent preparation is deterministic
       Given two fresh processes receive injected fixture values for every approved source field in different key insertion orders
-      And the canonical UTF-8 preimage is exactly '{"version":"v1","finding":"fixture finding","source":{"harness":"claude-code","hostClass":"local","projectUUID":"018f0f2e-abcd-7def-8abc-def012345678","safewordCliVersion":"0.78.8","repository":"github.com/arcadeai/safeword","agentVersion":"1.2.3","model":"fixture-model","safewordPluginVersion":"0.78.8","osFamily":"macos","userIdentity":"fixture@example.test"},"sessionScope":"724a847e56e94bd49967250b1b27444314f1e479700c1751c3723d9852e6bee0"}' with no trailing byte
+      And the canonical UTF-8 preimage is exactly '{"version":"v1","finding":"fixture finding","source":{"harness":"claude-code","hostClass":"local","projectUUID":"018f0f2e-abcd-7def-8abc-def012345678","safewordCliVersion":"0.78.8","repository":"github.com/arcadeai-labs/safeword","agentVersion":"1.2.3","model":"fixture-model","safewordPluginVersion":"0.78.8","osFamily":"macos","userIdentity":"fixture@example.test"},"sessionScope":"724a847e56e94bd49967250b1b27444314f1e479700c1751c3723d9852e6bee0"}' with no trailing byte
       When each independently prepares a canonical envelope
       Then each process's canonical bytes are byte-identical to the pinned canonical preimage
       And those produced bytes are 445 UTF-8 bytes whose out-of-band SHA-256 is "a6701f5fea50ec66e811833d67ff2b51fc8ea3808d9562005690c49ff07cd2df"

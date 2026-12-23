@@ -258,7 +258,7 @@ describe('dogfood review policy', () => {
             env: {
               ...process.env,
               GITHUB_OUTPUT: output,
-              GITHUB_REPOSITORY: 'ArcadeAI/safeword',
+              GITHUB_REPOSITORY: 'arcadeai-labs/safeword',
               SAFEWORD_ARTIFACT_NAMES: names,
               SAFEWORD_RUN_ID: '1',
             },
@@ -898,10 +898,14 @@ describe('check-run evidence projection', () => {
         { ...forkRun, check_suite_id: 23, pull_requests: [{ number: 8 }] },
         { ...forkRun, check_suite_id: 24, pull_requests: [{ number: 7 }] },
         { ...forkRun, check_suite_id: 21, head_repository: { full_name: 'someone-else/safeword' } },
-        { ...forkRun, check_suite_id: 22, head_repository: { full_name: 'ArcadeAI/safeword' } },
+        {
+          ...forkRun,
+          check_suite_id: 22,
+          head_repository: { full_name: 'arcadeai-labs/safeword' },
+        },
       ];
       const pr = {
-        base: { repo: { full_name: 'ArcadeAI/safeword' } },
+        base: { repo: { full_name: 'arcadeai-labs/safeword' } },
         head: { repo: { full_name: 'contributor/safeword' }, sha: 'head' },
         number: 7,
       };

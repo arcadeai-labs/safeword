@@ -8,7 +8,7 @@ catches crashes / non-zero exits / gate escalations; retro catches the
 missing capabilities — by mining the session **transcript**.
 
 Filing is **autonomous** (no human approval) and goes **upstream** to
-`ArcadeAI/safeword` — these are safeword's _own_ rough edges, reported to the
+`arcadeai-labs/safeword` — these are safeword's _own_ rough edges, reported to the
 maintainers who can fix them. The command sanitizes every field at egress, so
 there is nothing for a human to pre-approve.
 
@@ -95,7 +95,7 @@ The three bold invariants are shared word-for-word with
 rules follow them.
 
 - **Autonomous** — no human approval; sanitization + dedup + caps are the safeguards, not a human gate.
-- **Upstream only** — `ArcadeAI/safeword`, never the host project's tracker.
+- **Upstream only** — `arcadeai-labs/safeword`, never the host project's tracker.
 - **Code owns egress** — nothing leaves beyond what the sanitized output contains.
 
 Specific to this playbook:

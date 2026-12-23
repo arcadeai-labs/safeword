@@ -18,7 +18,7 @@ describe('local retro production verification entrypoint', () => {
       SAFEWORD_RETRO_RELAY_INSTALLATION_ID: '12345',
       SAFEWORD_RETRO_RELAY_OPERATOR_CREDENTIAL: 'relay-secret',
       SAFEWORD_RETRO_RELAY_ORIGIN: 'https://relay.example',
-      SAFEWORD_RETRO_RELAY_REPOSITORY: 'ArcadeAI/safeword',
+      SAFEWORD_RETRO_RELAY_REPOSITORY: 'arcadeai-labs/safeword',
       SAFEWORD_RETRO_RELAY_TENANT_ID: 'production',
     };
 
@@ -38,7 +38,7 @@ describe('local retro production verification entrypoint', () => {
       installationId: 12_345,
       relayCredential: 'relay-secret',
       relayOrigin: 'https://relay.example',
-      repository: 'ArcadeAI/safeword',
+      repository: 'arcadeai-labs/safeword',
       tenantId: 'production',
     });
     expect(options.fetch).toBe(transport);
@@ -58,7 +58,7 @@ describe('local retro production verification entrypoint', () => {
           SAFEWORD_RETRO_RELAY_INSTALLATION_ID: value,
           SAFEWORD_RETRO_RELAY_OPERATOR_CREDENTIAL: 'relay-secret',
           SAFEWORD_RETRO_RELAY_ORIGIN: 'https://relay.example',
-          SAFEWORD_RETRO_RELAY_REPOSITORY: 'ArcadeAI/safeword',
+          SAFEWORD_RETRO_RELAY_REPOSITORY: 'arcadeai-labs/safeword',
           SAFEWORD_RETRO_RELAY_TENANT_ID: 'production',
         },
         vi.fn<typeof fetch>(),

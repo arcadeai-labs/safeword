@@ -39,14 +39,14 @@ afterEach(() => {
 
 describe('closeout host identity bridge (93C14D NTB1.R2/TBU1.R4)', () => {
   it.each([
-    'https://github.com/ArcadeAI/safeword/pull/2802',
-    'git@github.com:ArcadeAI/safeword.git',
-    'ssh://git@github.com/ArcadeAI/safeword.git',
+    'https://github.com/arcadeai-labs/safeword/pull/2802',
+    'git@github.com:arcadeai-labs/safeword.git',
+    'ssh://git@github.com/arcadeai-labs/safeword.git',
   ])('accepts an exact GitHub repository identity from %s', repoUrl => {
     const projectDirectory = project();
     const codexHome = project();
     spawnSync('git', ['init', '-q'], { cwd: projectDirectory });
-    spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/ArcadeAI/safeword.git'], {
+    spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/arcadeai-labs/safeword.git'], {
       cwd: projectDirectory,
     });
 
@@ -62,14 +62,14 @@ describe('closeout host identity bridge (93C14D NTB1.R2/TBU1.R4)', () => {
   });
 
   it.each([
-    'https://evilgithub.com/ArcadeAI/safeword/pull/2802',
-    'git@evilgithub.com:ArcadeAI/safeword.git',
+    'https://evilgithub.com/arcadeai-labs/safeword/pull/2802',
+    'git@evilgithub.com:arcadeai-labs/safeword.git',
     'https://github.com/ArcadeAI/../safeword',
   ])('rejects a lookalike or traversal-shaped repository identity from %s', repoUrl => {
     const projectDirectory = project();
     const codexHome = project();
     spawnSync('git', ['init', '-q'], { cwd: projectDirectory });
-    spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/ArcadeAI/safeword.git'], {
+    spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/arcadeai-labs/safeword.git'], {
       cwd: projectDirectory,
     });
 
@@ -88,13 +88,13 @@ describe('closeout host identity bridge (93C14D NTB1.R2/TBU1.R4)', () => {
     const projectDirectory = project();
     const codexHome = project();
     spawnSync('git', ['init', '-q'], { cwd: projectDirectory });
-    spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/ArcadeAI/safeword.git'], {
+    spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/arcadeai-labs/safeword.git'], {
       cwd: projectDirectory,
     });
     const environment = { CODEX_HOME: codexHome };
     const base = {
       projectDirectory,
-      repositoryUrl: 'https://github.com/ArcadeAI/safeword/pull/2802',
+      repositoryUrl: 'https://github.com/arcadeai-labs/safeword/pull/2802',
       environment,
     };
 
@@ -120,13 +120,13 @@ describe('closeout host identity bridge (93C14D NTB1.R2/TBU1.R4)', () => {
     const projectDirectory = project();
     const codexHome = project();
     spawnSync('git', ['init', '-q'], { cwd: projectDirectory });
-    spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/ArcadeAI/safeword.git'], {
+    spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/arcadeai-labs/safeword.git'], {
       cwd: projectDirectory,
     });
     const environment = { CODEX_HOME: codexHome };
     const base = {
       projectDirectory,
-      repositoryUrl: 'https://github.com/ArcadeAI/safeword',
+      repositoryUrl: 'https://github.com/arcadeai-labs/safeword',
       environment,
     };
     expect(
@@ -164,13 +164,13 @@ describe('closeout host identity bridge (93C14D NTB1.R2/TBU1.R4)', () => {
     const symlinkedHome = nodePath.join(project(), 'codex-home-link');
     symlinkSync(codexHome, symlinkedHome);
     spawnSync('git', ['init', '-q'], { cwd: projectDirectory });
-    spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/ArcadeAI/safeword.git'], {
+    spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/arcadeai-labs/safeword.git'], {
       cwd: projectDirectory,
     });
     expect(
       recordCodexCloseoutHandoff({
         projectDirectory,
-        repositoryUrl: 'https://github.com/ArcadeAI/safeword',
+        repositoryUrl: 'https://github.com/arcadeai-labs/safeword',
         pullRequest: 2840,
         headOid: 'b'.repeat(40),
         environment: { CODEX_HOME: symlinkedHome },
@@ -189,12 +189,12 @@ describe('closeout host identity bridge (93C14D NTB1.R2/TBU1.R4)', () => {
     const projectDirectory = project();
     const codexHome = project();
     spawnSync('git', ['init', '-q'], { cwd: projectDirectory });
-    spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/ArcadeAI/safeword.git'], {
+    spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/arcadeai-labs/safeword.git'], {
       cwd: projectDirectory,
     });
     const input = {
       projectDirectory,
-      repositoryUrl: 'https://github.com/ArcadeAI/safeword/pull/2802',
+      repositoryUrl: 'https://github.com/arcadeai-labs/safeword/pull/2802',
       pullRequest: 2802,
       headOid: 'a'.repeat(40),
     };
@@ -230,7 +230,7 @@ describe('closeout host identity bridge (93C14D NTB1.R2/TBU1.R4)', () => {
     const projectDirectory = project();
     const codexHome = project();
     spawnSync('git', ['init', '-q'], { cwd: projectDirectory });
-    spawnSync('git', ['remote', 'add', 'origin', 'git@github.com:ArcadeAI/safeword.git'], {
+    spawnSync('git', ['remote', 'add', 'origin', 'git@github.com:arcadeai-labs/safeword.git'], {
       cwd: projectDirectory,
     });
     const environment = { CODEX_HOME: codexHome, CODEX_THREAD_ID: 'old-task' };
@@ -239,7 +239,7 @@ describe('closeout host identity bridge (93C14D NTB1.R2/TBU1.R4)', () => {
     expect(
       recordCodexCloseoutHandoff({
         projectDirectory,
-        repositoryUrl: 'https://github.com/ArcadeAI/safeword/pull/2802',
+        repositoryUrl: 'https://github.com/arcadeai-labs/safeword/pull/2802',
         pullRequest: 2802,
         headOid: 'a'.repeat(40),
         environment,
@@ -253,7 +253,7 @@ describe('closeout host identity bridge (93C14D NTB1.R2/TBU1.R4)', () => {
         environment,
         now,
       }),
-    ).toMatchObject({ pull_request: 2802, repository: 'arcadeai/safeword' });
+    ).toMatchObject({ pull_request: 2802, repository: 'arcadeai-labs/safeword' });
     expect(
       claimCodexCloseoutHandoff({
         projectDirectory,
@@ -261,14 +261,14 @@ describe('closeout host identity bridge (93C14D NTB1.R2/TBU1.R4)', () => {
         environment,
         now,
       }),
-    ).toMatchObject({ pull_request: 2802, repository: 'arcadeai/safeword' });
+    ).toMatchObject({ pull_request: 2802, repository: 'arcadeai-labs/safeword' });
   });
 
   it('rejects ambiguous repository handoffs without claiming either record', () => {
     const projectDirectory = project();
     const codexHome = project();
     spawnSync('git', ['init', '-q'], { cwd: projectDirectory });
-    spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/ArcadeAI/safeword.git'], {
+    spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/arcadeai-labs/safeword.git'], {
       cwd: projectDirectory,
     });
     const environment = { CODEX_HOME: codexHome };
@@ -276,7 +276,7 @@ describe('closeout host identity bridge (93C14D NTB1.R2/TBU1.R4)', () => {
     expect(
       recordCodexCloseoutHandoff({
         projectDirectory,
-        repositoryUrl: 'https://github.com/ArcadeAI/safeword',
+        repositoryUrl: 'https://github.com/arcadeai-labs/safeword',
         pullRequest: 2802,
         headOid: 'a'.repeat(40),
         environment,
@@ -307,7 +307,7 @@ describe('closeout host identity bridge (93C14D NTB1.R2/TBU1.R4)', () => {
     const projectDirectory = project();
     const codexHome = project();
     spawnSync('git', ['init', '-q'], { cwd: projectDirectory });
-    spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/ArcadeAI/safeword.git'], {
+    spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/arcadeai-labs/safeword.git'], {
       cwd: projectDirectory,
     });
     const environment = { CODEX_HOME: codexHome };
@@ -315,7 +315,7 @@ describe('closeout host identity bridge (93C14D NTB1.R2/TBU1.R4)', () => {
     expect(
       recordCodexCloseoutHandoff({
         projectDirectory,
-        repositoryUrl: 'git@github.com:ArcadeAI/safeword.git',
+        repositoryUrl: 'git@github.com:arcadeai-labs/safeword.git',
         pullRequest: 2802,
         headOid: 'b'.repeat(40),
         environment,

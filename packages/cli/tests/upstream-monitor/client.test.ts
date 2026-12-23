@@ -28,7 +28,7 @@ function clientOver(pages: unknown[][], log?: (message: string) => void) {
     calls,
     client: createGitHubIssueClient({
       fetch: fetchStub,
-      owner: 'ArcadeAI',
+      owner: 'arcadeai-labs',
       repo: 'safeword',
       token: 't',
       log,
@@ -49,7 +49,7 @@ describe('GitHub issue client', () => {
     // Search is eventually consistent — a re-run right after a scheduled run
     // would miss the issue it just created and file a duplicate.
     expect(calls[0]?.url).not.toContain('/search/');
-    expect(calls[0]?.url).toContain('/repos/ArcadeAI/safeword/issues');
+    expect(calls[0]?.url).toContain('/repos/arcadeai-labs/safeword/issues');
     expect(calls[0]?.url).toContain('state=open');
   });
 
@@ -107,7 +107,7 @@ describe('GitHub issue client', () => {
     }) as unknown as typeof fetch;
     const client = createGitHubIssueClient({
       fetch: fetchStub,
-      owner: 'ArcadeAI',
+      owner: 'arcadeai-labs',
       repo: 'safeword',
       token: 't',
     });

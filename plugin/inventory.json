@@ -3,11 +3,11 @@
   "assets": [
     {
       "path": ".claude-plugin/plugin.json",
-      "sha256": "50c0bf8e78b2579814bb351b0ca648796ef8eb9defaf86d29cd80d0ac353c851"
+      "sha256": "5ac5f6e0bf56a0832b77e2abe81c10a6ade6d6189bca4d07393e8ed0ea1bb529"
     },
     {
       "path": "agents/safeword-retro-filer.md",
-      "sha256": "27aaba757efed1bd1f169e5477cab588ca911c9f9052038db845f025b48d63a4"
+      "sha256": "6600903d7ebe769523fb528e98dbcaa6df8ae1f67e0b82ab15d8d458f2d55a47"
     },
     {
       "path": "agents/safeword-reviewer.md",
@@ -19,7 +19,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "be87269861a91c0abf91cf3937a90c114e6dead186db244eca37bc24d18b41e6"
+      "sha256": "0a49721c8a86a57cdf82b35c656a2b57fceb06a48a91a39bf71748bcdf4aa3ae"
     },
     {
       "path": "resources/guides/architecture-guide.md",
@@ -71,11 +71,11 @@
     },
     {
       "path": "resources/guides/retro.md",
-      "sha256": "da732f2fffc1388201365cb4d418c340747627a50756025f9d999be86cdb6371"
+      "sha256": "3a82fd657a0501e3b63ab1bced3ff8977d6d63376bc0bc93a0d25cfa6e467064"
     },
     {
       "path": "resources/guides/self-report-filing.md",
-      "sha256": "98fa59e86a7a1ef4f959571434d04852994ff7272d1e780de44f5e7d16291877"
+      "sha256": "82523a9d6ab2d7ec5a33470a68774b388a5be2d6a5db5871acc12e8f194c82b3"
     },
     {
       "path": "resources/guides/skill-eval-optimization-guide.md",
@@ -155,11 +155,11 @@
     },
     {
       "path": "runtime/cli.js",
-      "sha256": "ab8490d7783099faac42935e7bfa25f1b363a0a707fcef3af05430fb92ed2087"
+      "sha256": "a253f73ad4f05992cd351d5df2ba16ed23919b3c9ee4cbb9551117443c360707"
     },
     {
       "path": "runtime/dispatch.js",
-      "sha256": "fe5091179c52ce0ce6b28f1e190f0e6f5a23e740b2ff9884fe9cfef93923ec23"
+      "sha256": "3b273bf5d06330717c67802fa00b6d9c9638d346c4979d742107c3caf95dc7fc"
     },
     {
       "path": "runtime/event-groups.json",
@@ -399,7 +399,7 @@
     },
     {
       "path": "runtime/hooks/lib/retro-filing-gate.ts",
-      "sha256": "6ce566d640cf97183b7ed097350127eabebc1e932d70d231254ba780e03fc5cf"
+      "sha256": "df01017310c15a101adf9e0a54cba434d5deeae01ee4b6b27f5186ce488a7c35"
     },
     {
       "path": "runtime/hooks/lib/retro-nudge.ts",
@@ -774,8 +774,8 @@
     },
     {
       "path": "skills/retro-filer/SKILL.md",
-      "sha256": "9979448f6c06bb78fa087523f90b8102f8de81326b980ca609e887ba32bb5e80",
-      "skill_sha256": "fbd0984028dbd1b5bb072bf15b4ea7b35ff4e7c0843e24acb3d3735aa859b932"
+      "sha256": "12a4dbc72c6a3342cf2c883829789ea11b58c690958d67bf43ceb8db1befdaff",
+      "skill_sha256": "f56263ae0b11dc8e410670ec130a0a711d8ed2145c0cfa800322bf901b82a5db"
     },
     {
       "path": "skills/retro/SKILL.md",
@@ -831,7 +831,7 @@
     },
     {
       "path": "templates/agents/safeword-retro-filer.md",
-      "sha256": "008fa4b5777834118ba0efd008862df52dd32d3feec2218537d7c90cbfdfd904"
+      "sha256": "5bb381cc71dcfcddae1dbf1e301fcf9d13b1a66c75b48f1d98d21f3a1b0e4751"
     },
     {
       "path": "templates/agents/safeword-reviewer.md",
@@ -1119,11 +1119,11 @@
     },
     {
       "path": "templates/guides/retro.md",
-      "sha256": "da732f2fffc1388201365cb4d418c340747627a50756025f9d999be86cdb6371"
+      "sha256": "3a82fd657a0501e3b63ab1bced3ff8977d6d63376bc0bc93a0d25cfa6e467064"
     },
     {
       "path": "templates/guides/self-report-filing.md",
-      "sha256": "b11d9ee7e360e321c5154f0f9ade34203eada0db1f6bc4569ee906250b4faa5d"
+      "sha256": "95869be840b75bea9e48a9818b808da0b4a5bbbad6cf077552bee47a6f7f5e8e"
     },
     {
       "path": "templates/guides/skill-eval-optimization-guide.md",
@@ -1419,7 +1419,7 @@
     },
     {
       "path": "templates/hooks/lib/retro-filing-gate.ts",
-      "sha256": "6ce566d640cf97183b7ed097350127eabebc1e932d70d231254ba780e03fc5cf"
+      "sha256": "df01017310c15a101adf9e0a54cba434d5deeae01ee4b6b27f5186ce488a7c35"
     },
     {
       "path": "templates/hooks/lib/retro-nudge.ts",
@@ -1811,7 +1811,7 @@
     },
     {
       "path": "templates/skills/retro-filer/SKILL.md",
-      "sha256": "c437336466eedacbac427d85841e6137757a4d81864fefc9317569412c0ebc78"
+      "sha256": "096580bed96c794684ae91a686e61be308be6c54086d2839b41be8d2b49029ce"
     },
     {
       "path": "templates/skills/retro/SKILL.md",

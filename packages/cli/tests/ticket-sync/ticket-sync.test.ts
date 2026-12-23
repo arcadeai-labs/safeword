@@ -144,9 +144,9 @@ describe('ticket-sync', () => {
         {
           id: 'EXT111',
           status: 'backlog',
-          external_issue: 'https://github.com/ArcadeAI/safeword/issues/393',
+          external_issue: 'https://github.com/arcadeai-labs/safeword/issues/393',
           external_prs:
-            '[https://github.com/ArcadeAI/safeword/pull/400, https://github.com/ArcadeAI/safeword/pull/401]',
+            '[https://github.com/arcadeai-labs/safeword/pull/400, https://github.com/arcadeai-labs/safeword/pull/401]',
         },
         '# External links\n',
       );
@@ -155,8 +155,8 @@ describe('ticket-sync', () => {
         {
           id: 'EXT112',
           status: 'backlog',
-          external: 'https://github.com/ArcadeAI/safeword/issues/394',
-          external_prs: '["https://github.com/ArcadeAI/safeword/pull/402"]',
+          external: 'https://github.com/arcadeai-labs/safeword/issues/394',
+          external_prs: '["https://github.com/arcadeai-labs/safeword/pull/402"]',
         },
         '# Legacy external\n',
       );
@@ -164,12 +164,16 @@ describe('ticket-sync', () => {
       const extension111 = entryFor('EXT111');
       const extension112 = entryFor('EXT112');
 
-      expect(extension111?.externalIssue).toBe('https://github.com/ArcadeAI/safeword/issues/393');
+      expect(extension111?.externalIssue).toBe(
+        'https://github.com/arcadeai-labs/safeword/issues/393',
+      );
       expect(extension111?.externalPullRequests).toEqual([
-        'https://github.com/ArcadeAI/safeword/pull/400',
-        'https://github.com/ArcadeAI/safeword/pull/401',
+        'https://github.com/arcadeai-labs/safeword/pull/400',
+        'https://github.com/arcadeai-labs/safeword/pull/401',
       ]);
-      expect(extension112?.externalIssue).toBe('https://github.com/ArcadeAI/safeword/issues/394');
+      expect(extension112?.externalIssue).toBe(
+        'https://github.com/arcadeai-labs/safeword/issues/394',
+      );
     });
 
     it('renders_external_issue_and_prs_in_index_output', () => {
@@ -178,17 +182,19 @@ describe('ticket-sync', () => {
         {
           id: 'EXT113',
           status: 'backlog',
-          external_issue: 'https://github.com/ArcadeAI/safeword/issues/395',
+          external_issue: 'https://github.com/arcadeai-labs/safeword/issues/395',
           external_prs:
-            '[https://github.com/ArcadeAI/safeword/pull/410, https://github.com/ArcadeAI/safeword/pull/411]',
+            '[https://github.com/arcadeai-labs/safeword/pull/410, https://github.com/arcadeai-labs/safeword/pull/411]',
         },
         '# External render\n',
       );
 
       const content = buildIndexContent(activeEntries(), { variant: 'active' });
-      expect(content).toContain('external issue: https://github.com/ArcadeAI/safeword/issues/395');
       expect(content).toContain(
-        'external PRs: https://github.com/ArcadeAI/safeword/pull/410, https://github.com/ArcadeAI/safeword/pull/411',
+        'external issue: https://github.com/arcadeai-labs/safeword/issues/395',
+      );
+      expect(content).toContain(
+        'external PRs: https://github.com/arcadeai-labs/safeword/pull/410, https://github.com/arcadeai-labs/safeword/pull/411',
       );
     });
 

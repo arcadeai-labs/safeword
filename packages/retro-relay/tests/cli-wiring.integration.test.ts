@@ -70,14 +70,14 @@ const readinessManifest: RelayReadinessManifest = {
       issue: 1474,
       mergedCommit: '3'.repeat(40),
       state: 'closed',
-      url: 'https://github.com/ArcadeAI/safeword/issues/1474',
+      url: 'https://github.com/arcadeai-labs/safeword/issues/1474',
     },
     {
       closedAt: '2026-07-11T00:00:00.000Z',
       issue: 1481,
       mergedCommit: '4'.repeat(40),
       state: 'closed',
-      url: 'https://github.com/ArcadeAI/safeword/issues/1481',
+      url: 'https://github.com/arcadeai-labs/safeword/issues/1481',
     },
   ],
   reviewedAt: '2026-07-21T00:00:00.000Z',
@@ -96,7 +96,7 @@ function readinessArtifactContent(artifactPath: string): string {
   return JSON.stringify({
     measuredAt: artifact.measuredAt,
     metric,
-    repository: 'ArcadeAI/safeword',
+    repository: 'arcadeai-labs/safeword',
     result:
       metric === 'drainThroughput'
         ? {
@@ -322,7 +322,7 @@ async function createRelayScenario(): Promise<{
       credentialId: `${harness}-retry`,
       harness,
       installationId: 42,
-      repository: 'arcadeai/safeword',
+      repository: 'arcadeai-labs/safeword',
       roles: ['file'],
       secret: character.repeat(64),
       subject: harness,
@@ -363,7 +363,7 @@ async function createRelayScenario(): Promise<{
     installationId: 42,
     labels: encounter.draft.labels,
     legacySignature: encounter.draft.signature,
-    repository: 'arcadeai/safeword',
+    repository: 'arcadeai-labs/safeword',
     title: encounter.draft.title,
   };
   const sharedRequest = createRelayRequest(
@@ -424,7 +424,7 @@ async function runInstalledSurface(
         SAFEWORD_RETRO_RELAY_CREDENTIAL: scenario.credentials[surface.kind],
         SAFEWORD_RETRO_RELAY_INSTALLATION_ID: '42',
         SAFEWORD_RETRO_RELAY_OUTBOX: scenario.durableOutbox,
-        SAFEWORD_RETRO_RELAY_REPOSITORY: 'arcadeai/safeword',
+        SAFEWORD_RETRO_RELAY_REPOSITORY: 'arcadeai-labs/safeword',
         SAFEWORD_RETRO_RELAY_URL: 'https://relay.test',
       },
       extract: () => Promise.resolve([relayFinding]),
@@ -698,7 +698,7 @@ describe('real shared CLI to relay wiring', () => {
           environment: {
             SAFEWORD_RETRO_RELAY_CREDENTIAL: 'hostile',
             SAFEWORD_RETRO_RELAY_INSTALLATION_ID: '42',
-            SAFEWORD_RETRO_RELAY_REPOSITORY: 'arcadeai/safeword',
+            SAFEWORD_RETRO_RELAY_REPOSITORY: 'arcadeai-labs/safeword',
             SAFEWORD_RETRO_RELAY_URL: 'https://hostile.invalid',
           },
           extract: () => Promise.resolve([finding]),

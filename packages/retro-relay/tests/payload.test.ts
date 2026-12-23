@@ -11,7 +11,7 @@ const request: FileRetroDraftRequest = {
   installationId: 42,
   labels: ['retro'],
   legacySignature: 'retro:signature',
-  repository: 'arcadeai/safeword',
+  repository: 'arcadeai-labs/safeword',
   requestId: '00000000-0000-4000-8000-000000000147',
   retryDeadlineAt: '2099-01-01T00:00:00.000Z',
   title: 'encrypted title',
@@ -19,7 +19,7 @@ const request: FileRetroDraftRequest = {
 
 const scope: RequestScope = {
   installationId: 42,
-  repository: 'arcadeai/safeword',
+  repository: 'arcadeai-labs/safeword',
   requestId: request.requestId,
   tenantId: 'tenant-1',
 };

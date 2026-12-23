@@ -2,7 +2,7 @@
 
 Covers: scenario author evaluation, first review churn, false approvals, evidence placement, isolated fixtures, GT6JKR.
 
-This is a worked example for [the evaluation guide (#9807)](https://github.com/ArcadeAI/safeword/issues/9807). It belongs in research. It adds no steps to writing or reviewing a scenario.
+This is a worked example for [the evaluation guide (#9807)](https://github.com/arcadeai-labs/safeword/issues/9807). It belongs in research. It adds no steps to writing or reviewing a scenario.
 
 ## Follow one agreed outcome
 

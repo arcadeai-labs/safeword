@@ -67,8 +67,8 @@ separate even when two trees share one configured namespace root. If the hook
 cannot resolve the command, it denies the invocation and returns a runnable
 retry. The retry preserves quoting for plugin paths. The worktree and host
 adapter integration tests cover the writer and closeout reader.
-See [#7768](https://github.com/ArcadeAI/safeword/pull/7768) and
-[#7837](https://github.com/ArcadeAI/safeword/pull/7837).
+See [#7768](https://github.com/arcadeai-labs/safeword/pull/7768) and
+[#7837](https://github.com/arcadeai-labs/safeword/pull/7837).
 
 ### Retro findings after worktree removal
 
@@ -80,7 +80,7 @@ and acknowledgments keep previously filed findings from being staged again.
 Closeout merges outstanding records into the surviving checkout. Outside Git,
 the project-local spool remains the home. Filing abandoned sessions’ drafts
 is outside #5467. See the implementation and worktree-removal tests in
-[#7869](https://github.com/ArcadeAI/safeword/pull/7869).
+[#7869](https://github.com/arcadeai-labs/safeword/pull/7869).
 
 ## Part 4 delivery and remaining work
 
@@ -89,11 +89,11 @@ inherits the primary checkout’s launch directory (#8298). Codex native hook
 execution records likewise identify the enrolled checkout named by the host
 (#8302). In a separate two-checkout reproduction, the executable-RED receipt
 and GREEN edit were accepted only in the checkout that earned approval.
-[Issue #5395 was closed with the results](https://github.com/ArcadeAI/safeword/issues/5395#issuecomment-7140475405).
+[Issue #5395 was closed with the results](https://github.com/arcadeai-labs/safeword/issues/5395#issuecomment-7140475405).
 
 ### Codex Stop after a checkout switch
 
-Before [#8312](https://github.com/ArcadeAI/safeword/pull/8312), a session
+Before [#8312](https://github.com/arcadeai-labs/safeword/pull/8312), a session
 could close a task in an enrolled linked worktree, return to its primary
 checkout, and stop without running the task’s failing test. Running Stop in
 the linked checkout exposed the failure.
