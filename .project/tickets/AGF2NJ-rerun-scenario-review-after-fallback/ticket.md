@@ -43,3 +43,6 @@ done_when:
 - 2026-12-24T04:20Z Replaced that list, with a test that failed first. Not in a release build yet.
 - 2026-12-24T04:32Z The Codex build got past scenario approval and built a working feature, but could not close its ticket. Three scenarios already passed when first run, and Safeword accepts only a reviewed failing run. The user asked for a separate session to fix that.
 - 2026-12-24T04:48Z All local checks pass with both fixes, with no test failures. Next: public CI and a fresh Codex review.
+- 2026-12-24T05:20Z Codex approved `ca76d6304` with no findings (review `66954565-0d3b-4e38-ac74-c942b78cc176`), and public CI passed on it.
+- 2026-12-24T16:31Z The user chose "Combine and rerun": merge `finish-already-passing-scenarios` (ZT2RJ9) into this pull request, then run one more Claude build (up to $6) and one more Codex build (up to $9).
+- 2026-12-24T16:54Z Merged. Only four generated fixture files conflicted. Every local check passes on the combined version; `verify.md` has the numbers.

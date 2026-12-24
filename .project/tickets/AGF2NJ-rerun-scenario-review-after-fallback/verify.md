@@ -1,30 +1,30 @@
 # Verification
 
-Checked on 2026-12-24 at 04:33 to 04:48 UTC, before committing the second fix (`npx` status checks). The ticket stays open until both release builds pass.
+Checked on 2026-12-24 at 16:33 to 16:54 UTC, on this fix combined with `finish-already-passing-scenarios` (ZT2RJ9). The ticket stays open until both release builds pass.
 
 ## Verify Checklist
 
-**Test Suite:** ✓ 12471/12471 tests pass (21 skipped)
+**Test Suite:** ✓ 12480/12480 tests pass (21 skipped)
 **Gherkin:** ✅ Acceptance lane passes — 601 of 601 scenarios
 **Build:** ✅ Success
 **Lint:** ✅ Clean
 **Typecheck:** ✅ Clean
 **Scenarios:** ⏭️ Skipped — a task has no scenario ledger
 **Refactor:** ✅ No change warranted — the first fix reuses the existing "review again" result, and the second replaces a list with a shorter rule
-**PR Scope:** ✅ Diff matches ticket scope
+**PR Scope:** ✅ Diff matches the two linked tickets. The user asked to combine them
 **Dep Drift:** ✅ Clean — no dependency changes
 **Parent Epic:** N/A
 **Reconcile:** ✅ No pattern deviation
-**Experience:** ✅ Walked a Claude Code user through a scenario review that fell back; worst step = waiting for the second review; new steps vs before = 1 (the rerun), where there used to be a dead end. With the second fix, checking a review through `npx` opens the approval question; new steps = 0
-**Surface Evidence:** ⚠️ No Claude or Codex build has run with both fixes yet
-**Evidence limits:** ⚠️ The second fix still needs public CI and a review by Codex
+**Experience:** ✅ Walked a Claude Code user through a scenario review that fell back; worst step = waiting for the second review; new steps vs before = 1 (the rerun), where there used to be a dead end. Checking a review through `npx` now opens the approval question; new steps = 0
+**Surface Evidence:** ⚠️ No Claude or Codex build has run with all the fixes yet
+**Evidence limits:** ⚠️ The combined change still needs public CI and a review by Codex
 
 ## Release builds so far
 
 Both used a local 3.0.5 build with only the first fix.
 
 - **Claude failed** at scenario approval, because it checked the review through `npx`. The second fix covers this.
-- **Codex got past scenario approval** and built the feature, which passes the hidden checks. Its ticket could not close, because three scenarios already passed when first run. That is a different problem with its own session.
+- **Codex got past scenario approval** and built the feature, which passes the hidden checks. Its ticket could not close, because three scenarios already passed when first run. ZT2RJ9 covers this.
 
 ## Earlier local failures
 
