@@ -50,7 +50,7 @@ import {
   acceptedLedger,
   beforeTestProgress,
   recordedRows,
-  withNamedRedCommands,
+  reviewedLedgerCandidates,
 } from './ledger-progress.js';
 import { type PlanningContractUse, prepareReviewPacket, toReviewPath } from './packet.js';
 import {
@@ -332,14 +332,13 @@ function scenarioRows(packet: ReviewPacket) {
 // Only during implementation, try the same progress projection against the
 // signed review. Dispatch and the scenario decision still use the saved bytes.
 function beforeScenarioProgress(packet: ReviewPacket, progress?: ProgressPoint): ReviewPacket {
-  if (!progress?.recorded) return packet;
+  if (progress?.reviewedLedger === undefined) return packet;
+  const { cwd, reviewedLedger: content } = progress;
   const ledger = scenarioLedger(packet);
   if (!ledger) return packet;
-  const ticket = nodePath.resolve(progress.cwd, nodePath.dirname(ledger.path), 'ticket.md');
+  const ticket = nodePath.resolve(cwd, nodePath.dirname(ledger.path), 'ticket.md');
   if (parseTicketMetadata(readFileSync(ticket, 'utf8')).metadata.phase !== 'implement')
     return packet;
-  const before = beforeTestProgress(progress.cwd, ledger.content, false, progress.recorded);
-  const content = progress.namedRed ? withNamedRedCommands(ledger.content, before) : before;
   return {
     ...packet,
     logical_files: packet.logical_files.map(file =>
@@ -364,6 +363,7 @@ function reviewIdentity(
   excludedTargets: readonly string[];
   reviewIdentity?: PlanningReviewIdentity;
   deliveryPlan?: ReviewPacketFile;
+  ledger?: ReviewPacketFile;
   testRows?: number[];
 } {
   const { execution, planningContractUse } = options;
@@ -424,6 +424,7 @@ function reviewIdentity(
       excludedTargets: prepared.excludedTargets,
       reviewIdentity: planningIdentity,
       deliveryPlan: deliveryPlanContext(cwd, execution, packet),
+      ledger: scenarioLedger(packet),
       testRows,
     };
   } finally {
@@ -442,7 +443,8 @@ function deliveryPlanContext(
 }
 
 interface ProgressPoint {
-  readonly namedRed?: boolean;
+  /** The ledger as it may have been reviewed; scenario reviews only. */
+  readonly reviewedLedger?: string;
   readonly cwd: string;
   readonly keepRed: boolean;
   readonly recorded?: readonly number[];
@@ -1288,12 +1290,14 @@ function scenarioProgressIdentity(
   identity: (progress: ProgressPoint) => Identity,
   current: Identity,
 ) {
-  if (!record.recorded_test_rows) return current;
-  const progress = { cwd, keepRed: false, recorded: record.recorded_test_rows };
-  const before = identity(progress);
-  if (before.fingerprint === record.source_fingerprint) return before;
-  const named = identity({ ...progress, namedRed: true });
-  return named.fingerprint === record.source_fingerprint ? named : current;
+  const recorded = record.recorded_test_rows;
+  if (!recorded || !current.ledger) return current;
+  const ledgers = reviewedLedgerCandidates(cwd, current.ledger.content, false, recorded);
+  for (const reviewedLedger of ledgers) {
+    const before = identity({ cwd, keepRed: false, reviewedLedger });
+    if (before.fingerprint === record.source_fingerprint) return before;
+  }
+  return current;
 }
 
 function currentReviewIdentity(

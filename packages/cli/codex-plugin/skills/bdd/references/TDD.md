@@ -213,8 +213,8 @@ that later test fail yet, so GREEN still needs a reviewed failure. Break the cod
 one:
 
 1. Commit the passing code and test. Tick RED with the commit that added this scenario's test. Do
-   not use `RED skip:` here: during implementation, ledger text other than a commit makes the
-   approved scenarios count as changed and blocks code edits.
+   not use `RED skip:` here: during implementation, it makes the approved scenarios count as
+   changed and blocks code edits.
 2. Make the smallest change to the code, never the test, that keeps the scenario's `Given` passing
    and makes its `When` or `Then` fail. Pick the mistake this scenario exists to catch. Do not
    commit it. If no such change makes the test fail, the test proves nothing: rewrite it.

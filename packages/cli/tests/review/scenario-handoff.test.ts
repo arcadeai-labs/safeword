@@ -457,6 +457,8 @@ it.each([
       );
     }
     appendFileSync(ledger, '### Scenario: Another example\n\n- [ ] RED\n- [ ] GREEN\n');
+    // A note that names the cleanup section is not the section itself.
+    appendFileSync(ledger, '<!-- ## Feature-level cross-scenario refactor: later -->\n');
     if (named)
       writeFileSync(
         ledger,
@@ -481,6 +483,12 @@ it.each([
         'claude',
       ).status;
     expectHookAllow(runScenarioPhaseGate(root, ticket));
+    const expectStillAccepted = (content: string) => {
+      writeFileSync(ledger, content);
+      expect(reviewJobStatus(root, specialist).data).toMatchObject({ status: 'approved' });
+      expect(accepted()).toBe('accepted');
+      expectHookAllow(runScenarioPhaseGate(root, ticket));
+    };
     let progress = original;
     const steps = ['RED', 'GREEN'];
     for (const step of steps) {
@@ -489,11 +497,19 @@ it.each([
         named && step === 'RED' ? '- [ ] RED — node test.js' : `- [ ] ${step}`,
         () => `- [x] ${step} ${git('rev-parse', '--short', 'HEAD')}`,
       );
-      writeFileSync(ledger, progress);
-      expect(reviewJobStatus(root, specialist).data).toMatchObject({ status: 'approved' });
-      expect(accepted()).toBe('accepted');
-      expectHookAllow(runScenarioPhaseGate(root, ticket));
+      expectStillAccepted(progress);
     }
+    progress = progress.replace('- [ ] REFACTOR', '- [x] REFACTOR skip: nothing to restructure');
+    expectStillAccepted(progress);
+    const eol = crlf ? '\r\n' : '\n';
+    for (const row of [
+      '[ ] cross-scenario',
+      `[x] cross-scenario ${git('rev-parse', '--short', 'HEAD')}`,
+      '[x] cross-scenario skip: no shared cleanup',
+    ])
+      expectStillAccepted(
+        [progress, '## Feature-level cross-scenario refactor', '', `- ${row}`, ''].join(eol),
+      );
     const implementing = readFileSync(file, 'utf8').replace(
       'phase: scenario-gate',
       'phase: implement',
@@ -514,6 +530,67 @@ it.each([
     appendFileSync(ledger, 'Then a different result is expected\n');
     expect(accepted()).toBe('unbound');
     expect(reviewJobStatus(root, specialist).data).toMatchObject({ status: 'stale' });
+  },
+);
+
+it.each([
+  ['\n', ''],
+  ['\r\n', ''],
+  ['\n', '\n'],
+  ['\r\n', '\r\n\r\n'],
+  ['\n', 'Notes: '],
+])(
+  'keeps scenario approval when cleanup is recorded as the guide says (%j, ending %j)',
+  async (eol, ending) => {
+    const { root, review, ledger, file } = progressFixture();
+    appendFileSync(
+      ledger,
+      '### Scenario: Reviewed example\n\n- [ ] RED\n- [ ] GREEN\n- [ ] REFACTOR\n',
+    );
+    const open = readFileSync(ledger, 'utf8').replaceAll('\n', () => eol) + ending;
+    writeFileSync(ledger, open);
+    const id = await review('scenario-gate');
+    writeFileSync(
+      file,
+      readFileSync(file, 'utf8').replace('phase: scenario-gate', 'phase: implement'),
+    );
+    const status = (content: string) => {
+      writeFileSync(ledger, content);
+      return (reviewJobStatus(root, id).data as { status: string }).status;
+    };
+    const git = (...args: string[]) =>
+      execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+    git('commit', '--no-gpg-sign', '--allow-empty', '-qm', 'step');
+    const sha = git('rev-parse', '--short', 'HEAD');
+    const done = open
+      .replace('[ ] RED', () => `[x] RED ${sha}`)
+      .replace('[ ] GREEN', () => `[x] GREEN ${sha}`)
+      .replace('[ ] REFACTOR', '[x] REFACTOR skip: nothing to restructure');
+    expect(status(done)).toBe('approved');
+
+    // The guide has the author add this section once every scenario is done.
+    const cleanup = (row: string) =>
+      [done, '## Feature-level cross-scenario refactor', '', `- ${row}`, ''].join(eol);
+    expect(status(cleanup('[ ] cross-scenario'))).toBe('approved');
+    expect(status(cleanup(`[x] cross-scenario ${sha}`))).toBe('approved');
+    expect(status(cleanup('[x] cross-scenario skip: no shared cleanup'))).toBe('approved');
+
+    // Without a line break first, it joins the last line of text and is not a section.
+    const joined = done + cleanup('[ ] cross-scenario').slice(done.length + eol.length);
+    expect(status(joined)).toBe(ending === 'Notes: ' ? 'stale' : 'approved');
+
+    // RED and GREEN still need a commit, and any other text is a change.
+    for (const changed of [
+      open.replace('[ ] RED', '[x] RED skip: not run'),
+      open.replace('[ ] GREEN', '[x] GREEN skip: not run'),
+      done.replace('skip: nothing to restructure', 'skip:'),
+      done.replace('skip: nothing to restructure', '0000000'),
+      cleanup('[x] cross-scenario skip:'),
+      cleanup('[x] cross-scenario 0000000'),
+      `${cleanup('[ ] cross-scenario')}${eol}### Scenario: Unreviewed example${eol}`,
+      `${cleanup('[ ] cross-scenario')}## Feature-level cross-scenario refactor${eol}Extra${eol}`,
+    ])
+      expect(status(changed)).toBe('stale');
   },
 );
 

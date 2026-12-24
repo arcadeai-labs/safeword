@@ -2,7 +2,13 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 
 import { resolveCommitSha } from '../../templates/hooks/lib/ledger-git.js';
-import { isValidSha, parseCheckboxAnnotation } from '../../templates/hooks/lib/parse-annotation.js';
+import {
+  type CheckboxAnnotation,
+  classifyAnnotation,
+  isValidSha,
+  isValidSkipReason,
+  parseCheckboxAnnotation,
+} from '../../templates/hooks/lib/parse-annotation.js';
 import { computeSkipMask, parseHeading } from '../utils/markdown-sections.js';
 
 // Preserve previously checked rows even when scenarios have different starting states.
@@ -10,6 +16,32 @@ export function recordedRows(content: string): number[] {
   return content
     .split('\n')
     .flatMap((line, index) => (parseCheckboxAnnotation(line.trimEnd())?.checked ? [index] : []));
+}
+
+// TDD.md has the author add this section once the scenarios are finished. Only its open row may
+// follow the heading. Everything before it still has to match the reviewed ledger.
+function withoutAddedCleanup(ledger: string): string[] {
+  const lines = ledger.split('\n');
+  const skipped = computeSkipMask(lines);
+  const start = lines.findLastIndex(
+    (line, index) =>
+      !skipped.at(index) && parseHeading(line)?.text === 'Feature-level cross-scenario refactor',
+  );
+  const added = lines.slice(start + 1).join('\n');
+  if (start === -1 || added.trim() !== '- [ ] cross-scenario') return [];
+  // The author may have added up to two line breaks before the heading. Keep any others, which
+  // were there when the ledger was reviewed.
+  const reviewed = `${lines.slice(0, start).join('\n')}\n`;
+  const oneFewer = reviewed.replace(/\r?\n$/u, '');
+  return [reviewed, oneFewer, oneFewer.replace(/\r?\n$/u, '')];
+}
+
+// Cleanup can be skipped with a reason. RED and GREEN progress needs a commit.
+function isRecordedProgress(cwd: string, { step, annotation }: CheckboxAnnotation): boolean {
+  const kind = classifyAnnotation(annotation);
+  if (kind.kind === 'skip')
+    return (step === 'REFACTOR' || step === 'cross-scenario') && isValidSkipReason(kind.reason);
+  return isValidSha(annotation) && resolveCommitSha(cwd, annotation) !== undefined;
 }
 
 // Reconstruct a candidate for comparison with an existing signed review only.
@@ -30,11 +62,12 @@ export function beforeTestProgress(
       if (skipped.at(index) || prior.has(index)) return line;
       const heading = parseHeading(line);
       if (heading) inScenario = /^Scenario(?: Outline)?: /u.test(heading.text);
-      if (!inScenario) return line;
       const row = parseCheckboxAnnotation(line.trimEnd());
-      if (!row?.checked || !progressSteps.includes(row.step)) return line;
-      if (!isValidSha(row.annotation) || !resolveCommitSha(cwd, row.annotation)) return line;
-      return line.replace(/\[x\] (RED|GREEN|REFACTOR) [a-f\d]+(?=\r?$)/iu, '[ ] $1');
+      if (!row?.checked) return line;
+      if (row.step !== 'cross-scenario' && !(inScenario && progressSteps.includes(row.step)))
+        return line;
+      if (!isRecordedProgress(cwd, row)) return line;
+      return line.replace(/\[x\] (RED|GREEN|REFACTOR|cross-scenario) .+/iu, '[ ] $1');
     })
     .join('\n');
 }
@@ -42,7 +75,7 @@ export function beforeTestProgress(
 // A named RED can duplicate the command on the line immediately above its
 // checkbox. Only reconstruct that form from proof text that is still present.
 // Callers compare the candidate against the entire original signed input.
-export function withNamedRedCommands(original: string, before: string): string {
+function withNamedRedCommands(original: string, before: string): string {
   const current = original.split('\n');
   const lines = before.split('\n');
   return lines
@@ -52,6 +85,18 @@ export function withNamedRedCommands(original: string, before: string): string {
       return command ? line.replace('RED', () => `RED — ${command}`) : line;
     })
     .join('\n');
+}
+
+// What the ledger may have said when it was reviewed, before the progress recorded since.
+export function reviewedLedgerCandidates(
+  cwd: string,
+  content: string,
+  keepRed: boolean,
+  recorded: readonly number[] | undefined,
+): string[] {
+  const before = beforeTestProgress(cwd, content, keepRed, recorded);
+  const ledgers = new Set([before, withNamedRedCommands(content, before)]);
+  return [...ledgers].flatMap(ledger => [ledger, ...withoutAddedCleanup(ledger)]);
 }
 
 // Only the accepted ticket's own test definitions can contain progress rows.
@@ -65,10 +110,10 @@ export function acceptedLedger(
   if (!digest || file !== path.join(path.dirname(ticket), 'test-definitions.md')) return;
   const modes = recorded === undefined ? [false, true] : [false];
   for (const keepRed of modes) {
-    const before = beforeTestProgress(cwd, content, keepRed, recorded);
-    if (createHash('sha256').update(before).digest('hex') === digest) return before;
-    const named = withNamedRedCommands(content, before);
-    if (createHash('sha256').update(named).digest('hex') === digest) return named;
+    const reviewed = reviewedLedgerCandidates(cwd, content, keepRed, recorded).find(
+      candidate => createHash('sha256').update(candidate).digest('hex') === digest,
+    );
+    if (reviewed !== undefined) return reviewed;
   }
   return undefined;
 }

@@ -26,7 +26,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/bdd/SPLITTING.md':
         '48f367dda86acfd1c287319336f7b80733889b002d4f9b2c5e175871bd96de78',
       '.claude/skills/bdd/TDD.md':
-        '211b3f4454a246df8a1826740cdf5eb0aacabf2a56a81f5738abf1a03f964bd4',
+        '77524c4fde3912795442ca579fd19505da131a48c1bf1de2b5bd1b80d323d107',
       '.claude/skills/bdd/VERIFY.md':
         '85abadfe756a3f391779fe500cd5c66597a33e0cab7fcef55f6b633b30818f31',
       '.claude/skills/brainstorm/SKILL.md':

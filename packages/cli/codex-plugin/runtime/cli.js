@@ -3607,7 +3607,7 @@ var init_historical_catalogue_generated = __esm(() => {
         ".claude/skills/bdd/SCENARIOS.md": "048ad94ed959db1d2b4509c8f73e5ad6be8e00960447f88539128a248399d578",
         ".claude/skills/bdd/SKILL.md": "7bafd711b1c4652b5c7ac89daa44f1b3dc76d49bc47092538d42ba1d8d2792ca",
         ".claude/skills/bdd/SPLITTING.md": "48f367dda86acfd1c287319336f7b80733889b002d4f9b2c5e175871bd96de78",
-        ".claude/skills/bdd/TDD.md": "211b3f4454a246df8a1826740cdf5eb0aacabf2a56a81f5738abf1a03f964bd4",
+        ".claude/skills/bdd/TDD.md": "77524c4fde3912795442ca579fd19505da131a48c1bf1de2b5bd1b80d323d107",
         ".claude/skills/bdd/VERIFY.md": "85abadfe756a3f391779fe500cd5c66597a33e0cab7fcef55f6b633b30818f31",
         ".claude/skills/brainstorm/SKILL.md": "fe99638bd1621cbd5fe3780a8d39023d4b175e3be2aef2e60d0ebe7558848f2e",
         ".claude/skills/cleanup-zombies/SKILL.md": "e0af9635774767cf36eb69726e11c642ec1dad42839c11407ea8ef60f89fc289",
@@ -70380,6 +70380,27 @@ function recordedRows(content) {
   return content.split(`
 `).flatMap((line, index) => parseCheckboxAnnotation(line.trimEnd())?.checked ? [index] : []);
 }
+function withoutAddedCleanup(ledger) {
+  const lines = ledger.split(`
+`);
+  const skipped = computeSkipMask(lines);
+  const start = lines.findLastIndex((line, index) => !skipped.at(index) && parseHeading(line)?.text === "Feature-level cross-scenario refactor");
+  const added = lines.slice(start + 1).join(`
+`);
+  if (start === -1 || added.trim() !== "- [ ] cross-scenario")
+    return [];
+  const reviewed = `${lines.slice(0, start).join(`
+`)}
+`;
+  const oneFewer = reviewed.replace(/\r?\n$/u, "");
+  return [reviewed, oneFewer, oneFewer.replace(/\r?\n$/u, "")];
+}
+function isRecordedProgress(cwd, { step, annotation }) {
+  const kind = classifyAnnotation(annotation);
+  if (kind.kind === "skip")
+    return (step === "REFACTOR" || step === "cross-scenario") && isValidSkipReason(kind.reason);
+  return isValidSha(annotation) && resolveCommitSha(cwd, annotation) !== undefined;
+}
 function beforeTestProgress(cwd, content, keepRed = false, recorded = []) {
   const lines = content.split(`
 `);
@@ -70393,14 +70414,14 @@ function beforeTestProgress(cwd, content, keepRed = false, recorded = []) {
     const heading = parseHeading(line);
     if (heading)
       inScenario = /^Scenario(?: Outline)?: /u.test(heading.text);
-    if (!inScenario)
-      return line;
     const row = parseCheckboxAnnotation(line.trimEnd());
-    if (!row?.checked || !progressSteps.includes(row.step))
+    if (!row?.checked)
       return line;
-    if (!isValidSha(row.annotation) || !resolveCommitSha(cwd, row.annotation))
+    if (row.step !== "cross-scenario" && !(inScenario && progressSteps.includes(row.step)))
       return line;
-    return line.replace(/\[x\] (RED|GREEN|REFACTOR) [a-f\d]+(?=\r?$)/iu, "[ ] $1");
+    if (!isRecordedProgress(cwd, row))
+      return line;
+    return line.replace(/\[x\] (RED|GREEN|REFACTOR|cross-scenario) .+/iu, "[ ] $1");
   }).join(`
 `);
 }
@@ -70417,17 +70438,19 @@ function withNamedRedCommands(original, before) {
   }).join(`
 `);
 }
+function reviewedLedgerCandidates(cwd, content, keepRed, recorded) {
+  const before = beforeTestProgress(cwd, content, keepRed, recorded);
+  const ledgers = new Set([before, withNamedRedCommands(content, before)]);
+  return [...ledgers].flatMap((ledger) => [ledger, ...withoutAddedCleanup(ledger)]);
+}
 function acceptedLedger(cwd, ticket, file, content, { digest, recordedRows: recorded }) {
   if (!digest || file !== path7.join(path7.dirname(ticket), "test-definitions.md"))
     return;
   const modes = recorded === undefined ? [false, true] : [false];
   for (const keepRed of modes) {
-    const before = beforeTestProgress(cwd, content, keepRed, recorded);
-    if (createHash28("sha256").update(before).digest("hex") === digest)
-      return before;
-    const named = withNamedRedCommands(content, before);
-    if (createHash28("sha256").update(named).digest("hex") === digest)
-      return named;
+    const reviewed = reviewedLedgerCandidates(cwd, content, keepRed, recorded).find((candidate) => createHash28("sha256").update(candidate).digest("hex") === digest);
+    if (reviewed !== undefined)
+      return reviewed;
   }
   return;
 }
@@ -70639,16 +70662,15 @@ function scenarioRows(packet) {
   return ledger && recordedRows(ledger.content);
 }
 function beforeScenarioProgress(packet, progress) {
-  if (!progress?.recorded)
+  if (progress?.reviewedLedger === undefined)
     return packet;
+  const { cwd, reviewedLedger: content } = progress;
   const ledger = scenarioLedger(packet);
   if (!ledger)
     return packet;
-  const ticket = nodePath68.resolve(progress.cwd, nodePath68.dirname(ledger.path), "ticket.md");
+  const ticket = nodePath68.resolve(cwd, nodePath68.dirname(ledger.path), "ticket.md");
   if (parseTicketMetadata(readFileSync44(ticket, "utf8")).metadata.phase !== "implement")
     return packet;
-  const before = beforeTestProgress(progress.cwd, ledger.content, false, progress.recorded);
-  const content = progress.namedRed ? withNamedRedCommands(ledger.content, before) : before;
   return {
     ...packet,
     logical_files: packet.logical_files.map((file) => file === ledger ? { ...file, content } : file)
@@ -70702,6 +70724,7 @@ function reviewIdentity(cwd, kind, targets, context, options) {
       excludedTargets: prepared.excludedTargets,
       reviewIdentity: planningIdentity,
       deliveryPlan: deliveryPlanContext(cwd, execution, packet),
+      ledger: scenarioLedger(packet),
       testRows
     };
   } finally {
@@ -71274,14 +71297,16 @@ function acceptedScenarioResult(cwd, record) {
   return withReviewProvenance(cwd, record, record.result, accepted.excludedTargets);
 }
 function scenarioProgressIdentity(cwd, record, identity, current) {
-  if (!record.recorded_test_rows)
+  const recorded = record.recorded_test_rows;
+  if (!recorded || !current.ledger)
     return current;
-  const progress = { cwd, keepRed: false, recorded: record.recorded_test_rows };
-  const before = identity(progress);
-  if (before.fingerprint === record.source_fingerprint)
-    return before;
-  const named = identity({ ...progress, namedRed: true });
-  return named.fingerprint === record.source_fingerprint ? named : current;
+  const ledgers = reviewedLedgerCandidates(cwd, current.ledger.content, false, recorded);
+  for (const reviewedLedger of ledgers) {
+    const before = identity({ cwd, keepRed: false, reviewedLedger });
+    if (before.fingerprint === record.source_fingerprint)
+      return before;
+  }
+  return current;
 }
 function currentReviewIdentity(cwd, record, planningContractUse) {
   const identity = (beforeProgress) => reviewIdentity(cwd, record.kind, record.targets, record.context ?? [], {
