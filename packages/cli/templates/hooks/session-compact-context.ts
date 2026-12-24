@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { getTicketInfo } from './lib/active-ticket.ts';
-import { readSessionState } from './lib/quality-state.ts';
+import { getStateFilePath, readSessionState, updateSessionState } from './lib/quality-state.ts';
 import { resolveNamespaceRoot } from './lib/namespace-root.ts';
 import { resolveSessionProjectDirectory } from './lib/project-directory.ts';
 
@@ -27,6 +27,14 @@ const projectDir = resolveSessionProjectDirectory({ sessionId: input.session_id,
 const namespaceRoot = resolveNamespaceRoot(projectDir);
 const namespaceLabel = nodePath.relative(projectDir, namespaceRoot);
 const ticketsDir = `${namespaceRoot}/tickets`;
+
+// Re-arm the prompt reminder after compaction so the next user prompt restores
+// phase/behavioral anchors even when the active ticket phase did not change.
+if (input.session_id && existsSync(getStateFilePath(projectDir, input.session_id))) {
+  updateSessionState(projectDir, input.session_id, current => {
+    delete current.lastPromptReminderKey;
+  });
+}
 
 // Belt-and-suspenders for ticket #130: re-inject the learnings pointer after
 // compaction. session-safeword-context.ts re-injects the standing bootstrap;

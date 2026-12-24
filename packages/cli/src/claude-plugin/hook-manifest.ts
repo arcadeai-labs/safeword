@@ -21,7 +21,7 @@ const PROJECT_HOOK_ROOT = '"$CLAUDE_PROJECT_DIR"/.safeword/hooks';
 const PLUGIN_HOOK_ROOT = '"${CLAUDE_PLUGIN_ROOT}"/runtime/hooks';
 const PLUGIN_DISPATCH =
   'bun --no-env-file --cwd "${CLAUDE_PLUGIN_ROOT}" "${CLAUDE_PLUGIN_ROOT}"/runtime/dispatch.js';
-const EVENT_GROUP_EVENTS = new Set(['SessionStart', 'UserPromptSubmit']);
+const EVENT_GROUP_EVENTS = new Set(['SessionStart', 'UserPromptSubmit', 'PostToolUse']);
 
 export function pluginEventGroupEvents(): string[] {
   return [...EVENT_GROUP_EVENTS];

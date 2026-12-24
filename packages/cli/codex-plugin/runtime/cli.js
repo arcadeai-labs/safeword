@@ -3647,7 +3647,7 @@ var init_historical_catalogue_generated = __esm(() => {
         ".safeword/hooks/pre-tool-git-bare-fix.sh": "0c75b7be01af1312cbbe86cf5964fb23520c8b9ef90f49075dd74e27ba58d414",
         ".safeword/hooks/pre-tool-quality.ts": "7e586a1740917a11e5893e2e36e20126362063ca6c3203860f72ee43440f8de2",
         ".safeword/hooks/pre-tool-stale-main.ts": "6a7c2d75a9955f661f620ee20f4210bec09fa206625d84363cd0376fc56fdf5d",
-        ".safeword/hooks/prompt-questions.ts": "9530f46a7a6fe6128d6b50bd682e119a28512fb2d01c4ed9ed74f7a07ed0fc66",
+        ".safeword/hooks/prompt-questions.ts": "bd4f0962a009b2f8a168a0830e2e4afff84aa605fc274c31468790fc2326ba85",
         ".safeword/hooks/prompt-retro-nudge.ts": "78353d6f47adb0ed9969e83b40429d5792a98789dff67ec0bc4d5a024b1da457",
         ".safeword/hooks/prompt-timestamp.ts": "d7939e98528717fed556adf65dcb9fd3c24fac530ba76be2db9c5faebbac27f3",
         ".safeword/hooks/scenario-handoff.ts": "78e5f41d9e4d69802968b56c623cb4154e662ab532d8102c577538d2f6d0b719",
@@ -3655,7 +3655,7 @@ var init_historical_catalogue_generated = __esm(() => {
         ".safeword/hooks/session-auto-upgrade.ts": "58403ff9922ae1423becd4e9a682fb91d9b68db4881f4c0d8c5e46edc3ea8fc2",
         ".safeword/hooks/session-bun-check.sh": "47e97a2f787228347213521d8391ab6b001e19270aed8e2795f13d6ea0603c29",
         ".safeword/hooks/session-cleanup-quality.ts": "cfabcc1d6b07b9423f497d32624e99824631131c3749ae1d1ff615b054d49e64",
-        ".safeword/hooks/session-compact-context.ts": "9b5276e301d827172bc25bb19e72a52de36eab53b49e7b9bf9385e407e0f851b",
+        ".safeword/hooks/session-compact-context.ts": "a4510b6f43d2cc83d62d05341f5b74f881a7d393375aa679fc89c7d9567ee105",
         ".safeword/hooks/session-dependency-readiness.ts": "12f2c4e6d598ba26a385d534c146d56788b04e71605e917cbdf3f9f254571c31",
         ".safeword/hooks/session-lint-check.ts": "b4fcd8f763c9951f2255dfb48de8cb2f2ee0fbb3af392b17111a8e3a0e3e6027",
         ".safeword/hooks/session-reply-format.ts": "41f7578e93188d5efacdd9ecbf29f72753a6fe98bca71fe321c61f547aeb8532",
@@ -83228,7 +83228,7 @@ function currentClaudePluginHookManifestSha256() {
 var PROJECT_HOOK_ROOT = '"$CLAUDE_PROJECT_DIR"/.safeword/hooks', PLUGIN_HOOK_ROOT = '"${CLAUDE_PLUGIN_ROOT}"/runtime/hooks', PLUGIN_DISPATCH = 'bun --no-env-file --cwd "${CLAUDE_PLUGIN_ROOT}" "${CLAUDE_PLUGIN_ROOT}"/runtime/dispatch.js', EVENT_GROUP_EVENTS;
 var init_hook_manifest = __esm(() => {
   init_config();
-  EVENT_GROUP_EVENTS = new Set(["SessionStart", "UserPromptSubmit"]);
+  EVENT_GROUP_EVENTS = new Set(["SessionStart", "UserPromptSubmit", "PostToolUse"]);
 });
 
 // src/claude-plugin/status.ts

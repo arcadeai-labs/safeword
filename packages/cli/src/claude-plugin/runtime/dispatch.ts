@@ -533,6 +533,8 @@ function specificOutput(target: HookResponse, event: string): HookResponse {
   return created;
 }
 
+const CONTEXT_AGGREGABLE_EVENTS = new Set(['SessionStart', 'UserPromptSubmit', 'PostToolUse']);
+
 function parseHookOutput(
   event: string,
   target: HookResponse,
@@ -541,7 +543,7 @@ function parseHookOutput(
   try {
     const parsed = JSON.parse(trimmed) as unknown;
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-      if (event !== 'SessionStart' && event !== 'UserPromptSubmit') {
+      if (!CONTEXT_AGGREGABLE_EVENTS.has(event)) {
         throw new TypeError(`Safeword cannot safely aggregate plain ${event} hook output.`);
       }
       const output = specificOutput(target, event);
@@ -551,7 +553,7 @@ function parseHookOutput(
     return parsed as HookResponse;
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error;
-    if (event !== 'SessionStart' && event !== 'UserPromptSubmit') {
+    if (!CONTEXT_AGGREGABLE_EVENTS.has(event)) {
       throw new TypeError(`Safeword cannot safely aggregate unparseable ${event} hook output.`, {
         cause: error,
       });
@@ -867,6 +869,20 @@ function emitDamagedPlugin(response: DamagedPlugin): number {
   return response.status;
 }
 
+function mergeSiblingOutput(event: string, response: HookResponse, stdout: string): void {
+  if (event !== 'PostToolUse') {
+    mergeHookOutput(event, response, stdout);
+    return;
+  }
+  try {
+    mergeHookOutput(event, response, stdout);
+  } catch (error) {
+    process.stderr.write(
+      `Safeword skipped conflicting PostToolUse sibling-hook output: ${error instanceof Error ? error.message : String(error)}\n`,
+    );
+  }
+}
+
 function runEventHooks(
   event: string,
   hooks: readonly { readonly type?: string; readonly command?: string }[],
@@ -879,9 +895,12 @@ function runEventHooks(
     }
     const result = runFunctionalCommand(['bash', '-c', hook.command], standardInput, true);
     if (result.status !== 0) {
+      // PostToolUse observers run after the tool call has already completed;
+      // isolate a failing sibling so remaining observers and their context survive.
+      if (event === 'PostToolUse') continue;
       return 2;
     }
-    mergeHookOutput(event, response, result.stdout);
+    mergeSiblingOutput(event, response, result.stdout);
   }
   return 0;
 }
