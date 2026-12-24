@@ -29,7 +29,8 @@ import { featureEvidenceGap } from './feature-closure.js';
 type Command = 'ticket delivery-status' | 'ticket verify-closure';
 
 // The log locates a review. Only review status can say whether it still covers the work.
-function taskReviewId(root: string, folder: string) {
+function taskReviewId(root: string, folder: string | undefined): string | undefined {
+  if (!folder) return;
   const log = nodePath.join(resolveNamespaceRoot(root), SKILL_INVOCATIONS_LOG);
   const history = existsSync(log) ? readFileSync(log, 'utf8') : '';
   const scope = reviewScope(folder, 'phase', 'implement');
@@ -72,7 +73,14 @@ export function deliveryClosure(cwd: string, ticketId: string, command: Command)
         nextActions: [{ command: lookup, mutates: false, requiresHuman: false }],
       };
     }
-    if (status.head && ticket.type === 'task' && ticket.phase === 'implement' && ticket.folder) {
+    if (status.head && ticket.type === 'task' && ticket.phase === 'implement') {
+      if (ticket.status === 'done')
+        return {
+          ...status,
+          reason:
+            'The task is marked done but its phase is still implement. After review and verification, set phase: done in ticket.md and commit the change.',
+          nextActions: [],
+        };
       const review = taskReviewId(root, ticket.folder);
       if (review)
         return suggest(

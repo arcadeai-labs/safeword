@@ -1189,6 +1189,57 @@ it('reads the ticket ID from frontmatter and explains the failed check', () => {
   });
 });
 
+it('names the unfinished phase for a task marked done after verification', () => {
+  withTask(work => {
+    const ticket = `${ticketPath}/ticket.md`;
+    work.write(ticket, work.read(ticket).replace('phase: done', 'phase: implement'));
+    work.commit('close status after verification');
+    const review = 'be3d5254-63a1-44ae-891f-71bc2e807b15';
+    work.write(
+      '.project/skill-invocations.log',
+      `review:ABC123-local-task:phase@implement author:codex reviewer:claude independence:cross-agent review-id:${review}\n`,
+    );
+    for (const check of [work.status, work.verify]) {
+      expect(check()).toMatchObject({
+        state: 'action_required',
+        data: { closure: 'open', gap: expect.stringContaining('phase: done') },
+        next_actions: [],
+      });
+    }
+    expect(work.attempts()).toEqual([]);
+    expect(work.ready()).toBe(false);
+  });
+});
+
+it('keeps approval when the reviewed task closes and withdraws it when scope changes', () => {
+  withTask((work, cwd) => {
+    const ticket = `${ticketPath}/ticket.md`;
+    const initial = work
+      .read(ticket)
+      .replace('phase: done', 'phase: implement')
+      .replace('status: done', 'status: in_progress');
+    work.write(ticket, `${initial}\nReturn the numeric answer.\n`);
+    work.commit('review task');
+    const review = qualityReview(cwd);
+    const approval = review.run('--context', ticket, '--', 'answer.cjs');
+    expect(approval.status).toBe('approved');
+    const status = () => review.status(approval.review_id).data.status;
+    work.write(ticket, work.read(ticket).replace('status: in_progress', 'status: done'));
+    work.commit('close ticket status');
+    expect(status()).toBe('approved');
+    work.write(ticket, work.read(ticket).replace('phase: implement', 'phase: done'));
+    work.commit('finish task phase');
+    expect(status()).toBe('approved');
+    work.write('answer.cjs', 'module.exports = 41;\n');
+    expect(status()).toBe('stale');
+    work.git('restore', 'answer.cjs');
+    expect(status()).toBe('approved');
+    work.write(ticket, work.read(ticket).replace('numeric', 'string'));
+    work.commit('change requirement');
+    expect(status()).toBe('stale');
+  });
+});
+
 it('points an open task to its own checks without asking for a feature scenario', () => {
   withTask(({ read, write, commit, status, attempts, git }) => {
     const ticket = `${ticketPath}/ticket.md`;

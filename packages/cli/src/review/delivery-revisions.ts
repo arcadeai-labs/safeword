@@ -14,6 +14,7 @@ import {
   ticketProgress,
 } from '../execution-plan/ticket-progress.js';
 import { resolveTicketsDirectory } from '../utils/configured-paths.js';
+import { parseTicketMetadata } from '../utils/ticket-metadata.js';
 
 export interface DeliveryRevision {
   paths: readonly string[];
@@ -75,6 +76,27 @@ function changedPaths(root: string, from: string, to: string) {
     .split('\0')
     .filter(Boolean)
     .map(path => (prefix ? paths.posix.relative(prefix, path) : path));
+}
+
+// A task may close in one commit or several, even on the default branch.
+// Only an unchanged task contract can stand in for its earlier review context.
+export function* closedTaskContext(root: string, context: ReadonlySet<string>) {
+  const tickets = [...context].filter(path => paths.posix.basename(path) === 'ticket.md');
+  const [file] = tickets;
+  if (tickets.length !== 1 || !file) return;
+  const folder = paths.posix.dirname(file);
+  if (paths.resolve(root, folder, '..') !== resolveTicketsDirectory(root)) return;
+  const current = readFileSync(paths.resolve(root, file), 'utf8');
+  const { metadata } = parseTicketMetadata(current);
+  if (metadata.type !== 'task' || metadata.status !== 'done') return;
+  if (gitText(root, ['status', '--porcelain', '--', file])) return;
+  const history = gitText(root, ['rev-list', '--first-parent', 'HEAD', '--', file]);
+  for (const commit of history.trim().split('\n').slice(1)) {
+    const prior = committedText(root, commit, file);
+    if (!prior || !ticketProgress('ticket.md', prior, current, { root, folder, head: 'HEAD' }))
+      break;
+    yield new Map([[file, prior]]);
+  }
 }
 
 // Review status may substitute only this plan's committed checklist progress.

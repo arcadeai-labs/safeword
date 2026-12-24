@@ -48,6 +48,7 @@ import { hostContinuationCompletion } from './coordinator.js';
 import {
   addedPatchSpec,
   canRecoverPatchReview,
+  closedTaskContext,
   type DeliveryRevision,
   reviewedRevisions,
   revisionsBeforeProofRefresh,
@@ -1388,10 +1389,17 @@ function identityBeforeProgress(
   return scenarioReview ? compare(true) : prior;
 }
 
-function approvedBeforeProofRefresh(cwd: string, record: ReviewJobRecord): boolean {
+function approvedBeforeDeliveryProgress(cwd: string, record: ReviewJobRecord): boolean {
   if (!hasIndependentApproval(plainRecord(record.result?.data))) return false;
   const plan = deliveryPlanTarget(cwd, record, 'execution-plan.md');
-  if (!plan) return false;
+  if (!plan) {
+    if (!isDeliveryReview(record)) return false;
+    const context = reviewPaths(cwd, record.context);
+    for (const preimages of closedTaskContext(cwd, context)) {
+      if (matchesDeliveryContent(cwd, record, preimages)) return true;
+    }
+    return false;
+  }
   const path = toReviewPath(nodePath.relative(cwd, plan));
   const targets = reviewPaths(cwd, effectiveReviewTargets(cwd, record));
   for (const { paths, preimages } of revisionsBeforeProofRefresh(cwd, path)) {
@@ -1486,7 +1494,10 @@ function terminalResult(cwd: string, record: ReviewJobRecord): CliResult {
       current.fingerprint === record.source_fingerprint
         ? current
         : (identityBeforeProgress(cwd, record) ?? current);
-    if (prior.fingerprint !== record.source_fingerprint && !approvedBeforeProofRefresh(cwd, record))
+    if (
+      prior.fingerprint !== record.source_fingerprint &&
+      !approvedBeforeDeliveryProgress(cwd, record)
+    )
       return staleResult(
         record,
         changedPlanningSources(record.review_identity, prior.reviewIdentity),
@@ -2663,7 +2674,8 @@ function newerPatchApproval(cwd: string, record: ReviewJobRecord): string | unde
   if (!spec || !canRecoverPatchReview(cwd, spec, targets)) return;
   const { approval } = deliveryReview(cwd, spec, reviewedRevisions(cwd, spec, 'HEAD'));
   if (!approval || newestFirst(approval, record) >= 0) return;
-  const current = hasCurrentFingerprint(cwd, approval) || approvedBeforeProofRefresh(cwd, approval);
+  const current =
+    hasCurrentFingerprint(cwd, approval) || approvedBeforeDeliveryProgress(cwd, approval);
   return current ? approval.id : undefined;
 }
 

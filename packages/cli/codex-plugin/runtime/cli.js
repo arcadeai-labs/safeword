@@ -71953,6 +71953,29 @@ function changedPaths(root, from, to) {
     "--"
   ]).split("\x00").filter(Boolean).map((path) => prefix ? paths.posix.relative(prefix, path) : path);
 }
+function* closedTaskContext(root, context) {
+  const tickets = [...context].filter((path) => paths.posix.basename(path) === "ticket.md");
+  const [file] = tickets;
+  if (tickets.length !== 1 || !file)
+    return;
+  const folder = paths.posix.dirname(file);
+  if (paths.resolve(root, folder, "..") !== resolveTicketsDirectory(root))
+    return;
+  const current = readFileSync44(paths.resolve(root, file), "utf8");
+  const { metadata } = parseTicketMetadata(current);
+  if (metadata.type !== "task" || metadata.status !== "done")
+    return;
+  if (gitText(root, ["status", "--porcelain", "--", file]))
+    return;
+  const history = gitText(root, ["rev-list", "--first-parent", "HEAD", "--", file]);
+  for (const commit of history.trim().split(`
+`).slice(1)) {
+    const prior = committedText(root, commit, file);
+    if (!prior || !ticketProgress("ticket.md", prior, current, { root, folder, head: "HEAD" }))
+      break;
+    yield new Map([[file, prior]]);
+  }
+}
 function* revisionsBeforeProofRefresh(root, plan) {
   if (gitText(root, ["status", "--porcelain", "--", plan]))
     return;
@@ -72019,6 +72042,7 @@ var init_delivery_revisions = __esm(() => {
   init_review_identity();
   init_ticket_progress();
   init_configured_paths();
+  init_ticket_metadata();
 });
 
 // src/review/intake-receipt.ts
@@ -73161,12 +73185,20 @@ function identityBeforeProgress(cwd, record) {
     return prior;
   return scenarioReview ? compare(true) : prior;
 }
-function approvedBeforeProofRefresh(cwd, record) {
+function approvedBeforeDeliveryProgress(cwd, record) {
   if (!hasIndependentApproval(plainRecord2(record.result?.data)))
     return false;
   const plan = deliveryPlanTarget(cwd, record, "execution-plan.md");
-  if (!plan)
+  if (!plan) {
+    if (!isDeliveryReview(record))
+      return false;
+    const context = reviewPaths(cwd, record.context);
+    for (const preimages of closedTaskContext(cwd, context)) {
+      if (matchesDeliveryContent(cwd, record, preimages))
+        return true;
+    }
     return false;
+  }
   const path = toReviewPath(nodePath68.relative(cwd, plan));
   const targets = reviewPaths(cwd, effectiveReviewTargets(cwd, record));
   for (const { paths, preimages } of revisionsBeforeProofRefresh(cwd, path)) {
@@ -73236,7 +73268,7 @@ function terminalResult(cwd, record) {
   try {
     const current = currentReviewIdentity(cwd, record, "currency");
     const prior = current.fingerprint === record.source_fingerprint ? current : identityBeforeProgress(cwd, record) ?? current;
-    if (prior.fingerprint !== record.source_fingerprint && !approvedBeforeProofRefresh(cwd, record))
+    if (prior.fingerprint !== record.source_fingerprint && !approvedBeforeDeliveryProgress(cwd, record))
       return staleResult(record, changedPlanningSources(record.review_identity, prior.reviewIdentity), newerPatchApproval(cwd, record));
     if (record.result !== undefined)
       return supersededResult(cwd, record) ?? withReviewProvenance(cwd, record, record.result, prior.excludedTargets);
@@ -74105,7 +74137,7 @@ function newerPatchApproval(cwd, record) {
   const { approval } = deliveryReview(cwd, spec, reviewedRevisions(cwd, spec, "HEAD"));
   if (!approval || newestFirst(approval, record) >= 0)
     return;
-  const current = hasCurrentFingerprint(cwd, approval) || approvedBeforeProofRefresh(cwd, approval);
+  const current = hasCurrentFingerprint(cwd, approval) || approvedBeforeDeliveryProgress(cwd, approval);
   return current ? approval.id : undefined;
 }
 function deliveryObjections(cwd, current) {
@@ -98928,6 +98960,8 @@ var init_feature_closure = __esm(() => {
 import { existsSync as existsSync75, readFileSync as readFileSync105, unlinkSync as unlinkSync10 } from "fs";
 import nodePath151 from "path";
 function taskReviewId(root, folder) {
+  if (!folder)
+    return;
   const log = nodePath151.join(resolveNamespaceRoot(root), SKILL_INVOCATIONS_LOG);
   const history = existsSync75(log) ? readFileSync105(log, "utf8") : "";
   const scope = reviewScope(folder, "phase", "implement");
@@ -98964,7 +98998,13 @@ function deliveryClosure(cwd, ticketId, command) {
         nextActions: [{ command: lookup, mutates: false, requiresHuman: false }]
       };
     }
-    if (status.head && ticket.type === "task" && ticket.phase === "implement" && ticket.folder) {
+    if (status.head && ticket.type === "task" && ticket.phase === "implement") {
+      if (ticket.status === "done")
+        return {
+          ...status,
+          reason: "The task is marked done but its phase is still implement. After review and verification, set phase: done in ticket.md and commit the change.",
+          nextActions: []
+        };
       const review = taskReviewId(root, ticket.folder);
       if (review)
         return suggest(`${status.reason} Check the existing review before requesting another.`, `safeword review status ${review} --json`);

@@ -68,7 +68,7 @@ async function acceptProject(
     writeFileSync(nodePath.join(root, '.project/tickets/ABC123-feature/impl-plan.md'), approach);
   await admitThroughInstalledCli(root, undefined, designApprovalGate);
   writeFileSync(nodePath.join(root, '.gitignore'), '.safeword/state/\n.review-keys/\n');
-  git(root, 'init', '--quiet');
+  git(root, 'init', '--quiet', '--initial-branch=main');
   git(root, 'config', 'user.name', 'Delivery Proof Test');
   git(root, 'config', 'user.email', 'proof@example.com');
   git(root, 'config', 'commit.gpgsign', 'false');

@@ -62,6 +62,7 @@ function taskProject(cwd: string) {
   write('answer.cjs', 'module.exports = 42;\n');
   mkdirSync(nodePath.join(cwd, 'node_modules'));
   commit('working version');
+  git('branch', '-M', 'main');
   write(
     `${ticketPath}/ticket.md`,
     [
