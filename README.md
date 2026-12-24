@@ -496,7 +496,7 @@ the reasoned skip remains an auditable escape hatch.
 - `/verify` - Verify ticket criteria (tests, build, lint, scenarios, dep drift)
 
 Claude Code and Codex also expose `brainstorm`, `elicit`, and `figure-it-out` as skills (rules in
-Cursor). `self-review`, `tdd-review`, `finish-review`, `retro-filer`, and `ticket-system` run inside
+Cursor). `tdd-review`, `finish-review`, `retro-filer`, and `ticket-system` run inside
 other workflows rather than as user commands.
 
 Closeout can resume after its topic worktree has already been removed. The

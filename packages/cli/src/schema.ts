@@ -250,7 +250,6 @@ const CURSOR_SHARED_SKILL_FILES = [
   'retro-filer/SKILL.md',
   'review-spec/SKILL.md',
   'review-spec/REVIEW.md',
-  'self-review/SKILL.md',
   'spike/SKILL.md',
   'tdd-review/SKILL.md',
   'testing/SKILL.md',
@@ -755,6 +754,9 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/post-tool-bypass-warn.ts',
     '.safeword/hooks/lib/retrospective-gate.ts',
     '.safeword/hooks/lib/retrospective-annotation.ts',
+    '.claude/skills/self-review/SKILL.md',
+    '.safeword/skills/self-review/SKILL.md',
+    '.cursor/commands/self-review.md',
     // Legacy Codex assets are intentionally absent. Generic maintenance must
     // preserve them until explicit, proof-gated migration finalization.
   ],
@@ -798,6 +800,8 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.claude/skills/safeword-quality-reviewing',
     '.claude/skills/safeword-refactoring',
     '.claude/skills/safeword-bdd-orchestrating',
+    '.claude/skills/self-review',
+    '.safeword/skills/self-review',
     // Legacy Codex skill directories remain until explicit migration finalization.
   ],
 
@@ -1275,7 +1279,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.claude/skills/closeout/SKILL.md': { template: 'skills/closeout/SKILL.md' },
     '.claude/skills/audit/SKILL.md': { template: 'skills/audit/SKILL.md' },
     '.claude/skills/explain/SKILL.md': { template: 'skills/explain/SKILL.md' },
-    '.claude/skills/self-review/SKILL.md': { template: 'skills/self-review/SKILL.md' },
     '.claude/skills/review-spec/SKILL.md': {
       template: 'skills/review-spec/SKILL.md',
     },
@@ -1311,7 +1314,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     ...CURSOR_COMMAND_WRAPPER_OWNED_FILES,
     '.cursor/commands/explain.md': { template: 'commands/explain.md' },
     '.cursor/commands/verify.md': { template: 'commands/verify.md' },
-    '.cursor/commands/self-review.md': { template: 'commands/self-review.md' },
     '.cursor/commands/review-spec.md': { template: 'commands/review-spec.md' },
     '.cursor/commands/cleanup-zombies.md': {
       template: 'commands/cleanup-zombies.md',

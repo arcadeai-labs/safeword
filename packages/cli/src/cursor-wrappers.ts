@@ -31,7 +31,6 @@ const CURSOR_ACTION_SKILLS = [
   'audit',
   'explain',
   'cleanup-zombies',
-  'self-review',
   'review-spec',
   'retro',
   'spike',
