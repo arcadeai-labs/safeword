@@ -416,6 +416,7 @@ function redExecutionRequest(
       'evidenceClass',
       'expectedFailure',
       'executionTimeout',
+      'temporaryBreak',
     ].find(option => options[option] !== undefined);
     if (redOnlyOption !== undefined) {
       const flag = redOnlyOption.replaceAll(/[A-Z]/gu, letter => `-${letter.toLowerCase()}`);
@@ -455,6 +456,12 @@ function redExecutionRequest(
   const timeoutMs = Number(options.executionTimeout ?? 120_000);
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 600_000)
     return new Error('--execution-timeout must be an integer from 1 to 600000 milliseconds.');
+  const temporaryBreak = options.temporaryBreak;
+  if (
+    temporaryBreak !== undefined &&
+    (typeof temporaryBreak !== 'string' || temporaryBreak.trim() === '')
+  )
+    return new Error('--temporary-break must name the file and change you broke.');
   return {
     scenario,
     ledger,
@@ -463,6 +470,7 @@ function redExecutionRequest(
     evidenceClass: evidenceClass as RedEvidenceClass,
     expectedFailure,
     timeoutMs,
+    ...(temporaryBreak !== undefined && { temporaryBreak }),
   };
 }
 

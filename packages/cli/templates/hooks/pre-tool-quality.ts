@@ -1412,7 +1412,7 @@ if (
       if (gateDenial !== undefined) {
         deny(
           `Cannot mark GREEN without either prior manual/live evidence or a fresh independent executable RED approval. ${gateDenial}`,
-          `Run the exact \`safeword review run executable-red --scenario ${JSON.stringify(scenario)} --ledger ${JSON.stringify(ledger)} ...\` request for the current proof, wait for independent approval, then retry this GREEN edit.`,
+          `Run the exact \`safeword review run executable-red --scenario ${JSON.stringify(scenario)} --ledger ${JSON.stringify(ledger)} ...\` request for the current proof, wait for independent approval, then retry this GREEN edit. If the scenario already passes, temporarily break the code it relies on so its Given still passes and its Then fails, and add \`--temporary-break '<file>: <what you changed>'\` to that request. Restore the code once the review finishes. The bdd skill's TDD.md has the steps under "A scenario that already passes".`,
         );
       }
     }

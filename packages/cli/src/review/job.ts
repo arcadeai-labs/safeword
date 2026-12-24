@@ -691,14 +691,14 @@ function isRedExecutionRequest(value: unknown): value is RedExecutionRequest {
     ['scenario', 'ledger', 'cwd', 'expectedFailure'].every(
       key => typeof candidate[key] === 'string' && candidate[key].length > 0,
     ) &&
-    Array.isArray(candidate.argv) &&
+    isStringArray(candidate.argv) &&
     candidate.argv.length > 0 &&
-    candidate.argv.every(argument => typeof argument === 'string') &&
     ['pure-contract', 'simulated-host', 'local-live-host', 'external-live-host'].includes(
       candidate.evidenceClass as string,
     ) &&
     Number.isSafeInteger(candidate.timeoutMs) &&
-    (candidate.timeoutMs as number) > 0
+    (candidate.timeoutMs as number) > 0 &&
+    isOptional(candidate.temporaryBreak, what => typeof what === 'string' && what.length > 0)
   );
 }
 

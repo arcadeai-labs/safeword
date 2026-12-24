@@ -26,7 +26,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/bdd/SPLITTING.md':
         '48f367dda86acfd1c287319336f7b80733889b002d4f9b2c5e175871bd96de78',
       '.claude/skills/bdd/TDD.md':
-        'cb4c44d1e197849eb5cc8ce6304e859cab16f1250974c7e31e112d369d4ac0c3',
+        '211b3f4454a246df8a1826740cdf5eb0aacabf2a56a81f5738abf1a03f964bd4',
       '.claude/skills/bdd/VERIFY.md':
         '85abadfe756a3f391779fe500cd5c66597a33e0cab7fcef55f6b633b30818f31',
       '.claude/skills/brainstorm/SKILL.md':
@@ -70,7 +70,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/spike/SKILL.md':
         '905aab56037ad5a258bafa91cb2ebf05cff1acffbc9e1fd6f7a1f27230672f37',
       '.claude/skills/tdd-review/SKILL.md':
-        'ae59212a4d368359c3144bde65bb18caaa02fb15590ca72398f15ad507679c70',
+        'bc13647833462b4daeea8d6fbad34e13dc3a95031a77957ae6587ee28066b96e',
       '.claude/skills/testing/SKILL.md':
         'fe43d03ffe4e39393def44e60a2b88a5f3c70faa878e5e3323f2a22f18470686',
       '.claude/skills/ticket-system/SKILL.md':
@@ -102,7 +102,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/pre-tool-git-bare-fix.sh':
         '0c75b7be01af1312cbbe86cf5964fb23520c8b9ef90f49075dd74e27ba58d414',
       '.safeword/hooks/pre-tool-quality.ts':
-        '7e586a1740917a11e5893e2e36e20126362063ca6c3203860f72ee43440f8de2',
+        'b41117f2c03a5f3fb7ad0b6d01fb0a04ac2232d97395e42febbfeeabb5532604',
       '.safeword/hooks/pre-tool-stale-main.ts':
         '6a7c2d75a9955f661f620ee20f4210bec09fa206625d84363cd0376fc56fdf5d',
       '.safeword/hooks/prompt-questions.ts':

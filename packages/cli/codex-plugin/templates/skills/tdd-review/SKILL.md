@@ -49,6 +49,17 @@ a passing command, timeout, or signal. Do not infer execution from cached suite 
 author's account. Explain the mismatch and name
 the exact proof or environment correction to make before retrying.
 
+When the attestation has a `temporary_break`, the scenario already passed and the author
+deliberately broke the named code to show that its test can fail. Judge the failure by the same
+rules, with the named break as the missing behavior. Do not object that the behavior was already
+built, or that a plan says to record it as already passing. Request changes when the break stops
+the scenario before its `When`, changes the proof instead of the code, or is not what made the
+`When` or `Then` fail.
+
+When the command passed and the behavior already exists, name a declared temporary break as the
+correction: break the code the scenario relies on and rerun the request with `--temporary-break`.
+Never ask for the broken file as a target or context: the approval must survive restoring it.
+
 <!-- SAFEWORD:EXECUTABLE_RED_RUBRIC_END -->
 
 GREEN credit is fail-closed: the shared edit hook calls `review gate executable-red` for the active

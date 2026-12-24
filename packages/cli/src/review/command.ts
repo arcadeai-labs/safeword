@@ -31,6 +31,9 @@ export function retryCommand(
           ` --evidence-class ${execution.evidenceClass}`,
           ` --expected-failure ${shellQuote(execution.expectedFailure)}`,
           ` --execution-timeout ${execution.timeoutMs}`,
+          ...(execution.temporaryBreak === undefined
+            ? []
+            : [` --temporary-break ${shellQuote(execution.temporaryBreak)}`]),
           ` --execute ${shellQuote(JSON.stringify(execution.argv))}`,
         ].join('');
   return `safeword review run ${kind}${contextOption}${executionOptions} -- ${quoted}`;

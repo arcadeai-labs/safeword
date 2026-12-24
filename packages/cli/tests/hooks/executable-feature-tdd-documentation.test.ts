@@ -33,7 +33,7 @@ describe('executable feature-source TDD documentation (ZA0JQR)', () => {
         'undefined or pending steps alone cannot earn the receipt required for GREEN',
       );
       expect(tdd).toContain('actor-facing `When` and observe the failing `Then`');
-      expect(tdd).toContain('If the bound scenario already passes, do not invent a failure');
+      expect(tdd).toContain('If the bound scenario already passes, do not claim missing behavior');
       expect(tdd).not.toContain('a genuine RED');
       expect(tdd).toContain(
         'Verify preliminary RED on the reported step status, not the exit code alone',
@@ -41,6 +41,22 @@ describe('executable feature-source TDD documentation (ZA0JQR)', () => {
       expect(tdd).toContain(
         'Bind the scenario steps before requesting the independent executable RED review',
       );
+    },
+  );
+
+  it.each(bddSkillCopies)(
+    '%s says how to finish a scenario that already passes (ZT2RJ9)',
+    skillDirectory => {
+      const tdd = readFileSync(nodePath.join(skillDirectory, 'TDD.md'), 'utf8');
+      const section = tdd
+        .split('### A scenario that already passes\n', 2)[1]
+        ?.split('\n### ', 1)[0]
+        ?.replaceAll(/\s+/g, ' ');
+
+      expect(section).toContain("--temporary-break '<file>: <what you changed>'");
+      expect(section).toContain("keeps the scenario's `Given` passing");
+      expect(section).toContain('Keep the break until the review finishes');
+      expect(section).toContain('git restore <file>');
     },
   );
 
