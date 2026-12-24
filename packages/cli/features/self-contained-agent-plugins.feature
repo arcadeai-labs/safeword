@@ -246,38 +246,38 @@ Feature: Every agent delivery is self-contained
         | Claude Code  |
         | OpenCode     |
 
-    @surface.safeword-cli @surface.cursor @surface.openai-codex
-    Scenario: Removing a native selection preserves Cursor and project content
-      Given an enrolled project contains Cursor delivery, an installed Codex profile, authored knowledge, and unrelated content
-      When the Non-Technical Builder uninstalls only Codex
+    @surface.safeword-cli @surface.grok-build @surface.openai-codex
+    Scenario: Removing the Codex profile preserves Grok Build and project content
+      Given an enrolled project contains Grok Build delivery, an installed Codex profile, authored knowledge, and unrelated content
+      When the Non-Technical Builder uninstalls the Codex profile
       Then the Codex profile delivery is removed
-      And Cursor's project hooks, rules, commands, and skills remain present
+      And the Grok Build profile configuration remains unchanged
       And authored knowledge, enrollment state, and unrelated content remain unchanged
 
-    @surface.safeword-cli @surface.openai-codex @surface.claude-code @surface.opencode @surface.cursor
+    @surface.safeword-cli @surface.openai-codex @surface.claude-code @surface.opencode @surface.grok-build
     Scenario Outline: Removing one selection retains enrollment for another native host
       Given an enrolled project has <removed> delivery and an installed <remaining> plugin
       And no other agent delivery is installed
-      When the Non-Technical Builder uninstalls only <removed>
-      Then the <removed> delivery is removed
+      When the Non-Technical Builder deselects <removed> for this project
+      Then the project no longer selects <removed>
       And the <remaining> plugin remains installed
-      And the project enrollment and configuration remain byte-for-byte unchanged
+      And the project remains enrolled and its selection contains only <remaining>
 
       Examples:
         | removed | remaining |
         | Codex   | Claude Code |
         | Claude Code | Codex |
         | Codex   | OpenCode |
-        | Cursor  | Claude Code |
+        | Grok Build  | Claude Code |
 
-    @surface.safeword-cli @surface.openai-codex @surface.cursor
+    @surface.safeword-cli @surface.openai-codex @surface.grok-build
     Scenario: Reconciliation preserves selected authorities without restoring native project runtime
-      Given an enrolled project selects Codex and Cursor with no project-local Codex runtime
+      Given an enrolled project selects Codex and Grok Build with no project-local Codex runtime
       And the project contains authored knowledge, enrollment state, and unrelated content
       When the Non-Technical Builder reconciles the project
       Then no project-local Codex runtime is created
       And the Codex profile delivery remains the sole Codex runtime authority
-      And Cursor's project authority, authored knowledge, enrollment state, and unrelated content remain unchanged
+      And Grok Build's installed plugin and skill, authored knowledge, enrollment state, and unrelated content remain unchanged
 
     @surface.safeword-cli @surface.openai-codex @surface.claude-code
     Scenario: Explicit project removal leaves installed profile plugins alone
@@ -309,8 +309,9 @@ Feature: Every agent delivery is self-contained
       Given two projects use the same OpenCode plugin
       When the builder removes one project enrollment
       Then the other enrollment and the shared plugin declaration remain
-      And removal of the last enrollment preserves settings and enrollment if the declaration changes after preview
-      And removing the last enrollment with the recognized declaration removes only Safeword’s entry
+      And changing the declaration after a profile removal preview prevents that removal
+      And removing the last enrollment leaves the shared plugin declaration intact
+      And separately confirming profile removal removes only Safeword’s entry
 
   @self-contained-plugins.SWM1.R1
   Rule: self-contained-plugins.SWM1.R1 — Package authority is enforced at release boundaries

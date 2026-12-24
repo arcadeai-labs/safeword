@@ -137,9 +137,9 @@
       "packages/cli/tests/cli-protocol/lifecycle-status-observation.test.ts",
       "keeps Cursor project authority without copying %s runtime into the project"
     ],
-    "Removing a native selection preserves Cursor and project content": [
+    "Removing the Codex profile preserves Grok Build and project content": [
       "packages/cli/tests/lifecycle/selected-authority-reconciliation.test.ts",
-      "uninstalls the Codex profile without changing Cursor or project content"
+      "uninstalls the Codex profile without changing Grok Build or project content"
     ],
     "Removing one selection retains enrollment for another native host": [
       "packages/cli/tests/lifecycle/selected-authority-reconciliation.test.ts",
@@ -147,7 +147,7 @@
     ],
     "Reconciliation preserves selected authorities without restoring native project runtime": [
       "packages/cli/tests/lifecycle/selected-authority-reconciliation.test.ts",
-      "reconciles Codex and Cursor without restoring native project runtime"
+      "reconciles Codex and Grok Build without restoring native project runtime"
     ],
     "Generated workflow skills pass executable-reference validation": [
       [
@@ -193,7 +193,7 @@
     ],
     "OpenCode removal preserves other projects sharing the plugin": [
       "packages/cli/tests/opencode/profile-removal.test.ts",
-      "removes only the selected OpenCode enrollment and drops the shared entry after its last user"
+      "removes only the selected OpenCode enrollment and requires separate confirmation for the shared entry"
     ]
   }
 }

@@ -468,7 +468,11 @@ describe('implementation planning transition gates (wired)', () => {
       { cwd: projectRoot, encoding: 'utf8' },
     );
     expect(install.status, `${install.stdout ?? ''}\n${install.stderr ?? ''}`).toBe(0);
-    writeGateConfig(projectRoot, { reviewGate: false, designApprovalGate: false });
+    writeGateConfig(projectRoot, {
+      installAgents: 'codex',
+      reviewGate: false,
+      designApprovalGate: false,
+    });
     writeFileSync(ticketFile, ticketBody('plan-implementation'));
     writeFileSync(nodePath.join(ticketDirectory, 'spec.md'), '# Spec\n');
     expectHookDeny(

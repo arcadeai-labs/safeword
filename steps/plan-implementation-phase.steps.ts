@@ -487,7 +487,7 @@ function installProjectHooks(world: PlanWorld): void {
   writeFileSync(
     configPath,
     `${JSON.stringify(
-      { ...installedConfig, reviewGate: false, designApprovalGate: false },
+      { ...installedConfig, installAgents: 'codex', reviewGate: false, designApprovalGate: false },
       undefined,
       2,
     )}\n`,

@@ -1,13 +1,9 @@
-import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync } from 'node:fs';
 import path from 'node:path';
 
 import { buildCandidate, candidateDirectory } from '../../scripts/lib/plugin-candidate.js';
-import { rememberProjectInstallAgents } from '../../src/packs/config.js';
-import {
-  SAFEWORD_ENROLLMENT_MARKER,
-  SAFEWORD_ENROLLMENT_MARKER_CONTENT,
-} from '../../src/utils/configured-paths.js';
 import { codexAsset } from './codex-candidate.js';
+import { enrollProject } from './project-enrollment.js';
 
 // Vitest shares one directory across its forks. Cucumber owns one per process.
 export const candidatePlugin = buildCandidate(
@@ -16,9 +12,7 @@ export const candidatePlugin = buildCandidate(
 
 /** A native hook only runs for a project that selected the profile plugin. */
 export function prepareClaudeCandidate(project: string, plugin: string) {
-  mkdirSync(path.join(project, '.safeword'), { recursive: true });
-  writeFileSync(path.join(project, SAFEWORD_ENROLLMENT_MARKER), SAFEWORD_ENROLLMENT_MARKER_CONTENT);
-  rememberProjectInstallAgents(project, 'claude');
+  enrollProject(project, 'claude');
   cpSync(candidatePlugin, plugin, { recursive: true });
 }
 

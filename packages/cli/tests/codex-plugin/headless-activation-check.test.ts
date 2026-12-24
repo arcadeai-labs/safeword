@@ -22,6 +22,7 @@ import {
   writeCodexActivationMarker,
 } from '../../src/codex-plugin/profile-proof.js';
 import { testCliPath } from '../helpers.js';
+import { enrollProject } from '../helpers/project-enrollment.js';
 
 const CLI_PATH = testCliPath;
 const OLD_HOST: CodexHostProcessIdentity = {
@@ -111,8 +112,7 @@ function createActivationFixture(
   directories.push(directory);
   const projectRoot = nodePath.join(directory, 'project');
   const codexHome = nodePath.join(directory, 'profile');
-  mkdirSync(nodePath.join(projectRoot, '.safeword'), { recursive: true });
-  writeFileSync(nodePath.join(projectRoot, '.safeword/config.json'), '{}\n');
+  enrollProject(projectRoot, 'codex');
   const fakeCodex = installFakeCodex(directory);
   return {
     codexBinary: nodePath.join(fakeCodex.bin, 'codex'),

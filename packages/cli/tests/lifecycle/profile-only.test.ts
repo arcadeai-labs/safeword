@@ -238,3 +238,33 @@ esac
     expect(selected(b).installAgents).toBe('claude');
   }
 });
+
+it('checks Grok Build planning against the installed plugin without a project skill copy', () => {
+  const { a, home, run } = twoProjects('grok-build');
+  expect(run(a, 'install', '--agents=grok-build').state).toBe('changed');
+  const ticket = nodePath.join(a, '.project/tickets/PLN123-planning');
+  mkdirSync(ticket, { recursive: true });
+  writeFileSync(nodePath.join(ticket, 'ticket.md'), '---\nid: PLN123\n---\n');
+  expect(existsSync(nodePath.join(a, '.safeword/skills'))).toBe(false);
+  const plugin = nodePath.join(home, 'grok/plugins/safeword-cursor');
+  const runtime = nodePath.join(plugin, 'runtime/cli.js');
+  const check = () =>
+    spawnSync(
+      'bun',
+      [runtime, 'ticket', 'planning-contract-check', 'PLN123', 'plan-implementation', '--json'],
+      {
+        cwd: a,
+        encoding: 'utf8',
+        env: { PATH: process.env.PATH, HOME: home, SAFEWORD_AGENT_RUNTIME: 'cursor' },
+      },
+    );
+  const result = check();
+  expect(result.status, result.stderr || result.stdout).toBe(0);
+  expect(JSON.parse(result.stdout).data.status).toBe('current');
+  writeFileSync(nodePath.join(plugin, 'templates/skills/bdd/PLAN_IMPLEMENTATION.md'), 'changed');
+  const changed = check();
+  expect(changed.status).toBe(2);
+  expect(JSON.parse(changed.stdout).findings).toContainEqual(
+    expect.objectContaining({ code: 'canonical_contract_copy_mismatch' }),
+  );
+});
