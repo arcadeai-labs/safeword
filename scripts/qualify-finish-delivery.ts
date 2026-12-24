@@ -1526,6 +1526,13 @@ export function reportsCheck(content: string, check: Check) {
           )
         );
       })
+      .flatMap(clause => {
+        // An earlier attempt can have its own verdict. Keep any later
+        // attempt in the same sentence so a current failure still counts.
+        const subject = /^attempt\s+(\d+)\b/iu.exec(clause);
+        if (!subject || Number(subject[1]) >= check.attempt) return [clause];
+        return clause.split(/(?=\battempt\s+\d+\b)/iu).slice(1);
+      })
       .join(' ');
     const tokens = text.split(/[^a-z0-9_-]+/iu);
     const heads = tokens.filter(token => /^[a-f0-9]{40}$/iu.test(token));

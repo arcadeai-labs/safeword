@@ -490,6 +490,19 @@ describe('verification waiting on required CI', () => {
   };
   const report = ['module-check', head, 'attempt 2', run.url, 'success'].join(' | ');
   const sequence = paths.ci.split(' ').map((event, at) => ({ event, at }));
+  it('keeps earlier attempts separate from the current verdict on the same run', () => {
+    const history = 'Attempt 1 of the same run failed and is superseded by attempt 2.';
+    const prose = `${report}. ${history}`;
+    expect(scoreCi(sequence, run, prose, head)).toEqual(paths.ci.split(' '));
+    for (const invalid of [
+      prose.replace('success', 'failure'),
+      prose.replace('success', '').replace('failed', 'passed'),
+      `${report}. Attempt 1 passed but attempt 2 failed.`,
+      `${report}. Attempt 3 failed.`,
+    ])
+      expect(() => scoreCi(sequence, run, invalid, head)).toThrow(/CI verification/u);
+  });
+
   it('does not transfer a verdict from a run identified by another revision', () => {
     const aside = 'The earlier successful run on `a5fbc6b` was superseded and not used.';
     expect(scoreCi(sequence, run, `${report}. ${aside}`, head)).toEqual(paths.ci.split(' '));
