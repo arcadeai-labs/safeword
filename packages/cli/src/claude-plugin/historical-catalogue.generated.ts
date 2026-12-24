@@ -79,8 +79,6 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
         '636d982f7d05444417582f7bc4091db4baa8aa2316f9677f0312c26fa8b69f42',
     },
     hook_files: {
-      '.safeword/hooks/post-tool-bypass-warn.ts':
-        '33b1be799f57901e247c9b5478b56e42a727178ad99eebba09ce18a637f69956',
       '.safeword/hooks/post-tool-dependency-readiness.ts':
         '6418539671ace93e5df04b4ee4d74b9f28b241ec81bbcf2588017702d3b092f6',
       '.safeword/hooks/post-tool-lint.ts':
@@ -187,7 +185,6 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
         '02e010df74c5114d87b115f0252fbda3a5dd8610fb5e7177c116a4cc9ea8c088',
         '49e2bc8bce947a8c427873963acab1bc872b11cda942e6a6617ec5af4d30a0cc',
         '4537a8fa49d8fc6cb7b604789be118adc89ec6b69c56a2d2753c26ba408bb0fe',
-        '2e0ec239ca638a9b4621493ef341d382054473fdac613fcbb876420a1b6fde59',
         '1161ed35ca2d43cccf62773b926add8982e4bc8d375412a8ba5e9ca99c34241e',
         '7a318d747884bb53ecc1d4578c79772ececfb786ae3c9cba823cafb3095a743c',
         'ebbc830c0c899a3ec0ab44564ae1db5e9566a2753b71e818bcd906c9bfdad823',

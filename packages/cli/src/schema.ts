@@ -749,6 +749,10 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/.gherkin-lintrc',
     // Merged into session-auto-upgrade.ts — check + apply now run in one pass (XQ9CXA)
     '.safeword/hooks/session-update-check.ts',
+    // Retired legacy template, dormant Cursor nudge adapter, and duplicate JS bypass warn hook
+    '.safeword/templates/feature-spec-template.md',
+    '.safeword/hooks/cursor/post-tool-skill-nudge.ts',
+    '.safeword/hooks/post-tool-bypass-warn.ts',
     // Legacy Codex assets are intentionally absent. Generic maintenance must
     // preserve them until explicit, proof-gated migration finalization.
   ],
@@ -1017,9 +1021,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/post-tool-skill-nudge.ts': {
       template: 'hooks/post-tool-skill-nudge.ts',
     },
-    '.safeword/hooks/post-tool-bypass-warn.ts': {
-      template: 'hooks/post-tool-bypass-warn.ts',
-    },
     '.safeword/hooks/pre-tool-quality.ts': {
       template: 'hooks/pre-tool-quality.ts',
     },
@@ -1151,9 +1152,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     },
     '.safeword/templates/ticket-template.md': {
       template: 'doc-templates/ticket-template.md',
-    },
-    '.safeword/templates/feature-spec-template.md': {
-      template: 'doc-templates/feature-spec-template.md',
     },
     // Per-ticket impl-plan.md scaffold (ticket XDNSZA) — authored at
     // the plan-implementation phase, validated by the stop hook's impl-plan gate.
@@ -1337,9 +1335,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     },
     '.safeword/hooks/cursor/post-tool-quality.ts': {
       template: 'hooks/cursor/post-tool-quality.ts',
-    },
-    '.safeword/hooks/cursor/post-tool-skill-nudge.ts': {
-      template: 'hooks/cursor/post-tool-skill-nudge.ts',
     },
     '.safeword/hooks/cursor/stop.ts': { template: 'hooks/cursor/stop.ts' },
   },

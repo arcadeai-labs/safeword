@@ -3635,7 +3635,6 @@ var init_historical_catalogue_generated = __esm(() => {
         ".claude/skills/verify/SKILL.md": "636d982f7d05444417582f7bc4091db4baa8aa2316f9677f0312c26fa8b69f42"
       },
       hook_files: {
-        ".safeword/hooks/post-tool-bypass-warn.ts": "33b1be799f57901e247c9b5478b56e42a727178ad99eebba09ce18a637f69956",
         ".safeword/hooks/post-tool-dependency-readiness.ts": "6418539671ace93e5df04b4ee4d74b9f28b241ec81bbcf2588017702d3b092f6",
         ".safeword/hooks/post-tool-lint.ts": "a1779513108c3f0dc6296bb765752507c65f3ff9c29af35e1e28878ace079f06",
         ".safeword/hooks/post-tool-quality.ts": "f0fae8c4943880015ff7458a4197520cd9fa08c7569094c9688e42fb458ebf1a",
@@ -3710,7 +3709,6 @@ var init_historical_catalogue_generated = __esm(() => {
           "02e010df74c5114d87b115f0252fbda3a5dd8610fb5e7177c116a4cc9ea8c088",
           "49e2bc8bce947a8c427873963acab1bc872b11cda942e6a6617ec5af4d30a0cc",
           "4537a8fa49d8fc6cb7b604789be118adc89ec6b69c56a2d2753c26ba408bb0fe",
-          "2e0ec239ca638a9b4621493ef341d382054473fdac613fcbb876420a1b6fde59",
           "1161ed35ca2d43cccf62773b926add8982e4bc8d375412a8ba5e9ca99c34241e",
           "7a318d747884bb53ecc1d4578c79772ececfb786ae3c9cba823cafb3095a743c",
           "ebbc830c0c899a3ec0ab44564ae1db5e9566a2753b71e818bcd906c9bfdad823",
@@ -15285,8 +15283,7 @@ var init_config = __esm(() => {
     ],
     afterFileEdit: [{ command: "bun ./.safeword/hooks/cursor/after-file-edit.ts" }],
     postToolUse: [
-      { command: "bun ./.safeword/hooks/cursor/post-tool-quality.ts", matcher: "Write|Shell" },
-      { command: "bun ./.safeword/hooks/cursor/post-tool-skill-nudge.ts", matcher: "Write" }
+      { command: "bun ./.safeword/hooks/cursor/post-tool-quality.ts", matcher: "Write|Shell" }
     ],
     stop: [{ command: "bun ./.safeword/hooks/cursor/stop.ts", loop_limit: 1 }]
   };
@@ -15331,7 +15328,6 @@ var init_config = __esm(() => {
       matchedHook(EDIT_TOOLS, `bun ${HOOKS_DIR}/post-tool-lint.ts`),
       matchedHook(`${EDIT_TOOLS}|Bash`, `bun ${HOOKS_DIR}/post-tool-quality.ts`),
       matchedHook(EDIT_TOOLS, `bun ${HOOKS_DIR}/post-tool-skill-nudge.ts`),
-      matchedHook(EDIT_TOOLS, `bun ${HOOKS_DIR}/post-tool-bypass-warn.ts`),
       matchedHook(EDIT_TOOLS, `bun ${HOOKS_DIR}/post-tool-sync-learnings.ts`),
       matchedHook(EDIT_TOOLS, `bun ${HOOKS_DIR}/post-tool-work-log.ts`),
       matchedHook("Bash", `bun ${HOOKS_DIR}/post-tool-dependency-readiness.ts`),
@@ -16486,7 +16482,10 @@ ${NAMESPACE_GITIGNORE_PATTERNS}
       ".claude/commands/audit.md",
       ".claude/commands/cleanup-zombies.md",
       ".safeword/.gherkin-lintrc",
-      ".safeword/hooks/session-update-check.ts"
+      ".safeword/hooks/session-update-check.ts",
+      ".safeword/templates/feature-spec-template.md",
+      ".safeword/hooks/cursor/post-tool-skill-nudge.ts",
+      ".safeword/hooks/post-tool-bypass-warn.ts"
     ],
     deprecatedPackages: [
       "@eslint/js",
@@ -16721,9 +16720,6 @@ ${NAMESPACE_GITIGNORE_PATTERNS}
       ".safeword/hooks/post-tool-skill-nudge.ts": {
         template: "hooks/post-tool-skill-nudge.ts"
       },
-      ".safeword/hooks/post-tool-bypass-warn.ts": {
-        template: "hooks/post-tool-bypass-warn.ts"
-      },
       ".safeword/hooks/pre-tool-quality.ts": {
         template: "hooks/pre-tool-quality.ts"
       },
@@ -16845,9 +16841,6 @@ ${NAMESPACE_GITIGNORE_PATTERNS}
       },
       ".safeword/templates/ticket-template.md": {
         template: "doc-templates/ticket-template.md"
-      },
-      ".safeword/templates/feature-spec-template.md": {
-        template: "doc-templates/feature-spec-template.md"
       },
       ".safeword/templates/impl-plan-template.md": {
         template: "doc-templates/impl-plan-template.md"
@@ -16999,9 +16992,6 @@ ${NAMESPACE_GITIGNORE_PATTERNS}
       },
       ".safeword/hooks/cursor/post-tool-quality.ts": {
         template: "hooks/cursor/post-tool-quality.ts"
-      },
-      ".safeword/hooks/cursor/post-tool-skill-nudge.ts": {
-        template: "hooks/cursor/post-tool-skill-nudge.ts"
       },
       ".safeword/hooks/cursor/stop.ts": { template: "hooks/cursor/stop.ts" }
     },
