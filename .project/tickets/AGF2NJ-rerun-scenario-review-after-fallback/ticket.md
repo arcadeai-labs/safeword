@@ -46,3 +46,6 @@ done_when:
 - 2026-12-24T05:20Z Codex approved `ca76d6304` with no findings (review `66954565-0d3b-4e38-ac74-c942b78cc176`), and public CI passed on it.
 - 2026-12-24T16:31Z The user chose "Combine and rerun": merge `finish-already-passing-scenarios` (ZT2RJ9) into this pull request, then run one more Claude build (up to $6) and one more Codex build (up to $9).
 - 2026-12-24T16:54Z Merged. Only four generated fixture files conflicted. Every local check passes on the combined version; `verify.md` has the numbers.
+- 2026-12-24T16:56Z Codex approved the main changed files at `c59339a16` with no findings (review `55f7857e-352f-4123-b7c6-6f96b25b4c83`).
+- 2026-12-24T17:16Z Public CI passed on `c59339a16`.
+- 2026-12-24T17:30Z Scenario approval worked in both real builds. Neither passed the release check: both reached their spending caps, Claude after 1 of 8 scenarios and Codex while closing its ticket. A separate Safeword bug used up part of both budgets: a `REFACTOR skip:` row makes approved scenarios count as changed.
