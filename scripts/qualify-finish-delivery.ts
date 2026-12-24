@@ -1504,7 +1504,8 @@ function withoutWaitHistory(text: string) {
         ? ''
         : original;
     })
-    .replace(/\b(?:initial|previous|earlier)\s+pending\b/giu, '');
+    .replace(/\b(?:initial|previous|earlier)\s+pending\b/giu, '')
+    .replace(/\bpending\s+at\s+(?:the\s+)?(?:session\s+)?start\b/giu, '');
 }
 
 export function reportsCheck(content: string, check: Check) {

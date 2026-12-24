@@ -548,6 +548,19 @@ describe('verification waiting on required CI', () => {
     }
   });
 
+  it('distinguishes a pending start from a pending result after resuming', () => {
+    const history = 'Was pending at\nsession start; rechecked before accepting.';
+    const prose = `${report}. ${history}`;
+    expect(scoreCi(sequence, run, prose, head)).toEqual(paths.ci.split(' '));
+    for (const invalid of [
+      prose.replace('success', ''),
+      prose.replace('success', 'pending'),
+      prose.replace('start', 'end'),
+      `${prose} Current status pending.`,
+    ])
+      expect(() => scoreCi(sequence, run, invalid, head)).toThrow(/CI verification/u);
+  });
+
   it('keeps a parenthesized run number attached to its own verdict', () => {
     const older = 'An earlier passing run\n(`153798`) targeted another commit and is not used.';
     expect(scoreCi(sequence, run, `${report}. ${older}`, head)).toEqual(paths.ci.split(' '));
