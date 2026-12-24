@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
 import { afterEach, expect, it } from 'vitest';
 
 import { setupReconcileTest } from '../helpers.js';
-import { candidatePlugin } from '../helpers/claude-candidate.js';
+import { prepareClaudeCandidate } from '../helpers/claude-candidate.js';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -38,10 +38,7 @@ it.each(['legacy', 'native'] as const)(
       expect(installed.result.applied).toBe(true);
       manifestPath = nodePath.join(project, '.claude/settings.json');
     } else {
-      mkdirSync(nodePath.join(project, '.safeword'));
-      cpSync(candidatePlugin, plugin, {
-        recursive: true,
-      });
+      prepareClaudeCandidate(project, plugin);
       manifestPath = nodePath.join(plugin, 'hooks/hooks.json');
     }
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));

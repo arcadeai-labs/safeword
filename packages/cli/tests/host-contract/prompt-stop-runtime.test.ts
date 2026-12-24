@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
 import { afterEach, expect, it } from 'vitest';
 
 import { spoolDrafts } from '../../templates/hooks/lib/retro-draft-spool.js';
-import { retroDraft, setupReconcileTest } from '../helpers.js';
-import { candidatePlugin } from '../helpers/claude-candidate.js';
+import { retroDraft, setupReconcileTest, writeGateConfig } from '../helpers.js';
+import { prepareClaudeCandidate } from '../helpers/claude-candidate.js';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -39,10 +39,7 @@ it.each(['legacy', 'native'] as const)(
       expect(installed.result.applied).toBe(true);
       manifestPath = nodePath.join(project, '.claude/settings.json');
     } else {
-      mkdirSync(nodePath.join(project, '.safeword'));
-      cpSync(candidatePlugin, plugin, {
-        recursive: true,
-      });
+      prepareClaudeCandidate(project, plugin);
       manifestPath = nodePath.join(plugin, 'hooks/hooks.json');
     }
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
@@ -103,6 +100,7 @@ it.each(['legacy', 'native'] as const)(
     writePhase('clarify');
     expect(invoke('Stop', 'stop-quality.ts')).toBe('');
     // The existing filing owner requests continuation, never performs the external filing here.
+    writeGateConfig(project, { selfReport: { file: true } });
     spoolDrafts(project, 'synthetic-stop', [retroDraft('retro:aaaaaaaaaaaa')]);
     for (let attempt = 0; attempt < 2; attempt++) {
       const filing = JSON.parse(invoke('Stop', 'stop-retro-filing.ts'));

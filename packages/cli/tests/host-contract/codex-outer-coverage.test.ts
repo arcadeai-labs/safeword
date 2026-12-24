@@ -45,6 +45,7 @@ it('accounts actual Codex outer calls while retaining incomplete semantic and na
     ['packagedWorkflowContext', 'host_policy'],
     ['parseCodexHookInput', 'transport'],
     ['postToolLintInputs', 'transport'],
+    ['projectSelects', 'host_policy'],
     ['readPackagedSafewordInstructions', 'host_policy'],
     ['readProjectTextFile', 'host_policy'],
     ['readStdin', 'transport'],

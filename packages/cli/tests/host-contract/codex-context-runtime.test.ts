@@ -15,7 +15,7 @@ import nodePath from 'node:path';
 import { expect, it } from 'vitest';
 
 import { spoolDrafts } from '../../templates/hooks/lib/retro-draft-spool.js';
-import { initGitRepo, retroDraft } from '../helpers.js';
+import { initGitRepo, retroDraft, writeGateConfig } from '../helpers.js';
 import { codexAsset } from '../helpers/codex-candidate.js';
 it('preserves emitted Codex startup, prompt, lint and quality-state context in an owned project', () => {
   const root = mkdtempSync(nodePath.join(tmpdir(), 'codex-context-'));
@@ -115,6 +115,7 @@ it('preserves emitted Codex startup, prompt, lint and quality-state context in a
     );
     expect(timestampContext).toContain('Current time: Friday, January 2, 2026');
     writeFileSync(timestamp, timestampBytes);
+    writeGateConfig(project, { selfReport: { file: true } });
     spoolDrafts(project, 'context-session', [retroDraft('retro:aaaaaaaaaaaa')]);
     const prompt = () =>
       JSON.parse(invoke('UserPromptSubmit')).hookSpecificOutput.additionalContext;

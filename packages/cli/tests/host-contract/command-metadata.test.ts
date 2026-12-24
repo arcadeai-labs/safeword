@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { parse, stringify } from 'yaml';
 
 import { createContractRepoFixture } from '../helpers/contract-repo-fixture.js';
+import { legacyProjectArguments } from '../helpers/legacy-project.js';
 
 const fixtures: string[] = [];
 afterEach(() => {
@@ -95,24 +96,11 @@ describe('canonical command purpose reaches actual delivery', () => {
         const customer = nodePath.join(parent, 'customer');
         mkdirSync(customer);
         writeFileSync(nodePath.join(customer, 'package.json'), '{"private":true}');
-        run(
-          customer,
-          [
-            nodePath.join(directory, 'packages/cli/src/cli.ts'),
-            'install',
-            '--agents',
-            'cursor',
-            '--no-input',
-            '--no-modify',
-            '--offline',
-            '--json',
-          ],
-          {
-            OPENCODE_CONFIG_DIR: profile,
-            CODEX_HOME: nodePath.join(parent, 'codex-profile'),
-            CLAUDE_CONFIG_DIR: nodePath.join(parent, 'claude-profile'),
-          },
-        );
+        run(customer, legacyProjectArguments(nodePath.join(directory, 'packages/cli'), 'install'), {
+          OPENCODE_CONFIG_DIR: profile,
+          CODEX_HOME: nodePath.join(parent, 'codex-profile'),
+          CLAUDE_CONFIG_DIR: nodePath.join(parent, 'claude-profile'),
+        });
         const commandPath = nodePath.join(customer, '.cursor/commands/bdd.md');
         workflowPath = nodePath.join(customer, '.safeword/skills/bdd/SKILL.md');
         commandDescription = readCommandDescription(commandPath);

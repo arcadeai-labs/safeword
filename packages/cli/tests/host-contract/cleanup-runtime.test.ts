@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
-  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -16,7 +15,7 @@ import nodePath from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 
 import { setupReconcileTest } from '../helpers.js';
-import { candidatePlugin } from '../helpers/claude-candidate.js';
+import { prepareClaudeCandidate } from '../helpers/claude-candidate.js';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -50,7 +49,7 @@ it.each(['legacy', 'native'] as const)(
         readFileSync(nodePath.join(project, '.claude/settings.json'), 'utf8'),
       ) as Manifest;
     } else {
-      cpSync(candidatePlugin, environment.CLAUDE_PLUGIN_ROOT, { recursive: true });
+      prepareClaudeCandidate(project, environment.CLAUDE_PLUGIN_ROOT);
       manifest = JSON.parse(
         readFileSync(nodePath.join(environment.CLAUDE_PLUGIN_ROOT, 'hooks/hooks.json'), 'utf8'),
       ) as Manifest;

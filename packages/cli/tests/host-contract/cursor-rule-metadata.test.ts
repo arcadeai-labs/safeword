@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { parse, stringify } from 'yaml';
 
 import { createContractRepoFixture } from '../helpers/contract-repo-fixture.js';
+import { legacyProjectArguments } from '../helpers/legacy-project.js';
 
 const fixtures: string[] = [];
 afterEach(() => {
@@ -73,16 +74,7 @@ describe('canonical workflow purpose reaches installed Cursor rules', () => {
       const customer = nodePath.join(nodePath.dirname(directory), 'customer');
       mkdirSync(customer);
       writeFileSync(nodePath.join(customer, 'package.json'), '{"private":true}');
-      run(customer, [
-        nodePath.join(directory, 'packages/cli/src/cli.ts'),
-        'install',
-        '--agents',
-        'cursor',
-        '--no-input',
-        '--no-modify',
-        '--offline',
-        '--json',
-      ]);
+      run(customer, legacyProjectArguments(nodePath.join(directory, 'packages/cli'), 'install'));
       expect(
         readFileSync(nodePath.join(customer, `.safeword/skills/${skill}/${filename}`), 'utf8'),
       ).toContain(marker);

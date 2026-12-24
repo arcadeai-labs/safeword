@@ -19,7 +19,7 @@ import {
 } from '../helpers/cursor-project-catalogue.js';
 import { createCanonicalCatalogueInputs } from '../helpers/native-catalogue-probe.js';
 
-// Public CLI + real schema/reconciliation. No IDE, model, profile or native-proof assertion.
+// Historical project schema and real reconciliation. No IDE, model, profile or native-proof assertion.
 it('refreshes the project command, shared skill, registered guide and helper from one canonical revision', async () => {
   const root = mkdtempSync(nodePath.join(tmpdir(), 'safeword-project-propagation-'));
   try {
@@ -37,7 +37,7 @@ it('refreshes the project command, shared skill, registered guide and helper fro
     expect(
       readFileSync(nodePath.join(workspace, '.safeword/skills/explain/SKILL.md'), 'utf8'),
     ).toContain(previous.workflowMarker);
-    // Change only canonical source, not managed output. Use the existing Cursor project upgrade route.
+    // Change only canonical source, not managed output. Reconcile the same historical project again.
     cpSync(current.canonicalRoot, nodePath.join(source, 'templates'), { recursive: true });
     await refreshCursorProjectCatalogue(source, workspace, 'upgrade');
     expect(readFileSync(guide, 'utf8')).toContain(current.guideMarker);

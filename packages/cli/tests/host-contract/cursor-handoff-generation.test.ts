@@ -8,15 +8,16 @@ import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 
 import { cursorEditedMarkerPath } from '../../templates/hooks/lib/cursor-state.js';
 import { QUALITY_REVIEW_MESSAGE } from '../../templates/hooks/lib/quality.js';
-import { createTypeScriptPackageJson, setupOrThrow } from '../helpers.js';
+import { createTypeScriptPackageJson } from '../helpers.js';
+import { prepareLegacyProject } from '../helpers/legacy-project.js';
 
 const fixture = { project: '', plugin: '' };
 const markers = new Set<string>();
 type Mode = 'project' | 'native';
-beforeAll(async () => {
+beforeAll(() => {
   fixture.project = mkdtempSync('/tmp/safeword-handoff-generation-');
   createTypeScriptPackageJson(fixture.project);
-  await setupOrThrow(fixture.project);
+  prepareLegacyProject(fixture.project);
   fixture.plugin = nodePath.join(fixture.project, 'cursor-extension');
   const generated = spawnSync(
     'bun',

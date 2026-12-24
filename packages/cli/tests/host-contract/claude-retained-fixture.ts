@@ -1,5 +1,4 @@
 import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import options from '../fixtures/host-contract/documented-option-composition.json';
@@ -15,8 +14,8 @@ export const previousHelperMarker = 'HELPER_11111111-1111-4111-a111-111111111111
 export async function prepareClaudeRetainedFixture(
   fault: 'none' | 'missing' | 'excess' | 'foreign' = 'none',
 ) {
-  const temporary = mkdtempSync(path.join(tmpdir(), 'claude-retained-'));
-  const root = realpathSync(temporary);
+  // ClaudeNativeContractActor only accepts disposable installations under /tmp.
+  const root = realpathSync(mkdtempSync('/tmp/claude-retained-'));
   const inputs = createCanonicalCatalogueInputs(root);
   const sourcePackage = createPropagationSource(root, inputs);
   const runtimePath = path.join(root, 'marketplace/plugin');

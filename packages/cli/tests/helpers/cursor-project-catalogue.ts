@@ -12,11 +12,12 @@ import nodePath from 'node:path';
 import { renderCursorCommandWrapper } from '../../src/cursor-wrappers.js';
 import { readCanonicalCommandWrappers } from '../../src/host-contract/catalogue.js';
 import { command } from './cursor-native-window.js';
+import { legacyProjectArguments } from './legacy-project.js';
 import type { CanonicalCatalogueInputs } from './native-catalogue-probe.js';
 
 const cliRoot = nodePath.resolve(import.meta.dirname, '../..');
 
-/** Disposable source package: canonical inputs precede the real public reconciler. */
+/** Disposable source package: canonical inputs precede the legacy project reconciler. */
 export function createCursorProjectSource(
   directory: string,
   inputs: CanonicalCatalogueInputs,
@@ -40,7 +41,7 @@ export function createCursorProjectSource(
   return source;
 }
 
-/** Exercise the existing public Cursor install/upgrade route in an owned fixture. */
+/** Exercise historical project assets without registering Cursor as a public agent. */
 export async function refreshCursorProjectCatalogue(
   source: string,
   workspace: string,
@@ -55,24 +56,11 @@ export async function refreshCursorProjectCatalogue(
     nodePath.join(source, 'templates/commands/explain.md'),
     renderCursorCommandWrapper({ wrapper }),
   );
-  const stdout = await command(
-    'bun',
-    [
-      nodePath.join(source, 'src/cli.ts'),
-      mode,
-      '--agents',
-      'cursor',
-      '--cwd',
-      workspace,
-      '--offline',
-      '--no-input',
-      '--no-modify',
-      '--json',
-    ],
-    { cwd: workspace, env: environment, timeout: 120_000 },
-  );
-  const output = JSON.parse(stdout) as { ok: boolean };
-  assert.equal(output.ok, true, 'CURSOR_PROJECT_REFRESH_UNAVAILABLE');
+  await command('bun', legacyProjectArguments(source, mode), {
+    cwd: workspace,
+    env: { ...(environment ?? process.env), SAFEWORD_SKIP_INSTALL: '1' },
+    timeout: 120_000,
+  });
   const installedWrapper = readFileSync(
     nodePath.join(workspace, '.cursor/commands/explain.md'),
     'utf8',

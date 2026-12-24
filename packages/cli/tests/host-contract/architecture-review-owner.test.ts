@@ -9,15 +9,16 @@ import { cursorEditedMarkerPath } from '../../templates/hooks/lib/cursor-state.j
 import { getStateFilePath } from '../../templates/hooks/lib/quality-state.js';
 import { resolveRunIdentity } from '../../templates/hooks/lib/run-identity.js';
 import architecture from '../fixtures/host-contract/propagation-architecture-case.json';
-import { createTypeScriptPackageJson, setupOrThrow } from '../helpers.js';
+import { createTypeScriptPackageJson } from '../helpers.js';
 import { codexAsset } from '../helpers/codex-candidate.js';
+import { prepareLegacyProject } from '../helpers/legacy-project.js';
 
 const fixture = { project: '', plugin: '' };
 
-beforeAll(async () => {
+beforeAll(() => {
   fixture.project = mkdtempSync('/tmp/safeword-architecture-owner-');
   createTypeScriptPackageJson(fixture.project);
-  await setupOrThrow(fixture.project);
+  prepareLegacyProject(fixture.project);
   fixture.plugin = nodePath.join(fixture.project, 'installed-codex');
   cpSync(codexAsset(), fixture.plugin, {
     recursive: true,
@@ -34,7 +35,7 @@ afterAll(() => {
 });
 
 // No vendor process or review receipt is simulated: ordinary project inputs go
-// through the public install and its actual Stop hook. No edit tool is needed.
+// through the historical project fixture and its actual Stop hook. No edit tool is needed.
 function observe(
   id: string,
   options: { enabled?: boolean; type?: string; phase?: string; spec?: boolean; plan?: string },

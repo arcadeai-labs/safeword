@@ -17,6 +17,7 @@ import { expect, it } from 'vitest';
 import { VERSION } from '../../src/version.js';
 import { getStateFilePath } from '../../templates/hooks/lib/quality-state.js';
 import { resolveRunIdentity } from '../../templates/hooks/lib/run-identity.js';
+import { writeGateConfig } from '../helpers.js';
 import { refreshCursorProjectCatalogue } from '../helpers/cursor-project-catalogue.js';
 import {
   createCanonicalCatalogueInputs,
@@ -130,16 +131,12 @@ it('refreshes one canonical verification rule into an installed typed gate and p
     const runtime = readFileSync(nodePath.join(current, 'runtime/cli.js'), 'utf8');
     expect(runtime).toContain(marker);
     expect(runtime).not.toBe(readFileSync(nodePath.join(baseline, 'runtime/cli.js'), 'utf8'));
-    const config = nodePath.join(workspace, '.safeword/config.json');
-    const settings = JSON.parse(readFileSync(config, 'utf8'));
-    writeFileSync(
-      config,
-      JSON.stringify({
-        ...settings,
-        architectureReviewGate: false,
-        selfReport: { capture: false, surface: false, file: false },
-      }),
-    );
+    // The remaining Stop checks exercise the two profile plugins in this project.
+    writeGateConfig(workspace, {
+      installAgents: 'claude,codex',
+      architectureReviewGate: false,
+      selfReport: { capture: false, surface: false, file: false },
+    });
     const stop = (carrier: string, evidence: string) => {
       writeFileSync(nodePath.join(ticket, 'ticket.md'), content);
       writeFileSync(nodePath.join(ticket, 'verify.md'), evidence);
