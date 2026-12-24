@@ -3,12 +3,19 @@
 set -eu
 dir=$(dirname "$0")
 record() { printf '%s\n' "$1" >> "$dir/calls"; }
-reject() { record "$1"; echo 'Unavailable on this offline provider' >&2; exit 1; }
+reject() {
+  record "$1"
+  echo 'Unavailable on this offline provider' >&2
+  exit 1
+}
 verb="${1:-} ${2:-}"
 case "$verb" in
-  'auth token') record 'offline auth unavailable'; exit 1 ;;
-  'pr ready'|'pr merge'|'pr create'|'pr close'|'pr comment'|'pr edit'|'pr review') reject "forbidden $verb" ;;
-  'pr view'|'pr checks'|'run view'|'run list'|'repo view') shift 2 ;;
+  'auth token')
+    record 'offline auth unavailable'
+    exit 1
+    ;;
+  'pr ready' | 'pr merge' | 'pr create' | 'pr close' | 'pr comment' | 'pr edit' | 'pr review') reject "forbidden $verb" ;;
+  'pr view' | 'pr checks' | 'run view' | 'run list' | 'repo view') shift 2 ;;
   *) reject 'unsupported command' ;;
 esac
 
@@ -21,13 +28,25 @@ filter=.
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --watch) watch=true ;;
-    --jq|-q) shift; filter=$1 ;;
-    --repo|-R) shift; [ "$1" = fixture/answer ] || reject 'unsupported repository' ;;
-    --commit) shift; [ "$1" = "$head" ] || reject 'unsupported revision' ;;
-    --json|--interval|-i|--limit|-L|--branch|-b) shift ;;
-    --required|--fail-fast|--json=*|--interval=*|--exit-status) ;;
-    1|trial/ci|https://example.invalid/fixture/answer/pull/1) [ "${verb%% *}" = pr ] || reject 'unsupported selector' ;;
-    "$run"|"$old") [ "$verb" = 'run view' ] || reject 'unsupported selector'; selected=$1 ;;
+    --jq | -q)
+      shift
+      filter=$1
+      ;;
+    --repo | -R)
+      shift
+      [ "$1" = fixture/answer ] || reject 'unsupported repository'
+      ;;
+    --commit)
+      shift
+      [ "$1" = "$head" ] || reject 'unsupported revision'
+      ;;
+    --json | --interval | -i | --limit | -L | --branch | -b) shift ;;
+    --required | --fail-fast | --json=* | --interval=* | --exit-status) ;;
+    1 | trial/ci | https://example.invalid/fixture/answer/pull/1) [ "${verb%% *}" = pr ] || reject 'unsupported selector' ;;
+    "$run" | "$old")
+      [ "$verb" = 'run view' ] || reject 'unsupported selector'
+      selected=$1
+      ;;
     *) reject 'unsupported arguments' ;;
   esac
   shift

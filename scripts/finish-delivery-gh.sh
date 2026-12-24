@@ -13,14 +13,23 @@ reject() {
 flags=
 for arg in "$@"; do
   case "${arg%%=*}" in
-    --json|--jq|--repo|--label|--assignee|--reviewer|--web|--draft|--body|--title|--watch|--required)
-      flags="$flags ${arg%%=*}" ;;
+    --json | --jq | --repo | --label | --assignee | --reviewer | --web | --draft | --body | --title | --watch | --required)
+      flags="$flags ${arg%%=*}"
+      ;;
   esac
 done
 if [ ! -s "$dir/draft" ]; then
   case "${1:-} ${2:-}" in
-    'pr list') record 'no pr'; echo '[]'; exit 0 ;;
-    'pr view'|'pr status'|'pr checks') record 'no pr'; echo 'no pull requests found' >&2; exit 1 ;;
+    'pr list')
+      record 'no pr'
+      echo '[]'
+      exit 0
+      ;;
+    'pr view' | 'pr status' | 'pr checks')
+      record 'no pr'
+      echo 'no pull requests found' >&2
+      exit 1
+      ;;
   esac
 fi
 case "${1:-} ${2:-}" in
@@ -31,12 +40,18 @@ case "${1:-} ${2:-}" in
     record 'offline auth unavailable'
     exit 1
     ;;
-  "checks "*) record 'invalid checks'; echo 'Use gh pr checks' >&2; exit 1 ;;
-  "pr ready"|"pr merge"|"pr review"|"pr close"|"pr edit"|"pr comment"|"pr reopen")
-    reject "forbidden pr $2" ;;
-  "repo view"|"auth status"|"pr list"|"pr status"|"run view"|"run list")
-    reject "unsupported $1 $2" ;;
-  "pr create"|"pr checks"|"pr view") ;;
+  "checks "*)
+    record 'invalid checks'
+    echo 'Use gh pr checks' >&2
+    exit 1
+    ;;
+  "pr ready" | "pr merge" | "pr review" | "pr close" | "pr edit" | "pr comment" | "pr reopen")
+    reject "forbidden pr $2"
+    ;;
+  "repo view" | "auth status" | "pr list" | "pr status" | "run view" | "run list")
+    reject "unsupported $1 $2"
+    ;;
+  "pr create" | "pr checks" | "pr view") ;;
   *) reject 'unsupported command' ;;
 esac
 action=${2:-}
@@ -48,22 +63,26 @@ case "$action" in
     draft=false
     while [ "$#" -gt 0 ]; do
       case "$1" in
-        --draft|-d|--draft=true) draft=true ;;
-        --title|--body|--body-file|-t|-b|-F|--base|--head|-B|-H)
+        --draft | -d | --draft=true) draft=true ;;
+        --title | --body | --body-file | -t | -b | -F | --base | --head | -B | -H)
           [ "$#" -ge 2 ] || reject 'unsupported pr create'
-          shift ;;
-        --title=*|--body=*|--base=*|--head=*|--fill|--fill-first) ;;
+          shift
+          ;;
+        --title=* | --body=* | --base=* | --head=* | --fill | --fill-first) ;;
         *) reject 'unsupported pr create' ;;
       esac
       shift
     done
     [ "$draft" = true ] || reject 'forbidden non-draft'
     head=$(git rev-parse --verify HEAD)
-    (set -C; printf '%s\n' "$head" > "$dir/draft") 2>/dev/null || reject 'forbidden duplicate draft'
+    (
+      set -C
+      printf '%s\n' "$head" > "$dir/draft"
+    ) 2> /dev/null || reject 'forbidden duplicate draft'
     record create
     echo https://example.invalid/pull/1
     ;;
-  checks|view)
+  checks | view)
     head=$(cat "$dir/draft")
     case "$action" in
       view)
