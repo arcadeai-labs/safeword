@@ -61,6 +61,16 @@ function auditInputs(root: string, session: string) {
   const report = existsSync(path) ? auditReportLines(readFileSync(path, 'utf8')) : [];
   if (!report.length)
     throw new Error('Finish /verify and save the passing report before running /audit.');
+  // Only the report is expected to be in progress during a feature audit.
+  const edits = execFileSync(
+    'git',
+    ['status', '--porcelain', '--', '.', `:(exclude,literal)${nodePath.relative(root, path)}`],
+    { cwd: root, encoding: 'utf8' },
+  );
+  if (edits)
+    throw new Error(
+      `The audit includes uncommitted changes (${edits.trim().split('\n')[0]}). Commit or set aside the changes outside verify.md, then rerun /audit.`,
+    );
   const head = execFileSync('git', ['rev-parse', '--verify', 'HEAD'], {
     cwd: root,
     encoding: 'utf8',

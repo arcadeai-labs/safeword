@@ -30,6 +30,7 @@ import {
 import type { ReviewStamp } from './review-ledger.js';
 import { resolveNamespaceRoot } from './namespace-root.js';
 import {
+  auditBase,
   closestDefaultMergeBase,
   deliveryRevisions,
   ticketReviewPatch,
@@ -142,13 +143,19 @@ function baseExemptFiles(projectDirectory: string, base: string, files: string[]
   }
 }
 
+function implementationBase(root: string): string | undefined {
+  if (process.env.SAFEWORD_AUDIT_BASE_REF) return auditBase(root, 'HEAD');
+  const base = closestDefaultMergeBase(root);
+  return base.state === 'found' ? base.sha : undefined;
+}
+
 /**
  * Current branch plus staged, unstaged, and untracked work, relative to the
  * project directory, less what the merge base marks generated or vendored.
  */
 function currentWorkFiles(projectDirectory: string): string[] {
-  const base = closestDefaultMergeBase(projectDirectory);
-  if (base.state !== 'found') return [];
+  const base = implementationBase(projectDirectory);
+  if (!base) return [];
 
   const paths = new Set<string>();
   const diff = (...range: string[]): string | undefined =>
@@ -158,14 +165,14 @@ function currentWorkFiles(projectDirectory: string): string[] {
   // keeps both sides of a rename, so moving an authored file into a generated
   // folder still requires review of its removal.
   if (
-    !addPaths(paths, diff(`${base.sha}...HEAD`)) ||
+    !addPaths(paths, diff(`${base}...HEAD`)) ||
     !addPaths(paths, diff('--cached')) ||
     !addPaths(paths, diff()) ||
     !addPaths(paths, runGit(projectDirectory, ['ls-files', '--others', '--exclude-standard', '-z']))
   )
     return [];
   const files = [...paths];
-  const exempt = baseExemptFiles(projectDirectory, base.sha, files);
+  const exempt = baseExemptFiles(projectDirectory, base, files);
   return files.filter(file => !exempt.has(file));
 }
 
@@ -226,9 +233,8 @@ function coversImplementationDiff(
     if (!patch) return false;
     if (runGit(root, ['diff', '--cached', '--quiet', 'HEAD', '--']) !== '') return false;
     if (runGit(root, ['ls-files', '--others', '--exclude-standard', '-z']) !== '') return false;
-    const base = closestDefaultMergeBase(root);
-    if (base.state !== 'found') return false;
-    return matchesSavedPatch(root, ticket, base.sha, readFileSync(patch));
+    const base = implementationBase(root);
+    return !!base && matchesSavedPatch(root, ticket, base, readFileSync(patch));
   } catch {
     return false;
   }

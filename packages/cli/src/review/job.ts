@@ -1526,9 +1526,25 @@ function readTargets(cwd: string, record: ReviewJobRecord): string[] {
   return targets.map(target => nodePath.resolve(cwd, target));
 }
 
+// A saved patch covers only the files of the revision it matches byte for byte.
+function approvedTargets(cwd: string, approval: ReviewJobRecord) {
+  const reviewed = new Set(readTargets(cwd, approval));
+  if (!isDeliveryReview(approval) || approval.targets.every(path => !path.endsWith('.diff')))
+    return reviewed;
+  const targets = reviewPaths(cwd, [...reviewed]);
+  const spec = ticketSpec(cwd, targets, reviewPaths(cwd, approval.context));
+  if (!spec) return reviewed;
+  for (const revision of reviewedRevisions(cwd, spec, 'HEAD')) {
+    if (!revision.matchesPatch(targets)) continue;
+    for (const file of revision.paths) reviewed.add(nodePath.resolve(cwd, file));
+    break;
+  }
+  return reviewed;
+}
+
 /** Other authenticated reviews of the approval's kind that read a file it read, newest first. */
 function sameWorkReviews(cwd: string, approval: ReviewJobRecord): ReviewJobRecord[] {
-  const reviewed = new Set(readTargets(cwd, approval));
+  const reviewed = approvedTargets(cwd, approval);
   return reviewJobs(cwd)
     .filter(
       other =>

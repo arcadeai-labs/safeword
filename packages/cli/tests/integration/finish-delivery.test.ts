@@ -8,6 +8,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { updateTicketStatus } from '../../templates/hooks/lib/hierarchy.js';
 import { evaluatePrReadiness } from '../../templates/hooks/lib/pr-readiness-guard.js';
 import { runTests } from '../../templates/hooks/lib/test-runner.js';
+import { reviewClaimContext } from '../../templates/hooks/lib/verify-stamp-claims.js';
 import { executionPlan, installReviewer } from '../fixtures/delivery-cli.js';
 import { type DeliveryTask, receiptPath, ticketPath, withTask } from '../fixtures/delivery-task.js';
 import {
@@ -22,6 +23,7 @@ import {
 import {
   claudeReviewerShellPrelude,
   cleanupTrustedReviewerDirectories,
+  primeFakeReviewer,
 } from '../review-fixtures.js';
 
 it('withholds Ready when a legacy receipt names a failing closing commit', () => {
@@ -693,6 +695,95 @@ it('identifies a pass on the previous feature commit without clearing the new re
   });
 });
 
+function objections(cwd: string) {
+  const bin = installReviewer();
+  writeTestFile(
+    bin,
+    'claude',
+    String.raw`${claudeReviewerShellPrelude()}
+  printf '{"schema_version":1,"dispatch_id":"%s","reviewer_agent":"claude","verdict":"request_changes","summary":"Incorrect result","findings":[{"severity":"error","message":"Check the answer"}]}\n' "$dispatch_id"`,
+  );
+  primeFakeReviewer(nodePath.join(bin, 'claude'));
+  const objectTo = (file: string) => {
+    const result = runCliSync(
+      ['review', 'run', 'quality-review', '--json', '--no-input', '--', file],
+      {
+        cwd,
+        env: {
+          PATH: `${bin}:/usr/bin:/bin`,
+          SAFEWORD_AGENT_RUNTIME: 'codex',
+          SAFEWORD_NO_UPDATE_CHECK: '1',
+          SAFEWORD_REVIEW_KEY_ROOT: nodePath.join(cwd, '.review-keys'),
+        },
+      },
+    );
+    const { data } = JSON.parse(result.stdout);
+    expect(data.status).toBe('changes_requested');
+    return data.review_id as string;
+  };
+  return objectTo;
+}
+
+it('withdraws a saved diff approval after an objection to an included source file', () => {
+  withTask((work, cwd) => {
+    reviewedFeature(work, cwd, 'reviewed deletion');
+    expect(work.verify().state).toBe('changed');
+    expect(work.ready()).toBe(true);
+    const objection = objections(cwd)('answer.cjs');
+    expect(work.status()).toMatchObject({
+      state: 'action_required',
+      data: { gap: expect.stringContaining(objection) },
+    });
+    expect(work.ready()).toBe(false);
+  });
+});
+
+it('checks implementation approval against the configured release branch', () => {
+  withTask((work, cwd) => {
+    work.git('update-ref', 'refs/remotes/origin/main', 'HEAD^');
+    work.git('branch', 'release', 'HEAD');
+    work.write('answer.cjs', 'module.exports = 6 * 7;\n');
+    work.commit('change after release');
+    work.write(
+      patchFile,
+      `${work.git('diff', '--no-ext-diff', '--binary', 'release', 'HEAD', '--')}\n`,
+    );
+    vi.stubEnv('SAFEWORD_AUDIT_BASE_REF', 'release');
+    try {
+      const scope = reviewClaimContext(cwd, nodePath.join(cwd, ticketPath));
+      expect(scope.coversImplementationDiff?.([patchFile])).toBe(true);
+      expect(scope.implementationFiles).toEqual(['answer.cjs']);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+function auditRecorder(cwd: string) {
+  return (name: string) =>
+    runCliSync(['project', 'record-skill-invocation', name, 'test', '--json'], {
+      cwd,
+      env: { SAFEWORD_AGENT_RUNTIME: 'claude' },
+    });
+}
+
+it('does not credit an audit that inspected different code from the committed change', () => {
+  withTask((work, cwd) => {
+    reviewedFeature(work, cwd, 'no audit');
+    work.git('switch', '-qc', 'delivery', 'HEAD^');
+    work.write('.project/quality-state-test.json', JSON.stringify({ activeTicket: 'ABC123' }));
+    const record = auditRecorder(cwd);
+    const report = `${ticketPath}/verify.md`;
+    work.write(report, `${work.read(report)}\nLocal checks passed.\n`);
+    work.git('restore', '--source=origin/main', 'answer.cjs');
+    expect.soft(record('audit').exitCode).not.toBe(0);
+    work.git('restore', 'answer.cjs');
+    expect(record('audit').exitCode).toBe(0);
+    work.git('restore', '--staged', '--worktree', '--source=origin/main', 'answer.cjs');
+    expect(record('audit-passed').exitCode).not.toBe(0);
+  });
+});
+
 it('withdraws verified closure when a later review objects to just one approved file', () => {
   withTask((work, cwd) => {
     reviewedFeature(work, cwd, 'no review');
@@ -709,30 +800,7 @@ it('withdraws verified closure when a later review objects to just one approved 
     expect(work.verify().state).toBe('changed');
     const receipt = work.read(receiptPath);
     const tests = work.attempts();
-    const bin = installReviewer();
-    writeTestFile(
-      bin,
-      'claude',
-      String.raw`${claudeReviewerShellPrelude()}
-printf '{"schema_version":1,"dispatch_id":"%s","reviewer_agent":"claude","verdict":"request_changes","summary":"Incorrect result","findings":[{"severity":"error","message":"Check the answer"}]}\n' "$dispatch_id"`,
-    );
-    const objectTo = (file: string) => {
-      const result = runCliSync(
-        ['review', 'run', 'quality-review', '--json', '--no-input', '--', file],
-        {
-          cwd,
-          env: {
-            PATH: `${bin}:/usr/bin:/bin`,
-            SAFEWORD_AGENT_RUNTIME: 'codex',
-            SAFEWORD_NO_UPDATE_CHECK: '1',
-            SAFEWORD_REVIEW_KEY_ROOT: nodePath.join(cwd, '.review-keys'),
-          },
-        },
-      );
-      const { data } = JSON.parse(result.stdout);
-      expect(data.status).toBe('changes_requested');
-      return data.review_id as string;
-    };
+    const objectTo = objections(cwd);
     objectTo('obsolete.cjs');
     expect(work.status().state).toBe('healthy');
     expect(work.ready()).toBe(true);
@@ -1015,11 +1083,7 @@ it('records the completed audit on master and keeps the verdict independent of t
     work.git('update-ref', '-d', 'refs/remotes/origin/main');
     work.git('update-ref', '-d', 'refs/heads/main');
     work.write('.project/quality-state-test.json', JSON.stringify({ activeTicket: 'ABC123' }));
-    const record = (name: string) =>
-      runCliSync(['project', 'record-skill-invocation', name, 'test', '--json'], {
-        cwd,
-        env: { SAFEWORD_AGENT_RUNTIME: 'claude' },
-      });
+    const record = auditRecorder(cwd);
     const report = `${ticketPath}/verify.md`;
     const original = work.read(report);
     expect(record('audit').exitCode).toBe(0);

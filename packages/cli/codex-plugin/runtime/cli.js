@@ -73255,8 +73255,25 @@ function readTargets(cwd, record) {
   const targets = effectiveReviewTargets(cwd, record) ?? record.targets;
   return targets.map((target) => nodePath68.resolve(cwd, target));
 }
-function sameWorkReviews(cwd, approval) {
+function approvedTargets(cwd, approval) {
   const reviewed = new Set(readTargets(cwd, approval));
+  if (!isDeliveryReview(approval) || approval.targets.every((path) => !path.endsWith(".diff")))
+    return reviewed;
+  const targets = reviewPaths(cwd, [...reviewed]);
+  const spec = ticketSpec(cwd, targets, reviewPaths(cwd, approval.context));
+  if (!spec)
+    return reviewed;
+  for (const revision of reviewedRevisions(cwd, spec, "HEAD")) {
+    if (!revision.matchesPatch(targets))
+      continue;
+    for (const file of revision.paths)
+      reviewed.add(nodePath68.resolve(cwd, file));
+    break;
+  }
+  return reviewed;
+}
+function sameWorkReviews(cwd, approval) {
+  const reviewed = approvedTargets(cwd, approval);
   return reviewJobs(cwd).filter((other) => other.id !== approval.id && other.kind === approval.kind && readTargets(cwd, other).some((target) => reviewed.has(target))).toSorted((left, right) => right.started_at.localeCompare(left.started_at));
 }
 function supersedingReview(cwd, approval) {
@@ -97585,7 +97602,7 @@ function isRecord14(value) {
 }
 function reviewData(cwd, reviewId) {
   const current = reviewJobStatus(cwd, reviewId);
-  if (current.findings.some((finding) => finding.code === "REVIEW_STALE"))
+  if (current.findings.some(({ code }) => code === "REVIEW_STALE" || code === "REVIEW_SUPERSEDED"))
     return;
   const status = reviewJobStatus(cwd, reviewId, { allowMalformedReviewerOutput: true });
   if (!isRecord14(status.data))
@@ -99927,6 +99944,10 @@ function auditInputs(root, session) {
   const report = existsSync81(path) ? auditReportLines(readFileSync111(path, "utf8")) : [];
   if (!report.length)
     throw new Error("Finish /verify and save the passing report before running /audit.");
+  const edits = execFileSync14("git", ["status", "--porcelain", "--", ".", `:(exclude,literal)${nodePath158.relative(root, path)}`], { cwd: root, encoding: "utf8" });
+  if (edits)
+    throw new Error(`The audit includes uncommitted changes (${edits.trim().split(`
+`)[0]}). Commit or set aside the changes outside verify.md, then rerun /audit.`);
   const head = execFileSync14("git", ["rev-parse", "--verify", "HEAD"], {
     cwd: root,
     encoding: "utf8"

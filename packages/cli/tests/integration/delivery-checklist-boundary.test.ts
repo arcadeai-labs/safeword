@@ -526,6 +526,34 @@ module.exports = 42;
     expect(changed.output.findings).toMatchObject([{ code: 'review_required' }]);
   });
 
+  it('keeps a later execution plan objection visible even when the plan is unchanged', async () => {
+    const { invoke, invokeWithEnvironment } = projectCommands(restoreAcceptedProject());
+    const review = await invokeWithEnvironment(
+      {
+        SAFEWORD_REVIEW_FAKE_VERDICT: 'request_changes',
+        SAFEWORD_REVIEW_FAKE_FINDING: 'The documentation check is required.',
+      },
+      'review',
+      'run',
+      'plan-execution',
+      '.project/tickets/ABC123-feature/execution-plan.md',
+      '--context',
+      '.project/tickets/ABC123-feature/impl-plan.md',
+      '--context',
+      'features/feature.feature',
+    );
+    expect(review.output.data.status).toBe('changes_requested');
+    const inspect = () => invoke('ticket', 'delivery-checklist', 'ABC123');
+    const blocked = await inspect();
+    expect(blocked.exitCode).toBe(2);
+    expect(blocked.output.recovery).toMatchObject([
+      {
+        command: expect.stringContaining(`review status ${review.output.data.review_id}`),
+        requires_human: false,
+      },
+    ]);
+  });
+
   it('returns the existing review findings until the author corrects the plan', async () => {
     const { planPath, invoke, invokeWithEnvironment } = projectCommands(restoreAcceptedProject());
     const plan = readFileSync(planPath, 'utf8');
