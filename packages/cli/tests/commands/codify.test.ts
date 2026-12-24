@@ -137,7 +137,7 @@ describe('safeword codify', () => {
     'codify.TB1.AC3.default_prints_to_stdout',
     async () => {
       scaffoldTicket(temporaryDirectory, TWO_SCENARIOS);
-      const result = await runCli(['codify', TICKET_ID], { cwd: temporaryDirectory });
+      const result = await runCli(['project', 'codify', TICKET_ID], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toContain('describe(');
@@ -159,7 +159,7 @@ describe('safeword codify', () => {
         '# Test Definitions\n\nNo scenarios here.\n',
       );
 
-      const result = await runCli(['codify', TICKET_ID], { cwd: temporaryDirectory });
+      const result = await runCli(['project', 'codify', TICKET_ID], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       expect(countTests(result.stdout)).toBe(2);
@@ -171,7 +171,7 @@ describe('safeword codify', () => {
     'codify.TB1.AC3.out_writes_the_file',
     async () => {
       scaffoldTicket(temporaryDirectory, TWO_SCENARIOS);
-      const result = await runCli(['codify', TICKET_ID, '--out', 'gen.test.ts'], {
+      const result = await runCli(['project', 'codify', TICKET_ID, '--out', 'gen.test.ts'], {
         cwd: temporaryDirectory,
       });
 
@@ -189,7 +189,7 @@ describe('safeword codify', () => {
     async () => {
       scaffoldTicket(temporaryDirectory, TWO_SCENARIOS);
       writeTestFile(temporaryDirectory, 'gen.test.ts', 'ORIGINAL CONTENT');
-      const result = await runCli(['codify', TICKET_ID, '--out', 'gen.test.ts'], {
+      const result = await runCli(['project', 'codify', TICKET_ID, '--out', 'gen.test.ts'], {
         cwd: temporaryDirectory,
       });
 
@@ -204,9 +204,12 @@ describe('safeword codify', () => {
     'codify.TB1.AC3.out_parent_dir_missing_errors',
     async () => {
       scaffoldTicket(temporaryDirectory, TWO_SCENARIOS);
-      const result = await runCli(['codify', TICKET_ID, '--out', 'missing-dir/gen.test.ts'], {
-        cwd: temporaryDirectory,
-      });
+      const result = await runCli(
+        ['project', 'codify', TICKET_ID, '--out', 'missing-dir/gen.test.ts'],
+        {
+          cwd: temporaryDirectory,
+        },
+      );
 
       expect(result.exitCode).toBe(1);
       expect(result.stderr).toContain('missing-dir/gen.test.ts');
@@ -220,7 +223,7 @@ describe('safeword codify', () => {
     async () => {
       // Ticket folder exists (ticket.md) but no test-definitions.md.
       writeTestFile(temporaryDirectory, `.safeword-project/tickets/${TICKET_ID}/ticket.md`, '# x');
-      const result = await runCli(['codify', TICKET_ID], { cwd: temporaryDirectory });
+      const result = await runCli(['project', 'codify', TICKET_ID], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(1);
       expect(result.stderr).toMatch(/test-definitions/);
@@ -232,7 +235,7 @@ describe('safeword codify', () => {
     'codify.TB1.AC3.scenario_less_input_errors',
     async () => {
       scaffoldTicket(temporaryDirectory, '# Test Definitions\n\nNo rules or scenarios here.\n');
-      const result = await runCli(['codify', TICKET_ID], { cwd: temporaryDirectory });
+      const result = await runCli(['project', 'codify', TICKET_ID], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(1);
       expect(result.stderr).toMatch(/no scenarios/i);
@@ -245,7 +248,7 @@ describe('safeword codify', () => {
     'gherkin-typescript.TB1.AC2.default_emits_vitest',
     async () => {
       scaffoldTicket(temporaryDirectory, TWO_SCENARIOS);
-      const result = await runCli(['codify', TICKET_ID], { cwd: temporaryDirectory });
+      const result = await runCli(['project', 'codify', TICKET_ID], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toContain('describe(');
@@ -258,7 +261,7 @@ describe('safeword codify', () => {
     'feature-files-as-source.SM1.AC2.feature_source_default_emits_vitest',
     async () => {
       scaffoldFeatureTicket(temporaryDirectory);
-      const result = await runCli(['codify', TICKET_ID], { cwd: temporaryDirectory });
+      const result = await runCli(['project', 'codify', TICKET_ID], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toContain('describe("source rule"');
@@ -272,7 +275,7 @@ describe('safeword codify', () => {
     'feature-files-as-source.SM1.AC2.scenario_outline_rows_emit_distinct_vitest_stubs',
     async () => {
       scaffoldOutlineFeatureTicket(temporaryDirectory);
-      const result = await runCli(['codify', TICKET_ID], { cwd: temporaryDirectory });
+      const result = await runCli(['project', 'codify', TICKET_ID], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toContain(
@@ -292,7 +295,7 @@ describe('safeword codify', () => {
     'feature-files-as-source.SM1.AC2.feature_source_format_gherkin_echoes_source',
     async () => {
       scaffoldFeatureTicket(temporaryDirectory);
-      const result = await runCli(['codify', TICKET_ID, '--format', 'gherkin'], {
+      const result = await runCli(['project', 'codify', TICKET_ID, '--format', 'gherkin'], {
         cwd: temporaryDirectory,
       });
 
@@ -308,7 +311,7 @@ describe('safeword codify', () => {
     'feature-files-as-source.SM1.AC2.invalid_feature_source_errors_without_parser_stack',
     async () => {
       scaffoldInvalidFeatureTicket(temporaryDirectory);
-      const result = await runCli(['codify', TICKET_ID], { cwd: temporaryDirectory });
+      const result = await runCli(['project', 'codify', TICKET_ID], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(1);
       expect(result.stderr).toMatch(/features\/demo\.feature/);
@@ -322,7 +325,7 @@ describe('safeword codify', () => {
     'gherkin-typescript.TB1.AC2.format_gherkin_emits_feature',
     async () => {
       scaffoldTicket(temporaryDirectory, TWO_SCENARIOS);
-      const result = await runCli(['codify', TICKET_ID, '--format', 'gherkin'], {
+      const result = await runCli(['project', 'codify', TICKET_ID, '--format', 'gherkin'], {
         cwd: temporaryDirectory,
       });
 
@@ -343,7 +346,7 @@ describe('safeword codify', () => {
         '.safeword/config.json',
         JSON.stringify({ bdd: { conventions: 'tests/CONVENTIONS.md' } }),
       );
-      const result = await runCli(['codify', TICKET_ID], { cwd: temporaryDirectory });
+      const result = await runCli(['project', 'codify', TICKET_ID], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       expect(result.stderr).toContain('tests/CONVENTIONS.md');
@@ -358,7 +361,7 @@ describe('safeword codify', () => {
     'bdd-lane-adoption.7CK2KP.no_pointer_when_conventions_unset',
     async () => {
       scaffoldTicket(temporaryDirectory, TWO_SCENARIOS);
-      const result = await runCli(['codify', TICKET_ID], { cwd: temporaryDirectory });
+      const result = await runCli(['project', 'codify', TICKET_ID], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       expect(result.stderr).not.toContain('Host conventions');
@@ -370,7 +373,7 @@ describe('safeword codify', () => {
     'gherkin-typescript.TB1.AC2.unknown_format_errors',
     async () => {
       scaffoldTicket(temporaryDirectory, TWO_SCENARIOS);
-      const result = await runCli(['codify', TICKET_ID, '--format', 'bogus'], {
+      const result = await runCli(['project', 'codify', TICKET_ID, '--format', 'bogus'], {
         cwd: temporaryDirectory,
       });
 

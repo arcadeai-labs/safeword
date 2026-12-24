@@ -80,15 +80,15 @@ function runSafeword(
       env: environment,
       encoding: 'utf8',
     });
-  const lifecycleArguments =
-    command === 'setup' || command === 'upgrade' ? [command, '--agents', 'none'] : [command];
-  let result = run(lifecycleArguments);
+  let result;
   if (command === 'reset') {
-    const preview = run(['reset', '--json', '--no-input']);
+    const preview = run(['uninstall', '--agents=none', '--json', '--no-input']);
     const envelope = JSON.parse(preview.stdout) as { data?: { plan?: { id?: string } } };
     const planId = envelope.data?.plan?.id;
-    assert.equal(typeof planId, 'string', 'reset preview did not return a plan identity');
-    result = run(['reset', '--yes', '--plan', planId as string]);
+    assert.equal(typeof planId, 'string', 'uninstall preview did not return a plan identity');
+    result = run(['uninstall', '--agents=none', '--yes', '--plan', planId as string]);
+  } else {
+    result = run(['install', '--agents', 'none']);
   }
   world.setupOutput = `${result.stdout}${result.stderr}`;
   if (command === 'setup') world.setupRan = true;

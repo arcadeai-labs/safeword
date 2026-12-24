@@ -36,8 +36,8 @@ function createProjectDirectory(): string {
   return mkdtempSync(nodePath.join(nodeOs.tmpdir(), 'safeword-md-hooks-'));
 }
 
-function runSafeword(projectDirectory: string, command: 'setup' | 'upgrade'): void {
-  execFileSync('bun', [CLI_PATH, command, '--agents', 'cursor'], {
+function runSafeword(projectDirectory: string, _command: 'setup' | 'upgrade'): void {
+  execFileSync('bun', [CLI_PATH, 'install', '--agents', 'cursor'], {
     cwd: projectDirectory,
     // These scenarios prove context-file behavior and hook wiring, not
     // package-manager integration. SAFEWORD_SKIP_INSTALL keeps setup/upgrade

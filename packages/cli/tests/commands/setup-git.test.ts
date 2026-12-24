@@ -32,7 +32,7 @@ describe('Test Suite 7: Git Repository Handling', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       // No git init
 
-      const result = await runCliWithoutInstall(['setup'], {
+      const result = await runCliWithoutInstall(['install'], {
         cwd: temporaryDirectory,
       });
 
@@ -46,7 +46,7 @@ describe('Test Suite 7: Git Repository Handling', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      const result = await runCliWithoutInstall(['setup'], {
+      const result = await runCliWithoutInstall(['install'], {
         cwd: temporaryDirectory,
       });
 
@@ -60,7 +60,7 @@ describe('Test Suite 7: Git Repository Handling', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       // No git init
 
-      const result = await runCliWithoutInstall(['setup'], {
+      const result = await runCliWithoutInstall(['install'], {
         cwd: temporaryDirectory,
       });
 
@@ -75,7 +75,7 @@ describe('Test Suite 7: Git Repository Handling', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCliWithoutInstall(['setup'], { cwd: temporaryDirectory });
+      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
 
       const packageJson = JSON.parse(readTestFile(temporaryDirectory, 'package.json'));
       expect(packageJson.scripts?.lint).toBeDefined();
@@ -93,7 +93,7 @@ describe('Test Suite 7: Git Repository Handling', () => {
       });
       initGitRepo(temporaryDirectory);
 
-      await runCliWithoutInstall(['setup'], { cwd: temporaryDirectory });
+      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
 
       const packageJson = JSON.parse(readTestFile(temporaryDirectory, 'package.json'));
       // Original scripts should be preserved

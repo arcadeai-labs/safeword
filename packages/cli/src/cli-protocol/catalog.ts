@@ -11,11 +11,6 @@ interface Compatibility {
   readonly introducedIn: string;
   readonly retention: 'indefinite';
   readonly replacement?: string;
-  readonly redundantOptions?: readonly {
-    readonly key: string;
-    readonly flag: string;
-    readonly replacement: string;
-  }[];
 }
 
 export interface CommandDefinition {
@@ -47,7 +42,6 @@ export interface CommandDefinition {
         | 'plan-identity'
         | 'review-route-list'
         | 'review-route-scope';
-      readonly compatibilityReplacement?: string;
       readonly hidden?: boolean;
     }[];
   };
@@ -93,22 +87,6 @@ function command(
       argv: name.split(' '),
       environment: MACHINE_ENVIRONMENT,
     },
-  };
-}
-
-function alias(name: string, aliasFor: string): CommandDefinition {
-  const canonical = canonicalDefinition(aliasFor);
-  return {
-    ...command(name, `Deprecated alias for ${aliasFor}`, canonical.effectClass, {
-      promptPolicy: canonical.promptPolicy,
-      networkPolicy: canonical.networkPolicy,
-      commandOptions: canonical.registration.options,
-      handler: canonical.handler,
-    }),
-    aliasFor,
-    classification: 'retained-alias',
-    visibility: 'hidden',
-    compatibility: RETAINED_ALIAS,
   };
 }
 
@@ -271,16 +249,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
       { flags: '--check', description: 'Report drift without writing' },
       { flags: '--from-index', description: 'Generate from the staged Git index' },
       { flags: '--stage-output', description: 'Stage generated architecture documents' },
-      {
-        flags: '--stage',
-        description: 'Deprecated alias for --from-index --stage-output',
-        compatibilityReplacement: '--from-index --stage-output',
-      },
-      {
-        flags: '--staged',
-        description: 'Deprecated alias for --from-index',
-        compatibilityReplacement: '--from-index',
-      },
     ],
   }),
   command('project sync-learnings', 'Refresh the project learning index', 'mutate'),
@@ -478,11 +446,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
           confirm: 'Confirm the observed migration plan',
           plan: 'Identity of the exact migration plan',
         }),
-        {
-          flags: '--remove-legacy-hooks',
-          description: 'Deprecated alias for --finalize',
-          compatibilityReplacement: '--finalize',
-        },
       ],
     },
   ),
@@ -958,108 +921,9 @@ function canonicalDefinition(name: string): CommandDefinition {
   return definition;
 }
 
-function canonicalOptions(name: string): CommandDefinition['registration']['options'] {
-  const definition = canonicalDefinition(name);
-  return definition.registration.options;
-}
-
-function projectOnlyUninstallAlias(name: 'remove' | 'reset'): CommandDefinition {
-  return {
-    ...alias(name, 'uninstall'),
-    handler: publicHandler('remove'),
-    compatibility: { ...RETAINED_ALIAS, replacement: 'uninstall --agents=none' },
-    registration: {
-      syntax: name,
-      options: canonicalOptions('uninstall').filter(
-        option => !option.flags.includes('--agents') && !option.flags.includes('--scope'),
-      ),
-    },
-  };
-}
-
 const ALIASES: readonly CommandDefinition[] = [
-  alias('check', 'status'),
   scopedInstallAlias('claude install', 'claude'),
   scopedInstallAlias('codex install', 'codex'),
-  {
-    ...alias('setup', 'install'),
-    compatibility: {
-      introducedIn: '0.72',
-      retention: 'indefinite',
-      redundantOptions: [{ key: 'yes', flag: '--yes', replacement: 'install' }],
-    },
-    registration: {
-      syntax: 'setup',
-      options: [
-        ...canonicalOptions('install'),
-        { flags: '-y, --yes', description: 'Retained redundant compatibility option' },
-      ],
-    },
-  },
-  alias('upgrade', 'install'),
-  {
-    ...alias('diff', 'plan'),
-    registration: { syntax: 'diff [operation]', options: canonicalOptions('plan') },
-  },
-  projectOnlyUninstallAlias('remove'),
-  projectOnlyUninstallAlias('reset'),
-  alias('sync-config', 'project sync-config'),
-  alias('architecture', 'project architecture'),
-  alias('sync-learnings', 'project sync-learnings'),
-  alias('sync-tickets', 'project sync-tickets'),
-  {
-    ...alias('codify', 'project codify'),
-    registration: {
-      syntax: 'codify <ticket>',
-      options: canonicalOptions('project codify'),
-    },
-    fixture: {
-      argv: ['codify', 'fixture'],
-      environment: MACHINE_ENVIRONMENT,
-    },
-  },
-  {
-    ...alias('test-plan', 'project test-plan'),
-    registration: {
-      syntax: 'test-plan [dir]',
-      options: canonicalOptions('project test-plan'),
-    },
-  },
-  {
-    ...alias('lint-gherkin', 'project lint-gherkin'),
-    registration: {
-      syntax: 'lint-gherkin [files...]',
-      options: [],
-    },
-  },
-  alias('sync-tracker', 'tracker sync'),
-  {
-    ...alias('connect', 'tracker connect'),
-    registration: {
-      syntax: 'connect <provider>',
-      options: canonicalOptions('tracker connect'),
-    },
-    fixture: {
-      argv: ['connect', 'github'],
-      environment: MACHINE_ENVIRONMENT,
-    },
-  },
-  alias('self-report', 'retro signals'),
-  {
-    ...alias('retro', 'retro run'),
-    fixture: {
-      argv: ['retro', '--transcript', 'fixture'],
-      environment: MACHINE_ENVIRONMENT,
-    },
-  },
-  alias('retro-reconcile', 'retro reconcile'),
-  {
-    ...alias('migrate codex-plugin', 'codex migrate'),
-    fixture: {
-      argv: ['migrate', 'codex-plugin', '--offline'],
-      environment: MACHINE_ENVIRONMENT,
-    },
-  },
 ];
 
 const HIDDEN_COMMANDS: readonly CommandDefinition[] = [
@@ -1152,7 +1016,6 @@ export const commandFamilies = [
     description: 'Inspect and file Safeword runtime findings',
     visibility: 'public',
   },
-  { route: 'migrate', description: 'Compatibility migration commands', visibility: 'hidden' },
   { route: 'hook', description: 'Run packaged Safeword hooks', visibility: 'hidden' },
 ] as const;
 
@@ -1162,24 +1025,6 @@ export interface CompatibilityRoute {
   readonly retention: 'indefinite';
 }
 
-function optionCompatibilityRoutes(
-  definitions: readonly CommandDefinition[],
-): CompatibilityRoute[] {
-  return definitions.flatMap(definition =>
-    definition.registration.options.flatMap(option =>
-      option.compatibilityReplacement === undefined
-        ? []
-        : [
-            {
-              route: `${definition.name} ${option.flags}`,
-              replacement: `${definition.name} ${option.compatibilityReplacement}`,
-              retention: 'indefinite' as const,
-            },
-          ],
-    ),
-  );
-}
-
 export const compatibilityRoutes: readonly CompatibilityRoute[] = [
   { route: 'bare safeword', replacement: 'status', retention: 'indefinite' },
   ...ALIASES.map(definition => ({
@@ -1187,37 +1032,26 @@ export const compatibilityRoutes: readonly CompatibilityRoute[] = [
     replacement: definition.compatibility?.replacement ?? definition.aliasFor ?? '',
     retention: 'indefinite' as const,
   })),
-  ...optionCompatibilityRoutes(CANONICAL_COMMANDS),
-  ...optionCompatibilityRoutes(ALIASES),
 ];
 
-const commandNames = new Set(commandCatalog.map(definition => definition.name));
-
 function familyClassification(family: (typeof commandFamilies)[number]): InvocationClassification {
-  if (family.route === 'retro') return 'retained-alias';
   return family.visibility === 'hidden' ? 'internal' : 'public';
 }
 
 export const invocationCatalog: readonly InvocationContract[] = [
-  ...commandCatalog
-    .filter(definition => definition.name !== 'retro')
-    .map(definition => ({
-      route: definition.name,
-      kind: 'command' as const,
-      classification: definition.classification,
-      visibility: definition.visibility,
-      command: definition,
-    })),
-  ...commandFamilies.map(family => {
-    const retained = family.route === 'retro' ? findCommandDefinition('retro') : undefined;
-    return {
-      route: family.route,
-      kind: 'family' as const,
-      classification: familyClassification(family),
-      visibility: family.visibility,
-      ...(retained !== undefined && { command: retained, target: 'retro run' }),
-    };
-  }),
+  ...commandCatalog.map(definition => ({
+    route: definition.name,
+    kind: 'command' as const,
+    classification: definition.classification,
+    visibility: definition.visibility,
+    command: definition,
+  })),
+  ...commandFamilies.map(family => ({
+    route: family.route,
+    kind: 'family' as const,
+    classification: familyClassification(family),
+    visibility: family.visibility,
+  })),
   {
     route: 'bare safeword',
     kind: 'default',
@@ -1226,16 +1060,6 @@ export const invocationCatalog: readonly InvocationContract[] = [
     target: 'status',
     fixture: { argv: [], environment: MACHINE_ENVIRONMENT },
   },
-  ...compatibilityRoutes
-    .filter(route => route.route !== 'bare safeword' && !commandNames.has(route.route))
-    .map(route => ({
-      route: route.route,
-      kind: 'argv-rewrite' as const,
-      classification: 'retained-alias' as const,
-      visibility: 'hidden' as const,
-      target: route.replacement,
-      fixture: { argv: route.route.split(' '), environment: MACHINE_ENVIRONMENT },
-    })),
 ];
 
 export function findCommandDefinition(name: string): CommandDefinition {
@@ -1270,17 +1094,11 @@ function capability(definition: CommandDefinition): Record<string, unknown> {
     fixture: definition.fixture,
     options: definition.registration.options
       .filter(option => option.hidden !== true)
-      .map(({ flags, description, defaultValue, valueKind, compatibilityReplacement }) => ({
+      .map(({ flags, description, defaultValue, valueKind }) => ({
         flags,
         description,
         ...(defaultValue !== undefined && { default_value: defaultValue }),
         ...(valueKind !== undefined && { value_kind: valueKind }),
-        ...(compatibilityReplacement !== undefined && {
-          compatibility: {
-            replacement: compatibilityReplacement,
-            retention: 'indefinite',
-          },
-        }),
       })),
     ...(definition.compatibility !== undefined && {
       compatibility: {
@@ -1288,11 +1106,6 @@ function capability(definition: CommandDefinition): Record<string, unknown> {
         retention: definition.compatibility.retention,
         ...(definition.compatibility.replacement !== undefined && {
           replacement: definition.compatibility.replacement,
-        }),
-        ...(definition.compatibility.redundantOptions !== undefined && {
-          redundant_options: definition.compatibility.redundantOptions.map(
-            ({ flag, replacement }) => ({ flag, replacement }),
-          ),
         }),
       },
     }),

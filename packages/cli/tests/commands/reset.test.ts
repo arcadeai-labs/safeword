@@ -41,7 +41,6 @@ describe('Test Suite 11: Reset', () => {
     expect(result.exitCode, result.stderr).toBe(0);
     expect(result.stdout).toContain('Complete');
     expect(result.stdout).toContain('Changed: yes');
-    expect(result.stdout).toContain('uninstall --agents=none');
     expect(fileExists(temporaryDirectory, installedSkill)).toBe(false);
     expect(fileExists(temporaryDirectory, '.safeword')).toBe(false);
   });
@@ -52,7 +51,7 @@ describe('Test Suite 11: Reset', () => {
 
       const handbook = readTestFile(temporaryDirectory, '.safeword/SAFEWORD.md');
 
-      const result = await runCli(['reset'], {
+      const result = await runCli(['uninstall', '--agents=none'], {
         cwd: temporaryDirectory,
         env: { CI: 'true' },
       });

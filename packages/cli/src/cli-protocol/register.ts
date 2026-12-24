@@ -134,11 +134,7 @@ function definitionCommand(
   });
 }
 
-function withAliasDeprecation(
-  result: CliResult,
-  definition: CommandDefinition,
-  commandOptions: Readonly<Record<string, unknown>>,
-): CliResult {
+function withAliasDeprecation(result: CliResult, definition: CommandDefinition): CliResult {
   if (definition.aliasFor === undefined || definition.compatibility === undefined) {
     throw new Error(`Missing compatibility policy for retained alias ${definition.name}`);
   }
@@ -147,36 +143,16 @@ function withAliasDeprecation(
     definition.name,
     definition.compatibility.replacement ?? definition.aliasFor,
     definition.compatibility,
-    commandOptions,
   );
 }
 
-function withCompatibilityDeprecation(
-  result: CliResult,
-  definition: CommandDefinition,
-  commandOptions: Readonly<Record<string, unknown>> = {},
-  invocation: RuntimeInvocation = {},
-): CliResult {
+function withCompatibilityDeprecation(result: CliResult, definition: CommandDefinition): CliResult {
   if (definition.aliasFor !== undefined) {
     // `replacement` names the scoped canonical route (`install --agents=claude`)
     // where the alias maps to more than the bare canonical command name.
-    return withAliasDeprecation(result, definition, commandOptions);
+    return withAliasDeprecation(result, definition);
   }
-  if (definition.name !== 'retro run' || invocation.retainedAlias !== 'retro') {
-    return result;
-  }
-
-  const alias = findCommandDefinition('retro');
-  if (alias.aliasFor === undefined || alias.compatibility === undefined) {
-    throw new Error('Missing compatibility policy for retained alias retro');
-  }
-  return withDeprecation(
-    result,
-    alias.name,
-    alias.compatibility.replacement ?? alias.aliasFor,
-    alias.compatibility,
-    commandOptions,
-  );
+  return result;
 }
 
 function commandProgress(
@@ -200,11 +176,7 @@ function commandProgress(
   return managedReview && options.json ? createManagedReviewProgress(progress) : progress;
 }
 
-async function executeDefinition(
-  command: Command,
-  definition: CommandDefinition,
-  invocation: RuntimeInvocation = {},
-): Promise<void> {
+async function executeDefinition(command: Command, definition: CommandDefinition): Promise<void> {
   const globalOptions = readGlobalOptions(command);
   const commandOptions = readCommandOptions(command);
   const progress = commandProgress(definition, globalOptions);
@@ -235,7 +207,7 @@ async function executeDefinition(
   } finally {
     progress?.stop();
   }
-  result = withCompatibilityDeprecation(result, definition, commandOptions, invocation);
+  result = withCompatibilityDeprecation(result, definition);
   const actionRequiredAsSuccessOption = definition.exitPolicy?.actionRequiredAsSuccessOption;
   reportResult(result, globalOptions, definition.name, {
     actionRequiredAsSuccess:
@@ -244,11 +216,7 @@ async function executeDefinition(
   });
 }
 
-function addDefinitionAction(
-  command: Command,
-  definition: CommandDefinition,
-  invocation: RuntimeInvocation,
-): void {
+function addDefinitionAction(command: Command, definition: CommandDefinition): void {
   addGlobalOptions(command);
   addDefinitionOptions(command, definition);
   if (definition.aliasFor === undefined || !familyNames().has(definition.name)) {
@@ -259,26 +227,15 @@ function addDefinitionAction(
     if (actionCommand !== command) {
       throw new Error(`Commander did not supply the command boundary for ${definition.name}`);
     }
-    await executeDefinition(command, definition, invocation);
+    await executeDefinition(command, definition);
   });
 }
 
-export interface RuntimeInvocation {
-  readonly retainedAlias?: string;
-}
-
-export function registerPublicCommandCatalog(
-  program: Command,
-  invocation: RuntimeInvocation = {},
-): void {
+export function registerPublicCommandCatalog(program: Command): void {
   const families = registerFamilies(program);
   for (const definition of commandCatalog) {
     if (definition.classification === 'internal') continue;
-    // A retained alias cannot share a name with a command family: attaching its
-    // action to the family makes Commander treat every subcommand as an excess
-    // argument. The family remains the public entry point for its children.
-    if (definition.aliasFor !== undefined && families.has(definition.name)) continue;
-    addDefinitionAction(definitionCommand(program, families, definition), definition, invocation);
+    addDefinitionAction(definitionCommand(program, families, definition), definition);
   }
 
   const compatibilityHelp = compatibilityRoutes
@@ -291,6 +248,6 @@ export function registerPublicCommandCatalog(
 
   program.action(async () => {
     const definition = findCommandDefinition('status');
-    await executeDefinition(program, definition, invocation);
+    await executeDefinition(program, definition);
   });
 }

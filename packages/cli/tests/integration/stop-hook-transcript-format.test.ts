@@ -38,7 +38,7 @@ import {
   writeSessionState,
 } from '../helpers/stop-hook';
 
-// Run the hook directly from the safeword source tree — no runCli(['setup']) needed.
+// Run the hook directly from the safeword source tree — no runCli(['install']) needed.
 // This matches the pattern used in quality-gates.test.ts.
 const FIXTURE_PATH = nodePath.join(import.meta.dirname, '../fixtures/stop-hook-transcript.jsonl');
 const STOP_QUALITY = nodePath.resolve(

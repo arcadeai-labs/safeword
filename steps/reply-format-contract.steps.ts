@@ -591,16 +591,7 @@ Given(
     const projectDirectory = buildReplyFormatProject();
     const setup = spawnSync(
       'bun',
-      [
-        SAFEWORD_CLI,
-        'setup',
-        '--yes',
-        '--agents',
-        'cursor',
-        '--no-modify',
-        '--cwd',
-        projectDirectory,
-      ],
+      [SAFEWORD_CLI, 'install', '--agents', 'cursor', '--no-modify', '--cwd', projectDirectory],
       {
         cwd: REPO_ROOT,
         encoding: 'utf8',
@@ -719,16 +710,7 @@ Given('an installed hook differs from its canonical template', function (this: S
   );
   const setup = spawnSync(
     'bun',
-    [
-      SAFEWORD_CLI,
-      'setup',
-      '--yes',
-      '--agents',
-      'cursor',
-      '--no-modify',
-      '--cwd',
-      state.projectDirectory,
-    ],
+    [SAFEWORD_CLI, 'install', '--agents', 'cursor', '--no-modify', '--cwd', state.projectDirectory],
     {
       cwd: REPO_ROOT,
       encoding: 'utf8',
@@ -746,16 +728,7 @@ When('the setup reconciliation runs', function (this: SafewordWorld) {
   assert.ok(state.projectDirectory);
   const result = spawnSync(
     'bun',
-    [
-      SAFEWORD_CLI,
-      'setup',
-      '--yes',
-      '--agents',
-      'cursor',
-      '--no-modify',
-      '--cwd',
-      state.projectDirectory,
-    ],
+    [SAFEWORD_CLI, 'install', '--agents', 'cursor', '--no-modify', '--cwd', state.projectDirectory],
     {
       cwd: REPO_ROOT,
       encoding: 'utf8',

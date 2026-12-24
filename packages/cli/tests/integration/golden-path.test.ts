@@ -225,7 +225,7 @@ describe('E2E: TypeScript Setup Idempotency', () => {
     });
     // Second call intentionally allowed to fail with "Already configured" exit 1 —
     // we verify file state survives an accidental re-run, not that setup is idempotent.
-    await runCli(['setup', '--yes', '--agents', 'cursor'], { cwd: projectDirectory });
+    await runCli(['install', '--agents', 'cursor'], { cwd: projectDirectory });
   });
 
   afterAll(() => {

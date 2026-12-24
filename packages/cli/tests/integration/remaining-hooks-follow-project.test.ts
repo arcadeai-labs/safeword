@@ -213,7 +213,7 @@ describe('remaining hooks act on the resolved project (#5467)', () => {
 
     expect(result.status).toBe(0);
     const runs = cliRuns(log);
-    expect(runs.map(run => run.args[0])).toEqual(['sync-learnings']);
+    expect(runs.map(run => run.args.slice(0, 2))).toEqual([['project', 'sync-learnings']]);
     expect(realpathSync(runs[0]?.project ?? '')).toBe(realpathSync(worktree));
   });
 

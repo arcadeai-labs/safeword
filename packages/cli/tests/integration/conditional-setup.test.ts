@@ -44,7 +44,7 @@ describe('E2E: Conditional Setup - Project Type Detection', () => {
       createTypeScriptPackageJson(projectDirectory);
       initGitRepo(projectDirectory);
 
-      await runCliWithoutInstall(['setup', '--yes'], {
+      await runCliWithoutInstall(['install'], {
         cwd: projectDirectory,
         timeout: TIMEOUT_SETUP,
       });
@@ -70,7 +70,7 @@ describe('E2E: Conditional Setup - Project Type Detection', () => {
       createPackageJson(projectDirectory); // No TypeScript
       initGitRepo(projectDirectory);
 
-      await runCliWithoutInstall(['setup', '--yes'], {
+      await runCliWithoutInstall(['install'], {
         cwd: projectDirectory,
         timeout: TIMEOUT_SETUP,
       });
@@ -98,7 +98,7 @@ describe('E2E: Conditional Setup - Project Type Detection', () => {
       });
       initGitRepo(projectDirectory);
 
-      await runCliWithoutInstall(['setup', '--yes'], {
+      await runCliWithoutInstall(['install'], {
         cwd: projectDirectory,
         timeout: TIMEOUT_SETUP,
       });
@@ -126,7 +126,7 @@ describe('E2E: Conditional Setup - Project Type Detection', () => {
       });
       initGitRepo(projectDirectory);
 
-      await runCliWithoutInstall(['setup', '--yes'], {
+      await runCliWithoutInstall(['install'], {
         cwd: projectDirectory,
         timeout: TIMEOUT_SETUP,
       });
@@ -182,7 +182,7 @@ describe('E2E: Conditional Setup - Existing Config Preservation', () => {
       // safeword does not overwrite an existing config, not that it can
       // never be augmented with the vendoredIgnores spread (that path has
       // its own tests under src/utils/eslint-auto-patch.test.ts).
-      await runCliWithoutInstall(['setup', '--yes', '--no-modify'], {
+      await runCliWithoutInstall(['install', '--no-modify'], {
         cwd: projectDirectory,
         timeout: TIMEOUT_SETUP,
       });
@@ -205,7 +205,7 @@ describe('E2E: Conditional Setup - Existing Config Preservation', () => {
       const existingConfig = '{ "semi": false, "singleQuote": true }';
       writeTestFile(projectDirectory, '.prettierrc', existingConfig);
 
-      await runCliWithoutInstall(['setup', '--yes'], {
+      await runCliWithoutInstall(['install'], {
         cwd: projectDirectory,
         timeout: TIMEOUT_SETUP,
       });
@@ -235,7 +235,7 @@ describe('E2E: Conditional Setup - Existing Config Preservation', () => {
       });
       initGitRepo(projectDirectory);
 
-      await runCliWithoutInstall(['setup', '--yes'], {
+      await runCliWithoutInstall(['install'], {
         cwd: projectDirectory,
         timeout: TIMEOUT_SETUP,
       });
@@ -274,7 +274,7 @@ describe('E2E: Conditional Setup - Existing Config Preservation', () => {
         JSON.stringify(existingSettings, undefined, 2),
       );
 
-      await runCliWithoutInstall(['setup', '--yes'], {
+      await runCliWithoutInstall(['install'], {
         cwd: projectDirectory,
         timeout: TIMEOUT_SETUP,
       });
@@ -304,7 +304,7 @@ describe('E2E: Conditional Setup - Git Integration', () => {
       createTypeScriptPackageJson(projectDirectory);
       initGitRepo(projectDirectory);
 
-      await runCliWithoutInstall(['setup', '--yes'], {
+      await runCliWithoutInstall(['install'], {
         cwd: projectDirectory,
         timeout: TIMEOUT_SETUP,
       });
@@ -343,7 +343,7 @@ describe('E2E: Conditional Setup - Package.json Creation', () => {
       // Note: NOT creating package.json
       initGitRepo(projectDirectory);
 
-      await runCliWithoutInstall(['setup', '--yes'], {
+      await runCliWithoutInstall(['install'], {
         cwd: projectDirectory,
         timeout: TIMEOUT_SETUP,
       });

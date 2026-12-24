@@ -230,12 +230,6 @@ Feature: Keep Codex protection continuous during profile-plugin migration
         | a path outside the repository  |
         | a symbolic-link file target    |
 
-    Scenario: Deprecated cleanup alias follows the finalization contract
-      Given legacy Codex assets, custom Codex content, and current profile hook proof
-      When the builder uses the deprecated remove-legacy-hooks alias with confirmation
-      Then known legacy assets are backed up and removed while custom content remains
-      And the repository records plugin mode and provides the setup bootstrap
-
     Scenario: Explicit non-interactive finalization replays the confirmed plan
       Given legacy Codex assets and current profile hook proof in a non-interactive shell
       When an agent replays the previewed Codex finalization plan with finalize and yes flags

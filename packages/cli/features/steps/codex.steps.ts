@@ -232,7 +232,7 @@ Given(
 );
 
 When('safeword setup reconciles the project', function (this: SafewordWorld) {
-  this.result = runSafeword(this.temporaryDirectory, ['setup', '--yes', '--no-modify'], {
+  this.result = runSafeword(this.temporaryDirectory, ['install', '--no-modify'], {
     fakeCodexBin: this.fakeCodexBin,
   });
   assertCliSuccess(this.result);
@@ -269,7 +269,7 @@ Then(
 
 Given('safeword setup generated project-local Codex config', function (this: SafewordWorld) {
   this.temporaryDirectory = createProject('safeword-codex-config-');
-  this.result = runSafeword(this.temporaryDirectory, ['setup', '--yes', '--no-modify'], {
+  this.result = runSafeword(this.temporaryDirectory, ['install', '--no-modify'], {
     fakeCodexBin: this.fakeCodexBin,
   });
   assertCliSuccess(this.result);
@@ -326,7 +326,7 @@ Given(/^a configured project has no `\.codex\/config\.toml`$/, function (this: S
 When('safeword upgrade reconciles the project', function (this: SafewordWorld) {
   this.result = runSafeword(
     this.temporaryDirectory,
-    ['upgrade', '--no-migrate-namespace', '--no-modify'],
+    ['install', '--no-migrate-namespace', '--no-modify'],
     { fakeCodexBin: this.fakeCodexBin },
   );
   assertCliSuccess(this.result);

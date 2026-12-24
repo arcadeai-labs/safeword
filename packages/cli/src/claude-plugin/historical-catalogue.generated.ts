@@ -54,7 +54,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/pr-readiness/SKILL.md':
         '42fc32b8bef9a50d85c5d9ac81dcb3edab91f9d92c3e6bfe842fbabba2eed749',
       '.claude/skills/quality-review/SKILL.md':
-        '722bef588cefda56ee9bf4347d3f1db2f90309bb100cff11e1933d964e827128',
+        '3a2e881654f9c2c6163b74898a58d5b6a1250cdebdf37996d25635d9eeea3454',
       '.claude/skills/refactor/SKILL.md':
         'a51a858fb13b50cbc86789edbde8a39e364b5cdd7d5d3b025d555d90b221760e',
       '.claude/skills/retro-filer/SKILL.md':
@@ -62,11 +62,9 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/retro/SKILL.md':
         'b6e4e298157182a4b89f1bf523e58af7059a31222050fb832bdab7cb9152a5a5',
       '.claude/skills/review-spec/REVIEW.md':
-        'a0286ca0a493d27a53e334ac020061226e279fce30f1d706dd59ae0787ba2b0f',
+        'c80b77055052220bcee09fa93f1ed3934b6cc87a59410f8c29b722eb70047128',
       '.claude/skills/review-spec/SKILL.md':
-        'a239c92a3332d8cc2eda96cfab02643f35e6d04cc9d323b066fe3116e0ddbca7',
-      '.claude/skills/self-review/SKILL.md':
-        'ad2be508b31643507792ca708d018532b1343ac3c24b95b77b972df62c48f2d0',
+        '2836d12a9d80cb2ace5960d531c691069f1f1906fa8cdf74e537a1b98b37c06c',
       '.claude/skills/spike/SKILL.md':
         '905aab56037ad5a258bafa91cb2ebf05cff1acffbc9e1fd6f7a1f27230672f37',
       '.claude/skills/tdd-review/SKILL.md':
@@ -88,11 +86,11 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/post-tool-skill-nudge.ts':
         'd71158796facccdd5cbf7b64f460b36ebef0b92c41ee3a2f2a09625483e7af39',
       '.safeword/hooks/post-tool-sync-learnings.ts':
-        '0bb2a936c94bd99afec58b62b933e8ce097c4aea115f6844a9688f709d66a85f',
+        '3efcdfd1a515457bdc53b65bb76fe40e420e1afc2bec0073f38edf39e927a65b',
       '.safeword/hooks/post-tool-work-log.ts':
         'd7b4508fa0e3f190c9c8c83d01a08e60fd41330b8f62f7f51376f89423998766',
       '.safeword/hooks/pre-tool-architecture-stage.ts':
-        'dbb2fa14ce934ec71e31d7a9258247b4e42684ac69154d96b9fadd2cc18ad9d4',
+        '53ba124f0e8a93094cecda5f30cb68d7447b63390150982ad2aebb76087d8a3e',
       '.safeword/hooks/pre-tool-config-guard.ts':
         '6cf974642f71ee8091f19a8d8c68246f4a2dcdba86c7f5966ea22f992c43636a',
       '.safeword/hooks/pre-tool-dependency-readiness.ts':
@@ -100,7 +98,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/pre-tool-git-bare-fix.sh':
         '0c75b7be01af1312cbbe86cf5964fb23520c8b9ef90f49075dd74e27ba58d414',
       '.safeword/hooks/pre-tool-quality.ts':
-        '7e586a1740917a11e5893e2e36e20126362063ca6c3203860f72ee43440f8de2',
+        'd8ab430fa55eaae2476facd0ed1ce4339111c56872b33733155d6051b5932696',
       '.safeword/hooks/pre-tool-stale-main.ts':
         '6a7c2d75a9955f661f620ee20f4210bec09fa206625d84363cd0376fc56fdf5d',
       '.safeword/hooks/prompt-questions.ts':

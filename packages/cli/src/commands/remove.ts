@@ -64,7 +64,7 @@ function confirmationRequired(plan: CliPlan, full: boolean): CliResult {
     ],
     nextActions: [
       {
-        command: `safeword remove${fullFlag} --yes --plan ${plan.id}`,
+        command: `safeword uninstall --agents=none${fullFlag} --yes --plan ${plan.id}`,
         mutates: true,
         requiresHuman: true,
       },
@@ -83,7 +83,9 @@ function stalePlan(plan: CliPlan): CliResult {
         severity: 'warning',
       },
     ],
-    nextActions: [{ command: 'safeword remove', mutates: false, requiresHuman: true }],
+    nextActions: [
+      { command: 'safeword uninstall --agents=none', mutates: false, requiresHuman: true },
+    ],
     data: { plan: toWirePlan(plan) },
   });
 }
@@ -121,7 +123,7 @@ function packageUninstallFailure(
     ],
     recovery: [
       {
-        command: packageRemoval.command ?? 'safeword remove --full',
+        command: packageRemoval.command ?? 'safeword uninstall --agents=none --full',
         description: 'Complete the package removal, then re-run Safeword status.',
         requiresHuman: true,
       },

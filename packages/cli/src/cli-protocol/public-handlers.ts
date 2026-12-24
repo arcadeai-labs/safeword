@@ -13,7 +13,6 @@ import type { CommandHandler, CommandInvocation } from './handler.js';
 import { withLegacyRawJsonGuidance } from './legacy-raw-json.js';
 import { onlineRequired } from './online-required.js';
 import { stringOption } from './option-values.js';
-import { isPlanIdentity, malformedPlanIdentity } from './plan.js';
 import { type CliResult, createResult, invalidOperand } from './result.js';
 import {
   retroReconcileHandler,
@@ -207,20 +206,6 @@ async function claudeRecoverHandler(invocation: CommandInvocation): Promise<CliR
 async function planHandler(invocation: CommandInvocation): Promise<CliResult> {
   const { planLifecycle } = await import('../lifecycle/commands.js');
   return planLifecycle(invocation);
-}
-
-async function removeHandler(invocation: CommandInvocation): Promise<CliResult> {
-  const suppliedPlan = stringOption(invocation.options, 'plan');
-  if (suppliedPlan !== undefined && !isPlanIdentity(suppliedPlan)) {
-    return malformedPlanIdentity('remove');
-  }
-  const { removeProject } = await import('../commands/remove.js');
-  return removeProject(invocation.cwd, {
-    full: invocation.options.full === true,
-    yes: invocation.options.yes === true,
-    plan: suppliedPlan,
-    offline: invocation.offline,
-  });
 }
 
 async function uninstallHandler(invocation: CommandInvocation): Promise<CliResult> {
@@ -573,7 +558,6 @@ const HANDLERS: Readonly<Record<string, CommandHandler>> = {
   plan: planHandler,
   doctor: doctorHandler,
   uninstall: uninstallHandler,
-  remove: removeHandler,
   'project sync-config': syncConfigHandler,
   'project architecture': architectureHandler,
   'project sync-learnings': syncLearningsHandler,

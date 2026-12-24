@@ -113,30 +113,46 @@ describe('migrate codex-plugin command', () => {
     };
   }
 
-  function runMigration(
+  async function runMigration(
     fixture: ReturnType<typeof createMigrationFixture>,
     {
       cleanupLegacyHooks = false,
       environment = {},
     }: { cleanupLegacyHooks?: boolean; environment?: NodeJS.ProcessEnv } = {},
   ) {
-    if (cleanupLegacyHooks) recordCurrentProof(fixture);
-    return runCli(
-      [
-        'migrate',
-        'codex-plugin',
-        ...(cleanupLegacyHooks ? ['--remove-legacy-hooks', '--yes'] : []),
-      ],
-      {
+    const runEnvironment = {
+      PATH: `${fixture.bin}:${process.env.PATH ?? ''}`,
+      SAFEWORD_CODEX_LOG: fixture.logPath,
+      CODEX_HOME: fixture.codexHome,
+      ...environment,
+    };
+    if (!cleanupLegacyHooks) {
+      return runCli(['codex', 'migrate'], {
         cwd: fixture.directory,
-        env: {
-          PATH: `${fixture.bin}:${process.env.PATH ?? ''}`,
-          SAFEWORD_CODEX_LOG: fixture.logPath,
-          CODEX_HOME: fixture.codexHome,
-          ...environment,
-        },
-      },
-    );
+        env: runEnvironment,
+      });
+    }
+    recordCurrentProof(fixture);
+    const preview = await runCli(['codex', 'migrate', '--finalize', '--json'], {
+      cwd: fixture.directory,
+      env: runEnvironment,
+    });
+    let planId: string | undefined;
+    try {
+      planId = (JSON.parse(preview.stdout) as { data?: { plan?: { id?: string } } }).data?.plan?.id;
+    } catch {
+      // Non-JSON or failed preview; fall through to non-JSON invocation for human stderr expectations.
+    }
+    if (typeof planId === 'string') {
+      return runCli(['codex', 'migrate', '--finalize', '--yes', '--plan', planId], {
+        cwd: fixture.directory,
+        env: runEnvironment,
+      });
+    }
+    return runCli(['codex', 'migrate', '--finalize'], {
+      cwd: fixture.directory,
+      env: runEnvironment,
+    });
   }
 
   function runCodexCommand(
@@ -2501,11 +2517,15 @@ command = 'bun "$(git rev-parse --show-toplevel)/.safeword/hooks/codex/pre-tool-
     const { configPath } = fixture;
     recordCurrentProof(fixture);
 
+    const preview = await runCodexCommand(fixture, ['codex', 'migrate', '--finalize', '--json']);
+    const planId = (JSON.parse(preview.stdout) as { data: { plan: { id: string } } }).data.plan.id;
     const result = await runCodexCommand(fixture, [
       'codex',
       'migrate',
-      '--remove-legacy-hooks',
+      '--finalize',
       '--yes',
+      '--plan',
+      planId,
     ]);
 
     expect(result.exitCode, result.stderr).toBe(0);

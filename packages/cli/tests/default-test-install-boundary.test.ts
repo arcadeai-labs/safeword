@@ -114,10 +114,10 @@ describe('default test install boundary', () => {
       import { runCli as installCapable, runCliWithoutInstall as noInstall } from '../helpers';
       import * as helpers from '../helpers';
 
-      installCapable(['setup']);
-      noInstall(['setup']);
-      helpers.runCliSync(['setup']);
-      unrelated.runCli(['setup']);
+      installCapable(['install']);
+      noInstall(['install']);
+      helpers.runCliSync(['install']);
+      unrelated.runCli(['install']);
     `;
 
     expect(collectCliHelperCallNames(source)).toEqual(

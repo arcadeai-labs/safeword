@@ -167,7 +167,7 @@ describe('the lane working files belong to the customer after creation (AC1)', (
     writeTestFile(directory, 'steps/shared.steps.ts', edited);
     writeTestFile(directory, 'features/mine.feature', 'Feature: mine\n');
 
-    const upgrade = await runCli(['upgrade'], { cwd: directory });
+    const upgrade = await runCli(['install'], { cwd: directory });
     expect(upgrade.exitCode, upgrade.stderr).toBe(0);
   }, TIMEOUT_BUN_INSTALL);
 

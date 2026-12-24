@@ -282,7 +282,7 @@ dependencies = ["ruff"]
 `,
     );
 
-    const result = await runCli(['setup', '--json'], {
+    const result = await runCli(['install', '--json'], {
       cwd: projectDirectory,
       env: { SAFEWORD_SKIP_INSTALL: '1' },
     });
