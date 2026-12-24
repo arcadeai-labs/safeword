@@ -293,7 +293,7 @@ describe('bounded logical review of large lockfile changes', () => {
   it('retains the full-text limit for other review kinds', () => {
     const f = fixture();
     f.write(f.before.replace('1.1.0', '1.2.0'));
-    expect(() => prepareReviewPacket(f.root, 'retrospective-proof', ['bun.lock'])).toThrow(
+    expect(() => prepareReviewPacket(f.root, 'scenario-gate', ['bun.lock'])).toThrow(
       expect.objectContaining({ code: 'REVIEW_TARGET_TOO_LARGE' }),
     );
   });

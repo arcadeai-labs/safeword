@@ -11,14 +11,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import {
-  chmodSync,
-  existsSync,
-  readFileSync,
-  symlinkSync,
-  unlinkSync,
-  writeFileSync,
-} from 'node:fs';
+import { chmodSync, readFileSync, symlinkSync, unlinkSync } from 'node:fs';
 import nodePath from 'node:path';
 import process from 'node:process';
 
@@ -360,113 +353,6 @@ describe('write-time annotation gate', () => {
   });
 
   describe('Rule 1: Marking a TDD checkbox requires a SHA or skip reason', () => {
-    it.each(['lowercase', 'spacing', 'rename', 'checked-case'] as const)(
-      'denies a %s retrospective edit before requesting receipts',
-      kind => {
-        const eligibilityId = '11111111-1111-4111-8111-111111111111';
-        const proofId = '22222222-2222-4222-8222-222222222222';
-        const row = `- [x] VERIFIED eligibility=${eligibilityId} proof=${proofId}`;
-        const checked = kind === 'rename' || kind === 'checked-case';
-        const initial = `### Scenario: example\n\n${checked ? row : '- [ ] VERIFIED'}\n`;
-        const setup = setupProject(initial, 'CKWE2D');
-        projectDirectory = setup.cwd;
-        const gateDirectory = createTemporaryDirectory();
-        gateDirectories.push(gateDirectory);
-        const gateCli = nodePath.join(gateDirectory, 'cli.js');
-        const log = nodePath.join(gateDirectory, 'called');
-        const identity = {
-          status: 'approved',
-          ticketId: 'CKWE2D',
-          scenario: kind === 'rename' ? 'renamed' : 'example',
-          ledger: '.safeword-project/tickets/CKWE2D/test-definitions.md',
-          eligibilityId,
-          proofId,
-        };
-        writeFileSync(
-          gateCli,
-          `require('node:fs').writeFileSync(${JSON.stringify(log)}, 'called'); process.stdout.write(${JSON.stringify(JSON.stringify({ state: 'healthy', data: identity }))});\n`,
-        );
-        let oldString = checked ? row : '- [ ] VERIFIED';
-        if (kind === 'rename') oldString = '### Scenario: example';
-        let newString = row.replace('VERIFIED', 'verified');
-        if (kind === 'spacing') newString = row.replace('] VERIFIED', ']  VERIFIED');
-        else if (kind === 'rename') newString = '### Scenario: renamed';
-        const result = runEditHook(setup.cwd, setup.testDefinitionsPath, oldString, newString, {
-          SAFEWORD_PLUGIN_CLI: gateCli,
-        });
-        const output = JSON.parse(result.stdout || '{}') as {
-          hookSpecificOutput?: { permissionDecision: string };
-        };
-        expect(output.hookSpecificOutput?.permissionDecision).toBe('deny');
-        expectHookDeny(result, 'VERIFIED');
-        expect(existsSync(log)).toBe(false);
-        expect(readFileSync(setup.testDefinitionsPath, 'utf8')).toBe(initial);
-      },
-    );
-
-    it('rejects retrospective proof on an unrelated ticket despite plausible receipt IDs', () => {
-      const setup = setupProject('### Scenario: example\n\n- [ ] VERIFIED\n');
-      projectDirectory = setup.cwd;
-      const gateDirectory = createTemporaryDirectory();
-      gateDirectories.push(gateDirectory);
-      const gateCli = nodePath.join(gateDirectory, 'cli.js');
-      writeFileSync(
-        gateCli,
-        `const ticket = process.argv[process.argv.indexOf('--ticket') + 1]; console.log(JSON.stringify({ state: ticket === 'CKWE2D' ? 'healthy' : 'action_required', findings: ticket === 'CKWE2D' ? [] : [{ message: 'Ticket is not eligible for retrospective proof.' }], data: { status: ticket === 'CKWE2D' ? 'approved' : 'blocked' } }));\n`,
-      );
-      const result = runEditHook(
-        setup.cwd,
-        setup.testDefinitionsPath,
-        '- [ ] VERIFIED',
-        '- [x] VERIFIED eligibility=11111111-1111-4111-8111-111111111111 proof=22222222-2222-4222-8222-222222222222',
-        { SAFEWORD_PLUGIN_CLI: gateCli },
-      );
-      expectHookDeny(result, 'Ticket is not eligible for retrospective proof.');
-    });
-
-    it('checks a valid VERIFIED edit against the installed gate and exact receipt identity', () => {
-      const setup = setupProject('### Scenario: example\n\n- [ ] VERIFIED\n', 'CKWE2D');
-      projectDirectory = setup.cwd;
-      const gateDirectory = createTemporaryDirectory();
-      gateDirectories.push(gateDirectory);
-      const gateCli = nodePath.join(gateDirectory, 'cli.js');
-      const eligibilityId = '11111111-1111-4111-8111-111111111111';
-      const proofId = '22222222-2222-4222-8222-222222222222';
-      const ledger = '.safeword-project/tickets/CKWE2D/test-definitions.md';
-      const run = () =>
-        runEditHook(
-          setup.cwd,
-          setup.testDefinitionsPath,
-          '- [ ] VERIFIED',
-          `- [x] VERIFIED eligibility=${eligibilityId} proof=${proofId}`,
-          { SAFEWORD_PLUGIN_CLI: gateCli },
-        );
-      const reply = (data: Record<string, string>, state = 'healthy') => {
-        writeFileSync(
-          gateCli,
-          `process.stdout.write(${JSON.stringify(JSON.stringify({ state, data }))});\n`,
-        );
-      };
-      const identity = {
-        status: 'approved',
-        ticketId: 'CKWE2D',
-        scenario: 'example',
-        ledger,
-        eligibilityId,
-        proofId,
-      };
-
-      reply(identity, 'action_required');
-      expectHookDeny(run(), 'Cannot mark VERIFIED');
-      for (const field of ['ticketId', 'scenario', 'ledger', 'eligibilityId', 'proofId'] as const) {
-        reply({ ...identity, [field]: 'wrong' });
-        expectHookDeny(run(), 'Cannot mark VERIFIED');
-      }
-      reply(identity);
-      const approved = run();
-      expectHookAllow(approved);
-    });
-
     it('Scenario 1: valid SHA annotation passes the write-time hook', () => {
       const setup = setupProject(
         '### Scenario: example\n\n- [ ] RED\n- [ ] GREEN\n- [ ] REFACTOR\n',

@@ -174,7 +174,7 @@ function dispatch(identity, envelope, directory, args = []) {
   const inputText = Object.values(envelope.tool_input).filter(value => typeof value === 'string').join('\n');
   const timeoutMilliseconds = /ticket\.md/u.test(inputText) && /status:\s*['"]?done\b/u.test(inputText)
     ? ${COMPLETION_HOOK_TIMEOUT_SECONDS * 1000}
-    : /\bVERIFIED\b/iu.test(inputText) ? 30_000 : 2_000;
+    : 2_000;
   return new Promise((resolve, reject) => {
     const child = spawn(identity.runtime_path, [identity.dispatcher_path, ...args], {
       cwd: directory,

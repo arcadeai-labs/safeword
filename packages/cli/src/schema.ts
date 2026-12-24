@@ -753,6 +753,8 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/templates/feature-spec-template.md',
     '.safeword/hooks/cursor/post-tool-skill-nudge.ts',
     '.safeword/hooks/post-tool-bypass-warn.ts',
+    '.safeword/hooks/lib/retrospective-gate.ts',
+    '.safeword/hooks/lib/retrospective-annotation.ts',
     // Legacy Codex assets are intentionally absent. Generic maintenance must
     // preserve them until explicit, proof-gated migration finalization.
   ],
@@ -904,11 +906,7 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
       template: 'hooks/lib/skill-invocation-log.ts',
     },
     '.safeword/hooks/lib/parse-annotation.ts': { template: 'hooks/lib/parse-annotation.ts' },
-    '.safeword/hooks/lib/retrospective-gate.ts': { template: 'hooks/lib/retrospective-gate.ts' },
     '.safeword/hooks/lib/safeword-cli.ts': { template: 'hooks/lib/safeword-cli.ts' },
-    '.safeword/hooks/lib/retrospective-annotation.ts': {
-      template: 'hooks/lib/retrospective-annotation.ts',
-    },
     '.safeword/hooks/lib/jtbd.ts': { template: 'hooks/lib/jtbd.ts' },
     '.safeword/hooks/lib/phase-provenance.ts': { template: 'hooks/lib/phase-provenance.ts' },
     '.safeword/hooks/lib/impl-plan.ts': { template: 'hooks/lib/impl-plan.ts' },

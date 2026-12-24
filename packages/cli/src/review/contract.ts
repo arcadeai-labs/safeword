@@ -9,9 +9,7 @@ export type ReviewKind =
   | 'plan-implementation'
   | 'plan-execution'
   | 'delivery-compatibility'
-  | 'executable-red'
-  | 'retrospective-eligibility'
-  | 'retrospective-proof';
+  | 'executable-red';
 export type ReviewPolicy = 'prefer' | 'off';
 export type RedEvidenceClass =
   'pure-contract' | 'simulated-host' | 'local-live-host' | 'external-live-host';
@@ -244,8 +242,6 @@ const REVIEW_KINDS = new Set<ReviewKind>([
   'plan-execution',
   'delivery-compatibility',
   'executable-red',
-  'retrospective-eligibility',
-  'retrospective-proof',
 ]);
 
 export function isReviewKind(value: unknown): value is ReviewKind {
