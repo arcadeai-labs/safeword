@@ -29,14 +29,14 @@ cd /path/to/your/project
 bunx safeword@latest install
 ```
 
-By default, this configures the project and installs both the Claude Code and
-Codex plugins. OpenCode, Grok Build and Antigravity stay untouched unless you explicitly select
-them:
+Safeword installs plugins in your user profile. A new project selects Claude Code and
+Codex by default. Each repository remembers its own selection in
+`.safeword/config.json`. To change it, list every agent you want in that repository.
 
 ```bash
-bunx safeword@latest install --agents=cursor
+bunx safeword@latest install --agents=grok-build
 # Or install every integration:
-bunx safeword@latest install --agents=claude,codex,opencode,cursor,antigravity
+bunx safeword@latest install --agents=claude,codex,opencode,grok-build,antigravity
 ```
 
 OpenCode is opt-in. Safeword bundles its OpenCode 2 plugin and enrolls the selected project in the OpenCode profile. The plugin provides the commands, agents, and skills.
@@ -50,7 +50,7 @@ bunx safeword@latest status --agents=opencode
 
 Conformance checks the CLI and TUI separately in disposable sessions. Run a tool in the enrolled project from each standalone runtime, then check status to confirm activation. OpenCode Desktop remains advisory.
 
-Uninstall removes the selected project's enrollment. The profile keeps the shared plugin entry while another project uses it.
+Removing a project leaves its profile plugins installed, even after the last project opts out.
 
 Antigravity CLI is opt-in. Include every agent you want to keep when changing the project selection.
 
@@ -80,24 +80,18 @@ unverified until native enforcement is demonstrated.
 bunx safeword@latest doctor
 ```
 
-**Claude activation scope.** `install` records Claude activation for this
-project in `.claude/settings.json`, so the repository declares its dependency
-and collaborators are prompted to install it after trusting the folder. Add
-`--scope user` to activate Safeword across every project in your Claude
-profile instead:
-
-```bash
-bunx safeword@latest install --agents=claude --scope user
-bunx safeword@latest claude status
-```
+**Project selection.** Each developer installs Safeword in their own profile.
+Skills may appear in other repositories and in apps that share that profile.
+Safeword hooks enforce project rules only where the agent is selected.
+To enable Claude alone, run `safeword install --agents=claude`, then
+`/reload-plugins` inside Claude Code. Check activation with `safeword claude status`.
+Use `safeword claude cleanup` for legacy hook diagnostics.
 
 Existing projects keep their working legacy Claude hooks until the exact current
 plugin successfully handles a prompt. That prompt then retires every byte and
 hook entry Safeword can prove came from a supported release. Clean migration is
 silent; edited, third-party, symlinked, or otherwise unrecognized content stays
-untouched and produces one plain-language advisory per Claude session. The
-project-scoped marketplace and enablement declarations remain committed so the
-next trusted teammate is offered the plugin normally.
+untouched and produces one plain-language advisory per Claude session.
 
 The explicit commands remain available for diagnosis and recovery:
 
@@ -138,15 +132,10 @@ legacy content is preserved and reported instead.
 - `.safeword/enrolled` - Marks the project as enrolled; Safeword hooks run only in enrolled projects
 - `.safeword/config.json` - Project configuration and detected language packs
 - `.mcp.json` - Context7, Playwright, and OpenAlex MCP servers
-- `.safeword/guides/`, `.safeword/templates/`, `.safeword/skills/`, and `.safeword/hooks/` - Cursor's project-local workflow runtime (only with `--agents=cursor`)
-- `.claude/settings.json` - Project-scoped Safeword Claude activation when Claude is selected
-- Safeword Claude plugin - Native skills, hooks, agents, guides, and templates cached by Claude; use `safeword install --agents=claude --scope user` for profile-wide activation
-- `.codex/config.toml` - Project bootstrap that enrolls each Codex profile at task start
-- Safeword Codex plugin - Profile-scoped skills and hooks following the verified `stable` channel
-- Safeword OpenCode profile delivery - Native plugin, commands, agents, and skills with activation and conformance evidence (only with `--agents=opencode`)
-- `.cursor/hooks.json`, `.cursor/rules/`, `.cursor/commands/`, `.cursor/mcp.json` - Cursor hooks, rules, slash commands, and MCP config (only with `--agents=cursor`)
+- `.safeword/enrolled` and `.safeword/config.json` record enrollment and agent selection.
+- `.codex/config.toml` contains the Codex startup check when Codex is selected.
 
-**Commit these to your repo** for team consistency.
+Commit the project configuration. Each developer keeps plugin files in their own user profile.
 
 ---
 
@@ -154,11 +143,11 @@ legacy content is preserved and reported instead.
 
 **Stack-agnostic** — Safeword is a process layer, not a framework opinion. It works alongside any stack — Next, Elysia, Astro, Django, Gin, whatever you use. Your application code and runtime dependencies are never touched.
 
-**Your agent config stays yours** — Safeword-owned hooks point Claude Code, Cursor, and Codex at the Safeword handbook (`SAFEWORD.md`): the copy inside the plugin for native plugins, or `.safeword/SAFEWORD.md` for Cursor and older project-hook installs. Claude plugin installation defaults to project-scoped activation in `.claude/settings.json`, while `--scope user` remains available for profile-wide activation; explicit native-update opt-outs are preserved. Codex install merges only its marked SessionStart bootstrap into `.codex/config.toml` and preserves unrelated configuration. Install does not create or add imports to customer-owned `AGENTS.md` or `CLAUDE.md`; existing project instructions remain yours.
+**Your agent config stays yours.** Claude keeps its native update preferences. Codex install merges only the marked SessionStart bootstrap into `.codex/config.toml`. Safeword leaves your `AGENTS.md` and `CLAUDE.md` instructions alone.
 
 **Dev-only tools** — Safeword installs ESLint, Prettier, supporting plugins, `jiti` for TypeScript config loading, plus the Gherkin acceptance lane (cucumber-js + tsx, and `typescript` when the project doesn't already have it), as `devDependencies` — in every project. A pure Go/Python/Rust repo gets a minimal `private: true` package.json created to host them (the lane's step definitions are TypeScript and test your app from the outside). These are development tools — they never ship with your application or affect your runtime.
 
-**AI guardrails, not human blockers** — Hooks and stricter linting rules only fire during AI agent sessions (Claude Code / Cursor / Codex / OpenCode events). They never run during normal human development. In repos that already use husky, install appends one warn-only line to `pre-commit`/`pre-push` (the boundary evidence check — it reports, never blocks, and `safeword uninstall --agents=none` removes it); safeword never installs a hook manager or blocks a commit.
+**AI guardrails, not human blockers** — Hooks and stricter linting rules only fire during AI agent sessions. They never run during normal human development. In repos that already use husky, install appends one warn-only line to `pre-commit`/`pre-push` (the boundary evidence check — it reports, never blocks, and `safeword uninstall --agents=none` removes it); safeword never installs a hook manager or blocks a commit.
 
 **Use in CI if you want** — Safeword adds `lint`, `lint:gherkin`, `format`, `format:check`, and `test:bdd` scripts to your `package.json` (the format scripts only when no other formatter is detected). You can wire these into your CI pipeline or precommit hooks — but it's your choice, not forced.
 
@@ -245,7 +234,7 @@ flowchart TD
 - **Review** — every ticket phase exit needs an independent review stamp by default (`reviewGate`); an end-of-session review prompt is opt-in (`stopQualityReview: true`).
 - **Done** — hard-blocked until `/verify` writes `verify.md` to the ticket. Draft pull requests remain available for CI or review evidence, but Claude Code, Codex, and Cursor block first-class GitHub CLI Ready commands until the ticket is verified done; Ready promotion still requires your explicit authorization.
 
-Project state remains local in `.safeword/` and the configured namespace root. Claude Code, Codex, and OpenCode load framework workflows from versioned profile deliveries; Cursor keeps its project-local rules and hooks. Missing transient state and its precise ignore rule are created on first use after enrollment, without running installation. Guides, principles, and learnings remain authored in-repo and are never invented by that lazy initialization.
+Project state remains local in `.safeword/` and the configured namespace root. Claude Code, Codex, OpenCode, Grok Build and Antigravity load their workflows from user profiles. Missing transient state and its precise ignore rule are created on first use after enrollment, without running installation. Guides, principles, and learnings remain authored in-repo and are never invented by that lazy initialization.
 
 ---
 
@@ -255,7 +244,7 @@ Safeword is built for people who ship software by directing an AI agent but don'
 
 - **When the agent gets stopped.** Safeword blocks the agent when it tries to skip a step — shipping code with no tests, or closing work it hasn't verified. A block is safeword protecting you, not an error: the message says what's needed and the next action to clear it.
 - **Work updates.** Expect a short explanation of the result and a recommendation when there’s a decision to make. Safeword checks completion evidence without asking for a rewrite just to change the format.
-- **`/explain`.** Any time a message doesn't make sense — a block, a verdict, or "where are we?" — type `/explain` for a plain-English version: what it means and what to do next. Works in Cursor (`/explain`), Claude Code (`/safeword:explain`), Codex (`safeword:explain`), and OpenCode (`/safeword-explain`).
+- **`/explain`.** Any time a message doesn't make sense — a block, a verdict, or "where are we?" — type `/explain` for a plain-English version: what it means and what to do next. Works in Claude Code (`/safeword:explain`), Codex (`safeword:explain`), and OpenCode (`/safeword-explain`).
 
 You direct in plain language; safeword keeps the agent honest. Auditing the code is the job it's doing for you.
 
@@ -263,22 +252,18 @@ You direct in plain language; safeword keeps the agent honest. Auditing the code
 
 ## What's Inside
 
-Key directories created in your project:
+Your user profile holds the plugin’s skills, hooks, guides and templates. Each project keeps its own files.
 
-- `.safeword/enrolled` and `.safeword/config.json` - Shared project enrollment and configuration
-- `.safeword/SAFEWORD.md` - Project copy of the handbook, only when Cursor or an older project-hook install reads it; native plugins ship their own
-- `<namespace-root>/tickets/` - Tickets for complex/multi-step work (context anchors)
-- `.safeword/guides/`, `.safeword/templates/`, and `.safeword/hooks/` - Cursor's project-local workflow runtime, only when Cursor is selected
-- Safeword Claude, Codex, and OpenCode plugins - Profile-scoped workflow skills, hooks, guides, and templates
-- `.cursor/rules/`, `.cursor/commands/` - Cursor rules and slash commands, only when Cursor is selected
+- `.safeword/enrolled` and `.safeword/config.json` record enrollment and the selected agents.
+- `<namespace-root>/tickets/` stores tickets and work logs.
+- Older project hooks may still use `.safeword/SAFEWORD.md`. New installations read the plugin’s handbook.
 
 ---
 
 ## Core Guides
 
 **Purpose**: Reusable methodology applicable to all projects. Guides and templates ship
-inside each agent's plugin; Cursor installs them under `.safeword/guides/` and
-`.safeword/templates/`.
+inside each agent's plugin.
 
 | Guide                           | Purpose                                                            | When to Read            |
 | ------------------------------- | ------------------------------------------------------------------ | ----------------------- |
@@ -389,7 +374,7 @@ inside each agent's plugin; Cursor installs them under `.safeword/guides/` and
 
 ## Hooks, Commands & Skills
 
-**Hooks**: TypeScript and shell automation organized by lifecycle and host. Session hooks load standing context, heal generated architecture, check dependencies, and manage resumable state. Pre/post-tool hooks guard owned configuration, enforce ticket phases, lint edits, record evidence, and protect Git/process boundaries. Stop hooks run verification, review, retro, and re-entry flows. Claude Code, Codex, and OpenCode execute their packaged hook authorities; Cursor uses the selected project-local adapters in `.safeword/hooks/`. The installed hook manifests—not a hand-maintained README list—are the source of truth.
+**Hooks**: TypeScript and shell automation organized by lifecycle and host. Session hooks load standing context, heal generated architecture, check dependencies, and manage resumable state. Pre/post-tool hooks guard owned configuration, enforce ticket phases, lint edits, record evidence, and protect Git/process boundaries. Stop hooks run verification, review, retro, and re-entry flows. See each installed plugin’s manifest for its hooks.
 
 Codex hooks live in the Safeword plugin and run through the CLI bundled with
 that exact plugin version, without a package-manager lookup at hook time. Install and verify
@@ -426,7 +411,7 @@ A ticket the session closed by an edit keeps its done gate owed: Stop blocks,
 even on a continuation Stop, until shared evidence passes. It never stages,
 commits, or opens a PR.
 
-**Skills**: On-demand workflows for planning, BDD/TDD, debugging, elicitation, architecture exploration, review, refactoring, verification, retrospectives, linting, testing, ticket management, and safe session closeout. Claude Code gets them from the Safeword plugin as `/safeword:<skill>`, Codex as `safeword:<skill>`, OpenCode as `/safeword-<skill>`, and Cursor as rules plus `.cursor/commands/`. The source of truth is `packages/cli/templates/skills/`; the plugin catalogues are generated from it. `finish-review` is internal: class-1 review workflows (those requiring independent/cross-model review, as opposed to class-2's self-verifiable checks) invoke it only after the CLI coordinator returns typed route exhaustion. Claude hides it from the slash menu; Cursor ships a `/finish-review` command file for that same fallback.
+**Skills**: On-demand workflows for planning, BDD/TDD, debugging, elicitation, architecture exploration, review, refactoring, verification, retrospectives, linting, testing, ticket management, and safe session closeout. Claude Code gets them from the Safeword plugin as `/safeword:<skill>`, Codex as `safeword:<skill>`, and OpenCode as `/safeword-<skill>`. The source of truth is `packages/cli/templates/skills/`; the plugin catalogues are generated from it. `finish-review` is internal: class-1 review workflows (those requiring independent/cross-model review, as opposed to class-2's self-verifiable checks) invoke it only after the CLI coordinator returns typed route exhaustion. Claude hides it from the slash menu; Cursor ships a `/finish-review` command file for that same fallback.
 
 Review keeps the existing Claude↔Codex pairing first, then tries OpenCode as a
 second independent runtime before same-agent headless review. OpenCode-authored
@@ -485,7 +470,7 @@ the reasoned skip remains an auditable escape hatch.
 
 **Language coding-skills** (auto-installed per language): when safeword detects a Go, Python, TypeScript, or Rust project, `install` installs a small third-party coding-skill for that language (via `npx skills`, into `.claude/skills/` and, where supported by the agent, `.agents/skills/`). These are third-party language helpers, not Safeword Codex workflow files. The Claude Code on-edit nudge points the agent at the matching skill the first time you edit that language in a scenario; Cursor's adapter is dormant pending platform bug #534. Best-effort — a missing network or installer error degrades to a warning, never blocks install. Note: frontier models already write most core idioms unaided, so this is a light nudge, not a transformation.
 
-**Commands**: Cursor gets explicit command files in `.cursor/commands/` (names below). Claude Code exposes the same workflows as `/safeword:<name>`, Codex as `safeword:<name>`, and OpenCode as `/safeword-<name>`.
+**Commands**: Claude Code exposes these workflows as `/safeword:<name>`, Codex as `safeword:<name>`, and OpenCode as `/safeword-<name>`.
 
 - `/audit` - Run architecture and dead code analysis
 - `/bdd` - Force BDD flow for current task
@@ -501,11 +486,10 @@ the reasoned skip remains an auditable escape hatch.
 - `/retro` - Run a session retrospective on demand
 - `/review-spec` - Author or review a ticket's scenarios
 - `/spike` - Resolve one build-only kill-risk with a bounded disposable experiment
-- `/testing` - Test writing guidance (Cursor command; Claude Code loads the skill automatically)
+- `/testing` - Test writing guidance (Claude Code loads the skill automatically)
 - `/verify` - Verify ticket criteria (tests, build, lint, scenarios, dep drift)
 
-Claude Code and Codex also expose `brainstorm`, `elicit`, and `figure-it-out` as skills (rules in
-Cursor). `self-review`, `tdd-review`, `finish-review`, `retro-filer`, and `ticket-system` run inside
+Claude Code and Codex also expose `brainstorm`, `elicit`, and `figure-it-out` as skills. `self-review`, `tdd-review`, `finish-review`, `retro-filer`, and `ticket-system` run inside
 other workflows rather than as user commands.
 
 Closeout can resume after its topic worktree has already been removed. The
@@ -522,7 +506,7 @@ Every retrospective outcome is advisory for cleanup, including missing identity,
 incomplete extraction, malformed output, filing failures, and pending drafts. The
 result still reports when cleanup could discard captured but unfiled learning.
 
-**MCP Servers** (in `.mcp.json`, plus `.cursor/mcp.json` when Cursor is selected): Auto-configured integrations
+**MCP Servers** (in `.mcp.json`): Auto-configured integrations
 
 - **context7** - Up-to-date library documentation lookup
 - **playwright** - Browser automation for testing
@@ -545,6 +529,13 @@ bunx safeword@latest install
 # Preview removal, then run the exact confirmation command Safeword prints.
 # Add --full to also remove unmodified tooling config and supporting packages.
 bunx safeword@latest uninstall
+
+# Disable only Codex in this repository.
+bunx safeword@latest uninstall --agents=codex
+
+# Remove Codex from your user profile for ALL repositories.
+# The repositories keep their saved selection.
+bunx safeword@latest uninstall --profile --agents=codex
 
 # Discover the stable agent interface
 bunx safeword@latest capabilities --json --no-input
@@ -607,8 +598,7 @@ marketplace replacement behavior before users depend on it.
 ### How Guide Imports Work
 
 Safeword-owned session hooks tell the agent to read the Safeword handbook,
-`SAFEWORD.md` (the plugin's copy for native plugins; `.safeword/SAFEWORD.md` for
-Cursor and older project-hook installs). SAFEWORD.md then routes agents to the relevant guides and templates. Customer `AGENTS.md` and
+`SAFEWORD.md` in the installed plugin. SAFEWORD.md then routes agents to the relevant guides and templates. Customer `AGENTS.md` and
 `CLAUDE.md` remain independent project context and are never required to import
 Safeword.
 
@@ -902,9 +892,9 @@ Follow the `versioning` skill: merge the release bump, tag the merge commit, and
 let `.github/workflows/release.yml` publish through npm OIDC. Do not run a normal
 release from a developer checkout.
 
-### CLI Parity (Claude Code / Cursor / Codex / OpenCode)
+### CLI plugin delivery
 
-The CLI installs matching workflow capabilities for each agent using its native surface.
+The CLI installs the selected plugins in your profile. Available hooks vary by host.
 
 **Source of truth:** `packages/cli/src/schema.ts` (project files) and `packages/cli/templates/` (workflow content)
 
@@ -913,7 +903,8 @@ The CLI installs matching workflow capabilities for each agent using its native 
 | Agent       | Workflow Surface                               | Commands / Hooks                                                    |
 | ----------- | ---------------------------------------------- | ------------------------------------------------------------------- |
 | Claude Code | Claude plugin skills (`plugin/skills/*`)       | `/safeword:<skill>`; `plugin/hooks/hooks.json`                      |
-| Cursor      | `.cursor/rules/{safeword-*,bdd-*}.mdc`         | `.cursor/commands/*.md`, `.cursor/hooks.json`                       |
+| Grok Build  | Profile skills                                 | Core plugin and host extension                                      |
+| Antigravity | Profile skills                                 | CLI plugin hooks                                                    |
 | Codex       | Codex plugin skills (`safeword:<skill>`)       | Plugin hooks call the CLI bundled with the installed plugin version |
 | OpenCode    | Profile-delivered skills (`/safeword-<skill>`) | Profile plugin, commands, and agents                                |
 

@@ -60,6 +60,7 @@ const environment = {
   XDG_DATA_HOME: path.join(home, 'data'),
   XDG_CACHE_HOME: path.join(home, 'cache'),
 };
+const profilePayload = path.join(profile, 'safeword', layout.directory);
 const config = path.join(profile, 'opencode.jsonc');
 const unrelated = path.join(root, 'user-plugin');
 mkdirSync(unrelated);
@@ -106,7 +107,8 @@ function install() {
   const result = cli('install', '--offline', '--no-modify', '--no-input');
   assert.equal(result.state, 'changed', JSON.stringify(result.findings));
   const receipt = JSON.parse(readFileSync(enrollment, 'utf8'));
-  assert.equal(receipt.package_directory, payload);
+  assert.equal(receipt.package_directory, profilePayload);
+  assert.equal(openCodeV2PayloadDigest(profilePayload), digest);
   assert.equal(receipt.project_directory, project);
   assert.equal(receipt.profile_directory, profile);
 }
@@ -168,6 +170,17 @@ assert.equal(
   'changed',
 );
 assert.equal(existsSync(enrollment), false);
+assert.equal(openCodeV2PayloadDigest(profilePayload), digest);
+assert.deepEqual(JSON.parse(readFileSync(config, 'utf8')).plugins, [
+  unrelated,
+  { package: profilePayload, options: { profileDirectory: profile } },
+]);
+const wide = cli('uninstall', '--profile', '--offline');
+assert.equal(
+  cli('uninstall', '--profile', '--offline', '--yes', '--plan', wide.data.plan.id).state,
+  'changed',
+);
+assert.equal(existsSync(profilePayload), false);
 assert.deepEqual(JSON.parse(readFileSync(config, 'utf8')), settings);
 assert.equal(readFileSync(entry, 'utf8'), userCode);
 

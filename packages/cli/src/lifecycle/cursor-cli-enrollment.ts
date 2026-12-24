@@ -52,7 +52,6 @@ function enrollmentFile(profile: string, project: string): string {
   return nodePath.join(profile, layout.enrollments, `${key(project)}.json`);
 }
 
-// The direct-load fixture uses the future public name. Never accept a saved Cursor alias.
 export function grokProjectSelection(project: string): 'selected' | 'idle' | 'repair' {
   const profile = process.env.GROK_HOME;
   const unreadable = () => {
@@ -66,13 +65,11 @@ export function grokProjectSelection(project: string): 'selected' | 'idle' | 're
   try {
     const value = projectInstallAgents(project);
     if (typeof value !== 'string') return unreadable();
-    const names = value.split(',').map(name => name.trim().toLowerCase());
-    if (names.includes('cursor')) return unreadable();
-    const selection = parseAgentSelection(
-      names.map(name => (name === 'grok-build' ? 'cursor' : name)).join(','),
-    );
+    const selection = parseAgentSelection(value);
     if (!selection.ok) return unreadable();
-    return names.includes('grok-build') ? 'selected' : 'idle';
+    return hasSafewordProjectMarker(project) && selection.selection.agents.includes('grok-build')
+      ? 'selected'
+      : 'idle';
   } catch {
     return unreadable();
   }

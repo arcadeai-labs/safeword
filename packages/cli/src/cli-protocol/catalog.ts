@@ -162,8 +162,7 @@ function agentSelectionOption(): CommandDefinition['registration']['options'][nu
 function claudeScopeOption(): CommandDefinition['registration']['options'][number] {
   return {
     flags: '--scope <scope>',
-    description: 'Claude activation boundary: this project or the current user profile',
-    defaultValue: 'project',
+    description: 'Legacy Claude scope option. Plugins install in the user profile.',
     valueKind: 'claude-plugin-scope',
   };
 }
@@ -230,6 +229,7 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
   command('plan', 'Preview reconciliation effects', 'plan', {
     syntax: 'plan [operation]',
     commandOptions: [
+      { flags: '--profile', description: 'Preview removal from the user profile for all projects' },
       agentSelectionOption(),
       claudeScopeOption(),
       { flags: '--no-modify', description: 'Do not plan an ESLint configuration edit' },
@@ -249,7 +249,7 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
   }),
   command(
     'uninstall',
-    'Deactivate selected Safeword project and agent state; preserve authored content; reinstall to recover',
+    'Deactivate Safeword in this project and preserve profile plugins. Recover with install. Use --profile to remove selected plugins for all projects',
     'destructive',
     {
       promptPolicy: 'confirm',
@@ -258,6 +258,10 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
       commandOptions: [
         agentSelectionOption(),
         claudeScopeOption(),
+        {
+          flags: '--profile',
+          description: 'Remove selected plugins for all projects, leaving repositories untouched',
+        },
         ...planConfirmationOptions({
           confirm: 'Confirm the supplied plan identity',
           plan: 'Identity of the exact plan being confirmed',
@@ -1095,7 +1099,10 @@ function projectOnlyUninstallAlias(name: 'remove' | 'reset'): CommandDefinition 
     registration: {
       syntax: name,
       options: canonicalOptions('uninstall').filter(
-        option => !option.flags.includes('--agents') && !option.flags.includes('--scope'),
+        option =>
+          !option.flags.includes('--agents') &&
+          !option.flags.includes('--scope') &&
+          !option.flags.includes('--profile'),
       ),
     },
   };

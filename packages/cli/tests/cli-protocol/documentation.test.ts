@@ -170,6 +170,6 @@ describe('public CLI documentation', () => {
     expect(reference).toContain('safeword retro-relay-discard <request-id> [--confirm]');
     expect(reference).toContain('### safeword codex clean-guidance');
     expect(reference).toContain('destructive deactivation');
-    expect(reference).toContain('Creates or merges only with `--agents=cursor`');
+    expect(reference).toContain('Selects which user-profile plugins run in this project');
   });
 });

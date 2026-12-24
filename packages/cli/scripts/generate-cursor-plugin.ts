@@ -4,8 +4,9 @@ import { parseArgs } from 'node:util';
 
 import rootPackage from '../../../package.json' with { type: 'json' };
 import { cursorPluginHookManifest, grokCliHookManifest } from '../src/cursor-plugin/bindings.js';
+import { writePortableCoreCatalogue } from '../src/host-contract/portable-core.js';
 import { generateOwnedPathsModule } from '../src/owned-paths.js';
-import { CURSOR_PLUGIN_LAYOUT, SAFEWORD_SCHEMA } from '../src/schema.js';
+import { CURSOR_PLUGIN_LAYOUT, PORTABLE_PLUGIN_LAYOUT, SAFEWORD_SCHEMA } from '../src/schema.js';
 import { VERSION } from '../src/version.js';
 import { generateTestingCore } from './generate-testing-core.js';
 import { buildPluginCliBundle, normalizePluginCliBundle } from './lib/build-plugin-cli-bundle.js';
@@ -13,7 +14,11 @@ import { publishFreshDirectory } from './lib/publish-fresh-directory.js';
 
 const packageRoot = nodePath.resolve(import.meta.dirname, '..');
 const { values } = parseArgs({
-  options: { output: { type: 'string' }, 'grok-cli': { type: 'boolean', default: false } },
+  options: {
+    'core-output': { type: 'string' },
+    output: { type: 'string' },
+    'grok-cli': { type: 'boolean', default: false },
+  },
   strict: true,
 });
 if (!values.output) throw new Error('Use --output <fresh plugin directory>');
@@ -47,6 +52,15 @@ await publishFreshDirectory(nodePath.resolve(values.output), async output => {
   );
   const cli = await buildPluginCliBundle(packageRoot, rootPackage.packageManager, 'Cursor');
   writeFileSync(nodePath.join(output, CURSOR_PLUGIN_LAYOUT.runtime), cli);
+  if (values['core-output']) {
+    await publishFreshDirectory(nodePath.resolve(values['core-output']), core => {
+      writePortableCoreCatalogue(nodePath.join(packageRoot, 'templates'), core, VERSION);
+      const runtime = nodePath.join(core, PORTABLE_PLUGIN_LAYOUT.runtime);
+      mkdirSync(nodePath.dirname(runtime), { recursive: true });
+      writeFileSync(runtime, cli);
+      return Promise.resolve();
+    });
+  }
   // @ts-expect-error -- this generator executes under pinned Bun.
   const dispatcher = await Bun.build({
     entrypoints: [nodePath.join(packageRoot, 'src/cursor-plugin/dispatch.ts')],

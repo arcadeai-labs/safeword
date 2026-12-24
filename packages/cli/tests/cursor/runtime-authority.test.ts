@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
@@ -8,27 +7,14 @@ import {
   assertCursorRuntimeAuthority,
   type RuntimeAuthorityAsset,
 } from '../../src/plugin-runtime-authority.js';
-import {
-  createTemporaryDirectory,
-  removeTemporaryDirectory,
-  SKIP_INSTALL_ENV,
-} from '../helpers.js';
+import { createTemporaryDirectory, removeTemporaryDirectory } from '../helpers.js';
+import { prepareLegacyProject } from '../helpers/legacy-project.js';
 
 const project = createTemporaryDirectory();
 const catalogue: RuntimeAuthorityAsset[] = [];
 
 beforeAll(() => {
-  const cli = nodePath.resolve(import.meta.dirname, '../../src/cli.ts');
-  const result = spawnSync(
-    'bun',
-    [cli, 'install', '--agents=cursor', '--no-modify', '--no-input', '--json'],
-    {
-      cwd: project,
-      encoding: 'utf8',
-      env: { ...process.env, ...SKIP_INSTALL_ENV },
-    },
-  );
-  expect(result.status, result.stderr || result.stdout).toBe(0);
+  prepareLegacyProject(project);
   catalogue.push(
     ...['.safeword/skills', '.cursor'].flatMap(root =>
       readdirSync(nodePath.join(project, root), { recursive: true, encoding: 'utf8' })

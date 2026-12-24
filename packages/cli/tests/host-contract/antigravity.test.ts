@@ -40,7 +40,7 @@ function fixture() {
     cwd,
     agents: ['antigravity'],
     operation: 'install',
-    scope: 'project',
+    scope: 'user',
     environment: { ...process.env, HOME: home },
   } as const;
   const adapter = PRODUCTION_INTEGRATIONS.find(row => row.id === 'antigravity');
@@ -187,13 +187,14 @@ it('uses the shared denial for native and portable shell calls and leaves unsele
   expect(run('killall node')).toBeUndefined();
 });
 
-it('keeps the shared profile until its last project leaves and preserves user additions', async () => {
+it('keeps the profile after the last project leaves and refuses to remove user additions', async () => {
   const { home, adapter, context, plugin } = fixture();
   const other = { ...context, cwd: nodePath.join(home, 'other') };
   mkdirSync(other.cwd);
   await adapter.install(context);
   await adapter.install(other);
-  await adapter.uninstall({ ...context, operation: 'uninstall' });
+  for (const project of [context, other])
+    await adapter.uninstall({ ...project, scope: 'project', operation: 'uninstall' });
   expect(existsSync(nodePath.join(plugin, 'hooks.json'))).toBe(true);
   const mine = nodePath.join(plugin, 'personal.md');
   writeFileSync(mine, 'mine');

@@ -17,7 +17,7 @@ import path from 'node:path';
 
 import { After, Given, Then, When } from '@cucumber/cucumber';
 
-import { readHistoricalTemplate } from '../packages/cli/tests/helpers/released-templates.js';
+import { readHistoricalTemplate } from '../packages/cli/tests/helpers/historical-releases.js';
 import type { SafewordWorld } from './world.js';
 
 const plugin = candidatePlugin;

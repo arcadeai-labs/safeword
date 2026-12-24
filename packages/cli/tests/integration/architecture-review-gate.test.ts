@@ -6,7 +6,6 @@
  * its impl-plan Decisions AND a matching design-review stamp. Default-off and
  * task/grandfathered exemptions covered too.
  */
-
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -24,9 +23,9 @@ import {
   createTypeScriptPackageJson,
   initGitRepo,
   removeTemporaryDirectory,
-  setupOrThrow,
   writeTestFile,
 } from '../helpers.js';
+import { prepareLegacyProject } from '../helpers/legacy-project.js';
 
 const REVIEW_ID = 'b3f1c2d4-0000-4000-8000-000000000019';
 const shared: { pluginDirectory: string; projectDirectory: string } = {
@@ -72,13 +71,13 @@ function writeReviewResponse(
   );
 }
 
-beforeAll(async () => {
+beforeAll(() => {
   shared.projectDirectory = createTemporaryDirectory();
   shared.pluginDirectory = mkdtempSync(nodePath.join(tmpdir(), 'architecture-review-cli-'));
   installReviewCli();
   createTypeScriptPackageJson(shared.projectDirectory);
   initGitRepo(shared.projectDirectory);
-  await setupOrThrow(shared.projectDirectory);
+  prepareLegacyProject(shared.projectDirectory);
 });
 
 afterAll(() => {

@@ -282,7 +282,7 @@ describe('Setup Command - Reconcile Integration', () => {
     it('should run setup successfully via CLI', async () => {
       createTypeScriptProjectReadyForSetup(temporaryDirectory);
 
-      const result = await runCli(['setup', '--agents=cursor'], { cwd: temporaryDirectory });
+      const result = await runCli(['setup', '--agents=none'], { cwd: temporaryDirectory });
 
       expect(result.exitCode, result.stderr).toBe(0);
       expect(result.stdout).toContain('Complete');

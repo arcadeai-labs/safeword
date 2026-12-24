@@ -207,7 +207,7 @@ function initializeHosts(world: UnifiedInstallWorld): void {
     ? `v${SAFEWORD_SCHEMA.version}`
     : 'stable';
   const officialClaudeSource = `${marketplaceUrl}#${marketplaceReference}`;
-  // Claude records project-scope state in the project's .claude/settings.json.
+  // The native Claude client writes plugin records to the user profile.
   // Merge rather than overwrite: Safeword writes its own keys there too
   // (marketplace auto-update, last-known-good fallback), and clobbering them
   // makes every install re-enable them, so a repeat install never converges.
@@ -218,7 +218,7 @@ function initializeHosts(world: UnifiedInstallWorld): void {
 exec "${process.execPath}" -e '
 const fs = require("node:fs");
 const path = require("node:path");
-const file = path.join(process.env.SAFEWORD_CLAUDE_PROJECT, ".claude/settings.json");
+const file = path.join(process.env.CLAUDE_CONFIG_DIR, "settings.json");
 let settings = {};
 try { settings = JSON.parse(fs.readFileSync(file, "utf8")); } catch {}
 if (process.argv[1] === "marketplace") {
@@ -259,21 +259,21 @@ case "$*" in
       echo '[]'
     fi
     ;;
-  'plugin marketplace add '*' --scope project')
+  'plugin marketplace add '*' --scope user')
     printf 'official' > "$SAFEWORD_CLAUDE_MARKETPLACE"
     "$SAFEWORD_MERGE_SETTINGS" marketplace
     ;;
-  'plugin install safeword@safeword --scope project'|'plugin update safeword@safeword --scope project'|'plugin enable safeword@safeword --scope project')
+  'plugin install safeword@safeword --scope user'|'plugin update safeword@safeword --scope user'|'plugin enable safeword@safeword --scope user')
     if [ -s "$SAFEWORD_CLAUDE_FAILURE" ]; then echo 'forced Claude failure' >&2; exit 3; fi
     printf 'enabled' > "$SAFEWORD_CLAUDE_STATE"
     "$SAFEWORD_MERGE_SETTINGS" enable
     ;;
-  'plugin uninstall safeword@safeword --scope project --keep-data')
+  'plugin uninstall safeword@safeword --scope user --keep-data')
     printf 'absent' > "$SAFEWORD_CLAUDE_STATE"
     ;;
   'plugin list --json')
     if [ "$(cat "$SAFEWORD_CLAUDE_STATE")" = 'enabled' ]; then
-      printf '[{"id":"safeword@safeword","version":"%s","enabled":true,"scope":"project","projectPath":"%s","installPath":"%s"}]\n' "$SAFEWORD_VERSION" "$SAFEWORD_CLAUDE_PROJECT" "$SAFEWORD_CLAUDE_PAYLOAD"
+      printf '[{"id":"safeword@safeword","version":"%s","enabled":true,"scope":"user","installPath":"%s"}]\n' "$SAFEWORD_VERSION" "$SAFEWORD_CLAUDE_PAYLOAD"
     else
       echo '[]'
     fi
@@ -361,7 +361,8 @@ exit 1
     SAFEWORD_CLAUDE_FAILURE: claudeFailure,
     SAFEWORD_CLAUDE_PAYLOAD: claudePayload,
     SAFEWORD_CLAUDE_SOURCE: officialClaudeSource,
-    SAFEWORD_CLAUDE_PROJECT: project,
+    CLAUDE_CONFIG_DIR: nodePath.join(root, '.claude'),
+    GROK_HOME: nodePath.join(root, '.grok'),
     SAFEWORD_MERGE_SETTINGS: mergeSettings,
     SAFEWORD_MARKETPLACE_URL: marketplaceUrl,
     SAFEWORD_MARKETPLACE_REF: marketplaceReference,
@@ -684,15 +685,12 @@ Then(
       selected.has('codex') ? 'enabled' : 'absent',
     );
     const project = requiredValue(this.projectRoot, 'project root');
-    assert.equal(
-      directoryDigest(nodePath.join(project, '.cursor')) === this.cursorBefore,
-      !selected.has('cursor'),
-    );
+    assert.equal(directoryDigest(nodePath.join(project, '.cursor')) === this.cursorBefore, true);
   },
 );
 
 Given(
-  'an unconfigured project whose core dependencies and Cursor assets are locally available',
+  'an unconfigured project whose core dependencies and Grok Build assets are locally available',
   function (this: UnifiedInstallWorld) {
     initializeHosts(this);
   },
@@ -705,13 +703,24 @@ When(
   },
 );
 
+function assertGrokProfile(world: UnifiedInstallWorld) {
+  const profile = nodePath.join(requiredValue(world.fixtureRoot, 'fixture root'), '.grok');
+  for (const manifest of ['safeword/plugin.json', 'safeword-cursor/.cursor-plugin/plugin.json']) {
+    assert.ok(existsSync(nodePath.join(profile, 'plugins', manifest)), manifest);
+  }
+  const settings = readFileSync(nodePath.join(profile, 'config.toml'), 'utf8');
+  assert.match(settings, /"safeword"/u);
+  assert.match(settings, /"safeword-cursor"/u);
+}
+
 Then(
-  'core project configuration and Cursor assets are installed without a network effect',
+  'core project configuration and Grok Build profile plugins are installed without a network effect',
   function (this: UnifiedInstallWorld) {
     assert.equal(this.result.exitCode, 0, this.result.stderr || this.result.stdout);
     const project = requiredValue(this.projectRoot, 'project root');
     assert.equal(existsSync(nodePath.join(project, '.safeword/enrolled')), true);
-    assert.notEqual(directoryDigest(nodePath.join(project, '.cursor')), this.cursorBefore);
+    assert.equal(directoryDigest(nodePath.join(project, '.cursor')), this.cursorBefore);
+    assertGrokProfile(this);
     const result = JSON.parse(this.result.stdout) as { effects?: { network?: unknown[] } };
     assert.deepEqual(result.effects?.network, []);
   },
@@ -795,20 +804,17 @@ When('the user runs uninstall without confirmation', function (this: UnifiedInst
   runRawCommand(this, ['uninstall']);
 });
 
-Then(
-  'an exact plan covers project, Claude, Codex, and Cursor',
-  function (this: UnifiedInstallWorld) {
-    assert.equal(this.result.exitCode, 2, this.result.stderr || this.result.stdout);
-    const envelope = JSON.parse(this.result.stdout) as {
-      data?: { plan?: { id?: string }; surfaces?: { name?: string }[] };
-    };
-    assert.match(envelope.data?.plan?.id ?? '', /^[a-f\d]{64}$/u);
-    assert.deepEqual(
-      envelope.data?.surfaces?.map(surface => surface.name),
-      ['project', 'claude', 'codex', 'cursor'],
-    );
-  },
-);
+Then('an exact plan covers only this project', function (this: UnifiedInstallWorld) {
+  assert.equal(this.result.exitCode, 2, this.result.stderr || this.result.stdout);
+  const envelope = JSON.parse(this.result.stdout) as {
+    data?: { plan?: { id?: string }; surfaces?: { name?: string }[] };
+  };
+  assert.match(envelope.data?.plan?.id ?? '', /^[a-f\d]{64}$/u);
+  assert.deepEqual(
+    envelope.data?.surfaces?.map(surface => surface.name),
+    ['project'],
+  );
+});
 
 Then('no state is changed', function (this: UnifiedInstallWorld) {
   assert.equal(fixtureEffectDigest(this), this.fixtureBefore);
@@ -839,42 +845,54 @@ When('the user confirms that exact plan', function (this: UnifiedInstallWorld) {
   runRawCommand(this, ['uninstall', '--yes', '--plan', requiredValue(this.planId, 'plan id')]);
 });
 
-Then('only recognized Safeword-owned state is removed', function (this: UnifiedInstallWorld) {
-  assert.equal(this.result.exitCode, 0, this.result.stderr || this.result.stdout);
-  const project = requiredValue(this.projectRoot, 'project root');
-  assert.equal(existsSync(nodePath.join(project, '.safeword/enrolled')), false);
-  assert.equal(readFileSync(requiredValue(this.claudeState, 'Claude state'), 'utf8'), 'absent');
-  assert.equal(readFileSync(requiredValue(this.codexState, 'Codex state'), 'utf8'), 'absent');
-  assert.equal(
-    readFileSync(nodePath.join(project, 'CUSTOM.md'), 'utf8'),
-    'customer project content\n',
-  );
-  assert.equal(
-    readFileSync(requiredValue(this.unrelatedProfilePath, 'profile customer content'), 'utf8'),
-    'customer profile content\n',
-  );
-  assert.equal(directoryDigest(nodePath.join(project, '.cursor')), this.cursorBefore);
-});
+Then(
+  'only project enrollment is removed and both profile plugins remain installed',
+  function (this: UnifiedInstallWorld) {
+    assert.equal(this.result.exitCode, 0, this.result.stderr || this.result.stdout);
+    const project = requiredValue(this.projectRoot, 'project root');
+    assert.equal(existsSync(nodePath.join(project, '.safeword/enrolled')), false);
+    assert.equal(readFileSync(requiredValue(this.claudeState, 'Claude state'), 'utf8'), 'enabled');
+    assert.equal(readFileSync(requiredValue(this.codexState, 'Codex state'), 'utf8'), 'enabled');
+    assert.equal(
+      readFileSync(nodePath.join(project, 'CUSTOM.md'), 'utf8'),
+      'customer project content\n',
+    );
+    assert.equal(
+      readFileSync(requiredValue(this.unrelatedProfilePath, 'profile customer content'), 'utf8'),
+      'customer profile content\n',
+    );
+    assert.equal(directoryDigest(nodePath.join(project, '.cursor')), this.cursorBefore);
+  },
+);
+
+When(
+  'the user previews and confirms removal of both profile plugins',
+  function (this: UnifiedInstallWorld) {
+    const args = ['uninstall', '--profile', '--agents=claude,codex'];
+    runRawCommand(this, args);
+    const { data } = JSON.parse(this.result.stdout);
+    assert.equal(this.result.exitCode, 2);
+    assert.deepEqual(
+      data.surfaces.map((surface: { name: string }) => surface.name),
+      ['claude', 'codex'],
+    );
+    runRawCommand(this, [...args, '--yes', '--plan', data.plan.id]);
+    assert.equal(this.result.exitCode, 0, this.result.stdout);
+    for (const file of [this.claudeState, this.codexState])
+      assert.equal(readFileSync(requiredValue(file, 'plugin state'), 'utf8'), 'absent');
+    assert.equal(
+      readFileSync(requiredValue(this.unrelatedProfilePath, 'customer file'), 'utf8'),
+      'customer profile content\n',
+    );
+  },
+);
 
 Then(
-  'backup and recovery actions are reported where required',
+  'the profile uninstall offers recovery for both plugins',
   function (this: UnifiedInstallWorld) {
     const envelope = JSON.parse(this.result.stdout) as { recovery?: { command?: string }[] };
     const recovery = envelope.recovery?.map(action => action.command ?? '') ?? [];
-    // Claude's recovery names the scope it removed, so reinstalling restores
-    // the same activation boundary rather than silently changing it.
-    assert.equal(
-      recovery.some(command =>
-        /^safeword install --agents=claude --scope (?:project|user)$/u.test(command),
-      ),
-      true,
-      JSON.stringify(recovery),
-    );
-    assert.equal(
-      recovery.includes('safeword install --agents=codex'),
-      true,
-      JSON.stringify(recovery),
-    );
+    assert.deepEqual(recovery, ['safeword claude install', 'safeword codex install']);
   },
 );
 
@@ -887,7 +905,10 @@ Given(
     const envelope = JSON.parse(this.result.stdout) as { data?: { plan?: { id?: string } } };
     this.planId = envelope.data?.plan?.id;
     assert.match(this.planId ?? '', /^[a-f\d]{64}$/u);
-    writeFileSync(requiredValue(this.claudeState, 'Claude state'), 'absent');
+    writeFileSync(
+      nodePath.join(requiredValue(this.projectRoot, 'project'), '.safeword/config.json'),
+      JSON.stringify({ installAgents: 'codex' }),
+    );
     this.fixtureBefore = fixtureEffectDigest(this);
   },
 );
@@ -956,7 +977,9 @@ Then(
     assert.equal(envelope.data.plan.command, this.lifecycleOperation);
     assert.deepEqual(
       envelope.data.surfaces.map(surface => surface.name),
-      ['project', ...(this.selectedAgents ?? [])],
+      this.lifecycleOperation === 'uninstall'
+        ? ['project']
+        : ['project', ...(this.selectedAgents ?? [])],
     );
     assertSelectedProfilePlan(this.lifecycleOperation, this.selectedAgents ?? [], envelope);
   },
@@ -968,21 +991,23 @@ Then('no effect is applied', function (this: UnifiedInstallWorld) {
 
 When('the user previews user-scoped Claude uninstall', function (this: UnifiedInstallWorld) {
   this.fixtureBefore = fixtureEffectDigest(this);
-  runRawCommand(this, ['plan', 'uninstall', '--agents=claude', '--scope=user']);
+  runRawCommand(this, ['plan', 'uninstall', '--agents=claude', '--profile']);
 });
 
 Then(
-  'the plan reports no removable user-scoped Claude installation',
+  'the plan removes only the user-scoped Claude installation',
   function (this: UnifiedInstallWorld) {
-    assert.equal(this.result.exitCode, 0, this.result.stderr || this.result.stdout);
-    const envelope = JSON.parse(this.result.stdout) as {
-      next_actions?: { command?: string }[];
-      data?: { plan?: { effects?: { destructive?: { target?: string }[] } } };
-    };
-    // Only project-scoped Claude and Codex are installed. There is no user
-    // plugin to remove, and Codex still needs the shared project enrollment.
-    assert.deepEqual(envelope.next_actions, []);
-    assert.deepEqual(envelope.data?.plan?.effects?.destructive, []);
+    assert.equal(this.result.exitCode, 2, this.result.stdout);
+    const { data, next_actions } = JSON.parse(this.result.stdout);
+    assert.deepEqual(
+      data.surfaces.map((surface: { name: string }) => surface.name),
+      ['claude'],
+    );
+    assert.equal(data.plan.effects.destructive.length, 1);
+    assert.equal(
+      next_actions[0].command,
+      `safeword uninstall --agents=claude --profile --yes --plan ${data.plan.id}`,
+    );
   },
 );
 
@@ -992,7 +1017,7 @@ Given('an unconfigured project', function (this: UnifiedInstallWorld) {
 
 Then('the selector error names the supported values', function (this: UnifiedInstallWorld) {
   assert.equal(this.result.exitCode, 1);
-  assert.match(this.result.stdout, /claude, codex, opencode, cursor, antigravity, or none/u);
+  assert.match(this.result.stdout, /claude, codex, opencode, grok-build, antigravity, or none/u);
 });
 
 Then('no project or agent effect occurs', function (this: UnifiedInstallWorld) {
@@ -1093,11 +1118,12 @@ Then('no Cursor file or directory is created', function (this: UnifiedInstallWor
 });
 
 Then(
-  'core project configuration and Safeword-owned Cursor assets are installed',
+  'core project configuration and Grok Build profile plugins are installed',
   function (this: UnifiedInstallWorld) {
     const project = requiredValue(this.projectRoot, 'project root');
     assert.equal(existsSync(nodePath.join(project, '.safeword/enrolled')), true);
-    assert.equal(existsSync(nodePath.join(project, '.cursor')), true);
+    assert.equal(existsSync(nodePath.join(project, '.cursor')), false);
+    assertGrokProfile(this);
   },
 );
 
@@ -1116,18 +1142,10 @@ Given(
 );
 
 Then(
-  'Safeword Cursor entries are reconciled without replacing unrelated content',
+  'Grok Build profile plugins are installed without replacing unrelated content',
   function (this: UnifiedInstallWorld) {
     const project = requiredValue(this.projectRoot, 'project root');
-    // The positive half of the claim: a no-op install would preserve both
-    // files below and prove nothing, so require the owned entries too.
-    const owned = Object.keys(SAFEWORD_SCHEMA.ownedFiles).filter(path =>
-      path.startsWith('.cursor/'),
-    );
-    assert.ok(owned.length > 0, 'schema declares no Safeword-owned Cursor files');
-    for (const path of owned) {
-      assert.equal(existsSync(nodePath.join(project, path)), true, path);
-    }
+    assertGrokProfile(this);
     assert.equal(
       readFileSync(nodePath.join(project, '.cursor/customer.json'), 'utf8'),
       '{"ownedBy":"customer"}\n',
@@ -2129,13 +2147,13 @@ Given(
   'an apply would require an effect not present in the reviewed plan',
   function (this: UnifiedInstallWorld) {
     initializeHosts(this);
-    runInstall(this, ['--agents', 'cursor']);
+    runInstall(this, ['--agents', 'none']);
     assert.equal(this.result.exitCode, 0, this.result.stderr || this.result.stdout);
     const project = requiredValue(this.projectRoot, 'project root');
-    const managedPath = nodePath.join(project, '.safeword/templates/work-log-template.md');
+    const managedPath = nodePath.join(project, '.safeword/version');
     this.unplannedContent = readFileSync(managedPath, 'utf8');
     rmSync(managedPath);
-    runRawCommand(this, ['uninstall', '--agents', 'cursor']);
+    runRawCommand(this, ['uninstall', '--agents', 'none']);
     const envelope = JSON.parse(this.result.stdout) as { data?: { plan?: { id?: string } } };
     this.planId = envelope.data?.plan?.id;
     assert.match(this.planId ?? '', /^[a-f\d]{64}$/u);
@@ -2148,7 +2166,7 @@ When('the user confirms that plan', function (this: UnifiedInstallWorld) {
   runRawCommand(this, [
     'uninstall',
     '--agents',
-    'cursor',
+    'none',
     '--yes',
     '--plan',
     requiredValue(this.planId, 'plan id'),
@@ -2339,8 +2357,11 @@ Then('the human result names each surface and its outcome', function (this: Unif
   assert.match(this.result.stdout, /Codex: (?:ready|updated|needs attention)/u);
 });
 
-Then('Cursor is identified as not selected', function (this: UnifiedInstallWorld) {
-  assert.match(this.result.stdout, /Cursor: not selected/u);
+Then('no unselected plugin is reported as installed', function (this: UnifiedInstallWorld) {
+  assert.doesNotMatch(
+    this.result.stdout,
+    /(?:Cursor|Grok Build|OpenCode|Antigravity): (?:ready|updated)/u,
+  );
 });
 
 Given(

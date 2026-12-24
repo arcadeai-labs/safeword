@@ -30,6 +30,7 @@ import {
   resourceRevisionContext,
   validatedResourceRevision,
 } from '../codex-plugin/resource-revision.js';
+import { projectSelects } from '../lifecycle/project-selection.js';
 import { generateOwnedPathsModule } from '../owned-paths.js';
 import { SAFEWORD_SCHEMA } from '../schema.js';
 import {
@@ -1110,13 +1111,15 @@ export async function codexHook(
   }
   // Native commands start outside project configuration; the host supplies cwd.
   const input = options.pluginHook === true ? parseCodexHookInput(await readStdin()) : undefined;
-  const projectDirectory = resolveCodexProjectDirectory(input?.cwd ?? process.cwd());
+  const { cwd = process.cwd(), session_id: sessionId } = input ?? {};
+  const projectDirectory = resolveCodexProjectDirectory(cwd);
   if (options.pluginHook === true) {
     requireNativeProject(input, normalized);
+    if (!projectSelects(projectDirectory, 'codex')) return;
     try {
       recordCodexHookProof(normalized, process.env, new Date(), {
         projectDirectory,
-        sessionId: input?.session_id,
+        sessionId,
       });
     } catch {
       // Proof is advisory state. A read-only or malformed CODEX_HOME must never

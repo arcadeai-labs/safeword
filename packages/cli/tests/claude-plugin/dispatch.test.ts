@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -43,6 +44,13 @@ function temporary(prefix: string): string {
   const root = mkdtempSync(nodePath.join(tmpdir(), prefix));
   roots.push(root);
   return root;
+}
+
+function enrolledProject(prefix: string) {
+  const directory = temporary(prefix);
+  mkdirSync(nodePath.join(directory, '.safeword'));
+  writeFileSync(nodePath.join(directory, '.safeword/enrolled'), '');
+  return directory;
 }
 
 function releasedAsset(projectDirectory: string): string {
@@ -210,8 +218,27 @@ function refreshPluginIdentity(pluginRoot: string, changedAssets: readonly strin
 }
 
 describe('Claude plugin dispatcher', () => {
+  it('leaves a project alone until it enrolls and selects Claude', () => {
+    const directory = temporary('claude-idle-');
+    const data = temporary('claude-idle-data-');
+    const config = temporary('claude-idle-config-');
+    const checkIdle = () => {
+      const result = dispatchPrompt(directory, data, config, 'unselected');
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toBe('');
+      expect(result.stderr).toBe('');
+      expect(readdirSync(data)).toEqual([]);
+    };
+    checkIdle();
+    const local = nodePath.join(directory, '.safeword');
+    mkdirSync(local);
+    writeFileSync(nodePath.join(local, 'enrolled'), '');
+    writeFileSync(nodePath.join(local, 'config.json'), JSON.stringify({ installAgents: 'codex' }));
+    checkIdle();
+  });
+
   it('runs prompt hooks after desktop sync normalizes skill front matter', () => {
-    const projectDirectory = temporary('safeword-plugin-desktop-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-desktop-project-');
     const pluginData = temporary('safeword-plugin-desktop-data-');
     const configDirectory = temporary('safeword-plugin-desktop-config-');
     const pluginRoot = nodePath.join(temporary('safeword-plugin-desktop-root-'), 'plugin');
@@ -249,7 +276,7 @@ describe('Claude plugin dispatcher', () => {
   it.each(['metadata', 'body', 'runtime', 'malformed-metadata'])(
     'rejects changed %s after desktop sync normalizes a skill',
     mutation => {
-      const projectDirectory = temporary('safeword-plugin-desktop-damage-project-');
+      const projectDirectory = enrolledProject('safeword-plugin-desktop-damage-project-');
       const pluginData = temporary('safeword-plugin-desktop-damage-data-');
       const configDirectory = temporary('safeword-plugin-desktop-damage-config-');
       const pluginRoot = nodePath.join(temporary('safeword-plugin-desktop-damage-root-'), 'plugin');
@@ -308,9 +335,8 @@ describe('Claude plugin dispatcher', () => {
   );
 
   it('passes the bundled CLI path to aggregate child hooks', () => {
-    const projectDirectory = temporary('safeword-plugin-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-project-');
     const pluginData = temporary('safeword-plugin-data-');
-    mkdirSync(nodePath.join(projectDirectory, '.safeword'));
     const environment = isolatedClaudeEnvironment(projectDirectory, pluginData);
     delete environment.SAFEWORD_PLUGIN_CLI;
 
@@ -340,9 +366,8 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('replaces an inherited CLI override with the verified bundled path', () => {
-    const projectDirectory = temporary('safeword-plugin-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-project-');
     const pluginData = temporary('safeword-plugin-data-');
-    mkdirSync(nodePath.join(projectDirectory, '.safeword'));
     const environment = isolatedClaudeEnvironment(projectDirectory, pluginData);
     environment.SAFEWORD_PLUGIN_CLI = nodePath.join(temporary('untrusted-cli-'), 'cli.js');
 
@@ -373,9 +398,8 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('points the SessionStart context hook at the packaged handbook instead of project-local .safeword', () => {
-    const projectDirectory = temporary('safeword-plugin-packaged-context-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-packaged-context-project-');
     const pluginData = temporary('safeword-plugin-packaged-context-data-');
-    mkdirSync(nodePath.join(projectDirectory, '.safeword'), { recursive: true });
     writeFileSync(
       nodePath.join(projectDirectory, '.safeword', 'SAFEWORD.md'),
       'PROJECT-LOCAL INSTRUCTIONS MUST NOT APPEAR',
@@ -413,12 +437,11 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('fails loudly without naming the project handbook when the plugin lacks its own', () => {
-    const projectDirectory = temporary('safeword-plugin-missing-handbook-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-missing-handbook-project-');
     const pluginData = temporary('safeword-plugin-missing-handbook-data-');
     const pluginRoot = nodePath.join(temporary('safeword-plugin-missing-handbook-root-'), 'plugin');
     cpSync(PLUGIN_ROOT, pluginRoot, { recursive: true });
     rmSync(nodePath.join(pluginRoot, 'resources', 'SAFEWORD.md'));
-    mkdirSync(nodePath.join(projectDirectory, '.safeword'), { recursive: true });
     writeFileSync(nodePath.join(projectDirectory, '.safeword', 'SAFEWORD.md'), '# Stale copy\n');
 
     const result = dispatchEvent(projectDirectory, pluginData, undefined, 'missing-handbook', {
@@ -439,9 +462,8 @@ describe('Claude plugin dispatcher', () => {
   ])(
     'the installed SessionStart event group instructs the handbook read on $source: $instructsRead',
     ({ source, instructsRead }) => {
-      const projectDirectory = temporary(`safeword-plugin-session-${source}-project-`);
+      const projectDirectory = enrolledProject(`safeword-plugin-session-${source}-project-`);
       const pluginData = temporary(`safeword-plugin-session-${source}-data-`);
-      mkdirSync(nodePath.join(projectDirectory, '.safeword'), { recursive: true });
       writeFileSync(nodePath.join(projectDirectory, '.safeword', 'SAFEWORD.md'), '# Handbook\n');
 
       const result = dispatchEvent(projectDirectory, pluginData, undefined, `session-${source}`, {
@@ -460,10 +482,9 @@ describe('Claude plugin dispatcher', () => {
   it.each([undefined, '0.83.1'])(
     'reports the running plugin version with project version %s',
     projectVersion => {
-      const projectDirectory = temporary('safeword-plugin-version-project-');
+      const projectDirectory = enrolledProject('safeword-plugin-version-project-');
       const pluginData = temporary('safeword-plugin-version-data-');
       const safewordDirectory = nodePath.join(projectDirectory, '.safeword');
-      mkdirSync(safewordDirectory);
       writeFileSync(nodePath.join(safewordDirectory, 'SAFEWORD.md'), '# Handbook\n');
       if (projectVersion !== undefined)
         writeFileSync(nodePath.join(safewordDirectory, 'version'), projectVersion);
@@ -482,7 +503,7 @@ describe('Claude plugin dispatcher', () => {
   it.each(['', '0.83.2'])(
     'warns at startup when the plugin identity version is %j',
     pluginVersion => {
-      const projectDirectory = temporary('safeword-plugin-damaged-version-project-');
+      const projectDirectory = enrolledProject('safeword-plugin-damaged-version-project-');
       const pluginData = temporary('safeword-plugin-damaged-version-data-');
       const pluginRoot = nodePath.join(
         temporary('safeword-plugin-damaged-version-root-'),
@@ -493,7 +514,6 @@ describe('Claude plugin dispatcher', () => {
       const identity = JSON.parse(readFileSync(identityPath, 'utf8'));
       writeFileSync(identityPath, JSON.stringify({ ...identity, plugin_version: pluginVersion }));
       const safewordDirectory = nodePath.join(projectDirectory, '.safeword');
-      mkdirSync(safewordDirectory);
       writeFileSync(nodePath.join(safewordDirectory, 'SAFEWORD.md'), '# Handbook\n');
       writeFileSync(nodePath.join(safewordDirectory, 'version'), '0.83.1\n');
 
@@ -513,7 +533,7 @@ describe('Claude plugin dispatcher', () => {
   );
 
   it('does not let stale Setup metadata suppress SessionStart proof', () => {
-    const projectDirectory = temporary('safeword-plugin-stale-smoke-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-stale-smoke-project-');
     const pluginData = temporary('safeword-plugin-stale-smoke-data-');
     const identity = JSON.parse(readFileSync(nodePath.join(PLUGIN_ROOT, 'identity.json'), 'utf8'));
     const staleSmokePath = nodePath.join(pluginData, 'cache-smoke-v1.json');
@@ -550,7 +570,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('records prompt proof without requiring the host plugin-data variable', () => {
-    const projectDirectory = temporary('safeword-plugin-proof-fallback-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-proof-fallback-project-');
     const pluginData = temporary('safeword-plugin-unused-data-');
     const configDirectory = temporary('safeword-plugin-proof-fallback-config-');
 
@@ -574,7 +594,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('records SessionStart proof through the config fallback when plugin data is not exported', () => {
-    const projectDirectory = temporary('safeword-plugin-data-fallback-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-data-fallback-project-');
     const pluginData = temporary('safeword-plugin-data-fallback-unused-');
     const configDirectory = temporary('safeword-plugin-data-fallback-config-');
     const environment = isolatedClaudeEnvironment(projectDirectory, pluginData);
@@ -603,7 +623,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('automatically contracts a released project through the generated runtime', () => {
-    const projectDirectory = temporary('safeword-plugin-migration-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-migration-project-');
     const pluginData = temporary('safeword-plugin-migration-data-');
     const configDirectory = temporary('safeword-plugin-migration-config-');
     const marketplace = { source: { source: 'github', repo: 'ArcadeAI/safeword' } };
@@ -628,7 +648,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('rescans when legacy integration appears after a clean marker', () => {
-    const projectDirectory = temporary('safeword-plugin-reintroduced-legacy-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-reintroduced-legacy-project-');
     const pluginData = temporary('safeword-plugin-reintroduced-legacy-data-');
     const configDirectory = temporary('safeword-plugin-reintroduced-legacy-config-');
 
@@ -643,7 +663,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('retries migration despite cached transient-error attention', () => {
-    const projectDirectory = temporary('safeword-plugin-transient-attention-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-transient-attention-project-');
     const pluginData = temporary('safeword-plugin-transient-attention-data-');
     const configDirectory = temporary('safeword-plugin-transient-attention-config-');
     const target = releasedAsset(projectDirectory);
@@ -669,7 +689,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('does not record proof or migrate when a direct hook command is missing', () => {
-    const projectDirectory = temporary('safeword-plugin-empty-command-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-empty-command-project-');
     const pluginData = temporary('safeword-plugin-empty-command-data-');
     const target = releasedAsset(projectDirectory);
     promptSettings(projectDirectory, { source: { source: 'github', repo: 'ArcadeAI/safeword' } });
@@ -696,7 +716,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('explains when a configured hook executable cannot start', () => {
-    const projectDirectory = temporary('safeword-plugin-missing-executable-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-missing-executable-project-');
     const pluginData = temporary('safeword-plugin-missing-executable-data-');
     const environment = isolatedClaudeEnvironment(projectDirectory, pluginData);
     const missingExecutable = nodePath.join(projectDirectory, 'missing-hook-executable');
@@ -733,7 +753,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('uses the hook cwd when Claude omits CLAUDE_PROJECT_DIR', () => {
-    const projectDirectory = temporary('safeword-plugin-cwd-fallback-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-cwd-fallback-project-');
     const pluginData = temporary('safeword-plugin-cwd-fallback-data-');
     const configDirectory = temporary('safeword-plugin-cwd-fallback-config-');
     const pluginRoot = nodePath.join(temporary('safeword-plugin-cwd-fallback-root-'), 'plugin');
@@ -767,7 +787,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('recognizes exact legacy hook authority in Claude JSONC settings', () => {
-    const projectDirectory = temporary('safeword-plugin-jsonc-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-jsonc-project-');
     const pluginData = temporary('safeword-plugin-jsonc-data-');
     const configDirectory = temporary('safeword-plugin-jsonc-config-');
     const pluginRoot = nodePath.join(temporary('safeword-plugin-jsonc-root-'), 'plugin');
@@ -800,7 +820,7 @@ describe('Claude plugin dispatcher', () => {
   it.each(['project-local', 'user'] as const)(
     'recognizes exact legacy hook authority in %s settings',
     settingsScope => {
-      const projectDirectory = temporary(`safeword-plugin-${settingsScope}-project-`);
+      const projectDirectory = enrolledProject(`safeword-plugin-${settingsScope}-project-`);
       const pluginData = temporary(`safeword-plugin-${settingsScope}-data-`);
       const configDirectory = temporary(`safeword-plugin-${settingsScope}-config-`);
       const pluginRoot = nodePath.join(
@@ -840,7 +860,7 @@ describe('Claude plugin dispatcher', () => {
   );
 
   it('does not treat partially parsed malformed settings as legacy authority', () => {
-    const projectDirectory = temporary('safeword-plugin-malformed-settings-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-malformed-settings-project-');
     const pluginData = temporary('safeword-plugin-malformed-settings-data-');
     const configDirectory = temporary('safeword-plugin-malformed-settings-config-');
     const pluginRoot = nodePath.join(
@@ -870,7 +890,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('does not let an unrecognized legacy-looking entry suppress native hooks', () => {
-    const projectDirectory = temporary('safeword-plugin-unrecognized-authority-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-unrecognized-authority-project-');
     const pluginData = temporary('safeword-plugin-unrecognized-authority-data-');
     const configDirectory = temporary('safeword-plugin-unrecognized-authority-config-');
     const pluginRoot = nodePath.join(
@@ -919,7 +939,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('does not let a corrupted historical hook suppress native hooks', () => {
-    const projectDirectory = temporary('safeword-plugin-corrupt-authority-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-corrupt-authority-project-');
     const pluginData = temporary('safeword-plugin-corrupt-authority-data-');
     const configDirectory = temporary('safeword-plugin-corrupt-authority-config-');
     const pluginRoot = nodePath.join(
@@ -951,7 +971,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('does not let a symlinked legacy hook directory suppress native hooks', () => {
-    const projectDirectory = temporary('safeword-plugin-symlink-authority-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-symlink-authority-project-');
     const pluginData = temporary('safeword-plugin-symlink-authority-data-');
     const configDirectory = temporary('safeword-plugin-symlink-authority-config-');
     const pluginRoot = nodePath.join(
@@ -992,7 +1012,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('treats valid non-object hook input as empty input', () => {
-    const projectDirectory = temporary('safeword-plugin-non-object-input-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-non-object-input-project-');
     const pluginData = temporary('safeword-plugin-non-object-input-data-');
     const pluginRoot = nodePath.join(temporary('safeword-plugin-non-object-input-root-'), 'plugin');
     cpSync(PLUGIN_ROOT, pluginRoot, { recursive: true });
@@ -1020,7 +1040,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('preserves legacy protection when execution proof cannot be recorded', () => {
-    const projectDirectory = temporary('safeword-plugin-proof-failure-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-proof-failure-project-');
     const pluginData = nodePath.join(temporary('safeword-plugin-proof-failure-data-'), 'not-a-dir');
     const configDirectory = temporary('safeword-plugin-proof-failure-config-');
     const target = releasedAsset(projectDirectory);
@@ -1034,7 +1054,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('reports a SessionStart proof failure without blocking the lifecycle event', () => {
-    const projectDirectory = temporary('safeword-plugin-session-proof-failure-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-session-proof-failure-project-');
     const pluginData = nodePath.join(
       temporary('safeword-plugin-session-proof-failure-data-'),
       'not-a-dir',
@@ -1139,7 +1159,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('ignores unreadable optional legacy settings without locking PreToolUse', () => {
-    const projectDirectory = temporary('safeword-plugin-settings-read-failure-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-settings-read-failure-project-');
     const pluginData = temporary('safeword-plugin-settings-read-failure-data-');
     const configDirectory = temporary('safeword-plugin-settings-read-failure-config-');
     const pluginRoot = nodePath.join(
@@ -1173,7 +1193,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('keeps post-verification lifecycle failures on the fail-closed path', () => {
-    const projectDirectory = temporary('safeword-plugin-functional-failure-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-functional-failure-project-');
     const pluginData = temporary('safeword-plugin-functional-failure-data-');
     const configDirectory = temporary('safeword-plugin-functional-failure-config-');
     const pluginRoot = nodePath.join(
@@ -1234,7 +1254,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('does not execute an aggregate manifest omitted from the verified inventory', () => {
-    const projectDirectory = temporary('safeword-plugin-inventory-gap-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-inventory-gap-project-');
     const pluginData = temporary('safeword-plugin-inventory-gap-data-');
     const configDirectory = temporary('safeword-plugin-inventory-gap-config-');
     const pluginRoot = nodePath.join(temporary('safeword-plugin-inventory-gap-root-'), 'plugin');
@@ -1260,7 +1280,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('rejects duplicate asset paths in a self-sealed inventory', () => {
-    const projectDirectory = temporary('safeword-plugin-duplicate-inventory-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-duplicate-inventory-project-');
     const pluginData = temporary('safeword-plugin-duplicate-inventory-data-');
     const configDirectory = temporary('safeword-plugin-duplicate-inventory-config-');
     const pluginRoot = nodePath.join(
@@ -1293,7 +1313,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('asks for user approval when a blockable hook has a damaged cache', () => {
-    const projectDirectory = temporary('safeword-plugin-blockable-damage-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-blockable-damage-project-');
     const pluginData = temporary('safeword-plugin-blockable-damage-data-');
     const configDirectory = temporary('safeword-plugin-blockable-damage-config-');
     const pluginRoot = nodePath.join(temporary('safeword-plugin-blockable-damage-root-'), 'plugin');
@@ -1328,7 +1348,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('asks for user approval when a listed plugin asset was modified', () => {
-    const projectDirectory = temporary('safeword-plugin-modified-repair-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-modified-repair-project-');
     const pluginData = temporary('safeword-plugin-modified-repair-data-');
     const configDirectory = temporary('safeword-plugin-modified-repair-config-');
     const pluginRoot = nodePath.join(temporary('safeword-plugin-modified-repair-root-'), 'plugin');
@@ -1355,7 +1375,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('asks for user approval with a framed error when a listed plugin asset is missing', () => {
-    const projectDirectory = temporary('safeword-plugin-missing-asset-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-missing-asset-project-');
     const pluginData = temporary('safeword-plugin-missing-asset-data-');
     const configDirectory = temporary('safeword-plugin-missing-asset-config-');
     const pluginRoot = nodePath.join(temporary('safeword-plugin-missing-asset-root-'), 'plugin');
@@ -1384,7 +1404,7 @@ describe('Claude plugin dispatcher', () => {
   it.each(['SessionStart', 'PostToolUse', 'Stop'])(
     'warns without executing %s hooks when the plugin cache is damaged',
     event => {
-      const projectDirectory = temporary('safeword-plugin-lifecycle-damage-project-');
+      const projectDirectory = enrolledProject('safeword-plugin-lifecycle-damage-project-');
       const pluginData = temporary('safeword-plugin-lifecycle-damage-data-');
       const configDirectory = temporary('safeword-plugin-lifecycle-damage-config-');
       const pluginRoot = nodePath.join(
@@ -1411,7 +1431,7 @@ describe('Claude plugin dispatcher', () => {
   );
 
   it('keeps repair available when an otherwise verified cache has an unlisted asset', () => {
-    const projectDirectory = temporary('safeword-plugin-unlisted-repair-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-unlisted-repair-project-');
     const pluginData = temporary('safeword-plugin-unlisted-repair-data-');
     const configDirectory = temporary('safeword-plugin-unlisted-repair-config-');
     const pluginRoot = nodePath.join(temporary('safeword-plugin-unlisted-repair-root-'), 'plugin');
@@ -1451,7 +1471,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('detects an unlisted file in a self-sealed plugin cache', () => {
-    const projectDirectory = temporary('safeword-plugin-unlisted-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-unlisted-project-');
     const pluginData = temporary('safeword-plugin-unlisted-data-');
     const configDirectory = temporary('safeword-plugin-unlisted-config-');
     const pluginRoot = nodePath.join(temporary('safeword-plugin-unlisted-root-'), 'plugin');
@@ -1470,7 +1490,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('rejects unlisted operating-system metadata in an otherwise verified cache', () => {
-    const projectDirectory = temporary('safeword-plugin-os-metadata-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-os-metadata-project-');
     const pluginData = temporary('safeword-plugin-os-metadata-data-');
     const configDirectory = temporary('safeword-plugin-os-metadata-config-');
     const pluginRoot = nodePath.join(temporary('safeword-plugin-os-metadata-root-'), 'plugin');
@@ -1486,7 +1506,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('returns one JSON response when a direct prompt hook also needs an advisory', () => {
-    const projectDirectory = temporary('safeword-plugin-direct-prompt-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-direct-prompt-project-');
     const pluginData = nodePath.join(temporary('safeword-plugin-direct-prompt-data-'), 'not-a-dir');
     blockChildren(pluginData);
     const result = spawnSync(
@@ -1518,7 +1538,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('lazily upgrades the legacy plugin-mode marker after current plugin proof', () => {
-    const projectDirectory = temporary('safeword-plugin-marker-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-marker-project-');
     const pluginData = temporary('safeword-plugin-marker-data-');
     const configDirectory = temporary('safeword-plugin-marker-config-');
     const markerDirectory = nodePath.join(projectDirectory, '.safeword/claude-plugin');
@@ -1540,7 +1560,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('reconciles legacy hooks that coexist with a stale plugin-mode marker', () => {
-    const projectDirectory = temporary('safeword-plugin-stale-marker-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-stale-marker-project-');
     const pluginData = temporary('safeword-plugin-stale-marker-data-');
     const configDirectory = temporary('safeword-plugin-stale-marker-config-');
     const target = releasedAsset(projectDirectory);
@@ -1565,7 +1585,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('keeps prompts nonblocking when sibling hook outputs conflict', () => {
-    const projectDirectory = temporary('safeword-plugin-conflict-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-conflict-project-');
     const pluginData = temporary('safeword-plugin-conflict-data-');
     const configDirectory = temporary('safeword-plugin-conflict-config-');
     const pluginRoot = nodePath.join(temporary('safeword-plugin-conflict-root-'), 'plugin');
@@ -1597,7 +1617,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('uses Claude precedence when blockable hooks return different authorization decisions', () => {
-    const projectDirectory = temporary('safeword-plugin-authorization-conflict-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-authorization-conflict-project-');
     const pluginData = temporary('safeword-plugin-authorization-conflict-data-');
     const configDirectory = temporary('safeword-plugin-authorization-conflict-config-');
     const pluginRoot = nodePath.join(
@@ -1648,7 +1668,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('prefers defer over ask when sibling PreToolUse hooks disagree', () => {
-    const projectDirectory = temporary('safeword-plugin-defer-precedence-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-defer-precedence-project-');
     const pluginData = temporary('safeword-plugin-defer-precedence-data-');
     const configDirectory = temporary('safeword-plugin-defer-precedence-config-');
     const pluginRoot = nodePath.join(temporary('safeword-plugin-defer-precedence-root-'), 'plugin');
@@ -1686,7 +1706,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('does not let login-profile output corrupt an aggregate authorization decision', () => {
-    const projectDirectory = temporary('safeword-plugin-login-profile-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-login-profile-project-');
     const pluginData = temporary('safeword-plugin-login-profile-data-');
     const configDirectory = temporary('safeword-plugin-login-profile-config-');
     const homeDirectory = temporary('safeword-plugin-login-profile-home-');
@@ -1727,7 +1747,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('matches aggregate tool hooks with the host matcher regex', () => {
-    const projectDirectory = temporary('safeword-plugin-tool-matcher-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-tool-matcher-project-');
     const pluginData = temporary('safeword-plugin-tool-matcher-data-');
     const configDirectory = temporary('safeword-plugin-tool-matcher-config-');
     const pluginRoot = nodePath.join(temporary('safeword-plugin-tool-matcher-root-'), 'plugin');
@@ -1812,7 +1832,7 @@ describe('Claude plugin dispatcher', () => {
     ['PreCompact', 'trigger', 'manual'],
     ['SessionEnd', 'reason', 'logout'],
   ] as const)('matches aggregate %s hooks on the documented %s field', (event, field, value) => {
-    const projectDirectory = temporary(`safeword-plugin-${event}-matcher-project-`);
+    const projectDirectory = enrolledProject(`safeword-plugin-${event}-matcher-project-`);
     const pluginData = temporary(`safeword-plugin-${event}-matcher-data-`);
     const configDirectory = temporary(`safeword-plugin-${event}-matcher-config-`);
     const pluginRoot = nodePath.join(temporary(`safeword-plugin-${event}-matcher-root-`), 'plugin');
@@ -1846,7 +1866,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('fails closed on a matcher-bearing event whose schema is unknown', () => {
-    const projectDirectory = temporary('safeword-plugin-unknown-matcher-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-unknown-matcher-project-');
     const pluginData = temporary('safeword-plugin-unknown-matcher-data-');
     const configDirectory = temporary('safeword-plugin-unknown-matcher-config-');
     const pluginRoot = nodePath.join(temporary('safeword-plugin-unknown-matcher-root-'), 'plugin');
@@ -1872,7 +1892,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('preserves distinct sibling messages when one is a substring of another', () => {
-    const projectDirectory = temporary('safeword-plugin-substring-message-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-substring-message-project-');
     const pluginData = temporary('safeword-plugin-substring-message-data-');
     const configDirectory = temporary('safeword-plugin-substring-message-config-');
     const pluginRoot = nodePath.join(
@@ -1911,7 +1931,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('returns Claude blocking status for unmergeable blockable hook output', () => {
-    const projectDirectory = temporary('safeword-plugin-unmergeable-output-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-unmergeable-output-project-');
     const pluginData = temporary('safeword-plugin-unmergeable-output-data-');
     const configDirectory = temporary('safeword-plugin-unmergeable-output-config-');
     const pluginRoot = nodePath.join(
@@ -1946,7 +1966,7 @@ describe('Claude plugin dispatcher', () => {
   it.each(['same entry', 'separate entries'])(
     'preserves startup sibling effects and context around a failed observer in %s',
     layout => {
-      const projectDirectory = temporary('safeword-plugin-startup-siblings-project-');
+      const projectDirectory = enrolledProject('safeword-plugin-startup-siblings-project-');
       const pluginData = temporary('safeword-plugin-startup-siblings-data-');
       const pluginRoot = nodePath.join(
         temporary('safeword-plugin-startup-siblings-root-'),
@@ -2010,7 +2030,7 @@ describe('Claude plugin dispatcher', () => {
   );
 
   it('fails closed when a sibling errors after an authorization denial', () => {
-    const projectDirectory = temporary('safeword-plugin-sibling-error-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-sibling-error-project-');
     const pluginData = temporary('safeword-plugin-sibling-error-data-');
     const configDirectory = temporary('safeword-plugin-sibling-error-config-');
     const pluginRoot = nodePath.join(temporary('safeword-plugin-sibling-error-root-'), 'plugin');
@@ -2043,7 +2063,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('blocks consistently when a prompt sibling hook fails after an earlier denial', () => {
-    const projectDirectory = temporary('safeword-plugin-prompt-sibling-error-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-prompt-sibling-error-project-');
     const pluginData = temporary('safeword-plugin-prompt-sibling-error-data-');
     const configDirectory = temporary('safeword-plugin-prompt-sibling-error-config-');
     const pluginRoot = nodePath.join(
@@ -2085,7 +2105,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('reports when sibling output is not parseable as authorization JSON', () => {
-    const projectDirectory = temporary('safeword-plugin-unparseable-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-unparseable-project-');
     const pluginData = temporary('safeword-plugin-unparseable-data-');
     const configDirectory = temporary('safeword-plugin-unparseable-config-');
     const pluginRoot = nodePath.join(temporary('safeword-plugin-unparseable-root-'), 'plugin');
@@ -2110,7 +2130,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('preserves legacy delivery when project and user declarations differ', () => {
-    const projectDirectory = temporary('safeword-plugin-overlap-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-overlap-project-');
     const pluginData = temporary('safeword-plugin-overlap-data-');
     const homeDirectory = temporary('safeword-plugin-overlap-home-');
     const configDirectory = nodePath.join(homeDirectory, '.claude');

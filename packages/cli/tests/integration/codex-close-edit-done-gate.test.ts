@@ -53,6 +53,9 @@ beforeAll(async () => {
   await setupOrThrow(fixture.projectDirectory, ['setup', '--yes'], {
     env: INSTALL_DEPENDENCIES_ENV,
   });
+  const config = nodePath.join(fixture.projectDirectory, '.safeword/config.json');
+  const settings = JSON.parse(readFileSync(config, 'utf8'));
+  writeFileSync(config, JSON.stringify({ ...settings, installAgents: 'codex' }));
   git(fixture.projectDirectory, 'add -A');
   git(fixture.projectDirectory, 'commit -q --no-verify -m setup');
   fixture.setupCommit = execSync('git rev-parse HEAD', {

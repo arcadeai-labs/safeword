@@ -163,7 +163,7 @@ describe('Test Suite 10: Diff', () => {
     copyConfiguredProject(temporaryDirectory);
 
     // Create a modification
-    writeTestFile(temporaryDirectory, '.safeword/SAFEWORD.md', '# Modified\n');
+    writeTestFile(temporaryDirectory, '.safeword/AGENTS.md', '# Modified\n');
 
     const result = await runCli(['diff', '--verbose'], {
       cwd: temporaryDirectory,

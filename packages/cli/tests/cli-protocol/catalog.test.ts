@@ -305,7 +305,10 @@ describe('CLI command catalog', () => {
     const claudeInstall = data.commands.find(command => command.name === 'claude install');
     const codexInstall = data.commands.find(command => command.name === 'codex install');
     expect(claudeInstall?.options).toEqual([
-      expect.objectContaining({ flags: '--scope <scope>', default_value: 'project' }),
+      expect.objectContaining({
+        flags: '--scope <scope>',
+        description: expect.stringContaining('user profile'),
+      }),
     ]);
     expect(codexInstall?.options).toEqual([]);
     const remove = data.commands.find(command => command.name === 'remove');
@@ -320,6 +323,7 @@ describe('CLI command catalog', () => {
     );
     const projectOnlyOptions = remove?.options as { flags: string }[];
     const projectOnlyFlags = projectOnlyOptions.map(option => option.flags);
+    expect(projectOnlyFlags).not.toContain('--profile');
     expect(projectOnlyFlags).not.toContain('--agents <agents>');
     expect(projectOnlyFlags).not.toContain('--scope <scope>');
     const trackerSync = data.commands.find(command => command.name === 'tracker sync');

@@ -18,6 +18,7 @@ function fixture() {
   const project = nodePath.join(root, 'project'),
     plugin = nodePath.join(root, 'plugin');
   mkdirSync(nodePath.join(project, '.safeword'), { recursive: true });
+  writeFileSync(nodePath.join(project, '.safeword/enrolled'), '');
   cpSync(candidatePlugin, plugin, { recursive: true });
   const manifest = JSON.parse(readFileSync(nodePath.join(plugin, 'hooks/hooks.json'), 'utf8')) as {
     hooks: { PreToolUse: { matcher?: string; hooks: { command: string }[] }[] };

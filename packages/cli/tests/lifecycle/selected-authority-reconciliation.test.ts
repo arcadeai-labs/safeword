@@ -44,6 +44,8 @@ vi.mock('../../src/claude-plugin/status.js', () => ({
 }));
 
 vi.mock('../../src/codex-plugin/operations.js', () => ({
+  automaticallyMigrateLegacyCodex: () => ({ migrated: false }),
+  observeCodexPlugin: () => ({ installed: profileState.codex }),
   observeCodexMigrationResult: () => {
     probes.codex();
     return { plugin: { installed: profileState.codex } };
@@ -72,7 +74,7 @@ function invocation(cwd: string, agents: string, options = {}): CommandInvocatio
     noInput: true,
     offline: false,
     operands: [],
-    options: { agents, modify: false, scope: 'project', ...options },
+    options: { agents, modify: false, ...options },
   };
 }
 
@@ -86,7 +88,7 @@ const adapters = {
 };
 
 async function installSelected(cwd: string) {
-  const result = await installLifecycle(invocation(cwd, 'cursor,codex'), adapters);
+  const result = await installLifecycle(invocation(cwd, 'grok-build,codex'), adapters);
   expect(result.errors).toEqual([]);
   return result;
 }
@@ -101,6 +103,7 @@ function projectBytes(cwd: string, relativePath: string): string {
 beforeEach(() => {
   vi.stubEnv('SAFEWORD_SKIP_INSTALL', '1');
   vi.stubEnv('CODEX_HOME', project());
+  vi.stubEnv('GROK_HOME', project());
   vi.stubEnv('OPENCODE_CONFIG_DIR', project());
   vi.stubEnv('CLAUDE_CONFIG_DIR', project());
 });
@@ -115,7 +118,7 @@ afterEach(() => {
 });
 
 describe('selected authority lifecycle reconciliation', () => {
-  it('removes selected legacy Claude files while preserving Cursor runtime', async () => {
+  it('removes selected legacy Claude files while preserving the selected agents and their runtime', async () => {
     const cwd = project();
     profileState.codex = true;
     await installSelected(cwd);
@@ -125,11 +128,7 @@ describe('selected authority lifecycle reconciliation', () => {
       legacyPath,
       readFileSync(new URL('../../templates/skills/debug/SKILL.md', import.meta.url)),
     );
-    const preserved = [
-      '.safeword/SAFEWORD.md',
-      '.safeword/skills/debug/SKILL.md',
-      '.cursor/commands/audit.md',
-    ];
+    const preserved = ['.safeword/enrolled', '.safeword/config.json', '.codex/config.toml'];
     const before = new Map(preserved.map(path => [path, projectBytes(cwd, path)]));
 
     const preview = await uninstallLifecycle(invocation(cwd, 'claude'));
@@ -167,16 +166,22 @@ describe('selected authority lifecycle reconciliation', () => {
     ['codex', 'claude'],
     ['claude', 'codex'],
     ['codex', 'opencode'],
-    ['cursor', 'claude'],
+    ['grok-build', 'claude'],
   ] as const)(
     'removes %s without unenrolling the remaining %s host',
     async (removed, remaining) => {
       const cwd = project();
       profileState[remaining] = true;
-      if (removed === 'claude') profileState.claude = true;
+      if (removed !== 'grok-build') profileState[removed] = true;
       const installed = await installLifecycle(invocation(cwd, removed), adapters);
       expect(installed.errors).toEqual([]);
-      expect(existsSync(nodePath.join(cwd, '.cursor'))).toBe(removed === 'cursor');
+      expect(existsSync(nodePath.join(cwd, '.cursor'))).toBe(false);
+      const settings = JSON.parse(projectBytes(cwd, '.safeword/config.json'));
+      const configPath = nodePath.join(cwd, '.safeword/config.json');
+      writeFileSync(
+        configPath,
+        JSON.stringify({ ...settings, installAgents: [removed, remaining].join(',') }),
+      );
       const profile = project();
       switch (remaining) {
         case 'opencode': {
@@ -205,7 +210,7 @@ describe('selected authority lifecycle reconciliation', () => {
             nodePath.join(plugins, 'installed_plugins.json'),
             JSON.stringify({
               version: 2,
-              plugins: { 'safeword@safeword': [{ scope: 'project', projectPath: cwd }] },
+              plugins: { 'safeword@safeword': [{ scope: 'user' }] },
             }),
           );
 
@@ -223,7 +228,7 @@ describe('selected authority lifecycle reconciliation', () => {
         // No default
       }
       vi.clearAllMocks();
-      const preserved = ['.safeword/enrolled', '.safeword/config.json'];
+      const preserved = ['.safeword/enrolled'];
       const before = new Map(preserved.map(path => [path, projectBytes(cwd, path)]));
 
       const preview = await uninstallLifecycle(invocation(cwd, removed));
@@ -231,9 +236,19 @@ describe('selected authority lifecycle reconciliation', () => {
       const result = await uninstallLifecycle(invocation(cwd, removed, { yes: true, plan }));
 
       expect(result.errors).toEqual([]);
-      if (removed !== 'claude') expect(probes.claude).not.toHaveBeenCalled();
-      if (removed !== 'codex') expect(probes.codex).not.toHaveBeenCalled();
-      if (removed !== 'cursor') expect(profileState[removed]).toBe(false);
+      expect(probes.claude).not.toHaveBeenCalled();
+      expect(probes.codex).not.toHaveBeenCalled();
+      if (removed === 'grok-build') {
+        expect(
+          existsSync(nodePath.join(process.env.GROK_HOME ?? '', 'plugins/safeword/plugin.json')),
+        ).toBe(true);
+      } else {
+        expect(profileState[removed]).toBe(true);
+      }
+      expect(JSON.parse(projectBytes(cwd, '.safeword/config.json'))).toEqual({
+        ...settings,
+        installAgents: remaining,
+      });
       if (remaining === 'opencode')
         expect(selectedOpenCodeV2Enrollment(profile, cwd)).toBeDefined();
       else expect(profileState[remaining]).toBe(true);
@@ -246,23 +261,11 @@ describe('selected authority lifecycle reconciliation', () => {
   it('invalidates a preview when Claude starts sharing the Codex project before removal', async () => {
     const cwd = project();
     await installLifecycle(invocation(cwd, 'codex'), adapters);
-    const plugins = nodePath.join(project(), 'plugins');
-    vi.stubEnv('CLAUDE_CONFIG_DIR', nodePath.dirname(plugins));
-    mkdirSync(plugins);
-    const registry = nodePath.join(plugins, 'installed_plugins.json');
-    const register = (projectPath: string) => {
-      writeFileSync(
-        registry,
-        JSON.stringify({
-          version: 2,
-          plugins: { 'safeword@safeword': [{ scope: 'project', projectPath }] },
-        }),
-      );
-    };
-    register(project());
+    const config = nodePath.join(cwd, '.safeword/config.json');
+    const settings = JSON.parse(projectBytes(cwd, '.safeword/config.json'));
     const preview = await uninstallLifecycle(invocation(cwd, 'codex'));
     const plan = (preview.data as { readonly plan: { readonly id: string } }).plan.id;
-    register(cwd);
+    writeFileSync(config, JSON.stringify({ ...settings, installAgents: 'codex,claude' }));
     const result = await uninstallLifecycle(invocation(cwd, 'codex', { yes: true, plan }));
     expect(result.findings.map(finding => finding.code)).toContain('PLAN_STALE');
     expect(existsSync(nodePath.join(cwd, '.safeword/enrolled'))).toBe(true);
@@ -280,34 +283,33 @@ describe('selected authority lifecycle reconciliation', () => {
     expect(existsSync(marker)).toBe(false);
   });
 
-  it('uninstalls the Codex profile without changing Cursor or project content', async () => {
+  it('uninstalls the Codex profile without changing Grok Build or project content', async () => {
     const cwd = project();
     profileState.codex = true;
     await installSelected(cwd);
-    const preserved = [
-      '.cursor/commands/audit.md',
-      '.cursor/rules/safeword-core.mdc',
-      '.safeword/hooks/cursor/post-tool-quality.ts',
-      '.safeword/skills/audit/SKILL.md',
-      '.safeword/SAFEWORD.md',
-    ];
+    const preserved = ['.safeword/enrolled', '.safeword/config.json', '.codex/config.toml'];
+    const grokConfig = nodePath.join(process.env.GROK_HOME ?? '', 'config.toml');
+    const beforeGrok = readFileSync(grokConfig);
     mkdirSync(nodePath.join(cwd, '.project'), { recursive: true });
     writeFileSync(nodePath.join(cwd, '.project/authored.md'), 'authored knowledge\n');
     writeFileSync(nodePath.join(cwd, 'unrelated.txt'), 'unrelated content\n');
     const before = new Map(preserved.map(path => [path, projectBytes(cwd, path)]));
 
-    const preview = await uninstallLifecycle(invocation(cwd, 'codex'));
+    const preview = await uninstallLifecycle(invocation(cwd, 'codex', { profile: true }));
     const plan = (preview.data as { readonly plan: { readonly id: string } }).plan.id;
-    const result = await uninstallLifecycle(invocation(cwd, 'codex', { yes: true, plan }));
+    const result = await uninstallLifecycle(
+      invocation(cwd, 'codex', { profile: true, yes: true, plan }),
+    );
 
     expect(result.errors).toEqual([]);
     expect(profileState.codex).toBe(false);
+    expect(readFileSync(grokConfig)).toEqual(beforeGrok);
     for (const [path, content] of before) expect(projectBytes(cwd, path)).toBe(content);
     expect(projectBytes(cwd, '.project/authored.md')).toBe('authored knowledge\n');
     expect(projectBytes(cwd, 'unrelated.txt')).toBe('unrelated content\n');
   });
 
-  it('reconciles Codex and Cursor without restoring native project runtime', async () => {
+  it('reconciles Codex and Grok Build without restoring native project runtime', async () => {
     const cwd = project();
     profileState.codex = true;
     await installSelected(cwd);
@@ -316,18 +318,18 @@ describe('selected authority lifecycle reconciliation', () => {
     mkdirSync(nodePath.join(cwd, '.project'), { recursive: true });
     writeFileSync(nodePath.join(cwd, '.project/authored.md'), 'authored knowledge\n');
     writeFileSync(nodePath.join(cwd, 'unrelated.txt'), 'unrelated content\n');
-    const cursorCommand = projectBytes(cwd, '.cursor/commands/audit.md');
-    const cursorSkill = projectBytes(cwd, '.safeword/skills/audit/SKILL.md');
-
+    const grok = process.env.GROK_HOME ?? '';
+    const manifest = 'plugins/safeword/plugin.json',
+      skill = 'plugins/safeword/skills/audit/SKILL.md';
+    const before = [projectBytes(grok, manifest), projectBytes(grok, skill)];
     const result = await installSelected(cwd);
 
     expect(result.errors).toEqual([]);
     expect(profileState.codex).toBe(true);
     expect(existsSync(retired)).toBe(false);
-    expect(projectBytes(cwd, '.cursor/commands/audit.md')).toBe(cursorCommand);
-    expect(projectBytes(cwd, '.safeword/skills/audit/SKILL.md')).toBe(cursorSkill);
+    expect([projectBytes(grok, manifest), projectBytes(grok, skill)]).toEqual(before);
     expect(projectBytes(cwd, '.project/authored.md')).toBe('authored knowledge\n');
-    expect(projectBytes(cwd, '.safeword/SAFEWORD.md')).toContain('SAFEWORD');
+    expect(existsSync(nodePath.join(cwd, '.safeword/SAFEWORD.md'))).toBe(false);
     expect(projectBytes(cwd, 'unrelated.txt')).toBe('unrelated content\n');
   });
 });

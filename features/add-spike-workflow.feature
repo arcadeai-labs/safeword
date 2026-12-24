@@ -113,10 +113,10 @@ Feature: Resolve build-only uncertainty with a spike
   @spike-workflow.TBU1.R1
   Rule: spike-workflow.TBU1.R1 — supported hosts expose an explicit spike action
 
-    Scenario: Setup installs the same spike action for project-scoped hosts
+    Scenario: Grok Build profile setup delivers the same manual spike action as Claude
       Given a project without Claude or Cursor spike artifacts
       When the maintainer runs the real safeword setup CLI entry point
-      Then the installed Claude Code and Cursor artifacts each expose a manual spike action
+      Then the Claude plugin and installed Grok Build profile each expose a manual spike action
       And both actions require the same charter, isolation, and evidence-distillation contract
 
     Scenario: Catalogue generation ships the same spike action for Codex

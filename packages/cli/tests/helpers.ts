@@ -369,10 +369,7 @@ export function assertTestCliFresh(): void {
 }
 
 function projectFixtureArguments(args: string[]): string[] {
-  // Most suites use lifecycle commands to exercise the project runtime. Cursor is
-  // the project-authoritative host; native Claude/Codex/OpenCode tests invoke the
-  // literal CLI boundary instead. An unselected fixture would install no runtime
-  // and make downstream assertions fail for the wrong reason.
+  // Project fixtures must never install a plugin into the developer's profile.
   const hasAgentSelection = args.some(
     argument => argument === '--agents' || argument.startsWith('--agents='),
   );
@@ -386,7 +383,7 @@ function projectFixtureArguments(args: string[]): string[] {
     'plan',
   ];
   return projectLifecycleCommands.includes(args[0] ?? '') && !hasAgentSelection
-    ? [...args, '--agents', 'cursor']
+    ? [...args, '--agents', 'none']
     : args;
 }
 
@@ -476,7 +473,7 @@ export async function runCliWithoutInstall(
   );
   const fixtureArguments =
     ['setup', 'upgrade', 'install'].includes(args[0] ?? '') && !hasAgentSelection
-      ? [...args, '--agents', 'cursor']
+      ? [...args, '--agents', 'none']
       : args;
   return runner(fixtureArguments, {
     ...options,
@@ -721,7 +718,7 @@ export async function runFixtureUpgradeWithoutInstall(
   cwd: string,
   runner: typeof runCli = runCli,
 ): Promise<CliResult> {
-  const result = await runner(['upgrade', '--agents', 'cursor'], { cwd, env: SKIP_INSTALL_ENV });
+  const result = await runner(['upgrade', '--agents', 'none'], { cwd, env: SKIP_INSTALL_ENV });
   if (result.exitCode !== 0) {
     throw new Error(
       `Fixture upgrade failed (exit ${result.exitCode}) in ${cwd}.\n` +
@@ -746,8 +743,8 @@ export async function runFixtureUpgradeWithoutInstall(
  * isolation and on uncontended CI. A non-zero *exit* is a genuine failure and fails
  * fast/loud with no retry, so a real setup regression is never masked.
  * @param projectDirectory
- * Project-runtime fixtures explicitly select Cursor, the project-authoritative
- * host. Native-host and unified-install tests invoke the literal CLI directly.
+ * Default fixtures set up project tooling without installing a profile plugin.
+ * Native-host and unified-install tests invoke the literal CLI directly.
  * @param setupArgs CLI args including the command (default: ['setup', '--yes'])
  */
 export async function setupOrThrow(
@@ -759,9 +756,11 @@ export async function setupOrThrow(
   // a subprocess. Production callers never pass this.
   runner: typeof runCli = runCli,
 ): Promise<CliResult> {
-  const fixtureArguments = setupArguments.includes('--agents')
+  const fixtureArguments = setupArguments.some(
+    argument => argument === '--agents' || argument.startsWith('--agents='),
+  )
     ? setupArguments
-    : [...setupArguments, '--agents', 'cursor'];
+    : [...setupArguments, '--agents', 'none'];
   const label = `safeword ${fixtureArguments.join(' ')}`;
   // One retry (2 attempts). A transient contention spike usually clears by the
   // second attempt; a persistent timeout across both attempts is a real hang and
@@ -1103,7 +1102,8 @@ export function runLintHook(
     tool_input: { file_path: filePath },
   });
 
-  return spawnSync('bash', ['-c', `echo '${hookInput}' | bun .safeword/hooks/post-tool-lint.ts`], {
+  return spawnSync('bun', [nodePath.join(testCliRoot, 'templates/hooks/post-tool-lint.ts')], {
+    input: hookInput,
     cwd: projectDirectory,
     env: { ...process.env, ...environment, CLAUDE_PROJECT_DIR: projectDirectory },
     encoding: 'utf8',

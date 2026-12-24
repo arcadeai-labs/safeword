@@ -13,6 +13,7 @@ import nodePath from 'node:path';
 
 import { expect } from 'vitest';
 
+import { legacyProjectResult } from './helpers/legacy-project.js';
 import {
   cleanupTrustedReviewerDirectories,
   createTrustedReviewerDirectory,
@@ -106,7 +107,7 @@ process.stdin.on('end', () => {
       ],
       { cwd: project, encoding: 'utf8', timeout: 30_000, env: environment },
     );
-  const installed = run(['install', '--agents=cursor', '--no-modify', '--offline']);
+  const installed = legacyProjectResult(project);
   expect(installed.status, `${installed.stdout}\n${installed.stderr}`).toBe(0);
   const configPath = nodePath.join(project, '.safeword/config.json');
   const config = JSON.parse(readFileSync(configPath, 'utf8'));

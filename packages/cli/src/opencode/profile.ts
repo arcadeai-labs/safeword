@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { type CliResult, createResult } from '../cli-protocol/result.js';
@@ -72,6 +72,7 @@ export function installOpenCodeProfile(
         `Install OpenCode ${hostReleases.opencode.version} to use the bundled Safeword plugin.`,
       );
     const { projectDirectory } = selection;
+    mkdirSync(root, { recursive: true });
     return stageOpenCodeV2Profile(root, openCodeProfilePaths(root).lock, {
       projectDirectory,
       packageDirectory,
@@ -85,7 +86,7 @@ export function installOpenCodeProfile(
 
 export function uninstallOpenCodeProfile(
   root: string,
-  projectDirectory: string,
+  projectDirectory: string | undefined,
   expected?: { fingerprint: string | undefined },
 ): CliResult {
   return removeOpenCodeV2Profile(root, openCodeProfilePaths(root).lock, projectDirectory, expected);

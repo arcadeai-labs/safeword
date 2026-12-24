@@ -14,6 +14,7 @@ import {
   cursorPluginBindings,
   cursorPluginHookCommand,
   cursorPluginHookManifest,
+  grokCliHookManifest,
 } from '../cursor-plugin/bindings.js';
 import {
   type BehaviorRoute,
@@ -27,7 +28,6 @@ import {
 import type { observeOpenCodeV2Removal } from '../opencode/v2-profile.js';
 import { CURSOR_HOOKS, EDIT_TOOLS, SETTINGS_HOOKS } from '../templates/config.js';
 import hostReleases from './host-releases.json' with { type: 'json' };
-import { claudeRetainsProject, codexRetainsProject } from './sibling-registration.js';
 
 /** Current supported host releases; SDK and development toolchain pins are separate. */
 export const CURRENT_HOST_RELEASES = hostReleases;
@@ -128,6 +128,7 @@ export interface IntegrationAdapter {
   readonly outerCallDispositions?: readonly OuterCallDisposition[];
   readonly callbackResources?: readonly CallbackResourceRoute[];
   readonly callbackBoundaries?: readonly CallbackBoundaryRoute[];
+  readonly cliManifest?: () => string;
   readonly configuredHandlers?: () => readonly HostHandlerRegistration[];
   readonly nativeHandlerSources?: readonly NativeHandlerSource[];
   readonly project: {
@@ -149,6 +150,7 @@ const ADAPTER_KEYS = new Set([
   'defaultSelected',
   'exposeStatusData',
   'configuredHandlers',
+  'cliManifest',
   'behaviorRoutes',
   'handlerCompositions',
   'handlerEnvelopes',
@@ -324,12 +326,9 @@ const EMPTY_EFFECTS: Effects = {
   destructive: [],
 };
 
-function profileUninstallEffects(agent: 'claude' | 'codex', scope: 'project' | 'user'): Effects {
-  let label = 'Codex profile plugin';
-  if (agent === 'claude') {
-    label = scope === 'project' ? 'Claude project plugin' : 'Claude profile plugin';
-  }
-  const operation = agent === 'claude' && scope === 'project' ? 'project' : 'profile';
+function profileUninstallEffects(agent: 'claude' | 'codex'): Effects {
+  const label = agent === 'claude' ? 'Claude profile plugin' : 'Codex profile plugin';
+  const operation = 'profile';
   return {
     ...EMPTY_EFFECTS,
     configuration: [{ kind: 'deactivate', target: label, operation }],
@@ -380,9 +379,7 @@ function claudeEffects(context: LifecycleContext): Effects {
     };
   }
   if (context.operation === 'check') return EMPTY_EFFECTS;
-  return observed?.plugin === undefined
-    ? EMPTY_EFFECTS
-    : profileUninstallEffects('claude', context.scope);
+  return observed?.plugin === undefined ? EMPTY_EFFECTS : profileUninstallEffects('claude');
 }
 
 function codexEffects(context: LifecycleContext): Effects {
@@ -395,9 +392,7 @@ function codexEffects(context: LifecycleContext): Effects {
       : installEffects('codex', context.scope);
   }
   if (context.operation === 'check') return EMPTY_EFFECTS;
-  return observed?.plugin?.installed === true
-    ? profileUninstallEffects('codex', context.scope)
-    : EMPTY_EFFECTS;
+  return observed?.plugin?.installed === true ? profileUninstallEffects('codex') : EMPTY_EFFECTS;
 }
 
 const FULL_HOOK_CAPABILITIES: LifecycleCapabilities = {
@@ -651,8 +646,6 @@ const claude = defineIntegrationAdapter({
   profile: {
     available: true,
     async observePrecondition(context) {
-      if (context.operation === 'uninstall' && !context.agents.includes('claude'))
-        return claudeRetainsProject(context.cwd, context.environment);
       const {
         claudeInstallRequiresMutation,
         observeClaudeProfile,
@@ -665,7 +658,7 @@ const claude = defineIntegrationAdapter({
         ),
         ...(context.operation === 'install' && {
           installRequired: claudeInstallRequiresMutation(context.cwd, context.scope),
-          userSettingsEffects: plannedClaudeUserSettingsEffects(context.cwd, context.scope),
+          userSettingsEffects: plannedClaudeUserSettingsEffects(context.cwd),
         }),
       };
     },
@@ -681,9 +674,10 @@ const claude = defineIntegrationAdapter({
   async install(context) {
     if (context.ports?.installClaude !== undefined) return context.ports.installClaude();
     const { installClaudePlugin } = await import('../claude-plugin/profile.js');
-    return installClaudePlugin(context.cwd, context.scope);
+    return installClaudePlugin(context.cwd, 'user');
   },
   async uninstall(context) {
+    if (context.scope !== 'user') return createResult({ state: 'healthy' });
     const { uninstallClaudePlugin } = await import('../claude-plugin/profile.js');
     return uninstallClaudePlugin(context.cwd, context.scope);
   },
@@ -707,6 +701,7 @@ const codex = defineIntegrationAdapter({
       ['emitStopContinuation', 'transport', ['Stop']],
       ['resolveCodexProjectDirectory', 'host_policy', undefined],
       ['requireNativeProject', 'host_policy', undefined],
+      ['projectSelects', 'host_policy', undefined],
       ['legacyCodexEventIsViable', 'host_policy', undefined],
       ['packagedWorkflowContext', 'host_policy', ['SessionStart']],
       ['readPackagedSafewordInstructions', 'host_policy', ['SessionStart']],
@@ -866,8 +861,10 @@ const codex = defineIntegrationAdapter({
   profile: {
     available: true,
     async observePrecondition(context) {
-      if (context.operation === 'uninstall' && !context.agents.includes('codex'))
-        return codexRetainsProject(context.environment);
+      if (context.operation === 'uninstall') {
+        const { observeCodexPlugin } = await import('../codex-plugin/operations.js');
+        return { plugin: observeCodexPlugin(context.environment) };
+      }
       const { codexInstallRequiresMutation, observeCodexMigrationResult } =
         await import('../codex-plugin/operations.js');
       const observation = observeCodexMigrationResult(context.cwd);
@@ -906,7 +903,8 @@ const codex = defineIntegrationAdapter({
     }
     return context.ports.installCodex();
   },
-  async uninstall() {
+  async uninstall(context) {
+    if (context.scope !== 'user') return createResult({ state: 'healthy' });
     const { uninstallCodexPlugin } = await import('../codex-plugin/operations.js');
     return uninstallCodexPlugin();
   },
@@ -1102,7 +1100,8 @@ const opencode = defineIntegrationAdapter({
       if (context.operation !== 'uninstall') return observeOpenCode(context);
       const root = await resolveOpenCodeRoot(context);
       const { observeOpenCodeV2Removal } = await import('../opencode/v2-profile.js');
-      const removal = root ? observeOpenCodeV2Removal(root, context.cwd) : undefined;
+      const project = context.scope === 'user' ? undefined : context.cwd;
+      const removal = root ? observeOpenCodeV2Removal(root, project) : undefined;
       return context.agents.includes('opencode') ? removal : removal?.enrollment !== undefined;
     },
     async preflight(context) {
@@ -1143,16 +1142,19 @@ const opencode = defineIntegrationAdapter({
     if (root === undefined) return openCodeConfigRootRequired();
     const { uninstallOpenCodeProfile } = await import('../opencode/profile.js');
     const removal = context.observation as ReturnType<typeof observeOpenCodeV2Removal>;
-    return uninstallOpenCodeProfile(root, context.cwd, { fingerprint: removal?.fingerprint });
+    return uninstallOpenCodeProfile(root, context.scope === 'user' ? undefined : context.cwd, {
+      fingerprint: removal?.fingerprint,
+    });
   },
   effects(context) {
     if (context.operation === 'uninstall') {
       const removal = context.observation as ReturnType<typeof observeOpenCodeV2Removal>;
-      if (typeof removal?.enrollment !== 'string') return EMPTY_EFFECTS;
+      const target = removal?.enrollment ?? removal?.plugin;
+      if (!target || !removal) return EMPTY_EFFECTS;
       return {
         ...EMPTY_EFFECTS,
         destructive: [
-          { kind: 'remove', target: removal.enrollment },
+          { kind: 'remove', target, operation: removal.plugin ? 'profile' : 'project' },
           ...(removal.declaration ? [{ kind: 'remove-entry', target: removal.declaration }] : []),
         ],
       };
@@ -1336,6 +1338,57 @@ const cursor = defineIntegrationAdapter({
   },
 });
 
+const grokBuild = defineIntegrationAdapter({
+  id: 'grok-build',
+  cliManifest: grokCliHookManifest,
+  defaultSelected: false,
+  exposeStatusData: true,
+  project: { owned: [], shared: [] },
+  profile: {
+    available: true,
+    async preflight(context) {
+      const profile = await import('../cursor-plugin/grok-profile.js');
+      return profile.observe(context);
+    },
+    async observePrecondition(context) {
+      const profile = await import('../cursor-plugin/grok-profile.js');
+      return profile.precondition(context);
+    },
+  },
+  capabilities: {
+    lifecycle: {
+      session_start: 'observe',
+      prompt_submit: 'unavailable',
+      pre_tool: 'block',
+      post_tool: 'observe',
+      stop: 'unavailable',
+    },
+    blockableHooks: ['pre_tool'],
+    activation: { availability: 'unavailable' },
+    conformance: { availability: 'unavailable' },
+  },
+  async install(context) {
+    const profile = await import('../cursor-plugin/grok-profile.js');
+    return profile.reconcile(context);
+  },
+  async uninstall(context) {
+    const profile = await import('../cursor-plugin/grok-profile.js');
+    return profile.reconcile(context);
+  },
+  async observe(context) {
+    const profile = await import('../cursor-plugin/grok-profile.js');
+    return profile.observe(context);
+  },
+  effects(context) {
+    const target = 'Safeword Grok Build profile plugins';
+    if (context.operation === 'uninstall')
+      return context.observation
+        ? { ...EMPTY_EFFECTS, destructive: [{ kind: 'remove', target, operation: 'profile' }] }
+        : EMPTY_EFFECTS;
+    return { ...EMPTY_EFFECTS, configuration: [{ kind: 'install', target, operation: 'profile' }] };
+  },
+});
+
 const antigravity = defineIntegrationAdapter({
   id: 'antigravity',
   defaultSelected: false,
@@ -1401,5 +1454,6 @@ export const PRODUCTION_INTEGRATIONS = createIntegrationRegistry([
   codex,
   opencode,
   cursor,
+  grokBuild,
   antigravity,
 ]);

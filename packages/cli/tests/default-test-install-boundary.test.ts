@@ -18,7 +18,13 @@ const AUDITED_CONFIG_ONLY_TEST_FILES = [
   'tests/integration/invisible-extension.test.ts',
 ];
 
-const CLI_HELPER_EXPORTS = new Set(['runCli', 'runCliSync', 'runCliWithoutInstall']);
+const CLI_HELPER_EXPORTS = new Set([
+  'runCli',
+  'runCliSync',
+  'runCliWithoutInstall',
+  'prepareLegacyProject',
+  'legacyProjectResult',
+]);
 
 interface HelperImports {
   aliases: Map<string, string>;
@@ -29,7 +35,7 @@ function getHelperBindings(statement: ts.Statement): ts.NamedImportBindings | un
   if (
     !ts.isImportDeclaration(statement) ||
     !ts.isStringLiteral(statement.moduleSpecifier) ||
-    !/(?:^|\/)helpers(?:\.ts)?$/.test(statement.moduleSpecifier.text)
+    !/(?:^|\/)helpers(?:\/legacy-project)?(?:\.[jt]s)?$/.test(statement.moduleSpecifier.text)
   ) {
     return undefined;
   }
@@ -86,6 +92,11 @@ function collectCliHelperCallNames(source: string, fileName = 'fixture.ts'): Set
     if (ts.isCallExpression(node)) {
       const helperName = resolveCliHelperCall(node, imports);
       if (helperName) {
+        // Only the one-argument legacy setup is guaranteed to skip dependency installation.
+        if (helperName === 'prepareLegacyProject' && node.arguments.length !== 1)
+          callNames.add('installOverride');
+        if (helperName === 'legacyProjectResult' && node.arguments.length > 2)
+          callNames.add('installOverride');
         callNames.add(helperName);
       }
     }
@@ -103,11 +114,20 @@ describe('default test install boundary', () => {
       const source = readFileSync(nodePath.join(CLI_ROOT, relativePath), 'utf8');
       const callNames = collectCliHelperCallNames(source, relativePath);
 
-      expect(callNames).toContain('runCliWithoutInstall');
+      const legacy = /setup-(?:cursor|templates)\.test\.ts$/u.test(relativePath);
+      expect(callNames).toContain(legacy ? 'prepareLegacyProject' : 'runCliWithoutInstall');
+      expect(callNames).not.toContain('installOverride');
       expect(callNames).not.toContain('runCli');
       expect(callNames).not.toContain('runCliSync');
     },
   );
+
+  it('detects legacy fixture calls that could override the no-install default', () => {
+    const calls =
+      collectCliHelperCallNames(`import { prepareLegacyProject as prepare } from '../helpers/legacy-project.js';
+      prepare(directory,INSTALL_DEPENDENCIES_ENV);`);
+    expect(calls).toContain('installOverride');
+  });
 
   it('recognizes aliased and namespace calls to CLI helpers', () => {
     const source = `
@@ -135,8 +155,8 @@ describe('default test install boundary', () => {
   });
 
   it.each([
-    ['separate tokens', ['install', '--agents', 'cursor']],
-    ['equals syntax', ['install', '--agents=cursor']],
+    ['separate tokens', ['install', '--agents', 'codex']],
+    ['equals syntax', ['install', '--agents=codex']],
   ])('preserves an explicit agent selection written with %s', async (_name, arguments_) => {
     let observedArguments: string[] | undefined;
     const runner = (args: string[]) => {

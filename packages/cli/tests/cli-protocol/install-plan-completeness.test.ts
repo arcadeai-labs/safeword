@@ -103,16 +103,7 @@ async function planProject(
 ): Promise<{ envelope: LifecycleEnvelope; stdout: string }> {
   const before = treeDigest(directory);
   const result = await runCliWithoutInstall(
-    [
-      'plan',
-      `--agents=${agents}`,
-      '--scope=project',
-      ...options,
-      '--json',
-      '--offline',
-      '--cwd',
-      directory,
-    ],
+    ['plan', `--agents=${agents}`, ...options, '--json', '--offline', '--cwd', directory],
     { cwd: directory, env: environment },
   );
   expect(result.exitCode).toBe(2);
@@ -762,16 +753,7 @@ fs.writeFileSync('package-lock.json', JSON.stringify({ lockfileVersion: 3 }) + '
     ]);
 
     const installed = await runCliWithoutInstall(
-      [
-        'install',
-        '--agents=codex',
-        '--scope=project',
-        '--no-input',
-        '--no-modify',
-        '--json',
-        '--cwd',
-        directory,
-      ],
+      ['install', '--agents=codex', '--no-input', '--no-modify', '--json', '--cwd', directory],
       { cwd: directory, env: environment },
     );
     expect([0, 2], `${installed.stdout}\n${installed.stderr}`).toContain(installed.exitCode);
@@ -820,31 +802,32 @@ case "$*" in
   'plugin marketplace list --json')
     echo '[{"name":"safeword","source":{"source":"git","url":"https://github.com/arcadeai-labs/safeword.git","ref":"${marketplaceReference}"}}]'
     ;;
-  'plugin marketplace add '*' --scope project')
-    mkdir -p .claude
-    echo '{"extraKnownMarketplaces":{"safeword":{"source":{"source":"git","url":"https://github.com/arcadeai-labs/safeword.git","ref":"${marketplaceReference}"}}}}' > .claude/settings.json
+  'plugin marketplace add '*' --scope user')
+    mkdir -p "$CLAUDE_CONFIG_DIR"
+    echo '{"extraKnownMarketplaces":{"safeword":{"source":{"source":"git","url":"https://github.com/arcadeai-labs/safeword.git","ref":"${marketplaceReference}"}}}}' > "$CLAUDE_CONFIG_DIR/settings.json"
     ;;
   'plugin list --json')
     if [ -f ${JSON.stringify(claudeInstalled)} ]; then
-      printf '[{"id":"safeword@safeword","scope":"project","projectPath":"%s","version":"${VERSION}","enabled":true,"installPath":${JSON.stringify(claudePluginPath)}}]\n' "$PWD"
+      printf '[{"id":"safeword@safeword","scope":"user","version":"${VERSION}","enabled":true,"installPath":${JSON.stringify(claudePluginPath)}}]\n'
     else
       echo '[]'
     fi
     ;;
-  'plugin install safeword@safeword --scope project'*) touch ${JSON.stringify(claudeInstalled)} ;;
+  'plugin install safeword@safeword --scope user'*) touch ${JSON.stringify(claudeInstalled)} ;;
   *) ;;
 esac
 `,
     );
     chmodSync(claude, 0o755);
     const environment = {
+      GROK_HOME: nodePath.join(runtimeDirectory, 'grok'),
       CLAUDE_CONFIG_DIR: nodePath.join(runtimeDirectory, 'claude-config'),
       CODEX_HOME: runtime.codexHome,
       SAFEWORD_CODEX_LOG: runtime.logPath,
       PATH: `${runtime.bin}:${process.env.PATH ?? ''}`,
     };
 
-    const { envelope } = await planProject(directory, 'claude,codex,cursor', [], environment);
+    const { envelope } = await planProject(directory, 'claude,codex,grok-build', [], environment);
 
     expectEffectsInclude(envelope, 'files', [
       { kind: 'update', target: '.safeword/config.json' },
@@ -855,8 +838,7 @@ esac
     const installed = await runCliWithoutInstall(
       [
         'install',
-        '--agents=claude,codex,cursor',
-        '--scope=project',
+        '--agents=claude,codex,grok-build',
         '--no-input',
         '--no-modify',
         '--json',
@@ -934,7 +916,6 @@ esac
       [
         'install',
         '--agents=none',
-        '--scope=project',
         '--no-input',
         '--no-modify',
         '--json',
@@ -1034,16 +1015,7 @@ fs.writeFileSync("package-lock.json", JSON.stringify(lock, null, 2) + "\\n");
     ]);
 
     const installed = await runCli(
-      [
-        'install',
-        '--agents=none',
-        '--scope=project',
-        '--no-input',
-        '--no-modify',
-        '--json',
-        '--cwd',
-        directory,
-      ],
+      ['install', '--agents=none', '--no-input', '--no-modify', '--json', '--cwd', directory],
       {
         cwd: directory,
         env: {

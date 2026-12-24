@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import nodePath from 'node:path';
 
+import { projectInstallAgents } from '../packs/config.js';
 import { type AgentSelectionError, parseAgentSelection } from './agent-selection.js';
 import { architectureHandler } from './architecture-handlers.js';
 import {
@@ -124,7 +125,9 @@ function syncedConfigResult(
 }
 
 async function statusHandler(invocation: CommandInvocation): Promise<CliResult> {
-  const parsed = parseAgentSelection(invocation.options.agents);
+  const parsed = parseAgentSelection(
+    invocation.options.agents ?? projectInstallAgents(invocation.cwd),
+  );
   if (!parsed.ok) return invalidAgentSelection('status', parsed.error);
   const { observeLifecycleStatus } = await import('../lifecycle/status.js');
   return observeLifecycleStatus(
@@ -178,7 +181,9 @@ async function conformanceHandler(invocation: CommandInvocation): Promise<CliRes
 }
 
 async function doctorHandler(invocation: CommandInvocation): Promise<CliResult> {
-  const parsed = parseAgentSelection(invocation.options.agents);
+  const parsed = parseAgentSelection(
+    invocation.options.agents ?? projectInstallAgents(invocation.cwd),
+  );
   if (!parsed.ok) return invalidAgentSelection('doctor', parsed.error);
   const { diagnoseLifecycle } = await import('../lifecycle/doctor.js');
   return diagnoseLifecycle(invocation.cwd, parsed.selection.agents);
@@ -194,14 +199,14 @@ async function installHandler(invocation: CommandInvocation): Promise<CliResult>
 
 async function claudeInstallHandler(invocation: CommandInvocation): Promise<CliResult> {
   if (invocation.offline) return onlineRequired('claude install');
-  const requestedScope = invocation.options.scope ?? 'project';
-  if (requestedScope !== 'project' && requestedScope !== 'user') {
+  const requestedScope = invocation.options.scope ?? 'user';
+  if (requestedScope !== 'user') {
     return createResult({
       state: 'failed',
       errors: [
         {
           code: 'CLI_ARGUMENT_INVALID',
-          message: 'Claude plugin scope must be either project or user.',
+          message: 'Claude plugins install only in the user profile. Omit --scope to continue.',
           retryable: false,
         },
       ],
@@ -209,7 +214,7 @@ async function claudeInstallHandler(invocation: CommandInvocation): Promise<CliR
     });
   }
   const { installClaudePlugin } = await import('../claude-plugin/profile.js');
-  return installClaudePlugin(invocation.cwd, requestedScope);
+  return installClaudePlugin(invocation.cwd, 'user');
 }
 
 async function claudeStatusHandler(invocation: CommandInvocation): Promise<CliResult> {
@@ -241,7 +246,9 @@ async function removeHandler(invocation: CommandInvocation): Promise<CliResult> 
     return malformedPlanIdentity('remove');
   }
   const { removeProject } = await import('../commands/remove.js');
+  const { SAFEWORD_SCHEMA, schemaForProjectSurfaces } = await import('../schema.js');
   return removeProject(invocation.cwd, {
+    schema: schemaForProjectSurfaces(SAFEWORD_SCHEMA, ['core']),
     full: invocation.options.full === true,
     yes: invocation.options.yes === true,
     plan: suppliedPlan,
@@ -252,6 +259,7 @@ async function removeHandler(invocation: CommandInvocation): Promise<CliResult> 
 async function uninstallHandler(invocation: CommandInvocation): Promise<CliResult> {
   const { uninstallLifecycle } = await import('../lifecycle/commands.js');
   const result = await uninstallLifecycle(invocation);
+  if (invocation.options.profile === true) return result;
   if (result.state !== 'healthy' && result.state !== 'changed') return result;
   const { remoteWorkflowUninstallFinding } = await import('../commands/test-execution.js');
   const finding = remoteWorkflowUninstallFinding(invocation.cwd);

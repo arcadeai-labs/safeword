@@ -189,7 +189,7 @@ describe('convergent setup', () => {
     expect(initialSetup.exitCode).toBe(0);
 
     const configPath = nodePath.join(directory, '.safeword/config.json');
-    const missingManagedFile = nodePath.join(directory, '.safeword/guides/testing-guide.md');
+    const missingManagedFile = nodePath.join(directory, '.safeword/version');
     const malformedConfig = `${JSON.stringify({
       ...JSON.parse(readFileSync(configPath, 'utf8')),
       publicRetrospectiveCollection: 'off',

@@ -882,8 +882,8 @@ function ensureMarketplace(
   };
 }
 
-function movesLegacyUserDeclaration(cwd: string, scope: ClaudePluginScope): boolean {
-  const declaration = scope === 'project' ? scopedMarketplaceDeclaration(cwd, 'user') : undefined;
+function movesLegacyUserDeclaration(cwd: string): boolean {
+  const declaration = scopedMarketplaceDeclaration(cwd, 'user');
   // An untrusted pin, such as a newer version, stays put, and Claude refuses the mismatch.
   return (
     declaration !== undefined &&
@@ -893,9 +893,9 @@ function movesLegacyUserDeclaration(cwd: string, scope: ClaudePluginScope): bool
 }
 
 /** What an install will change in the user's own Claude settings, for its preview. */
-export function plannedClaudeUserSettingsEffects(cwd: string, scope: ClaudePluginScope): Effect[] {
+export function plannedClaudeUserSettingsEffects(cwd: string): Effect[] {
   try {
-    return movesLegacyUserDeclaration(cwd, scope) ? [USER_SETTINGS_MOVE_EFFECT] : [];
+    return movesLegacyUserDeclaration(cwd) ? [USER_SETTINGS_MOVE_EFFECT] : [];
   } catch {
     // Unreadable settings change nothing here; the install itself reports them.
     return [];
@@ -912,9 +912,10 @@ function moveLegacyUserDeclaration(
   scope: ClaudePluginScope,
   effects: Effect[],
 ): () => void {
-  const snapshot = movesLegacyUserDeclaration(cwd, scope)
-    ? captureFile(scopedSettingsPath(cwd, 'user'))
-    : undefined;
+  const snapshot =
+    scope === 'project' && movesLegacyUserDeclaration(cwd)
+      ? captureFile(scopedSettingsPath(cwd, 'user'))
+      : undefined;
   if (snapshot?.contents === undefined || snapshot.mode === undefined) {
     return () => {
       // Nothing moved, so nothing to restore.
@@ -1258,7 +1259,7 @@ export function claudeInstallRequiresMutation(cwd: string, scope: ClaudePluginSc
     const projectRoot = canonicalClaudeProjectRoot(cwd);
     if (observeClaudeProfile(projectRoot, scope).health !== 'current') return true;
     const marketplace = observeMarketplace(projectRoot, scope, []);
-    if (!marketplaceIsCurrent(marketplace) || movesLegacyUserDeclaration(projectRoot, scope)) {
+    if (!marketplaceIsCurrent(marketplace) || movesLegacyUserDeclaration(projectRoot)) {
       return true;
     }
     const settings = readScopedSettings(projectRoot, scope);
@@ -1287,7 +1288,7 @@ function releasedPluginFindings(plugin: JsonObject | undefined): Finding[] {
   ];
 }
 
-export function installClaudePlugin(cwd: string, scope: ClaudePluginScope = 'project'): CliResult {
+export function installClaudePlugin(cwd: string, scope: ClaudePluginScope = 'user'): CliResult {
   const effects: Effect[] = [];
   let marketplaceReplacement: MarketplaceReplacement | undefined;
   try {
@@ -1343,10 +1344,7 @@ export function installClaudePlugin(cwd: string, scope: ClaudePluginScope = 'pro
   }
 }
 
-export function uninstallClaudePlugin(
-  cwd: string,
-  scope: ClaudePluginScope = 'project',
-): CliResult {
+export function uninstallClaudePlugin(cwd: string, scope: ClaudePluginScope = 'user'): CliResult {
   const effects: Effect[] = [];
   try {
     // Project-scope matching compares a realpath'd projectPath, so resolve the
@@ -1377,7 +1375,7 @@ export function uninstallClaudePlugin(
       effects: { destructive: effects },
       recovery: [
         {
-          command: `safeword install --agents=claude --scope ${scope}`,
+          command: 'safeword claude install',
           description: 'Reinstall the Claude plugin if this removal must be reversed.',
           requiresHuman: true,
         },
@@ -1397,7 +1395,7 @@ export function uninstallClaudePlugin(
       errors: [{ code: failure.code, message: failure.message, retryable: true }],
       recovery: [
         {
-          command: `safeword install --agents=claude --scope ${scope}`,
+          command: 'safeword claude install',
           description: 'Repair or restore the Claude plugin.',
           requiresHuman: true,
         },

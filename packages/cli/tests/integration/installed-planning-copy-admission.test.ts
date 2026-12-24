@@ -17,6 +17,7 @@ import nodePath from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { legacyProjectResult } from '../helpers/legacy-project.js';
 import {
   cleanupTrustedReviewerDirectories,
   createTrustedReviewerDirectory,
@@ -104,7 +105,7 @@ process.stdin.on('end', () => {
         CLAUDE_PROJECT_DIR: args[0] === 'review' ? project : undefined,
       },
     });
-  const installed = run(['install', '--agents=cursor', '--no-modify', '--offline']);
+  const installed = legacyProjectResult(project);
   expect(installed.status, `${installed.stdout}\n${installed.stderr}`).toBe(0);
   const configPath = nodePath.join(project, '.safeword/config.json');
   const config = JSON.parse(readFileSync(configPath, 'utf8'));

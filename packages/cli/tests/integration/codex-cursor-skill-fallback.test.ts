@@ -19,7 +19,6 @@
  * only unit-tested, with nothing exercising it against the actual done-gate
  * under a non-Claude environment.
  */
-
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import nodePath from 'node:path';
@@ -32,9 +31,9 @@ import {
   initGitRepo,
   INSTALL_DEPENDENCIES_ENV,
   removeTemporaryDirectory,
-  setupOrThrow,
   testCliPath,
 } from '../helpers.js';
+import { prepareLegacyProject } from '../helpers/legacy-project.js';
 import { runDoneGate, writeFeatureTicketAtDone } from './done-gate-harness.js';
 
 // The done-gate's gated skills. record-skill-invocation.ts is skill-name
@@ -126,13 +125,11 @@ function bindCursorSession(projectDirectory: string, skill: string, conversation
 describe('Codex/Cursor skill-invocation fallback → done-gate E2E (#295)', () => {
   let projectDirectory: string;
 
-  beforeAll(async () => {
+  beforeAll(() => {
     projectDirectory = createTemporaryDirectory();
     createTypeScriptPackageJson(projectDirectory);
     initGitRepo(projectDirectory);
-    await setupOrThrow(projectDirectory, ['setup', '--yes', '--agents', 'cursor'], {
-      env: INSTALL_DEPENDENCIES_ENV,
-    });
+    prepareLegacyProject(projectDirectory, INSTALL_DEPENDENCIES_ENV);
   });
 
   afterAll(() => {

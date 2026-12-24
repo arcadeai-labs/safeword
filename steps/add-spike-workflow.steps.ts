@@ -13,6 +13,7 @@ import { VERSION } from '../packages/cli/src/version.ts';
 
 interface SpikeWorkflowWorld {
   projectDirectory?: string;
+  grokHome?: string;
   setupResult?: { status: number | null; stdout: string; stderr: string };
   spikeSkill?: string;
   missingCharterField?: string;
@@ -41,7 +42,6 @@ interface SpikeWorkflowWorld {
 }
 
 const REPO_ROOT = nodePath.resolve(import.meta.dirname, '..');
-const CLI_PATH = nodePath.join(REPO_ROOT, 'packages/cli/src/cli.ts');
 const SPIKE_SKILL_PATH = nodePath.join(REPO_ROOT, 'packages/cli/templates/skills/spike/SKILL.md');
 
 function readSpikeSkill(): string {
@@ -83,6 +83,7 @@ function writeValidatedState(
 After(function (this: SpikeWorkflowWorld) {
   if (this.projectDirectory !== undefined) {
     rmSync(this.projectDirectory, { recursive: true, force: true });
+    if (this.grokHome) rmSync(this.grokHome, { recursive: true, force: true });
   }
 });
 
@@ -700,17 +701,28 @@ When(
   'the maintainer runs the real safeword setup CLI entry point',
   function (this: SpikeWorkflowWorld) {
     assert.ok(this.projectDirectory);
-    const result = spawnSync('bun', [CLI_PATH, 'setup', '--yes', '--agents', 'cursor'], {
-      cwd: this.projectDirectory,
-      encoding: 'utf8',
-      env: {
-        ...process.env,
-        SAFEWORD_NO_AUTO_UPGRADE: '1',
-        SAFEWORD_SKIP_INSTALL: '1',
-        SAFEWORD_TEST_DISABLE_AUTO_UPGRADE: '1',
+    this.grokHome = mkdtempSync(nodePath.join(tmpdir(), 'safeword-spike-grok-'));
+    const result = spawnSync(
+      'bun',
+      [
+        nodePath.join(REPO_ROOT, 'packages/cli/src/cli.ts'),
+        'setup',
+        '--yes',
+        '--agents=grok-build',
+        '--offline',
+      ],
+      {
+        cwd: this.projectDirectory,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          GROK_HOME: this.grokHome,
+          SAFEWORD_SKIP_INSTALL: '1',
+          SAFEWORD_TEST_DISABLE_AUTO_UPGRADE: '1',
+        },
+        timeout: 60_000,
       },
-      timeout: 60_000,
-    });
+    );
     this.setupResult = {
       status: result.status,
       stdout: result.stdout ?? '',
@@ -720,7 +732,7 @@ When(
 );
 
 Then(
-  'the installed Claude Code and Cursor artifacts each expose a manual spike action',
+  'the Claude plugin and installed Grok Build profile each expose a manual spike action',
   function (this: SpikeWorkflowWorld) {
     assert.ok(this.projectDirectory);
     assert.equal(
@@ -728,16 +740,16 @@ Then(
       0,
       `${this.setupResult?.stdout ?? ''}\n${this.setupResult?.stderr ?? ''}`,
     );
-    assert.equal(
-      existsSync(nodePath.join(this.projectDirectory, '.safeword/skills/spike/SKILL.md')),
-      true,
-      'Claude Code spike skill was not installed',
-    );
-    assert.equal(
-      existsSync(nodePath.join(this.projectDirectory, '.cursor/commands/spike.md')),
-      true,
-      'Cursor spike command was not installed',
-    );
+    assert.ok(this.grokHome);
+    assert.ok(existsSync(testAsset('plugin/skills/spike/SKILL.md')));
+    assert.ok(existsSync(nodePath.join(this.grokHome, 'plugins/safeword/skills/spike/SKILL.md')));
+    for (const path of [
+      '.safeword/skills/spike',
+      '.cursor/commands/spike.md',
+      '.claude/skills/spike',
+    ]) {
+      assert.equal(existsSync(nodePath.join(this.projectDirectory, path)), false);
+    }
   },
 );
 
@@ -745,18 +757,16 @@ Then(
   'both actions require the same charter, isolation, and evidence-distillation contract',
   function (this: SpikeWorkflowWorld) {
     assert.ok(this.projectDirectory);
-    const claudeSkill = readFileSync(
-      nodePath.join(this.projectDirectory, '.safeword/skills/spike/SKILL.md'),
-      'utf8',
-    );
-    const cursorCommand = readFileSync(
-      nodePath.join(this.projectDirectory, '.cursor/commands/spike.md'),
-      'utf8',
-    );
-
-    for (const contract of ['## Charter', '## Isolation', '## Evidence distillation']) {
-      assert.ok(claudeSkill.toLowerCase().includes(contract.toLowerCase()), contract);
+    assert.ok(this.grokHome);
+    for (const path of [
+      testAsset('plugin/skills/spike/SKILL.md'),
+      nodePath.join(this.grokHome, 'plugins/safeword/skills/spike/SKILL.md'),
+    ]) {
+      const skill = readFileSync(path, 'utf8');
+      assert.match(skill, /^disable-model-invocation: true$/mu);
+      for (const contract of ['## Charter', '## Isolation', '## Evidence distillation']) {
+        assert.ok(skill.toLowerCase().includes(contract.toLowerCase()), contract);
+      }
     }
-    assert.ok(cursorCommand.includes('.safeword/skills/spike/SKILL.md'), cursorCommand);
   },
 );

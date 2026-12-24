@@ -56,6 +56,19 @@ inferred from a Git remote. Installed hooks separately own activation observatio
 and the current session handshake; they cannot enroll a checkout. Missing or
 foreign enrollment cannot disable legacy protection.
 
+## Profile installation and project selection
+
+Install each agent's plugin once per user profile. Claude Code, Codex, OpenCode,
+Grok Build and Antigravity share this rule. A repository selects enforcement
+through its enrollment and saved agents. Skills may be visible in other projects.
+Removing an agent from one checkout cannot uninstall the shared plugin, even if
+that checkout appears to be the last one. Do not count or scan sibling checkouts.
+
+Only an explicitly targeted, separately confirmed `uninstall --profile --agents=...`
+removes shared plugins. Keep project settings intact. Codex startup must respect
+that choice until the user installs the plugin again. Preserve unrecognized or
+edited files. Host-specific activation and proof requirements still apply.
+
 ## Grok Build local delivery
 
 The December 20, 2026 decision supersedes the repository-local CLI package
@@ -73,8 +86,7 @@ observation write. Require matching package identities, conformance and
 current installed startup before reporting protection.
 
 Removing one project leaves the profile installation available to others.
-The existing selected uninstall removes unchanged owned profile resources
-only after confirming the last project reference under the profile lock.
+Explicit profile removal checks ownership under the profile lock.
 Report retained resources accurately, including incomplete cleanup. Keep the
 desktop decision separate under XHMWSC. Resolving collisions with repo-local
 plugins is outside this decision.

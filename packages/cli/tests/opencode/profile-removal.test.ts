@@ -15,9 +15,12 @@ import nodePath from 'node:path';
 
 import { expect, it } from 'vitest';
 
-import { installOpenCodeProfile, uninstallOpenCodeProfile } from '../../src/opencode/profile.js';
-import { openCodeV2EnrollmentPath } from '../../src/opencode/v2-enrollment.js';
-import { observeOpenCodeV2Removal } from '../../src/opencode/v2-profile.js';
+import { uninstallOpenCodeProfile } from '../../src/opencode/profile.js';
+import {
+  openCodeV2EnrollmentPath,
+  openCodeV2PayloadDigest,
+} from '../../src/opencode/v2-enrollment.js';
+import { observeOpenCodeV2Removal, stageOpenCodeV2Profile } from '../../src/opencode/v2-profile.js';
 import { OPENCODE_V2_PLUGIN_LAYOUT as layout } from '../../src/schema.js';
 
 function publicUninstall(project: string, profile: string, ...options: string[]) {
@@ -47,7 +50,7 @@ function publicUninstall(project: string, profile: string, ...options: string[])
   };
 }
 
-it('removes only the selected OpenCode enrollment and drops the shared entry after its last user', () => {
+it('removes only the selected OpenCode enrollment and requires separate confirmation for the shared entry', () => {
   const temporary = mkdtempSync(nodePath.join(tmpdir(), 'opencode-profile-removal-'));
   const root = realpathSync(temporary);
   try {
@@ -62,12 +65,14 @@ it('removes only the selected OpenCode enrollment and drops the shared entry aft
     writeFileSync(nodePath.join(candidate, layout.runtime), 'runtime');
     writeFileSync(config, '{"theme":"custom","plugins":["unrelated"]}\n');
     chmodSync(config, 0o640);
+    writeFileSync(nodePath.join(root, layout.releaseDigest), openCodeV2PayloadDigest(candidate));
     for (const projectDirectory of [first, second]) {
       mkdirSync(nodePath.join(projectDirectory, '.safeword'), { recursive: true });
       writeFileSync(nodePath.join(projectDirectory, '.safeword/SAFEWORD.md'), 'fixture');
       expect(
-        installOpenCodeProfile(profile, {
-          nativeV2: { projectDirectory, packageDirectory: candidate, epoch: 'fixture' },
+        stageOpenCodeV2Profile(profile, nodePath.join(profile, layout.lock), {
+          projectDirectory,
+          packageDirectory: candidate,
         }).state,
       ).toBe('changed');
     }
@@ -90,21 +95,32 @@ it('removes only the selected OpenCode enrollment and drops the shared entry aft
     expect(existsSync(firstEnrollment)).toBe(false);
     expect(readFileSync(secondEnrollment)).toEqual(sibling);
     expect(readFileSync(config, 'utf8')).toBe(original);
+    expect(observeOpenCodeV2Removal(profile, second)).toEqual(sharedPlan);
+    // Changes to this enrollment still invalidate the plan.
+    const enrollment = JSON.parse(sibling.toString());
+    writeFileSync(secondEnrollment, JSON.stringify({ ...enrollment, epoch: 'changed' }));
     expect(
       uninstallOpenCodeProfile(profile, second, { fingerprint: sharedPlan?.fingerprint }).findings,
     ).toContainEqual(expect.objectContaining({ code: 'PLAN_STALE' }));
-    expect(readFileSync(secondEnrollment)).toEqual(sibling);
-    expect(readFileSync(config, 'utf8')).toBe(original);
+    writeFileSync(secondEnrollment, sibling);
     const lastPreview = publicUninstall(second, profile);
     expect(
       lastPreview.data.plan.effects.destructive.filter(effect => effect.target.startsWith(profile)),
-    ).toEqual([
-      expect.objectContaining({ target: secondEnrollment }),
+    ).toEqual([expect.objectContaining({ target: secondEnrollment })]);
+    const wide = publicUninstall(second, profile, '--profile');
+    expect(wide.data.plan.effects.destructive).toContainEqual(
       expect.objectContaining({ target: config }),
-    ]);
+    );
     const edited = original.replace('"profileDirectory"', '"customOption"');
     writeFileSync(config, edited);
-    const refusal = publicUninstall(second, profile, '--yes', '--plan', lastPreview.data.plan.id);
+    const refusal = publicUninstall(
+      second,
+      profile,
+      '--profile',
+      '--yes',
+      '--plan',
+      wide.data.plan.id,
+    );
     expect(refusal.findings).toContainEqual(
       expect.objectContaining({ code: 'OPENCODE_V2_REMOVAL_UNAVAILABLE' }),
     );
@@ -116,6 +132,10 @@ it('removes only the selected OpenCode enrollment and drops the shared entry aft
     rmSync(candidate, { recursive: true });
     expect(uninstallOpenCodeProfile(profile, second).state).toBe('changed');
     expect(existsSync(secondEnrollment)).toBe(false);
+    expect(readFileSync(config, 'utf8')).toBe(original);
+    expect(
+      publicUninstall(second, profile, '--profile', '--yes', '--plan', wide.data.plan.id).state,
+    ).toBe('changed');
     const finalConfig = readFileSync(config, 'utf8');
     expect(finalConfig).toContain('// User note');
     expect(statSync(config).mode & 0o777).toBe(0o640);

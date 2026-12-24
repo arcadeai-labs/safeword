@@ -18,15 +18,11 @@ import { installOpenCodeProfile } from '../../src/opencode/profile.js';
 import { readOpenCodeV2Enrollment } from '../../src/opencode/v2-enrollment.js';
 import { OPENCODE_V2_PLUGIN_LAYOUT } from '../../src/schema.js';
 import { VERSION } from '../../src/version.js';
-import {
-  createTemporaryDirectory,
-  initGitRepo,
-  removeTemporaryDirectory,
-  SKIP_INSTALL_ENV,
-} from '../helpers.js';
+import { createTemporaryDirectory, initGitRepo, removeTemporaryDirectory } from '../helpers.js';
 import { candidatePlugin } from '../helpers/claude-candidate.js';
 import { codexAsset } from '../helpers/codex-candidate.js';
 import { codexRuntimeBinding } from '../helpers/codex-runtime-binding.js';
+import { prepareLegacyProject } from '../helpers/legacy-project.js';
 import {
   cleanupTrustedReviewerDirectories,
   createTrustedReviewerDirectory,
@@ -35,7 +31,6 @@ import {
 
 const REPO_ROOT = nodePath.resolve(import.meta.dirname, '../../../..');
 const CLI = nodePath.join(REPO_ROOT, 'packages/cli/dist/cli.js');
-const SOURCE_CLI = nodePath.join(REPO_ROOT, 'packages/cli/src/cli.ts');
 const CODEX_PLUGIN = codexAsset();
 const CLAUDE_PLUGIN = candidatePlugin;
 const temporaryDirectories: string[] = [];
@@ -271,22 +266,7 @@ function claudeStateWorkflow(): StateWorkflow {
 }
 
 function cursorStateWorkflow(project: string): StateWorkflow {
-  const installed = spawnSync(
-    'bun',
-    [
-      SOURCE_CLI,
-      'install',
-      '--agents=cursor',
-      '--no-modify',
-      '--no-input',
-      '--cwd',
-      project,
-      '--json',
-    ],
-    // Only fixture setup skips application packages; the workflow below runs normally.
-    { cwd: project, encoding: 'utf8', env: { ...process.env, ...SKIP_INSTALL_ENV } },
-  );
-  expect(installed.status, installed.stderr || installed.stdout).toBe(0);
+  prepareLegacyProject(project);
   return {
     command: commandFromSkill(
       nodePath.join(project, '.safeword/skills/verify/SKILL.md'),

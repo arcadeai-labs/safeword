@@ -64,7 +64,7 @@ process.exit(1);
     writeTestFile(temporaryDirectory, 'package-lock.json', '{"lockfileVersion":3}\n');
     const fakeBin = installFailingNpm(stderr);
 
-    const result = await runCli(['install', '--agents', 'cursor'], {
+    const result = await runCli(['install', '--agents', 'none'], {
       cwd: temporaryDirectory,
       env: { ...INSTALL_DEPENDENCIES_ENV, PATH: `${fakeBin}:${process.env.PATH ?? ''}` },
     });

@@ -19,6 +19,7 @@ import { writeDurableFile } from '../codex-plugin/durable-write.js';
 import { writePortableCoreCatalogue } from '../host-contract/portable-core.js';
 import releases from '../lifecycle/host-releases.json' with { type: 'json' };
 import type { LifecycleContext } from '../lifecycle/integrations.js';
+import { projectSelects } from '../lifecycle/project-selection.js';
 import { openCodeV2PayloadDigest as payloadDigest } from '../opencode/v2-enrollment.js';
 import { generateOwnedPathsModule } from '../owned-paths.js';
 import {
@@ -32,7 +33,6 @@ import { VERSION } from '../version.js';
 import { portableHooks } from './bindings.js';
 
 interface Registration {
-  projects: string[];
   version: string;
   digest: string;
   files: string[];
@@ -53,7 +53,7 @@ function profile(environment: NodeJS.ProcessEnv) {
 function registration(path: string): Registration | undefined {
   if (!existsSync(path)) return;
   const data = JSON.parse(readFileSync(path, 'utf8'));
-  if (!Array.isArray(data.projects) || !Array.isArray(data.files) || !data.digest)
+  if (!Array.isArray(data.files) || !data.digest)
     throw new Error('Invalid Antigravity profile registration.');
   return data;
 }
@@ -103,14 +103,10 @@ export function precondition(context: LifecycleContext): unknown {
   const { record, plugin } = profile(context.environment ?? process.env);
   const data = registration(record);
   if (!data) return false;
-  const selected = data.projects.includes(realpathSync(context.cwd));
-  if (!context.agents.includes('antigravity')) return selected;
-  return (
-    selected && {
-      projects: data.projects,
-      digest: existsSync(plugin) ? payloadDigest(plugin) : undefined,
-    }
-  );
+  return {
+    registered: data.digest,
+    digest: existsSync(plugin) ? payloadDigest(plugin) : undefined,
+  };
 }
 
 export function renderAntigravityAssets(directory: string) {
@@ -162,7 +158,6 @@ function publish(
 function stageProfile(
   { state, plugin, record }: ReturnType<typeof profile>,
   prior: Registration | undefined,
-  projects: string[],
 ) {
   const staging = mkdtempSync(nodePath.join(state, 'install-'));
   const next = nodePath.join(staging, 'next');
@@ -177,9 +172,8 @@ function stageProfile(
     );
     const digest = payloadDigest(next);
     const current = existsSync(plugin) && payloadDigest(plugin) === digest;
-    if (current && prior?.digest === digest && projects.length === prior.projects.length)
-      return createResult({ state: 'healthy' });
-    const data = { version: VERSION, digest, projects, files: inventory(next) };
+    if (current && prior?.digest === digest) return createResult({ state: 'healthy' });
+    const data = { version: VERSION, digest, files: inventory(next) };
     publish({ plugin, record, next, backup }, current, data);
     return createResult({
       state: 'changed',
@@ -205,22 +199,18 @@ function reconcileProfile(context: LifecycleContext, remove: boolean): CliResult
     const prior = registration(record);
     const blocked = conflict(plugin, prior);
     if (blocked) return blocked;
-    const cwd = realpathSync(context.cwd);
-    const projects = new Set(prior?.projects);
-    const save = (data: Registration) => {
-      writeDurableFile(record, JSON.stringify(data), { mode: 0o600 });
-    };
     if (remove) {
-      if (!prior || !projects.delete(cwd)) return createResult({ state: 'healthy' });
-      if (projects.size > 0) save({ ...prior, projects: [...projects] });
-      else {
-        rmSync(plugin, { recursive: true, force: true });
-        rmSync(record, { force: true });
-      }
-      return createResult({ state: 'changed' });
+      if (context.scope !== 'user' || !prior) return createResult({ state: 'healthy' });
+      if (existsSync(plugin) && prior.digest !== payloadDigest(plugin))
+        return needs('CONFLICT', 'Preserve the edited plugin before removing it.');
+      rmSync(plugin, { recursive: true, force: true });
+      rmSync(record, { force: true });
+      return createResult({
+        state: 'changed',
+        effects: { destructive: [{ kind: 'remove', target: plugin, operation: 'profile' }] },
+      });
     }
-    projects.add(cwd);
-    return stageProfile({ state, plugin, record }, prior, [...projects]);
+    return stageProfile({ state, plugin, record }, prior);
   } finally {
     releaseProfileLock(lock);
   }
@@ -257,7 +247,7 @@ export function checkAntigravity(
     });
   const { record, plugin } = profile(environment);
   const data = registration(record);
-  if (!data?.projects.includes(realpathSync(cwd)) || !existsSync(plugin))
+  if (!data || !projectSelects(cwd, 'antigravity') || !existsSync(plugin))
     return needs(
       'NOT_INSTALLED',
       'Include antigravity in the project’s selected agents and rerun safeword install.',

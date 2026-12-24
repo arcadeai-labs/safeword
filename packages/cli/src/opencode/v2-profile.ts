@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, statSync, unlinkSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, unlinkSync } from 'node:fs';
 import { hostname } from 'node:os';
 import nodePath from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -8,6 +8,7 @@ import { applyEdits, modify, parse, type ParseError } from 'jsonc-parser';
 
 import { type CliResult, createResult, type Effect } from '../cli-protocol/result.js';
 import { writeDurableFile } from '../codex-plugin/durable-write.js';
+import { profileAsset } from '../lifecycle/profile-assets.js';
 import { OPENCODE_V2_PLUGIN_LAYOUT as layout, PROJECT_MUTATION_LOCK } from '../schema.js';
 import { hasSafewordProjectMarker } from '../utils/configured-paths.js';
 import { canonicalDirectory } from '../utils/fs.js';
@@ -138,6 +139,32 @@ function writeProfileDeclaration(file: string, content: string): void {
   writeDurableFile(file, content, { mode });
 }
 
+function preparePackage(
+  profile: string,
+  selection: Omit<OpenCodeV2Selection, 'epoch'> | OpenCodeV2Selection,
+  before?: string,
+  previous?: OpenCodeV2Enrollment,
+) {
+  const asset = profileAsset(profile, nodePath.join('safeword', layout.directory));
+  const packaged = !('epoch' in selection);
+  const retained = packaged ? readRetainedEnrollment(before) : previous;
+  const epoch = packaged ? (retained?.epoch ?? randomUUID()) : selection.epoch;
+  const record = createOpenCodeV2Enrollment(profile, { ...selection, epoch }, layout);
+  const selected = packaged ? { ...record, package_directory: asset.target } : record;
+  const declaration = reconcileDeclaration(profile, selected.package_directory);
+  assertSelectedRefresh(before, selected, retained);
+  const changed =
+    packaged &&
+    asset.install(
+      selection.packageDirectory,
+      readFileSync(
+        nodePath.join(selection.packageDirectory, '..', layout.releaseDigest),
+        'utf8',
+      ).trim(),
+    );
+  return { selected, changed, declaration, asset };
+}
+
 function writeEnrollment(
   profile: string,
   project: string,
@@ -146,19 +173,14 @@ function writeEnrollment(
 ): CliResult {
   const file = openCodeV2EnrollmentPath(profile, project, layout);
   const before = existsSync(file) ? readFileSync(file, 'utf8') : undefined;
-  const retained = 'epoch' in selection ? previous : readRetainedEnrollment(before);
-  const record = createOpenCodeV2Enrollment(
+  const { selected, changed, declaration, asset } = preparePackage(
     profile,
-    {
-      ...selection,
-      epoch: 'epoch' in selection ? selection.epoch : (retained?.epoch ?? randomUUID()),
-    },
-    layout,
+    selection,
+    before,
+    previous,
   );
-  assertSelectedRefresh(before, record, retained);
-  const declaration = reconcileDeclaration(profile, record.package_directory);
-  const content = `${JSON.stringify(record, undefined, 2)}\n`;
-  if (before === content && declaration.before === declaration.after)
+  const content = `${JSON.stringify(selected, undefined, 2)}\n`;
+  if (!changed && before === content && declaration.before === declaration.after)
     return createResult({ state: 'healthy' });
   // A crash after declaration but before enrollment leaves the package inert.
   if (declaration.before !== declaration.after)
@@ -168,6 +190,7 @@ function writeEnrollment(
     state: 'changed',
     effects: {
       files: [
+        ...(changed ? [{ kind: 'install', target: asset.target, operation: 'profile' }] : []),
         ...(declaration.before === declaration.after
           ? []
           : [{ kind: 'update', target: declaration.file, operation: 'write' }]),
@@ -207,79 +230,73 @@ function readRemovalEnrollment(profile: string, file: string): OpenCodeV2Enrollm
 
 interface RemovalPlan {
   file: string;
-  edit: { file: string; before: string; after: string } | undefined;
+  edit?: { file: string; before: string; after: string };
+  digest?: string;
 }
 
-function planRemoval(profile: string, project: string): RemovalPlan | undefined {
-  const file = openCodeV2EnrollmentPath(profile, project, layout);
-  if (!existsSync(file)) return;
-  const { package_directory: packageDirectory } = readRemovalEnrollment(profile, file);
-  const directory = nodePath.dirname(file);
-  const shared = readdirSync(directory).some(name => {
-    const sibling = nodePath.join(directory, name);
-    return (
-      sibling !== file &&
-      /^[a-f0-9]{64}\.json$/.test(name) &&
-      readRemovalEnrollment(profile, sibling).package_directory === packageDirectory
-    );
-  });
-  let edit: RemovalPlan['edit'];
-  if (!shared) {
-    const declaration = readDeclaration(profile);
-    const matches = declaration.plugins
-      .map((entry, index) => ({ entry, index }))
-      .filter(({ entry }) => refersToPackage(entry, packageDirectory));
-    const match = matches[0];
-    if (match) {
-      if (
-        matches.length !== 1 ||
-        !isDeepStrictEqual(match.entry, ownedDeclaration(profile, packageDirectory))
-      )
-        throw new Error(
-          'The selected OpenCode package has a different declaration; Safeword preserved it.',
-        );
-      const after = applyEdits(
-        declaration.before,
-        modify(declaration.before, ['plugins', match.index], undefined, {}),
-      );
-      edit = { file: declaration.file, before: declaration.before, after };
-    }
+function planRemoval(profile: string, project?: string): RemovalPlan | undefined {
+  if (project) {
+    const file = openCodeV2EnrollmentPath(profile, project, layout);
+    if (!existsSync(file)) return;
+    readRemovalEnrollment(profile, file);
+    return { file };
   }
-  return { file, edit };
+  const asset = profileAsset(profile, nodePath.join('safeword', layout.directory));
+  const digest = asset.inspect();
+  const { file, before, plugins } = readDeclaration(profile);
+  const matches = plugins
+    .map((entry, index) => ({ entry, index }))
+    .filter(({ entry }) => refersToPackage(entry, asset.target));
+  const match = matches[0];
+  if (!match) return digest ? { file: asset.target, digest } : undefined;
+  if (
+    !digest ||
+    matches.length !== 1 ||
+    !isDeepStrictEqual(match.entry, ownedDeclaration(profile, asset.target))
+  )
+    throw new Error('Safeword preserved a different OpenCode plugin declaration.');
+  const after = applyEdits(before, modify(before, ['plugins', match.index], undefined, {}));
+  return { file: asset.target, digest, edit: { file, before, after } };
 }
 
 function removalFingerprint(plan: RemovalPlan): string {
   return createHash('sha256')
-    .update(JSON.stringify([plan.file, readFileSync(plan.file, 'utf8'), plan.edit]))
+    .update(JSON.stringify([plan.file, plan.digest ?? readFileSync(plan.file, 'utf8'), plan.edit]))
     .digest('hex');
 }
 
 export function observeOpenCodeV2Removal(
   root: string,
-  projectDirectory: string,
+  projectDirectory?: string,
 ):
-  { enrollment: string; declaration?: string; fingerprint?: string; refusal?: string } | undefined {
+  | {
+      enrollment?: string;
+      plugin?: string;
+      declaration?: string;
+      fingerprint?: string;
+      refusal?: string;
+    }
+  | undefined {
   const profile = canonicalDirectory(root);
-  const project = canonicalDirectory(projectDirectory);
-  if (!profile || !project) return;
-  const file = openCodeV2EnrollmentPath(profile, project, layout);
-  if (!existsSync(file)) return;
+  if (!profile) return;
+  const project = projectDirectory === undefined ? undefined : canonicalDirectory(projectDirectory);
+  if (projectDirectory !== undefined && !project) return;
   try {
     const plan = planRemoval(profile, project);
     if (!plan) return;
     return {
-      enrollment: file,
+      ...(project ? { enrollment: plan.file } : { plugin: plan.file }),
       declaration: plan.edit?.file,
       fingerprint: removalFingerprint(plan),
     };
   } catch (error) {
-    return { enrollment: file, refusal: error instanceof Error ? error.message : String(error) };
+    return { refusal: error instanceof Error ? error.message : String(error) };
   }
 }
 
-function removeEnrollment(
+function applyRemoval(
   profile: string,
-  project: string,
+  project: string | undefined,
   expected?: { fingerprint: string | undefined },
 ): CliResult {
   const plan = planRemoval(profile, project);
@@ -298,11 +315,11 @@ function removeEnrollment(
   const { file, edit } = plan;
   const files: Effect[] = [];
   if (edit) {
-    // Keep the enrollment until the declaration write succeeds so a retry can finish removal.
     writeProfileDeclaration(edit.file, edit.after);
     files.push({ kind: 'update', target: edit.file, operation: 'write' });
   }
-  unlinkSync(file);
+  if (project) unlinkSync(file);
+  else profileAsset(profile, nodePath.join('safeword', layout.directory)).remove();
   files.push({ kind: 'delete', target: file, operation: 'delete' });
   return createResult({ state: 'changed', effects: { files } });
 }
@@ -310,13 +327,13 @@ function removeEnrollment(
 export function removeOpenCodeV2Profile(
   root: string,
   profileLockPath: string,
-  projectDirectory: string,
+  projectDirectory: string | undefined,
   expected?: { fingerprint: string | undefined },
 ): CliResult {
   if (!expected?.fingerprint && !observeOpenCodeV2Removal(root, projectDirectory))
     return createResult({ state: 'healthy' });
   return mutateProfile(root, profileLockPath, projectDirectory, 'remove', (profile, project) =>
-    removeEnrollment(profile, project, expected),
+    applyRemoval(profile, projectDirectory === undefined ? undefined : project, expected),
   );
 }
 
@@ -339,13 +356,13 @@ export function stageOpenCodeV2Profile(
 function mutateProfile(
   root: string,
   profileLockPath: string,
-  projectDirectory: string,
+  projectDirectory: string | undefined,
   operation: 'enroll' | 'remove',
   mutate: (profile: string, project: string) => CliResult,
 ): CliResult {
   const profile = canonicalDirectory(root);
-  const project = canonicalDirectory(projectDirectory);
-  if (!profile || !project || (operation === 'enroll' && !hasSafewordProjectMarker(project)))
+  const project = canonicalDirectory(projectDirectory ?? root);
+  if (!profile || !validProject(project, operation))
     return createResult({
       state: 'failed',
       errors: [
@@ -356,8 +373,11 @@ function mutateProfile(
         },
       ],
     });
-  const projectLock = acquireProfileLock(nodePath.join(project, PROJECT_MUTATION_LOCK));
-  if (!projectLock)
+  const projectLock =
+    projectDirectory === undefined
+      ? undefined
+      : acquireProfileLock(nodePath.join(project, PROJECT_MUTATION_LOCK));
+  if (projectDirectory !== undefined && !projectLock)
     return createResult({
       state: 'failed',
       errors: [
@@ -369,23 +389,7 @@ function mutateProfile(
       ],
     });
   try {
-    const profileLock = acquireProfileLock(profileLockPath);
-    if (!profileLock)
-      return createResult({
-        state: 'failed',
-        errors: [
-          {
-            code: 'OPENCODE_PROFILE_BUSY',
-            message: 'Another OpenCode profile change is in progress.',
-            retryable: true,
-          },
-        ],
-      });
-    try {
-      return mutate(profile, project);
-    } finally {
-      releaseProfileLock(profileLock);
-    }
+    return withProfileLock(profileLockPath, () => mutate(profile, project));
   } catch (error) {
     return createResult({
       state: 'failed',
@@ -395,12 +399,42 @@ function mutateProfile(
             operation === 'enroll'
               ? 'OPENCODE_V2_ENROLLMENT_UNAVAILABLE'
               : 'OPENCODE_V2_REMOVAL_UNAVAILABLE',
-          message: error instanceof Error ? error.message : String(error),
+          message: errorMessage(error),
           retryable: false,
         },
       ],
     });
   } finally {
-    releaseProfileLock(projectLock);
+    if (projectLock) releaseProfileLock(projectLock);
   }
+}
+
+function withProfileLock(profileLockPath: string, apply: () => CliResult) {
+  const profileLock = acquireProfileLock(profileLockPath);
+  if (!profileLock)
+    return createResult({
+      state: 'failed',
+      errors: [
+        {
+          code: 'OPENCODE_PROFILE_BUSY',
+          message: 'Another OpenCode profile change is in progress.',
+          retryable: true,
+        },
+      ],
+    });
+  try {
+    return apply();
+  } finally {
+    releaseProfileLock(profileLock);
+  }
+}
+function validProject(
+  project: string | undefined,
+  operation: 'enroll' | 'remove',
+): project is string {
+  return !!project && (operation === 'remove' || hasSafewordProjectMarker(project));
+}
+
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
 }

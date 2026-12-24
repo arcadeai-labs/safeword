@@ -3,7 +3,6 @@ import { readFileSync, realpathSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { createResult, renderJsonResult } from '../src/cli-protocol/result.js';
-import { grokCliHookManifest } from '../src/cursor-plugin/bindings.js';
 import { grokDeliveryFindings } from '../src/host-contract/grok-delivery.js';
 import {
   behaviorAdoptions,
@@ -54,7 +53,11 @@ try {
   const independent = sourceIndex !== -1;
   const root = independent ? realpathSync(process.argv[sourceIndex + 1] ?? '') : controllerRoot;
   const findings = findCompetingHostContractOwners(root);
-  findings.push(...grokDeliveryFindings(grokCliHookManifest()));
+  const grokManifest = PRODUCTION_INTEGRATIONS.find(
+    adapter => adapter.id === 'grok-build',
+  )?.cliManifest;
+  if (!grokManifest) throw new Error('Missing Grok Build CLI hook inventory.');
+  findings.push(...grokDeliveryFindings(grokManifest()));
   if (independent) {
     // Imported declarations describe the reviewed checkout. Only apply them to
     // matching candidate modules. Candidate modules are never loaded here.
@@ -319,7 +322,10 @@ try {
       callback_boundaries: resources.boundaries,
       outer_call_coverage: outer.coverage,
       missing_handler_inventory: PRODUCTION_INTEGRATIONS.filter(
-        adapter => !adapter.configuredHandlers && !adapter.nativeHandlerSources?.length,
+        adapter =>
+          !adapter.configuredHandlers &&
+          !adapter.nativeHandlerSources?.length &&
+          !adapter.cliManifest,
       ).map(adapter => adapter.id),
       ownership_graph: ownership.graph,
       inventory_complete: complete,

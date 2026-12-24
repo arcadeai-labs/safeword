@@ -9,7 +9,6 @@
  *
  * Uses a single project setup (expensive) shared across all tests.
  */
-
 import { execSync, spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -33,11 +32,11 @@ import {
   readTestFile,
   realBunExecutable,
   removeTemporaryDirectory,
-  setupOrThrow,
   TIMEOUT_SETUP_HOOK,
   writeGateConfig,
   writeTestFile,
 } from '../helpers';
+import { prepareLegacyProject } from '../helpers/legacy-project.js';
 
 const IS_RUFF_AVAILABLE = isRuffInstalled();
 /**
@@ -58,13 +57,11 @@ const TEMPLATE_CODEX_SESSION_START = nodePath.resolve(
 // Tests must be idempotent or restore state after modification (see try/finally blocks)
 const shared: { projectDirectory: string } = { projectDirectory: '' };
 
-beforeAll(async () => {
+beforeAll(() => {
   shared.projectDirectory = createTemporaryDirectory();
   createTypeScriptPackageJson(shared.projectDirectory);
   initGitRepo(shared.projectDirectory);
-  await setupOrThrow(shared.projectDirectory, ['setup', '--yes', '--agents', 'cursor'], {
-    env: INSTALL_DEPENDENCIES_ENV,
-  });
+  prepareLegacyProject(shared.projectDirectory, INSTALL_DEPENDENCIES_ENV);
   // After setup: setup owns config.json creation, and a pre-seeded one fails the
   // run. These cases assert the Stop-time review fires, which is opt-in now.
   writeGateConfig(shared.projectDirectory, {
@@ -1854,13 +1851,13 @@ describe('session-cursor-auto-upgrade.ts', () => {
 describe('Cursor auto-upgrade lock', () => {
   it(
     'blocks Cursor writes and shell commands while silent auto-upgrade is running',
-    async () => {
+    () => {
       const projectDirectory = createTemporaryDirectory();
 
       try {
         createTypeScriptPackageJson(projectDirectory);
         initGitRepo(projectDirectory);
-        await setupOrThrow(projectDirectory, ['setup', '--agents', 'cursor']);
+        prepareLegacyProject(projectDirectory);
 
         const lockPath = acquireAutoUpgradeLock({ projectDir: projectDirectory });
         expect(lockPath).toBeDefined();

@@ -271,9 +271,27 @@ describe('packagedNamespaceRootLabel', () => {
     expect(packagedNamespaceRootLabel(projectDirectory)).toBe('knowledge');
   });
 
+  it('does not record native hook proof for a checkout that selected only Claude', () => {
+    const project = mkdtempSync(nodePath.join(tmpdir(), 'codex-not-selected-'));
+    directories.push(project);
+    markSafewordProject(project, { installAgents: 'claude' });
+    const home = nodePath.join(project, 'profile');
+    const result = runCodexHook(
+      project,
+      'session-start',
+      { hook_event_name: 'SessionStart', session_id: 'other' },
+      { CODEX_HOME: home },
+      true,
+    );
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toBe('');
+    expect(existsSync(nodePath.join(home, 'safeword/hook-proof-v2'))).toBe(false);
+  });
+
   it('keeps activation pending when plugin SessionStart runs under the installing app', () => {
     const projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-codex-hook-'));
     directories.push(projectDirectory);
+    markSafewordProject(projectDirectory, { installAgents: 'codex' });
     const codexHome = nodePath.join(projectDirectory, 'profile');
     const environment = { CODEX_HOME: codexHome };
     writeCodexActivationMarker(environment);
@@ -298,6 +316,7 @@ describe('packagedNamespaceRootLabel', () => {
   it('records resumed-task proof under the git root when the hook starts nested', () => {
     const projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-codex-hook-root-'));
     directories.push(projectDirectory);
+    markSafewordProject(projectDirectory, { installAgents: 'codex' });
     expect(spawnSync('git', ['init', projectDirectory]).status).toBe(0);
     const nested = nodePath.join(projectDirectory, 'packages', 'app');
     mkdirSync(nested, { recursive: true });
@@ -368,6 +387,7 @@ describe('packagedNamespaceRootLabel', () => {
   it('degrades a non-string session id to unbound hook proof', () => {
     const projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-codex-hook-input-'));
     directories.push(projectDirectory);
+    markSafewordProject(projectDirectory, { installAgents: 'codex' });
     const codexHome = nodePath.join(projectDirectory, 'profile');
     const environment = { CODEX_HOME: codexHome };
 
@@ -390,6 +410,7 @@ describe('packagedNamespaceRootLabel', () => {
   it('does not retire a legacy restart marker from hook proof alone', () => {
     const projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-codex-hook-'));
     directories.push(projectDirectory);
+    markSafewordProject(projectDirectory, { installAgents: 'codex' });
     const codexHome = nodePath.join(projectDirectory, 'profile');
     const environment = { CODEX_HOME: codexHome };
     const legacyPath = nodePath.join(codexHome, 'safeword/restart-pending-v1.json');
@@ -446,6 +467,7 @@ describe('packagedNamespaceRootLabel', () => {
   it('records only the event executed by each packaged plugin hook', () => {
     const projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-codex-hook-'));
     directories.push(projectDirectory);
+    markSafewordProject(projectDirectory, { installAgents: 'codex' });
     const codexHome = nodePath.join(projectDirectory, 'profile');
     const environment = { CODEX_HOME: codexHome };
 

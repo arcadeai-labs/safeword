@@ -12,10 +12,12 @@ import type {
 } from '../../cli/src/host-contract/catalogue.js';
 import type { WorkerContract } from '../../cli/src/host-contract/workers.js';
 import { workerInvocationHeader } from '../../cli/src/host-contract/workers.js';
+import { projectSelects } from '../../cli/src/lifecycle/project-selection.js';
 import { resolveOpenCodeConfigRoot } from '../../cli/src/opencode/config-root.js';
 import { openCodeWorkflowName } from '../../cli/src/opencode/names.js';
 import { normalizeOpenCodeTool } from '../../cli/src/opencode/tool-codec.js';
 import { readOpenCodeV2Enrollment } from '../../cli/src/opencode/v2-enrollment.js';
+import { projectInstallAgents } from '../../cli/src/packs/config.js';
 import type { OPENCODE_V2_PLUGIN_LAYOUT } from '../../cli/src/schema.js';
 import { hasSafewordProjectMarker } from '../../cli/src/utils/configured-paths.js';
 import { canonicalDirectory } from '../../cli/src/utils/fs.js';
@@ -192,6 +194,7 @@ export default Plugin.define({
       !profile ||
       profile !== activeProfile ||
       !hasSafewordProjectMarker(project) ||
+      (projectInstallAgents(project) !== undefined && !projectSelects(project, 'opencode')) ||
       !context.app.version.startsWith('2.') ||
       !readOpenCodeV2Enrollment(profile, project, packageRoot, layout)
     )

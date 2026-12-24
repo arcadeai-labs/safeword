@@ -123,6 +123,7 @@ vi.mock('../../src/claude-plugin/status.js', () => ({
 }));
 
 vi.mock('../../src/codex-plugin/operations.js', () => ({
+  automaticallyMigrateLegacyCodex: () => ({ migrated: false }),
   observeCodexMigrationResult: () => ({ plugin: { installed: profileState.codex } }),
   codexInstallRequiresMutation: () => !profileState.codex,
   observeCodexMigration: () =>
@@ -144,16 +145,16 @@ const CONTRACT_CASES = [
   'codex-upgrade',
   'codex-check',
   'codex-uninstall',
-  'cursor-install',
-  'cursor-upgrade',
-  'cursor-check',
-  'cursor-uninstall',
+  'grok-build-install',
+  'grok-build-upgrade',
+  'grok-build-check',
+  'grok-build-uninstall',
 ] as const;
 
 const REGENERATE_HINT =
   'If intentional, run `bun packages/cli/scripts/check-generated-surfaces.ts --fix` from the repo root and commit the fixture diff.';
 
-type Integration = 'claude' | 'codex' | 'cursor';
+type Integration = 'claude' | 'codex' | 'grok-build';
 type Operation = 'install' | 'upgrade' | 'check' | 'uninstall';
 const temporaryDirectories: string[] = [];
 const actualFixtures = new Map<string, string>();
@@ -168,7 +169,7 @@ function invocation(cwd: string, agent: Integration, options = {}): CommandInvoc
     noInput: true,
     offline: false,
     operands: [],
-    options: { agents: agent, modify: false, scope: 'project', ...options },
+    options: { agents: agent, modify: false, ...options },
   };
 }
 
@@ -208,12 +209,7 @@ function canonicalValue(value: unknown, cwd: string): unknown {
   );
 }
 
-// Scoped to one agent's own schema, so the three integrations drift independently.
-// Editing a skill template moves only the codex and cursor digests: Claude loads skills
-// from its native plugin cache, so `schemaForClaudeDelivery` drops `.claude/**` and the
-// `.safeword/skills/**` copies belong to Cursor's delivery surface. Unchanged `claude-*`
-// fixtures beside changed `codex-*`/`cursor-*` ones are therefore expected, not stale —
-// Claude's skill delivery is covered by the plugin catalogue freshness check instead.
+// Keep the checkout digest independent of the host's profile and its native package.
 function treeDigest(root: string, agent: Integration): string {
   const hash = createHash('sha256');
   const token = (value: string): void => {
@@ -290,6 +286,8 @@ async function captureIntegration(agent: Integration): Promise<void> {
   profileState.codex = false;
 
   const installed = await install(cwd, agent);
+  expect(installed.errors).toEqual([]);
+  expect(existsSync(nodePath.join(cwd, '.safeword/enrolled'))).toBe(true);
   actualFixtures.set(`${agent}-install`, fixtureContent(agent, 'install', installed, cwd));
 
   const checked = await observeLifecycleStatus(cwd, [agent]);
@@ -300,6 +298,13 @@ async function captureIntegration(agent: Integration): Promise<void> {
   actualFixtures.set(`${agent}-upgrade`, fixtureContent(agent, 'upgrade', upgraded, cwd));
 
   const uninstalled = await applyUninstall(cwd, agent);
+  expect(uninstalled.errors).toEqual([]);
+  expect(existsSync(nodePath.join(cwd, '.safeword/enrolled'))).toBe(false);
+  if (agent === 'grok-build')
+    expect(
+      existsSync(nodePath.join(process.env.GROK_HOME ?? '', 'plugins/safeword/plugin.json')),
+    ).toBe(true);
+  else expect(profileState[agent]).toBe(true);
   actualFixtures.set(`${agent}-uninstall`, fixtureContent(agent, 'uninstall', uninstalled, cwd));
 }
 
@@ -309,10 +314,11 @@ beforeAll(async () => {
   }
   const profiles = createTemporaryDirectory();
   temporaryDirectories.push(profiles);
+  vi.stubEnv('GROK_HOME', nodePath.join(profiles, 'grok'));
   vi.stubEnv('CLAUDE_CONFIG_DIR', nodePath.join(profiles, 'claude'));
   vi.stubEnv('CODEX_HOME', nodePath.join(profiles, 'codex'));
   vi.stubEnv('OPENCODE_CONFIG_DIR', nodePath.join(profiles, 'opencode'));
-  for (const agent of ['claude', 'codex', 'cursor'] as const) await captureIntegration(agent);
+  for (const agent of ['claude', 'codex', 'grok-build'] as const) await captureIntegration(agent);
   if (process.env.SAFEWORD_UPDATE_ORIGIN_MAIN_FIXTURES !== '1') return;
   mkdirSync(FIXTURE_ROOT, { recursive: true });
   const fixtures: Record<string, string> = {};

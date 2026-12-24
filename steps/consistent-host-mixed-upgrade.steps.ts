@@ -8,7 +8,7 @@ import { Given, Then, When } from '@cucumber/cucumber';
 import { CLAUDE_HISTORICAL_CATALOGUE } from '../packages/cli/src/claude-plugin/historical-catalogue.generated.js';
 import { historicalHookEntry } from '../packages/cli/src/claude-plugin/historical-ownership.js';
 import { ClaudeNativeContractActor } from '../packages/cli/tests/helpers/claude-native-contract.js';
-import { readHistoricalTemplate } from '../packages/cli/tests/helpers/released-templates.js';
+import { readHistoricalTemplate } from '../packages/cli/tests/helpers/historical-releases.js';
 import type { SafewordWorld } from './world.js';
 
 const legacySkill = '.claude/skills/bdd/DISCOVERY.md';

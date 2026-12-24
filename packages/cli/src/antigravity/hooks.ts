@@ -5,9 +5,7 @@ import {
   projectEnvironment,
   resolveProjectDirectory,
 } from '../../templates/hooks/lib/project-directory.js';
-import { parseAgentSelection } from '../cli-protocol/agent-selection.js';
-import { projectInstallAgents } from '../packs/config.js';
-import { hasSafewordProjectMarker } from '../utils/configured-paths.js';
+import { projectSelects } from '../lifecycle/project-selection.js';
 import { portableBindings } from './bindings.js';
 
 interface PortableEvent {
@@ -134,10 +132,7 @@ export function dispatchPortableHook(
 type Binding = (typeof portableBindings)[number];
 function selected(binding: Binding | undefined, event: PortableEvent): binding is Binding {
   if (binding?.event !== event.hook_event_name) throw new Error('Unexpected portable hook event');
-  if (!hasSafewordProjectMarker(event.cwd)) return false;
-  const selection = parseAgentSelection(projectInstallAgents(event.cwd));
-  if (!selection.ok) throw new Error('Repair Safeword project selection.');
-  if (!selection.selection.agents.includes('antigravity')) return false;
+  if (!projectSelects(event.cwd, 'antigravity')) return false;
   if (binding.event === 'Stop' && event.continuation_active !== false) return false;
   if (!event.session_id) throw new Error('Missing session identifier');
   return true;

@@ -4,13 +4,14 @@ import { createTemporaryDirectory, runCliWithLiteralArguments } from '../helpers
 
 it('reuses the last explicit project selection on an offline repeat install', async () => {
   const cwd = createTemporaryDirectory();
+  const home = createTemporaryDirectory();
   const install = (selection: string[]) =>
     runCliWithLiteralArguments(['install', ...selection, '--offline', '--no-input', '--json'], {
       cwd,
-      env: { SAFEWORD_SKIP_INSTALL: '1' },
+      env: { HOME: home, SAFEWORD_SKIP_INSTALL: '1' },
     });
 
-  for (const agent of ['cursor', 'none']) {
+  for (const agent of ['antigravity', 'none']) {
     const selected = await install([`--agents=${agent}`]);
     expect(selected.exitCode).toBe(0);
     const repeated = await install([]);

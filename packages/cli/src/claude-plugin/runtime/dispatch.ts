@@ -8,6 +8,7 @@ import { parse, type ParseError } from 'jsonc-parser';
 import { spawnFailureError } from '../../../templates/hooks/lib/child-exit.js';
 import { isDogfoodRepo } from '../../../templates/hooks/lib/dogfood.js';
 import { writeDurableFile } from '../../codex-plugin/durable-write.js';
+import { projectSelects } from '../../lifecycle/project-selection.js';
 import { claudeAssetMatches } from '../asset-integrity.js';
 import { claudeLegacyMutations, migrateClaudeLegacyAutomatically } from '../cleanup.js';
 import {
@@ -1051,6 +1052,7 @@ function mainUnsafe(event: string, mode: string | undefined, command: string[]):
   const standardInput = readFileSync(0);
   const hookInput = parseHookInput(standardInput);
   const projectRoot = canonicalClaudeProjectRoot(hookInput.cwd ?? process.cwd());
+  if (!projectSelects(projectRoot, 'claude')) return 0;
   const verification = verifyPlugin(event, pluginRoot);
   if (verification.kind === 'damaged') return emitDamagedPlugin(verification);
   const { eventGroupsContent, identity } = verification;
@@ -1066,7 +1068,7 @@ function mainUnsafe(event: string, mode: string | undefined, command: string[]):
     projectRoot,
     standardInput,
   });
-  if (execution.status === 0 && execution.stdout !== '') process.stdout.write(execution.stdout);
+  if (execution.status === 0) process.stdout.write(execution.stdout);
   return execution.status;
 }
 

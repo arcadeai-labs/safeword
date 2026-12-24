@@ -1,0 +1,240 @@
+import { spawnSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import nodePath from 'node:path';
+
+import { afterEach, expect, it } from 'vitest';
+
+import releases from '../../src/lifecycle/host-releases.json' with { type: 'json' };
+import { projectSelects } from '../../src/lifecycle/project-selection.js';
+import { openCodeV2PayloadDigest } from '../../src/opencode/v2-enrollment.js';
+import { stageOpenCodeV2Profile } from '../../src/opencode/v2-profile.js';
+import { OPENCODE_V2_PLUGIN_LAYOUT as layout, SAFEWORD_SCHEMA } from '../../src/schema.js';
+import { candidatePlugin } from '../helpers/claude-candidate.js';
+import { installFakeCodexRuntime } from '../helpers/fake-codex-runtime.js';
+
+const roots: string[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+function twoProjects(agents: string) {
+  const prefix = nodePath.join(tmpdir(), 'profile-only-');
+  const home = realpathSync(mkdtempSync(prefix));
+  roots.push(home);
+  const host = installFakeCodexRuntime(home, {
+    pluginEnabled: true,
+    pluginInitiallyInstalled: true,
+    pluginVersion: SAFEWORD_SCHEMA.version,
+  });
+  const executable = nodePath.join(host.bin, 'codex');
+  writeFileSync(
+    executable,
+    readFileSync(executable, 'utf8').replace(
+      "  'plugin list --json')",
+      `  'plugin remove safeword@safeword --json')
+    printf '%s' absent > "$plugin_state"; echo '{}';;
+  'plugin list --json')`,
+    ),
+  );
+  const env = {
+    PATH: `${host.bin}:/usr/bin:/bin`,
+    HOME: home,
+    CODEX_HOME: host.codexHome,
+    CLAUDE_CONFIG_DIR: nodePath.join(home, 'claude'),
+    OPENCODE_CONFIG_DIR: nodePath.join(home, 'open'),
+    SAFEWORD_CODEX_LOG: host.logPath,
+    GROK_HOME: nodePath.join(home, 'grok'),
+  };
+  const a = nodePath.join(home, 'A'),
+    b = nodePath.join(home, 'B');
+  for (const project of [a, b]) {
+    mkdirSync(nodePath.join(project, '.safeword'), { recursive: true });
+    writeFileSync(nodePath.join(project, '.safeword/enrolled'), '');
+    writeFileSync(
+      nodePath.join(project, '.safeword/config.json'),
+      JSON.stringify({ installAgents: agents, autoUpgrade: false }),
+    );
+  }
+  const run = (project: string, ...args: string[]) => {
+    const r = spawnSync(
+      process.execPath,
+      [
+        nodePath.resolve(import.meta.dirname, '../../dist/cli.js'),
+        ...args,
+        '--offline',
+        '--json',
+        '--no-input',
+      ],
+      { cwd: project, env, encoding: 'utf8', timeout: 20_000 },
+    );
+    if (!r.stdout) throw new Error(r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  const installed = () =>
+    readFileSync(nodePath.join(host.codexHome, 'plugin-state'), 'utf8') === 'enabled';
+  const selected = (p: string) =>
+    JSON.parse(readFileSync(nodePath.join(p, '.safeword/config.json'), 'utf8'));
+  return { a, b, home, run, installed, selected, bin: host.bin };
+}
+
+it('detaches either checkout, including the last one, without removing the shared Codex plugin', () => {
+  const { a, b, run, installed } = twoProjects('codex');
+  const unrelated = nodePath.join(a, '.cursor/hooks.json');
+  mkdirSync(nodePath.dirname(unrelated));
+  writeFileSync(unrelated, '{}');
+  for (const project of [a, b]) {
+    const args = ['uninstall', '--agents=codex'];
+    const preview = run(project, ...args);
+    expect(preview.data.plan.effects.destructive).not.toContainEqual(
+      expect.objectContaining({ operation: 'profile' }),
+    );
+    expect(run(project, ...args, '--yes', '--plan', preview.data.plan.id).state).toBe('changed');
+    expect(installed()).toBe(true);
+    expect(existsSync(nodePath.join(project, '.safeword/enrolled'))).toBe(false);
+    expect(readFileSync(unrelated, 'utf8')).toBe('{}');
+  }
+});
+it('requires a separate profile-wide confirmation and leaves both projects untouched', () => {
+  const { a, b, run, installed, selected } = twoProjects('codex');
+  const args = ['uninstall', '--profile', '--agents=codex'];
+  const preview = run(a, ...args);
+  expect(preview.findings).toContainEqual(
+    expect.objectContaining({ message: expect.stringMatching(/all projects/i) }),
+  );
+  const local = run(a, 'uninstall', '--agents=codex');
+  expect(run(a, ...args, '--yes', '--plan', local.data.plan.id).findings[0].code).toBe(
+    'PLAN_STALE',
+  );
+  expect(installed()).toBe(true);
+  expect(run(a, ...args, '--yes', '--plan', preview.data.plan.id).state).toBe('changed');
+  expect(installed()).toBe(false);
+  expect(run(b, 'codex', 'bootstrap').data.reason).toBe('not-selected');
+  for (const cwd of [a, b]) expect(selected(cwd).installAgents).toBe('codex');
+});
+it('keeps other selected agents and settings in the same checkout', () => {
+  const { a, b, run, installed, selected } = twoProjects('codex,antigravity');
+  const args = ['uninstall', '--agents=codex'];
+  const preview = run(a, ...args);
+  expect(run(a, ...args, '--yes', '--plan', preview.data.plan.id).state).toBe('changed');
+  expect(installed()).toBe(true);
+  expect(projectSelects(a, 'codex')).toBe(false);
+  expect(projectSelects(b, 'codex')).toBe(true);
+  expect(projectSelects(a, 'antigravity')).toBe(true);
+  expect(selected(a)).toMatchObject({ installAgents: 'antigravity', autoUpgrade: false });
+  expect(selected(b).installAgents).toBe('codex,antigravity');
+});
+
+it.each(['antigravity', 'grok-build', 'opencode'] as const)(
+  'keeps %s available until explicit removal from the profile',
+  agent => {
+    const { a, b, home, run } = twoProjects(agent);
+    const grokConfig = nodePath.join(home, 'grok/config.toml');
+    const original = '# retained\n[plugins]\nenabled = ["another"] # user setting\n';
+    mkdirSync(nodePath.dirname(grokConfig));
+    writeFileSync(grokConfig, original);
+    const open = nodePath.join(home, 'open');
+    const source = nodePath.join(home, 'package');
+    const targets = {
+      antigravity: ['.gemini/config/plugins/safeword/plugin.json'],
+      'grok-build': [
+        'grok/plugins/safeword/plugin.json',
+        'grok/plugins/safeword-cursor/.cursor-plugin/plugin.json',
+      ],
+      opencode: ['open/safeword/opencode-v2-plugin/index.js'],
+    };
+    if (agent === 'opencode') {
+      mkdirSync(open);
+      mkdirSync(nodePath.join(source, 'runtime'), { recursive: true });
+      writeFileSync(nodePath.join(source, layout.entry), 'entry');
+      writeFileSync(nodePath.join(source, layout.runtime), 'runtime');
+      writeFileSync(nodePath.join(home, layout.releaseDigest), openCodeV2PayloadDigest(source));
+    }
+    for (const project of [a, b]) {
+      const result =
+        agent === 'opencode'
+          ? stageOpenCodeV2Profile(open, nodePath.join(open, layout.lock), {
+              projectDirectory: project,
+              packageDirectory: source,
+            })
+          : run(project, 'install', `--agents=${agent}`);
+      expect(result.state).toBe('changed');
+    }
+    const files = targets[agent];
+    const check = (present: boolean) => {
+      for (const file of files) expect(existsSync(nodePath.join(home, file))).toBe(present);
+    };
+    const remove = (project: string, ...flags: string[]) => {
+      const args = ['uninstall', `--agents=${agent}`, ...flags];
+      const preview = run(project, 'plan', ...args);
+      expect(run(project, ...args, '--yes', '--plan', preview.data.plan.id).state).toBe('changed');
+    };
+    check(true);
+    for (const project of [a, b]) {
+      remove(project);
+      check(true);
+    }
+    remove(a, '--profile');
+    check(false);
+    expect(readFileSync(grokConfig, 'utf8')).toBe(original);
+  },
+  30_000,
+);
+
+it('refuses broad profile removal without an explicit list of agents', () => {
+  const { a, run, installed } = twoProjects('codex');
+  const invalid = [[], ['--agents=none'], ['--agents=codex', '--full']];
+  for (const args of invalid) {
+    expect(run(a, 'uninstall', '--profile', ...args).state).toBe('failed');
+  }
+  expect(installed()).toBe(true);
+});
+
+it('plans user-scoped Claude installation and only calls its native uninstaller for an explicit profile removal', () => {
+  const { a, b, bin, home, run, selected } = twoProjects('claude');
+  const removed = nodePath.join(home, 'removed');
+  const plugin = {
+    id: 'safeword@safeword',
+    scope: 'user',
+    enabled: true,
+    version: SAFEWORD_SCHEMA.version,
+    installPath: candidatePlugin,
+  };
+  writeFileSync(
+    nodePath.join(bin, 'claude'),
+    `#!/bin/sh
+set -eu
+case "$*" in
+  '--version') echo '${releases.claude.version}' ;;
+  'plugin marketplace list --json') echo '[]' ;;
+  'plugin list --json')
+    if test -f "$HOME/removed"; then echo '[]'; else echo '${JSON.stringify([plugin])}'; fi ;;
+  'plugin uninstall safeword@safeword --scope user --keep-data') touch "$HOME/removed" ;;
+  *) exit 97 ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  const plan = run(a, 'plan', 'install', '--agents=claude').data.plan;
+  expect(plan.effects.configuration).toContainEqual({
+    kind: 'install',
+    target: 'safeword@safeword',
+    operation: 'user',
+  });
+  const scopes = [[], ['--profile']];
+  for (const flags of scopes) {
+    const args = ['uninstall', '--agents=claude', ...flags];
+    const preview = run(a, ...args);
+    expect(run(a, ...args, '--yes', '--plan', preview.data.plan.id).state).toBe('changed');
+    expect(existsSync(removed)).toBe(flags.length > 0);
+    expect(selected(b).installAgents).toBe('claude');
+  }
+});
