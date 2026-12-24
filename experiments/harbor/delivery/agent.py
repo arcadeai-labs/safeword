@@ -34,6 +34,13 @@ class DeliveryAgent(IntakeAgent):
 
     async def setup(self, environment: BaseEnvironment) -> None:
         await super().setup(environment)
+        # Safeword asks for a review of every file changed since main. Commit its own
+        # setup there and start a branch, so only the feature needs one.
+        await self.checked(
+            environment,
+            "git add -A && git -c user.name=Harbor -c user.email=fixture@example.invalid"
+            " commit -qm 'Set up Safeword' && git switch -qc reservations",
+        )
         self.environment = environment
 
     def author_command(self, instruction: str, output: str, step: int) -> str:

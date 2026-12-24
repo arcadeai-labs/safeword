@@ -1,9 +1,11 @@
+import asyncio
 import io
 import json
 import os
 import subprocess
 import tarfile
 import unittest
+from asyncio.subprocess import PIPE
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
@@ -132,6 +134,53 @@ class AuthorCommandTest(unittest.TestCase):
                 wrapper, _, author = planning.partition("-test ")
                 self.assertIn("stop_at_intake.py", wrapper)
                 self.assertEqual(author, build)
+
+
+class SetupTest(unittest.IsolatedAsyncioTestCase):
+    async def test_only_the_feature_counts_as_work_on_the_branch(self) -> None:
+        with TemporaryDirectory() as directory:
+            app = Path(directory)
+
+            def git(*args: str) -> str:
+                return subprocess.run(
+                    ["git", *args], cwd=app, check=True, capture_output=True, text=True
+                ).stdout
+
+            async def execute(command: str, cwd: str, env: dict[str, str]) -> Mock:
+                process = await asyncio.create_subprocess_shell(
+                    command, cwd=app, stdout=PIPE, stderr=PIPE
+                )
+                stdout, stderr = await process.communicate()
+                return Mock(
+                    return_code=process.returncode,
+                    stdout=stdout.decode(),
+                    stderr=stderr.decode(),
+                )
+
+            async def install(*_: object) -> None:
+                (app / ".safeword").mkdir()
+                (app / ".safeword/config.json").write_text("{}")
+
+            git("init", "-q", "-b", "main")
+            (app / "task.mjs").write_text("starter")
+            agent = DeliveryAgent.__new__(DeliveryAgent)
+            agent.env = {}
+            with patch.object(IntakeAgent, "setup", install):
+                await agent.setup(Mock(exec=execute))
+
+            self.assertEqual(git("status", "--porcelain"), "")
+            self.assertNotEqual(git("branch", "--show-current").strip(), "main")
+            (app / "task.mjs").write_text("feature")
+            git(
+                "-c",
+                "user.name=T",
+                "-c",
+                "user.email=t@example.invalid",
+                "commit",
+                "-qam",
+                "x",
+            )
+            self.assertEqual(git("diff", "--name-only", "main...HEAD"), "task.mjs\n")
 
 
 class ReplyTest(unittest.IsolatedAsyncioTestCase):
