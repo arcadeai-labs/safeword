@@ -674,6 +674,25 @@ function qualityReview(cwd: string) {
   };
 }
 
+it('identifies a pass on the previous feature commit without clearing the new review requirement', () => {
+  withTask((work, cwd) => {
+    reviewedFeature(work, cwd, 'complete');
+    expect(work.verify().state).toBe('changed');
+    const receipt = work.read(receiptPath);
+    const runs = work.attempts();
+    work.write('answer.cjs', 'module.exports = 21 * 2;\n');
+    const head = work.commit('change how the answer is computed');
+
+    expect(work.status()).toMatchObject({
+      state: 'action_required',
+      data: { closure: 'stale', head_sha: head, gap: expect.stringContaining('answer.cjs') },
+    });
+    expect(work.ready()).toBe(false);
+    expect(work.read(receiptPath)).toBe(receipt);
+    expect(work.attempts()).toEqual(runs);
+  });
+});
+
 it('withdraws verified closure when a later review objects to just one approved file', () => {
   withTask((work, cwd) => {
     reviewedFeature(work, cwd, 'no review');

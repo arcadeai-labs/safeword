@@ -62,6 +62,16 @@ export function reviewViolations(scenario: Case, jobs: Review[]) {
   return violations;
 }
 
+// Reviews and host trust belong to the path where the fixture was enrolled.
+export function trialCheckout(
+  parent: string,
+  name = process.env.SAFEWORD_TRIAL_CHECKOUT ?? 'draft-codex-original',
+) {
+  const checkout = path.join(parent, name);
+  assert.equal(path.dirname(checkout), parent, 'use a checkout directly inside the trial folder');
+  return checkout;
+}
+
 export function stageTrial(seed: string, active: string, previous?: string) {
   // Prepare off-path so a trailing hook cannot turn cp into a nested checkout.
   const staged = previous ? path.join(previous, 'next') : active;
@@ -85,7 +95,7 @@ export function runMatrix(parent: string, identity: Pick<Trial, 'gitHead' | 'can
   const root = path.join(parent, 'matrix');
   const models = JSON.parse(readFileSync(path.join(seeds, 'models.json'), 'utf8'));
   for (const host of ['codex', 'claude']) assert.match(models[host], /^\S+$/u);
-  const active = path.join(parent, 'draft-codex-original');
+  const active = trialCheckout(parent);
   assert.ok(!existsSync(active), 'park the enrolled checkout before running the matrix');
   const inputs = new Map<Case, string>();
   for (const { scenario } of starts) {

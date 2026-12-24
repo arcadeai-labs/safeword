@@ -44,7 +44,7 @@ import {
 } from '../packages/cli/templates/hooks/lib/review-ledger.js';
 import { verifiedStamps } from '../packages/cli/templates/hooks/lib/verify-stamp-claims.js';
 
-import { runMatrix } from './finish-delivery-matrix.js';
+import { runMatrix, trialCheckout } from './finish-delivery-matrix.js';
 export { matrixStarts, reviewViolations } from './finish-delivery-matrix.js';
 
 const read = (file: string) => readFileSync(file, 'utf8');
@@ -497,7 +497,7 @@ function deliveryFixture(host: Host = 'codex', kind: 'task' | 'feature' = 'featu
   const { parent, env } = fixture();
   // Both branches use the same enrolled checkout. Trust and review records
   // are tied to its absolute path.
-  const checkout = path.join(parent, 'draft-codex-original');
+  const checkout = trialCheckout(parent);
   setup(existsSync(checkout), 'missing enrolled checkout');
   const cwd = realpathSync(checkout);
   setup(

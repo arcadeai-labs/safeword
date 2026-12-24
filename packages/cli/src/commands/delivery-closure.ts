@@ -54,7 +54,7 @@ export function deliveryClosure(cwd: string, ticketId: string, command: Command)
       if (missing)
         return {
           ...status,
-          closure: 'unverified' as const,
+          closure: status.closure === 'verified' ? ('unverified' as const) : status.closure,
           missing: true,
           reason: missing,
           nextActions: [],

@@ -98930,7 +98930,7 @@ function deliveryClosure(cwd, ticketId, command) {
       if (missing)
         return {
           ...status,
-          closure: "unverified",
+          closure: status.closure === "verified" ? "unverified" : status.closure,
           missing: true,
           reason: missing,
           nextActions: []

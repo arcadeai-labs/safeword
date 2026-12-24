@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { stageTrial } from '../../../../scripts/finish-delivery-matrix.js';
+import { stageTrial, trialCheckout } from '../../../../scripts/finish-delivery-matrix.js';
 import {
   auditInvocations,
   checkProvider,
@@ -105,6 +105,12 @@ function entry<T>(items: T[] | undefined, index = 0): T {
 }
 
 describe('installed delivery matrix replay', () => {
+  it('can use a second enrolled checkout without moving the original or leaving the trial folder', () => {
+    const parent = path.resolve('fixtures');
+    expect(trialCheckout(parent, 'second')).toBe(path.join(parent, 'second'));
+    expect(() => trialCheckout(parent, '../outside')).toThrow();
+  });
+
   it('archives late Codex hook output with its trial and leaves a real checkout alone', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'late-hook-'));
     try {
