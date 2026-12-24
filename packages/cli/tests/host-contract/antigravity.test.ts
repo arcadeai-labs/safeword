@@ -45,11 +45,17 @@ function fixture() {
   } as const;
   const adapter = PRODUCTION_INTEGRATIONS.find(row => row.id === 'antigravity');
   if (!adapter) throw new Error('No Antigravity integration');
-  return { home, cwd, plugin, context, adapter };
+  const uninstallProfile = async (project = context) => {
+    if (!adapter.profile.available) throw new Error('No Antigravity profile');
+    const removal = { ...project, operation: 'uninstall' } as const;
+    const observation = await adapter.profile.observePrecondition(removal);
+    return adapter.uninstall({ ...removal, observation });
+  };
+  return { home, cwd, plugin, context, adapter, uninstallProfile };
 }
 
 it('installs an opt-in profile plugin with public workflows, internal helpers and explicit invocation', async () => {
-  const { cwd, plugin, context, adapter } = fixture();
+  const { cwd, plugin, context, adapter, uninstallProfile } = fixture();
   expect(parseAgentSelection('antigravity')).toEqual({
     ok: true,
     selection: { agents: ['antigravity'] },
@@ -136,19 +142,19 @@ it('installs an opt-in profile plugin with public workflows, internal helpers an
   const repaired = await adapter.install(context);
   expect(repaired.state).toBe('changed');
   expect(read('hooks.json')).toContain('PreToolUse');
-  const removed = await adapter.uninstall({ ...context, operation: 'uninstall' });
+  const removed = await uninstallProfile();
   expect(removed.state).toBe('changed');
   expect(existsSync(plugin)).toBe(false);
 });
 
 it('preserves an unrelated plugin at the destination', async () => {
-  const { plugin, context, adapter } = fixture();
+  const { plugin, context, adapter, uninstallProfile } = fixture();
   mkdirSync(plugin, { recursive: true });
   const file = nodePath.join(plugin, 'user.txt');
   writeFileSync(file, 'mine');
   const blocked = await adapter.install(context);
   expect(blocked.state).toBe('action_required');
-  const preserved = await adapter.uninstall({ ...context, operation: 'uninstall' });
+  const preserved = await uninstallProfile();
   expect(preserved.changed).toBe(false);
   expect(readFileSync(file, 'utf8')).toBe('mine');
 });
@@ -188,7 +194,7 @@ it('uses the shared denial for native and portable shell calls and leaves unsele
 });
 
 it('keeps the profile after the last project leaves and refuses to remove user additions', async () => {
-  const { home, adapter, context, plugin } = fixture();
+  const { home, adapter, context, plugin, uninstallProfile } = fixture();
   const other = { ...context, cwd: nodePath.join(home, 'other') };
   mkdirSync(other.cwd);
   await adapter.install(context);
@@ -198,11 +204,11 @@ it('keeps the profile after the last project leaves and refuses to remove user a
   expect(existsSync(nodePath.join(plugin, 'hooks.json'))).toBe(true);
   const mine = nodePath.join(plugin, 'personal.md');
   writeFileSync(mine, 'mine');
-  const blocked = await adapter.uninstall({ ...other, operation: 'uninstall' });
+  const blocked = await uninstallProfile(other);
   expect(blocked.state).toBe('action_required');
   expect(readFileSync(mine, 'utf8')).toBe('mine');
   rmSync(mine);
-  await adapter.uninstall({ ...other, operation: 'uninstall' });
+  await uninstallProfile(other);
   expect(existsSync(plugin)).toBe(false);
 });
 
