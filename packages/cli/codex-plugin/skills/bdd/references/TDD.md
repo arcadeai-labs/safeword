@@ -79,7 +79,7 @@ When the scenario source is a `.feature` file and the Cucumber lane exists, RED 
 - If `.safeword/config.json` sets `bdd.conventions`, read that doc first and follow it over the defaults below — it defines the host harness's stub shape, its spec-ahead verification lane (often a dry-run/check profile, not run-and-expect-failure), and its tag rules. Never pass ad-hoc `--tags` filters that bypass the host profiles' exclusions.
 - If no matching steps exist, the first run can report undefined or pending steps. Treat that as a preliminary RED: it proves scenario selection and missing step wiring, not the behavior at the actor boundary. Add the thinnest TypeScript step definitions under the project's step directory (`steps/` or `features/steps/` by default; `paths.steps` when configured). An adopted host harness whose hooks boot real infrastructure needs its documented dry-run/check profile for this preliminary check.
 - **Verify preliminary RED on the reported step status, not the exit code alone.** A normal scaffolded run with undefined or pending steps typically exits non-zero; a dry-run/check profile may exit 0 while reporting those steps. In either lane, use the reported status as evidence. Never substitute a bare `--dry-run` for the reviewed behavioral RED.
-- Bind the scenario steps before requesting the independent executable RED review. Its attested run must reach the actor-facing `When` and observe the failing `Then` at the claimed boundary; undefined or pending steps alone cannot earn the receipt required for GREEN. If the bound scenario already passes, do not invent a failure or claim missing behavior.
+- Bind the scenario steps before requesting the independent executable RED review. Its attested run must reach the actor-facing `When` and observe the failing `Then` at the claimed boundary; undefined or pending steps alone cannot earn the receipt required for GREEN. If the bound scenario already passes, do not claim missing behavior; follow [A scenario that already passes](#a-scenario-that-already-passes).
 - Keep step definitions thin; call app, API, CLI, or shell helpers from steps. Do not bury business logic in Cucumber glue.
 - Use Vitest for lower-level implementation proof when it gives faster or more precise coverage, especially pure functions and module contracts.
 - A scenario is not complete until both the relevant implementation tests and `test:bdd` pass. An explicitly tagged `@manual` or `@live` scenario instead requires the ticket-work-log evidence and ledger annotations described above.
@@ -206,6 +206,28 @@ separate evidence path above controls when GREEN may be recorded. The write-time
 scenario's RED row in `test-definitions.md` when its GREEN row changes; a source tag by itself does
 not bypass the receipt gate.
 
+### A scenario that already passes
+
+Code written for an earlier scenario often makes a later one pass on its first run. Nobody has seen
+that later test fail yet, so GREEN still needs a reviewed failure. Break the code on purpose to get
+one:
+
+1. Commit the passing code and test. Tick RED with the commit that added this scenario's test. Do
+   not use `RED skip:` here: during implementation, ledger text other than a commit makes the
+   approved scenarios count as changed and blocks code edits.
+2. Make the smallest change to the code, never the test, that keeps the scenario's `Given` passing
+   and makes its `When` or `Then` fail. Pick the mistake this scenario exists to catch. Do not
+   commit it. If no such change makes the test fail, the test proves nothing: rewrite it.
+3. Run the executable RED review above with the failure you now see as `--expected-failure` and
+   `--temporary-break '<file>: <what you changed>'`. Leave the broken file out of the targets and
+   `--context`; otherwise restoring it makes the approval stale.
+4. Keep the break until the review finishes, because the review runs the test itself. Then restore
+   the file (`git restore <file>`), rerun the scenario and confirm that it passes.
+5. Tick GREEN with a commit where the scenario passes, other than the RED commit.
+
+You can often avoid this. Before each code change, run the other scenarios it could satisfy. When
+one already fails at its `When` or `Then`, get that failure reviewed before you write the code.
+
 ### Checkbox Format Contract
 
 Mark **ONE checkbox per edit, commit after each step.** The prompt hook and quality gates parse these checkboxes; batching hides which step should be internally reviewed and makes the ledger less auditable.
@@ -271,7 +293,7 @@ catch cross-module regressions.
 
 | Flag                    | Action                                        |
 | ----------------------- | --------------------------------------------- |
-| Test passes immediately | Rewrite — you're testing nothing              |
+| Test passes immediately | Show it can fail (see above), or rewrite it   |
 | Syntax error            | Fix syntax, not behavior                      |
 | Wrote implementation    | Delete it, return to test                     |
 | Multiple tests at once  | Pick ONE                                      |

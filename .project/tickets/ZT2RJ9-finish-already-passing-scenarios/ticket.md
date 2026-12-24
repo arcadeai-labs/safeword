@@ -64,3 +64,8 @@ Evidence: James Shore says an unexpected pass needs investigating as much as an 
 
 - 2026-12-24T04:53:01.281Z Started: Created ticket ZT2RJ9
 - 2026-12-24T04:55:17.669Z Phase: intake → implement
+- 2026-12-24T04:56:38Z Found: before the change, `already-passing-scenario.test.ts` failed because the GREEN refusal named no way forward. Its two "still refused" checks passed.
+- 2026-12-24T05:07:16Z Found: a real Claude reviewer refused a passing run and told the author to declare a temporary break. It also asked for the broken file to be declared, which would make the approval stale on restore. The reviewer instructions now rule that out.
+- 2026-12-24T05:08:03Z Found: real Claude and Codex reviewers both approved a declared break in a scratch project. The GREEN check accepted the Claude approval after the code was restored. Codex also refused the passing run and named the break as the fix.
+- 2026-12-24T05:17:26Z Found: with every planning gate on, a scratch journey took an already-passing scenario to GREEN. It also showed that a `REFACTOR skip:` row blocks every later code edit until the scenarios are reviewed again, which is out of scope here.
+- 2026-12-24T05:46:04Z Complete: full suite, acceptance scenarios, lint, types and live reviewer cases pass; details and two environment-caused failures are in `verify.md`.

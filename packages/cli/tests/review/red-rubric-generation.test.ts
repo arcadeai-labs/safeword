@@ -27,6 +27,16 @@ describe('executable RED rubric generation', () => {
     );
   });
 
+  it('holds a declared temporary break to the same rules', () => {
+    const normalizedRubric = EXECUTABLE_RED_REVIEW_RUBRIC.replaceAll(/\s+/g, ' ');
+
+    expect(normalizedRubric).toContain(
+      'Judge the failure by the same rules, with the named break as the missing behavior',
+    );
+    expect(normalizedRubric).toContain('the break stops the scenario before its `When`');
+    expect(normalizedRubric).toContain('rerun the request with `--temporary-break`');
+  });
+
   it.each([
     'syntax',
     'imports',

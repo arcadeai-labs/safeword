@@ -24,6 +24,8 @@ export interface RedExecutionRequest {
   readonly evidenceClass: RedEvidenceClass;
   readonly expectedFailure: string;
   readonly timeoutMs: number;
+  /** What the author deliberately broke to show that an already-passing scenario can fail. */
+  readonly temporaryBreak?: string;
 }
 
 export interface RedExecutionAttestation {
@@ -31,6 +33,7 @@ export interface RedExecutionAttestation {
   readonly argv: readonly string[];
   readonly cwd: string;
   readonly evidence_class: RedEvidenceClass;
+  readonly temporary_break?: string;
   readonly expected_failure: { readonly literal: string; readonly matched: boolean };
   readonly timeout_ms: number;
   readonly source_fingerprint: string;

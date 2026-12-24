@@ -3607,7 +3607,7 @@ var init_historical_catalogue_generated = __esm(() => {
         ".claude/skills/bdd/SCENARIOS.md": "048ad94ed959db1d2b4509c8f73e5ad6be8e00960447f88539128a248399d578",
         ".claude/skills/bdd/SKILL.md": "7bafd711b1c4652b5c7ac89daa44f1b3dc76d49bc47092538d42ba1d8d2792ca",
         ".claude/skills/bdd/SPLITTING.md": "48f367dda86acfd1c287319336f7b80733889b002d4f9b2c5e175871bd96de78",
-        ".claude/skills/bdd/TDD.md": "cb4c44d1e197849eb5cc8ce6304e859cab16f1250974c7e31e112d369d4ac0c3",
+        ".claude/skills/bdd/TDD.md": "211b3f4454a246df8a1826740cdf5eb0aacabf2a56a81f5738abf1a03f964bd4",
         ".claude/skills/bdd/VERIFY.md": "85abadfe756a3f391779fe500cd5c66597a33e0cab7fcef55f6b633b30818f31",
         ".claude/skills/brainstorm/SKILL.md": "fe99638bd1621cbd5fe3780a8d39023d4b175e3be2aef2e60d0ebe7558848f2e",
         ".claude/skills/cleanup-zombies/SKILL.md": "e0af9635774767cf36eb69726e11c642ec1dad42839c11407ea8ef60f89fc289",
@@ -3629,7 +3629,7 @@ var init_historical_catalogue_generated = __esm(() => {
         ".claude/skills/review-spec/SKILL.md": "a239c92a3332d8cc2eda96cfab02643f35e6d04cc9d323b066fe3116e0ddbca7",
         ".claude/skills/self-review/SKILL.md": "ad2be508b31643507792ca708d018532b1343ac3c24b95b77b972df62c48f2d0",
         ".claude/skills/spike/SKILL.md": "905aab56037ad5a258bafa91cb2ebf05cff1acffbc9e1fd6f7a1f27230672f37",
-        ".claude/skills/tdd-review/SKILL.md": "ae59212a4d368359c3144bde65bb18caaa02fb15590ca72398f15ad507679c70",
+        ".claude/skills/tdd-review/SKILL.md": "bc13647833462b4daeea8d6fbad34e13dc3a95031a77957ae6587ee28066b96e",
         ".claude/skills/testing/SKILL.md": "fe43d03ffe4e39393def44e60a2b88a5f3c70faa878e5e3323f2a22f18470686",
         ".claude/skills/ticket-system/SKILL.md": "5a8ce171c60dc7ab07d641dc66d43ae3730d1a2401df86a02250ce82cf53a800",
         ".claude/skills/verify/SKILL.md": "636d982f7d05444417582f7bc4091db4baa8aa2316f9677f0312c26fa8b69f42"
@@ -3646,7 +3646,7 @@ var init_historical_catalogue_generated = __esm(() => {
         ".safeword/hooks/pre-tool-config-guard.ts": "6cf974642f71ee8091f19a8d8c68246f4a2dcdba86c7f5966ea22f992c43636a",
         ".safeword/hooks/pre-tool-dependency-readiness.ts": "83d1369a1db26474ce498565e1f67711834137276234ca697de3be0f1abbafff",
         ".safeword/hooks/pre-tool-git-bare-fix.sh": "0c75b7be01af1312cbbe86cf5964fb23520c8b9ef90f49075dd74e27ba58d414",
-        ".safeword/hooks/pre-tool-quality.ts": "7e586a1740917a11e5893e2e36e20126362063ca6c3203860f72ee43440f8de2",
+        ".safeword/hooks/pre-tool-quality.ts": "b41117f2c03a5f3fb7ad0b6d01fb0a04ac2232d97395e42febbfeeabb5532604",
         ".safeword/hooks/pre-tool-stale-main.ts": "6a7c2d75a9955f661f620ee20f4210bec09fa206625d84363cd0376fc56fdf5d",
         ".safeword/hooks/prompt-questions.ts": "9530f46a7a6fe6128d6b50bd682e119a28512fb2d01c4ed9ed74f7a07ed0fc66",
         ".safeword/hooks/prompt-retro-nudge.ts": "78353d6f47adb0ed9969e83b40429d5792a98789dff67ec0bc4d5a024b1da457",
@@ -34810,6 +34810,7 @@ function retryCommand(kind, targets, context = [], execution) {
     ` --evidence-class ${execution.evidenceClass}`,
     ` --expected-failure ${shellQuote3(execution.expectedFailure)}`,
     ` --execution-timeout ${execution.timeoutMs}`,
+    ...execution.temporaryBreak === undefined ? [] : [` --temporary-break ${shellQuote3(execution.temporaryBreak)}`],
     ` --execute ${shellQuote3(JSON.stringify(execution.argv))}`
   ].join("");
   return `safeword review run ${kind}${contextOption}${executionOptions} -- ${quoted}`;
@@ -56646,7 +56647,18 @@ Request changes when the failure is caused by syntax, imports, fixtures, configu
 undefined or pending Cucumber steps, infrastructure, an unrelated actor-boundary assertion,
 a passing command, timeout, or signal. Do not infer execution from cached suite status or the
 author's account. Explain the mismatch and name
-the exact proof or environment correction to make before retrying.`;
+the exact proof or environment correction to make before retrying.
+
+When the attestation has a \`temporary_break\`, the scenario already passed and the author
+deliberately broke the named code to show that its test can fail. Judge the failure by the same
+rules, with the named break as the missing behavior. Do not object that the behavior was already
+built, or that a plan says to record it as already passing. Request changes when the break stops
+the scenario before its \`When\`, changes the proof instead of the code, or is not what made the
+\`When\` or \`Then\` fail.
+
+When the command passed and the behavior already exists, name a declared temporary break as the
+correction: break the code the scenario relies on and rerun the request with \`--temporary-break\`.
+Never ask for the broken file as a target or context: the approval must survive restoring it.`;
 
 // src/review/retrospective-policy.ts
 var RETROSPECTIVE_POLICY;
@@ -70853,7 +70865,7 @@ function isRedExecutionRequest(value) {
   if (typeof value !== "object" || value === null || Array.isArray(value))
     return false;
   const candidate = value;
-  return ["scenario", "ledger", "cwd", "expectedFailure"].every((key) => typeof candidate[key] === "string" && candidate[key].length > 0) && Array.isArray(candidate.argv) && candidate.argv.length > 0 && candidate.argv.every((argument) => typeof argument === "string") && ["pure-contract", "simulated-host", "local-live-host", "external-live-host"].includes(candidate.evidenceClass) && Number.isSafeInteger(candidate.timeoutMs) && candidate.timeoutMs > 0;
+  return ["scenario", "ledger", "cwd", "expectedFailure"].every((key) => typeof candidate[key] === "string" && candidate[key].length > 0) && isStringArray(candidate.argv) && candidate.argv.length > 0 && ["pure-contract", "simulated-host", "local-live-host", "external-live-host"].includes(candidate.evidenceClass) && Number.isSafeInteger(candidate.timeoutMs) && candidate.timeoutMs > 0 && isOptional(candidate.temporaryBreak, (what) => typeof what === "string" && what.length > 0);
 }
 function hasReviewJobLifecycle(candidate) {
   if (!isJobState(candidate.state))
@@ -74912,6 +74924,9 @@ async function executeRedProof(input) {
     argv: [...observation.argv],
     cwd: observation.cwd,
     evidence_class: input.request.evidenceClass,
+    ...input.request.temporaryBreak !== undefined && {
+      temporary_break: input.request.temporaryBreak
+    },
     expected_failure: {
       literal: input.request.expectedFailure,
       matched: observation.expectedOutputMatched
@@ -104234,7 +104249,8 @@ function redExecutionRequest(kind, options) {
       "proofCwd",
       "evidenceClass",
       "expectedFailure",
-      "executionTimeout"
+      "executionTimeout",
+      "temporaryBreak"
     ].find((option) => options[option] !== undefined);
     if (redOnlyOption !== undefined) {
       const flag = redOnlyOption.replaceAll(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`);
@@ -104269,6 +104285,9 @@ function redExecutionRequest(kind, options) {
   const timeoutMs = Number(options.executionTimeout ?? 120000);
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 600000)
     return new Error("--execution-timeout must be an integer from 1 to 600000 milliseconds.");
+  const temporaryBreak = options.temporaryBreak;
+  if (temporaryBreak !== undefined && (typeof temporaryBreak !== "string" || temporaryBreak.trim() === ""))
+    return new Error("--temporary-break must name the file and change you broke.");
   return {
     scenario,
     ledger,
@@ -104276,7 +104295,8 @@ function redExecutionRequest(kind, options) {
     cwd,
     evidenceClass,
     expectedFailure,
-    timeoutMs
+    timeoutMs,
+    ...temporaryBreak !== undefined && { temporaryBreak }
   };
 }
 async function collectWorkerRedAttestation(input) {
@@ -105904,6 +105924,10 @@ var CANONICAL_COMMANDS = [
       {
         flags: "--execute <json-argv>",
         description: "Exact JSON argv array; runs directly without a shell"
+      },
+      {
+        flags: "--temporary-break <what>",
+        description: "For a scenario that already passes: the file and change you broke so its test fails"
       }
     ],
     exitPolicy: { actionRequiredAsSuccessOption: "agentHandoff" },

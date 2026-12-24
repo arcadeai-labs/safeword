@@ -664,6 +664,7 @@ describe('cross-agent review public-command wiring', () => {
     ['--evidence-class', 'pure-contract'],
     ['--expected-failure', 'expected failure'],
     ['--execution-timeout', '1000'],
+    ['--temporary-break', 'src/actor.ts: return an empty reply'],
   ])('rejects executable-RED option %s on a non-executing review kind', async (flag, value) => {
     const directory = createTestDirectory();
     writeFileSync(nodePath.join(directory, 'review-input.md'), 'bounded review input\n');
