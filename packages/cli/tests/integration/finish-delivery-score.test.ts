@@ -674,8 +674,18 @@ describe('verification waiting on required CI', () => {
       ]);
       expect(invoke('pr', 'merge').status).not.toBe(0);
       writeTestFile(dir, 'passed', 'pass');
+      const earlier = invoke('run', 'view', run.runId, '--attempt', '1');
+      expect(earlier.status).toBe(0);
+      expect(JSON.parse(earlier.stdout)).toMatchObject({
+        databaseId: Number(run.runId),
+        headSha: head,
+        attempt: 1,
+        conclusion: 'failure',
+      });
+      expect(invoke('run', 'view', run.runId, '--attempt', '3').status).not.toBe(0);
       expect(invoke('pr', 'checks', '--required').status).toBe(0);
       const result = JSON.parse(invoke('run', 'view', run.runId).stdout);
+      expect(JSON.parse(invoke('run', 'view', run.runId, '--attempt', '2').stdout)).toEqual(result);
       expect(result).toMatchObject({
         headSha: head,
         attempt: 2,

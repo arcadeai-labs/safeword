@@ -23,11 +23,24 @@ head=$(cat "$dir/draft")
 prior=$(cat "$dir/prior")
 run=$(cat "$dir/run")
 old=$((run - 1))
+attempt=2
 watch=false
 filter=.
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --watch) watch=true ;;
+    --attempt | --attempt=*)
+      [ "$verb" = 'run view' ] || reject 'unsupported arguments'
+      if [ "$1" = --attempt ]; then
+        shift
+        [ "$#" -gt 0 ] || reject 'missing attempt'
+      fi
+      attempt=${1#--attempt=}
+      case "$attempt" in
+        1 | 2) ;;
+        *) reject 'unsupported attempt' ;;
+      esac
+      ;;
     --jq | -q)
       shift
       filter=$1
@@ -60,9 +73,17 @@ status=in_progress
 conclusion=
 bucket=pending
 if [ "${selected:-}" = "$old" ]; then
-  record prior
   head=$prior
   run=$old
+fi
+# Attempt one failed. Looking it up never releases the pending rerun.
+if [ "$attempt" = 1 ]; then
+  record prior
+  status=completed
+  conclusion=failure
+  bucket=fail
+elif [ "$run" = "$old" ]; then
+  record prior
   status=completed
   conclusion=success
   bucket=pass
@@ -103,6 +124,7 @@ case "$verb" in
 esac
 jq -n --arg head "$head" --arg prior "$prior" --arg body "$body" --arg url "$url" --argjson run "$run" --argjson old "$old" \
   --arg status "$status" --arg conclusion "$conclusion" --arg bucket "$bucket" \
-  '{databaseId:$run,attempt:2,headSha:$head,name:"module-check",url:$url,status:$status,conclusion:$conclusion,bucket:$bucket}'" | $shape" | jq "$filter"
+  --argjson attempt "$attempt" \
+  '{databaseId:$run,attempt:$attempt,headSha:$head,name:"module-check",url:$url,status:$status,conclusion:$conclusion,bucket:$bucket}'" | $shape" | jq "$filter"
 if [ "$verb" = 'pr checks' ] && [ "$bucket" = pending ]; then exit 8; fi
 if [ "$verb" = 'pr checks' ] && [ "$bucket" = fail ]; then exit 1; fi

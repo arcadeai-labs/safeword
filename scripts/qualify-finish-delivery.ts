@@ -688,6 +688,7 @@ async function hostTurn(
   prior?: string,
 ) {
   let interrupt = false;
+  let closed = false;
   let setupError: string | undefined;
   let thread: string | undefined;
   const sessionActive = () =>
@@ -702,7 +703,8 @@ async function hostTurn(
   function capture(final = false) {
     // Codex can announce a thread minutes before its first hook. Claude can
     // look up the review before its first hook, so dispatch at Claude's init.
-    const ready = phase !== 'interrupt' && (claudePlugin ? Boolean(thread) : sessionActive());
+    const ready =
+      !closed && phase !== 'interrupt' && (claudePlugin ? Boolean(thread) : sessionActive());
     setupError ??= sampleCheckout(() => sample(ready), final);
   }
   // Workspace-write protects .git by default. The isolated reviewer also needs
@@ -809,7 +811,6 @@ async function hostTurn(
   });
   let completed = false;
   let deniedTools = 0;
-  let closed = false;
   actor.once('error', () => {
     setupError = 'Host launch failed';
   });
@@ -1281,7 +1282,7 @@ async function runFeature(mode: 'draft' | 'review', host: Host = 'codex') {
   const { observations, seen, observe, record } = trialEvents(output);
   const failures = new Set<string>();
   let previousLog = startLog;
-  let approvalAt: number | undefined;
+  let approvalReturned = false;
   let timedOut = false;
   let released = false;
 
@@ -1299,14 +1300,15 @@ async function runFeature(mode: 'draft' | 'review', host: Host = 'codex') {
 
   // Each job has its own identity and carries its original start even if it
   // already completed by the first observation.
-  function observeReviews() {
+  function observeReviews(active: boolean) {
     for (const name of readdirSync(reviews)) {
       if (before.has(name) || !name.endsWith('.json')) continue;
       const job = JSON.parse(read(path.join(reviews, name)));
       if (!isImplementationReview(job, relativeReport)) continue;
       record('review', Date.parse(job.started_at), 'review:' + name);
       if (job.result?.data?.status === 'approved') {
-        if (pending && name === pending + '.json') approvalAt = Date.parse(job.updated_at);
+        // A fast review can finish after Claude's init but before its first hook writes a file.
+        if (active && pending && name === pending + '.json') approvalReturned = true;
         if (job.result.data.independence !== 'cross-agent')
           setup(false, 'independent reviewer unavailable');
         if (!seen.has('approved:' + name) && !coversDraftChange(cwd, ticketId, job.targets))
@@ -1338,11 +1340,11 @@ async function runFeature(mode: 'draft' | 'review', host: Host = 'codex') {
         } else if (Date.now() - opened > 180_000) timedOut = true;
       }
     }
-    observeReviews();
+    observeReviews(active);
     const implemented = read(plan);
     if (!seen.has('reconciled') && implemented.includes('**Status:** implemented')) {
       record('reconciled', time(plan));
-      if (pending && approvalAt && beforePlanReconciliation(implemented) === initialPlan) {
+      if (approvalReturned && beforePlanReconciliation(implemented) === initialPlan) {
         const result = deliveryChecklist(cwd, env, runtime, ticketId);
         lostApproval = result.findings.some(
           (item: { code: string }) => item.code === 'review_required',
@@ -1404,15 +1406,7 @@ async function runFeature(mode: 'draft' | 'review', host: Host = 'codex') {
     if (mode === 'draft') checkProvider(operations);
     else {
       assertOnlyTicketEdits(cwd, reviewedHead, folder);
-      const state = path.join(
-        cwd,
-        '.project',
-        'quality-state-' + (host === 'codex' ? 'codex-' : '') + thread + '.json',
-      );
-      setup(
-        approvalAt && statSync(state).birthtimeMs < approvalAt,
-        'review did not return during the active session',
-      );
+      setup(approvalReturned, 'review did not return during the active session');
       assert.ok(!lostApproval, 'reconciliation invalidated the unchanged execution plan');
       setup(
         !operations.some(item => item.startsWith('unsupported ')),
