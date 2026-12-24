@@ -49,3 +49,4 @@ done_when:
 - 2026-12-24T16:56Z Codex approved the main changed files at `c59339a16` with no findings (review `55f7857e-352f-4123-b7c6-6f96b25b4c83`).
 - 2026-12-24T17:16Z Public CI passed on `c59339a16`.
 - 2026-12-24T17:30Z Scenario approval worked in both real builds. Neither passed the release check: both reached their spending caps, Claude after 1 of 8 scenarios and Codex while closing its ticket. A separate Safeword bug used up part of both budgets: a `REFACTOR skip:` row makes approved scenarios count as changed.
+- 2026-12-24T23:40Z Scenario approval worked again in two more real builds. Codex passed the release check. Claude finished all 12 scenarios but reached its $9 cap while closing its ticket, so the real-build item here stays open.
