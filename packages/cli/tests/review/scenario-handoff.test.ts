@@ -1076,6 +1076,36 @@ it('withholds a stale stamped final status while other review polls and product 
   ).toBe('ordinary');
 });
 
+it('opens scenario approval however the status check was launched', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'safeword-status-launchers-'));
+  roots.push(root);
+  vi.stubEnv('SAFEWORD_REVIEW_KEY_ROOT', join(root, 'keys'));
+  const { review } = setupReviewProject(root);
+  const { nativeScenarioEvent } = await import('../../src/review/scenario-handoff.js');
+  const id = await review('scenario-gate');
+  const status = (command: string) =>
+    nativeScenarioEvent(
+      root,
+      {
+        session_id: 'first',
+        hook_event_name: 'PostToolUse',
+        tool_name: 'Bash',
+        tool_input: { command },
+      },
+      'claude',
+    ).status;
+
+  expect(status(`echo safeword review status ${id}`)).toBeUndefined();
+  for (const launcher of [
+    'safeword',
+    'npx safeword',
+    'pnpm exec safeword',
+    // An npm-installed Bun is named bun.exe, and Safeword prints this command itself.
+    '/usr/local/lib/node_modules/bun/bin/bun.exe /plugin/runtime/cli.js',
+  ])
+    expect(status(`${launcher} review status ${id} 2>&1 | tail -3`), launcher).toBe('ready');
+});
+
 it.each(['claude', 'codex'] as const)(
   'tells %s to review scenarios again after its own fallback review, then records approval',
   async host => {

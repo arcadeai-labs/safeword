@@ -98895,8 +98895,7 @@ import { existsSync as existsSync83 } from "fs";
 import path13 from "path";
 function statusReviewId(segment) {
   const words = commandWords(segment);
-  const executable = path13.basename(words[0] ?? "");
-  if (!["safeword", "bun", "bunx", "node", "run-review.ts", "review"].includes(executable))
+  if (["echo", "printf"].includes(path13.basename(words[0] ?? "")))
     return;
   const index = words.indexOf("status");
   const previous = words[index - 1] ?? "";
