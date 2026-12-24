@@ -3662,8 +3662,8 @@ var init_historical_catalogue_generated = __esm(() => {
         ".safeword/hooks/session-safeword-context.ts": "0c54231000694c482d4b2c92fa1bf55f4c6211910c310f2d29836cdb61719937",
         ".safeword/hooks/session-start-reentry.ts": "b9f02a92eec2b195833660e9f5becab80e44a217094c188cd47b4ca9f7d1900d",
         ".safeword/hooks/session-version.ts": "86dcaa6afab2b74c42328b6fccc974c9eec8d7faba8cdf4086c8d464aa1828a1",
-        ".safeword/hooks/stop-quality.ts": "a0f9a8f60552c5ef56aa5710a7ce622b74bc4a9542829cb558df48913a0ea62e",
-        ".safeword/hooks/stop-reentry.ts": "a84d34d0798c83177d6ccc733299e9632e8485b700ef92ec53f153d68a1cfba5",
+        ".safeword/hooks/stop-quality.ts": "1e5fd0820ad9d0c1d13641fbea71bf4b994eca82f37cb52a2e33def2e661212f",
+        ".safeword/hooks/stop-reentry.ts": "ec3e6bb89ca100796aca9337daf9f854d8d920c544b0e2f9f7d9e3b78bc09aa3",
         ".safeword/hooks/stop-retro-filing.ts": "e9c1d905b4f394d04a97e6892a8f8ecb9c44d067c31c86a39590c2e5b450c05a",
         ".safeword/hooks/stop-retro.ts": "ecdb55e277a4188e5daf1c9a9de3f5e28bed724a14064e374eb4db10a9d0921e",
         ".safeword/hooks/stop-self-report.ts": "44605d229bccef744cb585de3aa14cfec8265018d6b10ac4d649708150c876d3"
@@ -16383,15 +16383,8 @@ ${NAMESPACE_GITIGNORE_PATTERNS}
   SESSION_TOKEN_RULE = [String.raw`.replaceAll(/[^\w.-]/g, '_').slice(0, 80) || 'unknown'`];
   TERMINAL_HANDOFF_CONTRACT_MARKERS = [
     "TERMINAL_HANDOFF_CONTRACT_VERSION = 'terminal-handoff/v1'",
-    "'concrete choice'",
-    "'recommendation'",
-    "'controlling reason'",
-    "'material tradeoff or consequences'",
-    "'exact reply'",
-    "role: 'Action'",
-    "objectRole: 'Object'",
-    "optionalReasonPrefix: 'Required because'",
-    "evaluateDecisionBriefCompliance"
+    "evaluateDecisionBriefCompliance",
+    "renderDecisionBriefCorrection"
   ];
   SAFEWORD_SCHEMA = {
     version: VERSION,

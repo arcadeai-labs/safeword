@@ -104,10 +104,9 @@ describe('getQualityMessage — universal binary terminal (143 + F14BG2 + QSNKBB
       expect(QUALITY_REVIEW_MESSAGE).toContain('**Decided:**');
     });
 
-    it('template includes bolded Open label constrained to evaluator-supported routes', () => {
+    it('template includes bolded Open label for natural prose', () => {
       expect(QUALITY_REVIEW_MESSAGE).toContain('**Open:**');
-      expect(QUALITY_REVIEW_MESSAGE.toLowerCase()).toContain('human: <one choice>');
-      expect(QUALITY_REVIEW_MESSAGE.toLowerCase()).toContain('none');
+      expect(QUALITY_REVIEW_MESSAGE.toLowerCase()).toContain('any open human decision, or none');
       expect(QUALITY_REVIEW_MESSAGE.toLowerCase()).not.toContain('resolved this turn');
       expect(QUALITY_REVIEW_MESSAGE.toLowerCase()).not.toContain('deferred to');
     });
@@ -130,16 +129,11 @@ describe('getQualityMessage — universal binary terminal (143 + F14BG2 + QSNKBB
       );
     });
 
-    it('template collapses Next to one action when Open is none', () => {
-      expect(QUALITY_REVIEW_MESSAGE.toLowerCase()).toMatch(
-        /if \*\*open:\*\* is none, use exactly: action: <imperative>\. object: <specific object>/,
-      );
-    });
-
-    it('template keys the decision form to a human decision in Open', () => {
-      expect(QUALITY_REVIEW_MESSAGE).toContain(
-        'When **Open:** names a human decision, and always for **Need:**, use exactly: Choice:',
-      );
+    it('teaches natural prose instead of rigid Action/Object/Choice form fields', () => {
+      expect(QUALITY_REVIEW_MESSAGE.toLowerCase()).toContain('write natural prose');
+      expect(QUALITY_REVIEW_MESSAGE).not.toContain('Action: <imperative>');
+      expect(QUALITY_REVIEW_MESSAGE).not.toContain('Object: <specific object>');
+      expect(QUALITY_REVIEW_MESSAGE).not.toContain('Choice: <concrete choice>');
     });
 
     it('keeps the exact Next shape neutral between decisions and actions', () => {

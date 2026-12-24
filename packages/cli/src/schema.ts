@@ -608,15 +608,8 @@ function boundaryShimPatch(at: 'commit' | 'push'): TextPatchDefinition {
 /** The canonical schema is plugin-only for Codex. */
 const TERMINAL_HANDOFF_CONTRACT_MARKERS = [
   "TERMINAL_HANDOFF_CONTRACT_VERSION = 'terminal-handoff/v1'",
-  "'concrete choice'",
-  "'recommendation'",
-  "'controlling reason'",
-  "'material tradeoff or consequences'",
-  "'exact reply'",
-  "role: 'Action'",
-  "objectRole: 'Object'",
-  "optionalReasonPrefix: 'Required because'",
   'evaluateDecisionBriefCompliance',
+  'renderDecisionBriefCorrection',
 ] as const;
 
 export const SAFEWORD_SCHEMA: SafewordSchema = {
