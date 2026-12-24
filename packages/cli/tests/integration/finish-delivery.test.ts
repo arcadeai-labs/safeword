@@ -1382,3 +1382,28 @@ it('explains an unavailable audit base and accepts an explicit starting commit',
     }
   });
 });
+
+it('agrees with feature closure when checking the saved review after ticket edits', () => {
+  withTask((work, cwd) => {
+    reviewedFeature(work, cwd, 'no review');
+    work.git('switch', '--detach', 'HEAD^');
+    work.write(patchFile, `${work.git('diff', '--binary', 'origin/main', 'HEAD')}\n`);
+    const review = qualityReview(cwd);
+    const job = review.run(
+      '--context',
+      `${ticketPath}/spec.md`,
+      `${ticketPath}/ticket.md`,
+      '--',
+      patchFile,
+    );
+    expect(job.status).toBe('approved');
+    work.git('switch', '-');
+    expect(work.verify().state).toBe('changed');
+    const status = () => review.status(job.review_id).data.status;
+    expect(status()).toBe('approved');
+    work.write('answer.cjs', 'module.exports = 41;\n');
+    expect(status()).toBe('stale');
+    work.commit('change the implementation after review');
+    expect(status()).toBe('stale');
+  });
+});

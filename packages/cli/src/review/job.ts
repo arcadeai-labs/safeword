@@ -1390,10 +1390,8 @@ function identityBeforeProgress(
 }
 
 function approvedBeforeDeliveryProgress(cwd: string, record: ReviewJobRecord): boolean {
-  if (!hasIndependentApproval(plainRecord(record.result?.data))) return false;
   const plan = deliveryPlanTarget(cwd, record, 'execution-plan.md');
   if (!plan) {
-    if (!isDeliveryReview(record)) return false;
     const context = reviewPaths(cwd, record.context);
     for (const preimages of closedTaskContext(cwd, context)) {
       if (matchesDeliveryContent(cwd, record, preimages)) return true;
@@ -1494,15 +1492,15 @@ function terminalResult(cwd: string, record: ReviewJobRecord): CliResult {
       current.fingerprint === record.source_fingerprint
         ? current
         : (identityBeforeProgress(cwd, record) ?? current);
-    if (
-      prior.fingerprint !== record.source_fingerprint &&
-      !approvedBeforeDeliveryProgress(cwd, record)
-    )
-      return staleResult(
-        record,
-        changedPlanningSources(record.review_identity, prior.reviewIdentity),
-        newerPatchApproval(cwd, record),
-      );
+    if (prior.fingerprint !== record.source_fingerprint) {
+      const approval = approvalAfterProgress(cwd, record);
+      if (approval !== record.id)
+        return staleResult(
+          record,
+          changedPlanningSources(record.review_identity, prior.reviewIdentity),
+          approval,
+        );
+    }
     if (record.result !== undefined)
       return (
         supersededResult(cwd, record) ??
@@ -2666,14 +2664,23 @@ function resolvedObjections(matches: Set<ReviewJobRecord>) {
   return resolved;
 }
 
-function newerPatchApproval(cwd: string, record: ReviewJobRecord): string | undefined {
-  if (!isDeliveryReview(record)) return;
-  if (!hasIndependentApproval(plainRecord(record.result?.data))) return;
+function currentPatchApproval(cwd: string, record: ReviewJobRecord) {
   const targets = reviewPaths(cwd, record.targets);
   const spec = ticketSpec(cwd, targets, reviewPaths(cwd, record.context));
-  if (!spec || !canRecoverPatchReview(cwd, spec, targets)) return;
-  const { approval } = deliveryReview(cwd, spec, reviewedRevisions(cwd, spec, 'HEAD'));
-  if (!approval || newestFirst(approval, record) >= 0) return;
+  return spec && canRecoverPatchReview(cwd, spec, targets)
+    ? deliveryReview(cwd, spec, reviewedRevisions(cwd, spec, 'HEAD')).approval
+    : undefined;
+}
+
+function approvalAfterProgress(cwd: string, record: ReviewJobRecord): string | undefined {
+  if (!isDeliveryReview(record) || !hasIndependentApproval(plainRecord(record.result?.data)))
+    return;
+  if (approvedBeforeDeliveryProgress(cwd, record)) return record.id;
+  const approval = currentPatchApproval(cwd, record);
+  if (!approval) return;
+  // Closure may still use this exact review after the ticket in its context advances.
+  if (approval.id === record.id) return record.id;
+  if (newestFirst(approval, record) >= 0) return;
   const current =
     hasCurrentFingerprint(cwd, approval) || approvedBeforeDeliveryProgress(cwd, approval);
   return current ? approval.id : undefined;

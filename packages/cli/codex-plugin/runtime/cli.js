@@ -73186,12 +73186,8 @@ function identityBeforeProgress(cwd, record) {
   return scenarioReview ? compare(true) : prior;
 }
 function approvedBeforeDeliveryProgress(cwd, record) {
-  if (!hasIndependentApproval(plainRecord2(record.result?.data)))
-    return false;
   const plan = deliveryPlanTarget(cwd, record, "execution-plan.md");
   if (!plan) {
-    if (!isDeliveryReview(record))
-      return false;
     const context = reviewPaths(cwd, record.context);
     for (const preimages of closedTaskContext(cwd, context)) {
       if (matchesDeliveryContent(cwd, record, preimages))
@@ -73268,8 +73264,11 @@ function terminalResult(cwd, record) {
   try {
     const current = currentReviewIdentity(cwd, record, "currency");
     const prior = current.fingerprint === record.source_fingerprint ? current : identityBeforeProgress(cwd, record) ?? current;
-    if (prior.fingerprint !== record.source_fingerprint && !approvedBeforeDeliveryProgress(cwd, record))
-      return staleResult(record, changedPlanningSources(record.review_identity, prior.reviewIdentity), newerPatchApproval(cwd, record));
+    if (prior.fingerprint !== record.source_fingerprint) {
+      const approval = approvalAfterProgress(cwd, record);
+      if (approval !== record.id)
+        return staleResult(record, changedPlanningSources(record.review_identity, prior.reviewIdentity), approval);
+    }
     if (record.result !== undefined)
       return supersededResult(cwd, record) ?? withReviewProvenance(cwd, record, record.result, prior.excludedTargets);
   } catch {
@@ -74125,17 +74124,22 @@ function resolvedObjections(matches) {
   }
   return resolved;
 }
-function newerPatchApproval(cwd, record) {
-  if (!isDeliveryReview(record))
-    return;
-  if (!hasIndependentApproval(plainRecord2(record.result?.data)))
-    return;
+function currentPatchApproval(cwd, record) {
   const targets = reviewPaths(cwd, record.targets);
   const spec = ticketSpec(cwd, targets, reviewPaths(cwd, record.context));
-  if (!spec || !canRecoverPatchReview(cwd, spec, targets))
+  return spec && canRecoverPatchReview(cwd, spec, targets) ? deliveryReview(cwd, spec, reviewedRevisions(cwd, spec, "HEAD")).approval : undefined;
+}
+function approvalAfterProgress(cwd, record) {
+  if (!isDeliveryReview(record) || !hasIndependentApproval(plainRecord2(record.result?.data)))
     return;
-  const { approval } = deliveryReview(cwd, spec, reviewedRevisions(cwd, spec, "HEAD"));
-  if (!approval || newestFirst(approval, record) >= 0)
+  if (approvedBeforeDeliveryProgress(cwd, record))
+    return record.id;
+  const approval = currentPatchApproval(cwd, record);
+  if (!approval)
+    return;
+  if (approval.id === record.id)
+    return record.id;
+  if (newestFirst(approval, record) >= 0)
     return;
   const current = hasCurrentFingerprint(cwd, approval) || approvedBeforeDeliveryProgress(cwd, approval);
   return current ? approval.id : undefined;
