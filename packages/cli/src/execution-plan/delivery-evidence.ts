@@ -4,22 +4,6 @@ import nodePath from 'node:path';
 
 import { shellQuote } from '../cli-protocol/replay-command.js';
 import { type CliResult, createResult } from '../cli-protocol/result.js';
-import { admittedExecutionPlanReview } from '../execution-plan/delivery-admission.js';
-import {
-  createExecutionPlanDeliveryDefinition,
-  type DeliveryChecklistItem,
-  type DeliveryProofSpecification,
-  normalizedExecutionPlanDigest,
-  parseDeliveryPlanContract,
-  updateDeliveryChecklistFile,
-} from '../execution-plan/delivery-checklist.js';
-import { createDeliveryCompatibilityRequest } from '../execution-plan/delivery-compatibility.js';
-import {
-  captureDeliveryProofSubject,
-  currentDeliveryProofSubject,
-  executeDeliveryCommandProof,
-} from '../execution-plan/delivery-proof.js';
-import { hasExecutionPlanDeliveryChecklist } from '../execution-plan/review-identity.js';
 import {
   appendDeliveryCompatibility,
   appendDeliveryProof,
@@ -33,6 +17,22 @@ import { executionPlanReviewRecovery, startReviewJob } from '../review/job.js';
 import { resolveNamespaceRoot } from '../utils/configured-paths.js';
 import { readFrontmatterScalar } from '../utils/frontmatter.js';
 import { resolveTicketDirectory } from '../utils/product-plan-contract.js';
+import { admittedExecutionPlanReview } from './delivery-admission.js';
+import {
+  createExecutionPlanDeliveryDefinition,
+  type DeliveryChecklistItem,
+  type DeliveryProofSpecification,
+  normalizedExecutionPlanDigest,
+  parseDeliveryPlanContract,
+  updateDeliveryChecklistFile,
+} from './delivery-checklist.js';
+import { createDeliveryCompatibilityRequest } from './delivery-compatibility.js';
+import {
+  captureDeliveryProofSubject,
+  currentDeliveryProofSubject,
+  executeDeliveryCommandProof,
+} from './delivery-proof.js';
+import { hasExecutionPlanDeliveryChecklist } from './review-identity.js';
 
 type ReadinessState =
   | 'contributor_work_incomplete'

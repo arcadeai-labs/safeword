@@ -45,7 +45,7 @@ vi.mock('../../src/review/job.js', () => ({
 }));
 
 const { observeDeliveryChecklist, recordDeliveryProof } =
-  await import('../../src/commands/delivery-checklist.js');
+  await import('../../src/execution-plan/delivery-evidence.js');
 
 const CATEGORIES = [
   'outcome and scope',

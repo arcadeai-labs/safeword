@@ -97990,7 +97990,7 @@ var init_delivery_proof = __esm(() => {
   init_ticket_progress();
 });
 
-// src/commands/delivery-checklist.ts
+// src/execution-plan/delivery-evidence.ts
 import { createHash as createHash54 } from "crypto";
 import { existsSync as existsSync74, readFileSync as readFileSync103 } from "fs";
 import nodePath149 from "path";
@@ -98838,20 +98838,20 @@ async function reuseEarlierDeliveryProof(input) {
   }
   return mappedCompatibilityReviewFailure({ review, retry, rerun });
 }
-var init_delivery_checklist2 = __esm(() => {
+var init_delivery_evidence = __esm(() => {
   init_result();
+  init_approval_ledger();
+  init_job();
+  init_configured_paths();
+  init_product_plan_contract();
   init_delivery_admission();
   init_delivery_checklist();
   init_delivery_compatibility();
   init_delivery_proof();
   init_review_identity();
-  init_approval_ledger();
-  init_job();
-  init_configured_paths();
-  init_product_plan_contract();
 });
 
-// src/commands/feature-closure.ts
+// src/execution-plan/feature-closure.ts
 import { readFileSync as readFileSync104 } from "fs";
 import nodePath150 from "path";
 function auditRecord(root, directory, ticket) {
@@ -98924,7 +98924,7 @@ var init_feature_closure = __esm(() => {
   init_job();
 });
 
-// src/commands/delivery-closure.ts
+// src/execution-plan/delivery-closure.ts
 import { existsSync as existsSync75, readFileSync as readFileSync105, unlinkSync as unlinkSync10 } from "fs";
 import nodePath151 from "path";
 function taskReviewId(root, folder) {
@@ -99092,7 +99092,7 @@ var init_delivery_closure = __esm(() => {
   init_skill_invocation_log();
   init_result();
   init_job();
-  init_delivery_checklist2();
+  init_delivery_evidence();
   init_feature_closure();
 });
 
@@ -107969,7 +107969,7 @@ async function deliveryChecklistHandler(invocation) {
   if (typeof ticket !== "string" || ticket === "") {
     return invalidOperand("ticket delivery-checklist", "ticket id must be non-empty text.");
   }
-  await Promise.resolve().then(() => init_delivery_checklist2());
+  await Promise.resolve().then(() => init_delivery_evidence());
   return observeDeliveryChecklist(invocation.cwd, ticket);
 }
 async function executionPrerequisiteHandler(invocation) {
@@ -108001,7 +108001,7 @@ async function recordDeliveryProofHandler(invocation) {
   if (invocation.offline)
     return onlineRequired("ticket record-delivery-proof");
   if (receipt !== undefined && compatibleReason !== undefined) {
-    await Promise.resolve().then(() => init_delivery_checklist2());
+    await Promise.resolve().then(() => init_delivery_evidence());
     return reuseEarlierDeliveryProof({
       cwd: invocation.cwd,
       ticketId: ticket,
@@ -108012,7 +108012,7 @@ async function recordDeliveryProofHandler(invocation) {
       confirmEgress: invocation.options.confirmEgress === true
     });
   }
-  await Promise.resolve().then(() => init_delivery_checklist2());
+  await Promise.resolve().then(() => init_delivery_evidence());
   return recordDeliveryProof(invocation.cwd, ticket, item, proof);
 }
 async function reviewKnowledgeHandler(invocation) {

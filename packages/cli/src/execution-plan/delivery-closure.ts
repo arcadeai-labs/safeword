@@ -23,7 +23,7 @@ import { SKILL_INVOCATIONS_LOG } from '../../templates/hooks/lib/skill-invocatio
 import { shellQuote } from '../cli-protocol/replay-command.js';
 import { type CliResult, createResult, type Effect } from '../cli-protocol/result.js';
 import { isJobId, withFileLock } from '../review/job.js';
-import { contributorClosureGap } from './delivery-checklist.js';
+import { contributorClosureGap } from './delivery-evidence.js';
 import { featureEvidenceGap } from './feature-closure.js';
 
 type Command = 'ticket delivery-status' | 'ticket verify-closure';

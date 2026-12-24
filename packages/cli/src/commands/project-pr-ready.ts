@@ -9,7 +9,7 @@ import {
   type Effect,
   invalidOperand,
 } from '../cli-protocol/result.js';
-import { deliveryClosure } from './delivery-closure.js';
+import { deliveryClosure } from '../execution-plan/delivery-closure.js';
 
 const COMMAND = 'project pr-ready';
 const CONTEXT_OVERRIDES = [

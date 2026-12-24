@@ -416,7 +416,7 @@ function closureHandler(
       return invalidOperand(command, 'Supply a ticket ID.');
     if (command === 'ticket verify-closure' && invocation.offline)
       return onlineRequired(command, `${command} ${ticket}`);
-    const { deliveryClosure } = await import('../commands/delivery-closure.js');
+    const { deliveryClosure } = await import('../execution-plan/delivery-closure.js');
     return deliveryClosure(invocation.cwd, ticket, command);
   };
 }
@@ -426,7 +426,7 @@ async function deliveryChecklistHandler(invocation: CommandInvocation): Promise<
   if (typeof ticket !== 'string' || ticket === '') {
     return invalidOperand('ticket delivery-checklist', 'ticket id must be non-empty text.');
   }
-  const { observeDeliveryChecklist } = await import('../commands/delivery-checklist.js');
+  const { observeDeliveryChecklist } = await import('../execution-plan/delivery-evidence.js');
   return observeDeliveryChecklist(invocation.cwd, ticket);
 }
 
@@ -466,7 +466,7 @@ async function recordDeliveryProofHandler(invocation: CommandInvocation): Promis
   }
   if (invocation.offline) return onlineRequired('ticket record-delivery-proof');
   if (receipt !== undefined && compatibleReason !== undefined) {
-    const { reuseEarlierDeliveryProof } = await import('../commands/delivery-checklist.js');
+    const { reuseEarlierDeliveryProof } = await import('../execution-plan/delivery-evidence.js');
     return reuseEarlierDeliveryProof({
       cwd: invocation.cwd,
       ticketId: ticket as string,
@@ -477,7 +477,7 @@ async function recordDeliveryProofHandler(invocation: CommandInvocation): Promis
       confirmEgress: invocation.options.confirmEgress === true,
     });
   }
-  const { recordDeliveryProof } = await import('../commands/delivery-checklist.js');
+  const { recordDeliveryProof } = await import('../execution-plan/delivery-evidence.js');
   return recordDeliveryProof(invocation.cwd, ticket as string, item as string, proof as string);
 }
 
