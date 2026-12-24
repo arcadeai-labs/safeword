@@ -19,6 +19,7 @@ import { writeDurableFile } from '../codex-plugin/durable-write.js';
 import { writePortableCoreCatalogue } from '../host-contract/portable-core.js';
 import releases from '../lifecycle/host-releases.json' with { type: 'json' };
 import type { LifecycleContext } from '../lifecycle/integrations.js';
+import { staleProfileRemoval } from '../lifecycle/profile-removal.js';
 import { projectSelects } from '../lifecycle/project-selection.js';
 import { openCodeV2PayloadDigest as payloadDigest } from '../opencode/v2-enrollment.js';
 import { generateOwnedPathsModule } from '../owned-paths.js';
@@ -101,12 +102,16 @@ export function preflight(context: LifecycleContext) {
 
 export function precondition(context: LifecycleContext): unknown {
   const { record, plugin } = profile(context.environment ?? process.env);
-  const data = registration(record);
-  if (!data) return false;
-  return {
-    registered: data.digest,
-    digest: existsSync(plugin) ? payloadDigest(plugin) : undefined,
-  };
+  return profileIdentity(plugin, registration(record));
+}
+
+function profileIdentity(plugin: string, data: Registration | undefined) {
+  return data
+    ? {
+        registered: data.digest,
+        digest: existsSync(plugin) ? payloadDigest(plugin) : undefined,
+      }
+    : false;
 }
 
 export function renderAntigravityAssets(directory: string) {
@@ -200,8 +205,12 @@ function reconcileProfile(context: LifecycleContext, remove: boolean): CliResult
     const blocked = conflict(plugin, prior);
     if (blocked) return blocked;
     if (remove) {
-      if (context.scope !== 'user' || !prior) return createResult({ state: 'healthy' });
-      if (existsSync(plugin) && prior.digest !== payloadDigest(plugin))
+      if (context.scope !== 'user') return createResult({ state: 'healthy' });
+      const current = profileIdentity(plugin, prior);
+      const stale = staleProfileRemoval('antigravity', context.observation, current);
+      if (stale) return stale;
+      if (!current) return createResult({ state: 'healthy' });
+      if (current.digest !== undefined && current.registered !== current.digest)
         return needs('CONFLICT', 'Preserve the edited plugin before removing it.');
       rmSync(plugin, { recursive: true, force: true });
       rmSync(record, { force: true });

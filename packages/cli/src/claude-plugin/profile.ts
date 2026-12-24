@@ -20,6 +20,7 @@ import { applyEdits, modify, parse, type ParseError } from 'jsonc-parser';
 import { isDogfoodRepo } from '../../templates/hooks/lib/dogfood.js';
 import { type CliResult, createResult, type Effect, type Finding } from '../cli-protocol/result.js';
 import { writeDurableFile } from '../codex-plugin/durable-write.js';
+import { staleProfileRemoval } from '../lifecycle/profile-removal.js';
 import { canonicalDirectory } from '../utils/fs.js';
 import { compareVersions, isSafePackageVersion } from '../utils/version.js';
 import { VERSION } from '../version.js';
@@ -1138,11 +1139,18 @@ export function observeApplicableClaudePlugins(cwd: string): ClaudeApplicablePlu
   }
   return {
     status: 'observed',
-    installations: plugins.map(plugin => ({
-      scope: pluginScope(plugin) ?? 'user',
-      plugin,
-      ...observeInstalledPlugin(plugin, projectRoot),
-    })),
+    installations: plugins.map(plugin => scopedInstallation(plugin, projectRoot)),
+  };
+}
+
+function scopedInstallation(
+  plugin: JsonObject,
+  projectRoot: string,
+): ClaudeScopedInstallationObservation {
+  return {
+    scope: pluginScope(plugin) ?? 'user',
+    plugin,
+    ...observeInstalledPlugin(plugin, projectRoot),
   };
 }
 
@@ -1344,14 +1352,22 @@ export function installClaudePlugin(cwd: string, scope: ClaudePluginScope = 'use
   }
 }
 
-export function uninstallClaudePlugin(cwd: string, scope: ClaudePluginScope = 'user'): CliResult {
+export function uninstallClaudePlugin(
+  cwd: string,
+  scope: ClaudePluginScope,
+  expected: unknown,
+): CliResult {
   const effects: Effect[] = [];
   try {
     // Project-scope matching compares a realpath'd projectPath, so resolve the
     // same canonical root install used before looking the plugin up.
     const projectRoot = canonicalClaudeProjectRoot(cwd);
     assertSupportedHost(projectRoot);
-    if (safewordPlugin(pluginEntries(projectRoot, effects), scope, projectRoot) === undefined) {
+    const plugin = safewordPlugin(pluginEntries(projectRoot, effects), scope, projectRoot);
+    const current = plugin ? scopedInstallation(plugin, projectRoot) : { health: 'missing' };
+    const stale = staleProfileRemoval('claude', expected, current);
+    if (stale) return stale;
+    if (!plugin) {
       return createResult({
         state: 'healthy',
         data: { command: 'claude uninstall', plugin: CLAUDE_PLUGIN_ID, scope },

@@ -9,6 +9,7 @@ import nodePath from 'node:path';
 import { parse } from 'smol-toml';
 
 import { type CliResult, createResult } from '../cli-protocol/result.js';
+import { staleProfileRemoval } from '../lifecycle/profile-removal.js';
 import { SAFEWORD_SCHEMA } from '../schema.js';
 import { info, success } from '../utils/output.js';
 import { compareVersions, isSafePackageVersion } from '../utils/version.js';
@@ -826,7 +827,7 @@ function finalizationEffects(
   });
 }
 
-export function uninstallCodexPlugin(): CliResult {
+export function uninstallCodexPlugin(expected: unknown): CliResult {
   const lock = acquireCodexProfileLock(process.env);
   if (!lock)
     return createResult({
@@ -840,7 +841,10 @@ export function uninstallCodexPlugin(): CliResult {
       ],
     });
   try {
-    if (!observeCodexPlugin().installed) {
+    const plugin = observeCodexPlugin();
+    const stale = staleProfileRemoval('codex', expected, { plugin });
+    if (stale) return stale;
+    if (!plugin.installed) {
       return createResult({
         state: 'healthy',
         data: { command: 'codex uninstall', plugin: PLUGIN_ID },

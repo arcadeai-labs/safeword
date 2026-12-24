@@ -11,9 +11,10 @@ import {
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 import releases from '../../src/lifecycle/host-releases.json' with { type: 'json' };
+import { PRODUCTION_INTEGRATIONS } from '../../src/lifecycle/integrations.js';
 import { projectSelects } from '../../src/lifecycle/project-selection.js';
 import { openCodeV2PayloadDigest } from '../../src/opencode/v2-enrollment.js';
 import { stageOpenCodeV2Profile } from '../../src/opencode/v2-profile.js';
@@ -83,7 +84,7 @@ function twoProjects(agents: string) {
     readFileSync(nodePath.join(host.codexHome, 'plugin-state'), 'utf8') === 'enabled';
   const selected = (p: string) =>
     JSON.parse(readFileSync(nodePath.join(p, '.safeword/config.json'), 'utf8'));
-  return { a, b, home, run, installed, selected, bin: host.bin };
+  return { a, b, home, run, installed, selected, bin: host.bin, env };
 }
 
 it('detaches either checkout, including the last one, without removing the shared Codex plugin', () => {
@@ -198,14 +199,12 @@ it('refuses broad profile removal without an explicit list of agents', () => {
   expect(installed()).toBe(true);
 });
 
-it('plans user-scoped Claude installation and only calls its native uninstaller for an explicit profile removal', () => {
-  const { a, b, bin, home, run, selected } = twoProjects('claude');
-  const removed = nodePath.join(home, 'removed');
+function stageClaude(bin: string, version: string) {
   const plugin = {
     id: 'safeword@safeword',
     scope: 'user',
     enabled: true,
-    version: SAFEWORD_SCHEMA.version,
+    version,
     installPath: candidatePlugin,
   };
   writeFileSync(
@@ -223,6 +222,12 @@ esac
 `,
     { mode: 0o755 },
   );
+}
+
+it('plans user-scoped Claude installation and only calls its native uninstaller for an explicit profile removal', () => {
+  const { a, b, bin, home, run, selected } = twoProjects('claude');
+  const removed = nodePath.join(home, 'removed');
+  stageClaude(bin, SAFEWORD_SCHEMA.version);
   const plan = run(a, 'plan', 'install', '--agents=claude').data.plan;
   expect(plan.effects.configuration).toContainEqual({
     kind: 'install',
@@ -268,3 +273,35 @@ it('checks Grok Build planning against the installed plugin without a project sk
     expect.objectContaining({ code: 'canonical_contract_copy_mismatch' }),
   );
 });
+
+it.each(['claude', 'codex', 'antigravity'] as const)(
+  'preserves a changed %s plugin between plan validation and its removal turn',
+  async agent => {
+    const { a, b, env, bin, run } = twoProjects(agent);
+    const adapter = PRODUCTION_INTEGRATIONS.find(item => item.id === agent);
+    if (!adapter?.profile.available) throw new Error('Missing profile adapter');
+    const context = { cwd: a, agents: [agent], scope: 'user', operation: 'uninstall' } as const;
+    const updated = '9.8.7';
+    if (agent === 'claude') stageClaude(bin, SAFEWORD_SCHEMA.version);
+    try {
+      for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
+      const observation = await adapter.profile.observePrecondition(context);
+      if (agent === 'claude') stageClaude(bin, updated);
+      else if (agent === 'codex')
+        writeFileSync(nodePath.join(env.CODEX_HOME, 'plugin-version'), updated);
+      else expect(run(b, 'install', '--agents=antigravity').state).toBe('changed');
+
+      const replacement = await adapter.profile.observePrecondition(context);
+      expect(replacement).not.toEqual(observation);
+      const result = await adapter.uninstall({ ...context, observation });
+      expect(await adapter.profile.observePrecondition(context)).toEqual(replacement);
+      expect(result).toMatchObject({
+        state: 'action_required',
+        changed: false,
+        findings: [{ code: 'PLAN_STALE' }],
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  },
+);

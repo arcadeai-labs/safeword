@@ -679,7 +679,7 @@ const claude = defineIntegrationAdapter({
   async uninstall(context) {
     if (context.scope !== 'user') return createResult({ state: 'healthy' });
     const { uninstallClaudePlugin } = await import('../claude-plugin/profile.js');
-    return uninstallClaudePlugin(context.cwd, context.scope);
+    return uninstallClaudePlugin(context.cwd, context.scope, context.observation);
   },
   effects(context) {
     return claudeEffects(context);
@@ -906,7 +906,7 @@ const codex = defineIntegrationAdapter({
   async uninstall(context) {
     if (context.scope !== 'user') return createResult({ state: 'healthy' });
     const { uninstallCodexPlugin } = await import('../codex-plugin/operations.js');
-    return uninstallCodexPlugin();
+    return uninstallCodexPlugin(context.observation);
   },
   effects(context) {
     return codexEffects(context);
