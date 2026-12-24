@@ -154,7 +154,12 @@ function setupReviewProject(
       contexts.push(ticketContext[contextStyle as keyof typeof ticketContext]);
     return { targets, context: contexts };
   }
-  async function review(kind: 'quality-review' | 'scenario-gate', verdict = 'approve') {
+  async function review(
+    kind: 'quality-review' | 'scenario-gate',
+    verdict = 'approve',
+    independence: 'cross-agent' | 'reduced' = 'cross-agent',
+  ) {
+    const actualReviewer = ({ 'cross-agent': reviewer, reduced: host } as const)[independence];
     const pending = await startReviewJob({ cwd: root, kind, ...reviewPacket(kind) });
     const id = (pending.data as { review_id: string }).review_id;
     if (verdict === 'cancel') {
@@ -201,13 +206,13 @@ function setupReviewProject(
           command: 'review run',
           status: verdict === 'approve' ? 'approved' : 'changes_requested',
           author_agent: host,
-          actual_reviewer: reviewer,
+          actual_reviewer: actualReviewer,
           reviewer_model: 'fixture-model',
-          independence: 'cross-agent',
+          independence,
           reviewer_output: {
             schema_version: 1,
             dispatch_id: 'fixture',
-            reviewer_agent: reviewer,
+            reviewer_agent: actualReviewer,
             verdict,
             summary: 'Reviewed.',
             findings:
@@ -227,8 +232,8 @@ function setupReviewProject(
           undefined,
           'fixture-model',
           host,
-          reviewer,
-          'cross-agent',
+          actualReviewer,
+          independence,
           id,
         )}\n`,
       );
@@ -1069,6 +1074,75 @@ it('withholds a stale stamped final status while other review polls and product 
       'claude',
     ).status,
   ).toBe('ordinary');
+});
+
+it.each(['claude', 'codex'] as const)(
+  'tells %s to review scenarios again after its own fallback review, then records approval',
+  async host => {
+    const root = mkdtempSync(join(tmpdir(), 'safeword-fallback-signoff-'));
+    roots.push(root);
+    vi.stubEnv('SAFEWORD_REVIEW_KEY_ROOT', join(root, 'keys'));
+    const { review, session, ticket } = setupReviewProject(root, 'relative', host);
+    const { nativeScenarioEvent, scenarioHandoff } =
+      await import('../../src/review/scenario-handoff.js');
+    const act = (action: HandoffAction, text = '') =>
+      scenarioHandoff(root, session('first'), action, text);
+    const poll = (id: string, hookEvent: string) =>
+      nativeScenarioEvent(
+        root,
+        {
+          session_id: 'first',
+          hook_event_name: hookEvent,
+          tool_name: 'Bash',
+          tool_input: { command: `safeword review status ${id} --json` },
+        },
+        host,
+      );
+
+    const fallback = await review('scenario-gate', 'approve', 'reduced');
+
+    const result = reviewJobStatus(root, fallback);
+    expect(result).toMatchObject({
+      state: 'action_required',
+      data: { status: 'approved', independence: 'reduced' },
+      findings: [{ code: 'SCENARIO_INDEPENDENT_REVIEW_REQUIRED' }],
+    });
+    expect(result.nextActions).toEqual([
+      expect.objectContaining({
+        command: expect.stringMatching(/review run scenario-gate .*features\/first\.feature/u),
+      }),
+    ]);
+    // The status call carries that instruction, so the hook must let it through.
+    expect(poll(fallback, 'PreToolUse')).toEqual({});
+    expect(poll(fallback, 'PostToolUse').status).toBe('review-needed');
+
+    const independent = await review('scenario-gate');
+
+    expect(reviewJobStatus(root, independent)).toMatchObject({ state: 'healthy', findings: [] });
+    expect(act('stop', act('prepare').question).status).toBe('presented');
+    expect(act('reply', 'yes').status).toBe('accepted');
+
+    // Later phases accept a fallback review of repaired scenarios.
+    writeFileSync(
+      join(root, ticket),
+      readFileSync(join(root, ticket), 'utf8').replace('phase: scenario-gate', 'phase: implement'),
+    );
+    const later = await review('scenario-gate', 'approve', 'reduced');
+    expect(reviewJobStatus(root, later)).toMatchObject({ state: 'healthy', findings: [] });
+  },
+);
+
+it('leaves a fallback scenario review alone when the project turned that check off', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'safeword-fallback-optout-'));
+  roots.push(root);
+  vi.stubEnv('SAFEWORD_REVIEW_KEY_ROOT', join(root, 'keys'));
+  const { review } = setupReviewProject(root);
+  mkdirSync(join(root, '.safeword'), { recursive: true });
+  writeFileSync(join(root, '.safeword/config.json'), JSON.stringify({ reviewGate: ['intake'] }));
+
+  const fallback = await review('scenario-gate', 'approve', 'reduced');
+
+  expect(reviewJobStatus(root, fallback)).toMatchObject({ state: 'healthy', findings: [] });
 });
 
 it('defers a launch-checkout reminder while Claude presents approval in a linked worktree', async () => {

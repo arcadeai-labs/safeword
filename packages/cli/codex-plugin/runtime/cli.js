@@ -3603,7 +3603,7 @@ var init_historical_catalogue_generated = __esm(() => {
         ".claude/skills/bdd/DONE.md": "e9f22430341cf225eaf58ef6335720c5033cb8f6779425d5740adc0ff80a5f60",
         ".claude/skills/bdd/PLAN_EXECUTION.md": "b32e1b0778773165d0a66bd49d0a57ffc7653c8707381d89090268b3dc56853d",
         ".claude/skills/bdd/PLAN_IMPLEMENTATION.md": "da25a09d6caa34f1e1f7ff3e33c64c5c4a59797145a0c6346b5efec46193f62b",
-        ".claude/skills/bdd/SCENARIO_GATE.md": "e6c66e49a218b710f3d1b7ff4ed8fd0d8b14b5be0791f96ba95559f1ba3559b8",
+        ".claude/skills/bdd/SCENARIO_GATE.md": "777dafcc0757688a60c275c4bf02eb02f21f0913e5442e3e0ce4d49d1cafd61c",
         ".claude/skills/bdd/SCENARIOS.md": "048ad94ed959db1d2b4509c8f73e5ad6be8e00960447f88539128a248399d578",
         ".claude/skills/bdd/SKILL.md": "7bafd711b1c4652b5c7ac89daa44f1b3dc76d49bc47092538d42ba1d8d2792ca",
         ".claude/skills/bdd/SPLITTING.md": "48f367dda86acfd1c287319336f7b80733889b002d4f9b2c5e175871bd96de78",
@@ -3618,7 +3618,7 @@ var init_historical_catalogue_generated = __esm(() => {
         ".claude/skills/explain/SKILL.md": "6e50852d12d72fa9cb606e68ec14775fdd9e0d41754674de8a48e89377f96ec3",
         ".claude/skills/figure-it-out/SKILL.md": "18e2b44e9a91562079b3e1f52fcd9f952b5f57a0f0e7647b0273809848a75c0d",
         ".claude/skills/finish-review/REVIEWER.md": "82f914df38bff923c0478a82f22e70c71df2aa74f28e2a626a34e4fd5635ca76",
-        ".claude/skills/finish-review/SKILL.md": "003936abdb031d977fc46341e01135f0d63e953511874693f2dfcbab1c57d96f",
+        ".claude/skills/finish-review/SKILL.md": "b378d37d5b836134af3c580a22b15504ba4c8fb03d0a54beae9bfc0bd40acc27",
         ".claude/skills/lint/SKILL.md": "f8bc868fb10a06ca46a22236309b9f0c3ffbd70eecc024d3c79de8ef0e42fd14",
         ".claude/skills/pr-readiness/SKILL.md": "42fc32b8bef9a50d85c5d9ac81dcb3edab91f9d92c3e6bfe842fbabba2eed749",
         ".claude/skills/quality-review/SKILL.md": "722bef588cefda56ee9bf4347d3f1db2f90309bb100cff11e1933d964e827128",
@@ -71226,17 +71226,17 @@ function scenarioEvidenceRepairFiles(cwd, id) {
     return [];
   }
 }
-function acceptedScenarioTicketPreimage(cwd, record) {
-  if (record.kind !== "quality-review" && record.kind !== "scenario-gate")
-    return false;
-  const inputs = [
+function reviewedTickets(record) {
+  return [
     ...record.targets,
     ...record.context ?? [],
     ...record.review_identity?.dependencies.map((source) => source.path) ?? []
-  ];
-  for (const input of inputs) {
-    if (nodePath68.basename(input) !== "ticket.md")
-      continue;
+  ].filter((input) => nodePath68.basename(input) === "ticket.md");
+}
+function acceptedScenarioTicketPreimage(cwd, record) {
+  if (record.kind !== "quality-review" && record.kind !== "scenario-gate")
+    return false;
+  for (const input of reviewedTickets(record)) {
     const canonicalRoot = realpathSync12.native(cwd);
     const canonicalTicket = realpathSync12.native(nodePath68.resolve(cwd, input));
     if (pathEscapes(canonicalRoot, canonicalTicket))
@@ -71423,7 +71423,17 @@ function verifiedExcludedTargets(record, current) {
   const recordedPaths = new Set(recorded);
   return current.filter((target) => recordedPaths.has(target));
 }
-function intakeNextAction(cwd, data, record) {
+function reviewAgain(record, code, message) {
+  return {
+    action: {
+      command: retryCommand(record.kind, record.targets, record.context),
+      mutates: true,
+      requiresHuman: false
+    },
+    reviewAgain: { code, message, severity: "warning" }
+  };
+}
+function intakeNextStep(cwd, data, record) {
   try {
     const receipt = intakeReceipt(cwd, data);
     if (receipt === undefined)
@@ -71431,11 +71441,11 @@ function intakeNextAction(cwd, data, record) {
     const { metadata } = parseTicketMetadata(readFileSync44(receipt.ticketPath, "utf8"));
     if (metadata.type !== "feature" || metadata.status !== "in_progress" || metadata.phase !== "intake")
       return;
-    const needsReview = needsIndependentIntakeReview(cwd, receipt);
+    if (needsIndependentIntakeReview(cwd, receipt))
+      return reviewAgain(record, "INTAKE_INDEPENDENT_REVIEW_REQUIRED", "Intake remains open. Retry the plan review when the independent reviewer is available.");
     return {
-      needsReview,
       action: {
-        command: needsReview ? retryCommand(record.kind, record.targets, record.context) : `${shellQuote4(process.execPath)} ${shellQuote4(cliEntrypoint())} review advance-intake ${shellQuote4(receipt.id)} --cwd ${shellQuote4(cwd)}`,
+        command: `${shellQuote4(process.execPath)} ${shellQuote4(cliEntrypoint())} review advance-intake ${shellQuote4(receipt.id)} --cwd ${shellQuote4(cwd)}`,
         mutates: true,
         requiresHuman: false
       }
@@ -71443,6 +71453,23 @@ function intakeNextAction(cwd, data, record) {
   } catch {
     return;
   }
+}
+function scenarioNextStep(cwd, data, record) {
+  if (record.kind !== "scenario-gate" || data.status !== "approved" || data.independence === "cross-agent" || data.author_agent !== "claude" && data.author_agent !== "codex")
+    return;
+  try {
+    const config = readFileSafe(nodePath68.join(cwd, ".safeword", "config.json"));
+    const reviewed = ["scenario-gate", "define-behavior"].some((phase) => reviewGateAppliesToPhase(config, phase));
+    const awaitingApproval = reviewedTickets(record).some((input) => {
+      const { metadata } = parseTicketMetadata(readFileSync44(nodePath68.resolve(cwd, input), "utf8"));
+      return metadata.status === "in_progress" && metadata.phase === "scenario-gate";
+    });
+    if (!reviewed || !awaitingApproval)
+      return;
+  } catch {
+    return;
+  }
+  return reviewAgain(record, "SCENARIO_INDEPENDENT_REVIEW_REQUIRED", "The user cannot approve these scenarios until another agent reviews them. Run the review again. If it falls back again, tell the user which reviewer is unavailable and wait.");
 }
 function withReviewProvenance(cwd, record, result, currentExclusions) {
   const source = typeof result.data === "object" && result.data !== null && !Array.isArray(result.data) ? result.data : {};
@@ -71456,20 +71483,13 @@ function withReviewProvenance(cwd, record, result, currentExclusions) {
     review_excluded_targets: verifiedExcludedTargets(record, currentExclusions),
     ...record.review_identity !== undefined && { review_identity: record.review_identity }
   };
-  const next = intakeNextAction(cwd, data, record);
-  if (next?.needsReview) {
+  const next = intakeNextStep(cwd, data, record) ?? scenarioNextStep(cwd, data, record);
+  if (next?.reviewAgain !== undefined) {
     return {
       ...result,
       state: "action_required",
       data,
-      findings: [
-        ...result.findings,
-        {
-          code: "INTAKE_INDEPENDENT_REVIEW_REQUIRED",
-          message: "Intake remains open. Retry the plan review when the independent reviewer is available.",
-          severity: "warning"
-        }
-      ],
+      findings: [...result.findings, next.reviewAgain],
       nextActions: [next.action]
     };
   }
@@ -72235,10 +72255,12 @@ function inspectReviewWorker(pid, id) {
 var COURTESY_WAIT_MS = 75000, POLL_INTERVAL_MS = 100, WORKER_INSPECTION_INTERVAL_MS = 1000, JOB_LOCK_WAIT_MS = 2000, PHASE_EXIT_KINDS;
 var init_job = __esm(() => {
   init_project_directory();
+  init_review_ledger();
   init_policy2();
   init_result();
   init_delivery_checklist();
   init_review_identity();
+  init_fs();
   init_markdown_sections();
   init_ticket_metadata();
   init_contract();
@@ -99275,7 +99297,9 @@ function isFinalStatusCheck(cwd, folder, event) {
     return false;
   try {
     const { specialistStamp: stamp } = scenarioStamps(cwd, folder);
-    return Boolean(stamp?.reviewId && !stamp.skipReason && hasScenarioStatusCheck(event, stamp.reviewId));
+    if (stamp?.independence !== "cross-agent")
+      return false;
+    return Boolean(stamp.reviewId && !stamp.skipReason && hasScenarioStatusCheck(event, stamp.reviewId));
   } catch {
     return false;
   }

@@ -1,0 +1,39 @@
+---
+id: AGF2NJ
+slug: rerun-scenario-review-after-fallback
+type: task
+phase: implement
+status: in_progress
+created: 2026-12-23T21:33:29.508Z
+last_modified: 2026-12-23T21:40:00.000Z
+scope:
+  - A scenario review that fell back to the author's own agent returns the command to run it again, as the first planning step already does. This applies on Claude and Codex while the ticket is waiting for scenario approval.
+  - Checking the status of that fallback review no longer stops the assistant's turn.
+  - The scenario and fallback instructions say to run the review again before asking for approval.
+  - The README and configuration docs say which two steps need another agent.
+out_of_scope:
+  - Counting a review by the author's own agent as enough for scenario approval.
+  - Letting people with only one provider past the first planning step.
+  - Why Codex returned output Safeword could not use.
+done_when:
+  - A test shows the fallback result asks for another review, and that approval counts after one.
+  - Later phases, Cursor, OpenCode and projects that turned the check off see no change.
+  - A real Claude build and a real Codex build pass the release check with this fix.
+---
+
+# Tell the assistant how to get scenarios approved after a fallback review
+
+**Goal:** When the other provider's scenario review fails, the assistant is told to run it again, and the user's approval then counts.
+
+**Why:** Claude and Codex users get stuck: the fallback review passes, but their approval is ignored and nothing says how to continue.
+
+## Work Log
+
+<!-- Progress history, not part of the accepted contract: record scope and decisions above. -->
+
+- 2026-12-23T21:33:29.508Z Started: Created ticket AGF2NJ
+- 2026-12-23T21:32Z The user chose "Fix it first": this fix goes in before 3.0.5, with one more Claude build (up to $6) and one more Codex build (up to $9).
+- 2026-12-23T21:35Z Found in a real Claude build. Codex's fourth scenario review returned output Safeword could not use, Claude reviewed its own scenarios, and the approval was never recorded. Version 3.0.4 has the same rule.
+- 2026-12-23T21:56:44.970Z Phase: intake → implement
+- 2026-12-23T22:05Z Fixed, with new tests that failed first. Codex approved the change (review `81d935b5-63d5-4706-9173-056985a4c745`). One guide sentence and one test type changed after that, so it needs a fresh review before the pull request is ready.
+- 2026-12-24T01:09Z Local checks finished. The unit and acceptance failures on this Mac also happen without the fix or come from the checkout's folder; `verify.md` has the evidence. Public CI and both release builds are still to run.

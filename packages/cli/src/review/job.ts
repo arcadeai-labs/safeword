@@ -19,6 +19,7 @@ import { homedir } from 'node:os';
 import nodePath from 'node:path';
 
 import { isTestFile } from '../../templates/hooks/lib/project-directory.js';
+import { reviewGateAppliesToPhase } from '../../templates/hooks/lib/review-ledger.js';
 import { appendWorkLogEntry } from '../../templates/hooks/lib/work-log-stamp.js';
 import type { ProgressReporter } from '../cli-protocol/handler.js';
 import { createBestEffortByteSink } from '../cli-protocol/policy.js';
@@ -28,6 +29,7 @@ import {
   executionPlanReviewIdentity,
   hasExecutionPlanDeliveryChecklist,
 } from '../execution-plan/review-identity.js';
+import { readFileSafe } from '../utils/fs.js';
 import { computeSkipMask, parseHeading } from '../utils/markdown-sections.js';
 import { parseTicketMetadata } from '../utils/ticket-metadata.js';
 import { retryCommand } from './command.js';
@@ -1244,16 +1246,18 @@ export function scenarioEvidenceRepairFiles(cwd: string, id: string): readonly s
   }
 }
 
-// eslint-disable-next-line sonarjs/function-return-type -- false is the fail-closed sentinel.
-function acceptedScenarioTicketPreimage(cwd: string, record: ReviewJobRecord) {
-  if (record.kind !== 'quality-review' && record.kind !== 'scenario-gate') return false;
-  const inputs = [
+function reviewedTickets(record: ReviewJobRecord): string[] {
+  return [
     ...record.targets,
     ...(record.context ?? []),
     ...(record.review_identity?.dependencies.map(source => source.path) ?? []),
-  ];
-  for (const input of inputs) {
-    if (nodePath.basename(input) !== 'ticket.md') continue;
+  ].filter(input => nodePath.basename(input) === 'ticket.md');
+}
+
+// eslint-disable-next-line sonarjs/function-return-type -- false is the fail-closed sentinel.
+function acceptedScenarioTicketPreimage(cwd: string, record: ReviewJobRecord) {
+  if (record.kind !== 'quality-review' && record.kind !== 'scenario-gate') return false;
+  for (const input of reviewedTickets(record)) {
     const canonicalRoot = realpathSync.native(cwd);
     const canonicalTicket = realpathSync.native(nodePath.resolve(cwd, input));
     if (pathEscapes(canonicalRoot, canonicalTicket)) continue;
@@ -1510,11 +1514,28 @@ function verifiedExcludedTargets(
   return current.filter(target => recordedPaths.has(target));
 }
 
-function intakeNextAction(
+interface ReviewNextStep {
+  readonly action: NextAction;
+  /** Set when the approved review is not enough and has to run again. */
+  readonly reviewAgain?: CliResult['findings'][number];
+}
+
+function reviewAgain(record: ReviewJobRecord, code: string, message: string): ReviewNextStep {
+  return {
+    action: {
+      command: retryCommand(record.kind, record.targets, record.context),
+      mutates: true,
+      requiresHuman: false,
+    },
+    reviewAgain: { code, message, severity: 'warning' },
+  };
+}
+
+function intakeNextStep(
   cwd: string,
   data: unknown,
   record: ReviewJobRecord,
-): { action: NextAction; needsReview: boolean } | undefined {
+): ReviewNextStep | undefined {
   try {
     const receipt = intakeReceipt(cwd, data);
     if (receipt === undefined) return undefined;
@@ -1525,13 +1546,15 @@ function intakeNextAction(
       metadata.phase !== 'intake'
     )
       return undefined;
-    const needsReview = needsIndependentIntakeReview(cwd, receipt);
+    if (needsIndependentIntakeReview(cwd, receipt))
+      return reviewAgain(
+        record,
+        'INTAKE_INDEPENDENT_REVIEW_REQUIRED',
+        'Intake remains open. Retry the plan review when the independent reviewer is available.',
+      );
     return {
-      needsReview,
       action: {
-        command: needsReview
-          ? retryCommand(record.kind, record.targets, record.context)
-          : `${shellQuote(process.execPath)} ${shellQuote(cliEntrypoint())} review advance-intake ${shellQuote(receipt.id)} --cwd ${shellQuote(cwd)}`,
+        command: `${shellQuote(process.execPath)} ${shellQuote(cliEntrypoint())} review advance-intake ${shellQuote(receipt.id)} --cwd ${shellQuote(cwd)}`,
         mutates: true,
         requiresHuman: false,
       },
@@ -1540,6 +1563,42 @@ function intakeNextAction(
     // A ticket that cannot be opened does not invalidate the review itself.
     return undefined;
   }
+}
+
+/** Scenario approval only counts after another agent's review, so a fallback has to run again. */
+function scenarioNextStep(
+  cwd: string,
+  data: Record<string, unknown>,
+  record: ReviewJobRecord,
+): ReviewNextStep | undefined {
+  // Only Claude and Codex record scenario approval.
+  if (
+    record.kind !== 'scenario-gate' ||
+    data.status !== 'approved' ||
+    data.independence === 'cross-agent' ||
+    (data.author_agent !== 'claude' && data.author_agent !== 'codex')
+  )
+    return undefined;
+  try {
+    const config = readFileSafe(nodePath.join(cwd, '.safeword', 'config.json'));
+    // Either historical phase name turns the scenario review on.
+    const reviewed = ['scenario-gate', 'define-behavior'].some(phase =>
+      reviewGateAppliesToPhase(config, phase),
+    );
+    const awaitingApproval = reviewedTickets(record).some(input => {
+      const { metadata } = parseTicketMetadata(readFileSync(nodePath.resolve(cwd, input), 'utf8'));
+      return metadata.status === 'in_progress' && metadata.phase === 'scenario-gate';
+    });
+    if (!reviewed || !awaitingApproval) return undefined;
+  } catch {
+    // A ticket that cannot be opened does not invalidate the review itself.
+    return undefined;
+  }
+  return reviewAgain(
+    record,
+    'SCENARIO_INDEPENDENT_REVIEW_REQUIRED',
+    'The user cannot approve these scenarios until another agent reviews them. Run the review again. If it falls back again, tell the user which reviewer is unavailable and wait.',
+  );
 }
 
 function withReviewProvenance(
@@ -1562,21 +1621,13 @@ function withReviewProvenance(
     review_excluded_targets: verifiedExcludedTargets(record, currentExclusions),
     ...(record.review_identity !== undefined && { review_identity: record.review_identity }),
   };
-  const next = intakeNextAction(cwd, data, record);
-  if (next?.needsReview) {
+  const next = intakeNextStep(cwd, data, record) ?? scenarioNextStep(cwd, data, record);
+  if (next?.reviewAgain !== undefined) {
     return {
       ...result,
       state: 'action_required',
       data,
-      findings: [
-        ...result.findings,
-        {
-          code: 'INTAKE_INDEPENDENT_REVIEW_REQUIRED',
-          message:
-            'Intake remains open. Retry the plan review when the independent reviewer is available.',
-          severity: 'warning',
-        },
-      ],
+      findings: [...result.findings, next.reviewAgain],
       nextActions: [next.action],
     };
   }
