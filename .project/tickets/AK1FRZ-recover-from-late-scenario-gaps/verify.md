@@ -1,10 +1,10 @@
 # Verify: recover-from-late-scenario-gaps (AK1FRZ)
 
-Run on 2026-12-25, 15:48 to 16:08 UTC, on this change combined with `rerun-scenario-review-after-fallback` (AGF2NJ), `finish-already-passing-scenarios` (ZT2RJ9), `keep-approval-when-skipping-cleanup` (GRB9JE) and public `main` at `629b4f75a`. Nothing changed after the run except this ticket's own files. The ticket stays open until a real Claude build finishes on this code.
+Run on 2026-12-25, 15:48 to 16:08 UTC, on this change combined with `rerun-scenario-review-after-fallback` (AGF2NJ), `finish-already-passing-scenarios` (ZT2RJ9), `keep-approval-when-skipping-cleanup` (GRB9JE) and public `main` at `629b4f75a`. After the run, only one sentence in `TDD.md`, one pinned test value, the generated copies and ticket files changed. Every local test that reads that guide passed again. The ticket stays open until a real Claude build finishes on this code.
 
 ## Verify Checklist
 
-**Test Suite:** ✓ 12213/12213 tests pass (14 skipped). The host contract tests that arcadeai-labs/safeword#44 added run only in CI, split into 18 jobs
+**Test Suite:** ✓ 12213/12213 tests pass (14 skipped). The host contract tests that arcadeai-labs/safeword#44 added run in CI, split into 18 jobs; the three files that failed there first pass locally now
 **Gherkin:** ✅ Acceptance lane passes (551 of 551 scenarios)
 **Build:** ✅ Success
 **Lint:** ✅ Clean
