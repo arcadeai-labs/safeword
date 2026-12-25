@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
@@ -247,7 +247,7 @@ describe('lifecycle profile observation', () => {
     ).toEqual(opencode.nextActions);
   });
 
-  it('advises when a project carries Cursor assets the selection excludes', async () => {
+  it('ignores unrelated Cursor assets without editing them', async () => {
     const cwd = createTemporaryDirectory();
     const cursorSchema = projectLifecycleSchema(cwd, ['cursor']);
     const cursorFile = Object.keys(cursorSchema.ownedFiles).find(path => isCursorProjectPath(path));
@@ -257,15 +257,14 @@ describe('lifecycle profile observation', () => {
     writeFileSync(absolute, '# customer-owned\n');
 
     const withCursor = await observeLifecycleSurfaces(cwd, ['claude', 'codex']);
-    const withoutAssets = await observeLifecycleSurfaces(createTemporaryDirectory(), [
-      'claude',
-      'codex',
-    ]);
+    const clean = createTemporaryDirectory();
+    mkdirSync(nodePath.dirname(nodePath.join(clean, cursorFile ?? '')), { recursive: true });
+    const withoutAssets = await observeLifecycleSurfaces(clean, ['claude', 'codex']);
 
     const codes = (surfaces: Awaited<ReturnType<typeof observeLifecycleSurfaces>>): string[] =>
       surfaces.flatMap(surface => surface.result.findings.map(finding => finding.code));
-    expect(codes(withCursor)).toContain('CURSOR_NOT_SELECTED');
-    // The discriminating case: no Cursor assets means no advisory.
+    expect(readFileSync(absolute, 'utf8')).toBe('# customer-owned\n');
+    expect(codes(withCursor)).toEqual(codes(withoutAssets));
     expect(codes(withoutAssets)).not.toContain('CURSOR_NOT_SELECTED');
   });
 });

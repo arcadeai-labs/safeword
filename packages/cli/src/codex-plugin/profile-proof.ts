@@ -138,6 +138,10 @@ function codexProfileDirectory(environment: NodeJS.ProcessEnv = process.env): st
   return configuredHome || nodePath.join(homedir(), '.codex');
 }
 
+export function codexOptOutPath(environment: NodeJS.ProcessEnv = process.env): string {
+  return nodePath.join(codexProfileDirectory(environment), 'safeword', 'bootstrap-disabled');
+}
+
 export function codexProofPath(
   environment: NodeJS.ProcessEnv = process.env,
   event: CodexPluginHookEvent = 'session-start',

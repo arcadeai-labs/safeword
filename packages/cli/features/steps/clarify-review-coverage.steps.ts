@@ -29,6 +29,7 @@ import {
 import { generateCodexPluginAssets } from '../../src/codex-plugin/catalogue.js';
 import { SAFEWORD_SCHEMA } from '../../src/schema.js';
 import { candidatePlugin, testAsset } from '../../tests/helpers/claude-candidate.js';
+import { codexAsset } from '../../tests/helpers/codex-candidate.js';
 
 interface CliExecution {
   stdout: string;
@@ -700,7 +701,7 @@ function reviewerInvocationValidation(agent: 'claude' | 'codex'): string {
       ? [
           '-p',
           '--output-format',
-          'json',
+          'stream-json',
           '--json-schema',
           dynamic,
           '--no-session-persistence',
@@ -710,6 +711,7 @@ function reviewerInvocationValidation(agent: 'claude' | 'codex'): string {
           '--strict-mcp-config',
           '--tools',
           '',
+          '--verbose',
         ]
       : [
           'exec',
@@ -778,7 +780,7 @@ function installCoverageReviewer(bin: string, agent: 'claude' | 'codex'): void {
   const executable = nodePath.join(bin, agent);
   const capabilities =
     agent === 'claude'
-      ? '--output-format --json-schema --no-session-persistence --disable-slash-commands --setting-sources --strict-mcp-config --tools --model'
+      ? '--output-format --verbose --json-schema --no-session-persistence --disable-slash-commands --setting-sources --strict-mcp-config --tools --model'
       : '--json --sandbox --skip-git-repo-check --ephemeral --ignore-user-config --ignore-rules --disable --config --output-schema';
   writeFileSync(
     executable,
@@ -794,10 +796,16 @@ dispatch_id=$(printf '%s' "$payload" | /usr/bin/grep -o '"dispatch_id":"[^"]*"' 
 verdict=$(printenv SAFEWORD_REVIEW_COVERAGE_VERDICT || true)
 if [ -z "$verdict" ]; then verdict=approve; fi
 finding=$(printenv SAFEWORD_REVIEW_COVERAGE_FINDING || true)
-if [ -n "$finding" ]; then
+review_output=$(if [ -n "$finding" ]; then
   printf '{"schema_version":1,"dispatch_id":"%s","reviewer_agent":"${agent}","verdict":"%s","summary":"reviewed","findings":[{"severity":"error","message":"%s"}]}\n' "$dispatch_id" "$verdict" "$finding"
 else
   printf '{"schema_version":1,"dispatch_id":"%s","reviewer_agent":"${agent}","verdict":"%s","summary":"reviewed","findings":[]}\n' "$dispatch_id" "$verdict"
+fi)
+if [ '${agent}' = 'claude' ]; then
+  printf '%s\n' '{"type":"assistant","message":{"model":"claude-opus-5"}}'
+  printf '{"type":"result","subtype":"success","structured_output":%s}\n' "$review_output"
+else
+  printf '%s\n' "$review_output"
 fi
 `,
     { mode: 0o755 },
@@ -1391,7 +1399,7 @@ const distributedContracts = {
     canonical: 'packages/cli/templates/skills/finish-review/SKILL.md',
     generated: [
       'plugin/skills/finish-review/SKILL.md',
-      'packages/cli/codex-plugin/skills/finish-review/SKILL.md',
+      'packages/cli/codex-plugin/internal/finish-review/SKILL.md',
     ],
     dogfood: ['.safeword/skills/finish-review/SKILL.md', '.claude/skills/finish-review/SKILL.md'],
     cursor: {
@@ -1676,22 +1684,20 @@ function assertGeneratedReviewPackages(): void {
   assert.deepEqual(
     codexAssets
       .map(asset => asset.relativePath)
-      .filter(path => /skills\/(?:finish-review|quality-review)\//u.test(path))
+      .filter(path => /^(?:internal|skills)\/(?:finish-review|quality-review)\//u.test(path))
       .toSorted((left, right) => left.localeCompare(right)),
     [
-      'skills/finish-review/references/REVIEWER.md',
-      'skills/finish-review/SKILL.md',
+      'internal/finish-review/references/REVIEWER.md',
+      'internal/finish-review/SKILL.md',
       'skills/quality-review/SKILL.md',
     ],
   );
   for (const name of contractNames) {
     const relativePath = `skills/${name}/SKILL.md`;
-    const codex = codexAssets.find(asset => asset.relativePath === relativePath);
+    const codexPath = name === 'finish-review' ? 'internal/finish-review/SKILL.md' : relativePath;
+    const codex = codexAssets.find(asset => asset.relativePath === codexPath);
     const claude = claudeAssets.find(asset => asset.relativePath === relativePath);
-    assert.equal(
-      readFileSync(nodePath.join(repoRoot, 'packages/cli/codex-plugin', relativePath), 'utf8'),
-      codex?.content,
-    );
+    assert.equal(readFileSync(codexAsset(codexPath), 'utf8'), codex?.content);
     assert.equal(
       readFileSync(nodePath.join(candidatePlugin, relativePath), 'utf8'),
       claude?.content,
@@ -1723,10 +1729,7 @@ function assertReviewManifests(): void {
     readFileSync(nodePath.join(candidatePlugin, '.claude-plugin/plugin.json'), 'utf8'),
   ) as { skills?: string[] };
   const codexManifest = JSON.parse(
-    readFileSync(
-      nodePath.join(repoRoot, 'packages/cli/codex-plugin/.codex-plugin/plugin.json'),
-      'utf8',
-    ),
+    readFileSync(codexAsset('.codex-plugin/plugin.json'), 'utf8'),
   ) as { skills?: string };
   assert.deepEqual(claudeManifest.skills, ['./skills']);
   const claudeSkillsRoot = claudeManifest.skills?.[0];
@@ -1738,13 +1741,7 @@ function assertReviewManifests(): void {
       'utf8',
     );
     const codexSkill: string = readFileSync(
-      nodePath.join(
-        repoRoot,
-        'packages/cli/codex-plugin',
-        codexManifest.skills ?? '',
-        name,
-        'SKILL.md',
-      ),
+      codexAsset(name === 'finish-review' ? 'internal' : codexManifest.skills, name, 'SKILL.md'),
       'utf8',
     );
     assert.ok(claudeSkill.startsWith('---\n'));

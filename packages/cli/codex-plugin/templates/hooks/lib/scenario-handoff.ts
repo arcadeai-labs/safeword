@@ -18,8 +18,9 @@ export interface ScenarioEvent {
 export const approvalReply = /^Approve scenarios [a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 function statusReviewId(segment: string) {
   const words = commandWords(segment);
-  // Any launcher counts (npx, pnpm exec, bun.exe). Only printing the command isn't a check.
-  if (['echo', 'printf'].includes(path.basename(words[0] ?? ''))) return undefined;
+  const executable = path.basename(words[0] ?? '');
+  if (!['safeword', 'bun', 'bunx', 'node', 'run-review.ts', 'review'].includes(executable))
+    return undefined;
   const index = words.indexOf('status');
   const previous = words[index - 1] ?? '';
   if (previous !== 'review' && path.basename(previous) !== 'run-review.ts') return undefined;

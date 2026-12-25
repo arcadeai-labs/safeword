@@ -3,7 +3,6 @@ import nodePath from 'node:path';
 
 import { type CliResult, createResult } from '../cli-protocol/result.js';
 import { isCursorProjectPath, type SafewordSchema } from '../schema.js';
-import { projectLifecycleSchema } from './schema.js';
 
 /**
  * Safeword-owned Cursor files declared by the schema. Cursor has no host
@@ -57,26 +56,4 @@ export function observeCursorProject(cwd: string, schema: SafewordSchema): CliRe
       missing_files: missing.length,
     },
   });
-}
-
-/**
- * Advise when a project carries Cursor assets that the current selection
- * excludes, so an upgrade cannot silently leave them at an older release.
- * Resolves the Cursor-inclusive schema itself — the selection's own schema has
- * every Cursor path filtered out and could never detect them.
- */
-export function unselectedCursorFinding(
-  cwd: string,
-  agents: readonly string[],
-): CliResult['findings'] {
-  if (agents.includes('cursor')) return [];
-  if (!hasCursorProjectAssets(cwd, projectLifecycleSchema(cwd, ['cursor']))) return [];
-  return [
-    {
-      code: 'CURSOR_NOT_SELECTED',
-      message:
-        'This project has Safeword-owned Cursor assets that the current selection excludes; include `--agents=cursor` to keep them current.',
-      severity: 'info',
-    },
-  ];
 }

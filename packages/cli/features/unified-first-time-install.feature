@@ -33,11 +33,16 @@ Feature: One coherent Safeword command model
         | claude,codex |
 
     @rejection
-    Scenario: An unknown agent selector is rejected before mutation
+    Scenario Outline: An unsupported agent selector is rejected before mutation
       Given an unconfigured project
-      When the user installs with agents "unknown"
+      When the user installs with agents "<unsupported>"
       Then the selector error names the supported values
       And no project or agent effect occurs
+
+      Examples:
+        | unsupported |
+        | unknown     |
+        | cursor      |
 
     Scenario: Duplicate agent values are normalized to one integration
       Given an unconfigured project with the Claude host available
@@ -51,10 +56,10 @@ Feature: One coherent Safeword command model
       Then core project configuration is installed without a network effect
       And every agent integration is unchanged
 
-    Scenario: Explicit Cursor installation works offline when core dependencies are satisfied
-      Given an unconfigured project whose core dependencies and Cursor assets are locally available
-      When the user installs offline with agents "cursor"
-      Then core project configuration and Cursor assets are installed without a network effect
+    Scenario: Explicit Grok Build installation works offline when core dependencies are satisfied
+      Given an unconfigured project whose core dependencies and Grok Build assets are locally available
+      When the user installs offline with agents "grok-build"
+      Then core project configuration and Grok Build profile plugins are installed without a network effect
       And Claude and Codex are unchanged
 
     Scenario: Non-destructive install can run without input
@@ -85,20 +90,20 @@ Feature: One coherent Safeword command model
       Then no Cursor file or directory is created
 
   @unified-first-time-install.TBU1.R4
-  Rule: unified-first-time-install.TBU1.R4 — Cursor configuration is created only when cursor appears in agents
+  Rule: unified-first-time-install.TBU1.R4 — Grok Build installs only in the user profile
 
-    @surface.cursor
-    Scenario: Explicit Cursor install reconciles its project-local assets
+    @surface.grok-build
+    Scenario: Explicit Grok Build install creates no project plugin
       Given a project with no Cursor configuration
-      When the user installs with agents "cursor"
-      Then core project configuration and Safeword-owned Cursor assets are installed
+      When the user installs with agents "grok-build"
+      Then core project configuration and Grok Build profile plugins are installed
       And Claude and Codex profiles are unchanged
 
-    @rejection @surface.cursor
-    Scenario: Explicit Cursor install preserves customer and third-party Cursor content
+    @rejection @surface.grok-build
+    Scenario: Grok Build install preserves customer and third-party Cursor content
       Given a project with customer and third-party Cursor configuration
-      When the user installs with agents "cursor"
-      Then Safeword Cursor entries are reconciled without replacing unrelated content
+      When the user installs with agents "grok-build"
+      Then Grok Build profile plugins are installed without replacing unrelated content
 
   @unified-first-time-install.TBU1.R5
   Rule: unified-first-time-install.TBU1.R5 — Repeated installation converges safely across the selected surfaces
@@ -161,18 +166,18 @@ Feature: One coherent Safeword command model
         | install   | claude              |
         | install   | codex               |
         | install   | claude,codex        |
-        | install   | cursor              |
+        | install   | grok-build          |
         | uninstall | none                |
         | uninstall | claude              |
         | uninstall | codex               |
         | uninstall | claude,codex        |
-        | uninstall | cursor              |
-        | uninstall | claude,codex,cursor |
+        | uninstall | grok-build          |
+        | uninstall | claude,codex,grok-build |
 
-    Scenario: A user-scoped Claude uninstall leaves project-scoped delivery alone
+    Scenario: A profile uninstall explicitly targets Claude without changing project enrollment
       Given a default unified installation
       When the user previews user-scoped Claude uninstall
-      Then the plan reports no removable user-scoped Claude installation
+      Then the plan removes only the user-scoped Claude installation
       And no effect is applied
 
     @rejection
@@ -184,17 +189,18 @@ Feature: One coherent Safeword command model
   @unified-first-time-install.TBU2.R3
   Rule: unified-first-time-install.TBU2.R3 — Uninstallation reverses only recognized Safeword-owned state after exact-plan confirmation
 
-    Scenario: Unqualified uninstall previews every supported surface
+    Scenario: Unqualified uninstall previews project changes only
       Given a default unified installation
       When the user runs uninstall without confirmation
-      Then an exact plan covers project, Claude, Codex, and Cursor
+      Then an exact plan covers only this project
       And no state is changed
 
     Scenario: Confirmed uninstall preserves custom and third-party content
       Given an exact uninstall plan and unrelated project and profile content
       When the user confirms that exact plan
-      Then only recognized Safeword-owned state is removed
-      And backup and recovery actions are reported where required
+      Then only project enrollment is removed and both profile plugins remain installed
+      When the user previews and confirms removal of both profile plugins
+      Then the profile uninstall offers recovery for both plugins
 
     @rejection
     Scenario: A stale uninstall plan is refused
@@ -315,7 +321,7 @@ Feature: One coherent Safeword command model
       Given core Claude and Codex installation all succeed
       When the user runs the default install
       Then the human result names each surface and its outcome
-      And Cursor is identified as not selected
+      And no unselected plugin is reported as installed
 
     @rejection
     Scenario: A summary never collapses mixed outcomes into success

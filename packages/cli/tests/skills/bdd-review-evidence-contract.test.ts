@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
-import nodePath from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-const repoRoot = nodePath.resolve(import.meta.dirname, '../../../..');
-const read = (path: string): string => readFileSync(nodePath.join(repoRoot, path), 'utf8');
+import { testAsset } from '../helpers/claude-candidate.js';
+
+const read = (path: string): string => readFileSync(testAsset(path), 'utf8');
 
 const bddRoots = [
   'packages/cli/templates/skills/bdd',

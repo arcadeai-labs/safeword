@@ -15,6 +15,7 @@
  * in tests/integration/hooks.test.ts.
  */
 
+import { codexAsset } from '../packages/cli/tests/helpers/codex-candidate.js';
 import { strict as assert } from 'node:assert';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
@@ -86,7 +87,7 @@ const STOP_HOOK = nodePath.join(PROJECT_ROOT, 'packages/cli/templates/hooks/stop
 const PROMPT_HOOK = nodePath.join(PROJECT_ROOT, 'packages/cli/templates/hooks/prompt-questions.ts');
 const CLI = nodePath.join(PROJECT_ROOT, 'packages/cli/src/cli.ts');
 const PACKAGED_CLI = nodePath.join(PROJECT_ROOT, 'packages/cli/dist/cli.js');
-const CODEX_PLUGIN_ROOT = nodePath.join(PROJECT_ROOT, 'packages/cli/codex-plugin');
+const CODEX_PLUGIN_ROOT = codexAsset();
 const PLAN_CONTRACT_REVIEW_HELPER = nodePath.join(
   PROJECT_ROOT,
   'packages/cli/tests/fixtures/plan-contract-review.ts',
@@ -99,10 +100,7 @@ const BDD_SKILL_ROOTS = [
 ];
 
 /** Shipped Codex plugin reference for the BDD planning phase. */
-const CODEX_BDD_PLAN_REFERENCE = nodePath.join(
-  PROJECT_ROOT,
-  'packages/cli/codex-plugin/skills/bdd/references/PLAN_IMPLEMENTATION.md',
-);
+const CODEX_BDD_PLAN_REFERENCE = codexAsset('skills/bdd/references/PLAN_IMPLEMENTATION.md');
 
 /** Both shipped copies of the impl-plan scaffold template. */
 const IMPL_PLAN_TEMPLATE_COPIES = [
@@ -398,7 +396,7 @@ function createProject(world: PlanWorld): string {
   // fixture deliberately carries only the planning state under test.
   writeFileSync(
     nodePath.join(project, '.safeword', 'config.json'),
-    `${JSON.stringify({ reviewGate: false, terminalHandoffCorrection: false }, undefined, 2)}\n`,
+    `${JSON.stringify({ reviewGate: false }, undefined, 2)}\n`,
   );
   world.projectDirectory = project;
   world.ticketDirectory = nodePath.join(project, '.project', 'tickets', TICKET_FOLDER);
@@ -489,7 +487,7 @@ function installProjectHooks(world: PlanWorld): void {
   writeFileSync(
     configPath,
     `${JSON.stringify(
-      { ...installedConfig, reviewGate: false, designApprovalGate: false },
+      { ...installedConfig, installAgents: 'codex', reviewGate: false, designApprovalGate: false },
       undefined,
       2,
     )}\n`,

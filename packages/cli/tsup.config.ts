@@ -225,6 +225,7 @@ export default defineConfig({
   noExternal: ['smol-toml', 'prettier/plugins/markdown'],
   skipNodeModulesBundle: true,
   define: {
+    __SAFEWORD_ISOLATED_GRADER_BINDING__: 'undefined',
     __SAFEWORD_BUILD_COMMIT__: JSON.stringify(buildCommit),
     __SAFEWORD_LOCAL_RETRO_CANARY_HARNESS__:
       LOCAL_RETRO_CANARY_HARNESS === undefined
@@ -234,6 +235,21 @@ export default defineConfig({
     __SAFEWORD_PUBLIC_RETRO_ORIGIN__: JSON.stringify(PUBLIC_RETRO_ORIGIN),
   },
   onSuccess() {
+    for (const directory of ['dist/grok-core', 'dist/grok-extension'])
+      rmSync(directory, { recursive: true, force: true });
+    execFileSync('bun', ['scripts/build-antigravity-runtime.ts'], { stdio: 'inherit' });
+    execFileSync(
+      'bun',
+      [
+        'scripts/generate-cursor-plugin.ts',
+        '--grok-cli',
+        '--output',
+        'dist/grok-extension',
+        '--core-output',
+        'dist/grok-core',
+      ],
+      { stdio: 'inherit' },
+    );
     // The OpenCode profile copies this entry without sibling tsup chunks or node_modules.
     execFileSync('bun', ['scripts/build-opencode-dispatcher.ts'], { stdio: 'inherit' });
     rmSync('dist/opencode/dispatcher.js.map', { force: true });

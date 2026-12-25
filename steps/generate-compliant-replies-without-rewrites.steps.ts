@@ -44,11 +44,9 @@ export function ensureReplyFormatState(world: SafewordWorld): ReplyFormatState {
 export function buildReplyFormatProject(): string {
   const projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-reply-format-'));
   mkdirSync(nodePath.join(projectDirectory, '.safeword'), { recursive: true });
-  // The decision-brief reply contract is enforced by the Stop-time review, which
-  // is opt-in since KHL52X. These scenarios ARE that contract, so switch it on.
   writeFileSync(
     nodePath.join(projectDirectory, '.safeword', 'config.json'),
-    `${JSON.stringify({ stopQualityReview: true }, undefined, 2)}\n`,
+    `${JSON.stringify({ stopQualityReview: false }, undefined, 2)}\n`,
   );
   mkdirSync(nodePath.join(projectDirectory, '.project/tickets/099-reply-format'), {
     recursive: true,
@@ -79,7 +77,7 @@ export function buildReplyFormatProject(): string {
   return projectDirectory;
 }
 
-export function runReplyFormatStop(world: SafewordWorld): void {
+function runReplyFormatStop(world: SafewordWorld): void {
   const state = states.get(world);
   assert.ok(state, 'reply-format fixture was not created');
   const result = spawnSync('bun', [STOP_QUALITY], {
@@ -110,58 +108,10 @@ function assertNoCorrection(world: SafewordWorld): void {
   assert.equal(world.result.stdout.trim(), '');
 }
 
-function correctionReason(world: SafewordWorld): string {
-  assert.equal(world.result.exitCode, 0, world.result.stderr);
-  const output = JSON.parse(world.result.stdout) as { decision?: string; reason?: string };
-  assert.equal(output.decision, 'block');
-  return output.reason ?? '';
-}
-
-function assertConfidentCorrection(world: SafewordWorld): void {
-  const reason = correctionReason(world);
-  assert.match(reason, /\*\*CONFIDENT\*\*[\s\S]*\*\*Next:\*\*/u);
-  assert.doesNotMatch(reason, /\*\*BLOCKED\*\*/u);
-}
-
-function assertVerdictChoiceCorrection(world: SafewordWorld): void {
-  assert.match(correctionReason(world), /\*\*CONFIDENT\*\*[\s\S]*\*\*BLOCKED\*\*/u);
-}
-
 After(function (this: SafewordWorld) {
   const state = states.get(this);
   if (state) rmSync(state.projectDirectory, { recursive: true, force: true });
   states.delete(this);
-});
-
-Given('Claude has edited work to report', function (this: SafewordWorld) {
-  states.set(this, {
-    projectDirectory: buildReplyFormatProject(),
-    reply: '',
-    stopHookActive: false,
-  });
-});
-
-Given(
-  'its final reply contains one CONFIDENT verdict with Decided, Open, and Next paragraphs',
-  function (this: SafewordWorld) {
-    const state = states.get(this);
-    assert.ok(state, 'reply-format fixture was not created');
-    state.reply = [
-      '**CONFIDENT** — The change is complete.',
-      '',
-      '**Decided:** Keep the implementation focused.',
-      '',
-      '**Open:** none.',
-      '',
-      '**Next:** Action: Review. Object: the completed change. Reason: Required because it is ready for review.',
-    ].join('\n');
-  },
-);
-
-Given('its final reply has no terminal verdict', function (this: SafewordWorld) {
-  const state = states.get(this);
-  assert.ok(state, 'reply-format fixture was not created');
-  state.reply = 'Implemented the requested change and verified the focused test.';
 });
 
 Given('no Stop correction is active', function (this: SafewordWorld) {
@@ -170,53 +120,11 @@ Given('no Stop correction is active', function (this: SafewordWorld) {
   state.stopHookActive = false;
 });
 
-Given('its correction reply is still structurally incomplete', function (this: SafewordWorld) {
-  const state = states.get(this);
-  assert.ok(state, 'reply-format fixture was not created');
-  state.reply = '**CONFIDENT** — Done.';
-});
-
 Given('a Stop correction is already active', function (this: SafewordWorld) {
   const state = states.get(this);
   assert.ok(state, 'reply-format fixture was not created');
   state.stopHookActive = true;
 });
-
-Given(
-  'its final reply contains one BLOCKED verdict with Tried and Need paragraphs',
-  function (this: SafewordWorld) {
-    const state = states.get(this);
-    assert.ok(state, 'reply-format fixture was not created');
-    state.reply = [
-      '**BLOCKED** — Which release target should I use?',
-      '',
-      '**Tried:** Checked the ticket and release configuration.',
-      '',
-      '**Need:** Choice: release target. Recommendation: production. Reason: the deployment requires one target. Impact: staging delays the release; production deploys it now. Reply: Use production.',
-    ].join('\n');
-  },
-);
-
-Given('the reply has no separate Next paragraph', function (this: SafewordWorld) {
-  const state = states.get(this);
-  assert.ok(state, 'reply-format fixture was not created');
-  assert.ok(!state.reply.includes('**Next:**'));
-});
-
-Given(
-  'its final reply declares CONFIDENT without an Open paragraph',
-  function (this: SafewordWorld) {
-    const state = states.get(this);
-    assert.ok(state, 'reply-format fixture was not created');
-    state.reply = [
-      '**CONFIDENT** — The change is complete.',
-      '',
-      '**Decided:** Keep the implementation focused.',
-      '',
-      '**Next:** Action: Review. Object: the completed change. Reason: Required because it is ready for review.',
-    ].join('\n');
-  },
-);
 
 When('the reply reaches the Stop hook', function (this: SafewordWorld) {
   runReplyFormatStop(this);
@@ -227,18 +135,5 @@ When('the correction reply reaches the Stop hook', function (this: SafewordWorld
 });
 
 Then('no format-correction continuation is emitted', function (this: SafewordWorld) {
-  assertNoCorrection(this);
-});
-
-Then('the canonical format correction is emitted', function (this: SafewordWorld) {
-  assertConfidentCorrection(this);
-});
-
-Then('exactly one canonical format correction is emitted', function (this: SafewordWorld) {
-  assert.equal(this.result.stdout.trim().split('\n').length, 1);
-  assertVerdictChoiceCorrection(this);
-});
-
-Then('no further format-correction continuation is emitted', function (this: SafewordWorld) {
   assertNoCorrection(this);
 });

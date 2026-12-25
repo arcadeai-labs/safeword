@@ -53,11 +53,9 @@ beforeAll(async () => {
   await setupOrThrow(fixture.projectDirectory, ['setup', '--yes'], {
     env: INSTALL_DEPENDENCIES_ENV,
   });
-  // Silence the unrelated decision-brief correction, so a Stop the owed gate
-  // allows must answer with no continuation at all.
-  const configPath = nodePath.join(fixture.projectDirectory, '.safeword/config.json');
-  const config = JSON.parse(readFileSync(configPath, 'utf8')) as Record<string, unknown>;
-  writeFileSync(configPath, JSON.stringify({ ...config, terminalHandoffCorrection: false }));
+  const config = nodePath.join(fixture.projectDirectory, '.safeword/config.json');
+  const settings = JSON.parse(readFileSync(config, 'utf8'));
+  writeFileSync(config, JSON.stringify({ ...settings, installAgents: 'codex' }));
   git(fixture.projectDirectory, 'add -A');
   git(fixture.projectDirectory, 'commit -q --no-verify -m setup');
   fixture.setupCommit = execSync('git rev-parse HEAD', {

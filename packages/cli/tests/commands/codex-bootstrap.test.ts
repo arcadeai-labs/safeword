@@ -36,7 +36,12 @@ afterEach(() => {
 function fixture(): { cwd: string; environment: NodeJS.ProcessEnv } {
   const directory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-codex-bootstrap-'));
   const cwd = nodePath.join(directory, 'project');
-  mkdirSync(cwd);
+  mkdirSync(nodePath.join(cwd, '.safeword'), { recursive: true });
+  writeFileSync(nodePath.join(cwd, '.safeword/enrolled'), '');
+  writeFileSync(
+    nodePath.join(cwd, '.safeword/config.json'),
+    JSON.stringify({ installAgents: 'codex' }),
+  );
   directories.push(directory);
   return { cwd, environment: { CODEX_HOME: nodePath.join(directory, 'profile') } };
 }
@@ -263,6 +268,7 @@ describe('Codex project bootstrap', () => {
   it('does not accept proof from another linked worktree', () => {
     const { cwd, environment } = fixture();
     execFileSync('git', ['init', cwd], { stdio: 'ignore' });
+    execFileSync('git', ['-C', cwd, 'add', '.safeword'], { stdio: 'ignore' });
     execFileSync(
       'git',
       [
@@ -298,6 +304,7 @@ describe('Codex project bootstrap', () => {
   it('uses the same git-root proof key when bootstrap starts in a nested directory', () => {
     const { cwd, environment } = fixture();
     execFileSync('git', ['init', cwd], { stdio: 'ignore' });
+    execFileSync('git', ['-C', cwd, 'add', '.safeword'], { stdio: 'ignore' });
     const nested = nodePath.join(cwd, 'packages', 'app');
     mkdirSync(nested, { recursive: true });
     recordCodexHookProof('session-start', environment, new Date(), {
@@ -323,6 +330,7 @@ describe('Codex project bootstrap', () => {
   it('observes and installs the profile from the resolved git root', () => {
     const { cwd, environment } = fixture();
     execFileSync('git', ['init', cwd], { stdio: 'ignore' });
+    execFileSync('git', ['-C', cwd, 'add', '.safeword'], { stdio: 'ignore' });
     const nested = nodePath.join(cwd, 'packages', 'app');
     mkdirSync(nested, { recursive: true });
     const observe = vi
@@ -345,6 +353,7 @@ describe('Codex project bootstrap', () => {
       environment,
       json: true,
       reportMigrationState: false,
+      automatic: true,
     });
   });
 
@@ -395,6 +404,7 @@ describe('Codex project bootstrap', () => {
       environment,
       json: true,
       reportMigrationState: false,
+      automatic: true,
     });
     expect(observe).toHaveBeenCalledTimes(2);
     expect(context(result)).toContain('Safeword was installed for your Codex profile');

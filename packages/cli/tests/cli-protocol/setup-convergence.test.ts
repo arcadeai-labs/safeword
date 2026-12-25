@@ -189,7 +189,7 @@ describe('convergent setup', () => {
     expect(initialSetup.exitCode).toBe(0);
 
     const configPath = nodePath.join(directory, '.safeword/config.json');
-    const missingManagedFile = nodePath.join(directory, '.safeword/guides/testing-guide.md');
+    const missingManagedFile = nodePath.join(directory, '.safeword/version');
     const malformedConfig = `${JSON.stringify({
       ...JSON.parse(readFileSync(configPath, 'utf8')),
       publicRetrospectiveCollection: 'off',
@@ -208,7 +208,9 @@ describe('convergent setup', () => {
 
   it('uses the concise shared renderer for an ordinary interactive-style invocation', async () => {
     const directory = createTemporaryDirectory();
-    const result = await runCliWithoutInstall(['install', '--cwd', directory], { cwd: directory });
+    const result = await runCliWithoutInstall(['install', '--agents=none', '--cwd', directory], {
+      cwd: directory,
+    });
 
     expect(result.exitCode).toBe(0);
     const nextLines = result.stdout.split('\n').filter(line => line.startsWith('Next:'));
@@ -359,7 +361,16 @@ describe('convergent setup', () => {
     );
 
     const result = await runCliWithoutInstall(
-      ['install', '--json', '--no-input', '--offline', '--cwd', directory, '--no-modify'],
+      [
+        'install',
+        '--agents=none',
+        '--json',
+        '--no-input',
+        '--offline',
+        '--cwd',
+        directory,
+        '--no-modify',
+      ],
       { cwd: directory },
     );
 

@@ -89,7 +89,7 @@ describe('cursor/stop.ts retro path (KHYXY4)', () => {
 
   beforeEach(() => {
     dir = createTemporaryDirectory();
-    writeGateConfig(dir, { stopQualityReview: true, terminalHandoffCorrection: false });
+    writeGateConfig(dir, { stopQualityReview: true });
   });
   afterEach(() => {
     removeTemporaryDirectory(dir);

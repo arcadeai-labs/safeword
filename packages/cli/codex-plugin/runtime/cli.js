@@ -3592,11 +3592,11 @@ var init_historical_catalogue_generated = __esm(() => {
         ".claude/skills/bdd/DONE.md": "e9f22430341cf225eaf58ef6335720c5033cb8f6779425d5740adc0ff80a5f60",
         ".claude/skills/bdd/PLAN_EXECUTION.md": "b32e1b0778773165d0a66bd49d0a57ffc7653c8707381d89090268b3dc56853d",
         ".claude/skills/bdd/PLAN_IMPLEMENTATION.md": "da25a09d6caa34f1e1f7ff3e33c64c5c4a59797145a0c6346b5efec46193f62b",
-        ".claude/skills/bdd/SCENARIO_GATE.md": "777dafcc0757688a60c275c4bf02eb02f21f0913e5442e3e0ce4d49d1cafd61c",
+        ".claude/skills/bdd/SCENARIO_GATE.md": "e6c66e49a218b710f3d1b7ff4ed8fd0d8b14b5be0791f96ba95559f1ba3559b8",
         ".claude/skills/bdd/SCENARIOS.md": "048ad94ed959db1d2b4509c8f73e5ad6be8e00960447f88539128a248399d578",
         ".claude/skills/bdd/SKILL.md": "7bafd711b1c4652b5c7ac89daa44f1b3dc76d49bc47092538d42ba1d8d2792ca",
         ".claude/skills/bdd/SPLITTING.md": "48f367dda86acfd1c287319336f7b80733889b002d4f9b2c5e175871bd96de78",
-        ".claude/skills/bdd/TDD.md": "77524c4fde3912795442ca579fd19505da131a48c1bf1de2b5bd1b80d323d107",
+        ".claude/skills/bdd/TDD.md": "cb4c44d1e197849eb5cc8ce6304e859cab16f1250974c7e31e112d369d4ac0c3",
         ".claude/skills/bdd/VERIFY.md": "85abadfe756a3f391779fe500cd5c66597a33e0cab7fcef55f6b633b30818f31",
         ".claude/skills/brainstorm/SKILL.md": "fe99638bd1621cbd5fe3780a8d39023d4b175e3be2aef2e60d0ebe7558848f2e",
         ".claude/skills/cleanup-zombies/SKILL.md": "e0af9635774767cf36eb69726e11c642ec1dad42839c11407ea8ef60f89fc289",
@@ -3607,7 +3607,7 @@ var init_historical_catalogue_generated = __esm(() => {
         ".claude/skills/explain/SKILL.md": "6e50852d12d72fa9cb606e68ec14775fdd9e0d41754674de8a48e89377f96ec3",
         ".claude/skills/figure-it-out/SKILL.md": "18e2b44e9a91562079b3e1f52fcd9f952b5f57a0f0e7647b0273809848a75c0d",
         ".claude/skills/finish-review/REVIEWER.md": "82f914df38bff923c0478a82f22e70c71df2aa74f28e2a626a34e4fd5635ca76",
-        ".claude/skills/finish-review/SKILL.md": "b378d37d5b836134af3c580a22b15504ba4c8fb03d0a54beae9bfc0bd40acc27",
+        ".claude/skills/finish-review/SKILL.md": "003936abdb031d977fc46341e01135f0d63e953511874693f2dfcbab1c57d96f",
         ".claude/skills/lint/SKILL.md": "f8bc868fb10a06ca46a22236309b9f0c3ffbd70eecc024d3c79de8ef0e42fd14",
         ".claude/skills/pr-readiness/SKILL.md": "42fc32b8bef9a50d85c5d9ac81dcb3edab91f9d92c3e6bfe842fbabba2eed749",
         ".claude/skills/quality-review/SKILL.md": "3a2e881654f9c2c6163b74898a58d5b6a1250cdebdf37996d25635d9eeea3454",
@@ -3617,7 +3617,7 @@ var init_historical_catalogue_generated = __esm(() => {
         ".claude/skills/review-spec/REVIEW.md": "c80b77055052220bcee09fa93f1ed3934b6cc87a59410f8c29b722eb70047128",
         ".claude/skills/review-spec/SKILL.md": "2836d12a9d80cb2ace5960d531c691069f1f1906fa8cdf74e537a1b98b37c06c",
         ".claude/skills/spike/SKILL.md": "905aab56037ad5a258bafa91cb2ebf05cff1acffbc9e1fd6f7a1f27230672f37",
-        ".claude/skills/tdd-review/SKILL.md": "bc13647833462b4daeea8d6fbad34e13dc3a95031a77957ae6587ee28066b96e",
+        ".claude/skills/tdd-review/SKILL.md": "ae59212a4d368359c3144bde65bb18caaa02fb15590ca72398f15ad507679c70",
         ".claude/skills/testing/SKILL.md": "fe43d03ffe4e39393def44e60a2b88a5f3c70faa878e5e3323f2a22f18470686",
         ".claude/skills/verify/SKILL.md": "636d982f7d05444417582f7bc4091db4baa8aa2316f9677f0312c26fa8b69f42"
       },
@@ -3632,7 +3632,7 @@ var init_historical_catalogue_generated = __esm(() => {
         ".safeword/hooks/pre-tool-config-guard.ts": "6cf974642f71ee8091f19a8d8c68246f4a2dcdba86c7f5966ea22f992c43636a",
         ".safeword/hooks/pre-tool-dependency-readiness.ts": "83d1369a1db26474ce498565e1f67711834137276234ca697de3be0f1abbafff",
         ".safeword/hooks/pre-tool-git-bare-fix.sh": "0c75b7be01af1312cbbe86cf5964fb23520c8b9ef90f49075dd74e27ba58d414",
-        ".safeword/hooks/pre-tool-quality.ts": "a8c3ca249ea1b5eec817e90a74f238e9f6c59be3d8e4814c2d6bb4e18620b711",
+        ".safeword/hooks/pre-tool-quality.ts": "d8ab430fa55eaae2476facd0ed1ce4339111c56872b33733155d6051b5932696",
         ".safeword/hooks/pre-tool-stale-main.ts": "6a7c2d75a9955f661f620ee20f4210bec09fa206625d84363cd0376fc56fdf5d",
         ".safeword/hooks/prompt-questions.ts": "bd4f0962a009b2f8a168a0830e2e4afff84aa605fc274c31468790fc2326ba85",
         ".safeword/hooks/prompt-retro-nudge.ts": "78353d6f47adb0ed9969e83b40429d5792a98789dff67ec0bc4d5a024b1da457",
@@ -34772,7 +34772,6 @@ function retryCommand(kind, targets, context = [], execution) {
     ` --evidence-class ${execution.evidenceClass}`,
     ` --expected-failure ${shellQuote3(execution.expectedFailure)}`,
     ` --execution-timeout ${execution.timeoutMs}`,
-    ...execution.temporaryBreak === undefined ? [] : [` --temporary-break ${shellQuote3(execution.temporaryBreak)}`],
     ` --execute ${shellQuote3(JSON.stringify(execution.argv))}`
   ].join("");
   return `safeword review run ${kind}${contextOption}${executionOptions} -- ${quoted}`;
@@ -56610,18 +56609,7 @@ Request changes when the failure is caused by syntax, imports, fixtures, configu
 undefined or pending Cucumber steps, infrastructure, an unrelated actor-boundary assertion,
 a passing command, timeout, or signal. Do not infer execution from cached suite status or the
 author's account. Explain the mismatch and name
-the exact proof or environment correction to make before retrying.
-
-When the attestation has a \`temporary_break\`, the scenario already passed and the author
-deliberately broke the named code to show that its test can fail. Judge the failure by the same
-rules, with the named break as the missing behavior. Do not object that the behavior was already
-built, or that a plan says to record it as already passing. Request changes when the break stops
-the scenario before its \`When\`, changes the proof instead of the code, or is not what made the
-\`When\` or \`Then\` fail.
-
-When the command passed and the behavior already exists, name a declared temporary break as the
-correction: break the code the scenario relies on and rerun the request with \`--temporary-break\`.
-Never ask for the broken file as a target or context: the approval must survive restoring it.`;
+the exact proof or environment correction to make before retrying.`;
 
 // src/review/scenario-rubric.generated.ts
 var SCENARIO_REVIEW_RUBRIC = `You independently review saved acceptance scenarios for a specific ticket. Perform exactly the assigned scenario checks below. Assess the entire current revision afresh, including after repairs. Only a failed assigned check may block. Ground each error in an accepted requirement or scenario rule, the exact failing example or allowed input, and the practical consequence. Group the same failure once. Identify every distinct material failure together. A new feature, new policy, speculative hardening, implementation preference, equivalent example or theoretical completeness is at most a nonblocking backlog suggestion. Omit unsupported objections. Findings describe problems, not preferred solutions.
@@ -68756,7 +68744,6 @@ var init_runtime = __esm(() => {
 var exports_coordinator = {};
 __export(exports_coordinator, {
   hostContinuationCompletion: () => hostContinuationCompletion,
-  isPlanningReview: () => isPlanningReview2,
   runReview: () => runReview,
   terminalSafeReviewerText: () => terminalSafeReviewerText
 });
@@ -70309,32 +70296,6 @@ function recordedRows(content) {
   return content.split(`
 `).flatMap((line, index) => parseCheckboxAnnotation(line.trimEnd())?.checked ? [index] : []);
 }
-function withoutAddedCleanup(ledger) {
-  const lines = ledger.split(`
-`);
-  const skipped = computeSkipMask(lines);
-  const start = lines.findLastIndex((line, index) => !skipped.at(index) && parseHeading(line)?.text === "Feature-level cross-scenario refactor");
-  const added = lines.slice(start + 1).filter((line) => line.trim() !== CLEANUP_GUIDANCE);
-  if (start === -1 || added.join(`
-`).trim() !== "- [ ] cross-scenario")
-    return [];
-  const above = lines.slice(0, start);
-  const divider = above.findLastIndex((line) => line.trim() !== "");
-  const starts = above[divider]?.trim() === "---" ? [start, divider] : [start];
-  return starts.flatMap((end) => {
-    const reviewed = `${lines.slice(0, end).join(`
-`)}
-`;
-    const oneFewer = reviewed.replace(/\r?\n$/u, "");
-    return [reviewed, oneFewer, oneFewer.replace(/\r?\n$/u, "")];
-  });
-}
-function isRecordedProgress(cwd, { step, annotation }) {
-  const kind = classifyAnnotation(annotation);
-  if (kind.kind === "skip")
-    return (step === "REFACTOR" || step === "cross-scenario") && isValidSkipReason(kind.reason);
-  return isValidSha(annotation) && resolveCommitSha(cwd, annotation) !== undefined;
-}
 function beforeTestProgress(cwd, content, keepRed = false, recorded = []) {
   const lines = content.split(`
 `);
@@ -70348,14 +70309,14 @@ function beforeTestProgress(cwd, content, keepRed = false, recorded = []) {
     const heading = parseHeading(line);
     if (heading)
       inScenario = /^Scenario(?: Outline)?: /u.test(heading.text);
+    if (!inScenario)
+      return line;
     const row = parseCheckboxAnnotation(line.trimEnd());
-    if (!row?.checked)
+    if (!row?.checked || !progressSteps.includes(row.step))
       return line;
-    if (row.step !== "cross-scenario" && !(inScenario && progressSteps.includes(row.step)))
+    if (!isValidSha(row.annotation) || !resolveCommitSha(cwd, row.annotation))
       return line;
-    if (!isRecordedProgress(cwd, row))
-      return line;
-    return line.replace(/\[x\] (RED|GREEN|REFACTOR|cross-scenario) .+/iu, "[ ] $1");
+    return line.replace(/\[x\] (RED|GREEN|REFACTOR) [a-f\d]+(?=\r?$)/iu, "[ ] $1");
   }).join(`
 `);
 }
@@ -70372,23 +70333,20 @@ function withNamedRedCommands(original, before) {
   }).join(`
 `);
 }
-function reviewedLedgerCandidates(cwd, content, keepRed, recorded) {
-  const before = beforeTestProgress(cwd, content, keepRed, recorded);
-  const ledgers = new Set([before, withNamedRedCommands(content, before)]);
-  return [...ledgers].flatMap((ledger) => [ledger, ...withoutAddedCleanup(ledger)]);
-}
 function acceptedLedger(cwd, ticket, file, content, { digest, recordedRows: recorded }) {
   if (!digest || file !== path7.join(path7.dirname(ticket), "test-definitions.md"))
     return;
   const modes = recorded === undefined ? [false, true] : [false];
   for (const keepRed of modes) {
-    const reviewed = reviewedLedgerCandidates(cwd, content, keepRed, recorded).find((candidate) => createHash28("sha256").update(candidate).digest("hex") === digest);
-    if (reviewed !== undefined)
-      return reviewed;
+    const before = beforeTestProgress(cwd, content, keepRed, recorded);
+    if (createHash28("sha256").update(before).digest("hex") === digest)
+      return before;
+    const named = withNamedRedCommands(content, before);
+    if (createHash28("sha256").update(named).digest("hex") === digest)
+      return named;
   }
   return;
 }
-var CLEANUP_GUIDANCE = "At implement-exit, record the cross-scenario refactor commit or `skip: <reason>` when the feature has two or more R/G/R loops.";
 var init_ledger_progress = __esm(() => {
   init_ledger_git();
   init_parse_annotation();
@@ -70549,26 +70507,6 @@ function representationDomain(packet) {
 function fileFingerprint(file, content, domain) {
   return domain === "" ? `${file.path}\x00${content}` : JSON.stringify({ path: file.path, content, representation: file.representation });
 }
-function reviewHashes(kind) {
-  const all = createHash29("sha256");
-  const plan = createHash29("sha256");
-  const add = (part, planPart = part) => {
-    all.update(part);
-    plan.update(planPart);
-  };
-  return {
-    add,
-    addFile: (section, path, part) => {
-      const isBackgroundCode = section === "context" && !DOCUMENT.test(path);
-      add(part, isBackgroundCode ? path : part);
-      add("\x00");
-    },
-    digest: () => ({
-      fingerprint: all.digest("hex"),
-      planFingerprint: isPlanningReview2(kind) ? plan.digest("hex") : undefined
-    })
-  };
-}
 function packetWithTicketPreimage(cwd, packet, preimage) {
   if (preimage === undefined)
     return packet;
@@ -70601,20 +70539,17 @@ function scenarioRows(packet) {
   const ledger = scenarioLedger(packet);
   return ledger && recordedRows(ledger.content);
 }
-function isBuilding(cwd, reviewed) {
-  const ticket = nodePath68.resolve(cwd, nodePath68.dirname(reviewed), "ticket.md");
-  if (!existsSync28(ticket))
-    return false;
-  const { phase } = parseTicketMetadata(readFileSync44(ticket, "utf8")).metadata;
-  return ["implement", "verify", "done"].includes(String(phase));
-}
 function beforeScenarioProgress(packet, progress) {
-  if (progress?.reviewedLedger === undefined)
+  if (!progress?.recorded)
     return packet;
-  const { cwd, reviewedLedger: content } = progress;
   const ledger = scenarioLedger(packet);
-  if (!ledger || !isBuilding(cwd, ledger.path))
+  if (!ledger)
     return packet;
+  const ticket = nodePath68.resolve(progress.cwd, nodePath68.dirname(ledger.path), "ticket.md");
+  if (parseTicketMetadata(readFileSync44(ticket, "utf8")).metadata.phase !== "implement")
+    return packet;
+  const before = beforeTestProgress(progress.cwd, ledger.content, false, progress.recorded);
+  const content = progress.namedRed ? withNamedRedCommands(ledger.content, before) : before;
   return {
     ...packet,
     logical_files: packet.logical_files.map((file) => file === ledger ? { ...file, content } : file)
@@ -70631,15 +70566,15 @@ function reviewIdentity(cwd, kind, targets, context, options) {
     const packet = beforeScenarioProgress(packetWithTicketPreimage(cwd, prepared.packet, options.ticketPreimage), options.beforeProgress);
     const planningIdentity = createPlanningReviewIdentity(packet);
     const projectedContext = planningFingerprintContext(packet, planningIdentity);
-    const hashes = reviewHashes(kind);
+    const hash = createHash29("sha256");
     const domain = representationDomain(prepared.packet);
-    hashes.add(domain);
-    hashes.add(`kind\x00${kind}\x00`);
-    hashes.add(planningIdentityFingerprint(planningIdentity));
+    hash.update(domain);
+    hash.update(`kind\x00${kind}\x00`);
+    hash.update(planningIdentityFingerprint(planningIdentity));
     if (execution !== undefined)
-      hashes.add(`execution\x00${JSON.stringify(execution)}\x00`);
+      hash.update(`execution\x00${JSON.stringify(execution)}\x00`);
     if (ledger.missing)
-      hashes.add("ledger\x00missing\x00");
+      hash.update("ledger\x00missing\x00");
     const executionPlanTarget = kind === "plan-execution" ? prepared.packet.logical_files.find((file) => hasExecutionPlanDeliveryChecklist(file.content)) : undefined;
     const executionPlanFingerprint = executionPlanTarget === undefined ? undefined : executionPlanReviewIdentity(executionPlanTarget.content, cwd);
     let testRows = scenarioRows(packet);
@@ -70647,7 +70582,7 @@ function reviewIdentity(cwd, kind, targets, context, options) {
       ["targets", packet.logical_files],
       ["context", packet.context_files ?? []]
     ]) {
-      hashes.add(`${section}\x00${files.length}\x00`);
+      hash.update(`${section}\x00${files.length}\x00`);
       for (const file of files) {
         const scenario = executableRedScenarioForFile(cwd, file.path, execution);
         const content = reviewFingerprintContent(section, file.path, file.content, {
@@ -70659,15 +70594,15 @@ function reviewIdentity(cwd, kind, targets, context, options) {
         });
         if (scenario)
           testRows = recordedRows(content);
-        hashes.addFile(section, file.path, fileFingerprint(file, content, domain));
+        hash.update(fileFingerprint(file, content, domain));
+        hash.update("\x00");
       }
     }
     return {
-      ...hashes.digest(),
+      fingerprint: hash.digest("hex"),
       excludedTargets: prepared.excludedTargets,
       reviewIdentity: planningIdentity,
       deliveryPlan: deliveryPlanContext(cwd, execution, packet),
-      ledger: scenarioLedger(packet),
       testRows
     };
   } finally {
@@ -70821,7 +70756,7 @@ function hasMatchingPlanningIdentity(candidate) {
   return isPlanningReviewIdentity(identity) && identity.review_kind === candidate.kind && JSON.stringify(identity.targets.map((target) => target.path)) === JSON.stringify(candidate.targets);
 }
 function hasValidProgress(candidate) {
-  return isOptional(candidate.plan_fingerprint, (value) => typeof value === "string") && isOptional(candidate.open_delivery_cells, isStringArray) && isOptional(candidate.recorded_test_rows, (rows) => Array.isArray(rows) && rows.every((row) => Number.isSafeInteger(row)));
+  return isOptional(candidate.open_delivery_cells, isStringArray) && isOptional(candidate.recorded_test_rows, (rows) => Array.isArray(rows) && rows.every((row) => Number.isSafeInteger(row)));
 }
 function hasReviewJobIdentity(candidate) {
   const hasStrings = ["id", "source_fingerprint", "started_at", "updated_at"].every((key) => typeof candidate[key] === "string");
@@ -70831,7 +70766,7 @@ function isRedExecutionRequest(value) {
   if (typeof value !== "object" || value === null || Array.isArray(value))
     return false;
   const candidate = value;
-  return ["scenario", "ledger", "cwd", "expectedFailure"].every((key) => typeof candidate[key] === "string" && candidate[key].length > 0) && isStringArray(candidate.argv) && candidate.argv.length > 0 && ["pure-contract", "simulated-host", "local-live-host", "external-live-host"].includes(candidate.evidenceClass) && Number.isSafeInteger(candidate.timeoutMs) && candidate.timeoutMs > 0 && isOptional(candidate.temporaryBreak, (what) => typeof what === "string" && what.length > 0);
+  return ["scenario", "ledger", "cwd", "expectedFailure"].every((key) => typeof candidate[key] === "string" && candidate[key].length > 0) && Array.isArray(candidate.argv) && candidate.argv.length > 0 && candidate.argv.every((argument) => typeof argument === "string") && ["pure-contract", "simulated-host", "local-live-host", "external-live-host"].includes(candidate.evidenceClass) && Number.isSafeInteger(candidate.timeoutMs) && candidate.timeoutMs > 0;
 }
 function hasReviewJobLifecycle(candidate) {
   if (!isJobState(candidate.state))
@@ -71151,7 +71086,7 @@ function repairTicketMatches(cwd, record, accepted) {
 }
 function supportingSources(root, record) {
   const canonical = (file) => nodePath68.relative(root, realpathSync12.native(nodePath68.resolve(root, file)));
-  const sources = new Set((record.context ?? []).map((file) => canonical(file)).filter((file) => !DOCUMENT.test(file)));
+  const sources = new Set((record.context ?? []).map((file) => canonical(file)).filter((file) => /\.(?:[cm]?[jt]sx?|py|go|rs)$/u.test(file)));
   for (const target of record.targets)
     sources.delete(canonical(target));
   const dependencies = record.review_identity?.dependencies ?? [];
@@ -71204,17 +71139,17 @@ function scenarioEvidenceRepairFiles(cwd, id) {
     return [];
   }
 }
-function reviewedTickets(record) {
-  return [
-    ...record.targets,
-    ...record.context ?? [],
-    ...record.review_identity?.dependencies.map((source) => source.path) ?? []
-  ].filter((input) => nodePath68.basename(input) === "ticket.md");
-}
 function acceptedScenarioTicketPreimage(cwd, record) {
   if (record.kind !== "quality-review" && record.kind !== "scenario-gate")
     return false;
-  for (const input of reviewedTickets(record)) {
+  const inputs = [
+    ...record.targets,
+    ...record.context ?? [],
+    ...record.review_identity?.dependencies.map((source) => source.path) ?? []
+  ];
+  for (const input of inputs) {
+    if (nodePath68.basename(input) !== "ticket.md")
+      continue;
     const canonicalRoot = realpathSync12.native(cwd);
     const canonicalTicket = realpathSync12.native(nodePath68.resolve(cwd, input));
     if (pathEscapes(canonicalRoot, canonicalTicket))
@@ -71235,26 +71170,19 @@ function acceptedScenarioResult(cwd, record) {
     planningContractUse: "currency",
     ticketPreimage
   });
-  if (!matchesReview(cwd, record, accepted))
+  if (accepted.fingerprint !== record.source_fingerprint)
     return;
   return withReviewProvenance(cwd, record, record.result, accepted.excludedTargets);
 }
-function matchesReview(cwd, record, current) {
-  if (current.fingerprint === record.source_fingerprint)
-    return true;
-  return record.plan_fingerprint !== undefined && record.plan_fingerprint === current.planFingerprint && record.targets.some((target) => isBuilding(cwd, target));
-}
 function scenarioProgressIdentity(cwd, record, identity, current) {
-  const recorded = record.recorded_test_rows;
-  if (!recorded || !current.ledger)
+  if (!record.recorded_test_rows)
     return current;
-  const ledgers = reviewedLedgerCandidates(cwd, current.ledger.content, false, recorded);
-  for (const reviewedLedger of ledgers) {
-    const before = identity({ cwd, keepRed: false, reviewedLedger });
-    if (matchesReview(cwd, record, before))
-      return before;
-  }
-  return current;
+  const progress = { cwd, keepRed: false, recorded: record.recorded_test_rows };
+  const before = identity(progress);
+  if (before.fingerprint === record.source_fingerprint)
+    return before;
+  const named = identity({ ...progress, namedRed: true });
+  return named.fingerprint === record.source_fingerprint ? named : current;
 }
 function currentReviewIdentity(cwd, record, planningContractUse) {
   const identity = (beforeProgress) => reviewIdentity(cwd, record.kind, record.targets, record.context ?? [], {
@@ -71263,7 +71191,7 @@ function currentReviewIdentity(cwd, record, planningContractUse) {
     beforeProgress
   });
   const current = identity();
-  if (matchesReview(cwd, record, current))
+  if (current.fingerprint === record.source_fingerprint)
     return current;
   if (record.kind === "scenario-gate" && planningContractUse === "currency")
     return scenarioProgressIdentity(cwd, record, identity, current);
@@ -71305,7 +71233,7 @@ function terminalResult(cwd, record) {
   }
   try {
     const current = currentReviewIdentity(cwd, record, "currency");
-    if (!matchesReview(cwd, record, current)) {
+    if (current.fingerprint !== record.source_fingerprint) {
       const accepted = acceptedScenarioResult(cwd, record);
       if (accepted !== undefined)
         return supersededResult(cwd, record) ?? accepted;
@@ -71408,17 +71336,7 @@ function verifiedExcludedTargets(record, current) {
   const recordedPaths = new Set(recorded);
   return current.filter((target) => recordedPaths.has(target));
 }
-function reviewAgain(record, code, message) {
-  return {
-    action: {
-      command: retryCommand(record.kind, record.targets, record.context),
-      mutates: true,
-      requiresHuman: false
-    },
-    reviewAgain: { code, message, severity: "warning" }
-  };
-}
-function intakeNextStep(cwd, data, record) {
+function intakeNextAction(cwd, data, record) {
   try {
     const receipt = intakeReceipt(cwd, data);
     if (receipt === undefined)
@@ -71426,11 +71344,11 @@ function intakeNextStep(cwd, data, record) {
     const { metadata } = parseTicketMetadata(readFileSync44(receipt.ticketPath, "utf8"));
     if (metadata.type !== "feature" || metadata.status !== "in_progress" || metadata.phase !== "intake")
       return;
-    if (needsIndependentIntakeReview(cwd, receipt))
-      return reviewAgain(record, "INTAKE_INDEPENDENT_REVIEW_REQUIRED", "Intake remains open. Retry the plan review when the independent reviewer is available.");
+    const needsReview = needsIndependentIntakeReview(cwd, receipt);
     return {
+      needsReview,
       action: {
-        command: `${shellQuote4(process.execPath)} ${shellQuote4(cliEntrypoint())} review advance-intake ${shellQuote4(receipt.id)} --cwd ${shellQuote4(cwd)}`,
+        command: needsReview ? retryCommand(record.kind, record.targets, record.context) : `${shellQuote4(process.execPath)} ${shellQuote4(cliEntrypoint())} review advance-intake ${shellQuote4(receipt.id)} --cwd ${shellQuote4(cwd)}`,
         mutates: true,
         requiresHuman: false
       }
@@ -71438,23 +71356,6 @@ function intakeNextStep(cwd, data, record) {
   } catch {
     return;
   }
-}
-function scenarioNextStep(cwd, data, record) {
-  if (record.kind !== "scenario-gate" || data.status !== "approved" || data.independence === "cross-agent" || data.author_agent !== "claude" && data.author_agent !== "codex")
-    return;
-  try {
-    const config = readFileSafe(nodePath68.join(cwd, ".safeword", "config.json"));
-    const reviewed = ["scenario-gate", "define-behavior"].some((phase) => reviewGateAppliesToPhase(config, phase));
-    const awaitingApproval = reviewedTickets(record).some((input) => {
-      const { metadata } = parseTicketMetadata(readFileSync44(nodePath68.resolve(cwd, input), "utf8"));
-      return metadata.status === "in_progress" && metadata.phase === "scenario-gate";
-    });
-    if (!reviewed || !awaitingApproval)
-      return;
-  } catch {
-    return;
-  }
-  return reviewAgain(record, "SCENARIO_INDEPENDENT_REVIEW_REQUIRED", "The user cannot approve these scenarios until another agent reviews them. Run the review again. If it falls back again, tell the user which reviewer is unavailable and wait.");
 }
 function withReviewProvenance(cwd, record, result, currentExclusions) {
   const source = typeof result.data === "object" && result.data !== null && !Array.isArray(result.data) ? result.data : {};
@@ -71468,13 +71369,20 @@ function withReviewProvenance(cwd, record, result, currentExclusions) {
     review_excluded_targets: verifiedExcludedTargets(record, currentExclusions),
     ...record.review_identity !== undefined && { review_identity: record.review_identity }
   };
-  const next = intakeNextStep(cwd, data, record) ?? scenarioNextStep(cwd, data, record);
-  if (next?.reviewAgain !== undefined) {
+  const next = intakeNextAction(cwd, data, record);
+  if (next?.needsReview) {
     return {
       ...result,
       state: "action_required",
       data,
-      findings: [...result.findings, next.reviewAgain],
+      findings: [
+        ...result.findings,
+        {
+          code: "INTAKE_INDEPENDENT_REVIEW_REQUIRED",
+          message: "Intake remains open. Retry the plan review when the independent reviewer is available.",
+          severity: "warning"
+        }
+      ],
       nextActions: [next.action]
     };
   }
@@ -71598,7 +71506,6 @@ async function startReviewJob(input) {
   const context = input.context ?? [];
   const {
     fingerprint: sourceFingerprint,
-    planFingerprint,
     reviewIdentity: planningIdentity,
     deliveryPlan,
     testRows
@@ -71622,7 +71529,6 @@ async function startReviewJob(input) {
       context,
       execution: input.execution,
       source_fingerprint: sourceFingerprint,
-      ...planFingerprint && { plan_fingerprint: planFingerprint },
       ...testRows && { recorded_test_rows: testRows },
       ...deliveryPlan && { open_delivery_cells: openDeliveryCells(deliveryPlan.content) },
       ...planningIdentity !== undefined && { review_identity: planningIdentity },
@@ -72230,15 +72136,13 @@ function inspectReviewWorker(pid, id) {
     return processExists(pid) ? "unavailable" : "mismatch";
   return /\breview run\b/u.test(inspected.stdout) && inspected.stdout.includes(`--worker-job-id ${id}`) ? "match" : "mismatch";
 }
-var COURTESY_WAIT_MS = 75000, POLL_INTERVAL_MS = 100, WORKER_INSPECTION_INTERVAL_MS = 1000, JOB_LOCK_WAIT_MS = 2000, DOCUMENT, PHASE_EXIT_KINDS;
+var COURTESY_WAIT_MS = 75000, POLL_INTERVAL_MS = 100, WORKER_INSPECTION_INTERVAL_MS = 1000, JOB_LOCK_WAIT_MS = 2000, PHASE_EXIT_KINDS;
 var init_job = __esm(() => {
   init_project_directory();
-  init_review_ledger();
   init_policy2();
   init_result();
   init_delivery_checklist();
   init_review_identity();
-  init_fs();
   init_markdown_sections();
   init_ticket_metadata();
   init_contract();
@@ -72250,7 +72154,6 @@ var init_job = __esm(() => {
   init_planning_context_identity();
   init_planning_role_context();
   init_runtime();
-  DOCUMENT = /\.(?:mdx?|feature|txt|rst|adoc)$/iu;
   PHASE_EXIT_KINDS = new Set([
     "quality-review",
     "scenario-gate",
@@ -72415,9 +72318,6 @@ async function executeRedProof(input) {
     argv: [...observation.argv],
     cwd: observation.cwd,
     evidence_class: input.request.evidenceClass,
-    ...input.request.temporaryBreak !== undefined && {
-      temporary_break: input.request.temporaryBreak
-    },
     expected_failure: {
       literal: input.request.expectedFailure,
       matched: observation.expectedOutputMatched
@@ -97756,7 +97656,8 @@ import { existsSync as existsSync81 } from "fs";
 import path13 from "path";
 function statusReviewId(segment) {
   const words = commandWords(segment);
-  if (["echo", "printf"].includes(path13.basename(words[0] ?? "")))
+  const executable = path13.basename(words[0] ?? "");
+  if (!["safeword", "bun", "bunx", "node", "run-review.ts", "review"].includes(executable))
     return;
   const index = words.indexOf("status");
   const previous = words[index - 1] ?? "";
@@ -98157,9 +98058,7 @@ function isFinalStatusCheck(cwd, folder, event) {
     return false;
   try {
     const { specialistStamp: stamp } = scenarioStamps(cwd, folder);
-    if (stamp?.independence !== "cross-agent")
-      return false;
-    return Boolean(stamp.reviewId && !stamp.skipReason && hasScenarioStatusCheck(event, stamp.reviewId));
+    return Boolean(stamp?.reviewId && !stamp.skipReason && hasScenarioStatusCheck(event, stamp.reviewId));
   } catch {
     return false;
   }
@@ -103013,8 +102912,7 @@ function redExecutionRequest(kind, options) {
       "proofCwd",
       "evidenceClass",
       "expectedFailure",
-      "executionTimeout",
-      "temporaryBreak"
+      "executionTimeout"
     ].find((option) => options[option] !== undefined);
     if (redOnlyOption !== undefined) {
       const flag = redOnlyOption.replaceAll(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`);
@@ -103049,9 +102947,6 @@ function redExecutionRequest(kind, options) {
   const timeoutMs = Number(options.executionTimeout ?? 120000);
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 600000)
     return new Error("--execution-timeout must be an integer from 1 to 600000 milliseconds.");
-  const temporaryBreak = options.temporaryBreak;
-  if (temporaryBreak !== undefined && (typeof temporaryBreak !== "string" || temporaryBreak.trim() === ""))
-    return new Error("--temporary-break must name the file and change you broke.");
   return {
     scenario,
     ledger,
@@ -103059,8 +102954,7 @@ function redExecutionRequest(kind, options) {
     cwd,
     evidenceClass,
     expectedFailure,
-    timeoutMs,
-    ...temporaryBreak !== undefined && { temporaryBreak }
+    timeoutMs
   };
 }
 async function collectWorkerRedAttestation(input) {
@@ -104655,10 +104549,6 @@ var CANONICAL_COMMANDS = [
       {
         flags: "--execute <json-argv>",
         description: "Exact JSON argv array; runs directly without a shell"
-      },
-      {
-        flags: "--temporary-break <what>",
-        description: "For a scenario that already passes: the file and change you broke so its test fails"
       }
     ],
     exitPolicy: { actionRequiredAsSuccessOption: "agentHandoff" },

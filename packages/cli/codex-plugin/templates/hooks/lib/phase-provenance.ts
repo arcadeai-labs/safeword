@@ -33,12 +33,6 @@ function canonicalIndex(phase: string): number {
   return (CANONICAL_PHASES as readonly string[]).indexOf(phase);
 }
 
-/** Whether a phase change goes back to an earlier phase. */
-export function movesBack(from: string, to: string): boolean {
-  const target = canonicalIndex(to);
-  return target !== -1 && target < canonicalIndex(from);
-}
-
 const CANONICAL_SEQUENCE = CANONICAL_PHASES.join(' → ');
 
 export type ProvenanceVerdict = { ok: true } | { ok: false; reason: string; remediation: string };

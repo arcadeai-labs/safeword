@@ -6,7 +6,6 @@
  * resolveStopPhase surfacing phase:'done' on the session-scoped path), so a
  * missing verify.md hard-blocks the stop — the sidestep no longer escapes.
  */
-
 import { execSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
@@ -19,20 +18,18 @@ import {
   initGitRepo,
   INSTALL_DEPENDENCIES_ENV,
   removeTemporaryDirectory,
-  setupOrThrow,
   writeTestFile,
 } from '../helpers.js';
+import { prepareLegacyProject } from '../helpers/legacy-project.js';
 import { runDoneGate } from './done-gate-harness.js';
 
 const fixture: { projectDirectory: string } = { projectDirectory: '' };
 
-beforeAll(async () => {
+beforeAll(() => {
   fixture.projectDirectory = createTemporaryDirectory();
   createTypeScriptPackageJson(fixture.projectDirectory);
   initGitRepo(fixture.projectDirectory);
-  await setupOrThrow(fixture.projectDirectory, ['setup', '--yes'], {
-    env: INSTALL_DEPENDENCIES_ENV,
-  });
+  prepareLegacyProject(fixture.projectDirectory, INSTALL_DEPENDENCIES_ENV);
 });
 
 afterAll(() => {

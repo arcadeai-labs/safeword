@@ -36,11 +36,11 @@ import {
   removeTemporaryDirectory,
   repoRoot,
   sealedRetroDraft,
-  setupOrThrow,
   testCliPath,
   writeSelfReportConfig,
 } from '../helpers.js';
 import { blockChildren } from '../helpers/io-failure.js';
+import { prepareLegacyProject } from '../helpers/legacy-project.js';
 
 const temporaryProjects: string[] = [];
 
@@ -1621,18 +1621,14 @@ if (args[0] === 'project' && args[1] === 'test-plan') {
 
   it.each(['installed', 'upgraded'] as const)(
     '%s Safeword resolves project-host entry points to the shared guard',
-    async change => {
+    change => {
       const directory = createTemporaryDirectory();
       try {
         createTypeScriptPackageJson(directory);
         initGitRepo(directory);
-        await setupOrThrow(directory, ['setup', '--yes', '--agents', 'cursor'], {
-          env: INSTALL_DEPENDENCIES_ENV,
-        });
+        prepareLegacyProject(directory, INSTALL_DEPENDENCIES_ENV);
         if (change === 'upgraded') {
-          await setupOrThrow(directory, ['setup', '--yes', '--agents', 'cursor'], {
-            env: INSTALL_DEPENDENCIES_ENV,
-          });
+          prepareLegacyProject(directory, INSTALL_DEPENDENCIES_ENV);
         }
 
         const cursorCommand = readFileSync(

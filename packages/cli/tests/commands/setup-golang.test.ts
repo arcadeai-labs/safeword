@@ -64,7 +64,7 @@ describe('Test Suite: Conditional Setup for Go Projects', () => {
         createGoProject(projectDirectory);
         initGitRepo(projectDirectory);
 
-        await runCli(['install', '--agents', 'cursor'], { cwd: projectDirectory });
+        await runCli(['install', '--agents', 'none'], { cwd: projectDirectory });
 
         // BDD is core (Option A): the lane's step files are TypeScript, so the
         // TS toolchain comes along even in non-JS repos.
@@ -82,7 +82,7 @@ describe('Test Suite: Conditional Setup for Go Projects', () => {
         createGoProject(projectDirectory);
         initGitRepo(projectDirectory);
 
-        await runCli(['install', '--agents', 'cursor'], {
+        await runCli(['install', '--agents', 'none'], {
           cwd: projectDirectory,
           env: SKIP_INSTALL_ENV,
         });
@@ -105,7 +105,7 @@ describe('Test Suite: Conditional Setup for Go Projects', () => {
         createGoProject(projectDirectory);
         initGitRepo(projectDirectory);
 
-        await runCli(['install', '--agents', 'cursor'], {
+        await runCli(['install', '--agents', 'none'], {
           cwd: projectDirectory,
           env: SKIP_INSTALL_ENV,
         });
@@ -128,7 +128,7 @@ describe('Test Suite: Conditional Setup for Go Projects', () => {
         createGoProject(projectDirectory);
         initGitRepo(projectDirectory);
 
-        const result = await runCli(['install', '--agents', 'cursor'], {
+        const result = await runCli(['install', '--agents', 'none'], {
           cwd: projectDirectory,
           env: SKIP_INSTALL_ENV,
         });
@@ -142,40 +142,41 @@ describe('Test Suite: Conditional Setup for Go Projects', () => {
 
   describe('Test: Still creates .safeword directory', () => {
     it(
-      'should create .safeword with guides for Go project',
+      'should create .safeword with project enrollment for Go project',
       async () => {
         createGoProject(projectDirectory);
         initGitRepo(projectDirectory);
 
-        await runCli(['install', '--agents', 'cursor'], {
+        await runCli(['install', '--agents', 'none'], {
           cwd: projectDirectory,
           env: SKIP_INSTALL_ENV,
         });
 
         // .safeword directory should exist
         expect(fileExists(projectDirectory, '.safeword')).toBe(true);
-        expect(fileExists(projectDirectory, '.safeword/SAFEWORD.md')).toBe(true);
-        expect(fileExists(projectDirectory, '.safeword/guides')).toBe(true);
+        expect(fileExists(projectDirectory, '.safeword/enrolled')).toBe(true);
+        expect(fileExists(projectDirectory, '.safeword/SAFEWORD.md')).toBe(false);
+        expect(fileExists(projectDirectory, '.safeword/guides')).toBe(false);
       },
       TIMEOUT_SETUP,
     );
   });
 
-  describe('Test: Still creates Claude hooks', () => {
+  describe('Test: User profile owns hooks', () => {
     it(
-      'should create hooks for Go project',
+      'should leave hook installation to the profile for Go project',
       async () => {
         createGoProject(projectDirectory);
         initGitRepo(projectDirectory);
 
-        await runCli(['install', '--agents', 'cursor'], {
+        await runCli(['install', '--agents', 'none'], {
           cwd: projectDirectory,
           env: SKIP_INSTALL_ENV,
         });
 
         // Hooks should exist
-        expect(fileExists(projectDirectory, '.safeword/hooks')).toBe(true);
-        expect(fileExists(projectDirectory, '.safeword/hooks/post-tool-lint.ts')).toBe(true);
+        expect(fileExists(projectDirectory, '.safeword/hooks')).toBe(false);
+        expect(fileExists(projectDirectory, '.safeword/hooks/post-tool-lint.ts')).toBe(false);
       },
       TIMEOUT_SETUP,
     );
@@ -188,7 +189,7 @@ describe('Test Suite: Conditional Setup for Go Projects', () => {
         createJsGoProject(projectDirectory);
         initGitRepo(projectDirectory);
 
-        await runCli(['install', '--agents', 'cursor'], {
+        await runCli(['install', '--agents', 'none'], {
           cwd: projectDirectory,
           env: SKIP_INSTALL_ENV,
         });
@@ -219,7 +220,7 @@ linters:
 `;
         writeTestFile(projectDirectory, '.golangci.yml', customConfig);
 
-        await runCli(['install', '--agents', 'cursor'], {
+        await runCli(['install', '--agents', 'none'], {
           cwd: projectDirectory,
           env: SKIP_INSTALL_ENV,
         });

@@ -1,12 +1,11 @@
 import { readFileSync } from 'node:fs';
-import nodePath from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-const repoRoot = nodePath.resolve(import.meta.dirname, '../../..');
+import { testAsset } from './helpers/claude-candidate.js';
 
 function read(relativePath: string): string {
-  return readFileSync(nodePath.join(repoRoot, relativePath), 'utf8');
+  return readFileSync(testAsset(relativePath), 'utf8');
 }
 
 describe('persona-code authoring policy', () => {

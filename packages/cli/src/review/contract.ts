@@ -1,7 +1,11 @@
 import type { ReviewDispositionContext } from './planning-accepted-boundary.js';
 import type { PlanningRoleContext } from './planning-role-context.js';
 export type ReviewAgent = 'claude' | 'codex' | 'opencode';
-export type ReviewAuthor = ReviewAgent | 'cursor' | 'unknown';
+export const REVIEW_AUTHORS = ['claude', 'codex', 'cursor', 'opencode', 'antigravity'] as const;
+export const REVIEW_AUTHOR_CHOICES = new Intl.ListFormat('en-US', { type: 'disjunction' }).format(
+  REVIEW_AUTHORS,
+);
+export type ReviewAuthor = (typeof REVIEW_AUTHORS)[number] | 'unknown';
 export type SupportedReviewAuthor = Exclude<ReviewAuthor, 'unknown'>;
 export type ReviewKind =
   | 'quality-review'
@@ -126,7 +130,12 @@ export interface ExecutionPlanProofSpecification {
   readonly qualifies_as: 'real_boundary' | 'partial_or_structural';
   readonly currency: 'current_required' | 'compatible_earlier_allowed';
   readonly invocation:
-    | { readonly type: 'command'; readonly cwd: string; readonly argv: readonly string[] }
+    | {
+        readonly type: 'command';
+        readonly cwd: string;
+        readonly argv: readonly string[];
+        readonly timeoutMs?: number;
+      }
     | {
         readonly type: 'review_receipt';
         readonly kind: string;

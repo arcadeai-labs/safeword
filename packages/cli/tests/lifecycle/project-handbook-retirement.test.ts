@@ -69,7 +69,7 @@ describe('project handbook copy after the move to the Claude plugin', () => {
     expect(schema.deprecatedFiles).not.toContain(HANDBOOK);
   });
 
-  it('keeps the handbook copy while installed Cursor rules still read it', () => {
+  it('does not infer project enrollment from unrelated Cursor rules', () => {
     const cwd = enrolledProject();
     markClaudePluginMode(cwd);
     const cursorRule = nodePath.join(cwd, '.cursor/rules/safeword-core.mdc');
@@ -78,8 +78,9 @@ describe('project handbook copy after the move to the Claude plugin', () => {
 
     const schema = projectLifecycleSchema(cwd, ['claude']);
 
-    expect(schema.ownedFiles[HANDBOOK]).toBeDefined();
-    expect(schema.deprecatedFiles).not.toContain(HANDBOOK);
+    expect(schema.ownedFiles[HANDBOOK]).toBeUndefined();
+    expect(schema.deprecatedFiles).toContain(HANDBOOK);
+    expect(readFileSync(cursorRule, 'utf8')).toBe('# Safeword core\n');
   });
 
   it('leaves uninstall planning to the owned-file contract', () => {

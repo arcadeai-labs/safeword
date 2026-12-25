@@ -4,10 +4,11 @@ import nodePath from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { codexAsset } from './helpers/codex-candidate.js';
 import * as cacheContract from './helpers/codex-plugin-cache.js';
 
 const CLI_ROOT = nodePath.resolve(import.meta.dirname, '..');
-const PLUGIN_ROOT = nodePath.join(CLI_ROOT, 'codex-plugin');
+const PLUGIN_ROOT = codexAsset();
 
 describe('Codex cached plugin contract', () => {
   it('rejects a missing cache asset even when a project copy is present', () => {

@@ -205,7 +205,7 @@ fi
   describe('Test 8.7: Detects corrupted .safeword structure', () => {
     it('should detect missing critical files', async () => {
       // Delete a critical file
-      unlinkSync(nodePath.join(temporaryDirectory, '.safeword/SAFEWORD.md'));
+      unlinkSync(nodePath.join(temporaryDirectory, '.safeword/AGENTS.md'));
 
       const result = await runCli(['status'], { cwd: temporaryDirectory });
 

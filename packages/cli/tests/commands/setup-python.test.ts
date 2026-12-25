@@ -64,7 +64,7 @@ describe('Test Suite 3: Conditional Setup for Python Projects', () => {
         createPythonProject(projectDirectory);
         initGitRepo(projectDirectory);
 
-        await runCli(['install', '--agents', 'cursor'], { cwd: projectDirectory });
+        await runCli(['install', '--agents', 'none'], { cwd: projectDirectory });
 
         // BDD is core (Option A): the lane's step files are TypeScript, so the
         // TS toolchain comes along even in non-JS repos.
@@ -82,7 +82,7 @@ describe('Test Suite 3: Conditional Setup for Python Projects', () => {
         createPythonProject(projectDirectory);
         initGitRepo(projectDirectory);
 
-        await runCli(['install', '--agents', 'cursor'], {
+        await runCli(['install', '--agents', 'none'], {
           cwd: projectDirectory,
           env: SKIP_INSTALL_ENV,
         });
@@ -105,7 +105,7 @@ describe('Test Suite 3: Conditional Setup for Python Projects', () => {
         createPythonProject(projectDirectory);
         initGitRepo(projectDirectory);
 
-        const result = await runCli(['install', '--agents', 'cursor'], {
+        const result = await runCli(['install', '--agents', 'none'], {
           cwd: projectDirectory,
           env: SKIP_INSTALL_ENV,
         });
@@ -119,39 +119,40 @@ describe('Test Suite 3: Conditional Setup for Python Projects', () => {
 
   describe('Test 3.4: Still creates .safeword directory', () => {
     it(
-      'should create .safeword with guides for Python project',
+      'should create .safeword with project enrollment for Python project',
       async () => {
         createPythonProject(projectDirectory);
         initGitRepo(projectDirectory);
 
-        await runCli(['install', '--agents', 'cursor'], {
+        await runCli(['install', '--agents', 'none'], {
           cwd: projectDirectory,
           env: SKIP_INSTALL_ENV,
         });
 
         // .safeword directory should exist
         expect(fileExists(projectDirectory, '.safeword')).toBe(true);
-        expect(fileExists(projectDirectory, '.safeword/SAFEWORD.md')).toBe(true);
-        expect(fileExists(projectDirectory, '.safeword/guides')).toBe(true);
+        expect(fileExists(projectDirectory, '.safeword/enrolled')).toBe(true);
+        expect(fileExists(projectDirectory, '.safeword/SAFEWORD.md')).toBe(false);
+        expect(fileExists(projectDirectory, '.safeword/guides')).toBe(false);
       },
       TIMEOUT_SETUP,
     );
   });
 
-  describe('Test 3.5: Still creates Claude hooks', () => {
+  describe('Test 3.5: User profile owns hooks', () => {
     it(
-      'should create hooks for Python project',
+      'should leave hook installation to the profile for Python project',
       async () => {
         createPythonProject(projectDirectory);
         initGitRepo(projectDirectory);
 
-        await runCli(['install', '--agents', 'cursor'], {
+        await runCli(['install', '--agents', 'none'], {
           cwd: projectDirectory,
           env: SKIP_INSTALL_ENV,
         });
 
         // Hooks should exist
-        expect(fileExists(projectDirectory, '.safeword/hooks')).toBe(true);
+        expect(fileExists(projectDirectory, '.safeword/hooks')).toBe(false);
       },
       TIMEOUT_SETUP,
     );
@@ -164,7 +165,7 @@ describe('Test Suite 3: Conditional Setup for Python Projects', () => {
         createPolyglotProject(projectDirectory);
         initGitRepo(projectDirectory);
 
-        const result = await runCli(['install', '--agents', 'cursor'], {
+        const result = await runCli(['install', '--agents', 'none'], {
           cwd: projectDirectory,
           env: SKIP_INSTALL_ENV,
         });

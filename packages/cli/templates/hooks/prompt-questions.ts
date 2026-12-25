@@ -14,7 +14,6 @@ import {
 import { READINESS_POINTER, shouldSurfaceReadiness } from './lib/readiness-pointer.ts';
 import { evaluateReplan } from './lib/replan.ts';
 import type { BddPhase } from './lib/quality.ts';
-import { REPLY_FORMAT_LEAD, REPLY_FORMAT_REMINDER } from './lib/quality.ts';
 import {
   ESCALATION_THRESHOLD,
   type FailureEntry,
@@ -56,7 +55,6 @@ if (!existsSync(safewordDirectory)) {
 // situational tail, and the two are concatenated at output. Keeping them apart
 // means no push into `lines` can displace an anchor.
 const anchors = ['- Contribute before asking. Embed open questions in your contribution.'];
-let replyFormatReminder = REPLY_FORMAT_REMINDER;
 const reminderLines: string[] = [];
 const oneShotLines: string[] = [];
 
@@ -100,13 +98,6 @@ if (existsSync(stateFile)) {
           phase === 'implement' && ticketInfo.folder
             ? deriveTddStep(projectDirectory, ticketInfo.folder)
             : null;
-
-        // Stop reviews deliberately stay quiet inside an active TDD step. Keep
-        // only the lead-first cue here so the prompt hook does not reintroduce
-        // the decision-brief demand that Stop suppresses.
-        if (phase === 'implement' && tddStep !== null) {
-          replyFormatReminder = REPLY_FORMAT_LEAD;
-        }
 
         // Phase-specific one-liner
         // satisfies proves every canonical phase has a reminder (a missing key was
@@ -216,10 +207,6 @@ if (existsSync(stateFile)) {
     }
   }
 }
-
-// Resolved only after the state block above, which decides whether an active
-// TDD step reduces this to the lead-only cue.
-anchors.push(`- ${replyFormatReminder}`);
 
 // Readiness pointer (TPP6Y2): compressed five-dimension self-test, surfaced
 // during Clarify (no resolvable phase or intake) and suppressed once a build

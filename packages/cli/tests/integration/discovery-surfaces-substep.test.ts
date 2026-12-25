@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import { codexAsset } from '../helpers/codex-candidate.js';
+
 const CANONICAL = fileURLToPath(
   new URL('../../templates/skills/bdd/DISCOVERY.md', import.meta.url),
 );
@@ -18,9 +20,7 @@ const CLAUDE_DOGFOOD = fileURLToPath(
 // `.agents/skills/` was retired in V5V4YP (the schema deletes those paths on
 // upgrade), and the plugin assets are asserted to derive from the canonical
 // template by codex-plugin-catalogue.release.test.ts.
-const CODEX_PLUGIN = fileURLToPath(
-  new URL('../../codex-plugin/skills/bdd/references/DISCOVERY.md', import.meta.url),
-);
+const CODEX_PLUGIN = codexAsset('skills/bdd/references/DISCOVERY.md');
 
 describe.each([
   ['canonical template', CANONICAL],

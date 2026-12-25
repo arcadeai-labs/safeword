@@ -1,13 +1,3 @@
-/**
- * Test Suite: Setup - Template Bundling (Story 1)
- *
- * Tests for the "self-contained templates" feature.
- * The CLI should bundle full methodology files (not stubs) so
- * `bunx safeword setup` works without external dependencies.
- *
- * First 3 tests FAIL until Story 1 is implemented.
- */
-
 import { readdirSync, readFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
@@ -20,11 +10,11 @@ import {
   initGitRepo,
   readTestFile,
   removeTemporaryDirectory,
-  runCliWithoutInstall,
   writeTestFile,
 } from '../helpers';
+import { prepareLegacyProject } from '../helpers/legacy-project.js';
 
-describe('Setup - Template Bundling (Story 1)', () => {
+describe('Legacy project template bundling', () => {
   let temporaryDirectory: string;
 
   beforeEach(() => {
@@ -35,11 +25,11 @@ describe('Setup - Template Bundling (Story 1)', () => {
     removeTemporaryDirectory(temporaryDirectory);
   });
 
-  it('should install full SAFEWORD.md (not a stub)', async () => {
+  it('should install full SAFEWORD.md (not a stub)', () => {
     createTypeScriptPackageJson(temporaryDirectory);
     initGitRepo(temporaryDirectory);
 
-    await runCliWithoutInstall(['install', '--agents', 'cursor'], { cwd: temporaryDirectory });
+    prepareLegacyProject(temporaryDirectory);
 
     expect(fileExists(temporaryDirectory, '.safeword/SAFEWORD.md')).toBe(true);
 
@@ -50,11 +40,11 @@ describe('Setup - Template Bundling (Story 1)', () => {
     expect(content).toContain('# SAFEWORD Agent Instructions');
   });
 
-  it('should install methodology guides to .safeword/guides/', async () => {
+  it('should install methodology guides to .safeword/guides/', () => {
     createTypeScriptPackageJson(temporaryDirectory);
     initGitRepo(temporaryDirectory);
 
-    await runCliWithoutInstall(['install', '--agents', 'cursor'], { cwd: temporaryDirectory });
+    prepareLegacyProject(temporaryDirectory);
 
     expect(fileExists(temporaryDirectory, '.safeword/guides')).toBe(true);
 
@@ -64,11 +54,11 @@ describe('Setup - Template Bundling (Story 1)', () => {
     expect(mdFiles.length).toBeGreaterThan(0);
   });
 
-  it('should install document templates', async () => {
+  it('should install document templates', () => {
     createTypeScriptPackageJson(temporaryDirectory);
     initGitRepo(temporaryDirectory);
 
-    await runCliWithoutInstall(['install', '--agents', 'cursor'], { cwd: temporaryDirectory });
+    prepareLegacyProject(temporaryDirectory);
 
     expect(fileExists(temporaryDirectory, '.safeword/templates')).toBe(true);
 
@@ -78,11 +68,11 @@ describe('Setup - Template Bundling (Story 1)', () => {
     expect(mdFiles.length).toBeGreaterThan(0);
   });
 
-  it('should install review prompts to .safeword/prompts/', async () => {
+  it('should install review prompts to .safeword/prompts/', () => {
     createTypeScriptPackageJson(temporaryDirectory);
     initGitRepo(temporaryDirectory);
 
-    await runCliWithoutInstall(['install', '--agents', 'cursor'], { cwd: temporaryDirectory });
+    prepareLegacyProject(temporaryDirectory);
 
     expect(fileExists(temporaryDirectory, '.safeword/prompts')).toBe(true);
 
@@ -93,11 +83,11 @@ describe('Setup - Template Bundling (Story 1)', () => {
     expect(mdFiles.length).toBeGreaterThan(0);
   });
 
-  it('should converge a re-run and preserve user content', async () => {
+  it('should converge a re-run and preserve user content', () => {
     createTypeScriptPackageJson(temporaryDirectory);
     initGitRepo(temporaryDirectory);
 
-    await runCliWithoutInstall(['install', '--agents', 'cursor'], { cwd: temporaryDirectory });
+    prepareLegacyProject(temporaryDirectory);
 
     // Create user content
     writeTestFile(
@@ -107,10 +97,7 @@ describe('Setup - Template Bundling (Story 1)', () => {
     );
 
     // Re-run setup should converge without replacing user content.
-    const result = await runCliWithoutInstall(['install', '--agents', 'cursor'], {
-      cwd: temporaryDirectory,
-    });
-    expect(result.exitCode).toBe(0);
+    prepareLegacyProject(temporaryDirectory);
 
     // User content should be untouched
     expect(fileExists(temporaryDirectory, '.safeword/learnings/my-learning.md')).toBe(true);
@@ -118,11 +105,11 @@ describe('Setup - Template Bundling (Story 1)', () => {
     expect(content).toContain('My Learning');
   });
 
-  it('should have no broken internal links in installed templates', async () => {
+  it('should have no broken internal links in installed templates', () => {
     createTypeScriptPackageJson(temporaryDirectory);
     initGitRepo(temporaryDirectory);
 
-    await runCliWithoutInstall(['install', '--agents', 'cursor'], { cwd: temporaryDirectory });
+    prepareLegacyProject(temporaryDirectory);
 
     // Collect all markdown files in .safeword/
     const safewordDirectory = nodePath.join(temporaryDirectory, '.safeword');

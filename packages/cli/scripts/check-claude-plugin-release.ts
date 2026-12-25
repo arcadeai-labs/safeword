@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import packageJson from '../package.json' with { type: 'json' };
-import { buildCandidate, candidateDirectory } from './lib/claude-candidate.js';
+import { buildCandidate, candidateDirectory } from './lib/plugin-candidate.js';
 
 type JsonObject = Record<string, unknown>;
 

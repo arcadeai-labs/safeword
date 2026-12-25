@@ -5,7 +5,9 @@ import nodePath from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-const PLUGIN_ROOT = nodePath.resolve(import.meta.dirname, '../../codex-plugin');
+import { codexAsset } from '../helpers/codex-candidate.js';
+
+const PLUGIN_ROOT = codexAsset();
 const fixtures: string[] = [];
 
 afterEach(() => {

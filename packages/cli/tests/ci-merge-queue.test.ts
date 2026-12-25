@@ -27,6 +27,7 @@ const common = ['dogfood-parity', 'cli-contract', 'opencode-conformance'];
 const full = [
   'dependency-audit',
   'go-lint-context',
+  'host-contract-tests',
   'test',
   'lint',
   'relay-inputs',
@@ -122,7 +123,7 @@ describe('merge queue', () => {
     }
   });
 
-  it.each(['pull_request', 'merge_group'])(
+  it.each(['pull_request', 'push', 'merge_group'])(
     'rejects missing, failed, cancelled and unexpectedly skipped %s jobs',
     event => {
       const step = ci.jobs['merge-ready']?.steps[0];
@@ -139,12 +140,14 @@ describe('merge queue', () => {
           env: { ...process.env, GITHUB_EVENT_NAME: event, RESULTS: JSON.stringify(jobs) },
         }).status;
       expect(check(results)).toBe(0);
-      const id = event === 'merge_group' ? 'queue-tests' : 'test';
-      const { [id]: missing, ...incomplete } = results;
-      expect(missing).toBeDefined();
-      expect(check(incomplete)).not.toBe(0);
-      for (const result of ['failure', 'cancelled', 'skipped']) {
-        expect(check({ ...results, [id]: { result } })).not.toBe(0);
+      const checked = event === 'merge_group' ? queue : ['host-contract-tests', 'test'];
+      for (const id of checked) {
+        const { [id]: missing, ...incomplete } = results;
+        expect(missing).toBeDefined();
+        expect(check(incomplete)).not.toBe(0);
+        for (const result of ['failure', 'cancelled', 'skipped']) {
+          expect(check({ ...results, [id]: { result } })).not.toBe(0);
+        }
       }
     },
   );

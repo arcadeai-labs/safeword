@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+
 import { type CliResult, createResult } from '../cli-protocol/result.js';
 import {
   CODEX_RESTART_ACTION,
@@ -9,10 +11,12 @@ import {
   codexActivationIsPending,
   type CodexActivationMarkerIssue,
   codexActivationMarkerIssue,
+  codexOptOutPath,
   type CodexSessionProofObservation,
   observeCodexSessionProof,
 } from '../codex-plugin/profile-proof.js';
 import { resolveCodexProjectDirectory } from '../codex-plugin/project-directory.js';
+import { projectSelects } from '../lifecycle/project-selection.js';
 
 interface SessionStartInput {
   session_id?: string;
@@ -53,6 +57,7 @@ interface ProfileObservation {
 }
 
 type UnverifiedReason =
+  | 'not-selected'
   | 'install-failed'
   | 'install-unverified'
   | 'installed'
@@ -193,7 +198,7 @@ function installProfilePlugin(
   install: typeof installCodexPlugin,
 ): boolean {
   try {
-    install({ cwd, environment, json: true, reportMigrationState: false });
+    install({ automatic: true, cwd, environment, json: true, reportMigrationState: false });
     return true;
   } catch {
     return false;
@@ -260,6 +265,8 @@ export function bootstrapCodexPlugin(
 ): CliResult {
   const environment = options.environment ?? process.env;
   const projectDirectory = resolveCodexProjectDirectory(cwd, environment);
+  if (!projectSelects(projectDirectory, 'codex') || existsSync(codexOptOutPath(environment)))
+    return hookResult('', { reason: 'not-selected', verification: 'unverified' });
   const { sessionId, shouldRecheckProof } = sessionStartFromInput(rawInput);
   const sessionProof =
     sessionId === undefined

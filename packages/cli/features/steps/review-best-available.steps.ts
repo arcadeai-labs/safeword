@@ -28,7 +28,6 @@ interface ReviewWiring {
 const wiringByWorld = new WeakMap<SafewordWorld, ReviewWiring>();
 const installedPluginFallbackByWorld = new WeakMap<SafewordWorld, string[]>();
 const packageRoot = nodePath.resolve(import.meta.dirname, '../..');
-const repoRoot = nodePath.resolve(packageRoot, '../..');
 
 const artifactsBySurface: Record<ReviewSurface, { contract: string; entryPoint: string }> = {
   'Claude Code': {
@@ -48,11 +47,11 @@ const artifactsBySurface: Record<ReviewSurface, { contract: string; entryPoint: 
     entryPoint: '.cursor/rules/safeword-quality-reviewing.mdc',
   },
   'OpenAI Codex': {
-    contract: 'packages/cli/codex-plugin/skills/finish-review/SKILL.md',
+    contract: 'packages/cli/codex-plugin/internal/finish-review/SKILL.md',
     entryPoint: 'packages/cli/codex-plugin/skills/quality-review/SKILL.md',
   },
   'OpenAI Codex Cloud': {
-    contract: 'packages/cli/codex-plugin/skills/finish-review/SKILL.md',
+    contract: 'packages/cli/codex-plugin/internal/finish-review/SKILL.md',
     entryPoint: 'packages/cli/codex-plugin/skills/quality-review/SKILL.md',
   },
 };
@@ -107,8 +106,8 @@ When('its shipped fallback wiring is inspected', function (this: SafewordWorld) 
   const wiring = reviewWiring(this);
 
   const artifacts = artifactsBySurface[wiring.surface];
-  wiring.entryPoint = readFileSync(nodePath.join(repoRoot, wiring.entryArtifact), 'utf8');
-  wiring.contract = readFileSync(nodePath.join(repoRoot, artifacts.contract), 'utf8');
+  wiring.entryPoint = readFileSync(testAsset(wiring.entryArtifact), 'utf8');
+  wiring.contract = readFileSync(testAsset(artifacts.contract), 'utf8');
 
   if (wiring.surface.startsWith('Cursor')) {
     assert.match(wiring.entryPoint, /@\.safeword\/skills\/quality-review\/SKILL\.md/u);

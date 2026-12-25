@@ -1,4 +1,5 @@
-export type AgentIntegration = 'claude' | 'codex' | 'cursor' | 'opencode';
+// Historical project fixtures also describe Cursor. New installs only accept public agents.
+export type AgentIntegration = (typeof SUPPORTED_AGENT_INTEGRATIONS)[number] | 'cursor';
 
 /** Project configuration is always in scope; `agents` names the integrations. */
 interface AgentSelection {
@@ -14,7 +15,13 @@ export type AgentSelectionResult =
   | { readonly ok: true; readonly selection: AgentSelection }
   | { readonly ok: false; readonly error: AgentSelectionError };
 
-const SUPPORTED_AGENT_INTEGRATIONS = ['claude', 'codex', 'opencode', 'cursor'] as const;
+const SUPPORTED_AGENT_INTEGRATIONS = [
+  'claude',
+  'codex',
+  'opencode',
+  'grok-build',
+  'antigravity',
+] as const;
 export const DEFAULT_AGENT_INTEGRATIONS: readonly AgentIntegration[] = Object.freeze([
   'claude',
   'codex',
@@ -43,13 +50,16 @@ export function parseAgentSelection(value: unknown): AgentSelectionResult {
           },
         };
   }
-  if (values.some(agent => !SUPPORTED_AGENT_INTEGRATIONS.includes(agent as AgentIntegration))) {
-    return invalidSelection();
-  }
+  if (!values.every(isPublicAgent)) return invalidSelection();
   return {
     ok: true,
-    selection: { agents: [...new Set(values as AgentIntegration[])] },
+    selection: { agents: [...new Set(values)] },
   };
+}
+
+function isPublicAgent(value: string): value is (typeof SUPPORTED_AGENT_INTEGRATIONS)[number] {
+  const supported: readonly string[] = SUPPORTED_AGENT_INTEGRATIONS;
+  return supported.includes(value);
 }
 
 function invalidSelection(): AgentSelectionResult {

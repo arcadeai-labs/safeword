@@ -40,7 +40,7 @@ const checks: readonly Check[] = [
   {
     name: 'generated Codex plugin',
     command: 'bun',
-    args: ['scripts/generate-codex-plugin.ts', '--check'],
+    args: ['scripts/check-codex-snapshot.ts'],
   },
   {
     name: 'Claude plugin candidate or release snapshot',

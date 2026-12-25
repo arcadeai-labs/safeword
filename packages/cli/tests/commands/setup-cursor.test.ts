@@ -1,9 +1,8 @@
 /**
- * Test Suite: Setup - Cursor IDE Support
+ * Legacy Cursor project schema
  *
  * Tests for Cursor IDE configuration (rules, commands, hooks, MCP).
  */
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -13,19 +12,11 @@ import {
   initGitRepo,
   readTestFile,
   removeTemporaryDirectory,
-  runCliWithoutInstall as runCliWithoutInstallBase,
-  runConfirmedRemoval,
   writeTestFile,
 } from '../helpers';
+import { legacyProjectResult, prepareLegacyProject } from '../helpers/legacy-project.js';
 
-function runCliWithoutInstall(
-  args: string[],
-  options: { cwd?: string; env?: Record<string, string>; timeout?: number },
-) {
-  return runCliWithoutInstallBase([...args, '--agents', 'cursor'], options);
-}
-
-describe('Test Suite: Setup - Cursor IDE Support', () => {
+describe('Legacy Cursor project schema', () => {
   let temporaryDirectory: string;
 
   beforeEach(() => {
@@ -37,11 +28,11 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
   });
 
   describe('Cursor Rules', () => {
-    it('should create .cursor/rules/safeword-core.mdc', async () => {
+    it('should create .cursor/rules/safeword-core.mdc', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
+      prepareLegacyProject(temporaryDirectory);
 
       expect(fileExists(temporaryDirectory, '.cursor/rules/safeword-core.mdc')).toBe(true);
 
@@ -50,11 +41,11 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
       expect(content).toContain('@.safeword/SAFEWORD.md');
     });
 
-    it('installs host-neutral worktree-entry verification guidance', async () => {
+    it('installs host-neutral worktree-entry verification guidance', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
+      prepareLegacyProject(temporaryDirectory);
 
       const content = readTestFile(temporaryDirectory, '.safeword/SAFEWORD.md');
       expect(content).toContain('**Worktree entry (all hosts).**');
@@ -65,22 +56,22 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
   });
 
   describe('Cursor Commands', () => {
-    it('should create .cursor/commands/ directory with command files', async () => {
+    it('should create .cursor/commands/ directory with command files', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
+      prepareLegacyProject(temporaryDirectory);
 
       expect(fileExists(temporaryDirectory, '.cursor/commands')).toBe(true);
       expect(fileExists(temporaryDirectory, '.cursor/commands/lint.md')).toBe(true);
       expect(fileExists(temporaryDirectory, '.cursor/commands/quality-review.md')).toBe(true);
     });
 
-    it('should install cursor commands from templates', async () => {
+    it('should install cursor commands from templates', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
+      prepareLegacyProject(temporaryDirectory);
 
       // Cursor commands are installed (Claude commands moved to skills)
       expect(fileExists(temporaryDirectory, '.cursor/commands')).toBe(true);
@@ -88,11 +79,11 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
   });
 
   describe('Cursor Hooks', () => {
-    it('should create .cursor/hooks.json with version and hooks', async () => {
+    it('should create .cursor/hooks.json with version and hooks', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
+      prepareLegacyProject(temporaryDirectory);
 
       expect(fileExists(temporaryDirectory, '.cursor/hooks.json')).toBe(true);
 
@@ -104,11 +95,11 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
       expect(hooksConfig.hooks.stop).toBeDefined();
     });
 
-    it('should create Cursor hook scripts in .safeword/hooks/cursor/', async () => {
+    it('should create Cursor hook scripts in .safeword/hooks/cursor/', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
+      prepareLegacyProject(temporaryDirectory);
 
       expect(fileExists(temporaryDirectory, '.safeword/hooks/cursor/after-file-edit.ts')).toBe(
         true,
@@ -129,11 +120,11 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
       );
     });
 
-    it('should reference correct hook script paths in hooks.json', async () => {
+    it('should reference correct hook script paths in hooks.json', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
+      prepareLegacyProject(temporaryDirectory);
 
       // Cursor runs hooks from workspace root, so paths use ./ prefix
       const hooksConfig = JSON.parse(readTestFile(temporaryDirectory, '.cursor/hooks.json'));
@@ -169,7 +160,7 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
       expect(hooksConfig.hooks.postToolUse[0].matcher).toBe('Write|Shell');
     });
 
-    it('should preserve user-authored Cursor hooks on setup', async () => {
+    it('should preserve user-authored Cursor hooks on setup', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
       writeTestFile(
@@ -188,7 +179,7 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
         )}\n`,
       );
 
-      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
+      prepareLegacyProject(temporaryDirectory);
 
       const hooksConfig = JSON.parse(readTestFile(temporaryDirectory, '.cursor/hooks.json'));
       expect(
@@ -209,7 +200,7 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
       ]);
     });
 
-    it('should replace older safeword Cursor shell hooks on setup', async () => {
+    it('should replace older safeword Cursor shell hooks on setup', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
       writeTestFile(
@@ -233,7 +224,7 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
         )}\n`,
       );
 
-      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
+      prepareLegacyProject(temporaryDirectory);
 
       const hooksConfig = JSON.parse(readTestFile(temporaryDirectory, '.cursor/hooks.json'));
       expect(hooksConfig.hooks.beforeShellExecution).toEqual([
@@ -246,7 +237,7 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
       ]);
     });
 
-    it('should preserve user-authored Cursor hooks on reset', async () => {
+    it('should preserve user-authored Cursor hooks on reset', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
       writeTestFile(
@@ -264,8 +255,8 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
         )}\n`,
       );
 
-      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
-      await runConfirmedRemoval(temporaryDirectory);
+      prepareLegacyProject(temporaryDirectory);
+      expect(legacyProjectResult(temporaryDirectory, 'remove').status).toBe(0);
 
       const hooksConfig = JSON.parse(readTestFile(temporaryDirectory, '.cursor/hooks.json'));
       expect(hooksConfig).toEqual({
@@ -276,11 +267,11 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
       });
     });
 
-    it('should set failClosed only on the blocking gate hooks (ANAXG4)', async () => {
+    it('should set failClosed only on the blocking gate hooks (ANAXG4)', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
+      prepareLegacyProject(temporaryDirectory);
 
       const hooksConfig = JSON.parse(readTestFile(temporaryDirectory, '.cursor/hooks.json'));
 
@@ -298,11 +289,11 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
   });
 
   describe('Cursor MCP Configuration', () => {
-    it('should create .cursor/mcp.json with same servers as .mcp.json', async () => {
+    it('should create .cursor/mcp.json with same servers as .mcp.json', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
+      prepareLegacyProject(temporaryDirectory);
 
       expect(fileExists(temporaryDirectory, '.cursor/mcp.json')).toBe(true);
 
@@ -314,25 +305,25 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
   });
 
   describe('Reset removes Cursor files', () => {
-    it('should remove .cursor directory on reset', async () => {
+    it('should remove .cursor directory on reset', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
+      prepareLegacyProject(temporaryDirectory);
       expect(fileExists(temporaryDirectory, '.cursor')).toBe(true);
 
-      await runConfirmedRemoval(temporaryDirectory);
+      expect(legacyProjectResult(temporaryDirectory, 'remove').status).toBe(0);
       expect(fileExists(temporaryDirectory, '.cursor')).toBe(false);
     });
 
-    it('should remove .safeword/hooks/cursor/ on reset', async () => {
+    it('should remove .safeword/hooks/cursor/ on reset', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
+      prepareLegacyProject(temporaryDirectory);
       expect(fileExists(temporaryDirectory, '.safeword/hooks/cursor')).toBe(true);
 
-      await runConfirmedRemoval(temporaryDirectory);
+      expect(legacyProjectResult(temporaryDirectory, 'remove').status).toBe(0);
       expect(fileExists(temporaryDirectory, '.safeword/hooks/cursor')).toBe(false);
     });
   });

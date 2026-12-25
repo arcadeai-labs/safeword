@@ -22,6 +22,18 @@ import { promisify } from 'node:util';
 import { expect } from 'vitest';
 
 import { shortHash } from '../src/retro/hash.js';
+import {
+  createPackageJson,
+  SAFEWORD_BASE_DEV_DEPENDENCIES,
+  SAFEWORD_VERSION,
+  testCliRoot,
+} from './helpers/base-project-package.js';
+export {
+  createPackageJson,
+  createSafewordBasePackageJson,
+  SAFEWORD_VERSION,
+  testCliRoot,
+} from './helpers/base-project-package.js';
 import { TEST_BUN_INSTALL_ARGS } from './helpers/registry-cooldown.js';
 
 export { TEST_BUN_INSTALL_ARGS } from './helpers/registry-cooldown.js';
@@ -65,24 +77,11 @@ export const TIMEOUT_ACCEPTANCE_LANE = 120_000;
 export const TIMEOUT_BUN_INSTALL = 120_000;
 
 const __dirname = import.meta.dirname;
-export const testCliRoot = process.env.SAFEWORD_TEST_CLI_ROOT ?? nodePath.join(__dirname, '..');
 
 /**
  * Path to the CLI entry point (built)
  */
 export const testCliPath = nodePath.join(testCliRoot, 'dist/cli.js');
-
-/**
- * Path to the local safeword CLI package (for file: references in tests)
- */
-const SAFEWORD_PATH = testCliRoot;
-
-/**
- * safeword reference for test package.json files.
- * Uses file: protocol to install the local built package instead of from npm.
- * This ensures tests run against the current source code.
- */
-export const SAFEWORD_VERSION = `file:${SAFEWORD_PATH}`;
 
 export const SKIP_INSTALL_ENV = {
   SAFEWORD_SKIP_INSTALL: '1',
@@ -100,18 +99,6 @@ export const INSTALL_DEPENDENCIES_ENV = {
  */
 export const SKIP_SKILLS_ENV = {
   SAFEWORD_SKIP_SKILLS: '1',
-};
-
-const SAFEWORD_BASE_DEV_DEPENDENCIES = {
-  eslint: '^9.22.0',
-  jiti: '^2.2.0',
-  safeword: SAFEWORD_VERSION,
-  'dependency-cruiser': '^17.0.0',
-  knip: '^6.0.0',
-  '@cucumber/cucumber': '^13.0.0',
-  tsx: '^4.0.0',
-  '@types/node': '^25.0.0',
-  prettier: '^3.0.0',
 };
 
 /**
@@ -147,48 +134,6 @@ export function removeTemporaryDirectory(dir: string): void {
     // Ignore cleanup failures - OS will clean temp directory eventually
     // This prevents ENOTEMPTY race conditions from failing tests
   }
-}
-
-/**
- * Creates a minimal package.json in the given directory
- * @param dir
- * @param overrides
- */
-export function createPackageJson(dir: string, overrides: Record<string, unknown> = {}): void {
-  // Merge devDependencies to ensure local safeword is always included
-  const existingDevelopmentDependencies =
-    (overrides.devDependencies as Record<string, string>) ?? {};
-  const pkg = {
-    name: 'test-project',
-    version: '1.0.0',
-    ...overrides,
-    devDependencies: {
-      safeword: SAFEWORD_VERSION,
-      ...existingDevelopmentDependencies,
-    },
-  };
-  writeFileSync(nodePath.join(dir, 'package.json'), JSON.stringify(pkg, undefined, 2));
-}
-
-/**
- * Creates package.json with safeword's base JS/BDD tooling already declared.
- * Use for setup tests that assert generated config rather than real package-manager installs.
- * @param dir
- * @param overrides
- */
-export function createSafewordBasePackageJson(
-  dir: string,
-  overrides: Record<string, unknown> = {},
-): void {
-  const existingDevelopmentDependencies =
-    (overrides.devDependencies as Record<string, string>) ?? {};
-  createPackageJson(dir, {
-    ...overrides,
-    devDependencies: {
-      ...SAFEWORD_BASE_DEV_DEPENDENCIES,
-      ...existingDevelopmentDependencies,
-    },
-  });
 }
 
 const FRAMEWORK_DEPS = {
@@ -424,16 +369,13 @@ export function assertTestCliFresh(): void {
 }
 
 function projectFixtureArguments(args: string[]): string[] {
-  // Most suites use lifecycle commands to exercise the project runtime. Cursor is
-  // the project-authoritative host; native Claude/Codex/OpenCode tests invoke the
-  // literal CLI boundary instead. An unselected fixture would install no runtime
-  // and make downstream assertions fail for the wrong reason.
+  // Project fixtures must never install a plugin into the developer's profile.
   const hasAgentSelection = args.some(
     argument => argument === '--agents' || argument.startsWith('--agents='),
   );
   const projectLifecycleCommands = ['install', 'upgrade', 'status', 'doctor', 'plan'];
   return projectLifecycleCommands.includes(args[0] ?? '') && !hasAgentSelection
-    ? [...args, '--agents', 'cursor']
+    ? [...args, '--agents', 'none']
     : args;
 }
 
@@ -518,14 +460,7 @@ export async function runCliWithoutInstall(
   } = {},
   runner: typeof runCli = runCli,
 ): Promise<CliResult> {
-  const hasAgentSelection = args.some(
-    argument => argument === '--agents' || argument.startsWith('--agents='),
-  );
-  const fixtureArguments =
-    ['install', 'upgrade'].includes(args[0] ?? '') && !hasAgentSelection
-      ? [...args, '--agents', 'cursor']
-      : args;
-  return runner(fixtureArguments, {
+  return runner(projectFixtureArguments(args), {
     ...options,
     env: {
       ...options.env,
@@ -772,7 +707,7 @@ export async function runFixtureUpgradeWithoutInstall(
   cwd: string,
   runner: typeof runCli = runCli,
 ): Promise<CliResult> {
-  const result = await runner(['install', '--agents', 'cursor'], { cwd, env: SKIP_INSTALL_ENV });
+  const result = await runner(['install', '--agents', 'none'], { cwd, env: SKIP_INSTALL_ENV });
   if (result.exitCode !== 0) {
     throw new Error(
       `Fixture upgrade failed (exit ${result.exitCode}) in ${cwd}.\n` +
@@ -797,8 +732,8 @@ export async function runFixtureUpgradeWithoutInstall(
  * isolation and on uncontended CI. A non-zero *exit* is a genuine failure and fails
  * fast/loud with no retry, so a real setup regression is never masked.
  * @param projectDirectory
- * Project-runtime fixtures explicitly select Cursor, the project-authoritative
- * host. Native-host and unified-install tests invoke the literal CLI directly.
+ * Default fixtures set up project tooling without installing a profile plugin.
+ * Native-host and unified-install tests invoke the literal CLI directly.
  * @param setupArgs CLI args including the command (default: ['setup', '--yes'])
  */
 export async function setupOrThrow(
@@ -820,7 +755,7 @@ export async function setupOrThrow(
   );
   const fixtureArguments = hasAgentSelection
     ? normalizedArguments
-    : [...normalizedArguments, '--agents', 'cursor'];
+    : [...normalizedArguments, '--agents', 'none'];
   const label = `safeword ${fixtureArguments.join(' ')}`;
   // One retry (2 attempts). A transient contention spike usually clears by the
   // second attempt; a persistent timeout across both attempts is a real hang and
@@ -1162,7 +1097,8 @@ export function runLintHook(
     tool_input: { file_path: filePath },
   });
 
-  return spawnSync('bash', ['-c', `echo '${hookInput}' | bun .safeword/hooks/post-tool-lint.ts`], {
+  return spawnSync('bun', [nodePath.join(testCliRoot, 'templates/hooks/post-tool-lint.ts')], {
+    input: hookInput,
     cwd: projectDirectory,
     env: { ...process.env, ...environment, CLAUDE_PROJECT_DIR: projectDirectory },
     encoding: 'utf8',
