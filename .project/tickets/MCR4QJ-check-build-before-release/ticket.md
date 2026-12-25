@@ -82,3 +82,4 @@ done_when:
 - 2026-12-25T17:12Z The user approved one Claude run with that fix, up to $12. It used a local 3.0.5 build of pull request 48 at `1f1cfc275`. Claude run 8 passed in 25 minutes for about $6.65 with 15 independent approvals. It did not reach the late-gap situation again.
 - 2026-12-25T18:09Z Pull request 48 merged, so every fix these runs led to is on `main`.
 - 2026-12-25T19:21Z Merged public `main` (54de35e33) into this branch without conflicts. The 152 offline Harbor tests (6 skipped) and 7 Node tests pass on the result.
+- 2026-12-25T19:24Z Codex approved the merged change with no findings (6adaf1c6). The README commands used `<release commit>`, which Prettier rewrites as shell redirection, so they now use `RELEASE_COMMIT`. That needs one more review.

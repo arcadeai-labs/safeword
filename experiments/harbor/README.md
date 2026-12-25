@@ -49,13 +49,14 @@ Safeword on the release commit. The other provider reviews the work, using the
 reviewer Safeword ships: Claude's newest Opus, or the Codex model named in
 `packages/cli/src/review/policy.ts`. A different reviewer can block work that
 users would get through. Set up the two accounts as described in the
-[intake runner](intake/README.md), then run:
+[intake runner](intake/README.md). Then run these, with the commit you are releasing
+in place of `RELEASE_COMMIT`:
 
 ```sh
 uv run --locked python resolve_comparison.py jobs/codex-models.json --author sonnet
 uv run --locked python resolve_comparison.py jobs/claude-models.json --author sonnet --codex-model gpt-6.1-sol
-uv run --locked python -m delivery.run jobs/release-codex codex --comparison jobs/codex-models.json --revision <release commit> --budget 12
-uv run --locked python -m delivery.run jobs/release-claude claude --comparison jobs/claude-models.json --revision <release commit> --budget 12
+uv run --locked python -m delivery.run jobs/release-codex codex --comparison jobs/codex-models.json --revision RELEASE_COMMIT --budget 12
+uv run --locked python -m delivery.run jobs/release-claude claude --comparison jobs/claude-models.json --revision RELEASE_COMMIT --budget 12
 ```
 
 A run passes when the hidden checks pass, the feature ticket is closed and the
