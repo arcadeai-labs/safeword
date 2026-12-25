@@ -253,7 +253,10 @@ export function inspectDelivery(
   try {
     const evidence = checkVerifyArtifact(readFileSync(verifyPath, 'utf8'));
     if (!evidence.ok)
-      return result('unverified', evidence.reason ?? 'Check the verification report.');
+      return result(
+        'unverified',
+        `Ticket ${ticketId} has invalid verification evidence. ${evidence.reason ?? 'Check verify.md.'}`,
+      );
   } catch {
     return result(
       'unverified',
