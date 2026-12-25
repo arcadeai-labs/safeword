@@ -2,8 +2,8 @@
 id: MCR4QJ
 slug: check-build-before-release
 type: task
-phase: verify
-status: in_progress
+phase: done
+status: done
 created: 2026-12-23T17:17:14.054Z
 last_modified: 2026-12-23T21:32:00.000Z
 scope:
@@ -84,3 +84,4 @@ done_when:
 - 2026-12-25T19:21Z Merged public `main` (54de35e33) into this branch without conflicts. The 152 offline Harbor tests (6 skipped) and 7 Node tests pass on the result.
 - 2026-12-25T19:24Z Codex approved the merged change with no findings (6adaf1c6). The README commands used `<release commit>`, which Prettier rewrites as shell redirection, so they now use `RELEASE_COMMIT`. That needs one more review.
 - 2026-12-25T19:27:04.071Z Phase: implement → verify
+- 2026-12-25T19:28:52.542Z Phase: verify → done
