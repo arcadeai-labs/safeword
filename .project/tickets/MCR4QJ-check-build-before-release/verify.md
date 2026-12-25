@@ -31,3 +31,9 @@ Each host has finished the feature, closed its ticket and been approved by the o
 The earlier failed and inconclusive runs are in the ticket's log. They led to the four fixes in pull request 48, which is merged.
 
 Codex reviewed the change as a different agent and approved it with no findings (review `64af7c96-f93f-4ed2-859a-b05790480960`).
+
+## Fixed after Bugbot's review
+
+Bugbot found that a ticket counted as closed at `phase: done`, even when its status was still `in_progress`. Safeword can refuse to close a ticket at that point, so a blocked close could have passed. A closed ticket now needs `status: done` too. Two tests failed before the fix. On 2026-12-25 at 21:46 UTC all 146 offline Harbor tests passed (6 skipped), and Codex approved the fix with no findings (review `f68c33cf-c859-4ae3-bc6f-a6c311199870`).
+
+The earlier results stand: all five passed builds (Codex 6, 7 and 8, Claude 6 and 8) ended with `status: done`.

@@ -12,6 +12,8 @@ def is_closed(ticket: str) -> bool:
     return len(header) == 3 and bool(
         re.search(r"^type:[ \t]*feature[ \t]*$", header[1], re.MULTILINE)
         and re.search(r"^phase:[ \t]*done[ \t]*$", header[1], re.MULTILINE)
+        # Phase turns done first, while Safeword can still refuse to close the ticket.
+        and re.search(r"^status:[ \t]*done[ \t]*$", header[1], re.MULTILINE)
     )
 
 

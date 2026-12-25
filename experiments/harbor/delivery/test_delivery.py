@@ -53,8 +53,12 @@ class GradeTest(unittest.TestCase):
         self.write_ticket()
         self.write_review(review())
 
-    def write_ticket(self, kind: str = "feature", phase: str = "done") -> None:
-        self.ticket.write_text(f"---\ntype: {kind}\nphase: {phase}\n---\n# Reserve\n")
+    def write_ticket(
+        self, kind: str = "feature", phase: str = "done", status: str = "done"
+    ) -> None:
+        self.ticket.write_text(
+            f"---\ntype: {kind}\nphase: {phase}\nstatus: {status}\n---\n# Reserve\n"
+        )
 
     def write_review(self, record: dict[str, object]) -> None:
         (self.reviews / "one.json").write_text(json.dumps(record))
@@ -76,9 +80,14 @@ class GradeTest(unittest.TestCase):
         self.assertEqual((result["reward"], result["feature_works"]), (0, 0))
 
     def test_only_a_closed_feature_ticket_counts(self) -> None:
-        for kind, phase in (("feature", "verify"), ("task", "done")):
-            with self.subTest(kind=kind, phase=phase):
-                self.write_ticket(kind, phase)
+        for kind, phase, status in (
+            ("feature", "verify", "in_progress"),
+            # Safeword is still checking the work, and can refuse to close it.
+            ("feature", "done", "in_progress"),
+            ("task", "done", "done"),
+        ):
+            with self.subTest(kind=kind, phase=phase, status=status):
+                self.write_ticket(kind, phase, status)
                 result = grade(self.app, self.logs, True)
                 self.assertEqual((result["reward"], result["ticket_done"]), (0, 0))
 
@@ -202,7 +211,9 @@ class ReplyTest(unittest.IsolatedAsyncioTestCase):
         return agent
 
     async def test_a_closed_ticket_ends_the_run(self) -> None:
-        agent = self.agent("---\ntype: feature\nphase: done\n---\n# Reserve\n")
+        agent = self.agent(
+            "---\ntype: feature\nphase: done\nstatus: done\n---\n# Reserve\n"
+        )
         action = await DeliveryAgent.route(agent, self.relay, 2, "Done.")
         self.assertEqual(action, ("finish", None))
         self.assertEqual((self.relay / "02-request.md").read_text(), "Done.")
@@ -223,7 +234,8 @@ class ReplyTest(unittest.IsolatedAsyncioTestCase):
     async def test_an_open_ticket_gets_the_same_approval_until_the_limit(self) -> None:
         # Text in the body never closes a ticket.
         agent = self.agent(
-            "---\ntype: feature\nphase: implement\n---\n# Reserve\n\nphase: done\n"
+            "---\ntype: feature\nphase: done\nstatus: in_progress\n---\n"
+            "# Reserve\n\nstatus: done\n"
         )
         for step in (1, MAX_REPLIES):
             self.assertEqual(
