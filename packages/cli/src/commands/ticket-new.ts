@@ -1,32 +1,17 @@
 /**
  * `safeword ticket new <slug>` — mint a Crockford Base32 ticket ID and create
  * the ticket folder at `<namespace-root>/tickets/{ID}-{slug}/ticket.md` (ticket 158).
- *
- * Replaces the prompt-driven "find highest folder + 1" instruction in the
- * ticket-system skill, which was a race condition across parallel sessions
- * and silently colliding across git branches.
- *
- * Identity routing (KKNFZA DGH59K): `provider:none` keeps the local minter
- * exactly as before; a configured GitHub/Linear provider mints identity from
- * the tracker (issue-first), keying the folder to the issue key. Epics always
- * route local — an epic is a safeword-internal coordination container whose
- * `children[]` reverse-index is over local folder ids, so its identity does not
- * off-board. `--parent` epic-linking composes on top of whichever route runs.
  */
 
 import nodePath from 'node:path';
 import process from 'node:process';
 
-import { effectsFromMutationJournal } from '../cli-protocol/mutation-effects.js';
 import { type CliResult, createResult } from '../cli-protocol/result.js';
-import { createTicketRouted, RoutedTicketCreationError } from '../ticket-create/index.js';
-import { buildWriterRegistry } from '../tracker-sync/clients.js';
-import { readTicketBridgeConfig } from '../tracker-sync/config.js';
 import { linkChildToEpic, validateEpicParent } from '../utils/epic-linker.js';
 import { cryptoIdMinter, type IdMinter } from '../utils/id-minter.js';
 import { resolveParentContract } from '../utils/product-plan-contract.js';
 import { normalizeSlug } from '../utils/slug.js';
-import { TicketIdCollisionError, type TicketType } from '../utils/ticket-writer.js';
+import { createTicket, TicketIdCollisionError, type TicketType } from '../utils/ticket-writer.js';
 
 const VALID_TYPES: ReadonlySet<TicketType> = new Set(['patch', 'task', 'feature', 'epic']);
 type ParsedTicketType = TicketType | undefined | 'invalid';
@@ -39,11 +24,9 @@ export interface TicketNewOptions {
   parent?: string;
   milestone?: string;
   parentJob?: string;
-  /** Adopt an existing tracker issue key as identity (issue-first providers only). */
-  issue?: string;
 }
 
-export async function createTicketResult(
+export function createTicketResult(
   slug: string,
   options: TicketNewOptions,
   cwd: string,
@@ -54,39 +37,32 @@ export async function createTicketResult(
     type = validateOptions(options, resolveType(options.type), cwd);
     normalizedSlug = normalizeSlug(slug);
   } catch (validationError) {
-    return createResult({
-      state: 'failed',
-      errors: [
-        {
-          code: 'TICKET_INPUT_INVALID',
-          message:
-            validationError instanceof Error ? validationError.message : String(validationError),
-          retryable: false,
-        },
-      ],
-    });
+    return Promise.resolve(
+      createResult({
+        state: 'failed',
+        errors: [
+          {
+            code: 'TICKET_INPUT_INVALID',
+            message:
+              validationError instanceof Error ? validationError.message : String(validationError),
+            retryable: false,
+          },
+        ],
+      }),
+    );
   }
 
   try {
-    const result = await createTicketRouted(
-      cwd,
-      {
-        slug: normalizedSlug,
-        type,
-        title: options.title,
-        goal: options.goal,
-        why: options.why,
-        parent: options.parent,
-        milestone: options.milestone,
-        parentJob: options.parentJob,
-        issue: options.issue,
-      },
-      {
-        config: readTicketBridgeConfig(cwd),
-        buildWriter: (provider, target) => buildWriterRegistry(provider, target)[provider],
-        minter: resolveMinter(),
-      },
-    );
+    const result = createTicket(cwd, resolveMinter(), {
+      slug: normalizedSlug,
+      type,
+      title: options.title,
+      goal: options.goal,
+      why: options.why,
+      parent: options.parent,
+      milestone: options.milestone,
+      parentJob: options.parentJob,
+    });
     const findings = [];
     if (options.parent !== undefined) {
       const linked = linkChildToEpic(cwd, result.id, options.parent);
@@ -98,63 +74,49 @@ export async function createTicketResult(
         });
       }
     }
-    const effects =
-      result.mutations.length === 0
-        ? {
-            files: [
-              {
-                kind: 'create',
-                target: nodePath.relative(cwd, result.ticketPath),
-                operation: 'write',
-              },
-              {
-                kind: 'create',
-                target: nodePath.relative(cwd, result.folderPath),
-                operation: 'mkdir',
-              },
-            ],
-          }
-        : effectsFromMutationJournal(result.mutations);
-    return createResult({
-      state: 'changed',
-      effects,
-      findings,
-      data: {
-        command: 'ticket new',
-        ticket_id: result.id,
-        folder: nodePath.relative(cwd, result.folderPath),
-        file: nodePath.relative(cwd, result.ticketPath),
-      },
-    });
-  } catch (creationError) {
-    const partialMutations =
-      creationError instanceof RoutedTicketCreationError ? creationError.mutations : [];
-    const changed = partialMutations.length > 0;
-    return createResult({
-      state: 'failed',
-      changed,
-      effects: effectsFromMutationJournal(partialMutations),
-      errors: [
-        {
-          code:
-            creationError instanceof TicketIdCollisionError
-              ? 'TICKET_ID_COLLISION'
-              : 'TICKET_CREATE_FAILED',
-          message: errorMessage(creationError),
-          retryable: !(creationError instanceof TicketIdCollisionError),
-        },
-      ],
-      recovery: changed
-        ? [
+    return Promise.resolve(
+      createResult({
+        state: 'changed',
+        effects: {
+          files: [
             {
-              command: 'safeword tracker sync',
-              description:
-                'Reconcile the pending tracker reference before retrying ticket creation.',
-              requiresHuman: false,
+              kind: 'create',
+              target: nodePath.relative(cwd, result.ticketPath),
+              operation: 'write',
             },
-          ]
-        : [],
-    });
+            {
+              kind: 'create',
+              target: nodePath.relative(cwd, result.folderPath),
+              operation: 'mkdir',
+            },
+          ],
+        },
+        findings,
+        data: {
+          command: 'ticket new',
+          ticket_id: result.id,
+          folder: nodePath.relative(cwd, result.folderPath),
+          file: nodePath.relative(cwd, result.ticketPath),
+        },
+      }),
+    );
+  } catch (creationError) {
+    return Promise.resolve(
+      createResult({
+        state: 'failed',
+        changed: false,
+        errors: [
+          {
+            code:
+              creationError instanceof TicketIdCollisionError
+                ? 'TICKET_ID_COLLISION'
+                : 'TICKET_CREATE_FAILED',
+            message: errorMessage(creationError),
+            retryable: !(creationError instanceof TicketIdCollisionError),
+          },
+        ],
+      }),
+    );
   }
 }
 

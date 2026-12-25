@@ -40,8 +40,7 @@ import {
   ticketListHandler,
   ticketNewHandler,
   ticketReconcileParentHandler,
-  trackerHandler,
-} from './tracker-ticket-handlers.js';
+} from './ticket-handlers.js';
 
 function notConfigured(command: string): CliResult {
   return createResult({
@@ -616,8 +615,6 @@ const HANDLERS: Readonly<Record<string, CommandHandler>> = {
   'project test-execution remote setup': remoteWorkflowSetupHandler,
   'project test-execution remote disable': remoteWorkflowDisableHandler,
   'project lint-gherkin': lintGherkinHandler,
-  'tracker sync': invocation => trackerHandler('tracker sync', invocation),
-  'tracker connect': invocation => trackerHandler('tracker connect', invocation),
   'codex migrate': invocation => codexMutationHandler('codex migrate', invocation),
   'codex install': invocation => codexMutationHandler('codex install', invocation),
   'codex bootstrap': codexBootstrapHandler,
@@ -666,10 +663,6 @@ const HANDLERS: Readonly<Record<string, CommandHandler>> = {
   'retro reconcile': retroReconcileHandler,
   'retro-relay-retry': retroRelayRetryHandler,
   'retro-relay-discard': retroRelayDiscardHandler,
-  boundary: () =>
-    Promise.resolve(
-      createResult({ state: 'healthy', data: { command: 'boundary', internal: true } }),
-    ),
   'hook scenario-handoff': () =>
     Promise.resolve(
       createResult({

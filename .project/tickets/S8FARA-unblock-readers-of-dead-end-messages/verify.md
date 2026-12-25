@@ -16,7 +16,7 @@ Run on 2026-12-25, 20:04 to 20:26 UTC, on this change combined with `reopen-clos
 **Parent Epic:** N/A
 **Reconcile:** ✅ No pattern deviation
 **Experience:** ✅ No new friction. Walked a reader from each blocking message to the step it names; worst step = the command that records a review is long and has four values to fill in; new steps vs before = 0
-**Surface Evidence:** ✅ Every command the messages name was run with `--help` on this code and exists. `tracker connect linear` was run in an empty project: it says Safeword cannot connect Linear yet, names what works, and exits 1 as before
+**Surface Evidence:** ✅ Every command the messages name was run with `--help` on this code and exists.
 **Evidence limits:** ⚠️ The other messages were checked by tests and by reading the code around them, not by triggering each one by hand. The dependency audit exits 1 for moderate notices in libraries this change does not touch
 
 ## Checked again on the pushed commit
@@ -32,7 +32,7 @@ On 2026-12-25, between 20:28 and 21:15 UTC, on commit `15c10f20f5`: Safeword's c
 | The cleanup error names its file                                         | `cleanup.test.ts`: five damaged records, each named in its error                                                              |
 | A stuck checklist update names its lock file                             | `delivery-checklist-update.test.ts`                                                                                           |
 | A proof with no current quality review gets the command to run           | `delivery-checklist-cli.test.ts`, with a file name that contains a space; it failed before each of the two fixes                                                                    |
-| Each approved message replaced its old text                                           | `message-inventory.md`: all 39 approved messages compared with the merged code. 33 are in, 6 are left out                                                                                   |
+| Each approved message replaced its old text                                           | `message-inventory.md`: all 39 approved messages compared with the merged code. 29 are in, 10 are left out                                                                                   |
 | Generated copies are in sync                                             | `check-generated-surfaces.ts` reported all 5 current after the last source change                                             |
 
 The ticket's log records these tests failing on the old wording (2026-12-23, and 2026-12-25 for the quality review one).
@@ -40,6 +40,7 @@ The ticket's log records these tests failing on the old wording (2026-12-23, and
 ## Changed while merging with `main`
 
 - The OpenCode messages are left out, because pull request 44 replaced that integration.
+- Four tracker messages were dropped, because pull request 56 removed that feature while this change was waiting to land. No remaining message names anything that pull request removed.
 - Continuing a review also works from Antigravity, so that message now lists it.
 - A proof can now rest on a quality review. When that review is missing, the message gives the command to run it, built by the same function as the other review commands.
 

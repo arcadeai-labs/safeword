@@ -2,7 +2,7 @@
  * Handlers for the `retro` command family and the relay recovery commands.
  *
  * A sibling module rather than inline in public-handlers.ts, matching
- * tracker-ticket-handlers.ts: the routing table stays in one place while each
+ * ticket-handlers.ts: the routing table stays in one place while each
  * domain owns its handlers. Heavy implementations stay behind dynamic imports
  * so the dispatch layer remains cheap to load.
  */

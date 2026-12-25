@@ -433,7 +433,6 @@ export const SAFEWORD_TRANSIENT_PATHS: readonly string[] = [
   '.safeword/retro-attempts/',
   '.safeword/retro-drafts/',
   '.safeword/self-reports/',
-  '.safeword/boundary-audit.jsonl',
   // Native Claude plugin state. Session state moved to ${CLAUDE_PLUGIN_DATA}
   // (issue #3787), so what remains here is the quarantine of legacy files the
   // cleanup retired, plus the pre-0.84 layout until first adoption removes it.
@@ -465,6 +464,7 @@ const RETIRED_TRANSIENT_PATHS: readonly string[] = [
   // Now one file per working tree (#5467).
   '.project/closeout-session-binding.json',
   '.safeword-project/closeout-session-binding.json',
+  '.safeword/boundary-audit.jsonl',
 ];
 
 /**
@@ -658,37 +658,8 @@ const SHARED_FILING_INVARIANTS = [
 // (Keep this string minimal: an equivalent-but-reformatted regex fails the pin.)
 const SESSION_TOKEN_RULE = [String.raw`.replaceAll(/[^\w.-]/g, '_').slice(0, 80) || 'unknown'`];
 
-/** Marker substring identifying a boundary-gate shim line (ZJMZ50). */
+/** Marker substring identifying a retired boundary-gate shim line (ZJMZ50). */
 const BOUNDARY_SHIM_MARKER = '# Safeword boundary gate';
-
-/**
- * The armored boundary-gate invocation, shared by every hook manager so the
- * safety semantics can never drift: the `[ -x … ]` guard keeps a fresh clone
- * (no node_modules) silent, and `|| true` keeps a crashing gate from blocking
- * (warn-only contract, TB1.R4). Husky appends it via the textPatch below;
- * the lefthook/pre-commit snippets interpolate it in hook-nudge.ts.
- */
-export function boundaryShimCommand(at: 'commit' | 'push'): string {
-  return `[ -x node_modules/.bin/safeword ] && node_modules/.bin/safeword boundary --at ${at} || true`;
-}
-
-/**
- * One-line boundary-gate shim for a husky hook file (see the textPatches
- * entry comment for the full design rationale). The marker is a trailing sh
- * comment on the command line itself, so the block IS the marker line.
- */
-function boundaryShimPatch(at: 'commit' | 'push'): TextPatchDefinition {
-  return {
-    operation: 'append',
-    content: `${boundaryShimCommand(at)} ${BOUNDARY_SHIM_MARKER}: warn-only; removed by \`safeword uninstall --agents=none\`\n`,
-    marker: BOUNDARY_SHIM_MARKER,
-    rerender: true,
-    // A hook file that setup alone created holds nothing but the shim after
-    // unpatch — delete it rather than leave an empty husk (TB1.R5).
-    removeFileIfContentEquals: ['', '\n'],
-    when: ctx => ctx.hookManager === 'husky',
-  };
-}
 
 /** The canonical schema is plugin-only for Codex. */
 export const SAFEWORD_SCHEMA: SafewordSchema = {
@@ -843,6 +814,8 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/templates/task-spec-template.md',
     '.safeword/templates/ticket-template.md',
     '.safeword/templates/work-log-template.md',
+    '.safeword/boundary-audit.jsonl',
+    '.safeword/tracker-map.json',
     // Legacy Codex assets are intentionally absent. Generic maintenance must
     // preserve them until explicit, proof-gated migration finalization.
   ],
@@ -1563,18 +1536,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
 
   // Text files where we patch specific content
   textPatches: {
-    // Boundary-gate shims for husky hosts (ZJMZ50, #810 child 2). One line,
-    // all logic in the versioned CLI: explicit .bin path (husky's PATH
-    // prepend is relative — worktree-unsafe, 9P3VVH), existence-guarded
-    // (fresh clones), whole-line `|| true` (husky runs hooks with sh -e, so
-    // an unguarded failure would BLOCK the commit — TB1.R4). The marker rides
-    // the line as a trailing comment, which makes the whole block the marker
-    // line: rerender then heals ANY future line change in place
-    // (rerenderBlockLines excludes marker lines). Gated to the husky world —
-    // lefthook/pre-commit/bare hosts get a printed nudge instead, and
-    // `when` never gates unpatch, so reset still strips after a migration.
-    '.husky/pre-commit': boundaryShimPatch('commit'),
-    '.husky/pre-push': boundaryShimPatch('push'),
     '.gitignore': {
       operation: 'append',
       content: `\n# Safeword - Local cache and transient state\n${GITIGNORE_BLOCK_PATHS.join('\n')}\n`,
@@ -1650,6 +1611,18 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
       operation: 'prepend',
       content: CLAUDE_MD_IMPORT_BLOCK,
       marker: '@./.safeword/SAFEWORD.md',
+    },
+    '.husky/pre-commit': {
+      operation: 'append',
+      content: '',
+      marker: BOUNDARY_SHIM_MARKER,
+      removeFileIfContentEquals: ['', '\n'],
+    },
+    '.husky/pre-push': {
+      operation: 'append',
+      content: '',
+      marker: BOUNDARY_SHIM_MARKER,
+      removeFileIfContentEquals: ['', '\n'],
     },
   },
 

@@ -20,7 +20,6 @@ import {
   type Split,
 } from '../ticket-split/prepare.js';
 import { parseSplitPlan, type SplitChild } from '../ticket-split/rules.js';
-import { readTicketBridgeConfig } from '../tracker-sync/config.js';
 import { resolveNamespaceRoot } from '../utils/configured-paths.js';
 import { collectExecutableFeatureDirectories } from '../utils/feature-source.js';
 import { resolveTicketDirectory } from '../utils/product-plan-contract.js';
@@ -212,10 +211,6 @@ export function splitTicketResult(root: string, id: string, file: string): CliRe
   try {
     if (!/^[\w.-]+$/u.test(id) || id === '.' || id === '..') throw new Error('Invalid ticket ID.');
     const cwd = realpathSync(root);
-    if (readTicketBridgeConfig(cwd).provider !== 'none')
-      throw new Error(
-        'This split requires local ticket identities; the configured tracker needs its own split workflow.',
-      );
     const planBytes = readFileSync(path.resolve(cwd, file), 'utf8');
     const plan = parseSplitPlan(JSON.parse(planBytes));
     const relative = path.relative(

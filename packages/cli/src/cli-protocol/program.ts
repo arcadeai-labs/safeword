@@ -26,16 +26,6 @@ function isCommanderError(value: unknown): value is CommanderError {
 }
 
 function registerInternalCommands(program: Command): void {
-  const boundaryDefinition = findCommandDefinition('boundary');
-  const boundary = program
-    .command(boundaryDefinition.registration.syntax, { hidden: true })
-    .description(boundaryDefinition.description);
-  addDefinitionOptions(boundary, boundaryDefinition);
-  boundary.action(async options => {
-    const { boundary: runBoundary } = await import('../commands/boundary.js');
-    await runBoundary(options);
-  });
-
   const hookDefinition = findCommandDefinition('hook codex');
   const hookFamily = commandFamilies.find(family => family.route === 'hook');
   if (hookFamily === undefined) throw new Error('Missing hook command family contract');

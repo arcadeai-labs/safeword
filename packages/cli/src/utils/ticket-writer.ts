@@ -21,7 +21,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
-import type { TrackerReference } from '../tracker-sync/types.js';
 import { resolveTicketsDirectory } from './configured-paths.js';
 import { getTemplatesDirectory } from './fs.js';
 import type { IdMinter } from './id-minter.js';
@@ -68,36 +67,6 @@ export class TicketIdCollisionError extends Error {
   }
 }
 
-/** A tracker-minted identity for issue-first creation. */
-export interface MintedIdentity {
-  /** The canonical ticket id — the tracker's own issue key. */
-  id: string;
-  /** The recorded reference, for the caller to persist in the tracker-map. */
-  ref?: TrackerReference;
-}
-
-/** Mints identity from the tracker (the network boundary). Injected for tests. */
-export type IdentitySource = () => Promise<MintedIdentity>;
-
-const SAFE_TRACKER_IDENTITY = /^[A-Z0-9][\w.-]*$/i;
-const WINDOWS_RESERVED_DEVICE_WITH_EXTENSION = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])\./i;
-
-/**
- * Tracker identities become part of a ticket folder name. Keep that boundary
- * deliberately narrower than platform path syntax: GitHub numbers, Linear
- * keys, and UUIDs all fit, while separators, drive prefixes, dot segments, and
- * control characters cannot reach path normalization. A bare Windows device
- * name is safe after the required `-${slug}` suffix; a device name followed by
- * a period remains reserved even after that suffix and must be rejected.
- */
-function assertSafeTrackerIdentity(id: string): void {
-  if (!SAFE_TRACKER_IDENTITY.test(id) || WINDOWS_RESERVED_DEVICE_WITH_EXTENSION.test(id)) {
-    throw new Error(
-      `Tracker returned "${JSON.stringify(id)}", which is not a safe ticket identity.`,
-    );
-  }
-}
-
 export function createTicket(
   cwd: string,
   minter: IdMinter,
@@ -107,42 +76,6 @@ export function createTicket(
   const { id, folderPath } = mintAndClaim(ticketsDirectory, minter, options.slug);
   const { ticketPath } = writeTicketContents(folderPath, id, options);
   return { id, folderPath, ticketPath };
-}
-
-/**
- * Issue-first creation (KKNFZA TB1.AC1): identity is minted from the tracker
- * BEFORE any folder exists, so a failed mint leaves no orphan. The folder is
- * keyed to the tracker's issue key. The returned `ref` is the caller's to
- * persist in the tracker-map. No retry loop: a tracker key is unique by
- * construction (an existing folder for it surfaces as a normal EEXIST).
- */
-export async function createIssueFirstTicket(
-  cwd: string,
-  options: NewTicketOptions,
-  identity: IdentitySource,
-  onMinted?: (minted: MintedIdentity) => void,
-): Promise<NewTicketResult & { ref?: TrackerReference }> {
-  const minted = await identity();
-  assertSafeTrackerIdentity(minted.id);
-  // Hook fires after the issue is minted but BEFORE any folder is written, so a
-  // caller can persist a `pending` ref first: then a folder on disk always implies
-  // a map entry, and a later sync reconciles instead of double-creating (narrows
-  // the Decision-C partial-create window to "minted, nothing local written").
-  onMinted?.(minted);
-  const ticketsDirectory = ensureTicketsDirectory(cwd);
-  const folderPath = nodePath.join(ticketsDirectory, `${minted.id}-${options.slug}`);
-  try {
-    mkdirSync(folderPath);
-  } catch (error: unknown) {
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
-      throw new Error(`A ticket folder already exists for ${minted.id} (${folderPath}).`, {
-        cause: error,
-      });
-    }
-    throw error;
-  }
-  const { ticketPath } = writeTicketContents(folderPath, minted.id, options);
-  return { id: minted.id, folderPath, ticketPath, ref: minted.ref };
 }
 
 function ensureTicketsDirectory(cwd: string): string {

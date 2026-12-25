@@ -151,7 +151,6 @@ const PENDING: Record<string, string> = {
   'src/self-report-capture.ts': 'PR 4',
   'src/claude-plugin/runtime/dispatch.ts': 'PR 4',
   'src/codex-plugin/operations.ts': 'PR 4',
-  'src/tracker-connect/run.ts': 'PR 4',
   // Skill helper scripts: an explicit project argument, else the process cwd.
   'templates/hooks/audit-principle-trace.ts': 'PR 4',
   'templates/hooks/dependency-bootstrap.ts': 'PR 4',
