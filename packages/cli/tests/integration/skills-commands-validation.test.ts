@@ -914,13 +914,7 @@ describe('Validation Logic Tests', () => {
  */
 describe('Skill invocation contract', () => {
   const HUMAN_ONLY_SKILLS = ['explain', 'spike'];
-  const SKILL_ONLY_SKILLS = [
-    'finish-review',
-    'retro-filer',
-    'tdd-review',
-    'testing',
-    'ticket-system',
-  ];
+  const SKILL_ONLY_SKILLS = ['finish-review', 'retro-filer', 'tdd-review', 'testing'];
 
   const skillNames = getSkillDirectories();
 
