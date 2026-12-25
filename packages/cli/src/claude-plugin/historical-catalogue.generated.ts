@@ -54,7 +54,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/pr-readiness/SKILL.md':
         '42fc32b8bef9a50d85c5d9ac81dcb3edab91f9d92c3e6bfe842fbabba2eed749',
       '.claude/skills/quality-review/SKILL.md':
-        '722bef588cefda56ee9bf4347d3f1db2f90309bb100cff11e1933d964e827128',
+        '3a2e881654f9c2c6163b74898a58d5b6a1250cdebdf37996d25635d9eeea3454',
       '.claude/skills/refactor/SKILL.md':
         'a51a858fb13b50cbc86789edbde8a39e364b5cdd7d5d3b025d555d90b221760e',
       '.claude/skills/retro-filer/SKILL.md':
@@ -62,11 +62,9 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/retro/SKILL.md':
         'b6e4e298157182a4b89f1bf523e58af7059a31222050fb832bdab7cb9152a5a5',
       '.claude/skills/review-spec/REVIEW.md':
-        '9a501ac9b7b545d33ee1053544fc196045e1a871e6939d5c5515477c7143a26d',
+        '9b40be49b41b79bfbf4bd066e3906a50b57f465996e47c99d929ffb1b6cb53b0',
       '.claude/skills/review-spec/SKILL.md':
-        'a239c92a3332d8cc2eda96cfab02643f35e6d04cc9d323b066fe3116e0ddbca7',
-      '.claude/skills/self-review/SKILL.md':
-        'ad2be508b31643507792ca708d018532b1343ac3c24b95b77b972df62c48f2d0',
+        '2836d12a9d80cb2ace5960d531c691069f1f1906fa8cdf74e537a1b98b37c06c',
       '.claude/skills/spike/SKILL.md':
         '905aab56037ad5a258bafa91cb2ebf05cff1acffbc9e1fd6f7a1f27230672f37',
       '.claude/skills/tdd-review/SKILL.md':
@@ -79,8 +77,6 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
         '636d982f7d05444417582f7bc4091db4baa8aa2316f9677f0312c26fa8b69f42',
     },
     hook_files: {
-      '.safeword/hooks/post-tool-bypass-warn.ts':
-        '33b1be799f57901e247c9b5478b56e42a727178ad99eebba09ce18a637f69956',
       '.safeword/hooks/post-tool-dependency-readiness.ts':
         '6418539671ace93e5df04b4ee4d74b9f28b241ec81bbcf2588017702d3b092f6',
       '.safeword/hooks/post-tool-lint.ts':
@@ -90,11 +86,11 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/post-tool-skill-nudge.ts':
         'd71158796facccdd5cbf7b64f460b36ebef0b92c41ee3a2f2a09625483e7af39',
       '.safeword/hooks/post-tool-sync-learnings.ts':
-        '0bb2a936c94bd99afec58b62b933e8ce097c4aea115f6844a9688f709d66a85f',
+        '3efcdfd1a515457bdc53b65bb76fe40e420e1afc2bec0073f38edf39e927a65b',
       '.safeword/hooks/post-tool-work-log.ts':
         'd7b4508fa0e3f190c9c8c83d01a08e60fd41330b8f62f7f51376f89423998766',
       '.safeword/hooks/pre-tool-architecture-stage.ts':
-        'dbb2fa14ce934ec71e31d7a9258247b4e42684ac69154d96b9fadd2cc18ad9d4',
+        '53ba124f0e8a93094cecda5f30cb68d7447b63390150982ad2aebb76087d8a3e',
       '.safeword/hooks/pre-tool-config-guard.ts':
         '6cf974642f71ee8091f19a8d8c68246f4a2dcdba86c7f5966ea22f992c43636a',
       '.safeword/hooks/pre-tool-dependency-readiness.ts':
@@ -102,11 +98,11 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/pre-tool-git-bare-fix.sh':
         '0c75b7be01af1312cbbe86cf5964fb23520c8b9ef90f49075dd74e27ba58d414',
       '.safeword/hooks/pre-tool-quality.ts':
-        'b41117f2c03a5f3fb7ad0b6d01fb0a04ac2232d97395e42febbfeeabb5532604',
+        '39ac8a05ba0372752fda2dd7f6ce9d7757b0aaa2d79199a855d5547b1208a62c',
       '.safeword/hooks/pre-tool-stale-main.ts':
         '6a7c2d75a9955f661f620ee20f4210bec09fa206625d84363cd0376fc56fdf5d',
       '.safeword/hooks/prompt-questions.ts':
-        '9530f46a7a6fe6128d6b50bd682e119a28512fb2d01c4ed9ed74f7a07ed0fc66',
+        'bd4f0962a009b2f8a168a0830e2e4afff84aa605fc274c31468790fc2326ba85',
       '.safeword/hooks/prompt-retro-nudge.ts':
         '78353d6f47adb0ed9969e83b40429d5792a98789dff67ec0bc4d5a024b1da457',
       '.safeword/hooks/prompt-timestamp.ts':
@@ -122,7 +118,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/session-cleanup-quality.ts':
         'cfabcc1d6b07b9423f497d32624e99824631131c3749ae1d1ff615b054d49e64',
       '.safeword/hooks/session-compact-context.ts':
-        '9b5276e301d827172bc25bb19e72a52de36eab53b49e7b9bf9385e407e0f851b',
+        'a4510b6f43d2cc83d62d05341f5b74f881a7d393375aa679fc89c7d9567ee105',
       '.safeword/hooks/session-dependency-readiness.ts':
         '12f2c4e6d598ba26a385d534c146d56788b04e71605e917cbdf3f9f254571c31',
       '.safeword/hooks/session-lint-check.ts':
@@ -136,9 +132,9 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/session-version.ts':
         '86dcaa6afab2b74c42328b6fccc974c9eec8d7faba8cdf4086c8d464aa1828a1',
       '.safeword/hooks/stop-quality.ts':
-        'a0f9a8f60552c5ef56aa5710a7ce622b74bc4a9542829cb558df48913a0ea62e',
+        '1e5fd0820ad9d0c1d13641fbea71bf4b994eca82f37cb52a2e33def2e661212f',
       '.safeword/hooks/stop-reentry.ts':
-        'a84d34d0798c83177d6ccc733299e9632e8485b700ef92ec53f153d68a1cfba5',
+        'ec3e6bb89ca100796aca9337daf9f854d8d920c544b0e2f9f7d9e3b78bc09aa3',
       '.safeword/hooks/stop-retro-filing.ts':
         'e9c1d905b4f394d04a97e6892a8f8ecb9c44d067c31c86a39590c2e5b450c05a',
       '.safeword/hooks/stop-retro.ts':
@@ -187,7 +183,6 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
         '02e010df74c5114d87b115f0252fbda3a5dd8610fb5e7177c116a4cc9ea8c088',
         '49e2bc8bce947a8c427873963acab1bc872b11cda942e6a6617ec5af4d30a0cc',
         '4537a8fa49d8fc6cb7b604789be118adc89ec6b69c56a2d2753c26ba408bb0fe',
-        '2e0ec239ca638a9b4621493ef341d382054473fdac613fcbb876420a1b6fde59',
         '1161ed35ca2d43cccf62773b926add8982e4bc8d375412a8ba5e9ca99c34241e',
         '7a318d747884bb53ecc1d4578c79772ececfb786ae3c9cba823cafb3095a743c',
         'ebbc830c0c899a3ec0ab44564ae1db5e9566a2753b71e818bcd906c9bfdad823',

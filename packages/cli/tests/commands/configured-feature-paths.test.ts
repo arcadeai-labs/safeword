@@ -92,7 +92,7 @@ describe('codify finds a feature source in a configured directory (TB2.AC1)', ()
   it(
     'bdd-lane-collision-detection-and-paths.TB2.AC1.codify_reads_the_configured_directory',
     async () => {
-      const result = await runCli(['codify', 'DEMO01'], { cwd: directory });
+      const result = await runCli(['project', 'codify', 'DEMO01'], { cwd: directory });
       expect(result.exitCode, result.stderr).toBe(0);
       expect(result.stdout).toContain('configured location scenario');
     },
@@ -117,7 +117,7 @@ describe('lint-gherkin lints configured and default directories together (TB2.AC
   it(
     'bdd-lane-collision-detection-and-paths.TB2.AC1.violations_in_both_directories_are_reported',
     async () => {
-      const result = await runCli(['lint-gherkin'], { cwd: directory });
+      const result = await runCli(['project', 'lint-gherkin'], { cwd: directory });
       expect(result.exitCode).toBe(1);
       const output = `${result.stdout}\n${result.stderr}`;
       expect(output).toContain('features/default-dir.feature');
@@ -145,7 +145,7 @@ describe('an unparseable config file falls back to default discovery (TB2.AC3)',
   it(
     'bdd-lane-collision-detection-and-paths.TB2.AC3.default_directory_violation_is_still_reported',
     async () => {
-      const result = await runCli(['lint-gherkin'], { cwd: directory });
+      const result = await runCli(['project', 'lint-gherkin'], { cwd: directory });
       expect(result.exitCode).toBe(1);
       const output = `${result.stdout}\n${result.stderr}`;
       expect(output).toContain('features/default-dir.feature');

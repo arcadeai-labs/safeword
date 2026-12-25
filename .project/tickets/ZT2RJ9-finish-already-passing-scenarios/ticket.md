@@ -73,3 +73,4 @@ Evidence: James Shore says an unexpected pass needs investigating as much as an 
 - 2026-12-24T17:30Z Found: the `REFACTOR skip:` problem left out of scope here cost more than expected. In both real builds it forced the scenarios and both plans to be reviewed again, about $2.70 for Codex and at least $1.50 for Claude.
 - 2026-12-24T23:09Z Found: a real Codex build (`release-codex-6`) passed the release check, ticket closed. One scenario already passed, and Claude approved a temporary break for it. Codex also wrote a `RED skip:` row there, which the guide says not to do, so the scenarios were reviewed once more.
 - 2026-12-25T02:49Z Found: a real Claude build (`release-claude-6`) passed the release check, ticket closed. It used a temporary break for 7 of its 10 scenarios, and Codex approved each one.
+- 2026-12-25T04:20Z Found: a real Codex build (`release-codex-7`) passed too. It used a temporary break for two of its five scenarios, and Claude approved both.

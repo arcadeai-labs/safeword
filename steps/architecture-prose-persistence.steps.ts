@@ -44,7 +44,7 @@ function makeModule(world: ProseWorld, name: string, base = dir(world)): void {
 }
 
 function heal(world: ProseWorld): void {
-  const result = spawnSync('bun', [CLI_PATH, 'architecture'], {
+  const result = spawnSync('bun', [CLI_PATH, 'project', 'architecture'], {
     cwd: dir(world),
     encoding: 'utf8',
     // This scenario performs repeated CLI heals and exceeded 30s once under

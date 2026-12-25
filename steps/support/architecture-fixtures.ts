@@ -38,7 +38,7 @@ export function writeJson(path: string, value: unknown): void {
 
 /** Drive the real `safeword architecture` CLI in the world's project dir; record exit + combined output. */
 export function runArchitecture(world: ArchitectureWorld, args: string[] = []): void {
-  const result = spawnSync('bun', [CLI_PATH, 'architecture', ...args], {
+  const result = spawnSync('bun', [CLI_PATH, 'project', 'architecture', ...args], {
     cwd: worldDir(world),
     encoding: 'utf8',
     timeout: 30_000,

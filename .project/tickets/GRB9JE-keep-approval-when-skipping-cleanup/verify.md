@@ -1,11 +1,11 @@
 # Verify: keep-approval-when-skipping-cleanup (GRB9JE)
 
-Run on 2026-12-25, 03:11 to 03:33 UTC, on this change combined with `rerun-scenario-review-after-fallback` (AGF2NJ) and `finish-already-passing-scenarios` (ZT2RJ9). Nothing changed after the run except this ticket's own files.
+Run on 2026-12-25, 04:33 to 04:49 UTC, on this change combined with `rerun-scenario-review-after-fallback` (AGF2NJ), `finish-already-passing-scenarios` (ZT2RJ9) and public `main` at `e78c4b13f`. Nothing changed after the run except this ticket's own files. The totals are lower than in earlier runs because pull request 50, now in `main`, removed features and their tests.
 
 ## Verify Checklist
 
-**Test Suite:** ✓ 12485/12485 tests pass (21 skipped)
-**Gherkin:** ✅ Acceptance lane passes (601 of 601 scenarios)
+**Test Suite:** ✓ 12277/12277 tests pass (21 skipped)
+**Gherkin:** ✅ Acceptance lane passes (550 of 550 scenarios)
 **Build:** ✅ Success
 **Lint:** ✅ Clean
 **Typecheck:** ✅ Clean
@@ -16,7 +16,7 @@ Run on 2026-12-25, 03:11 to 03:33 UTC, on this change combined with `rerun-scena
 **Parent Epic:** N/A
 **Reconcile:** ✅ No pattern deviation
 **Experience:** ✅ No new friction. Walked an assistant from ticking `REFACTOR skip: <reason>`, through adding the final cleanup section as the template writes it, to closing the ticket; worst step = none added; new steps vs before = 0, and no repeat review along the way
-**Surface Evidence:** ⚠️ The Codex hook and the review status command are covered by tests. Real builds passed on earlier versions: Codex on `a46a89590`, Claude on `4985067c1`. Neither has run on this final version, which differs from Claude's only by accepting the template's `---` divider
+**Surface Evidence:** ⚠️ The Codex hook and the review status command are covered by tests. Real builds passed: Codex on `9da6bcf3a`, which has all of this ticket's code, and Claude on `4985067c1`, which lacks only the `---` divider fix. Neither has run with pull request 50 merged in
 **Evidence limits:** ⚠️ The dependency audit exits 1 for one moderate notice in a docs-site library this change does not touch. CI blocks only high ones
 
 ## Before and after
@@ -33,4 +33,4 @@ Run on 2026-12-25, 03:11 to 03:33 UTC, on this change combined with `rerun-scena
 
 The `verify` and `done` row applies when the scenarios were reviewed again after the user approved them. Before that, the user's saved approval already covers every phase.
 
-Codex reviewed the finished change as a different agent and approved it with no findings (review `c0903ab7-ff56-40e9-ad8b-0ddf282996a4`).
+Codex reviewed the finished change as a different agent and approved it with no findings, before the merge (review `c0903ab7-ff56-40e9-ad8b-0ddf282996a4`) and after it (review `02a95315-08ba-404e-835b-6aa31278c9d8`).

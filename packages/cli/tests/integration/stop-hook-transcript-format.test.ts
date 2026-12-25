@@ -38,7 +38,7 @@ import {
   writeSessionState,
 } from '../helpers/stop-hook';
 
-// Run the hook directly from the safeword source tree — no runCli(['setup']) needed.
+// Run the hook directly from the safeword source tree — no runCli(['install']) needed.
 // This matches the pattern used in quality-gates.test.ts.
 const FIXTURE_PATH = nodePath.join(import.meta.dirname, '../fixtures/stop-hook-transcript.jsonl');
 const STOP_QUALITY = nodePath.resolve(
@@ -328,14 +328,14 @@ describe('Stop Hook: Frozen Transcript Format Compatibility', () => {
         '**CONFIDENT** — The change is ready.',
         '**Decided:** Keep the focused patch.',
         '**Open:** Choose a release channel.',
-        '**Next:** Choice: beta or stable. Recommendation: choose beta. Reason: beta limits exposure. Impact: beta delays stable by one day. Reply: `beta` or `stable`.',
+        '**Next:** TBD.',
       ].join('\n\n'),
     );
 
     expect(result.status).toBe(0);
     const parsed = JSON.parse(result.stdout.trim()) as { decision?: string; reason?: string };
     expect(parsed.decision).toBe('block');
-    expect(parsed.reason).toContain('canonical Open route');
+    expect(parsed.reason).toContain('concrete handoff');
   });
 
   it('detects edits and triggers quality review from real-format transcript', () => {
@@ -844,7 +844,9 @@ describe('Stop Hook: Ticket Resolution Context', () => {
     expect(result.status).toBe(0);
     const parsed = JSON.parse(result.stdout.trim());
     expect(parsed.decision).toBe('block');
-    expect(parsed.reason).toContain('no recognized verdict');
+    expect(parsed.reason).toContain('Missing: terminal paragraph.');
+    expect(parsed.reason).toContain('**Next:**');
+    expect(parsed.reason).toContain('**Need:**');
     expect(parsed.reason).toContain('**CONFIDENT**');
     expect(parsed.reason).toContain('**BLOCKED**');
     expect(parsed.reason).toContain('what changed, what was checked, and the concrete result');
@@ -885,7 +887,7 @@ describe('Stop Hook: Ticket Resolution Context', () => {
     expect(result.status).toBe(0);
     const parsed = JSON.parse(result.stdout.trim()) as { decision?: string; reason?: string };
     expect(parsed.decision).toBe('block');
-    expect(parsed.reason).toContain('no recognized verdict');
+    expect(parsed.reason).toContain('Missing: terminal paragraph.');
   });
 
   it('uses the active phase evidence and only the recognized verdict shape', () => {

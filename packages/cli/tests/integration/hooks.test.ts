@@ -814,6 +814,84 @@ describe('E2E: UserPromptSubmit Hooks', () => {
       }
     });
 
+    it('deduplicates unchanged session reminders across consecutive prompts and re-arms after compaction', () => {
+      const sessionId = 'dedup-prompt-reminders';
+      const statePath = `.project/quality-state-${sessionId}.json`;
+      setupIssuesDirectory(shared.projectDirectory, [
+        {
+          id: 'DEDUP1',
+          type: 'task',
+          phase: 'implement',
+          status: 'in_progress',
+          lastModified: VERIFIED_AT,
+        },
+      ]);
+      writeTestFile(
+        shared.projectDirectory,
+        statePath,
+        JSON.stringify({
+          activeTicket: 'DEDUP1',
+          recentFailures: [],
+          stopQualityReviewAwaitingUserPrompt: true,
+        }),
+      );
+
+      try {
+        const first = runPromptQuestionsHook(
+          shared.projectDirectory,
+          JSON.stringify({ session_id: sessionId, prompt: 'First turn' }),
+        );
+        expect(first.exitCode).toBe(0);
+        expect(first.stdout).toContain('Contribute before asking');
+        expect(first.stdout).toContain('Phase: implement.');
+
+        // Re-arm the idle Stop-review marker without changing phase: the second
+        // turn must still clear the marker while staying quiet on unchanged reminders.
+        const savedAfterFirst = JSON.parse(readTestFile(shared.projectDirectory, statePath)) as {
+          lastPromptReminderKey?: string;
+        };
+        expect(savedAfterFirst.lastPromptReminderKey).toBeTruthy();
+        writeTestFile(
+          shared.projectDirectory,
+          statePath,
+          JSON.stringify({
+            ...savedAfterFirst,
+            stopQualityReviewAwaitingUserPrompt: true,
+          }),
+        );
+
+        const second = runPromptQuestionsHook(
+          shared.projectDirectory,
+          JSON.stringify({ session_id: sessionId, prompt: 'Second turn in same phase' }),
+        );
+        expect(second.exitCode).toBe(0);
+        expect(second.stdout.trim()).toBe('');
+        expect(JSON.parse(readTestFile(shared.projectDirectory, statePath))).toMatchObject({
+          stopQualityReviewAwaitingUserPrompt: false,
+        });
+
+        // Compaction clears lastPromptReminderKey so the next prompt re-anchors.
+        const compactResult = spawnSync('bun', ['.safeword/hooks/session-compact-context.ts'], {
+          input: JSON.stringify({ session_id: sessionId, cwd: shared.projectDirectory }),
+          cwd: shared.projectDirectory,
+          env: { ...process.env, CLAUDE_PROJECT_DIR: shared.projectDirectory },
+          encoding: 'utf8',
+        });
+        expect(compactResult.status).toBe(0);
+
+        const afterCompact = runPromptQuestionsHook(
+          shared.projectDirectory,
+          JSON.stringify({ session_id: sessionId, prompt: 'Turn after compaction' }),
+        );
+        expect(afterCompact.exitCode).toBe(0);
+        expect(afterCompact.stdout).toContain('Contribute before asking');
+        expect(afterCompact.stdout).toContain('Phase: implement.');
+      } finally {
+        clearIssuesDirectory(shared.projectDirectory);
+        rmSync(`${shared.projectDirectory}/${statePath}`, { force: true });
+      }
+    });
+
     it('exits silently for non-safeword project', () => {
       const nonSafewordDirectory = createTemporaryDirectory();
       try {
@@ -1422,7 +1500,8 @@ describe('E2E: Stop Hook', () => {
 
         expect(result.exitCode).toBe(0);
         expect(output.decision).toBe('block');
-        expect(output.reason).toContain('no recognized verdict');
+        expect(output.reason).toContain('terminal-handoff/v1 correction.');
+        expect(output.reason).toContain('**Next:**');
         expect(output.reason).not.toContain('Apply SAFEWORD.md');
         expect(output.reason).not.toContain('Phase: implement');
       } finally {

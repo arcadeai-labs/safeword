@@ -28,8 +28,6 @@ import {
   procGroupHasRunningMember,
   qualityReviewRubric,
   reconcilePlanContract,
-  retrospectiveEligibilityRubric,
-  retrospectiveProofRubric,
   reviewerArguments,
   reviewTimeoutMilliseconds,
   runBoundMs,
@@ -106,22 +104,6 @@ describe('scenario review rubric', () => {
     expect(rubric).toContain('## Shared implementation-plan judgment standard');
     expect(rubric).toContain('Apply the deletion test');
     expect(rubric).not.toContain('run-review.ts');
-  });
-
-  it('limits both retrospective reviewers to the same fixed migration', () => {
-    for (const rubric of [retrospectiveEligibilityRubric(), retrospectiveProofRubric()]) {
-      expect(rubric).toContain('"ticketId":"CKWE2D"');
-      expect(rubric.match(/"ticketId":/gu)).toHaveLength(1);
-      expect(rubric).toContain('Keep all original missing RED');
-    }
-  });
-
-  it('requires historical implementation judgment for retrospective eligibility', () => {
-    const rubric = retrospectiveEligibilityRubric();
-    expect(rubric).toContain('every named scenario');
-    expect(rubric).toContain('baseline implementation path');
-    expect(rubric).toContain('post-cutoff-only implementation');
-    expect(rubric).toContain('passing current test alone does not prove historical implementation');
   });
 });
 

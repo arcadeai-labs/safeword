@@ -853,7 +853,7 @@ describe('Codex plugin release contract', () => {
         ),
       );
       const generatedWorkflow = readFileSync(
-        nodePath.join(cachebusted.installedPath, 'skills/self-review/SKILL.md'),
+        nodePath.join(cachebusted.installedPath, 'skills/quality-review/SKILL.md'),
         'utf8',
       );
       expect(generatedWorkflow).toContain(

@@ -221,24 +221,6 @@ Feature: One coherent Safeword command model
         | --from-index                | index    | unstaged |
         | --from-index --stage-output | index    | staged   |
 
-    Scenario Outline: Legacy architecture flags retain their exact behavior
-      Given a project with different worktree and index architecture
-      When the user runs architecture with legacy flag "<flag>"
-      Then it behaves like canonical flags "<canonical>" and reports compatibility guidance
-      Examples:
-        | flag     | canonical                     |
-        | --staged | --from-index                  |
-        | --stage  | --from-index --stage-output   |
-
-    Scenario Outline: Canonical architecture flags are differential-tested against legacy behavior
-      Given divergent worktree and index inputs with an existing generated document
-      When legacy "<legacy>" and canonical "<canonical>" run in equivalent isolated fixtures
-      Then generated content and index staging effects are identical
-      Examples:
-        | legacy   | canonical                   |
-        | --staged | --from-index                |
-        | --stage  | --from-index --stage-output |
-
     @rejection
     Scenario: Stage output without a reproducible input is rejected
       Given architecture output cannot be tied to a reproducible source state
@@ -290,44 +272,16 @@ Feature: One coherent Safeword command model
       Then the named canonical behavior runs with compatibility guidance
       And metadata schedules no deletion date
       Examples:
-        | alias                 | canonical                              |
-        | bare safeword         | status                                 |
-        | setup                 | install                                |
-        | claude install        | install --agents=claude (also reconciles the project) |
-        | codex install         | install --agents=codex (also reconciles the project)  |
-        | remove                | uninstall --agents=none                |
-        | check                 | status                                 |
-        | upgrade               | install                                |
-        | diff                  | plan                                   |
-        | reset                 | uninstall --agents=none                |
-        | sync-config           | project sync-config                    |
-        | architecture          | project architecture                   |
-        | sync-learnings        | project sync-learnings                 |
-        | sync-tickets          | project sync-tickets                   |
-        | codify                | project codify                         |
-        | test-plan             | project test-plan                      |
-        | lint-gherkin          | project lint-gherkin                   |
-        | sync-tracker          | tracker sync                           |
-        | connect               | tracker connect                        |
-        | self-report           | retro signals                          |
-        | retro                 | retro run                              |
-        | retro-reconcile       | retro reconcile                        |
-        | migrate codex-plugin  | codex migrate                          |
-        | --remove-legacy-hooks | codex migrate --finalize               |
-        | --stage               | --from-index --stage-output            |
-        | --staged              | --from-index                           |
+        | alias          | canonical                                             |
+        | bare safeword  | status                                                |
+        | claude install | install --agents=claude (also reconciles the project) |
+        | codex install  | install --agents=codex (also reconciles the project)  |
 
     Scenario: Specialized canonical commands remain first-class operations
       Given migration cleanup recovery and project commands outside the unified lifecycle
       When the canonical command catalogue is validated
       Then each specialized operation retains its own behavior and effect policy
       And only its alternate spelling is marked as a compatibility alias
-
-    Scenario: Setup yes is accepted and explicitly reported as redundant
-      Given setup is a retained compatibility route for non-destructive install
-      When the user runs setup with yes
-      Then unified installation runs without inferring additional consent
-      And compatibility guidance reports that yes is redundant and names install
 
     @rejection
     Scenario Outline: Profile-only aliases reject project lifecycle options they do not implement
@@ -340,18 +294,6 @@ Feature: One coherent Safeword command model
         | claude install | --no-modify     |
         | codex install  | --agents=cursor |
         | codex install  | --scope=user    |
-
-    Scenario Outline: Nontrivial aliases preserve their defined observable contract
-      Given compatibility route "<alias>"
-      When its behavior is compared with "<canonical>"
-      Then the observable contract remains "<invariant>"
-      Examples:
-        | alias   | canonical               | invariant                                             |
-        | setup   | install                 | core Claude and Codex install while Cursor is omitted |
-        | upgrade | install                 | core Claude and Codex converge while Cursor is omitted |
-        | diff    | plan                    | selected effects are reported without mutation       |
-        | remove  | uninstall --agents=none | project-only removal requires an exact plan           |
-        | reset   | uninstall --agents=none | project-only removal requires an exact plan           |
 
     Scenario: The exhaustive reference includes review and destructive guidance commands
       Given canonical review run and codex clean-guidance commands

@@ -56,7 +56,7 @@ if (!resolvedFile.endsWith('.md')) process.exit(0);
 // Index regeneration needs the CLI; the stamp scan below does not.
 const cli = safewordCli(projectDir);
 if (cli !== undefined) {
-  spawnSync(cli.command, [...cli.args, 'sync-learnings', '--quiet'], {
+  spawnSync(cli.command, [...cli.args, 'project', 'sync-learnings', '--quiet'], {
     cwd: projectDir,
     env: projectEnvironment(projectDir),
     stdio: 'inherit',

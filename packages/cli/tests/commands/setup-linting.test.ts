@@ -40,7 +40,7 @@ describe('Test Suite 4: Setup - Linting (Integration)', () => {
       createTypeScriptProjectReadyForSetup(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCli(['setup'], { cwd: temporaryDirectory });
+      await runCli(['install'], { cwd: temporaryDirectory });
 
       expect(fileExists(temporaryDirectory, 'eslint.config.mjs')).toBe(true);
 
@@ -53,7 +53,7 @@ describe('Test Suite 4: Setup - Linting (Integration)', () => {
       createTypeScriptProjectReadyForSetup(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCli(['setup'], { cwd: temporaryDirectory });
+      await runCli(['install'], { cwd: temporaryDirectory });
 
       const content = readTestFile(temporaryDirectory, 'eslint.config.mjs');
       expect(content).toMatch(/typescript|@typescript-eslint/i);
@@ -65,7 +65,7 @@ describe('Test Suite 4: Setup - Linting (Integration)', () => {
       createTypeScriptProjectReadyForSetup(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCli(['setup'], { cwd: temporaryDirectory });
+      await runCli(['install'], { cwd: temporaryDirectory });
 
       expect(fileExists(temporaryDirectory, '.prettierrc')).toBe(true);
 
@@ -89,7 +89,7 @@ describe('Test Suite 4: Setup - Linting (Integration)', () => {
       createTypeScriptProjectReadyForSetup(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCli(['setup'], { cwd: temporaryDirectory });
+      await runCli(['install'], { cwd: temporaryDirectory });
 
       const packageJson = JSON.parse(readTestFile(temporaryDirectory, 'package.json'));
       expect(packageJson.scripts?.lint).toBe('eslint . && bun run lint:gherkin');
@@ -104,7 +104,7 @@ describe('Test Suite 4: Setup - Linting (Integration)', () => {
       });
       initGitRepo(temporaryDirectory);
 
-      await runCli(['setup'], { cwd: temporaryDirectory });
+      await runCli(['install'], { cwd: temporaryDirectory });
 
       const packageJson = JSON.parse(readTestFile(temporaryDirectory, 'package.json'));
       // Original script should be preserved
@@ -118,7 +118,7 @@ describe('Test Suite 4: Setup - Linting (Integration)', () => {
       createTypeScriptProjectReadyForSetup(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCli(['setup'], { cwd: temporaryDirectory });
+      await runCli(['install'], { cwd: temporaryDirectory });
 
       const packageJson = JSON.parse(readTestFile(temporaryDirectory, 'package.json'));
       expect(packageJson.scripts?.format).toBe('prettier --write .');
@@ -132,7 +132,7 @@ describe('Test Suite 4: Setup - Linting (Integration)', () => {
       });
       initGitRepo(temporaryDirectory);
 
-      await runCli(['setup'], { cwd: temporaryDirectory });
+      await runCli(['install'], { cwd: temporaryDirectory });
 
       const packageJson = JSON.parse(readTestFile(temporaryDirectory, 'package.json'));
       // Original script should be preserved
@@ -152,7 +152,7 @@ describe('Test Suite 4: Setup - Linting (Integration)', () => {
         // Make package.json read-only
         chmodSync(nodePath.join(temporaryDirectory, 'package.json'), 0o444);
 
-        const result = await runCli(['setup'], {
+        const result = await runCli(['install'], {
           cwd: temporaryDirectory,
         });
 
@@ -170,7 +170,7 @@ describe('Test Suite 4: Setup - Linting (Integration)', () => {
       createTypeScriptProjectReadyForSetup(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCli(['setup'], { cwd: temporaryDirectory });
+      await runCli(['install'], { cwd: temporaryDirectory });
 
       const packageJson = JSON.parse(readTestFile(temporaryDirectory, 'package.json'));
       expect(packageJson.scripts?.['format:check']).toContain('prettier');

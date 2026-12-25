@@ -28,17 +28,6 @@ describe('persona and surface review flow', () => {
     },
   );
 
-  it.each(reviewArtifactPaths('spec'))(
-    '%s validates spec references against configured knowledge',
-    path => {
-      const content = read(path);
-
-      expect(content).toContain('paths.personas');
-      expect(content).toContain('paths.surfaces');
-      expect(content).toMatch(/affected surface[\s\S]*configured surfaces/i);
-    },
-  );
-
   it.each(reviewArtifactPaths('scenario'))(
     '%s grounds persona and surface checks in configured knowledge',
     path => {

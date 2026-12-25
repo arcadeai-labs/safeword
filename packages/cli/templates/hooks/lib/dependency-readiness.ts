@@ -116,7 +116,7 @@ const SAFEWORD_GLOBAL_BOOLEAN_OPTIONS = new Set([
   '-v',
 ]);
 const SAFEWORD_GLOBAL_OPTIONS_WITH_VALUES = new Set(['--cwd']);
-const SAFEWORD_RECOVERY_COMMANDS = new Set(['doctor', 'plan', 'retro', 'setup', 'status']);
+const SAFEWORD_RECOVERY_COMMANDS = new Set(['doctor', 'install', 'plan', 'retro', 'status']);
 const DEPENDENCY_BINARIES = new Set([
   'cypress',
   'dependency-cruiser',

@@ -232,7 +232,7 @@ describe('E2E: Go Setup Idempotency', () => {
     });
     // Second call intentionally allowed to fail with "Already configured" exit 1 —
     // we verify file state survives an accidental re-run, not that setup is idempotent.
-    await runCli(['setup', '--yes', '--agents', 'cursor'], {
+    await runCli(['install', '--agents', 'cursor'], {
       cwd: projectDirectory,
       env: SKIP_SKILLS_ENV,
     });

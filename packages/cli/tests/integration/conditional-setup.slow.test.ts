@@ -38,7 +38,7 @@ describe('E2E: Conditional Setup - Slow Framework Detection', () => {
       });
       initGitRepo(projectDirectory);
 
-      await runCli(['setup', '--yes'], {
+      await runCli(['install'], {
         cwd: projectDirectory,
         env: INSTALL_DEPENDENCIES_ENV,
         timeout: SETUP_TIMEOUT,
@@ -70,7 +70,7 @@ describe('E2E: Conditional Setup - Slow Framework Detection', () => {
       });
       initGitRepo(projectDirectory);
 
-      await runCli(['setup', '--yes'], {
+      await runCli(['install'], {
         cwd: projectDirectory,
         env: INSTALL_DEPENDENCIES_ENV,
         timeout: SETUP_TIMEOUT,
@@ -99,7 +99,7 @@ describe('E2E: Conditional Setup - Slow Framework Detection', () => {
       });
       initGitRepo(projectDirectory);
 
-      await runCli(['setup', '--yes'], {
+      await runCli(['install'], {
         cwd: projectDirectory,
         env: INSTALL_DEPENDENCIES_ENV,
         timeout: SETUP_TIMEOUT,
@@ -125,7 +125,7 @@ describe('E2E: Conditional Setup - Slow Framework Detection', () => {
       });
       initGitRepo(projectDirectory);
 
-      await runCli(['setup', '--yes'], {
+      await runCli(['install'], {
         cwd: projectDirectory,
         env: INSTALL_DEPENDENCIES_ENV,
         timeout: SETUP_TIMEOUT,

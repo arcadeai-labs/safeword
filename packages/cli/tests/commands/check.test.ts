@@ -34,7 +34,7 @@ it('directs unconfigured projects to install Safeword', async () => {
   const directory = createTemporaryDirectory();
   try {
     createTypeScriptPackageJson(directory);
-    const result = await runCli(['check'], { cwd: directory });
+    const result = await runCli(['status'], { cwd: directory });
 
     expect(result.exitCode).toBe(2);
     expect(result.stdout.toLowerCase()).toContain('not configured');
@@ -96,7 +96,7 @@ describe('Test Suite 8: Health Check', () => {
 
   it('shows the installed CLI and project versions within the time limit', async () => {
     const projectVersion = readTestFile(temporaryDirectory, '.safeword/version').trim();
-    const result = await runCli(['check'], { cwd: temporaryDirectory, timeout: TIMEOUT_QUICK });
+    const result = await runCli(['status'], { cwd: temporaryDirectory, timeout: TIMEOUT_QUICK });
 
     expect(result.exitCode, result.stderr).toBe(0);
     expect(result.stdout).toContain(`Safeword CLI v${VERSION}`);
@@ -107,7 +107,7 @@ describe('Test Suite 8: Health Check', () => {
     it('distinguishes an older project version from the available CLI version', async () => {
       writeTestFile(temporaryDirectory, '.safeword/version', '0.0.1');
 
-      const result = await runCli(['check'], { cwd: temporaryDirectory });
+      const result = await runCli(['status'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toContain(`Safeword CLI v${VERSION}; project config v0.0.1`);
@@ -118,7 +118,7 @@ describe('Test Suite 8: Health Check', () => {
       writeTestFile(temporaryDirectory, 'pnpm-lock.yaml', 'lockfileVersion: 9.0\n');
       writeTestFile(temporaryDirectory, '.safeword/version', '999.0.0');
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(2);
       expect(result.stdout).toContain(`Project config (v999.0.0) is newer than CLI (v${VERSION})`);
@@ -129,7 +129,7 @@ describe('Test Suite 8: Health Check', () => {
       writeTestFile(temporaryDirectory, 'bun.lock', '');
       writeTestFile(temporaryDirectory, '.safeword/version', '999.0.0');
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(2);
       expect(result.stdout).toContain('bun add -D safeword@999.0.0 && bun run safeword install');
@@ -139,7 +139,7 @@ describe('Test Suite 8: Health Check', () => {
       writeTestFile(temporaryDirectory, 'yarn.lock', '');
       writeTestFile(temporaryDirectory, '.safeword/version', '999.0.0');
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(2);
       expect(result.stdout).toContain('yarn add -D safeword@999.0.0 && yarn run safeword install');
@@ -149,7 +149,7 @@ describe('Test Suite 8: Health Check', () => {
       writeTestFile(temporaryDirectory, 'pnpm-lock.yaml', 'lockfileVersion: 9.0\n');
       writeTestFile(temporaryDirectory, '.safeword/version', '999.0.0; echo owned');
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(2);
       expect(result.stdout).toContain(
@@ -190,13 +190,13 @@ fi
         env: { PATH: `${bin}:/usr/bin:/bin`, SAFEWORD_AGENT_RUNTIME: 'claude' },
       };
 
-      const offline = await runCli(['check', '--offline'], options);
+      const offline = await runCli(['status', '--offline'], options);
       expect(offline.exitCode, offline.stderr).toBe(0);
       expect(offline.stdout).toContain(`Safeword CLI v${VERSION}`);
       expect(fileExists(bin, 'opencode.models')).toBe(false);
 
       // Prove the same route would actually query the fixture without --offline.
-      const online = await runCli(['check'], options);
+      const online = await runCli(['status'], options);
       expect(online.exitCode, online.stderr).toBe(0);
       expect(fileExists(bin, 'opencode.models')).toBe(true);
     });
@@ -207,7 +207,7 @@ fi
       // Delete a critical file
       unlinkSync(nodePath.join(temporaryDirectory, '.safeword/SAFEWORD.md'));
 
-      const result = await runCli(['check'], { cwd: temporaryDirectory });
+      const result = await runCli(['status'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(2); // Repairable issues require action.
       expect(result.stdout.toLowerCase()).toMatch(/missing|issue|repair|upgrade/i);
@@ -228,7 +228,7 @@ fi
         installedPacks: ['typescript'],
       });
 
-      const result = await runCli(['check'], { cwd: temporaryDirectory });
+      const result = await runCli(['status'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).not.toBe(0);
       expect(result.stdout).toMatch(/python.*pack.*not installed/i);
@@ -251,7 +251,7 @@ fi
         installedPacks: ['typescript', 'python'],
       });
 
-      const result = await runCli(['check', '--offline'], {
+      const result = await runCli(['status', '--offline'], {
         cwd: temporaryDirectory,
       });
 
@@ -263,7 +263,7 @@ fi
   describe('personas.md validation (ticket 7YN5QB)', () => {
     function runCheckWithPersonas(content: string) {
       writeTestFile(temporaryDirectory, '.project/personas.md', content);
-      return runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      return runCli(['status', '--offline'], { cwd: temporaryDirectory });
     }
 
     it('reports validation errors with line refs and exits non-zero', async () => {
@@ -315,7 +315,7 @@ fi
       // it contains an HTML-commented example block but no real persona
       // entries. Should produce no validation errors.
 
-      const result = await runCli(['check', '--offline'], {
+      const result = await runCli(['status', '--offline'], {
         cwd: temporaryDirectory,
       });
 
@@ -326,7 +326,7 @@ fi
     it('reports a missing personas.md scaffold without inventing a content error', async () => {
       unlinkSync(nodePath.join(temporaryDirectory, '.project', 'personas.md'));
 
-      const result = await runCli(['check', '--offline'], {
+      const result = await runCli(['status', '--offline'], {
         cwd: temporaryDirectory,
       });
 
@@ -343,7 +343,7 @@ fi
         mkdirSync(nodePath.join(temporaryDirectory, 'knowledge'));
         setConfiguredPath(key, 'knowledge');
 
-        const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+        const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
         expect(result.exitCode).toBe(2);
         expect(result.stdout).toContain(`${key}-path: knowledge: not a file`);
@@ -355,7 +355,7 @@ fi
       // Remove the scaffolded default so this test isolates the override branch.
       unlinkSync(nodePath.join(temporaryDirectory, '.project', 'personas.md'));
 
-      const result = await runCli(['check', '--offline'], {
+      const result = await runCli(['status', '--offline'], {
         cwd: temporaryDirectory,
       });
 
@@ -373,7 +373,7 @@ fi
       // Remove default so the legacy advisory does not fire.
       unlinkSync(nodePath.join(temporaryDirectory, '.project', 'personas.md'));
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       expect(result.stdout + result.stderr).not.toMatch(/personas/);
@@ -388,7 +388,7 @@ fi
       setConfiguredPath('personas', 'docs/personas.md');
       unlinkSync(nodePath.join(temporaryDirectory, '.project', 'personas.md'));
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(2);
       expect(result.stdout).toMatch(/personas\.md:\d+:.*at least 2 characters/);
@@ -406,7 +406,7 @@ fi
       // The default-location file was scaffolded by createConfiguredProject
       // and is intentionally left in place — that is the "legacy" condition.
 
-      const result = await runCli(['check', '--offline'], {
+      const result = await runCli(['status', '--offline'], {
         cwd: temporaryDirectory,
       });
 
@@ -436,7 +436,7 @@ fi
         }),
       );
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       // No config-parse error surfaced. (Deliberately not a bare /JSON/ match:
@@ -452,7 +452,7 @@ fi
       setConfiguredPath('surfaces', 'docs/surfaces.md');
       unlinkSync(nodePath.join(temporaryDirectory, '.project', 'surfaces.md'));
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(2);
       expect(result.stdout).toMatch(/surfaces-path:.*docs\/surfaces\.md.*file not found/);
@@ -462,7 +462,7 @@ fi
       writeTestFile(temporaryDirectory, 'docs/surfaces.md', '# Surfaces\n\n## Web\n');
       setConfiguredPath('surfaces', 'docs/surfaces.md');
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       expect(`${result.stdout}\n${result.stderr}`).toMatch(/\.project\/surfaces\.md.*orphan/i);
@@ -474,7 +474,7 @@ fi
       setConfiguredPath('principles', 'docs/principles.md');
       unlinkSync(nodePath.join(temporaryDirectory, '.project', 'principles.md'));
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(2);
       expect(result.stdout).toMatch(/principles-path:.*docs\/principles\.md.*file not found/);
@@ -485,7 +485,7 @@ fi
       setConfiguredPath('principles', 'docs/principles.md');
       unlinkSync(nodePath.join(temporaryDirectory, '.project', 'principles.md'));
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       expect(`${result.stdout}\n${result.stderr}`).not.toMatch(/principles.*orphan/i);
@@ -495,7 +495,7 @@ fi
       writeTestFile(temporaryDirectory, 'docs/principles.md', '# Principles\n\n## Delight users\n');
       setConfiguredPath('principles', 'docs/principles.md');
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       expect(`${result.stdout}\n${result.stderr}`).toMatch(/\.project\/principles\.md.*orphan/i);
@@ -513,7 +513,7 @@ fi
         ),
       );
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(2);
       expect(result.stdout).toMatch(/glossary\.md:\d+:.*duplicate term/);
@@ -522,7 +522,7 @@ fi
     it('R6.2: reports loud failure when configured glossary path is missing', async () => {
       setConfiguredPath('glossary', 'docs/glossary.md'); // file intentionally not created
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(2);
       expect(result.stdout).toMatch(/glossary-path:.*docs\/glossary\.md.*file not found/);
@@ -543,7 +543,7 @@ fi
       );
       setConfiguredPath('glossary', 'docs/glossary.md');
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       const combined = `${result.stdout}\n${result.stderr}`;
@@ -567,7 +567,7 @@ fi
     it('reports loud failure when a configured local docs source is missing', async () => {
       setDocumentationSources([{ type: 'local', path: 'docs/product' }]);
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(2);
       expect(result.stdout).toMatch(/docs-source:.*docs\/product.*file or directory not found/);
@@ -581,7 +581,7 @@ fi
         { type: 'git', repo: 'git@example.com:org/docs.git', path: 'product' },
       ]);
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       expect(result.stdout + result.stderr).not.toMatch(/docs-source:/);
@@ -606,7 +606,7 @@ fi
         'depends_on: [REL002]',
       ]);
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       const combined = `${result.stdout}\n${result.stderr}`;
@@ -618,7 +618,7 @@ fi
       writeFrontmatterTicket('REL010-dep', ['id: REL010', 'status: open', 'depends_on: [REL011]']);
       writeFrontmatterTicket('REL011-base', ['id: REL011', 'status: open']);
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       const combined = `${result.stdout}\n${result.stderr}`;
@@ -635,7 +635,7 @@ fi
         ['<<<<<<< HEAD', 'index', '=======', 'incoming', '>>>>>>> branch'].join('\n'),
       );
 
-      const result = await runCli(['check', '--offline'], {
+      const result = await runCli(['status', '--offline'], {
         cwd: temporaryDirectory,
       });
 
@@ -665,7 +665,7 @@ fi
       ]);
       writeFrontmatterTicket('BLK004-self', ['id: BLK004', 'status: open', 'blocked_on: [BLK004]']);
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       const combined = `${result.stdout}\n${result.stderr}`;
@@ -677,7 +677,7 @@ fi
     it('treats a ticket with neither epic nor blocked_on as clean (fields optional)', async () => {
       writeFrontmatterTicket('BLK020-bare', ['id: BLK020', 'status: open']);
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       const combined = `${result.stdout}\n${result.stderr}`;
@@ -688,7 +688,7 @@ fi
       writeFrontmatterTicket('BLK010-dep', ['id: BLK010', 'status: open', 'blocked_on: [BLK011]']);
       writeFrontmatterTicket('BLK011-base', ['id: BLK011', 'status: done']);
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       const combined = `${result.stdout}\n${result.stderr}`;
@@ -704,7 +704,7 @@ fi
       ]);
       writeFrontmatterTicket('BLK9-done', ['id: BLK9', 'status: done']);
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       const combined = `${result.stdout}\n${result.stderr}`;
@@ -720,7 +720,7 @@ fi
       ]);
       writeFrontmatterTicket('BLK8-cancelled', ['id: BLK8', 'status: cancelled']);
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       const combined = `${result.stdout}\n${result.stderr}`;
@@ -739,7 +739,7 @@ fi
       ]);
       writeFrontmatterTicket('BLK7-done', ['id: BLK7', 'status: done']);
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       const combined = `${result.stdout}\n${result.stderr}`;
@@ -802,7 +802,7 @@ fi
         'test-definitions.md': scenarioTitle('demo.TB1.AC1.happy_path'),
       });
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       const combined = `${result.stdout}\n${result.stderr}`;
@@ -832,7 +832,7 @@ fi
         ].join('\n'),
       );
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       const combined = `${result.stdout}\n${result.stderr}`;
@@ -870,7 +870,7 @@ fi
         ].join('\n'),
       );
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       const combined = `${result.stdout}\n${result.stderr}`;
@@ -917,7 +917,7 @@ fi
         ].join('\n'),
       );
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       const combined = `${result.stdout}\n${result.stderr}`;
@@ -942,7 +942,7 @@ fi
         ].join('\n'),
       );
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(2);
       const combined = `${result.stdout}\n${result.stderr}`;
@@ -981,7 +981,7 @@ fi
         ].join('\n'),
       );
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(2);
       const combined = `${result.stdout}\n${result.stderr}`;
@@ -998,7 +998,7 @@ fi
         'test-definitions.md': scenarioTitle('demo.TB1.AC1.happy_path'),
       });
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       const combined = `${result.stdout}\n${result.stderr}`;
@@ -1102,7 +1102,7 @@ fi
         ruleFeature([['demo.TB2.R5'], ['ghost.SM1.R1']]),
       );
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       const combined = `${result.stdout}\n${result.stderr}`;
       expect(combined).toMatch(
@@ -1119,7 +1119,7 @@ fi
       });
       writeTestFile(temporaryDirectory, 'features/demo.feature', ruleFeature([['demo.TB2.R1']]));
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       const combined = `${result.stdout}\n${result.stderr}`;
@@ -1139,7 +1139,7 @@ fi
         ruleFeature([['demo.TB2.R1'], ['demo.TB2.R1', 'rejection']]),
       );
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       const combined = `${result.stdout}\n${result.stderr}`;
@@ -1152,7 +1152,7 @@ fi
         'test-definitions.md': scenarioTitle('demo.TB1.AC1.happy_path'),
       });
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(2);
       const combined = `${result.stdout}\n${result.stderr}`;
@@ -1167,7 +1167,7 @@ fi
         'test-definitions.md': scenarioTitle('A plain free-text scenario title'),
       });
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       expect(`${result.stdout}\n${result.stderr}`).not.toMatch(/COV002/);
@@ -1245,7 +1245,7 @@ fi
 
       writeTestFile(temporaryDirectory, 'README.md', '# Comment-only change\n');
 
-      const unrelated = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const unrelated = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(unrelated.exitCode).toBe(0);
       expect(`${unrelated.stdout}\n${unrelated.stderr}`).not.toMatch(/BACKGROUND1|FOCUS1/);
@@ -1268,7 +1268,7 @@ fi
         ].join('\n'),
       );
 
-      const focused = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const focused = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
       const combined = `${focused.stdout}\n${focused.stderr}`;
 
       expect(focused.exitCode).toBe(2);
@@ -1280,7 +1280,7 @@ fi
       setUpCurrentWork();
       unlinkSync(nodePath.join(temporaryDirectory, 'features', 'focused.feature'));
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
       const combined = `${result.stdout}\n${result.stderr}`;
 
       expect(result.exitCode).toBe(0);
@@ -1292,7 +1292,7 @@ fi
       // This deliberately non-conventional name must remain absent from the base-ref list.
       setUpCurrentWork('zz-no-base');
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(2);
       expect(`${result.stdout}\n${result.stderr}`).toMatch(/FOCUS1/);
@@ -1347,7 +1347,7 @@ fi
         });
         writeArchTicket('ARC001', 'Honors ADR-001 storage ownership.', heading);
 
-        const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+        const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
         expect(result.exitCode).toBe(0);
         const combined = `${result.stdout}\n${result.stderr}`;
@@ -1362,7 +1362,7 @@ fi
       });
       writeArchTicket('ARC002', 'skip: no ADRs in this project yet');
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       expect(`${result.stdout}\n${result.stderr}`).not.toMatch(/ARC002/);
@@ -1381,7 +1381,7 @@ fi
         ].join('\n'),
       );
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       expect(`${result.stdout}\n${result.stderr}`).not.toMatch(/ARC004/);
@@ -1395,7 +1395,7 @@ fi
       );
       writeArchTicket('ARC003', 'Honors the recorded storage decision.');
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       expect(`${result.stdout}\n${result.stderr}`).not.toMatch(/ARC003/);
@@ -1415,7 +1415,7 @@ fi
         'status: in_progress',
       ]);
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       const combined = `${result.stdout}\n${result.stderr}`;
@@ -1433,7 +1433,7 @@ fi
         '  - implement: a1b2c3d',
       ]);
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       expect(`${result.stdout}\n${result.stderr}`).not.toMatch(/ANC002/);
@@ -1453,7 +1453,7 @@ fi
         '  - implement: .project/tickets/ANC006-demo/execution-plan.md',
       ]);
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       expect(`${result.stdout}\n${result.stderr}`).not.toMatch(/ANC006/);
@@ -1473,7 +1473,7 @@ fi
         '  - scenario-gate: features/another-ticket.feature',
       ]);
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       expect(`${result.stdout}\n${result.stderr}`).toMatch(/ANC008.*outside this ticket/is);
@@ -1488,7 +1488,7 @@ fi
         '  - implement: .project/tickets/ANC007-demo/execution-plan.md',
       ]);
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       expect(`${result.stdout}\n${result.stderr}`).toMatch(/ANC007.*missing/is);
@@ -1499,7 +1499,7 @@ fi
       writeAnchorTicket('ANC004-intake', ['type: feature', 'phase: intake', 'status: in_progress']);
       writeAnchorTicket('ANC005-done', ['type: feature', 'phase: done', 'status: done']);
 
-      const result = await runCli(['check', '--offline'], { cwd: temporaryDirectory });
+      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       const combined = `${result.stdout}\n${result.stderr}`;

@@ -131,7 +131,6 @@ esac
 
 function migrate(world: MigrationWorld, shouldRemoveLegacyHooks = false, withoutBun = false): void {
   const directory = worldDirectory(world);
-  const arguments_ = ['migrate', 'codex-plugin'];
   const environment = {
     PATH:
       withoutBun || world.migrationBin === undefined
@@ -141,11 +140,18 @@ function migrate(world: MigrationWorld, shouldRemoveLegacyHooks = false, without
   };
   if (shouldRemoveLegacyHooks) {
     recordCurrentProof(world);
-    arguments_.push('--remove-legacy-hooks', '--yes');
+    const preview = runCli(['codex', 'migrate', '--finalize', '--json'], directory, environment);
+    const planId = (JSON.parse(preview.stdout) as { data?: { plan?: { id?: string } } }).data?.plan
+      ?.id;
+    assert.ok(planId, `finalization preview did not return a plan: ${preview.stdout}`);
+    world.migrationResult = runCli(
+      ['codex', 'migrate', '--finalize', '--yes', '--plan', planId],
+      directory,
+      environment,
+    );
+    return;
   }
-  world.migrationResult = runCli(arguments_, directory, {
-    ...environment,
-  });
+  world.migrationResult = runCli(['codex', 'migrate'], directory, environment);
 }
 
 function runCodexCommand(world: MigrationWorld, arguments_: string[]): void {
@@ -312,13 +318,13 @@ Given('a Safeword project can be upgraded', function (this: MigrationWorld) {
 });
 
 When('the builder upgrades Safeword', function (this: MigrationWorld) {
-  this.migrationResult = runCli(['upgrade', '--no-migrate-namespace'], worldDirectory(this), {
+  this.migrationResult = runCli(['install', '--no-migrate-namespace'], worldDirectory(this), {
     SAFEWORD_SKIP_INSTALL: '1',
   });
 });
 
 When('the builder sets up Safeword', function (this: MigrationWorld) {
-  this.migrationResult = runCli(['setup', '--yes', '--no-modify'], worldDirectory(this), {
+  this.migrationResult = runCli(['install', '--no-modify'], worldDirectory(this), {
     SAFEWORD_SKIP_INSTALL: '1',
   });
 });
@@ -337,8 +343,7 @@ When('the builder installs the Safeword Codex plugin twice', function (this: Mig
 });
 
 When('the builder explicitly cleans up legacy Codex hooks', function (this: MigrationWorld) {
-  recordCurrentProof(this);
-  runCodexCommand(this, ['codex', 'migrate', '--remove-legacy-hooks', '--yes']);
+  migrate(this, true);
 });
 
 When(

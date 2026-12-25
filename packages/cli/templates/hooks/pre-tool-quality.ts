@@ -16,7 +16,6 @@ import {
 } from './lib/active-ticket.ts';
 import { detectInspirationArtifactWrite, detectLedgerWrite } from './lib/bash-ledger-writes.ts';
 import { intakeShellWriteTargets } from './lib/intake-write-targets.ts';
-import { retrospectiveGateDenial } from './lib/retrospective-gate.ts';
 import {
   askTrustedSafeword,
   configuredPluginCli,
@@ -840,7 +839,7 @@ if (
       if (!reviewGateForNextAsset(priorScope, stamps).ok) {
         deny(
           'spec.md has not been reviewed at its current content. Review it (or log a skip with a reason) before writing scenarios.',
-          'Run `/self-review` (or log a skip), then create test-definitions.md.',
+          'Run Product Plan review (or log a skip), then create test-definitions.md.',
         );
       }
     }
@@ -1285,16 +1284,6 @@ if (
       'Split the edit so each GREEN transition receives one bounded executable-RED receipt check. This prevents a multi-replacement edit from outliving the host hook timeout.',
     );
   }
-  if (
-    transitions.filter(
-      transition => transition.step === 'VERIFIED' && transition.historicalEvidenceRemoved !== true,
-    ).length > 1
-  ) {
-    deny(
-      'Cannot mark more than one VERIFIED row in one tool call.',
-      'Check each scenario separately so its independent receipts and current proof are verified at the edit boundary.',
-    );
-  }
   // A checked row citing a SHA that names no commit was never evidence (a typo,
   // usually). Let it be rewritten in place to a SHA that does name a commit, so
   // a mistyped annotation cannot permanently block closeout (#6987).
@@ -1317,39 +1306,6 @@ if (
         `Cannot move, rewrite, uncheck, or remove a ${transition.step} row that already carries historical evidence.`,
         `Keep the checked ${transition.step} row and its scenario binding intact. If you are renaming a scenario while checking another row, split those changes into separate edits.`,
       );
-    }
-    if (transition.step === 'VERIFIED') {
-      const parsed = transition.retrospective;
-      if (parsed?.kind !== 'claim' || transition.scenario === undefined) {
-        deny(
-          'Cannot mark VERIFIED without one scenario and two distinct review receipts.',
-          'Use the exact `VERIFIED eligibility=<review-id> proof=<review-id>` row after both independent reviews complete.',
-        );
-      }
-      const ticketFolder = nodePath.basename(nodePath.dirname(editedFile));
-      const ticketId = ticketFolder.split('-', 1)[0] ?? '';
-      const ledger = nodePath.relative(canonicalProjectDirectory, editedFile);
-      const scenario = /^Scenario: (.+)$/u.exec(transition.scenario)?.[1];
-      if (scenario === undefined) {
-        deny(
-          'Cannot mark VERIFIED without a standard Scenario heading.',
-          'Keep this row under a unique `### Scenario: <title>` heading and retry.',
-        );
-      }
-      const gateDenial = retrospectiveGateDenial(projectDirectory, {
-        ticketId,
-        scenario,
-        ledger,
-        eligibilityId: parsed.eligibilityId,
-        proofId: parsed.proofId,
-      });
-      if (gateDenial !== undefined) {
-        deny(
-          `Cannot mark VERIFIED: ${gateDenial}`,
-          'Restore an unchecked VERIFIED row, complete both independent reviews, and rerun the current retrospective proof gate.',
-        );
-      }
-      continue;
     }
     if (transition.annotation === '') {
       deny(

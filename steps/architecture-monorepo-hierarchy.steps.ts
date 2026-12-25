@@ -87,7 +87,7 @@ function read(path: string): string {
 }
 
 function runGenerate(world: HierarchyWorld): void {
-  const result = spawnSync('bun', [CLI_PATH, 'architecture'], {
+  const result = spawnSync('bun', [CLI_PATH, 'project', 'architecture'], {
     cwd: dir(world),
     encoding: 'utf8',
     timeout: 30_000,
@@ -96,7 +96,7 @@ function runGenerate(world: HierarchyWorld): void {
 }
 
 function runCheck(world: HierarchyWorld): void {
-  const result = spawnSync('bun', [CLI_PATH, 'architecture', '--check'], {
+  const result = spawnSync('bun', [CLI_PATH, 'project', 'architecture', '--check'], {
     cwd: dir(world),
     encoding: 'utf8',
     timeout: 30_000,
@@ -105,11 +105,15 @@ function runCheck(world: HierarchyWorld): void {
 }
 
 function runStage(world: HierarchyWorld): void {
-  const result = spawnSync('bun', [CLI_PATH, 'architecture', '--stage'], {
-    cwd: dir(world),
-    encoding: 'utf8',
-    timeout: 30_000,
-  });
+  const result = spawnSync(
+    'bun',
+    [CLI_PATH, 'project', 'architecture', '--from-index', '--stage-output'],
+    {
+      cwd: dir(world),
+      encoding: 'utf8',
+      timeout: 30_000,
+    },
+  );
   world.stageStatus = result.status ?? 1;
 }
 
@@ -450,7 +454,7 @@ Then(
     writeFileSync(nodePath.join(reference, 'package.json'), JSON.stringify({ name: 'solo' }));
     mkdirSync(nodePath.join(reference, 'src', 'auth'), { recursive: true });
     mkdirSync(nodePath.join(reference, 'src', 'billing'), { recursive: true });
-    const result = spawnSync('bun', [CLI_PATH, 'architecture'], {
+    const result = spawnSync('bun', [CLI_PATH, 'project', 'architecture'], {
       cwd: reference,
       encoding: 'utf8',
       timeout: 30_000,

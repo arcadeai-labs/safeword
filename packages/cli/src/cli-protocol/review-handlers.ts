@@ -44,7 +44,7 @@ export async function reviewRunHandler(invocation: CommandInvocation): Promise<C
         {
           code: 'REVIEW_KIND_INVALID',
           message:
-            'Review kind must be quality-review, scenario-gate, plan-implementation, plan-execution, delivery-compatibility, executable-red, retrospective-eligibility, or retrospective-proof.',
+            'Review kind must be quality-review, scenario-gate, plan-implementation, plan-execution, delivery-compatibility, or executable-red.',
           retryable: false,
         },
       ],
@@ -137,67 +137,6 @@ export async function executableRedGateHandler(invocation: CommandInvocation): P
     );
   const { executableRedGate } = await import('../review/job.js');
   return executableRedGate(invocation.cwd, scenario, ledger);
-}
-
-export async function retrospectiveGateHandler(invocation: CommandInvocation): Promise<CliResult> {
-  return retrospectiveHandler(invocation, false);
-}
-
-export async function retrospectiveAttestHandler(
-  invocation: CommandInvocation,
-): Promise<CliResult> {
-  return retrospectiveHandler(invocation, true);
-}
-
-async function retrospectiveHandler(
-  invocation: CommandInvocation,
-  replay: boolean,
-): Promise<CliResult> {
-  const command = replay ? 'review attest retrospective' : 'review gate retrospective';
-  if (replay && invocation.offline) return onlineRequired(command);
-  const { ticket, scenario, ledger, eligibility, proof } = invocation.options;
-  if (
-    [ticket, scenario, ledger, eligibility, proof].some(
-      value => typeof value !== 'string' || value.trim() === '',
-    )
-  )
-    return invalidOperand(
-      command,
-      'Ticket, scenario, ledger, eligibility, and proof are required.',
-    );
-  const request = {
-    ticketId: ticket as string,
-    scenario: scenario as string,
-    ledger: ledger as string,
-    eligibilityId: eligibility as string,
-    proofId: proof as string,
-  };
-  const { retrospectiveGate, attestRetrospectiveRow } =
-    await import('../review/retrospective-gate.js');
-  return replay
-    ? attestRetrospectiveRow(invocation.cwd, request)
-    : retrospectiveGate(invocation.cwd, request);
-}
-
-export async function retrospectiveCloseAttestHandler(
-  invocation: CommandInvocation,
-): Promise<CliResult> {
-  if (invocation.offline) return onlineRequired('review attest retrospective-close');
-  const { ticket, ledger } = invocation.options;
-  if (typeof ticket !== 'string' || typeof ledger !== 'string')
-    return invalidOperand('review attest retrospective-close', 'Ticket and ledger are required.');
-  const { attestRetrospectiveClose } = await import('../review/retrospective-close.js');
-  return attestRetrospectiveClose(invocation.cwd, ticket, ledger);
-}
-
-export async function retrospectiveCloseGateHandler(
-  invocation: CommandInvocation,
-): Promise<CliResult> {
-  const { ticket, ledger } = invocation.options;
-  if (typeof ticket !== 'string' || typeof ledger !== 'string')
-    return invalidOperand('review gate retrospective-close', 'Ticket and ledger are required.');
-  const { retrospectiveCloseGate } = await import('../review/retrospective-close.js');
-  return retrospectiveCloseGate(invocation.cwd, ticket, ledger);
 }
 
 function reviewRouteAuthor(value: unknown): 'claude' | 'codex' | 'cursor' | 'opencode' | undefined {

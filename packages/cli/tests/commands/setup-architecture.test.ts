@@ -37,7 +37,7 @@ describe('Setup - Architecture Integration', () => {
       // Create architecture directory
       writeTestFile(temporaryDirectory, 'src/utils/helper.ts', 'export const x = 1;');
 
-      const result = await runCli(['setup', '--verbose'], {
+      const result = await runCli(['install', '--verbose'], {
         cwd: temporaryDirectory,
       });
 
@@ -62,7 +62,7 @@ describe('Setup - Architecture Integration', () => {
       writeTestFile(temporaryDirectory, 'packages/core/index.ts', 'export const x = 1;');
       writeTestFile(temporaryDirectory, 'packages/ui/index.ts', 'export const y = 1;');
 
-      const result = await runCli(['setup', '--verbose'], {
+      const result = await runCli(['install', '--verbose'], {
         cwd: temporaryDirectory,
       });
 
@@ -82,7 +82,7 @@ describe('Setup - Architecture Integration', () => {
       // Create simple project without architecture directories
       writeTestFile(temporaryDirectory, 'index.ts', 'console.log("hello");');
 
-      const result = await runCli(['setup'], {
+      const result = await runCli(['install'], {
         cwd: temporaryDirectory,
       });
 
@@ -107,7 +107,7 @@ describe('Setup - Architecture Integration', () => {
         'export const Button = () => null;',
       );
 
-      const result = await runCli(['setup'], {
+      const result = await runCli(['install'], {
         cwd: temporaryDirectory,
       });
 
@@ -126,7 +126,7 @@ describe('Setup - Architecture Integration', () => {
       // Create architecture directory
       writeTestFile(temporaryDirectory, 'src/utils/helper.ts', 'export const x = 1;');
 
-      const result = await runCli(['setup', '--verbose'], {
+      const result = await runCli(['install', '--verbose'], {
         cwd: temporaryDirectory,
       });
 
@@ -143,7 +143,7 @@ describe('Setup - Architecture Integration', () => {
       initGitRepo(temporaryDirectory);
       writeTestFile(temporaryDirectory, 'src/utils/helper.ts', 'export const x = 1;');
 
-      const result = await runCli(['setup', '--verbose'], { cwd: temporaryDirectory });
+      const result = await runCli(['install', '--verbose'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       expect(fileExists(temporaryDirectory, '.dependency-cruiser.cjs')).toBe(true);
@@ -161,7 +161,7 @@ describe('Setup - Architecture Integration', () => {
       const customWrapper = `module.exports = { forbidden: [], options: {} };`;
       writeTestFile(temporaryDirectory, '.dependency-cruiser.cjs', customWrapper);
 
-      const result = await runCli(['setup'], { cwd: temporaryDirectory });
+      const result = await runCli(['install'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       // Wrapper preserved

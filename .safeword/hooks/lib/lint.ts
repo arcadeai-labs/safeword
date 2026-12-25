@@ -666,7 +666,7 @@ export async function lintFile(
   const cli = FEATURE_EXTENSIONS.has(extension) ? safewordCliCommand(project.root) : undefined;
   if (cli !== undefined) {
     const errors = await captureRemainingErrors(
-      [...cli, 'lint-gherkin', normalizedFile],
+      [...cli, 'project', 'lint-gherkin', normalizedFile],
       warnings,
       { stderrIsLintOutput: true },
     );

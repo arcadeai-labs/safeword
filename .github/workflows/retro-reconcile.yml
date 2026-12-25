@@ -6,7 +6,7 @@ name: Retro reconcile
 # idempotent (marker comment + label), so re-runs are safe. Daily cadence with a
 # per-run flag bound (30, actions/stale precedent) inside the CLI.
 #
-# Failure posture: one loud job. `safeword retro-reconcile` exits non-zero when
+# Failure posture: one loud job. `safeword retro reconcile` exits non-zero when
 # GitHub access is missing, so a broken token shows up as a red scheduled run
 # instead of a silent no-op. The 60-day scheduled-workflow auto-disable only
 # bites repos with no commit activity; workflow_dispatch is the manual fallback.
@@ -47,6 +47,6 @@ jobs:
       - name: Run reconcile sweep
         # Runs the CLI from source (bun executes TS directly; no build needed).
         # GITHUB_TOKEN is ghs_-shaped, which resolveGitHubToken accepts as-is.
-        run: bun packages/cli/src/cli.ts retro-reconcile
+        run: bun packages/cli/src/cli.ts retro reconcile
         env:
           GITHUB_TOKEN: ${{ github.token }}

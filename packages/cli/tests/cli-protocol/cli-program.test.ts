@@ -8,7 +8,7 @@ import {
   readCommandOptions,
   readGlobalOptions,
 } from '../../src/cli-protocol/execute.js';
-import { createCliProgram, normalizeCliArgv } from '../../src/cli-protocol/program.js';
+import { createCliProgram } from '../../src/cli-protocol/program.js';
 
 function commandRoutes(program: ReturnType<typeof createCliProgram>): string[] {
   const routes: string[] = [];
@@ -65,62 +65,5 @@ describe('production CLI program factory', () => {
     expect(source).not.toContain('.command(');
     expect(source).toContain("import { runCli } from './cli-protocol/program.js';");
     expect(source).toContain('await runCli(process.argv);');
-  });
-
-  it('normalizes the retained retro spelling without mutating or losing delimiter values', () => {
-    const argv = ['node', 'safeword', 'retro', '--transcript', '--', '--literal'];
-
-    expect(normalizeCliArgv(argv)).toEqual({
-      argv: ['node', 'safeword', 'retro', 'run', '--transcript', '--', '--literal'],
-      invocation: { retainedAlias: 'retro' },
-    });
-    expect(argv).toEqual(['node', 'safeword', 'retro', '--transcript', '--', '--literal']);
-  });
-
-  it('routes the bare retained retro spelling to retro run', () => {
-    expect(normalizeCliArgv(['node', 'safeword', 'retro'])).toEqual({
-      argv: ['node', 'safeword', 'retro', 'run'],
-      invocation: { retainedAlias: 'retro' },
-    });
-  });
-
-  it.each([
-    [
-      ['node', 'safeword', '--json', 'retro'],
-      ['node', 'safeword', '--json', 'retro', 'run'],
-    ],
-    [
-      ['node', 'safeword', '-v', 'retro'],
-      ['node', 'safeword', '-v', 'retro', 'run'],
-    ],
-    [
-      ['node', 'safeword', '--cwd', '/tmp/project', 'retro'],
-      ['node', 'safeword', '--cwd', '/tmp/project', 'retro', 'run'],
-    ],
-    [
-      ['node', 'safeword', '--cwd=/tmp/project', 'retro'],
-      ['node', 'safeword', '--cwd=/tmp/project', 'retro', 'run'],
-    ],
-    [
-      ['node', 'safeword', 'retro', '-h'],
-      ['node', 'safeword', 'retro', 'run', '-h'],
-    ],
-  ])('finds retained retro after root options', (argv, expected) => {
-    expect(normalizeCliArgv(argv)).toEqual({
-      argv: expected,
-      invocation: { retainedAlias: 'retro' },
-    });
-  });
-
-  it('does not treat values after the option delimiter as a command', () => {
-    const argv = ['node', 'safeword', '--', 'retro'];
-    expect(normalizeCliArgv(argv)).toEqual({ argv, invocation: {} });
-  });
-
-  it('leaves direct canonical argv unchanged', () => {
-    const argv = ['node', 'safeword', 'retro', 'run', '--transcript', 'fixture'];
-
-    expect(normalizeCliArgv(argv)).toEqual({ argv, invocation: {} });
-    expect(normalizeCliArgv(argv).argv).not.toBe(argv);
   });
 });

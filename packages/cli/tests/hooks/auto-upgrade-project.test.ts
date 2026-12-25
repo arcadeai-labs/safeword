@@ -54,7 +54,7 @@ describe('auto-upgrade project (#5467)', () => {
         return '';
       },
       execFileSync: (command, args, options) => {
-        if (command === 'bunx' && args.includes('upgrade')) {
+        if (command === 'bunx' && args.includes('install')) {
           upgrades.push({
             cwd: options.cwd,
             projectFromEnvironment: options.env?.CLAUDE_PROJECT_DIR,

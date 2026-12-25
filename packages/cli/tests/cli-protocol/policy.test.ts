@@ -157,7 +157,7 @@ describe('CLI execution policy', () => {
     });
 
     expect(() => {
-      assertEffectPolicy(definition('setup'), result, { offline: true });
+      assertEffectPolicy(definition('install'), result, { offline: true });
     }).toThrow(/offline/);
   });
 
@@ -192,7 +192,7 @@ describe('CLI execution policy', () => {
     });
 
     expect(() => {
-      assertEffectPolicy(definition('setup'), result, { offline: false });
+      assertEffectPolicy(definition('install'), result, { offline: false });
     }).not.toThrow();
   });
 

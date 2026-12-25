@@ -92,7 +92,7 @@ func main() {
       );
 
       // Run upgrade to detect and install Go pack
-      await runCli(['upgrade'], { cwd: projectDirectory, env: SKIP_SKILLS_ENV });
+      await runCli(['install'], { cwd: projectDirectory, env: SKIP_SKILLS_ENV });
     }, 60_000);
 
     it('installs Go pack', () => {

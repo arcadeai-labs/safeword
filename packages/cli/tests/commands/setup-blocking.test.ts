@@ -37,7 +37,7 @@ describe('Test Suite 5: Setup Converges Existing Projects', () => {
       // Create existing .safeword directory
       mkdirSync(nodePath.join(temporaryDirectory, '.safeword'));
 
-      const result = await runCli(['setup'], { cwd: temporaryDirectory });
+      const result = await runCli(['install'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
     });
@@ -54,7 +54,7 @@ describe('Test Suite 5: Setup Converges Existing Projects', () => {
       const originalContent = '# Original AGENTS.md\n\nThis should not change.\n';
       writeTestFile(temporaryDirectory, 'AGENTS.md', originalContent);
 
-      const result = await runCli(['setup'], { cwd: temporaryDirectory });
+      const result = await runCli(['install'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
 
