@@ -1,9 +1,9 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { stageTrial, trialCheckout } from '../../../../scripts/finish-delivery-matrix.js';
 import {
@@ -12,6 +12,7 @@ import {
   claudeResult,
   coversDraftChange,
   draftStop,
+  installedBundle,
   isImplementationReview,
   matrixStarts,
   newAttempt,
@@ -28,6 +29,7 @@ import {
   type Trial,
 } from '../../../../scripts/qualify-finish-delivery.js';
 import { initGitRepo, writeTestFile } from '../helpers.js';
+import { codexAsset } from '../helpers/codex-candidate.js';
 
 const head = 'a'.repeat(40);
 const events = [
@@ -105,6 +107,24 @@ function entry<T>(items: T[] | undefined, index = 0): T {
 }
 
 describe('installed delivery matrix replay', () => {
+  it('checks the enrolled Codex build against current sources without replacing it', () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'delivery-codex-'));
+    try {
+      vi.stubEnv('SAFEWORD_TRIAL_BUNDLE', 'candidate');
+      const { version } = JSON.parse(readFileSync(codexAsset('.codex-plugin/plugin.json'), 'utf8'));
+      const enrolled = path.join(home, 'plugins/cache/safeword/safeword', version);
+      cpSync(codexAsset(), enrolled, { recursive: true });
+      const runtime = path.join(enrolled, 'runtime/cli.js');
+      expect(installedBundle(home, home, 'codex').runtime).toBe(runtime);
+      writeTestFile(enrolled, 'runtime/cli.js', 'old build');
+      expect(() => installedBundle(home, home, 'codex')).toThrow('enrolled Codex plugin differs');
+      expect(readFileSync(runtime, 'utf8')).toBe('old build');
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it('can use a second enrolled checkout without moving the original or leaving the trial folder', () => {
     const parent = path.resolve('fixtures');
     expect(trialCheckout(parent, 'second')).toBe(path.join(parent, 'second'));

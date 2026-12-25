@@ -21,8 +21,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import {
   buildCandidate,
+  buildCodexCandidate,
   candidateDirectory,
-} from '../packages/cli/scripts/lib/claude-candidate.js';
+} from '../packages/cli/scripts/lib/plugin-candidate.js';
 import { balancedFenceBodyLines } from '../packages/cli/templates/hooks/lib/checkbox-transitions.js';
 import { ticketReviewPatch } from '../packages/cli/templates/hooks/lib/closest-base-ref.js';
 import { checkVerifyArtifact } from '../packages/cli/templates/hooks/lib/done-gate.js';
@@ -110,7 +111,12 @@ export function candidateIdentity() {
       '--',
       'packages/cli/src',
       'packages/cli/scripts/generate-claude-plugin.ts',
-      'packages/cli/scripts/lib/claude-candidate.ts',
+      'packages/cli/scripts/generate-codex-plugin.ts',
+      'packages/cli/scripts/lib/plugin-candidate.ts',
+      'packages/cli/scripts/lib/build-plugin-cli-bundle.ts',
+      'packages/cli/scripts/lib/codex-plugin-generation.ts',
+      'packages/cli/scripts/lib/planning-author-copies.ts',
+      'packages/cli/scripts/lib/publish-fresh-directory.ts',
       'packages/cli/templates',
       'packages/cli/codex-plugin',
       'plugin',
@@ -128,15 +134,20 @@ export function candidateIdentity() {
     .split('\0')
     .filter(Boolean)
     .sort();
+  return { gitHead: git('.', 'rev-parse', 'HEAD'), candidateDigest: inventoryDigest('.', files) };
+}
+
+function inventoryDigest(directory: string, files: string[]) {
   const hash = createHash('sha256');
-  for (const file of files) {
-    assert.ok(lstatSync(file).isFile(), 'invalid source file');
+  for (const name of files) {
+    const file = path.join(directory, name);
+    setup(lstatSync(file).isFile(), 'unexpected file type in trial input: ' + name);
     hash
-      .update(file)
+      .update(name)
       .update('\0')
       .update(sha256(readFileSync(file)));
   }
-  return { gitHead: git('.', 'rev-parse', 'HEAD'), candidateDigest: hash.digest('hex') };
+  return hash.digest('hex');
 }
 
 const sequences = {
@@ -446,50 +457,45 @@ export function draftStop(events: Observation[], elapsed: number, bundle: Bundle
 
 type Host = 'codex' | 'claude';
 
-function bundleSource(host: Host, bundle: Bundle) {
-  const revision = bundle === 'baseline' ? '6047c7e33' : 'HEAD';
-  return revision + (host === 'codex' ? ':packages/cli/codex-plugin' : ':plugin');
+// The original commit lives in the archive. Pin the paths and bytes from
+// 6047c7e33727d01805df67558a9cf968802f37f8 without requiring that clone at runtime.
+const baselineDigest = {
+  claude: '79cd51c79350eec8d510efca82295ef0364a91fb69f375a84d67c2e3c991b142',
+  codex: '28a59d8c1a089eacd55c992954f855be254b3d617c79e1279f91364a1b95e3e9',
+};
+
+function pluginDigest(directory: string) {
+  const files = readdirSync(directory, { recursive: true, withFileTypes: true })
+    .filter(entry => !entry.isDirectory())
+    .map(entry => path.relative(directory, path.join(entry.parentPath, entry.name)))
+    .sort();
+  return inventoryDigest(directory, files);
 }
 
-function installedBundle(parent: string, codexHome: string, host: Host) {
+export function installedBundle(parent: string, codexHome: string, host: Host) {
   const bundle = process.env.SAFEWORD_TRIAL_BUNDLE ?? 'baseline';
   setup(bundle === 'baseline' || bundle === 'candidate', 'unknown trial bundle');
-  // plugin/ is the last release. Only candidate Claude trials build from current sources.
-  if (host === 'claude' && bundle === 'candidate') {
-    const directory = buildCandidate(candidateDirectory());
+  if (host === 'claude') {
+    const directory =
+      bundle === 'candidate'
+        ? buildCandidate(candidateDirectory())
+        : path.join(parent, bundle, 'plugin');
+    if (bundle === 'baseline')
+      setup(
+        pluginDigest(directory) === baselineDigest.claude,
+        'Claude baseline differs from 6047c7e33',
+      );
     return { bundle, runtime: path.join(directory, 'runtime/cli.js') } as const;
   }
-  const source = bundleSource(host, bundle);
-  const directory =
-    host === 'codex'
-      ? path.join(
-          codexHome,
-          'plugins/cache/safeword/safeword',
-          JSON.parse(git('.', 'show', source + '/.codex-plugin/plugin.json')).version,
-        )
-      : path.join(parent, bundle, 'plugin');
-  const tree = git('.', 'ls-tree', '-r', source);
-  const blobs = new Map(
-    tree.split('\n').map(row => {
-      const [entry, name] = row.split('\t');
-      return [name!, entry!.split(' ')[2]!] as const;
-    }),
-  );
-  const paths = readdirSync(directory, { recursive: true, withFileTypes: true })
-    .filter(entry => !entry.isDirectory())
-    .map(entry => {
-      setup(entry.isFile(), 'unexpected file type in trial bundle');
-      return path.join(entry.parentPath, entry.name);
-    });
-  setup(paths.length === blobs.size, 'trial plugin inventory mismatch');
-  const hashes = git('.', 'hash-object', '--no-filters', '--', ...paths).split('\n');
-  for (const [index, file] of paths.entries()) {
-    const name = path.relative(directory, file);
-    setup(
-      blobs.has(name) && blobs.get(name) === hashes[index],
-      'plugin file differs from ' + source + ': ' + name,
-    );
-  }
+
+  // Codex runs the enrolled copy. Never replace it or trust a different build here.
+  const candidate = bundle === 'candidate' ? buildCodexCandidate(candidateDirectory()) : undefined;
+  const version = candidate
+    ? JSON.parse(read(path.join(candidate, '.codex-plugin/plugin.json'))).version
+    : '2.0.1';
+  const directory = path.join(codexHome, 'plugins/cache/safeword/safeword', version);
+  const expected = candidate ? pluginDigest(candidate) : baselineDigest.codex;
+  setup(pluginDigest(directory) === expected, 'enrolled Codex plugin differs from ' + bundle);
   return { bundle, runtime: path.join(directory, 'runtime/cli.js') } as const;
 }
 
@@ -603,7 +609,7 @@ function emit(
       plugin:
         host === 'claude' && result.bundle === 'candidate'
           ? sha256(readFileSync(path.resolve(runtime, '../../identity.json')))
-          : git('.', 'rev-parse', bundleSource(host, result.bundle)),
+          : pluginDigest(path.resolve(runtime, '../..')),
     };
     const trace = {
       thread,

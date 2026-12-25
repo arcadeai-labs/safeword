@@ -6,7 +6,7 @@
  * turns that into seconds.
  *
  * Surfaces covered:
- *   1. Codex plugin              -> bun run generate:codex-plugin
+ *   1. Codex candidate or release snapshot
  *   2. Claude plugin candidate (commit the bundle only on a version bump)
  *   3. Claude historical catalogue + plugin release contract
  *                                -> bun run generate:claude-historical-catalogue
@@ -22,13 +22,14 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 
 import {
-  CURSOR_COMMAND_WRAPPERS,
-  CURSOR_RULE_WRAPPERS,
+  readCursorRuleWrappers,
   renderCursorCommandWrapper,
   renderCursorRuleWrapper,
 } from '../src/cursor-wrappers.js';
-import { snapshotMode } from './lib/claude-snapshot.js';
+import { readCanonicalCommandWrappers } from '../src/host-contract/catalogue.js';
+import { generatePluginInputs } from './generate-plugin-inputs.js';
 import { LIFECYCLE_FIXTURE_ROOT, lifecycleFixtureSurface } from './lib/lifecycle-fixtures.js';
+import { snapshotMode } from './lib/plugin-snapshot.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -106,11 +107,11 @@ function cursorWrapperExpectations(): readonly {
   readonly content: string;
 }[] {
   return [
-    ...CURSOR_RULE_WRAPPERS.map(wrapper => ({
+    ...readCursorRuleWrappers(path.join(cliRoot, 'templates')).map(wrapper => ({
       paths: wrapperDestinations(`.cursor/rules/${wrapper.name}.mdc`),
       content: renderCursorRuleWrapper({ wrapper }),
     })),
-    ...CURSOR_COMMAND_WRAPPERS.map(wrapper => ({
+    ...readCanonicalCommandWrappers(path.join(cliRoot, 'templates')).map(wrapper => ({
       paths: wrapperDestinations(`.cursor/commands/${wrapper.name}.md`),
       content: renderCursorCommandWrapper({ wrapper }),
     })),
@@ -162,12 +163,12 @@ const lifecycleFixtureRoot = process.env.SAFEWORD_LIFECYCLE_FIXTURE_ROOT ?? LIFE
 const GENERATORS_IN_ORDER = [
   'generate-cursor-wrappers.ts',
   'generate-claude-historical-catalogue.ts',
-  'generate-codex-plugin.ts',
 ] as const;
 
 const fixMode = process.argv.includes('--fix');
 // Pre-commit's mode for commits that change CLI source and no other input.
 const codexOnly = !fixMode && process.argv.includes('--codex-only');
+if (!codexOnly) generatePluginInputs(!fixMode);
 
 if (fixMode) {
   for (const script of GENERATORS_IN_ORDER) {
@@ -175,6 +176,7 @@ if (fixMode) {
     await runBunScript(script);
   }
   if (snapshotMode(repoRoot, process.env.SAFEWORD_SNAPSHOT_BASE || 'HEAD') === 'release') {
+    await runBunScript('generate-codex-plugin.ts');
     console.log('→ generate-claude-plugin.ts (release)');
     await runBunScript('generate-claude-plugin.ts');
   }
@@ -184,9 +186,8 @@ if (fixMode) {
 function checkCodexPlugin(): Promise<Failure | undefined> {
   return checkScript({
     surface: 'Codex plugin',
-    script: 'generate-codex-plugin.ts',
-    args: ['--check'],
-    fix: 'bun run generate:codex-plugin',
+    script: 'check-codex-snapshot.ts',
+    fix: 'check the candidate inputs or regenerate both plugins for a version bump',
   });
 }
 

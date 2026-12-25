@@ -17,11 +17,12 @@ import {
   assertCodexPluginCatalogue,
   generateCodexPluginAssets,
 } from '../src/codex-plugin/catalogue.js';
-import { CURSOR_COMMAND_WRAPPERS } from '../src/cursor-wrappers.js';
+import { readCanonicalCommandWrappers } from '../src/host-contract/catalogue.js';
 import { runParity } from '../src/parity.js';
 import { SAFEWORD_SCHEMA } from '../src/schema.js';
 import { VERSION as cliVersion } from '../src/version.js';
 import { candidatePlugin } from './helpers/claude-candidate.js';
+import { codexAsset } from './helpers/codex-candidate.js';
 
 const repoRoot = nodePath.resolve(import.meta.dirname, '../../..');
 const canonicalSkillsDirectory = nodePath.join(repoRoot, 'packages/cli/templates/skills');
@@ -179,7 +180,7 @@ describe('closeout retrospective boundary (93C14D NTB1.R2)', () => {
   it('wires the authenticated preview field to the shipped Codex filer skill', () => {
     const skill = canonicalSkill();
     const generatedFiler = generateCodexPluginAssets(canonicalSkillsDirectory, cliVersion).find(
-      asset => asset.relativePath === 'skills/retro-filer/SKILL.md',
+      asset => asset.relativePath === 'internal/retro-filer/SKILL.md',
     );
 
     expect(skill).toContain('plan.retro.spoolPath');
@@ -243,7 +244,9 @@ describe('closeout host entry points (93C14D TBU1.R4)', () => {
   );
 
   it('derives Claude, Cursor, and Codex entry points from production catalogues', () => {
-    const cursor = CURSOR_COMMAND_WRAPPERS.find(wrapper => wrapper.name === 'closeout');
+    const cursor = readCanonicalCommandWrappers(
+      nodePath.join(repoRoot, 'packages/cli/templates'),
+    ).find(wrapper => wrapper.name === 'closeout');
     expect(cursor?.skillPath).toBe('closeout/SKILL.md');
     expect(SAFEWORD_SCHEMA.ownedFiles['.claude/skills/closeout/SKILL.md']).toBeDefined();
     expect(SAFEWORD_SCHEMA.ownedFiles['.cursor/commands/closeout.md']?.template).toBe(
@@ -361,7 +364,7 @@ describe('closeout host entry points (93C14D TBU1.R4)', () => {
     const fixture = mkdtempSync(nodePath.join(tmpdir(), 'safeword-closeout-codex-parity-'));
     const pluginDirectory = nodePath.join(fixture, 'codex-plugin');
     try {
-      cpSync(nodePath.join(repoRoot, 'packages/cli/codex-plugin'), pluginDirectory, {
+      cpSync(codexAsset(), pluginDirectory, {
         recursive: true,
       });
       assertCodexPluginCatalogue(canonicalSkillsDirectory, pluginDirectory, cliVersion);

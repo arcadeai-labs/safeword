@@ -112,6 +112,8 @@ describe('CLI command catalog', () => {
       'project sync-tickets',
       'project codify',
       'project test-plan',
+      'project audit',
+      'project verify',
       'project test',
       'project test-execution status',
       'project test-execution remote status',
@@ -184,7 +186,11 @@ describe('CLI command catalog', () => {
 
   it('contains the complete compatibility and hidden-helper inventory', () => {
     const aliases = commandCatalog.filter(command => command.aliasFor !== undefined);
-    expect(aliases.map(alias => alias.name)).toEqual(['claude install', 'codex install']);
+    expect(aliases.map(alias => alias.name)).toEqual([
+      'claude install',
+      'codex install',
+      'upgrade',
+    ]);
     for (const alias of aliases) {
       expect(alias.compatibility).toEqual(
         expect.objectContaining({ introducedIn: expect.any(String), retention: 'indefinite' }),
@@ -196,6 +202,7 @@ describe('CLI command catalog', () => {
     const hidden = commandCatalog.filter(command => command.classification === 'internal');
     expect(hidden.map(command => command.name)).toEqual([
       'boundary',
+      'hook portable',
       'hook codex',
       'codex-hook',
       'hook scenario-handoff',
@@ -237,12 +244,16 @@ describe('CLI command catalog', () => {
         replacement: 'install --agents=codex (also reconciles the project)',
         retention: 'indefinite',
       },
+      { route: 'upgrade', replacement: 'install', retention: 'indefinite' },
     ]);
 
     const claudeInstall = data.commands.find(command => command.name === 'claude install');
     const codexInstall = data.commands.find(command => command.name === 'codex install');
     expect(claudeInstall?.options).toEqual([
-      expect.objectContaining({ flags: '--scope <scope>', default_value: 'project' }),
+      expect.objectContaining({
+        flags: '--scope <scope>',
+        description: expect.stringContaining('user profile'),
+      }),
     ]);
     expect(codexInstall?.options).toEqual([]);
     const uninstall = data.commands.find(command => command.name === 'uninstall');

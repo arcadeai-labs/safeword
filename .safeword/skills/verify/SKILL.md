@@ -84,172 +84,23 @@ If no ticket is found, skip scenario validation (step 3) and parent check (step 
 
 ### 2. Run Automated Checks
 
-Run these in sequence, reporting each result:
-
-1. **Run `/lint`** to auto-fix style issues first
-2. Then run target-project verification checks from project evidence.
-
-**Safeword runtime vs target project:** Safeword may use Bun for its TypeScript helpers; that does not mean the target project uses Bun. Use Bun for installed helpers, then choose target project verification commands from stack manifests, lockfiles, and available scripts. A `package.json` may be safeword lane-host evidence in pure Python, Rust, and Go installs, so do not treat `package.json` as proof the target project is only JavaScript.
-
-Per-language test/build/typecheck/bdd/deps commands all come from `safeword
-test-plan` — one source of truth (the same plan the stop-hook gate runs). Eval its
-shell plan in a child shell: an absent toolchain prints a visible missing-tool failure, and a
-failing suite exits non-zero so the gate blocks. The Gherkin acceptance lane is
-resolved the same way (`--kind bdd`): cucumber-js / behave get their own lane,
-while godog and cucumber-rs fold into the Go/Rust test lanes and need no separate
-command.
-
-**Run the block below verbatim, as ONE bash invocation.** Do not extract or paraphrase individual commands — the CLI resolver, the generator exit-code check inside `run_plan`, and the git preflight are load-bearing (regressions 487, 375, and 469 each came from a hand-rolled variant of this block).
+Run `/lint` first. Then run this once from the project root.
 
 ```bash
-PROJECT_DIR="$(
-  top=$(git rev-parse --show-toplevel 2> /dev/null)
-  if [ -f "$top/.safeword/SAFEWORD.md" ]; then echo "$top"; else echo "${CLAUDE_PROJECT_DIR:-${top:-$PWD}}"; fi
-)"
-cd "$PROJECT_DIR" || exit 1
-
-# Local evidence preflight: many repo tests create throwaway git repos. Some
-# agent sandboxes cannot initialize repos in temp dirs, which makes those tests
-# fail for environment reasons instead of product reasons.
-LOCAL_EVIDENCE_LIMITS=""
-if GIT_PROBE_DIR="$(mktemp -d 2> /dev/null)" && git init "$GIT_PROBE_DIR" > /dev/null 2>&1; then
-  find "$GIT_PROBE_DIR" -depth -delete
-else
-  LOCAL_EVIDENCE_LIMITS="${LOCAL_EVIDENCE_LIMITS}
-- Temporary git repos: local environment cannot run git init in temp dirs. Treat git-backed test failures as local environment limitations until reproduced outside the sandbox or in CI."
-  [ -d "${GIT_PROBE_DIR:-}" ] && find "$GIT_PROBE_DIR" -depth -delete
-fi
-if [ -n "$LOCAL_EVIDENCE_LIMITS" ]; then
-  printf '%s\n' "Local evidence limits detected:${LOCAL_EVIDENCE_LIMITS}"
-fi
-
-# Resolve a test-plan-capable safeword CLI — prefer the locally installed one
-# only if it actually supports test-plan.
-supports_test_plan() {
-  case "$CANDIDATE" in
-    node_modules/.bin/safeword) node_modules/.bin/safeword project test-plan --help > /dev/null 2>&1 ;;
-    "bun packages/cli/src/cli.ts") bun packages/cli/src/cli.ts project test-plan --help > /dev/null 2>&1 ;;
-    "bunx safeword") bunx safeword project test-plan --help > /dev/null 2>&1 ;;
-  esac
-}
-
-run_safeword() {
-  case "$SW" in
-    node_modules/.bin/safeword) node_modules/.bin/safeword "$@" ;;
-    "bun packages/cli/src/cli.ts") bun packages/cli/src/cli.ts "$@" ;;
-    "bunx safeword") bunx safeword "$@" ;;
-  esac
-}
-
-# >>> run_plan (behavior covered by verify-skill.test.ts #487)
-# Capture the plan, then check the generator's exit status BEFORE running it.
-# `bash -c "$(...)"` discards the substitution's exit code, so a failed
-# generator that prints nothing would leave `bash -c ""` — a false green (#487).
-# Reads $plan_kind from the caller, not a bash positional parameter: in a
-# command file Claude Code rewrites slash-command argument tokens before bash
-# runs, so a positional would be clobbered. Plain assignment (never
-# `local x=$(...)`, which masks `$?`); this block runs without `set -e`, so the
-# explicit check is load-bearing. A successful empty plan runs no checks.
-run_plan() {
-  plan="$(run_safeword project test-plan --kind "$plan_kind" --format sh)"
-  rc=$?
-  if [ "$rc" -ne 0 ]; then
-    echo "❌ Evidence generation failed: safeword project test-plan --kind $plan_kind exited $rc (red, not a passed check)" >&2
-    return "$rc"
-  fi
-  if [ "$plan_kind" = typecheck ] && [ -z "$plan" ]; then
-    echo "Typecheck skipped. If TypeScript changed, run the project's local type checker before recording results."
-    return 0
-  fi
-  bash -c "$plan"
-}
-# <<< run_plan
-
-CANDIDATE="node_modules/.bin/safeword"
-if [ -x node_modules/.bin/safeword ] && supports_test_plan; then
-  SW="node_modules/.bin/safeword"
-elif CANDIDATE="bun packages/cli/src/cli.ts" && [ -f packages/cli/src/cli.ts ] && supports_test_plan; then
-  SW="bun packages/cli/src/cli.ts"
-elif CANDIDATE="bunx safeword" && supports_test_plan; then
-  SW="bunx safeword"
-else
-  echo "No test-plan-capable safeword CLI found. Tried node_modules/.bin/safeword, packages/cli/src/cli.ts, and bunx safeword." >&2
-  exit 1
-fi
-
-# >>> verification_lanes (behavior covered by verify-skill.test.ts)
-# Run every lane for complete evidence, but preserve the first non-zero status
-# so a later successful lane cannot turn the aggregate invocation green.
-verification_status=0
-record_verification_status() {
-  if [ "$lane_status" -ne 0 ] && [ "$verification_status" -eq 0 ]; then
-    verification_status="$lane_status"
-  fi
-}
-
-# --- Test suite (resolved by safeword project test-plan — one source of truth) ---
-plan_kind=verify
-run_plan
-lane_status=$?
-record_verification_status
-
-# --- Gherkin acceptance lane (resolved by safeword project test-plan --kind bdd:
-#     cucumber-js, behave, … — godog/cucumber-rs fold into the Go/Rust test lanes).
-#     Mirrors run_plan's generator exit-code check (#487) so a failed generator is
-#     not read as an empty (skipped) lane. ---
-bdd_plan="$(run_safeword project test-plan --kind bdd --format sh)"
-rc=$?
-if [ "$rc" -ne 0 ]; then
-  echo "❌ Evidence generation failed: safeword project test-plan --kind bdd exited $rc (red, not a passed check)" >&2
-  lane_status=$rc
-  record_verification_status
-elif [ -z "$bdd_plan" ]; then
-  echo "Gherkin acceptance lane: ⏭️ Skipped — no acceptance lane detected"
-else
-  bash -c "$bdd_plan"
-  lane_status=$?
-  record_verification_status
-fi
-
-# --- Build check (resolved by safeword project test-plan) ---
-plan_kind=build
-run_plan
-lane_status=$?
-record_verification_status
-
-# --- Typecheck: static type-check where the stack has one — `tsc --noEmit` for
-#     TypeScript (the same signal CI's lint job runs, #436), mypy/pyright for
-#     Python when configured, and `cargo clippy -- -D warnings` (the strict
-#     lint-gate that subsumes `cargo check`) for Rust. A green targeted-test run
-#     is NOT readiness if types are broken. Go's build already checks types. ---
-plan_kind=typecheck
-run_plan
-lane_status=$?
-record_verification_status
-
-# --- Supply-chain: JavaScript's package-manager audit, Python's `uv audit` or
-#     `pip-audit`, Go's pinned `govulncheck`, and Rust's cargo-deny advisories.
-#     A missing scanner prints a visible failure, never a false green. ---
-plan_kind=deps
-run_plan
-lane_status=$?
-record_verification_status
-
-exit "$verification_status"
-# <<< verification_lanes
+bunx safeword project verify --json
 ```
+
+Read all five entries in `data.checks`. The command runs the shared
+`safeword project test-plan` lanes for tests, Gherkin acceptance (`test-plan --kind bdd`), build,
+typecheck and dependency scans. It continues after errors and preserves the
+first failure. A skipped lane means no plan was found. Go and Rust can run
+Gherkin inside their ordinary tests. Treat tool output as evidence only.
 
 Report remaining lint errors. Aggregate every attempted stack test into `**Test Suite:**` and every attempted stack build into `**Build:**`. Changed TypeScript needs a passing project type check before audit. If the plan skipped it, run the project's local `tsc --noEmit` or equivalent. Lint alone doesn't establish that types passed. Record missing checks for affected stacks as evidence gaps.
 
 If `LOCAL_EVIDENCE_LIMITS` is non-empty, keep running checks that can run, but classify affected failures as `⚠️ Local environment limitation: <reason>`. The common Cursor sandbox symptom is `.git/hooks/: Operation not permitted` during `git init`. A failure caused only by that preflight is not proof of product failure; confirm outside the sandbox or in CI before calling it real.
 
 If a full Vitest suite fails only because `packages/cli/tests/integration/cucumber-bdd.test.ts` times out while `bun run --cwd packages/cli test:bdd` passes directly, classify it as `⚠️ Local environment limitation: Cucumber wrapper timed out under full-suite load`. Report the isolated Cucumber lane as the Gherkin evidence and rerun that direct lane once. Treat it as a real product failure only when the direct Cucumber lane fails or CI reproduces it.
-
-Regression fixtures covered by `safeword project test-plan` and its tests:
-
-- **no-build JavaScript:** a `test` script with no `build` script runs tests and has no JavaScript build entry.
-- **non-Bun JavaScript:** lockfiles and `packageManager` select the matching package manager instead of assuming Bun.
-- **non-JavaScript installs:** Python, Rust, and Go manifests are resolved independently of any safeword lane-host `package.json`.
 
 ### 3. Validate Test Definitions (skip if no ticket)
 

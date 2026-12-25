@@ -24,6 +24,7 @@ import { appendDesignDecision } from '../../src/review/approval-ledger.js';
 
 const review = vi.hoisted(() => ({
   result: undefined as CliResult | undefined,
+  qualityProof: vi.fn(),
   compatibilityResult: undefined as CliResult | undefined,
   starts: [] as unknown[],
 }));
@@ -31,6 +32,7 @@ const review = vi.hoisted(() => ({
 vi.mock('../../src/review/job.js', () => ({
   executionPlanReviewRecovery: vi.fn(),
   reviewJobStatus: () => review.result,
+  currentDeliveryQualityReview: review.qualityProof,
   startReviewJob: (input: unknown) => {
     review.starts.push(input);
     const result = review.compatibilityResult;
@@ -293,6 +295,30 @@ describe('Delivery Checklist CLI service', () => {
     review.result = undefined;
     review.compatibilityResult = undefined;
     review.starts = [];
+  });
+
+  it('requires a current quality review covering the planned targets to record that proof', async () => {
+    const plan = executionPlan()
+      .replace(
+        '\n\n## Delivery checklist',
+        '\n| docs | review_receipt | integration | reviewed docs | real_boundary | current_required | {"type":"review_receipt","kind":"quality-review","targets":["README.md"]} |\n\n## Delivery checklist',
+      )
+      .replace(
+        'Deliver documentation. | contributor | proof',
+        'Deliver documentation. | contributor | docs',
+      );
+    const { root } = fixture({ plan });
+    review.qualityProof
+      .mockReturnValueOnce(undefined)
+      .mockReturnValueOnce('independent-doc-review');
+    expect(await recordDeliveryProof(root, 'ABC123', 'item-9', 'docs')).toMatchObject({
+      findings: [{ code: 'review_required' }],
+    });
+    expect(await recordDeliveryProof(root, 'ABC123', 'item-9', 'docs')).toMatchObject({
+      state: 'changed',
+      data: { proof_id: 'docs', receipt_id: expect.any(String) },
+    });
+    expect(review.qualityProof).toHaveBeenCalledWith(root, ['README.md']);
   });
 
   it('records retained proof and immediately reports the next open obligation', async () => {

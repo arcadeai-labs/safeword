@@ -17,27 +17,6 @@ import { resolveNamespaceRoot } from './namespace-root.js';
 
 export const SKILL_INVOCATIONS_LOG = 'skill-invocations.log';
 
-export interface AuditScope {
-  ticket: string;
-  head: string;
-  base: string;
-  report: string;
-  lines: number;
-  verdict?: 'pass' | 'fail';
-}
-
-/** The most recent attempt for this ticket replaces any previous pass. */
-export function latestAudit(entries: string[], ticket: string) {
-  for (const entry of entries.toReversed()) {
-    const [, timestamp, session, json] =
-      /^(\S+) (\S+) audit(?:-passed|-failed)? (\{.*\})$/u.exec(entry) ?? [];
-    if (!json || !Number.isFinite(Date.parse(timestamp ?? ''))) continue;
-    const scope = JSON.parse(json) as AuditScope;
-    if (scope.ticket === ticket) return { session, scope };
-  }
-  return undefined;
-}
-
 /**
  * Phase → required skill names. When a feature ticket transitions into one of
  * these phases, the done-gate hook validates the log contains current-session

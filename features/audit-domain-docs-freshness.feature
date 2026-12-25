@@ -1,16 +1,12 @@
-# Acceptance is proven by the vitest lane, not cucumber step definitions:
-# packages/cli/tests/skills/audit-domain-documentation.test.ts extracts the real
-# domain-docs bash block and runs it via spawnSync against fixtures (W008/E008/
-# E009 asserted end-to-end). Tagged @proof.vitest to exclude this feature from the
-# cucumber acceptance lane (proof lives in vitest) while staying discoverable for
-# `safeword check` AC-coverage.
+# packages/cli/tests/skills/audit-domain-documentation.test.ts runs the packaged
+# domain checks against disposable projects and verifies W008, E008 and E009.
 @audit-domain-docs.TB1 @proof.vitest
 Feature: Audit checks namespace domain docs for emptiness and drift
 
   Audit's Project Documentation Checks reconcile the three namespace domain
   docs — personas.md, surfaces.md, glossary.md — against what the code actually
-  references, and report empty scaffolds. Detection is a deterministic bash
-  block in the skill; content judgment stays human-owned.
+  references, and report empty scaffolds. The project audit command checks
+  the references. People judge the content.
 
   Each "When audit runs the domain-docs check" operates on an isolated fixture
   project (its own namespace root and features/), never the live repo. The check

@@ -258,7 +258,12 @@ export function stateStorageKey(sessionId: string | RunIdentity | undefined): st
   if (sessionId === undefined || sessionId.trim().length === 0) return 'undefined';
 
   const runtime = process.env.SAFEWORD_AGENT_RUNTIME;
-  if (runtime === 'codex' || runtime === 'cursor' || runtime === 'opencode') {
+  if (
+    runtime === 'codex' ||
+    runtime === 'cursor' ||
+    runtime === 'opencode' ||
+    runtime === 'antigravity'
+  ) {
     const identityInput =
       runtime === 'cursor' ? { conversation_id: sessionId } : { session_id: sessionId };
     const identity = resolveRunIdentity(identityInput, { runtime });

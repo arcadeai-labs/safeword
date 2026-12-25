@@ -15,6 +15,8 @@ import nodePath from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { legacyProjectResult } from '../helpers/legacy-project.js';
+
 const PLANNING_SHARED_CLAUSES = {
   lifecycle:
     'Each planning approval establishes only its own phase decision. It does not establish downstream planning, implementation, verification, merge, or deployment completion.',
@@ -103,27 +105,8 @@ function generatePhaseContracts(distribution: string): void {
   }
 }
 
-function reconciliationResult(distribution: string, project: string, _mode: 'install' | 'upgrade') {
-  return spawnSync(
-    'bun',
-    [
-      nodePath.join(distribution, 'src/cli.ts'),
-      'install',
-      '--agents=cursor',
-      '--no-input',
-      '--no-modify',
-      '--offline',
-      '--json',
-      '--cwd',
-      project,
-    ],
-    {
-      cwd: project,
-      encoding: 'utf8',
-      timeout: 60_000,
-      env: { ...process.env, SAFEWORD_SKIP_INSTALL: '1', SAFEWORD_SKIP_SKILLS: '1' },
-    },
-  );
+function reconciliationResult(distribution: string, project: string, mode: 'install' | 'upgrade') {
+  return legacyProjectResult(project, mode, distribution, { SAFEWORD_SKIP_SKILLS: '1' });
 }
 
 function reconcileProject(
@@ -243,7 +226,7 @@ describe('Planning contract shared-clause generation', () => {
       const result = reconciliationResult(distribution, project, 'upgrade');
       expect(
         result.status,
-        'real CLI reconciliation must reject a missing generated shared clause',
+        'legacy project reconciliation must reject a missing generated shared clause',
       ).not.toBe(0);
       const response = JSON.parse(result.stdout) as {
         errors: readonly { code: string }[];
@@ -519,7 +502,7 @@ describe('Planning contract shared-clause generation', () => {
     }
     expect(
       result.status,
-      'real CLI reconciliation must reject an invalid Execution invalidation contract',
+      'legacy project reconciliation must reject an invalid Execution invalidation contract',
     ).not.toBe(0);
     const response = JSON.parse(result.stdout) as {
       errors: readonly { code: string }[];

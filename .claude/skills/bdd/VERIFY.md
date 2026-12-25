@@ -1,3 +1,8 @@
+---
+description: |-
+  USE WHEN in BDD verify phase OR all scenarios marked [x]. Evidence gate — cross-scenario refactor, then /verify and /audit.
+---
+
 # Verify: Evidence Gate
 
 **Entry:** Check the ticket phase before running `/verify`. Continue automatically.

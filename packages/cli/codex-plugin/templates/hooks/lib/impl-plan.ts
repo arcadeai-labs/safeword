@@ -136,16 +136,6 @@ function parseStatus(lines: string[], errors: string[]): ImplPlanStatus | null {
   return null;
 }
 
-/** Reconstruct only the status line. Callers must still verify all original bytes. */
-export function beforePlanReconciliation(content: string): string | undefined {
-  if (parseStatus(activeLines(content), []) !== 'implemented') return undefined;
-  const prior = content.replace(
-    /^([ \t]*\*\*Status:\*\*[ \t]+)implemented([ \t]*)$/mu,
-    '$1planned$2',
-  );
-  return parseStatus(activeLines(prior), []) === 'planned' ? prior : undefined;
-}
-
 /** Accumulate non-empty body lines per known `## ` section. */
 function collectSectionBodies(lines: string[]): Map<ImplPlanAnySectionName, string[]> {
   const bodies = new Map<ImplPlanAnySectionName, string[]>();

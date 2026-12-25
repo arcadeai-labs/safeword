@@ -302,13 +302,20 @@ describe('review routes CLI wiring', () => {
     const listed = await invoke(root, ['review', 'routes', 'list']);
     expect(listed).toMatchObject({ state: 'healthy', data: { command: 'review routes list' } });
     const authors = (listed.data as { authors: { author: string }[] }).authors;
-    expect(authors.map(entry => entry.author)).toEqual(['claude', 'codex', 'cursor', 'opencode']);
+    expect(authors.map(entry => entry.author)).toEqual([
+      'claude',
+      'codex',
+      'cursor',
+      'opencode',
+      'antigravity',
+    ]);
 
     const human = await invokeHuman(root, ['review', 'routes', 'list']);
     expect(human).toContain('claude review routes');
     expect(human).toContain('codex review routes');
     expect(human).toContain('cursor review routes');
     expect(human).toContain('opencode review routes');
+    expect(human).toContain('antigravity review routes');
   });
 
   it('rejects an author that is not a review agent', async () => {
@@ -318,7 +325,7 @@ describe('review routes CLI wiring', () => {
     const listed = await invoke(root, ['review', 'routes', 'list', '--author', 'gemini']);
     expect(listed).toMatchObject({ state: 'failed' });
     expect((listed.errors as { message: string }[])[0]?.message).toContain(
-      'Provide --author as claude, codex, cursor, or opencode.',
+      'Provide --author as claude, codex, cursor, opencode, or antigravity.',
     );
   });
 

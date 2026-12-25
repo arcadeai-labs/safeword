@@ -39,11 +39,11 @@ Feature: Ship Safeword as a native Claude Code plugin
         | packed string    | v0.70.0         | 0.70.0        |
         | flattened fields | v0.71.0         | 0.71.0        |
 
-    Scenario: Fresh setup installs the project-scoped plugin without writing legacy Claude assets
+    Scenario: Fresh setup installs the user-profile plugin without writing legacy Claude assets
       Given a project that has never installed Safeword
       When safeword setup runs for native Claude delivery
       Then project-owned Safeword state is created
-      And the exact official Safeword plugin is enabled at project scope for the current project
+      And the exact official Safeword plugin is enabled at user scope for the current project
       And no Claude-only legacy hooks, skills, commands, or agents are materialized
       And no Cursor configuration is materialized
       And the result names /reload-plugins as the sole immediate action

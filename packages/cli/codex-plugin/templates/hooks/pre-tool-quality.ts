@@ -1198,10 +1198,8 @@ if (isCanonicalTicketEdit) {
     const stamps = verifiedStamps(recordedReviewStamps(), projectDirectory, scope);
     if (!gatePhaseAdvance(scope, stamps).ok) {
       deny(
-        `Phase "${exitedPhase}" has no independent review stamp covering the current work. If you already have approval, check what changed since that review. Stamps were read from ${reviewStampLog()}.`,
-        exitedPhase === 'verify'
-          ? 'Check an existing approval with safeword review status <review-id>. If needed, run safeword review run quality-review on verify.md alone with the code and tests as --context. Record current approval with write-review-stamp.ts --phase verify --review-id <review-id>.'
-          : `Run safeword review run ${reviewKindForPhase(exitedPhase)} on ${leavingReview ? 'the saved feature and test-definitions.md ledger with the scenario context' : 'the phase output'} and record its receipt with write-review-stamp.ts --phase ${exitedPhase}.`,
+        `Phase "${exitedPhase}" has no independent review stamp — advancing is blocked until a fork review of the phase is logged.`,
+        `Run safeword review run ${reviewKindForPhase(exitedPhase)} on ${leavingReview ? 'the saved feature and test-definitions.md ledger with the scenario context' : 'the phase output'} and record its receipt with write-review-stamp.ts --phase ${exitedPhase}. Stamps were read from ${reviewStampLog()}.`,
       );
     }
     const satisfying = stamps.findLast(

@@ -1,6 +1,7 @@
 ---
-description: USE WHEN in BDD define-behavior or scenario-gate phase. Guides Given/When/Then scenario creation and validation.
+description: |-
+  USE WHEN in BDD define-behavior or scenario-gate phase. Guides Given/When/Then scenario creation and validation.
 alwaysApply: false
 ---
 
-@.safeword/skills/bdd/SKILL.md
+@.safeword/skills/bdd/SCENARIOS.md

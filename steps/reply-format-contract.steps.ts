@@ -1,9 +1,9 @@
+import { legacyProjectResult } from '../packages/cli/tests/helpers/legacy-project.js';
 import { candidatePlugin } from '../packages/cli/tests/helpers/claude-candidate.js';
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
 import {
   cpSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -16,81 +16,24 @@ import nodePath from 'node:path';
 
 import { After, Given, Then, When } from '@cucumber/cucumber';
 
-import {
-  DECISION_BRIEF_CONTRACT,
-  DECISION_BRIEF_MAX_WORK_FACTOR,
-  evaluateDecisionBriefCompliance,
-} from '../packages/cli/templates/hooks/lib/quality.js';
 import { runParity } from '../packages/cli/src/parity.js';
 import { SAFEWORD_SCHEMA } from '../packages/cli/src/schema.js';
 import {
   buildReplyFormatProject,
   ensureReplyFormatState,
   getReplyFormatState,
-  runReplyFormatStop,
   setReplyFormatState,
 } from './generate-compliant-replies-without-rewrites.steps.js';
 import type { SafewordWorld } from './world.js';
 
 const REPO_ROOT = nodePath.resolve(import.meta.dirname, '..');
 const PROMPT_QUESTIONS = nodePath.join(REPO_ROOT, '.safeword/hooks/prompt-questions.ts');
-const SAFEWORD_CLI = nodePath.join(REPO_ROOT, 'packages/cli/src/cli.ts');
 const QUALITY_TEMPLATE = nodePath.join(REPO_ROOT, 'packages/cli/templates/hooks/lib/quality.ts');
-const PROJECT_HANDBOOK_BOOTSTRAP = [
-  'Safeword session bootstrap:',
-  'Before non-trivial work, read `.safeword/SAFEWORD.md` and the applicable guide in `.safeword/guides/`.',
-  'Current tickets, learnings, and project context are under `.project/` (or the configured namespace root).',
-  'Follow the active Safeword workflow and its gates.',
-].join('\n');
-const PACKAGED_HANDBOOK_BOOTSTRAP = PROJECT_HANDBOOK_BOOTSTRAP.replace(
-  'read `.safeword/SAFEWORD.md` and the applicable guide in `.safeword/guides/`',
-  'read the packaged Safeword handbook and the applicable guide in the packaged Safeword guides',
-);
-const CONFIDENT = [
-  '**CONFIDENT** — The change is complete.',
-  '**Decided:** Keep the implementation focused.',
-  '**Open:** none.',
-  '**Next:** Action: Review. Object: the completed change. Reason: Required because it is ready for review.',
-];
-const BLOCKED = [
-  '**BLOCKED** — A release target is required.',
-  '**Tried:** Checked the ticket and release configuration.',
-  '**Need:** Choice: release target. Recommendation: production. Reason: the deployment requires one target. Impact: staging delays the release; production deploys it now. Reply: Use production.',
-];
-const brief = (paragraphs: string[], separator = '\n\n') => paragraphs.join(separator);
-const nestedBulletBrief = brief(CONFIDENT.map(paragraph => '  ' + paragraph));
-const orderedListBrief = brief(CONFIDENT.map(paragraph => '   ' + paragraph));
-const ignoredBriefs: Record<string, string> = {
-  'a blockquote': brief(CONFIDENT.map(paragraph => `> ${paragraph}`)),
-  'a list item': brief(CONFIDENT.map(paragraph => `- ${paragraph}`)),
-  'fenced code': ['```md', ...CONFIDENT, '```'].join('\n\n'),
-  'indented code': brief(CONFIDENT.map(paragraph => `    ${paragraph}`)),
-  'an HTML comment': `<!--\n${brief(CONFIDENT)}\n-->`,
-  'an HTML block': `<div>\n${brief(CONFIDENT, '\n')}\n</div>`,
-  'a nested bullet continuation': `- example\n\n${nestedBulletBrief}`,
-  'an ordered-list continuation': `1. example\n\n${orderedListBrief}`,
-  'an HTML declaration': `<!DOCTYPE html\n${brief(CONFIDENT)}\n>`,
-  'an HTML processing instruction': `<?example\n${brief(CONFIDENT)}\n?>`,
-  'an HTML CDATA block': `<![CDATA[\n${brief(CONFIDENT)}\n]]>`,
-  'a multiline script block': `<script\n${brief(CONFIDENT)}\n</script>`,
-  'a multiline generic HTML block': `<div\n${brief(CONFIDENT, '\n')}\n</div>`,
-  'a lowercase HTML declaration': `<!doctype\n${brief(CONFIDENT)}\n>`,
-  'an unrelated bold label': '**Tests:** 89 passed.',
-  'ordinary prose': 'An earlier paragraph says CONFIDENT and **Next:** informally.',
-};
-
 interface ContractState {
   projectDirectory?: string;
   boundary?: string;
   context?: string;
-  sessionContexts?: string[];
-  contractOutputs?: string[];
-  reply?: string;
-  evaluations?: ReturnType<typeof evaluateDecisionBriefCompliance>[];
-  replies?: string[];
-  formerReply?: string;
-  formerStopOutput?: string;
-  currentStopOutput?: string;
+  sessions?: { context: string; handbook: string }[];
   validatorExit?: number;
   validatorOutput?: string;
   cleanupDirectories?: string[];
@@ -295,7 +238,6 @@ function extractAdditionalContext(stdout: string): string {
 
 interface SessionGroupResult {
   combined: string;
-  emitted: string[];
 }
 
 function runLegacySessionGroup(boundary: string): SessionGroupResult & { directory: string } {
@@ -340,7 +282,7 @@ function runLegacySessionGroup(boundary: string): SessionGroupResult & { directo
       if (context) contexts.push(context);
     }
   }
-  return { combined: contexts.join('\n\n'), emitted: contexts, directory };
+  return { combined: contexts.join('\n\n'), directory };
 }
 
 function runPluginSessionGroup(boundary: string): SessionGroupResult & { directory: string } {
@@ -385,7 +327,7 @@ function runPluginSessionGroup(boundary: string): SessionGroupResult & { directo
       if (context) contexts.push(context);
     }
   }
-  return { combined: contexts.join('\n\n'), emitted: contexts, directory };
+  return { combined: contexts.join('\n\n'), directory };
 }
 
 function runSessionContext(world: SafewordWorld): void {
@@ -395,63 +337,37 @@ function runSessionContext(world: SafewordWorld): void {
   const legacy = runLegacySessionGroup(boundary);
   state.projectDirectory = plugin.directory;
   state.cleanupDirectories = [legacy.directory];
-  state.sessionContexts = [legacy.combined, plugin.combined];
-  state.contractOutputs = [...legacy.emitted, ...plugin.emitted].filter(context =>
-    context.includes(DECISION_BRIEF_CONTRACT),
-  );
-  state.context = state.sessionContexts.join('\n\n');
+  state.sessions = [
+    {
+      context: legacy.combined,
+      handbook: nodePath.join(legacy.directory, '.safeword/SAFEWORD.md'),
+    },
+    {
+      context: plugin.combined,
+      handbook: nodePath.join(candidatePlugin, 'resources/SAFEWORD.md'),
+    },
+  ];
 }
 
 When('the configured SessionStart hook group runs', function (this: SafewordWorld) {
   runSessionContext(this);
 });
 
-When('the session context hook runs', function (this: SafewordWorld) {
-  runSessionContext(this);
-});
-
 Then(
-  'the context contains the exact phase-neutral decision-brief contract',
+  'each delivery requests its handbook once on a fresh context and never repeats it on resume',
   function (this: SafewordWorld) {
-    assert.ok(stateFor(this).context?.includes(DECISION_BRIEF_CONTRACT));
-    assert.ok(
-      stateFor(this).sessionContexts?.every(context => context.includes(DECISION_BRIEF_CONTRACT)),
-    );
-  },
-);
-
-Then('the contract appears exactly once', function (this: SafewordWorld) {
-  assert.ok((stateFor(this).contractOutputs?.length ?? 0) > 0);
-  assert.ok(
-    stateFor(this).sessionContexts?.every(
-      context => context.split(DECISION_BRIEF_CONTRACT).length === 2,
-    ),
-  );
-  assert.ok(
-    stateFor(this).contractOutputs?.every(
-      output => output.length < 10_000 && output.split(DECISION_BRIEF_CONTRACT).length === 2,
-    ),
-  );
-});
-
-Then('the exact compact authority bootstrap appears once', function (this: SafewordWorld) {
-  const contexts = stateFor(this).sessionContexts ?? [];
-  assert.equal(contexts.length, 2);
-  for (const context of contexts) {
-    assert.ok(
-      [PROJECT_HANDBOOK_BOOTSTRAP, PACKAGED_HANDBOOK_BOOTSTRAP].some(bootstrap =>
-        context.includes(bootstrap),
-      ),
-      `missing exact authority bootstrap in:\n${context}`,
-    );
-    assert.equal(context.split('Safeword session bootstrap:').length, 2, context);
-  }
-});
-
-Then(
-  'the context contains no implement-phase evidence requirement',
-  function (this: SafewordWorld) {
-    assert.doesNotMatch(stateFor(this).context ?? '', /Phase: implement\. CONFIDENT cites/u);
+    const { sessions = [], boundary } = stateFor(this);
+    assert.equal(sessions.length, 2);
+    for (const { context, handbook } of sessions) {
+      assert.doesNotMatch(context, /CONFIDENT|BLOCKED|Phase: implement/u);
+      if (boundary === 'resume') {
+        assert.doesNotMatch(context, /SAFEWORD\.md/u);
+        continue;
+      }
+      assert.equal(context.split(`Read \`${handbook}\` in full`).length, 2, context);
+      assert.equal(context.split('SAFEWORD.md').length, 2, context);
+      assert.match(readFileSync(handbook, 'utf8'), /^## Talking to the user$/mu);
+    }
   },
 );
 
@@ -487,35 +403,19 @@ When('the user submits a substantive work prompt', function (this: SafewordWorld
   runPrompt(this);
 });
 
-Then('the prompt context contains the lead-first cue', function (this: SafewordWorld) {
-  assert.match(stateFor(this).context ?? '', /Reply format: lead with the answer\./u);
-});
-
-Then('it contains no full decision-brief demand', function (this: SafewordWorld) {
-  assert.doesNotMatch(stateFor(this).context ?? '', /For substantive work updates/u);
-});
-
 Then(
-  'the prompt context contains the compact CONFIDENT or BLOCKED reminder',
-  function (this: SafewordWorld) {
-    assert.match(stateFor(this).context ?? '', /\*\*CONFIDENT\*\*[\s\S]*\*\*BLOCKED\*\*/u);
-  },
-);
-
-Then(
-  'it names Next for CONFIDENT and Need for BLOCKED without requiring both',
+  'the prompt keeps its question guidance without a reply template',
   function (this: SafewordWorld) {
     const context = stateFor(this).context ?? '';
-    assert.match(context, /CONFIDENT[^\n]+Next/u);
-    assert.match(context, /BLOCKED[^\n]+Need/u);
-    assert.doesNotMatch(context, /BLOCKED[^\n]+Next/u);
+    assert.match(context, /Contribute before asking/u);
+    assert.doesNotMatch(context, /Reply format:|CONFIDENT|BLOCKED/u);
   },
 );
 
-Given("Claude's final reply is structurally compliant", function (this: SafewordWorld) {
+Given('Claude reports a completed edit in plain language', function (this: SafewordWorld) {
   setReplyFormatState(this, {
     projectDirectory: buildReplyFormatProject(),
-    reply: brief(CONFIDENT),
+    reply: 'I fixed the upload and the tests passed.',
     stopHookActive: false,
   });
 });
@@ -562,19 +462,16 @@ Given('typecheck has actionable advice', function (this: SafewordWorld) {
   state.projectDirectory = buildTypecheckProject();
 });
 
-Given('the correction reply is still structurally incomplete', function (this: SafewordWorld) {
-  ensureReplyFormatState(this).reply = '**CONFIDENT** — Done.';
+Given('Claude reports a brief follow-up', function (this: SafewordWorld) {
+  ensureReplyFormatState(this).reply = 'Done.';
 });
 
-Then(
-  'typecheck advice is emitted before terminal-format validation allows Stop',
-  function (this: SafewordWorld) {
-    const output = JSON.parse(this.result.stdout) as { decision?: string; reason?: string };
-    assert.equal(output.decision, 'block');
-    assert.match(output.reason ?? '', /TypeScript errors[\s\S]*broken\.ts/iu);
-    assert.doesNotMatch(output.reason ?? '', /Reproduce the shape below exactly/iu);
-  },
-);
+Then('typecheck advice identifies the broken file', function (this: SafewordWorld) {
+  const output = JSON.parse(this.result.stdout) as { decision?: string; reason?: string };
+  assert.equal(output.decision, 'block');
+  assert.match(output.reason ?? '', /TypeScript errors[\s\S]*broken\.ts/iu);
+  assert.doesNotMatch(output.reason ?? '', /Reproduce the shape below exactly/iu);
+});
 
 Then(
   'Stop is allowed without typecheck advice or another format correction',
@@ -584,123 +481,6 @@ Then(
   },
 );
 
-Given(
-  'an installed contract is changed from distinct shape A to distinct shape B',
-  function (this: SafewordWorld) {
-    const state = stateFor(this);
-    const projectDirectory = buildReplyFormatProject();
-    const setup = spawnSync(
-      'bun',
-      [SAFEWORD_CLI, 'install', '--agents', 'cursor', '--no-modify', '--cwd', projectDirectory],
-      {
-        cwd: REPO_ROOT,
-        encoding: 'utf8',
-        timeout: 60_000,
-        env: { ...process.env, SAFEWORD_SKIP_INSTALL: '1' },
-      },
-    );
-    assert.equal(setup.status, 0, setup.stderr || setup.stdout);
-    const installedGrammar = nodePath.join(projectDirectory, '.safeword/hooks/lib/quality.ts');
-    const formerSource = readFileSync(installedGrammar, 'utf8');
-    const changedSource = formerSource.replace("label: 'Rejected',", "label: 'Risks',");
-    assert.notEqual(changedSource, formerSource, 'grammar fixture did not change');
-    writeFileSync(installedGrammar, changedSource);
-
-    state.projectDirectory = projectDirectory;
-    state.formerReply = brief([
-      CONFIDENT[0],
-      CONFIDENT[1],
-      '**Rejected:** A broader rewrite.',
-      ...CONFIDENT.slice(2),
-    ]);
-    state.reply = brief([CONFIDENT[0], CONFIDENT[1], '**Risks:** none.', ...CONFIDENT.slice(2)]);
-    setReplyFormatState(this, {
-      projectDirectory,
-      reply: state.formerReply,
-      stopHookActive: false,
-    });
-  },
-);
-
-Given('Safeword is installed from its managed templates', function (this: SafewordWorld) {
-  const projectDirectory = stateFor(this).projectDirectory;
-  assert.ok(projectDirectory);
-  const installed = readFileSync(
-    nodePath.join(projectDirectory, '.safeword/hooks/lib/quality.ts'),
-    'utf8',
-  );
-  assert.match(installed, /label: 'Risks'/u);
-  assert.ok(existsSync(nodePath.join(projectDirectory, '.safeword/hooks/session-reply-format.ts')));
-});
-
-When(
-  'the configured SessionStart and Stop commands are executed as subprocesses',
-  function (this: SafewordWorld) {
-    const contractState = stateFor(this);
-    assert.ok(contractState.projectDirectory);
-    const session = spawnSync(
-      'bun',
-      [
-        nodePath.join(contractState.projectDirectory, '.safeword/hooks/session-reply-format.ts'),
-        '--agent=claude',
-      ],
-      {
-        cwd: contractState.projectDirectory,
-        input: JSON.stringify({ hook_event_name: 'SessionStart', source: 'startup' }),
-        encoding: 'utf8',
-      },
-    );
-    assert.equal(session.status, 0, session.stderr || session.stdout);
-    contractState.context = extractAdditionalContext(session.stdout);
-
-    const replyState = getReplyFormatState(this);
-    const runInstalledStop = () => {
-      const result = spawnSync(
-        'bun',
-        [nodePath.join(replyState.projectDirectory, '.safeword/hooks/stop-quality.ts')],
-        {
-          cwd: replyState.projectDirectory,
-          env: {
-            ...process.env,
-            CLAUDE_PROJECT_DIR: replyState.projectDirectory,
-            SAFEWORD_CLI,
-          },
-          input: JSON.stringify({
-            session_id: 'reply-format',
-            transcript_path: nodePath.join(replyState.projectDirectory, 'transcript.jsonl'),
-            last_assistant_message: replyState.reply,
-            stop_hook_active: false,
-          }),
-          encoding: 'utf8',
-          timeout: 60_000,
-        },
-      );
-      assert.equal(result.status, 0, result.stderr || result.stdout);
-      return result.stdout;
-    };
-    contractState.formerStopOutput = runInstalledStop();
-    rmSync(nodePath.join(replyState.projectDirectory, '.project/quality-state-reply-format.json'), {
-      force: true,
-    });
-    replyState.reply = contractState.reply ?? '';
-    contractState.currentStopOutput = runInstalledStop();
-  },
-);
-
-Then('SessionStart emits shape B', function (this: SafewordWorld) {
-  const context = stateFor(this).context ?? '';
-  assert.match(context, /\*\*Risks:\*\*/u);
-  assert.doesNotMatch(context, /\*\*Rejected:\*\*/u);
-});
-
-Then('Stop accepts shape B and rejects the former shape A', function (this: SafewordWorld) {
-  const state = stateFor(this);
-  assert.equal(state.currentStopOutput?.trim(), '');
-  assert.ok(state.formerStopOutput?.trim(), 'former reply should be rejected with a verdict');
-  const former = JSON.parse(state.formerStopOutput) as { decision?: string };
-  assert.equal(former.decision, 'block');
-});
-
 Given('an installed hook differs from its canonical template', function (this: SafewordWorld) {
   const state = stateFor(this);
   state.projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-setup-drift-'));
@@ -708,16 +488,7 @@ Given('an installed hook differs from its canonical template', function (this: S
     nodePath.join(state.projectDirectory, 'package.json'),
     JSON.stringify({ private: true }),
   );
-  const setup = spawnSync(
-    'bun',
-    [SAFEWORD_CLI, 'install', '--agents', 'cursor', '--no-modify', '--cwd', state.projectDirectory],
-    {
-      cwd: REPO_ROOT,
-      encoding: 'utf8',
-      timeout: 60_000,
-      env: { ...process.env, SAFEWORD_SKIP_INSTALL: '1' },
-    },
-  );
+  const setup = legacyProjectResult(state.projectDirectory);
   assert.equal(setup.status, 0, setup.stderr || setup.stdout);
   const installed = nodePath.join(state.projectDirectory, '.safeword/hooks/lib/quality.ts');
   writeFileSync(installed, `${readFileSync(installed, 'utf8')}\n// drift fixture\n`);
@@ -726,16 +497,7 @@ Given('an installed hook differs from its canonical template', function (this: S
 When('the setup reconciliation runs', function (this: SafewordWorld) {
   const state = stateFor(this);
   assert.ok(state.projectDirectory);
-  const result = spawnSync(
-    'bun',
-    [SAFEWORD_CLI, 'install', '--agents', 'cursor', '--no-modify', '--cwd', state.projectDirectory],
-    {
-      cwd: REPO_ROOT,
-      encoding: 'utf8',
-      timeout: 60_000,
-      env: { ...process.env, SAFEWORD_SKIP_INSTALL: '1' },
-    },
-  );
+  const result = legacyProjectResult(state.projectDirectory);
   state.validatorExit = result.status ?? 1;
 });
 
@@ -815,185 +577,3 @@ Then('the dogfood copy fails with a pair-drift finding', function (this: Safewor
     /\[PAIR\] Drift: \.safeword\/hooks\/lib\/quality\.ts ≠ hooks\/lib\/quality\.ts/u,
   );
 });
-
-Given(/^the final reply uses the (.+) shape$/u, function (this: SafewordWorld, shape: string) {
-  const shapes: Record<string, string> = {
-    'CONFIDENT ordered Decided, Rejected, Open, then Next': brief([
-      CONFIDENT[0],
-      CONFIDENT[1],
-      '**Rejected:** A broader rewrite.',
-      ...CONFIDENT.slice(2),
-    ]),
-    'CONFIDENT without the optional Rejected paragraph': brief(CONFIDENT),
-    'CONFIDENT with CRLF line endings': brief(CONFIDENT, '\r\n\r\n'),
-    'BLOCKED ordered Tried then terminal Need': brief(BLOCKED),
-    'BLOCKED with CRLF line endings': brief(BLOCKED, '\r\n\r\n'),
-  };
-  assert.ok(shapes[shape], `unknown accepted shape: ${shape}`);
-  stateFor(this).reply = shapes[shape];
-});
-
-Given(/^the final reply has (.+)$/u, function (this: SafewordWorld, defect: string) {
-  const defects: Record<string, string> = {
-    'no terminal verdict': 'Implemented and tested.',
-    'both CONFIDENT and BLOCKED verdicts': `${brief(CONFIDENT)}\n\n${brief(BLOCKED)}`,
-    'two unquoted verdicts of the same kind': `${brief(CONFIDENT)}\n\n${brief(CONFIDENT)}`,
-    'a complete template only inside a blockquote': ignoredBriefs['a blockquote'],
-    'a complete template only inside a list item': ignoredBriefs['a list item'],
-    'a complete template only inside a fenced block': ignoredBriefs['fenced code'],
-    'a complete template only inside indented code': ignoredBriefs['indented code'],
-    'a complete template only inside an HTML comment': ignoredBriefs['an HTML comment'],
-    'a complete template only inside an HTML block': ignoredBriefs['an HTML block'],
-    'a complete template only inside a nested bullet continuation':
-      ignoredBriefs['a nested bullet continuation'],
-    'a complete template only inside an ordered-list continuation':
-      ignoredBriefs['an ordered-list continuation'],
-    'a complete template only inside an HTML declaration': ignoredBriefs['an HTML declaration'],
-    'a complete template only inside an HTML processing instruction':
-      ignoredBriefs['an HTML processing instruction'],
-    'a complete template only inside an HTML CDATA block': ignoredBriefs['an HTML CDATA block'],
-    'a complete template only inside a multiline script block':
-      ignoredBriefs['a multiline script block'],
-    'a complete template only inside a multiline generic HTML block':
-      ignoredBriefs['a multiline generic HTML block'],
-    'a complete template only inside a lowercase HTML declaration':
-      ignoredBriefs['a lowercase HTML declaration'],
-    'a verdict label mentioned only in prose': `The result is **CONFIDENT** in prose.\n\n${brief(CONFIDENT.slice(1))}`,
-    'required labels outside the terminal block': `**Open:** none.\n\n${brief(CONFIDENT)}`,
-    'required paragraphs in the wrong order': brief([
-      CONFIDENT[0],
-      CONFIDENT[2],
-      CONFIDENT[1],
-      CONFIDENT[3],
-    ]),
-    'a duplicated Decided paragraph': brief([
-      CONFIDENT[0],
-      CONFIDENT[1],
-      CONFIDENT[1],
-      ...CONFIDENT.slice(2),
-    ]),
-    'a duplicated Rejected paragraph': brief([
-      CONFIDENT[0],
-      CONFIDENT[1],
-      '**Rejected:** A.',
-      '**Rejected:** B.',
-      ...CONFIDENT.slice(2),
-    ]),
-    'a duplicated Open paragraph': brief([
-      CONFIDENT[0],
-      CONFIDENT[1],
-      CONFIDENT[2],
-      CONFIDENT[2],
-      CONFIDENT[3],
-    ]),
-    'a duplicated Next paragraph': brief([...CONFIDENT, CONFIDENT[3]]),
-    'a duplicated Tried paragraph': brief([BLOCKED[0], BLOCKED[1], BLOCKED[1], BLOCKED[2]]),
-    'a duplicated Need paragraph': brief([...BLOCKED, BLOCKED[2]]),
-    'Rejected after Open or Next': brief([
-      CONFIDENT[0],
-      CONFIDENT[1],
-      CONFIDENT[2],
-      '**Rejected:** Too late.',
-      CONFIDENT[3],
-    ]),
-    'BLOCKED without a Tried paragraph': brief([BLOCKED[0], BLOCKED[2]]),
-    'BLOCKED without a Need paragraph': brief(BLOCKED.slice(0, 2)),
-    'BLOCKED with Need before Tried': brief([BLOCKED[0], BLOCKED[2], BLOCKED[1]]),
-    'BLOCKED with a separate Next after Need': brief([...BLOCKED, CONFIDENT[3]]),
-    'trailing prose after the terminal action': `${brief(CONFIDENT)}\n\nOne more thing.`,
-    'an empty required paragraph body': brief([
-      CONFIDENT[0],
-      CONFIDENT[1],
-      '**Open:**   ',
-      CONFIDENT[3],
-    ]),
-  };
-  assert.ok(defects[defect], `unknown defect: ${defect}`);
-  stateFor(this).reply = defects[defect];
-});
-
-Given(
-  /^verdict-like content appears inside (.+)$/u,
-  function (this: SafewordWorld, context: string) {
-    assert.ok(ignoredBriefs[context], `unknown ignored context: ${context}`);
-    stateFor(this).reply = ignoredBriefs[context];
-  },
-);
-
-Given(
-  'a valid top-level decision brief follows as the contiguous terminal block',
-  function (this: SafewordWorld) {
-    const state = stateFor(this);
-    state.reply = `${state.reply}\n\n${brief(CONFIDENT)}`;
-  },
-);
-
-When('terminal-format compliance is evaluated repeatedly', function (this: SafewordWorld) {
-  const state = stateFor(this);
-  assert.ok(state.reply);
-  state.evaluations = Array.from({ length: 3 }, () =>
-    evaluateDecisionBriefCompliance(state.reply ?? '', undefined, {
-      substantiveEvidence: 'structured-verdict',
-    }),
-  );
-});
-
-Then('every evaluation accepts the reply', function (this: SafewordWorld) {
-  assert.ok(stateFor(this).evaluations?.every(result => result.compliant));
-});
-
-Then('every evaluation rejects the reply', function (this: SafewordWorld) {
-  assert.ok(stateFor(this).evaluations?.every(result => !result.compliant));
-});
-
-Given(
-  'equivalent adversarial replies of one, two, and four megabytes',
-  function (this: SafewordWorld) {
-    const structuredNoise = [
-      '**Label:** value',
-      '> quoted **CONFIDENT**',
-      '<section>',
-      '<!-- unterminated',
-    ].join('\n');
-    stateFor(this).replies = [1, 2, 4].map(megabytes => {
-      const targetLength = megabytes * 1024 * 1024;
-      return `${structuredNoise.repeat(Math.ceil(targetLength / structuredNoise.length)).slice(0, targetLength)}\n\n${ignoredBriefs['fenced code']}`;
-    });
-  },
-);
-
-Given('parser instrumentation counts examined input characters', function (this: SafewordWorld) {
-  assert.equal(typeof evaluateDecisionBriefCompliance('x').examinedCharacters, 'number');
-});
-
-When('each reply is evaluated in-process', function (this: SafewordWorld) {
-  const state = stateFor(this);
-  assert.ok(state.replies);
-  state.evaluations = state.replies.map(reply =>
-    evaluateDecisionBriefCompliance(reply, undefined, {
-      substantiveEvidence: 'structured-verdict',
-    }),
-  );
-});
-
-Then('every reply is rejected', function (this: SafewordWorld) {
-  assert.ok(stateFor(this).evaluations?.every(result => !result.compliant));
-});
-
-Then(
-  'examined-character counts grow no faster than the fixed linear bound',
-  function (this: SafewordWorld) {
-    const state = stateFor(this);
-    assert.ok(state.replies && state.evaluations);
-    state.evaluations.forEach((result, index) => {
-      const replyLength = state.replies?.[index].length ?? 0;
-      assert.ok(result.examinedCharacters >= replyLength);
-      assert.ok(result.examinedCharacters <= replyLength * DECISION_BRIEF_MAX_WORK_FACTOR);
-      if (index > 0) {
-        assert.ok(
-          result.examinedCharacters > (state.evaluations?.[index - 1].examinedCharacters ?? 0),
-        );
-      }
-    });
-  },
-);

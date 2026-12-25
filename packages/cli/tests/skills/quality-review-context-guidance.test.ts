@@ -3,6 +3,8 @@ import nodePath from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { testAsset } from '../helpers/claude-candidate.js';
+
 const repoRoot = nodePath.resolve(import.meta.dirname, '../../../..');
 
 describe('quality-review supporting context guidance', () => {
@@ -24,7 +26,7 @@ describe('quality-review supporting context guidance', () => {
     '.safeword/skills/quality-review/SKILL.md',
     'packages/cli/codex-plugin/skills/quality-review/SKILL.md',
   ])('%s anchors BDD reviews to the owning ticket', path => {
-    const content = readFileSync(nodePath.join(repoRoot, path), 'utf8');
+    const content = readFileSync(testAsset(path), 'utf8');
     const normalized = content.replaceAll(/\s+/gu, ' ');
     expect(normalized).toContain('pass the owning `ticket.md` with `--context`');
   });
@@ -51,7 +53,7 @@ describe('quality-review supporting context guidance', () => {
     'packages/cli/templates/skills/bdd/PLAN_IMPLEMENTATION.md',
     'packages/cli/templates/skills/bdd/TDD.md',
   ])('%s keeps Codex review dispatches approval-free', path => {
-    const content = readFileSync(nodePath.join(repoRoot, path), 'utf8');
+    const content = readFileSync(testAsset(path), 'utf8');
     const normalized = content.replaceAll(/\s+/gu, ' ');
 
     expect(normalized).toContain('The dispatch is authorized; skipping it is not your call.');

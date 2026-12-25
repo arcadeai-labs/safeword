@@ -1,0 +1,32 @@
+[
+  {
+    "architectureReviewGate": false,
+    "crossModelReview": false,
+    "designApprovalGate": false
+  },
+  {
+    "architectureReviewGate": false,
+    "crossModelReview": true,
+    "designApprovalGate": true
+  },
+  {
+    "architectureReviewGate": true,
+    "crossModelReview": true,
+    "designApprovalGate": true
+  },
+  {
+    "architectureReviewGate": true,
+    "crossModelReview": false,
+    "designApprovalGate": false
+  },
+  {
+    "architectureReviewGate": false,
+    "crossModelReview": true,
+    "designApprovalGate": false
+  },
+  {
+    "architectureReviewGate": false,
+    "crossModelReview": false,
+    "designApprovalGate": true
+  }
+]

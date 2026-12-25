@@ -9,7 +9,6 @@
  * The fixture's test script appends a line to a counter file on every run, so
  * the counter proves exactly how many times the done gate ran its tests.
  */
-
 import { execSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
@@ -26,9 +25,9 @@ import {
   initGitRepo,
   INSTALL_DEPENDENCIES_ENV,
   removeTemporaryDirectory,
-  setupOrThrow,
   writeTestFile,
 } from '../helpers.js';
+import { prepareLegacyProject } from '../helpers/legacy-project.js';
 import { runDoneGate } from './done-gate-harness.js';
 
 const fixture: { projectDirectory: string; setupCommit: string } = {
@@ -39,7 +38,7 @@ const fixture: { projectDirectory: string; setupCommit: string } = {
 const COUNTER_FILE = 'test-runs.txt';
 const EXIT_CODE_FILE = 'test-exit-code.txt';
 
-beforeAll(async () => {
+beforeAll(() => {
   fixture.projectDirectory = createTemporaryDirectory();
   createTypeScriptPackageJson(fixture.projectDirectory, {
     scripts: { test: 'sh ./count-test-run.sh' },
@@ -54,9 +53,7 @@ beforeAll(async () => {
   // Many commits follow; background auto-gc could hold ref locks mid-test.
   git(fixture.projectDirectory, 'config gc.auto 0');
   git(fixture.projectDirectory, 'config maintenance.auto false');
-  await setupOrThrow(fixture.projectDirectory, ['setup', '--yes'], {
-    env: INSTALL_DEPENDENCIES_ENV,
-  });
+  prepareLegacyProject(fixture.projectDirectory, INSTALL_DEPENDENCIES_ENV);
   git(fixture.projectDirectory, 'add -A');
   git(fixture.projectDirectory, 'commit -q --no-verify -m setup');
   fixture.setupCommit = execSync('git rev-parse HEAD', {

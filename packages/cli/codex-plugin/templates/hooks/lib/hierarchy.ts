@@ -16,7 +16,6 @@ import nodePath from 'node:path';
 // ---------------------------------------------------------------------------
 
 export interface TicketFrontmatter {
-  productPlan?: string;
   parent: string | null;
   children: string[];
   status: string | null;
@@ -191,7 +190,6 @@ export function readTicketFrontmatter(ticketDirectory: string): TicketFrontmatte
     value === undefined || value === 'null' || value === '';
 
   return {
-    productPlan: str('product_plan_contract'),
     parent: isNull(str('parent')) ? null : str('parent')!,
     children: Array.isArray(parsed.children) ? parsed.children.map(String) : [],
     status: isNull(str('status')) ? null : str('status')!,
@@ -228,10 +226,9 @@ export function updateTicketStatus(
   newPhase: string,
 ): void {
   const ticketPath = nodePath.join(ticketDirectory, 'ticket.md');
-  const original = readFileSync(ticketPath, 'utf8');
-  let content = original.replace(/^status:\s*\S+/m, `status: ${newStatus}`);
+  let content = readFileSync(ticketPath, 'utf8');
+  content = content.replace(/^status:\s*\S+/m, `status: ${newStatus}`);
   content = content.replace(/^phase:\s*\S+/m, `phase: ${newPhase}`);
-  if (content === original) return;
   content = content.replace(/^last_modified:\s*.+/m, `last_modified: ${new Date().toISOString()}`);
   // Write-then-rename for atomicity: prevents partial writes on process kill
   const tmpPath = `${ticketPath}.tmp`;
@@ -282,10 +279,6 @@ export function findNextWork(ticketDirectory: string, ticketsDirectory: string):
     }
   }
 
-  // Product Plan epics have their own acceptance criteria. Closing a child
-  // must leave its audited checkout intact, even for the last child.
-  if (parent.productPlan) return { type: 'all-done' };
-
-  // Legacy hierarchies roll up completion automatically.
+  // All siblings done → cascade: mark parent done, recurse
   return { type: 'cascade-done', parentId: ticket.parent, ticketDirectory: parentDirectory };
 }

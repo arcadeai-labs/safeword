@@ -6,6 +6,27 @@ allowed-tools: '*'
 
 # Quality Reviewing
 
+<!-- SAFEWORD:TESTING_CORE_START -->
+<!-- source: src/testing/shared-core.ts; sha256: 3ef67a9e573e0f3a94f1348ef859a3a658b567c29785d90efdc436c392deef33 -->
+
+## Essential testing rules
+
+State the test-scope choice and why in one line, unless it's obvious from context.
+
+A suite that fakes _internal_ seams can be fully green while the real wiring is
+broken. Name the **process boundary** you mock — the network, filesystem, clock,
+or subprocess at the edge of your code — and mock _only_ that. Every entry point
+or command that wires modules together gets **≥1 test built from real
+collaborators**, faking nothing but that boundary.
+
+If the only way to exercise a code path is through an injected internal value
+(`provider: 'none'`, a hand-passed `repoVisibility`) and never through the real
+command, that path has **no wiring test** — add one.
+
+Before writing or reviewing tests, identify the distinct behavior partitions and choose a representative for each, including validation failures for individual inputs or input combinations. For bounded inputs, include a value strictly inside the valid range when one exists, boundary values, and out-of-range values, whether accepted or rejected. Check that the resulting tests cover those choices before reporting completion.
+
+<!-- SAFEWORD:TESTING_CORE_END -->
+
 Deep review with research to verify a work-product — code, docs, specs, plans, decisions — against current, authoritative sources.
 
 **Stakes set depth.** Review as if your verdict is the last gate before this ships — no one re-checks behind you. That standard, not "the hook already looked," sets how hard you research. Before searching, write your review plan: which angles (§2–3) this work-product actually needs and the specific question each must answer, then work the list — don't stop at the first finding.
@@ -193,7 +214,7 @@ The `**Next:**` line is required. On APPROVE, name what to do now (proceed, comm
 
 ### Wiring gate (code changes, required)
 
-For each new entry point or command in a code change, confirm a test built from **real collaborators** that mocks only the process boundary (network / fs / clock / subprocess) — and **name it**, or justify its absence. A fully-mocked suite can be green while the real config→module wiring is broken (see `testing/SKILL.md` → Wiring Tests). Internal-seam mocks and `provider: none`-style short circuits do not count as wiring coverage.
+Name each new entry point or command's real-collaborator test, or justify its absence. Apply the essential testing rules above. Optional examples: see `testing/SKILL.md` → Wiring Tests.
 
 ### Provenance gate (required)
 
@@ -201,27 +222,24 @@ Severity is bounded by evidence: **a CRITICAL or REQUEST CHANGES verdict based o
 
 ## Loop: review → fix → re-review
 
-Run the review in passes. Two rules and an objective gate govern the loop, because "until it comes back clean" is not a condition an adversarial reviewer reliably produces — expect it to keep finding something, and let severity rather than patience end the loop.
+**Continue while any finding is an `error`.** Apply the shared severity rules yourself. Require a concrete trigger and observable consequence. A failing input can demonstrate both. Put errors under **Critical issues** and **REQUEST CHANGES**. Warnings and notes are optional **Suggested improvements**.
 
-**Continue while any finding is an `error`.** Judge that against the shared severity foundation above, not against the label the reviewer attached. Require a concrete triggering condition and observable consequence; a named failing input is one sufficient form, not the only form. In the output below, rubric errors belong under **Critical issues** and require **REQUEST CHANGES**; rubric warnings and information belong under **Suggested improvements** and do not hold a pass open.
-
-**At the third error-level finding in one defect class across the review's passes, fix the class, not the instance.** A defect class shares one root mechanism such that one repair removes all its instances; different inputs or call sites do not make separate classes when they reach that same mechanism. Patching the third instance buys one pass; replacing the mechanism ends the class. If you cannot see the class, that itself is the finding worth reporting. If the class-level repair is outside the accepted scope, do not expand scope silently: keep it under **Critical issues**, use **REQUEST CHANGES**, and put the question about widening scope in **Next**. If the user chooses to stop instead, disclose the outstanding error.
+On the third error with the same root cause across passes, fix the shared mechanism. Count different inputs or call sites together if one repair covers them. Report an unclear cause. If the repair exceeds scope, keep the error open and ask about widening scope in **Next**.
 
 Each pass:
 
-1. **Collect an existing review first.** Use `review status <review-id>` or find the latest job with `review status --json`. Check the targets and follow any link to a newer review. If independent approval covers the diff or every changed file, **go straight to Triage**. Preserve the reviewed patch. Compare the reviewed commit to HEAD. Reuse whole-change approval when only checklist results, forward phase or status updates, or appended progress changed. Changed decisions or proof requirements need review. If a warning mentions unseen setup files, inspect them and run the affected check locally. Extra context alone doesn't warrant another review.
+1. **Collect first.** Run `review status <review-id>` or `review status --json`. Follow newer findings. If independent approval covers the whole change, keep the patch and go to Triage. Compare HEAD with the reviewed commit. Routine progress, checklist results and phase updates can preserve approval. Changed decisions or proof requirements need review.
 
-   **Only prepare a patch for a new feature review.** Finish the docs and confirm every planned example passed without skips. **Run the project’s lint and type checks across the whole branch**, including tests from earlier commits. Fix failures and commit when authorized.
+   **For a new feature review**, finish docs, run all examples, lint and typecheck the branch. Fix failures. If applicable, run `ticket delivery-checklist <ticket-id> --json` on the commit to review. Resolve stale plans. Commit available results when authorized.
 
-   If the feature has a Delivery Checklist, run `ticket delivery-checklist <ticket-id> --json` **on the commit you’re about to review**. Even formatting can invalidate plan approval. Resolve any required plan review. When authorized, commit available checklist results before saving the diff. Use test history and snapshots of relevant receipts because approval updates the live log. Refresh final proof during verification.
-
-   From the audit merge base, save the complete `git diff --no-ext-diff --binary <base> HEAD --` (including lockfiles) as `.safeword/state/reviews/<ticket-id>.diff`. Target the diff and keep it through closure. Include `spec.md` and essential unchanged setup as context. For new Cucumber steps, include the configuration that discovers them and the World they use.
+   From the audit merge base, save `git diff --no-ext-diff --binary <base> HEAD --` as `.safeword/state/reviews/<ticket-id>.diff`. Target it through closure. Include unchanged setup as context, including discovery config and World for new Cucumber steps. Check setup warnings locally before requesting another review.
 
    **Run the shared independent-review coordinator if still needed.** After gathering any
    current-source evidence needed by §1–3, keep each work-product under review
-   as a target. If the target alone cannot validate a finding, add only the
-   minimum directly relevant supporting evidence: a source, test, contract, or
-   plan. Prefer stable evidence that will not change while the reviewer works.
+   as a target. When the user names files to review, pass each named file as a
+   review target, including new test files. If the target alone cannot validate
+   a finding, add only the minimum directly relevant supporting evidence: a
+   source, test, contract, or plan. Prefer stable evidence that will not change while the reviewer works.
    Pass each evidence file with `--context`; context is not additional work
    under review. Do not dump the repository or add merely related files.
    For a BDD ticket, pass the owning `ticket.md` with `--context`, and include
@@ -316,13 +334,8 @@ Each pass:
    Before editing the plan or ticket in `implement`, record any missing stamp
    for the current independent whole-change approval. Reuse its ID with
    `bun .safeword/hooks/write-review-stamp.ts --phase implement --review-id <review-id>`.
-3. **Decide.** Run the objective check — for code that's `/verify` (tests, lint,
-   typecheck); for other work-products it's the relevant measurable acceptance.
-   Stop only when it passes and no finding is an `error`; remaining warnings and
-   suggestions are optional. An error is either fixed and re-reviewed or explicitly
-   disclosed when stopping — it is never silently carried. Re-review only if you
-   changed the work-product this pass. Stopping while errors remain is a choice to
-   ship a known defect — say so in your report and in the ticket's evidence, rather
-   than letting a stopped loop read as a clean one.
+3. **Decide.** Run `/verify` for code or the applicable acceptance check for other work.
+   Re-review only changed work. Finish when the checks pass and no errors remain.
+   If the user stops early, disclose outstanding errors in the report and ticket.
 
 **Voice:** plainspoken and concise — write to be scanned. **Avoid bloat.**

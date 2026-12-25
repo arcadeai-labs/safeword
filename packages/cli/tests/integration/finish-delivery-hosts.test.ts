@@ -7,9 +7,10 @@ import { expect, it } from 'vitest';
 import { receiptPath, withTask } from '../fixtures/delivery-task.js';
 import { TIMEOUT_QUICK } from '../helpers.js';
 import { candidatePlugin as claude } from '../helpers/claude-candidate.js';
+import { codexAsset } from '../helpers/codex-candidate.js';
 
 const root = nodePath.resolve(import.meta.dirname, '../../../..');
-const codex = nodePath.join(root, 'packages/cli/codex-plugin');
+const codex = codexAsset();
 
 // Feed events to the packaged entry points. No shell or GitHub command runs.
 function checkAdapters(cwd: string, decision: 'allow' | 'deny') {

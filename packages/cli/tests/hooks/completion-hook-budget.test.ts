@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 
 import { timeoutMsForTestCommand } from '../../../../.safeword/hooks/lib/test-runner';
-import { generateOpenCodeProfilePlugin } from '../../src/opencode/plugin';
 import { testAsset } from '../helpers/claude-candidate.js';
 
 it.each([
@@ -24,10 +23,3 @@ it.each([
     expect(Number(timeout) * 1000).toBeGreaterThan(timeoutMsForTestCommand('bdd'));
   },
 );
-
-it('serializes the same completion allowance into the OpenCode dispatcher', () => {
-  const source = generateOpenCodeProfilePlugin();
-
-  expect(source).toContain('? 2400000');
-  expect(source).toContain(': 2_000');
-});

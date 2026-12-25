@@ -1,7 +1,7 @@
 Feature: Choose where Safeword runs in Claude
 
   @choose-claude-plugin-scope.TBU1.R1 @surface.claude-code @surface.safeword-cli
-  Rule: choose-claude-plugin-scope.TBU1.R1 — Project scope is the predictable default while user scope remains an explicit supported choice
+  Rule: choose-claude-plugin-scope.TBU1.R1 — Install in the user profile by default and refuse project scope
 
     Scenario Outline: Fresh installation uses only the requested activation boundary
       Given the current project and Claude profile have no Safeword plugin declaration
@@ -12,8 +12,7 @@ Feature: Choose where Safeword runs in Claude
 
       Examples:
         | scope-option    | expected-scope | unselected-scope |
-        | no scope option | project        | user             |
-        | --scope project | project        | user             |
+        | no scope option | user           | project             |
         | --scope user    | user           | project          |
 
     Scenario: Identical project and user records for one loaded installation use project scope
@@ -31,6 +30,7 @@ Feature: Choose where Safeword runs in Claude
 
       Examples:
         | scope-option    |
+        | --scope project |
         | --scope local   |
         | --scope invalid |
         | --scope with no value |
@@ -47,7 +47,6 @@ Feature: Choose where Safeword runs in Claude
 
       Examples:
         | selected-scope |
-        | project        |
         | user           |
 
     Scenario Outline: First installation in one scope preserves an existing installation in the other
@@ -60,7 +59,6 @@ Feature: Choose where Safeword runs in Claude
 
       Examples:
         | selected-scope | other-scope |
-        | project        | user        |
         | user           | project     |
 
     Scenario Outline: A disabled exact installation is enabled only in the selected scope
@@ -72,7 +70,6 @@ Feature: Choose where Safeword runs in Claude
 
       Examples:
         | selected-scope |
-        | project        |
         | user           |
 
     @rejection
@@ -86,12 +83,12 @@ Feature: Choose where Safeword runs in Claude
       Examples:
         | selected-state                         | selected-scope | classification       |
         | malformed plugin metadata              | user           | unverified metadata  |
-        | a newer official plugin version        | project        | downgrade refused    |
+        | a newer official plugin version        | user           | downgrade refused    |
 
-    Scenario: Project installation preserves unrelated repository settings
+    Scenario: Profile installation preserves unrelated repository settings
       Given the current project has user-authored and third-party Claude settings
-      When safeword claude install runs with --scope project
-      Then only the official marketplace, failure fallback, and Safeword plugin declarations are added at project scope
+      When safeword claude install runs with --scope user
+      Then the official marketplace, failure fallback, and Safeword plugin declarations are added at user scope
       And every unrelated project setting value is preserved
       And every project file outside Claude settings is byte-identical
 
@@ -112,20 +109,20 @@ Feature: Choose where Safeword runs in Claude
 
       Examples:
         | selected-scope | completed-effects       | failing-operation |
-        | project        | no mutation              | marketplace add   |
+        | user           | no mutation              | marketplace add   |
         | user           | marketplace registration | plugin update     |
 
     @rejection
     Scenario: Postcondition verification failure reports completed selected-scope work
-      Given the project-scope marketplace and plugin mutations will complete
-      And observing the final project-scope installation will fail
-      When safeword claude install runs with --scope project
+      Given the user-scope marketplace and plugin mutations will complete
+      And observing the final user-scope installation will fail
+      When safeword claude install runs with --scope user
       Then installation reports postcondition verification failure
       And it reports the marketplace and plugin mutations as completed
-      And the user-scope declaration and unrelated state are byte-identical
+      And the other scope's declaration and unrelated state are byte-identical
 
   @choose-claude-plugin-scope.TBU1.R3 @surface.claude-code @surface.safeword-cli
-  Rule: choose-claude-plugin-scope.TBU1.R3 — Repeating installation in either scope is idempotent
+  Rule: choose-claude-plugin-scope.TBU1.R3 — Repeating profile installation is idempotent
 
     Scenario Outline: Repeating an exact scoped installation is a no-op
       Given an exact official Safeword plugin is already enabled at <selected-scope> for the current project
@@ -136,15 +133,14 @@ Feature: Choose where Safeword runs in Claude
 
       Examples:
         | selected-scope |
-        | project        |
         | user           |
 
     Scenario: A filesystem alias does not create a duplicate project installation
       Given an exact project installation is recorded at the canonical project root
       And the project is accessed through a filesystem alias
       When safeword claude install runs with --scope project
-      Then selected-scope plugin and marketplace state are byte-identical
-      And the result reports no completed mutation
+      Then installation rejects the unsupported scope
+      And selected-scope plugin and marketplace state are byte-identical
 
     @rejection
     Scenario Outline: Damaged selected-scope cache is not mistaken for an idempotent installation
@@ -155,7 +151,6 @@ Feature: Choose where Safeword runs in Claude
 
       Examples:
         | selected-scope |
-        | project        |
         | user           |
 
   @choose-claude-plugin-scope.NTB1.R1 @surface.claude-code @surface.safeword-cli

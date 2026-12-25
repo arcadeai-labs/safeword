@@ -1,3 +1,4 @@
+import { REVIEW_AUTHOR_CHOICES } from '../review/contract.js';
 import { AGENT_SELECTION_DESCRIPTION } from './agent-selection.js';
 import type { CommandHandler } from './handler.js';
 import { publicHandler } from './public-handlers.js';
@@ -90,6 +91,22 @@ function command(
   };
 }
 
+function alias(name: string, aliasFor: string): CommandDefinition {
+  const canonical = canonicalDefinition(aliasFor);
+  return {
+    ...command(name, `Deprecated alias for ${aliasFor}`, canonical.effectClass, {
+      promptPolicy: canonical.promptPolicy,
+      networkPolicy: canonical.networkPolicy,
+      commandOptions: canonical.registration.options,
+      handler: canonical.handler,
+    }),
+    aliasFor,
+    classification: 'retained-alias',
+    visibility: 'hidden',
+    compatibility: RETAINED_ALIAS,
+  };
+}
+
 function scopedInstallAlias(name: string, agent: 'claude' | 'codex'): CommandDefinition {
   const canonical = canonicalDefinition('install');
   return {
@@ -139,8 +156,7 @@ function agentSelectionOption(): CommandDefinition['registration']['options'][nu
 function claudeScopeOption(): CommandDefinition['registration']['options'][number] {
   return {
     flags: '--scope <scope>',
-    description: 'Claude activation boundary: this project or the current user profile',
-    defaultValue: 'project',
+    description: 'Legacy Claude scope option. Plugins install in the user profile.',
     valueKind: 'claude-plugin-scope',
   };
 }
@@ -178,7 +194,13 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
       argv: ['conformance', '--agents=opencode', '--offline'],
       environment: { ...MACHINE_ENVIRONMENT, PATH: '' },
     },
-    commandOptions: [agentSelectionOption()],
+    commandOptions: [
+      agentSelectionOption(),
+      {
+        flags: '--runtime <lane>',
+        description: 'Runtime to check: cli (default) or tui (OpenCode only)',
+      },
+    ],
   }),
   command('install', 'Install Safeword for this project and selected agents', 'mutate', {
     networkPolicy: 'declared',
@@ -201,6 +223,7 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
   command('plan', 'Preview reconciliation effects', 'plan', {
     syntax: 'plan [operation]',
     commandOptions: [
+      { flags: '--profile', description: 'Preview removal from the user profile for all projects' },
       agentSelectionOption(),
       claudeScopeOption(),
       { flags: '--no-modify', description: 'Do not plan an ESLint configuration edit' },
@@ -220,7 +243,7 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
   }),
   command(
     'uninstall',
-    'Deactivate selected Safeword project and agent state; preserve authored content; reinstall to recover',
+    'Deactivate Safeword in this project and preserve profile plugins. Recover with install. Use --profile to remove selected plugins for all projects',
     'destructive',
     {
       promptPolicy: 'confirm',
@@ -229,6 +252,10 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
       commandOptions: [
         agentSelectionOption(),
         claudeScopeOption(),
+        {
+          flags: '--profile',
+          description: 'Remove selected plugins for all projects, leaving repositories untouched',
+        },
         ...planConfirmationOptions({
           confirm: 'Confirm the supplied plan identity',
           plan: 'Identity of the exact plan being confirmed',
@@ -284,6 +311,16 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
         defaultValue: 'human',
       },
     ],
+  }),
+  command('project audit', 'Collect scoped project audit evidence', 'mutate', {
+    networkPolicy: 'declared',
+    fixture: { argv: ['project', 'audit', '--offline'], environment: MACHINE_ENVIRONMENT },
+    syntax: 'audit',
+  }),
+  command('project verify', 'Run verification lanes and report evidence gaps', 'mutate', {
+    networkPolicy: 'declared',
+    fixture: { argv: ['project', 'verify', '--offline'], environment: MACHINE_ENVIRONMENT },
+    syntax: 'verify',
   }),
   command('project test', 'Run repository test commands', 'mutate', {
     networkPolicy: 'declared',
@@ -788,7 +825,10 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
         defaultValue: 'user',
         valueKind: 'review-route-scope',
       },
-      { flags: '--author <author>', description: 'claude, codex, or opencode' },
+      {
+        flags: '--author <author>',
+        description: REVIEW_AUTHOR_CHOICES,
+      },
       {
         flags: '--route <reviewer[=model]>',
         description: 'Ordered route; repeat for fallbacks',
@@ -814,7 +854,7 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
     commandOptions: [
       {
         flags: '--author <author>',
-        description: 'claude, codex, or opencode; omit to list every author',
+        description: `${REVIEW_AUTHOR_CHOICES}; omit to list every author`,
       },
     ],
     fixture: {
@@ -830,7 +870,10 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
         defaultValue: 'user',
         valueKind: 'review-route-scope',
       },
-      { flags: '--author <author>', description: 'claude, codex, or opencode' },
+      {
+        flags: '--author <author>',
+        description: REVIEW_AUTHOR_CHOICES,
+      },
     ],
     fixture: {
       argv: ['review', 'routes', 'reset', '--scope', 'project', '--author', 'claude'],
@@ -938,12 +981,21 @@ function canonicalDefinition(name: string): CommandDefinition {
 const ALIASES: readonly CommandDefinition[] = [
   scopedInstallAlias('claude install', 'claude'),
   scopedInstallAlias('codex install', 'codex'),
+  // Projects on 3.0.4 or earlier update by running `bunx safeword@<latest> upgrade`.
+  alias('upgrade', 'install'),
 ];
 
 const HIDDEN_COMMANDS: readonly CommandDefinition[] = [
   hidden('boundary', {
     commandOptions: [{ flags: '--at <boundary>', description: 'which boundary: commit | push' }],
   }),
+  {
+    ...hidden('hook portable', { syntax: 'portable <behavior>' }),
+    fixture: {
+      argv: ['hook', 'portable', 'session.standing-context'],
+      environment: MACHINE_ENVIRONMENT,
+    },
+  },
   {
     ...hidden('hook codex', {
       syntax: 'codex <event>',

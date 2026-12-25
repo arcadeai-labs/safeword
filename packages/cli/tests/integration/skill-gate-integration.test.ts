@@ -4,7 +4,6 @@
  * Exercises the wired path: stop-quality.ts hard-blocks feature done-phase
  * when /verify and /audit log entries are missing in the current session.
  */
-
 import { mkdirSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
@@ -16,8 +15,8 @@ import {
   initGitRepo,
   INSTALL_DEPENDENCIES_ENV,
   removeTemporaryDirectory,
-  setupOrThrow,
 } from '../helpers.js';
+import { prepareLegacyProject } from '../helpers/legacy-project.js';
 import { runDoneGate, writeFeatureTicketAtDone } from './done-gate-harness.js';
 
 function writeSkillLog(directory: string, entries: string[]): void {
@@ -32,11 +31,11 @@ function writeSkillLog(directory: string, entries: string[]): void {
 describe('skill-invocation gate: end-to-end (147)', () => {
   let projectDirectory: string;
 
-  beforeAll(async () => {
+  beforeAll(() => {
     projectDirectory = createTemporaryDirectory();
     createTypeScriptPackageJson(projectDirectory);
     initGitRepo(projectDirectory);
-    await setupOrThrow(projectDirectory, ['setup', '--yes'], { env: INSTALL_DEPENDENCIES_ENV });
+    prepareLegacyProject(projectDirectory, INSTALL_DEPENDENCIES_ENV);
   });
 
   afterAll(() => {

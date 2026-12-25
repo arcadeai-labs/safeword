@@ -34,6 +34,7 @@ import {
   renderHumanResult,
 } from '../../src/cli-protocol/result.ts';
 import { convergeSetup } from '../../src/lifecycle/project-install.ts';
+import { rememberProjectInstallAgents } from '../../src/packs/config.ts';
 import { VERSION } from '../../src/version.ts';
 import { candidatePlugin } from '../../tests/helpers/claude-candidate.js';
 import { publicFixtureEnvironment } from './public-fixture-environment.js';
@@ -422,16 +423,24 @@ esac
   );
 }
 
-Given('a configured project without native profile plugins', function (this: PredictableCliWorld) {
-  setupProject(this);
-  this.beforeTree = treeDigest(temporaryProject(this));
-});
+Given(
+  'a project that selects Codex without its profile plugin',
+  function (this: PredictableCliWorld) {
+    setupProject(this);
+    rememberProjectInstallAgents(temporaryProject(this), 'codex');
+    this.beforeTree = treeDigest(temporaryProject(this));
+  },
+);
 
-Given('a configured project with managed drift', function (this: PredictableCliWorld) {
-  setupProject(this);
-  installActiveClaudeFixture(this);
-  writeFileSync(join(temporaryProject(this), '.safeword', 'version'), '0.0.0\n');
-});
+Given(
+  'a project with active Claude, missing selected Codex and managed drift',
+  function (this: PredictableCliWorld) {
+    setupProject(this);
+    rememberProjectInstallAgents(temporaryProject(this), 'claude,codex');
+    installActiveClaudeFixture(this);
+    writeFileSync(join(temporaryProject(this), '.safeword', 'version'), '0.0.0\n');
+  },
+);
 
 When('the user runs Safeword with no command', function (this: PredictableCliWorld) {
   runCli(this, ['--json', '--no-input', '--offline', '--cwd', temporaryProject(this)]);

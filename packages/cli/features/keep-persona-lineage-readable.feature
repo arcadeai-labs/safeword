@@ -82,7 +82,7 @@ Feature: Keep persona lineage readable for builders
   @keep-persona-lineage-readable.SWM1.R1
   Rule: keep-persona-lineage-readable.SWM1.R1 — One resolved code flows unchanged from personas.md through JTBD and Gherkin lineage
 
-    @surface.claude-code @surface.openai-codex @surface.cursor
+    @surface.claude-code @surface.openai-codex @surface.grok-build
     Scenario Outline: Installed assets prescribe one canonical lineage code
       Given a fresh project configured for "<surface>"
       When safeword installs its persona and BDD authoring assets
@@ -91,10 +91,10 @@ Feature: Keep persona lineage readable for builders
       And JTBD and Gherkin guidance carry the persona code unchanged
 
       Examples:
-        | surface     |
-        | Claude Code |
+        | surface      |
+        | Claude Code  |
         | OpenAI Codex |
-        | Cursor      |
+        | Grok Build   |
 
     @rejection
     Scenario: Installed assets distinguish explicit two-letter codes from automatic defaults

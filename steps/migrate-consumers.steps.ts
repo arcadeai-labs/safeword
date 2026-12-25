@@ -4,7 +4,7 @@
  * Covers:
  *   SM1.AC3 — shell plan format/eval scenarios (--format sh output + bash eval)
  *   SM1.AC1 — test-runner.ts structural assertions (no hardcoded language commands)
- *   SM1.AC2 — /verify skill structural assertions (section 2 evals project test-plan, no inline language)
+ *   SM1.AC2 — /verify runs the shared plan without inline language branches
  *
  * TB1.AC1 exercises the real stop-hook runner against temporary projects while pointing
  * its resolver at the local Safeword CLI source.
@@ -14,7 +14,15 @@
 
 import { strict as assert } from 'node:assert';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import nodeOs from 'node:os';
 import nodePath from 'node:path';
 import process from 'node:process';
@@ -366,25 +374,48 @@ Then('the verify command points to the verify skill', function (this: MigrateCon
 });
 
 Then(
-  'section {int} of the verify skill evaluates {string}',
+  'section {int} of the verify skill uses {string} to run the shared test plan',
   function (this: MigrateConsumersWorld, section: number, expected: string) {
-    // This scenario pins ownership and structure. packages/cli/tests/verify-skill.test.ts
-    // separately executes the extracted shell blocks and proves exit-code propagation.
-    const [namespace, command, formatFlag, format] = expected.split(' ');
-    assert.ok(
-      namespace && command && formatFlag && format,
-      `invalid expected command: ${expected}`,
+    assert.ok(verifySection(this, section).includes(expected));
+    const root = ensureRoot(this);
+    write(
+      this,
+      'package.json',
+      JSON.stringify({
+        packageManager: 'npm@10.0.0',
+        scripts: { test: 'echo test', build: 'echo build' },
+      }),
     );
-    const sectionText = verifySection(this, section);
-    assert.ok(
-      sectionText.includes(
-        `plan="$(run_safeword ${namespace} ${command} --kind "$plan_kind" ${formatFlag} ${format})"`,
-      ),
-      `section ${section} does not resolve "${expected}"\n---\n${sectionText.slice(0, 300)}`,
+    write(this, 'package-lock.json', '{}');
+    // Record every package-manager call without running package scripts or touching the registry.
+    write(this, 'bin/npm', '#!/bin/sh\necho "$*"\n');
+    const bin = nodePath.join(root, 'bin');
+    chmodSync(nodePath.join(bin, 'npm'), 0o755);
+    const output = execFileSync(
+      'bun',
+      [nodePath.join(repoRoot, 'packages/cli/src/cli.ts'), ...expected.split(' ')],
+      {
+        cwd: root,
+        encoding: 'utf8',
+        env: { ...process.env, PATH: [bin, process.env.PATH].join(nodePath.delimiter) },
+      },
     );
-    assert.match(sectionText, /\n {2}bash -c "\$plan"\n\}/u);
-    assert.match(sectionText, /if \[ "\$rc" -ne 0 \]; then[\s\S]*return "\$rc"/u);
-    assert.match(sectionText, /exit "\$verification_status"/u);
+    const result = JSON.parse(output);
+    assert.equal(result.state, 'healthy');
+    assert.deepEqual(
+      result.data.checks.map((check: { name: string; status: string; stdout: string }) => [
+        check.name,
+        check.status,
+        check.stdout.trim(),
+      ]),
+      [
+        ['verify', 'completed', 'run test'],
+        ['bdd', 'skipped', ''],
+        ['build', 'completed', 'run build'],
+        ['typecheck', 'skipped', ''],
+        ['deps', 'completed', 'audit'],
+      ],
+    );
   },
 );
 

@@ -4,14 +4,11 @@ import nodePath from 'node:path';
 
 import { getTicketInfo } from './active-ticket.js';
 import { checkVerifyArtifact } from './done-gate.js';
-import { withoutFencedCode } from './markdown-structure.js';
+import { atomicWriteFile } from './jsonl-spool.js';
 import { resolveNamespaceRoot } from './namespace-root.js';
-import { frontmatterOf } from './phase-provenance.js';
+import { ensureTransientStateIgnore } from './project-state.js';
 import { readSessionState } from './quality-state.js';
-import { askTrustedSafeword } from './safeword-cli.js';
-import { analyzeScenarioFormat } from './scenario-format.js';
 import { commandWords, splitShellSegments } from './shell-segments.js';
-import { activeScenarioKey } from './skill-nudge.js';
 
 /** Classification for local pull-request readiness mutations. */
 export type PrReadinessCommand = 'ready' | 'draft' | 'other';
@@ -105,17 +102,20 @@ export interface PrReadinessVerdict {
 }
 
 interface ReadinessReceipt {
-  schema_version: number;
+  schema_version: 1;
   ticket_id: string;
   head_sha: string;
 }
 
-export function readReceipt(projectDirectory: string): ReadinessReceipt | undefined {
+function readReceipt(projectDirectory: string): ReadinessReceipt | undefined {
   try {
     const parsed = JSON.parse(
-      readFileSync(receiptPath(projectDirectory), 'utf8'),
+      readFileSync(
+        nodePath.join(resolveNamespaceRoot(projectDirectory), 'readiness-ticket.json'),
+        'utf8',
+      ),
     ) as Partial<ReadinessReceipt>;
-    return typeof parsed.schema_version === 'number' &&
+    return parsed.schema_version === 1 &&
       typeof parsed.ticket_id === 'string' &&
       parsed.ticket_id.length > 0 &&
       typeof parsed.head_sha === 'string' &&
@@ -127,21 +127,60 @@ export function readReceipt(projectDirectory: string): ReadinessReceipt | undefi
   }
 }
 
-export function receiptPath(root: string) {
-  return nodePath.join(resolveNamespaceRoot(root), 'readiness-ticket.json');
+function currentHead(
+  projectDirectory: string,
+  environment: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+  try {
+    return execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: projectDirectory,
+      env: environment,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch {
+    return undefined;
+  }
 }
 
-export function deliveryGit(
-  cwd: string,
-  args: string[],
-  env: NodeJS.ProcessEnv = process.env,
-): string {
-  return execFileSync('git', ['--no-optional-locks', ...args], {
-    cwd,
-    env,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  }).trimEnd();
+/** Publish exact-HEAD readiness evidence after verified ticket completion. */
+export function finalizeReadinessReceipt(projectDirectory: string, ticketId: string): boolean {
+  const ticket = getTicketInfo(projectDirectory, ticketId);
+  if (!ticket.folder || ticket.status !== 'done') return false;
+  const verifyPath = nodePath.join(
+    resolveNamespaceRoot(projectDirectory),
+    'tickets',
+    ticket.folder,
+    'verify.md',
+  );
+  let verifyContent: string;
+  try {
+    verifyContent = readFileSync(verifyPath, 'utf8');
+  } catch {
+    return false;
+  }
+  if (!checkVerifyArtifact(verifyContent).ok) return false;
+  const head = currentHead(projectDirectory);
+  if (!head) return false;
+
+  const receiptPath = nodePath.join(
+    resolveNamespaceRoot(projectDirectory),
+    'readiness-ticket.json',
+  );
+  try {
+    ensureTransientStateIgnore(projectDirectory, 'readiness-ticket.json');
+    atomicWriteFile(
+      receiptPath,
+      `${JSON.stringify({ schema_version: 1, ticket_id: ticketId, head_sha: head })}\n`,
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function unfinished(reason: string): PrReadinessVerdict {
+  return { ok: false, reason: `This change is not finished. ${reason}` };
 }
 
 function phaseRecovery(phase: string): { label: string; action: string } {
@@ -159,15 +198,8 @@ function phaseRecovery(phase: string): { label: string; action: string } {
       label: 'implementation planning',
       action: 'finish planning the implementation',
     },
-    'plan-execution': {
-      label: 'execution planning',
-      action: 'finish reviewing the execution plan',
-    },
     implement: { label: 'implementation', action: 'complete the current scenario' },
-    verify: {
-      label: 'verification',
-      action: 'confirm /verify saved passing results in verify.md before any required /audit',
-    },
+    verify: { label: 'verification', action: 'finish verifying the change' },
   };
   return (
     recoveries[phase] ?? {
@@ -177,140 +209,72 @@ function phaseRecovery(phase: string): { label: string; action: string } {
   );
 }
 
-export function inspectDelivery(
+function evaluateTicket(
   projectDirectory: string,
   ticketId: string,
-  environment: NodeJS.ProcessEnv = process.env,
-) {
+  receipt: ReadinessReceipt | undefined,
+  environment: NodeJS.ProcessEnv,
+): PrReadinessVerdict {
   const ticket = getTicketInfo(projectDirectory, ticketId);
-  const directory = nodePath.join(
+  if (!ticket.folder) {
+    return unfinished(`Repair ticket ${ticketId} so Safeword can read it, then retry.`);
+  }
+  if (!ticket.phase || !ticket.status) {
+    return unfinished(
+      `repair the ticket state for ${ticketId}, then retry making the pull request Ready.`,
+    );
+  }
+
+  if (ticket.status !== 'done') {
+    if (ticket.phase === 'done') {
+      return unfinished(
+        `Ticket ${ticketId} is at ticket closure; close the verified ticket before making the pull request Ready.`,
+      );
+    }
+    const { label: phaseLabel, action: nextAction } = phaseRecovery(ticket.phase);
+    return unfinished(
+      `Ticket ${ticketId} is at ${phaseLabel}; ${nextAction} before making the pull request Ready.`,
+    );
+  }
+
+  const verifyPath = nodePath.join(
     resolveNamespaceRoot(projectDirectory),
     'tickets',
-    ticket.folder ?? '',
+    ticket.folder,
+    'verify.md',
   );
-  const git = (...args: string[]) => deliveryGit(projectDirectory, args, environment);
-  let head: string | undefined;
-  function result(
-    closure: 'open' | 'verified' | 'stale' | 'unverified',
-    reason?: string,
-    canVerify = false,
-  ) {
-    return { ticket, directory, head, closure, reason, canVerify };
+  if (!existsSync(verifyPath)) {
+    return unfinished(
+      `Ticket ${ticketId} has no verification evidence; run verification before making the pull request Ready.`,
+    );
   }
+  let verifyContent: string;
   try {
-    head = git('rev-parse', '--verify', 'HEAD');
+    verifyContent = readFileSync(verifyPath, 'utf8');
   } catch {
-    return result('open', 'Select the delivery checkout and commit the change first.');
-  }
-  if (!ticket.folder || !ticket.phase || !ticket.status || !ticket.type) {
-    return result(
-      'open',
-      `Confirm one matching ticket and repair the ticket state for ${ticketId}.`,
+    return unfinished(
+      `Ticket ${ticketId} verification evidence cannot be read; restore verify.md, then run verification again.`,
     );
   }
-  if (ticket.status !== 'done' || ticket.phase !== 'done') {
-    if (ticket.phase === 'done')
-      return result(
-        'open',
-        `Ticket ${ticketId} is at ticket closure. Please close the verified ticket.`,
-      );
-    if (ticket.type === 'task' && ticket.phase === 'implement')
-      return result('open', `Verify the fix for task ${ticketId} with its regression check.`);
-    const ledger = nodePath.join(directory, 'test-definitions.md');
-    if (ticket.phase === 'implement' && existsSync(ledger)) {
-      let content: string;
-      try {
-        content = withoutFencedCode(readFileSync(ledger, 'utf8'));
-      } catch {
-        return result('open', 'Restore the unreadable scenario record before continuing.');
-      }
-      const scenario = activeScenarioKey(content);
-      if (scenario)
-        return result(
-          'open',
-          `Ticket ${ticketId} is at implementation. Please complete the current scenario “${scenario.replace(/^Scenario:\s*/iu, '')}”.`,
-        );
-      const { checked, unchecked } = analyzeScenarioFormat(content);
-      if (checked && !unchecked)
-        return {
-          ...result(
-            'open',
-            'Scenarios are checked off. Check the whole-change review before verification.',
-          ),
-          scenariosRecorded: true,
-        };
-      return result('open', 'Check the remaining entries in test-definitions.md before review.');
-    }
-    const { label, action } = phaseRecovery(ticket.phase);
-    return result('open', `Ticket ${ticketId} is at ${label}. Please ${action}.`);
-  }
-  const verifyPath = nodePath.join(directory, 'verify.md');
-  if (!existsSync(verifyPath))
-    return result(
-      'unverified',
-      `Ticket ${ticketId} has no verification evidence. Please run verification.`,
-    );
-  try {
-    const evidence = checkVerifyArtifact(readFileSync(verifyPath, 'utf8'));
-    if (!evidence.ok)
-      return result('unverified', evidence.reason ?? 'Check the verification report.');
-  } catch {
-    return result(
-      'unverified',
-      `Ticket ${ticketId} verification evidence cannot be read. Please restore verify.md.`,
+  if (!checkVerifyArtifact(verifyContent).ok) {
+    return unfinished(
+      `Ticket ${ticketId} has invalid verification evidence; run verification again before making the pull request Ready.`,
     );
   }
-  const receipt = readReceipt(projectDirectory);
-  try {
-    if (git('status', '--porcelain', '--untracked-files=normal', '--ignore-submodules=none')) {
-      return result(
-        'stale',
-        'The delivery checkout has uncommitted changes. Review them before verifying the current commit.',
-      );
-    }
-    const ticketFile = nodePath.join(directory, 'ticket.md');
-    git('ls-files', '--error-unmatch', '--', ticketFile, verifyPath);
-    const id = frontmatterOf(readFileSync(ticketFile, 'utf8').replaceAll('\r\n', '\n'))?.id;
-    if (id !== ticketId)
-      return result('unverified', 'The ticket ID and folder disagree. Check the delivery ticket.');
-  } catch {
-    return result(
-      'unverified',
-      'Confirm the ticket and verification report are committed in this checkout.',
-    );
-  }
-  if (receipt?.schema_version === 2 && receipt.ticket_id === ticketId && receipt.head_sha === head)
-    return result('verified', undefined, true);
-  return result(
-    receipt ? 'stale' : 'unverified',
-    `Ticket ${ticketId} lacks final checks on the current commit. Please run verification again with safeword ticket verify-closure ${ticketId}.`,
-    true,
-  );
-}
 
-// Installed hooks cannot import the CLI's review engine. Ask the same read-only
-// question the CLI answers in-process, without running tests or fetching packages.
-function deliveryStatus(project: string, ticket: string, environment: NodeJS.ProcessEnv): unknown {
-  const answer = askTrustedSafeword(
-    project,
-    ['ticket', 'delivery-status', ticket, '--offline'],
-    ({ stdout }) => {
-      try {
-        return (JSON.parse(stdout) as { data?: unknown }).data;
-      } catch {
-        return undefined;
-      }
-    },
-    environment,
-  );
-  return answer.kind === 'answered' ? answer.value : undefined;
+  const head = currentHead(projectDirectory, environment);
+  if (!receipt || receipt.ticket_id !== ticketId || !head || receipt.head_sha !== head) {
+    return unfinished(
+      `Ticket ${ticketId} is verified, but ticket closure is not recorded at the current commit; close the verified ticket or run verification again.`,
+    );
+  }
+  return { ok: true };
 }
 
 export function evaluatePrReadiness(
   projectDirectory: string,
   sessionId: string | undefined,
   environment: NodeJS.ProcessEnv = process.env,
-  statusFor: (project: string, ticket: string, env: NodeJS.ProcessEnv) => unknown = deliveryStatus,
 ): PrReadinessVerdict {
   const state = readSessionState(projectDirectory, sessionId);
   const receipt = readReceipt(projectDirectory);
@@ -328,29 +292,5 @@ export function evaluatePrReadiness(
         'This change is not finished. Open or resume the delivery ticket, then complete its next action before making the pull request Ready.',
     };
   }
-  const status = inspectDelivery(projectDirectory, ticketId, environment);
-  if (status.closure !== 'verified')
-    return { ok: false, reason: `This change is not finished. ${status.reason}` };
-  if (status.ticket.type === 'feature' && existsSync(nodePath.join(status.directory, 'spec.md'))) {
-    const current = statusFor(projectDirectory, ticketId, environment) as
-      Record<string, unknown> | undefined;
-    if (
-      current?.command !== 'ticket delivery-status' ||
-      current.ticket_id !== ticketId ||
-      current.head_sha !== status.head
-    )
-      return {
-        ok: false,
-        reason: `Could not confirm the current review. Run safeword ticket delivery-status ${ticketId} in this checkout.`,
-      };
-    if (current.closure !== 'verified')
-      return {
-        ok: false,
-        reason:
-          typeof current.gap === 'string'
-            ? current.gap
-            : 'Recheck the feature before making the pull request Ready.',
-      };
-  }
-  return { ok: true };
+  return evaluateTicket(projectDirectory, ticketId, receipt, environment);
 }

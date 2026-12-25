@@ -4,7 +4,7 @@ import nodePath from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { compatibilityRoutes } from '../../src/cli-protocol/catalog.js';
-import { candidatePlugin } from '../helpers/claude-candidate.js';
+import { candidatePlugin, testAsset } from '../helpers/claude-candidate.js';
 
 const REPO_ROOT = nodePath.resolve(import.meta.dirname, '../../../..');
 const CUSTOMER_GUIDANCE_SURFACES = [
@@ -41,7 +41,7 @@ const DEPRECATED_INVOCATIONS = [
 ] as const;
 
 function surfaceFiles(path: string, pattern: string): string[] {
-  const absolute = path === 'plugin' ? candidatePlugin : nodePath.join(REPO_ROOT, path);
+  const absolute = path === 'plugin' ? candidatePlugin : testAsset(path);
   if (pattern === '') return [absolute];
   return globSync(pattern, { cwd: absolute }).map(file => nodePath.join(absolute, file));
 }
@@ -170,6 +170,6 @@ describe('public CLI documentation', () => {
     expect(reference).toContain('safeword retro-relay-discard <request-id> [--confirm]');
     expect(reference).toContain('### safeword codex clean-guidance');
     expect(reference).toContain('destructive deactivation');
-    expect(reference).toContain('Creates or merges only with `--agents=cursor`');
+    expect(reference).toContain('Selects which user-profile plugins run in this project');
   });
 });

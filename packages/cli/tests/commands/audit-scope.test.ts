@@ -4,16 +4,11 @@ import nodePath from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import {
-  createTemporaryDirectory,
-  initGitRepo,
-  removeTemporaryDirectory,
-  SKIP_INSTALL_ENV,
-} from '../helpers.js';
+import { createTemporaryDirectory, initGitRepo, removeTemporaryDirectory } from '../helpers.js';
+import { prepareLegacyProject } from '../helpers/legacy-project.js';
 
 const temporaryDirectories: string[] = [];
 const cli = nodePath.resolve(import.meta.dirname, '../../dist/cli.js');
-const sourceCli = nodePath.resolve(import.meta.dirname, '../../src/cli.ts');
 
 function createEnrolledFeatureBranch(withChanges = true): { project: string; mergeBase: string } {
   const project = createTemporaryDirectory();
@@ -45,22 +40,7 @@ function createInstalledCursorFeatureBranch(withChanges = true): {
   temporaryDirectories.push(project);
   initGitRepo(project);
   writeFileSync(nodePath.join(project, 'first.txt'), 'base\n');
-  const installed = spawnSync(
-    'bun',
-    [
-      sourceCli,
-      'install',
-      '--agents=cursor',
-      '--no-modify',
-      '--no-input',
-      '--cwd',
-      project,
-      '--json',
-    ],
-    // The fixture needs generated Cursor files, not an application dependency install.
-    { cwd: project, encoding: 'utf8', env: { ...process.env, ...SKIP_INSTALL_ENV } },
-  );
-  expect(installed.status, installed.stderr || installed.stdout).toBe(0);
+  prepareLegacyProject(project);
   spawnSync('git', ['add', '.'], { cwd: project });
   spawnSync('git', ['commit', '--no-verify', '-m', 'base'], { cwd: project });
   const mergeBase = spawnSync('git', ['rev-parse', 'HEAD'], {
@@ -213,7 +193,7 @@ describe('packaged audit scope command', () => {
     expect(command).toContain(
       'Read and follow the instructions in .safeword/skills/audit/SKILL.md',
     );
-    expect(skill).toContain('source "$PROJECT_DIR/.safeword/hooks/lib/audit-scope.sh"');
+    expect(skill).toContain('bunx safeword project audit --json');
     expectNoCrossHostRuntime(project);
 
     const result = sourceCursorScope(project, 'main');

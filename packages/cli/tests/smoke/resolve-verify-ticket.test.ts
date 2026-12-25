@@ -13,6 +13,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { VERSION } from '../../src/version.js';
 import { createTemporaryDirectory, removeTemporaryDirectory } from '../helpers.js';
+import { codexAsset } from '../helpers/codex-candidate.js';
+import { codexRuntimeBinding } from '../helpers/codex-runtime-binding.js';
 
 const repoRoot = nodePath.resolve(import.meta.dirname, '../../../..');
 const installedHelper = nodePath.join(repoRoot, '.safeword/hooks/resolve-verify-ticket.ts');
@@ -21,7 +23,7 @@ const templateHelper = nodePath.join(
   'packages/cli/templates/hooks/resolve-verify-ticket.ts',
 );
 const installedSkill = nodePath.join(repoRoot, '.safeword/skills/verify/SKILL.md');
-const codexPluginRoot = nodePath.join(repoRoot, 'packages/cli/codex-plugin');
+const codexPluginRoot = codexAsset();
 
 const hostSurfaces = [
   {
@@ -69,17 +71,27 @@ function loadVerifySurface(surface: string, projectDirectory: string): string {
   return readFileSync(nodePath.join(projectDirectory, pointer?.groups?.path ?? ''), 'utf8');
 }
 
-function localVerifyCommand(authority: 'plugin' | 'project', source: string): string | undefined {
+function localVerifyCommand(
+  authority: 'plugin' | 'project',
+  source: string,
+  project: string,
+): string | undefined {
   const projectCommand =
     /^bun "\$PROJECT_DIR\/\.safeword\/hooks\/resolve-verify-ticket\.ts" "\$PROJECT_DIR"$/mu.exec(
       source,
     )?.[0];
   if (authority === 'project') return projectCommand;
 
-  const expectedPluginCommand = `bun "\${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/${VERSION}/runtime/cli.js" project runtime resolve-verify-ticket --cwd "$PROJECT_DIR" --`;
+  const expectedPluginCommand =
+    'bun "$SAFEWORD_PLUGIN_RUNTIME" project runtime resolve-verify-ticket --cwd "$PROJECT_DIR" --';
   const pluginCommand = source.split('\n').find(line => line === expectedPluginCommand);
   expect(pluginCommand).toBeDefined();
-  return `bun "${nodePath.join(codexPluginRoot, 'runtime/cli.js')}" project runtime resolve-verify-ticket --cwd "$PROJECT_DIR" --`;
+  const installed = nodePath.join(project, '.codex-home/plugins/cache/safeword/safeword', VERSION);
+  mkdirSync(nodePath.dirname(installed), { recursive: true });
+  cpSync(codexPluginRoot, installed, { recursive: true });
+  const asset = nodePath.join(installed, 'skills/verify/SKILL.md');
+  expect(readFileSync(asset, 'utf8')).toBe(source);
+  return `${codexRuntimeBinding(asset, nodePath.join(installed, 'runtime/cli.js'))}${pluginCommand}`;
 }
 
 describe('installed resolve-verify-ticket.ts smoke', () => {
@@ -125,13 +137,19 @@ describe('installed resolve-verify-ticket.ts smoke', () => {
     'executes the installed $name verify surface against current-work evidence',
     ({ authority, surface }) => {
       const surfaceSource = loadVerifySurface(surface, projectDirectory);
-      const executableCommand = localVerifyCommand(authority, surfaceSource);
+      const executableCommand = localVerifyCommand(authority, surfaceSource, projectDirectory);
       expect(executableCommand).toBeDefined();
 
       const result = spawnSync('/bin/bash', ['-c', executableCommand ?? 'exit 127'], {
         cwd: projectDirectory,
         encoding: 'utf8',
-        env: { ...isolatedGitEnvironment(), PROJECT_DIR: projectDirectory },
+        env: {
+          ...isolatedGitEnvironment(),
+          PROJECT_DIR: projectDirectory,
+          ...(authority === 'plugin' && {
+            CODEX_HOME: nodePath.join(projectDirectory, '.codex-home'),
+          }),
+        },
       });
 
       expect(result.status).toBe(0);
@@ -169,13 +187,14 @@ describe('installed resolve-verify-ticket.ts smoke', () => {
           line.includes('project runtime resolve-verify-ticket') &&
           line.includes('--ticket TICKET_ID'),
       );
-    expect(fallback).toBeDefined();
-    const executableCommand = (fallback ?? 'exit 127')
-      .replace(
-        `"\${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/${VERSION}/runtime/cli.js"`,
-        () => `"${nodePath.join(codexPluginRoot, 'runtime/cli.js')}"`,
-      )
-      .replace('TICKET_ID', 'SMOKE1');
+    expect(fallback).toContain(
+      'bun "$SAFEWORD_PLUGIN_RUNTIME" project runtime resolve-verify-ticket',
+    );
+    const binding = codexRuntimeBinding(
+      nodePath.join(codexPluginRoot, 'skills/verify/SKILL.md'),
+      nodePath.join(codexPluginRoot, 'runtime/cli.js'),
+    );
+    const executableCommand = binding + (fallback ?? 'exit 127').replace('TICKET_ID', 'SMOKE1');
     expect(executableCommand).toContain(nodePath.join(codexPluginRoot, 'runtime/cli.js'));
 
     const result = spawnSync('/bin/bash', ['-c', executableCommand], {

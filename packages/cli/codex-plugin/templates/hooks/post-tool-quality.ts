@@ -9,6 +9,7 @@ import nodePath from 'node:path';
 
 import { isGitOperationInProgress } from './lib/git-operation.ts';
 import { ensureTransientStateIgnore } from './lib/project-state.ts';
+import { finalizeReadinessReceipt } from './lib/pr-readiness-guard.ts';
 import { getQualityMessage } from './lib/quality.ts';
 import {
   awaitsIntakeApproval,
@@ -28,6 +29,7 @@ import {
   isNamespacePath,
   NAMESPACE_ROOT_DEFAULT,
   NAMESPACE_ROOT_LEGACY,
+  canonicalPathForGate,
   configuredNamespaceRelativePath,
   resolveNamespaceRoot,
 } from './lib/namespace-root.ts';
@@ -175,6 +177,13 @@ if (headChanged) {
   state.locSinceCommit = 0;
   state.lastCommitHash = currentHead;
   state.gate = null;
+  if (
+    state.readinessReceiptPending === true &&
+    state.recentCompletedTicket &&
+    finalizeReadinessReceipt(projectDirectory, state.recentCompletedTicket)
+  ) {
+    state.readinessReceiptPending = false;
+  }
 }
 
 // Count LOC
@@ -227,6 +236,45 @@ function frontmatterField(content: string, field: string): string | undefined {
   return content.match(new RegExp(`^${field}:\\s*(\\S+)`, 'm'))?.[1];
 }
 
+function ticketStatusAtHead(ticketFile: string): string | undefined {
+  // Both sides canonical: ticketFile comes from the canonical edit path, and
+  // macOS aliases `/var` to `/private/var`.
+  const relativePath = nodePath.relative(
+    canonicalPathForGate(projectDirectory),
+    canonicalPathForGate(ticketFile),
+  );
+  if (relativePath === '..' || relativePath.startsWith(`..${nodePath.sep}`)) return undefined;
+  try {
+    const content = execFileSync(
+      'git',
+      ['show', `HEAD:${relativePath.split(nodePath.sep).join('/')}`],
+      {
+        cwd: projectDirectory,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      },
+    );
+    return frontmatterField(content, 'status');
+  } catch {
+    return undefined;
+  }
+}
+
+function completedTicketIdForVerifyArtifact(filePath: string): string | undefined {
+  if (
+    !isNamespacePath(filePath, 'tickets/', projectDirectory) ||
+    nodePath.basename(filePath) !== 'verify.md'
+  ) {
+    return undefined;
+  }
+  const ticketFile = boundTicketFileForArtifact(filePath);
+  if (ticketFile === undefined || !existsSync(ticketFile)) return undefined;
+  const content = readFileSync(ticketFile, 'utf8');
+  return frontmatterField(content, 'status') === 'done'
+    ? frontmatterField(content, 'id')
+    : undefined;
+}
+
 // Active ticket binding (phase/TDD step no longer cached — derived at read time)
 // Exact-basename match (#673): a suffix check would let decoys like
 // `sub-ticket.md` shadow the folder's canonical ticket.md and bind to a
@@ -243,6 +291,7 @@ if (
 
     // Track active ticket
     const ticketId = frontmatterField(content, 'id');
+    const wasActiveTicket = ticketId !== undefined && state.activeTicket === ticketId;
     if (ticketId !== undefined) {
       state.activeTicket = ticketId;
     }
@@ -256,10 +305,19 @@ if (
       state.recentCompletedTicket === ticketId
     ) {
       delete state.recentCompletedTicket;
+      state.readinessReceiptPending = false;
     }
     if (ticketStatus === 'done' || ticketStatus === 'backlog') {
       if (ticketStatus === 'done' && ticketId !== undefined) {
+        const previousStatus = ticketStatusAtHead(fullPath);
+        const completedSinceHead = previousStatus !== undefined && previousStatus !== 'done';
         state.recentCompletedTicket = ticketId;
+        // A closing edit may be the first ticket event observed in a resumed
+        // session. Arm the receipt from the durable done state itself rather
+        // than requiring a prior in-memory binding. The committed ticket must
+        // actually be unfinished so merely observing an old done ticket cannot
+        // bless an unrelated HEAD.
+        if (wasActiveTicket || completedSinceHead) state.readinessReceiptPending = true;
         // A real close owes Stop's done gate, which can no longer find the
         // ticket through activeTicket (#5546). It fails closed: only positive
         // evidence that the ticket was already done rules a close out.
@@ -310,6 +368,22 @@ if (
       }
     }
   }
+}
+
+// Re-running verification on an already-closed ticket deliberately refreshes
+// the exact current HEAD without requiring a follow-up commit. A later unrelated
+// commit remains stale because only this explicit verification edit may refresh.
+const completedVerifyTicket = completedTicketIdForVerifyArtifact(canonicalEditedFile);
+const receiptTicket =
+  state.recentCompletedTicket ?? (state.activeTicket === null ? completedVerifyTicket : undefined);
+if (
+  receiptTicket &&
+  completedVerifyTicket === receiptTicket &&
+  (state.activeTicket === null || state.activeTicket === receiptTicket) &&
+  finalizeReadinessReceipt(projectDirectory, receiptTicket)
+) {
+  state.recentCompletedTicket = receiptTicket;
+  state.readinessReceiptPending = false;
 }
 
 // Novel-claim nudge: append the edited learnings file to the per-session

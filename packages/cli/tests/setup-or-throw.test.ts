@@ -89,7 +89,7 @@ describe('runCliWithoutInstall', () => {
 
     expect(calls).toEqual([
       {
-        args: ['install', '--agents', 'cursor'],
+        args: ['install', '--agents', 'none'],
         options: {
           cwd: '/fake/project',
           env: {

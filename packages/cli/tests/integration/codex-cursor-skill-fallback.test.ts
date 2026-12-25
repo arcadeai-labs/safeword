@@ -32,9 +32,9 @@ import {
   initGitRepo,
   INSTALL_DEPENDENCIES_ENV,
   removeTemporaryDirectory,
-  setupOrThrow,
   testCliPath,
 } from '../helpers.js';
+import { prepareLegacyProject } from '../helpers/legacy-project.js';
 import { runDoneGate, writeFeatureTicketAtDone } from './done-gate-harness.js';
 
 // The done-gate's gated skills. record-skill-invocation.ts is skill-name
@@ -135,13 +135,11 @@ describe('Codex/Cursor skill-invocation fallback → done-gate E2E (#295)', () =
     git('commit', '-qm', `Verify feature ${id}`);
   }
 
-  beforeAll(async () => {
+  beforeAll(() => {
     projectDirectory = createTemporaryDirectory();
     createTypeScriptPackageJson(projectDirectory);
     initGitRepo(projectDirectory);
-    await setupOrThrow(projectDirectory, ['setup', '--yes', '--agents', 'cursor'], {
-      env: INSTALL_DEPENDENCIES_ENV,
-    });
+    prepareLegacyProject(projectDirectory, INSTALL_DEPENDENCIES_ENV);
     git('add', '.');
     git('commit', '-qm', 'Set up the project');
     git('branch', '-M', 'main');

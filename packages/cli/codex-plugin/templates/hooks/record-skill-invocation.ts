@@ -1,7 +1,6 @@
 #!/usr/bin/env bun
 
-import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync } from 'node:fs';
 import nodePath from 'node:path';
 import process from 'node:process';
 
@@ -12,13 +11,7 @@ import {
 import { hasSafewordProjectMarker, resolveNamespaceRoot } from './lib/namespace-root.ts';
 import { ensureTransientStateIgnore } from './lib/project-state.ts';
 import { resolveRunIdentity } from './lib/run-identity.ts';
-import { type AuditScope, latestAudit, SKILL_INVOCATIONS_LOG } from './lib/skill-invocation-log.ts';
-import { auditBase } from './lib/closest-base-ref.ts';
-import { auditReportLines } from './lib/markdown-structure.ts';
-import { frontmatterOf } from './lib/phase-provenance.ts';
-import { readSessionState } from './lib/quality-state.ts';
-import { hashArtifact } from './lib/review-ledger.ts';
-import { resolveVerifyTicket } from './resolve-verify-ticket.ts';
+import { SKILL_INVOCATIONS_LOG } from './lib/skill-invocation-log.ts';
 
 const SKILL_NAME_PATTERN = /^[a-z][a-z0-9-]*$/;
 
@@ -48,72 +41,6 @@ function resolveProofSessionKey(input: {
   return resolveRunIdentity({}, { env: process.env }).sessionKey ?? undefined;
 }
 
-// Standalone audits need no ticket. A feature must know what it is inspecting
-// before running the checks, and complete that same attempt on the same inputs.
-function auditInputs(root: string, session: string) {
-  const current = resolveVerifyTicket(root, {
-    explicitTicket: readSessionState(root, session)?.activeTicket ?? undefined,
-  });
-  if (current.state !== 'resolved') return;
-  const meta = frontmatterOf(readFileSync(current.ticketPath, 'utf8').replaceAll('\r\n', '\n'));
-  if (meta?.type !== 'feature' || typeof meta.id !== 'string') return;
-  const path = nodePath.join(nodePath.dirname(current.ticketPath), 'verify.md');
-  const report = existsSync(path) ? auditReportLines(readFileSync(path, 'utf8')) : [];
-  if (!report.length)
-    throw new Error('Finish /verify and save the passing report before running /audit.');
-  // Only the report is expected to be in progress during a feature audit.
-  const edits = execFileSync(
-    'git',
-    ['status', '--porcelain', '--', '.', `:(exclude,literal)${nodePath.relative(root, path)}`],
-    { cwd: root, encoding: 'utf8' },
-  );
-  if (edits)
-    throw new Error(
-      `The audit includes uncommitted changes (${edits.trim().split('\n')[0]}). Commit or set aside the changes outside verify.md, then rerun /audit.`,
-    );
-  const head = execFileSync('git', ['rev-parse', '--verify', 'HEAD'], {
-    cwd: root,
-    encoding: 'utf8',
-  }).trim();
-  const base = auditBase(root, head);
-  if (!base)
-    throw new Error(
-      'Cannot determine the audit base. Set SAFEWORD_AUDIT_BASE_REF to the branch or commit this change started from.',
-    );
-  const scope: AuditScope = {
-    ticket: meta.id,
-    base,
-    head,
-    report: hashArtifact(report.join('\n')),
-    lines: report.length,
-  };
-  return { scope, path };
-}
-
-function recordAudit(root: string, session: string, log: string, verdict?: AuditScope['verdict']) {
-  const inputs = auditInputs(root, session);
-  if (!inputs && !verdict) return '';
-  if (!inputs) throw new Error('Resume the feature ticket before completing its audit.');
-  const { scope, path } = inputs;
-  if (verdict) {
-    const entries = existsSync(log) ? readFileSync(log, 'utf8').split(/\r?\n/u) : [];
-    const start = latestAudit(entries, scope.ticket);
-    if (
-      start?.session !== session ||
-      start.scope.verdict ||
-      start.scope.base !== scope.base ||
-      start.scope.head !== scope.head ||
-      start.scope.report !== scope.report
-    )
-      throw new Error(
-        'No matching audit is in progress. Run /audit on the current commit and verification report.',
-      );
-    scope.verdict = verdict;
-    appendFileSync(path, verdict === 'pass' ? '\nAudit passed\n' : '\nAudit failed\n');
-  }
-  return ' ' + JSON.stringify(scope);
-}
-
 export function recordSkillInvocation(
   projectDirectory: string,
   skillName: string,
@@ -137,16 +64,9 @@ export function recordSkillInvocation(
 
   const namespaceRoot = resolveNamespaceRoot(projectDirectory);
   ensureTransientStateIgnore(projectDirectory, SKILL_INVOCATIONS_LOG);
-  const log = nodePath.join(namespaceRoot, SKILL_INVOCATIONS_LOG);
-  const verdict =
-    skillName === 'audit-passed' ? 'pass' : skillName === 'audit-failed' ? 'fail' : undefined;
-  const scope =
-    skillName === 'audit' || verdict
-      ? recordAudit(projectDirectory, proofSessionKey, log, verdict)
-      : '';
   appendFileSync(
-    log,
-    `${new Date().toISOString()} ${proofSessionKey} ${skillName}${scope}\n`,
+    nodePath.join(namespaceRoot, SKILL_INVOCATIONS_LOG),
+    `${new Date().toISOString()} ${proofSessionKey} ${skillName}\n`,
     'utf8',
   );
   return true;

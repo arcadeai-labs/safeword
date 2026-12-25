@@ -24,7 +24,6 @@ import nodePath from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { DECISION_BRIEF_CONTRACT } from '../../templates/hooks/lib/quality.js';
 import {
   createTemporaryDirectory,
   removeTemporaryDirectory,
@@ -38,7 +37,7 @@ import {
   writeSessionState,
 } from '../helpers/stop-hook';
 
-// Run the hook directly from the safeword source tree — no runCli(['install']) needed.
+// Run the hook directly from the safeword source tree — no runCli(['setup']) needed.
 // This matches the pattern used in quality-gates.test.ts.
 const FIXTURE_PATH = nodePath.join(import.meta.dirname, '../fixtures/stop-hook-transcript.jsonl');
 const STOP_QUALITY = nodePath.resolve(
@@ -171,139 +170,9 @@ describe('Stop Hook: Done-gate fires without recent edit tools (AP3FGJ)', () => 
 });
 
 describe('Stop Hook: Frozen Transcript Format Compatibility', () => {
-  it('defaults correction on for a current-turn non-edit tool when optional review is absent', () => {
-    writeFileSync(nodePath.join(state.projectDirectory, '.safeword', 'config.json'), '{}\n');
-    const transcriptPath = nodePath.join(state.projectDirectory, 'current-turn-tool.jsonl');
-    writeFileSync(
-      transcriptPath,
-      [
-        JSON.stringify({
-          type: 'user',
-          message: { role: 'user', content: [{ type: 'text', text: 'Inspect the setting.' }] },
-        }),
-        JSON.stringify({
-          type: 'assistant',
-          message: {
-            role: 'assistant',
-            content: [{ type: 'tool_use', name: 'Bash', id: 'toolu_read' }],
-          },
-        }),
-      ].join('\n'),
-    );
-    const result = runStopHook(
-      state.projectDirectory,
-      transcriptPath,
-      undefined,
-      'The setting is enabled.',
-    );
-
-    expect(result.status).toBe(0);
-    const parsed = JSON.parse(result.stdout.trim()) as { decision?: string; reason?: string };
-    expect(parsed.decision).toBe('block');
-    expect(parsed.reason).toContain('terminal-handoff/v1 correction.');
-  });
-
-  // A turn whose last tool call launches background work is waiting, not handing
-  // off: its results return in a new turn, which is still checked (#5765).
-  // Each tool call is followed by its tool_result, as in a real Claude Code transcript.
-  function writeToolTurn(
-    toolUses: { name: string; input?: Record<string, unknown>; failed?: boolean }[],
-  ): string {
-    writeFileSync(nodePath.join(state.projectDirectory, '.safeword', 'config.json'), '{}\n');
-    const transcriptPath = nodePath.join(state.projectDirectory, 'tool-turn.jsonl');
-    writeFileSync(
-      transcriptPath,
-      [
-        JSON.stringify({
-          type: 'user',
-          message: { role: 'user', content: [{ type: 'text', text: 'Run the suite.' }] },
-        }),
-        ...toolUses.flatMap(({ failed = false, ...tool }, index) => [
-          JSON.stringify({
-            type: 'assistant',
-            message: {
-              role: 'assistant',
-              content: [{ type: 'tool_use', id: `toolu_${index}`, ...tool }],
-            },
-          }),
-          JSON.stringify({
-            type: 'user',
-            message: {
-              role: 'user',
-              content: [
-                {
-                  type: 'tool_result',
-                  tool_use_id: `toolu_${index}`,
-                  is_error: failed,
-                  content: failed ? 'launch failed' : 'ok',
-                },
-              ],
-            },
-          }),
-        ]),
-      ].join('\n'),
-    );
-    return transcriptPath;
-  }
-
-  const WAITING_REPLY = "The suite is running in the background; I'll report when it finishes.";
-
-  it.each([
-    ['a background Bash command', { name: 'Bash', input: { run_in_background: true } }],
-    ['a background Agent', { name: 'Agent', input: { run_in_background: true } }],
-    ['a Monitor', { name: 'Monitor', input: { command: 'tail -f log' } }],
-  ])('lets a turn that ends by launching %s reply with a plain status', (_label, launch) => {
-    const transcriptPath = writeToolTurn([{ name: 'Read' }, launch]);
-
-    const result = runStopHook(state.projectDirectory, transcriptPath, undefined, WAITING_REPLY);
-
-    expect(result.status).toBe(0);
-    expect(result.stdout.trim()).toBe('');
-  });
-
-  it('still corrects a turn that runs a foreground tool after launching background work', () => {
-    const transcriptPath = writeToolTurn([
-      { name: 'Bash', input: { run_in_background: true } },
-      { name: 'Bash', input: { command: 'git status' } },
-    ]);
-
-    const result = runStopHook(state.projectDirectory, transcriptPath, undefined, WAITING_REPLY);
-
-    const parsed = JSON.parse(result.stdout.trim()) as { decision?: string; reason?: string };
-    expect(parsed.decision).toBe('block');
-    expect(parsed.reason).toContain('terminal-handoff/v1 correction.');
-  });
-
-  it('still corrects a turn whose background launch failed', () => {
-    const transcriptPath = writeToolTurn([
-      { name: 'Read' },
-      { name: 'Bash', input: { run_in_background: true }, failed: true },
-    ]);
-
-    const result = runStopHook(state.projectDirectory, transcriptPath, undefined, WAITING_REPLY);
-
-    const parsed = JSON.parse(result.stdout.trim()) as { decision?: string; reason?: string };
-    expect(parsed.decision).toBe('block');
-    expect(parsed.reason).toContain('terminal-handoff/v1 correction.');
-  });
-
-  it('still corrects a turn that edits files before launching background work', () => {
-    const transcriptPath = writeToolTurn([
-      { name: 'Edit', input: { file_path: 'src/app.ts' } },
-      { name: 'Bash', input: { run_in_background: true } },
-    ]);
-
-    const result = runStopHook(state.projectDirectory, transcriptPath, undefined, WAITING_REPLY);
-
-    const parsed = JSON.parse(result.stdout.trim()) as { decision?: string; reason?: string };
-    expect(parsed.decision).toBe('block');
-    expect(parsed.reason).toContain('terminal-handoff/v1 correction.');
-  });
-
   it('fails open when the host omits the final assistant message', () => {
     writeGateConfig(state.projectDirectory, {
       stopQualityReview: true,
-      terminalHandoffCorrection: true,
     });
     const transcriptPath = createEditTranscript(state.projectDirectory);
     const result = spawnHookScript(STOP_QUALITY, state.projectDirectory, {
@@ -314,28 +183,15 @@ describe('Stop Hook: Frozen Transcript Format Compatibility', () => {
     expect(result.stdout.trim()).toBe('');
   });
 
-  it('corrects a structured final message when transcript evidence is unavailable', () => {
-    writeGateConfig(state.projectDirectory, {
-      stopQualityReview: true,
-      terminalHandoffCorrection: true,
-    });
-    const missingTranscript = nodePath.join(state.projectDirectory, 'missing-transcript.jsonl');
+  it('does not demand a rewrite when the transcript is missing', () => {
     const result = runStopHook(
       state.projectDirectory,
-      missingTranscript,
+      nodePath.join(state.projectDirectory, 'missing.jsonl'),
       undefined,
-      [
-        '**CONFIDENT** — The change is ready.',
-        '**Decided:** Keep the focused patch.',
-        '**Open:** Choose a release channel.',
-        '**Next:** TBD.',
-      ].join('\n\n'),
+      'The change is ready.',
     );
-
     expect(result.status).toBe(0);
-    const parsed = JSON.parse(result.stdout.trim()) as { decision?: string; reason?: string };
-    expect(parsed.decision).toBe('block');
-    expect(parsed.reason).toContain('concrete handoff');
+    expect(result.stdout.trim()).toBe('');
   });
 
   it('detects edits and triggers quality review from real-format transcript', () => {
@@ -763,7 +619,7 @@ describe('Stop Hook: Ticket Resolution Context', () => {
       expect(result.status).toBe(0);
       const block = JSON.parse(result.stdout.trim()) as { decision?: string; reason?: string };
       expect(block.decision).toBe('block');
-      expect(block.reason).toMatch(/quality review|\*\*CONFIDENT\*\*/i);
+      expect(block.reason).toContain('Work update: check what changed');
       expect(block.reason).not.toMatch(/verify\.md/i);
     },
   );
@@ -813,7 +669,7 @@ describe('Stop Hook: Ticket Resolution Context', () => {
     expect(result.stdout.trim()).toBe('');
   });
 
-  it('corrects an active implement-phase handoff with phase evidence', () => {
+  it('reviews an active implement phase with phase evidence', () => {
     createStopHookTicket(state.projectDirectory, {
       id: '099',
       slug: 'test',
@@ -827,74 +683,10 @@ describe('Stop Hook: Ticket Resolution Context', () => {
     // Should soft-block with quality review (edits were made)
     const parsed = JSON.parse(result.stdout.trim());
     expect(parsed.decision).toBe('block');
-    expect(parsed.reason).toContain('terminal-handoff/v1 correction.');
     expect(parsed.reason).toContain('Phase: implement');
   });
 
-  it('defaults terminal-handoff correction on when the config key is absent', () => {
-    // No ticket created — just .safeword/ dir (from beforeEach)
-    const transcriptPath = createEditTranscript(state.projectDirectory);
-    const result = runStopHook(
-      state.projectDirectory,
-      transcriptPath,
-      undefined,
-      'Defined the upload scope and checked its edge cases.',
-    );
-
-    expect(result.status).toBe(0);
-    const parsed = JSON.parse(result.stdout.trim());
-    expect(parsed.decision).toBe('block');
-    expect(parsed.reason).toContain('Missing: terminal paragraph.');
-    expect(parsed.reason).toContain('**Next:**');
-    expect(parsed.reason).toContain('**Need:**');
-    expect(parsed.reason).toContain('**CONFIDENT**');
-    expect(parsed.reason).toContain('**BLOCKED**');
-    expect(parsed.reason).toContain('what changed, what was checked, and the concrete result');
-    expect(parsed.reason).not.toContain('Apply SAFEWORD.md');
-    expect(parsed.reason).not.toContain('Phase: implement');
-    expect(parsed.reason.length).toBeLessThan(DECISION_BRIEF_CONTRACT.length);
-  });
-
-  it('honors the terminal-handoff off switch while preserving optional review', () => {
-    writeGateConfig(state.projectDirectory, {
-      stopQualityReview: true,
-      terminalHandoffCorrection: false,
-    });
-    const transcriptPath = createEditTranscript(state.projectDirectory);
-    const result = runStopHook(
-      state.projectDirectory,
-      transcriptPath,
-      undefined,
-      'Defined the upload scope and checked its edge cases.',
-    );
-
-    expect(result.status).toBe(0);
-    const parsed = JSON.parse(result.stdout.trim()) as { decision?: string; reason?: string };
-    expect(parsed.decision).toBe('block');
-    expect(parsed.reason).toContain('Apply SAFEWORD.md');
-    expect(parsed.reason).not.toContain('terminal-handoff/v1 correction.');
-  });
-
-  it('rejects prototype property names as verdicts without crashing', () => {
-    const transcriptPath = createEditTranscript(state.projectDirectory);
-    const result = runStopHook(
-      state.projectDirectory,
-      transcriptPath,
-      undefined,
-      '**toString** — Looks plausible.',
-    );
-
-    expect(result.status).toBe(0);
-    const parsed = JSON.parse(result.stdout.trim()) as { decision?: string; reason?: string };
-    expect(parsed.decision).toBe('block');
-    expect(parsed.reason).toContain('Missing: terminal paragraph.');
-  });
-
-  it('uses the active phase evidence and only the recognized verdict shape', () => {
-    writeGateConfig(state.projectDirectory, {
-      stopQualityReview: true,
-      terminalHandoffCorrection: true,
-    });
+  it('checks scope evidence independently of the reply wording', () => {
     createStopHookTicket(state.projectDirectory, {
       id: '099',
       slug: 'define-upload-behavior',
@@ -907,33 +699,21 @@ describe('Stop Hook: Ticket Resolution Context', () => {
       state.projectDirectory,
       transcriptPath,
       'test-session',
-      [
-        '**CONFIDENT** — The scenarios are ready.',
-        '',
-        '**Open:** none.',
-        '',
-        '**Decided:** Cover valid and malformed uploads.',
-        '',
-        '**Next:** Review the scenarios.',
-      ].join('\n'),
+      'The upload scenarios are ready.',
     );
 
     expect(result.status).toBe(0);
     const parsed = JSON.parse(result.stdout.trim()) as { decision?: string; reason?: string };
     expect(parsed.decision).toBe('block');
-    expect(parsed.reason).toContain('CONFIDENT has missing, extra, or out-of-order');
     expect(parsed.reason).toContain('Phase: define-behavior');
     expect(parsed.reason).toContain('the scope edge excludes');
     expect(parsed.reason).toContain('out_of_scope');
     expect(parsed.reason).toContain('project and milestone non-goals');
-    expect(parsed.reason).toContain('**CONFIDENT**');
-    expect(parsed.reason).not.toContain('**BLOCKED**');
   });
 
   it('keeps the full review contract when a disqualification requires reconsideration', () => {
     writeGateConfig(state.projectDirectory, {
       stopQualityReview: true,
-      terminalHandoffCorrection: true,
     });
     writeSessionState(state.projectDirectory, 'test-session', {
       learningsNudgesPending: ['novel-claim.md'],
@@ -948,8 +728,8 @@ describe('Stop Hook: Ticket Resolution Context', () => {
 
     expect(result.status).toBe(0);
     const parsed = JSON.parse(result.stdout.trim()) as { decision?: string; reason?: string };
+    expect(parsed.reason).toContain('Work update: check what changed');
     expect(parsed.decision).toBe('block');
-    expect(parsed.reason).toContain('Apply SAFEWORD.md');
     expect(parsed.reason).toContain('Novel-claim nudge pending');
   });
 
@@ -1002,7 +782,7 @@ describe('Stop Hook: Ticket Resolution Context', () => {
     const parsed = JSON.parse(result.stdout.trim());
     expect(parsed.decision).toBe('block');
     // Should show implement-phase quality review (session's ticket), not done-phase hard block
-    expect(parsed.reason).toMatch(/quality review|CONFIDENT/i);
+    expect(parsed.reason).toContain('Phase: implement');
     // Should NOT be the done-phase hard-block message (which references verify.md missing)
     expect(parsed.reason).not.toMatch(/verify\.md/i);
   });
@@ -1032,7 +812,7 @@ describe('Stop Hook: Ticket Resolution Context', () => {
     const parsed = JSON.parse(result.stdout.trim());
     expect(parsed.decision).toBe('block');
     // Done-status ticket = no ticket context → generic quality review, not done-phase hard block
-    expect(parsed.reason).toMatch(/quality review|CONFIDENT/i);
+    expect(parsed.reason).toContain('Work update: check what changed');
     // Should NOT be the done-phase hard-block message (which references verify.md missing)
     expect(parsed.reason).not.toMatch(/verify\.md/i);
   });

@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { assertCodexPluginCatalogue } from '../../src/codex-plugin/catalogue.js';
+import { codexAsset } from './codex-candidate.js';
 
 function commandFailure(command: string, stderr: string, status: number | null): Error {
   const detail = stderr.trim();
@@ -26,7 +27,7 @@ function relativeFiles(directory: string, prefix = ''): string[] {
     .toSorted((left, right) => left.localeCompare(right));
 }
 
-function assertMatchingTree(expectedDirectory: string, actualDirectory: string): void {
+export function assertMatchingTree(expectedDirectory: string, actualDirectory: string): void {
   requireDirectory(expectedDirectory, 'Expected generated tree');
   requireDirectory(actualDirectory, 'Packed generated tree');
   const expectedFiles = relativeFiles(expectedDirectory);
@@ -45,8 +46,18 @@ function assertMatchingTree(expectedDirectory: string, actualDirectory: string):
 }
 
 export function packCliPackage(packageRoot: string, destination: string): string {
+  // Stage the same package file list with the development build. The release
+  // workflow compares its actual tarball to the tagged checkout independently.
+  const staged = nodePath.join(destination, 'cli');
+  const manifest = JSON.parse(readFileSync(nodePath.join(packageRoot, 'package.json'), 'utf8')) as {
+    files: string[];
+  };
+  for (const file of ['package.json', ...manifest.files]) {
+    const source = file === 'codex-plugin' ? codexAsset() : nodePath.join(packageRoot, file);
+    cpSync(source, nodePath.join(staged, file), { recursive: true });
+  }
   const result = spawnSync('bun', ['pm', 'pack', '--destination', destination, '--quiet'], {
-    cwd: packageRoot,
+    cwd: staged,
     encoding: 'utf8',
   });
   if (result.error !== undefined) throw result.error;
@@ -100,9 +111,7 @@ export function assertPackedCodexPlugin(cliRoot: string, packageDirectory: strin
   const version = (
     JSON.parse(readFileSync(nodePath.join(cliRoot, 'package.json'), 'utf8')) as { version: string }
   ).version;
-  assertMatchingTree(
-    nodePath.join(cliRoot, 'codex-plugin/templates'),
-    nodePath.join(pluginDirectory, 'templates'),
-  );
+  assertMatchingTree(codexAsset('templates'), nodePath.join(pluginDirectory, 'templates'));
   assertCodexPluginCatalogue(nodePath.join(cliRoot, 'templates/skills'), pluginDirectory, version);
+  assertMatchingTree(codexAsset(), pluginDirectory);
 }

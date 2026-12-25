@@ -27,10 +27,23 @@ describe('Gherkin verify evidence documentation (BFCWDB)', () => {
     expect(content).toContain('Skipped — no acceptance lane detected');
   });
 
-  it.each(doneGateGuidanceFiles)('%s requests Gherkin done-gate evidence', file => {
-    const content = readFileSync(file, 'utf8');
+  it.each(doneGateGuidanceFiles)(
+    '%s checks Gherkin evidence through the shared done gate',
+    async file => {
+      const content = readFileSync(file, 'utf8');
 
-    expect(content).toContain('Gherkin acceptance');
-    expect(content).toContain('Skipped — no acceptance lane detected');
-  });
+      expect(content).toContain('checkVerifyArtifact(verifyContent)');
+      const { checkVerifyArtifact } = await import(
+        nodePath.join(nodePath.dirname(file), 'lib/done-gate.ts')
+      );
+      const scope = '**PR Scope:** ✅ Diff matches ticket scope';
+      expect(
+        checkVerifyArtifact(`${scope}\n**Gherkin:** ⏭️ Skipped — no acceptance lane detected`).ok,
+      ).toBe(true);
+      expect(checkVerifyArtifact(`${scope}\n**Gherkin:** ❌ Failed`)).toMatchObject({
+        ok: false,
+        reason: expect.stringContaining('Gherkin failed'),
+      });
+    },
+  );
 });

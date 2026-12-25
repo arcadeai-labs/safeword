@@ -4,18 +4,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { type CliResult, createResult } from '../cli-protocol/result.js';
-
-function auditScopePath(): string {
-  const runtimeDirectory = nodePath.basename(import.meta.dirname);
-  const packageRoot =
-    runtimeDirectory === 'dist' || runtimeDirectory === 'runtime'
-      ? nodePath.dirname(import.meta.dirname)
-      : nodePath.resolve(import.meta.dirname, '../..');
-  return nodePath.join(packageRoot, 'templates/hooks/lib/audit-scope.sh');
-}
+import { packageRoot } from '../utils/package-paths.js';
 
 export function observeAuditScope(): Promise<CliResult> {
-  const path = auditScopePath();
+  const path = nodePath.join(packageRoot(), 'templates/hooks/lib/audit-scope.sh');
   if (!existsSync(path)) {
     return Promise.resolve(
       createResult({

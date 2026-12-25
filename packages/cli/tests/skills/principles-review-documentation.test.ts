@@ -1,14 +1,11 @@
 import { readFileSync } from 'node:fs';
-import nodePath from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { testAsset } from '../helpers/claude-candidate.js';
 import { REVIEW_ENTRYPOINTS, reviewArtifactPaths } from '../helpers/review-entrypoints.js';
 
-const repoRoot = nodePath.resolve(import.meta.dirname, '../../../..');
-
-const read = (relativePath: string): string =>
-  readFileSync(nodePath.join(repoRoot, relativePath), 'utf8');
+const read = (relativePath: string): string => readFileSync(testAsset(relativePath), 'utf8');
 
 const AUDIT_SURFACES = [
   'packages/cli/templates/skills/audit/SKILL.md',

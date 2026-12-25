@@ -101,10 +101,9 @@ if git diff --cached --name-only | grep -q '^packages/cli/templates/'; then
   fi
 fi
 
-# Check all five surfaces, including an isolated Claude build on feature branches.
+# Check all five surfaces, including isolated Claude and Codex builds on feature branches.
 # Version bumps must also include an up-to-date marketplace snapshot.
-# CLI source on its own can only stale the Codex runtime bundle, so it gets just
-# that comparison (about 0.25s, against about 5s for all five).
+# For CLI source alone, check the Codex candidate or the versioned release snapshot.
 # Bypassable with --no-verify.
 if git diff --cached --name-only | grep -qE '^(packages/cli/package\.json$|packages/cli/templates/|packages/cli/codex-plugin/|packages/cli/src/cursor-wrappers\.ts|plugin/|\.claude/|\.agents/|\.cursor/|\.safeword/)'; then
   bun packages/cli/scripts/check-generated-surfaces.ts || exit 1

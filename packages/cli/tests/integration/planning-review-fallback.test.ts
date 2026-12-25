@@ -8,9 +8,12 @@ import { reviewOutputSchema } from '../../src/review/runtime.js';
 import {
   createConfiguredProject,
   createTemporaryDirectory,
+  createTypeScriptProjectReadyForSetup,
+  initGitRepo,
   runCli,
   testCliPath,
 } from '../helpers.js';
+import { prepareLegacyProject } from '../helpers/legacy-project.js';
 import { writePlanningInventories } from '../planning-fixtures.js';
 import { PLANNING_ROLE_PRODUCT } from '../planning-role-fixtures.js';
 import {
@@ -40,6 +43,17 @@ function expectedIndependence(author: string): 'cross-agent' | 'reduced' {
   return author === 'opencode' ? 'cross-agent' : 'reduced';
 }
 
+async function prepareReviewProject(project: string, author: string) {
+  if (author === 'cursor') {
+    createTypeScriptProjectReadyForSetup(project);
+    initGitRepo(project);
+    prepareLegacyProject(project);
+    return [nodePath.join(project, '.safeword/hooks/write-review-stamp.ts')];
+  }
+  await createConfiguredProject(project);
+  return [testCliPath, 'project', 'runtime', 'write-review-stamp', '--'];
+}
+
 describe('planning fallback after independent route exhaustion', () => {
   // eslint-disable-next-line complexity -- The fixture exercises one end-to-end review and admission path across host variants.
   async function reviewThroughAdmission(
@@ -51,7 +65,7 @@ describe('planning fallback after independent route exhaustion', () => {
   ): Promise<Record<string, unknown>> {
     const project = createTemporaryDirectory();
     projects.push(project);
-    await createConfiguredProject(project);
+    const stampCommand = await prepareReviewProject(project, author);
     writePlanningInventories(project);
     if (independentOnly || failedFirstSameAgent) {
       const configPath = nodePath.join(project, '.safeword/config.json');
@@ -279,7 +293,7 @@ describe('planning fallback after independent route exhaustion', () => {
       expect(JSON.parse(shellGate.stdout)).toEqual({ permission: 'allow' });
     }
     const stampArguments = [
-      nodePath.join(project, '.safeword/hooks/write-review-stamp.ts'),
+      ...stampCommand,
       '--ticket',
       'FAL123-fallback',
       '--author-agent',
@@ -311,31 +325,31 @@ describe('planning fallback after independent route exhaustion', () => {
       unclaimed.splice(unclaimed.indexOf('--review-id'), 2);
       const missingClaim = spawnSync('bun', unclaimed, stampOptions);
       expect(missingClaim.status).not.toBe(0);
-      expect(missingClaim.stdout).toContain('missing run identity');
+      expect(missingClaim.stderr).toContain('missing run identity');
       const skipped = spawnSync(
         'bun',
         [...stampArguments, '--skip', 'review is unnecessary'],
         stampOptions,
       );
       expect(skipped.status).not.toBe(0);
-      expect(skipped.stdout).toContain('missing run identity');
+      expect(skipped.stderr).toContain('missing run identity');
       const wrongReviewer = [...stampArguments];
       wrongReviewer[wrongReviewer.indexOf('--reviewer-agent') + 1] = 'opencode';
       const mismatched = spawnSync('bun', wrongReviewer, stampOptions);
       expect(mismatched.status).not.toBe(0);
-      expect(mismatched.stdout).toContain('recorded "reviewer: claude"');
+      expect(mismatched.stderr).toContain('recorded "reviewer: claude"');
       const planPath = nodePath.join(project, target);
       const reviewedPlan = readFileSync(planPath, 'utf8');
       writeFileSync(planPath, `${reviewedPlan}\nChanged after review.\n`);
       const stale = spawnSync('bun', stampArguments, stampOptions);
       expect(stale.status).not.toBe(0);
-      expect(stale.stdout).toContain('stale');
+      expect(stale.stderr).toContain('stale');
       writeFileSync(planPath, reviewedPlan);
       const forged = [...stampArguments];
       forged[forged.indexOf('--review-id') + 1] = '00000000-0000-4000-8000-000000000000';
       const rejected = spawnSync('bun', forged, stampOptions);
       expect(rejected.status).not.toBe(0);
-      expect(rejected.stdout).toContain('did not approve');
+      expect(rejected.stderr).toContain('did not approve');
       // A valid receipt supplies independence without a second claim by the author.
       stampArguments.splice(stampArguments.indexOf('--independence'), 2);
     }

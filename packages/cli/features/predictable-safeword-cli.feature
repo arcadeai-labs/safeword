@@ -4,13 +4,13 @@ Feature: One predictable Safeword CLI
   @predictable-safeword-cli.TBU1.R1
   Rule: predictable-safeword-cli.TBU1.R1 — The default command reports project health without changing the project
     @rejection
-    Scenario: Bare Safeword remains read-only after project-only installation
-      Given a configured project without native profile plugins
+    Scenario: Bare Safeword remains read-only when the selected Codex plugin is missing
+      Given a project that selects Codex without its profile plugin
       When the user runs Safeword with no command
       Then the result reports action required without changes
 
     Scenario: Bare Safeword prioritizes native profile repair over planning drift
-      Given a configured project with managed drift
+      Given a project with active Claude, missing selected Codex and managed drift
       When the user runs Safeword with no command
       Then the result requires action and recommends "safeword codex migrate"
 

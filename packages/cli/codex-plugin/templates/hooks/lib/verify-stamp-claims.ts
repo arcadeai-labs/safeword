@@ -16,7 +16,7 @@
 // skips never reach the coordinator at all.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
@@ -29,14 +29,7 @@ import {
 } from './review-receipt.js';
 import type { ReviewStamp } from './review-ledger.js';
 import { resolveNamespaceRoot } from './namespace-root.js';
-import {
-  auditBase,
-  closestDefaultMergeBase,
-  deliveryRevisions,
-  ticketReviewPatch,
-} from './closest-base-ref.js';
-import { beforePlanReconciliation } from './impl-plan.js';
-import { executionPlanWithoutProgress, sameTicketExceptWorkLog } from './markdown-structure.js';
+import { closestDefaultMergeBase } from './closest-base-ref.js';
 
 function runGit(projectDirectory: string, args: string[]): string | undefined {
   const result = spawnSync('git', ['-C', projectDirectory, ...args], { encoding: 'utf8' });
@@ -143,19 +136,13 @@ function baseExemptFiles(projectDirectory: string, base: string, files: string[]
   }
 }
 
-function implementationBase(root: string): string | undefined {
-  if (process.env.SAFEWORD_AUDIT_BASE_REF) return auditBase(root, 'HEAD');
-  const base = closestDefaultMergeBase(root);
-  return base.state === 'found' ? base.sha : undefined;
-}
-
 /**
  * Current branch plus staged, unstaged, and untracked work, relative to the
  * project directory, less what the merge base marks generated or vendored.
  */
 function currentWorkFiles(projectDirectory: string): string[] {
-  const base = implementationBase(projectDirectory);
-  if (!base) return [];
+  const base = closestDefaultMergeBase(projectDirectory);
+  if (base.state !== 'found') return [];
 
   const paths = new Set<string>();
   const diff = (...range: string[]): string | undefined =>
@@ -165,89 +152,22 @@ function currentWorkFiles(projectDirectory: string): string[] {
   // keeps both sides of a rename, so moving an authored file into a generated
   // folder still requires review of its removal.
   if (
-    !addPaths(paths, diff(`${base}...HEAD`)) ||
+    !addPaths(paths, diff(`${base.sha}...HEAD`)) ||
     !addPaths(paths, diff('--cached')) ||
     !addPaths(paths, diff()) ||
     !addPaths(paths, runGit(projectDirectory, ['ls-files', '--others', '--exclude-standard', '-z']))
   )
     return [];
   const files = [...paths];
-  const exempt = baseExemptFiles(projectDirectory, base, files);
+  const exempt = baseExemptFiles(projectDirectory, base.sha, files);
   return files.filter(file => !exempt.has(file));
-}
-
-// Check the worktree against the reviewed commit, even if the agent already
-// committed its checklist progress, verdict and plan reconciliation.
-function matchesReviewedTree(root: string, ticket: string, revision: string): boolean {
-  const changed = runGit(root, [
-    'diff',
-    '--no-renames',
-    '--relative',
-    '--name-only',
-    '-z',
-    revision,
-    '--',
-  ]);
-  if (changed === undefined) return false;
-  return changed
-    .split('\0')
-    .filter(Boolean)
-    .every(path => {
-      const file = nodePath.join(root, path);
-      const name = nodePath.basename(file);
-      if (
-        nodePath.dirname(file) !== ticket ||
-        !['impl-plan.md', 'ticket.md', 'execution-plan.md'].includes(name)
-      )
-        return false;
-      const original = runGit(root, ['show', `${revision}:./${path}`]);
-      if (original === undefined || !lstatSync(file).isFile()) return false;
-      const current = readFileSync(file, 'utf8');
-      if (name === 'execution-plan.md')
-        return executionPlanWithoutProgress(original) === executionPlanWithoutProgress(current);
-      return name === 'ticket.md'
-        ? sameTicketExceptWorkLog(original, current)
-        : beforePlanReconciliation(current) === original;
-    });
-}
-
-function matchesSavedPatch(root: string, ticket: string, base: string, saved: Buffer): boolean {
-  for (const revision of deliveryRevisions(root, base, 'HEAD')) {
-    if (!matchesReviewedTree(root, ticket, revision)) return false;
-    const diff = spawnSync('git', ['diff', '--no-ext-diff', '--binary', base, revision, '--'], {
-      cwd: root,
-    });
-    if (diff.status !== 0) return false;
-    if (diff.stdout.length > 0 && diff.stdout.equals(saved)) return true;
-  }
-  return false;
-}
-
-function coversImplementationDiff(
-  root: string,
-  ticket: string,
-  targets: readonly string[],
-): boolean {
-  try {
-    const patch = ticketReviewPatch(root, ticket, targets);
-    if (!patch) return false;
-    if (runGit(root, ['diff', '--cached', '--quiet', 'HEAD', '--']) !== '') return false;
-    if (runGit(root, ['ls-files', '--others', '--exclude-standard', '-z']) !== '') return false;
-    const base = implementationBase(root);
-    return !!base && matchesSavedPatch(root, ticket, base, readFileSync(patch));
-  } catch {
-    return false;
-  }
 }
 
 /** Dynamic project facts needed to bind a receipt to the phase's real work. */
 export function reviewClaimContext(
   projectDirectory: string,
   ticketDirectory: string,
-): Pick<
-  StampClaim,
-  'intakeArtifact' | 'implementationFiles' | 'scenarioArtifact' | 'coversImplementationDiff'
-> {
+): Pick<StampClaim, 'intakeArtifact' | 'implementationFiles' | 'scenarioArtifact'> {
   const ledgerPath = nodePath.join(ticketDirectory, 'test-definitions.md');
   const scenarioArtifact = (() => {
     if (!existsSync(ledgerPath)) return undefined;
@@ -270,8 +190,6 @@ export function reviewClaimContext(
   return {
     intakeArtifact: existsSync(nodePath.join(ticketDirectory, 'spec.md')) ? 'spec.md' : 'ticket.md',
     implementationFiles: currentWorkFiles(projectDirectory),
-    coversImplementationDiff: targets =>
-      coversImplementationDiff(projectDirectory, ticketDirectory, targets),
     ...(scenarioArtifact !== undefined && { scenarioArtifact }),
   };
 }

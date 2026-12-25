@@ -38,17 +38,17 @@ Hooks run automatically at key moments. You don't invoke them—they work in the
 
 <Tabs syncKey="editor">
   <TabItem label="Claude Code">
-    Safeword's Claude Code support is plugin-backed. Run `safeword install`, then `/reload-plugins` to activate the project-scoped default in the current task. Use `--scope user` for intentional profile-wide activation. Project reconciliation does not install the plugin payload by itself.
+    Safeword's Claude Code support is plugin-backed. Run `safeword install`, then `/reload-plugins` to load the plugin in the current task. Each project selects which profile plugins enforce its rules.
 
     | When                  | What happens |
     | --------------------- | ------------ |
-    | Session starts        | Checks Bun, prepares missing dependencies, tells the agent to read `SAFEWORD.md` first (again after compaction), injects the reply format, reports the version, checks lint config, heals generated architecture docs, records the session model, and loads the re-entry brief; re-injects context after compaction |
+    | Session starts        | Checks Bun, prepares missing dependencies, tells the agent to read `SAFEWORD.md` first (again after compaction), reports the version, checks lint config, heals generated architecture docs, records the session model, and loads the re-entry brief; re-injects context after compaction |
     | You submit a prompt   | Adds a timestamp, reminds the agent to ask questions, and nudges pending retro filing |
     | Before a file edit    | Enforces phase, TDD, LOC, review, and done gates; asks before changing protected quality config |
     | Before a Bash command | Enforces the same gates plus dependency readiness; repairs a flipped `core.bare`, restages a stale architecture doc on commit, and warns before switching to a stale branch |
     | After a file edit     | Lints the file, updates quality state, points the agent at the language coding-skill (first Go/Python/TS/Rust edit per scenario), warns on bypass patterns, refreshes the learnings index, and stamps phase changes in the work log |
     | After a Bash command  | Updates quality state and dependency readiness |
-    | You stop the session  | Runs evidence gates and corrects an incomplete terminal handoff once (end-of-session review is opt-in), writes the re-entry brief, surfaces self-reports, and starts retro capture and filing |
+    | You stop the session  | Checks completion evidence and runs the optional engineering review when enabled, writes the re-entry brief, surfaces self-reports, and starts retro capture and filing |
     | Session ends          | Cleans up old per-session quality state |
 
     The manifests are `hooks/hooks.json` and `runtime/event-groups.json` inside the installed plugin.
@@ -58,49 +58,14 @@ Hooks run automatically at key moments. You don't invoke them—they work in the
     The native workflow and hook files are versioned inside Claude's installed plugin cache; do not edit that cache. After an update, run `/reload-plugins`. Use `safeword claude status` to inspect the exact installed version and migration state. Once current project-bound plugin execution is proven, Safeword automatically backs up and retires exact released legacy files and hook entries through a durable, recoverable transaction. Failed proof stays non-blocking; modified, unknown, custom, and third-party content is preserved and reported. `safeword claude cleanup` remains available for explicit diagnosis and recovery.
 
   </TabItem>
-  <TabItem label="Cursor">
-    Safeword installs hooks (`.cursor/hooks.json`) and rules (`.cursor/rules/`) to guide your agent's behavior.
+  <TabItem label="Grok Build">
+    Run `safeword install --agents=grok-build` to select Grok Build for this project.
+    If you also use other agents here, list them in the same command.
+    Safeword installs the shared plugin and its Grok Build extension in your user profile.
+    Installation leaves existing `.cursor/` files alone.
 
-    | When                    | What happens                    |
-    | ----------------------- | ------------------------------- |
-    | Session starts          | Tells the agent to read `SAFEWORD.md` first and checks for Safeword upgrades |
-    | Before a file write     | Enforces phase, LOC, and done gates (Cursor's `stop` cannot block, so closing a ticket is gated here) |
-    | Before a shell command  | Blocks a REFACTOR commit that touches test files |
-    | Agent edits a file      | Runs the appropriate linter and updates quality state |
-    | Agent edits Go/Python/TS/Rust | Coding-skill nudge (dormant — Cursor bug #534) |
-    | You stop the session    | Corrects an incomplete substantive terminal handoff once; optional review remains separately configurable |
-
-    ### Rules
-
-    Rules shape agent behavior through system prompts:
-
-    | Rule              | What it does                                             |
-    | ----------------- | -------------------------------------------------------- |
-    | Core              | Code philosophy, anti-patterns, quality standards        |
-    | Debugging         | Investigate before jumping to fixes                      |
-    | Refactoring       | One small change at a time, test after each              |
-    | Quality Reviewing | Check against latest research and documentation          |
-    | Testing           | Behavioral testing principles and test type selection    |
-    | Ticket System     | Context anchoring with tickets and work logs             |
-    | Brainstorming     | Divergent exploration before committing to a direction   |
-    | Elicitation       | Ask for what only you know before guessing at intent     |
-    | Figure It Out     | Research and debate real decisions before committing     |
-    | Demand Research   | Check that a product bet has credible demand             |
-    | TDD Review        | Quality check after each RED, GREEN, and REFACTOR step   |
-    | PR Readiness      | Keep pull requests Draft until evidence is complete      |
-    | Finish Review, Retro Filer | Internal review fallback and retro filing       |
-    | BDD (8 rules)     | Full feature workflow from discovery through TDD to done |
-
-    ### Customizing hooks and rules
-
-    Default hooks and rules get overwritten on `safeword install`. To customize:
-
-    1. Copy the file to your project namespace root (`.project/` by default)
-    2. For rules: reference your copy in your workflow
-    3. For hooks: update `.cursor/hooks.json` to point to your copy
-
-    Hook config: `.cursor/hooks.json`
-    Rule files: `.cursor/rules/`
+    A successful installation confirms the files are in place. Native protection remains
+    unverified until the host demonstrates that it runs the hooks.
 
   </TabItem>
   <TabItem label="Codex">
@@ -112,9 +77,9 @@ Hooks run automatically at key moments. You don't invoke them—they work in the
 | Before supported tools          | Runs the packaged `safeword hook codex pre-tool-use` gate                                |
 | Agent finishes a supported tool | Surfaces queued Safeword post-tool context                                               |
 | You submit a prompt             | Surfaces queued Safeword prompt context                                                  |
-| You stop the session            | Evaluates ticket evidence and corrects an incomplete substantive terminal handoff once   |
+| You stop the session            | Checks ticket evidence and requests missing verification when needed                     |
 
-    Safeword's Codex edit-gate command covers the documented PreToolUse paths it configures: `Bash`, `apply_patch` edit payloads, and file-editing tools. Live Codex runs can also report `file_change` execution items; Safeword records that as a Codex runtime boundary, not as a PreToolUse path it claims to guard. The Codex Stop command is separate: for a session-bound, in-progress done-phase ticket, it reuses shared evidence checks and marks the ticket done only when they pass. A ticket the session closed by an edit keeps its done gate owed, and Stop blocks — even on a continuation Stop — until those checks pass. Otherwise it uses continuation output for exact evidence remediation and done-phase advisories such as ARCHITECTURE.md drift. Under the shared `terminal-handoff/v1` contract, a substantive `Next` or `Need` decision must name the choice, recommendation, controlling reason, material impact, and exact reply; a no-decision handoff names one concrete action and at most one essential reason. Codex requests one rewrite when that terminal paragraph is incomplete and fails open when the final reply or current-turn evidence cannot be read. It never stages, commits, or opens a PR.
+    Safeword's Codex edit-gate command covers the documented PreToolUse paths it configures: `Bash`, `apply_patch` edit payloads, and file-editing tools. Live Codex runs can also report `file_change` execution items; Safeword records that as a Codex runtime boundary, not as a PreToolUse path it claims to guard. The Codex Stop command is separate: for a session-bound, in-progress done-phase ticket, it reuses shared evidence checks and marks the ticket done only when they pass. A ticket the session closed by an edit keeps its done gate owed, and Stop blocks — even on a continuation Stop — until those checks pass. Otherwise it uses continuation output for exact evidence remediation and done-phase advisories such as ARCHITECTURE.md drift. It never stages, commits, or opens a PR.
 
     ### Skills
 
@@ -296,7 +261,7 @@ output; use the returned status command to collect the terminal result. Quiet
 mode suppresses the progress. Direct callers of
 `safeword review run --json` retain the existing silent-stderr contract.
 
-The coordinator tries the opposite agent's default and configured alternate model, then OpenCode, before same-agent headless review; OpenCode-authored work goes to Claude and then Codex. If every CLI route fails, foreground agent workflows can continue once through the internal `finish-review` skill: first one host-native fresh-context reviewer, then one bounded main-thread self-review. This continuation is best-effort because only the foreground host can invoke its session agent. It is reported as supplemental feedback with its live-worktree source limits; it never becomes completed standard or independent machine coverage, never creates an independent stamp, and cannot satisfy `crossAgentReview: "require"`. The Claude plugin's bundled `safeword-reviewer` agent makes the fresh-context route available in Claude Code Cloud even when no external agent CLI is installed. See [Configuration](/reference/configuration#review-gates).
+The coordinator tries the opposite agent's default and configured alternate model, then OpenCode, before same-agent headless review; OpenCode-authored work goes to Claude and then Codex. If every CLI route fails, foreground agent workflows can continue once through the internal `finish-review` skill: first one host-native fresh-context reviewer, then one bounded main-thread self-review. This continuation is best-effort because only the foreground host can invoke its session agent. It is reported as supplemental feedback with its live-worktree source limits; it never becomes completed standard or independent machine coverage, never creates an independent stamp. The Claude plugin's bundled `safeword-reviewer` agent makes the fresh-context route available in Claude Code Cloud even when no external agent CLI is installed. See [Configuration](/reference/configuration#review-gates).
 
 ### Refactoring
 

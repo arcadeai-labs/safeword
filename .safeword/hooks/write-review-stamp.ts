@@ -65,7 +65,7 @@ const HELP = `Usage:
 Options:
   --ticket <folder>         Select the ticket folder to stamp
   --model <id>              Record the verified reviewer model
-  --author-agent <agent>    Record claude, codex, cursor, or opencode as author
+  --author-agent <agent>    Record claude, codex, cursor, opencode, or antigravity as author
   --reviewer-agent <agent>  Record claude, codex, cursor, or opencode as reviewer
   --independence <level>    Record cross-agent, reduced, degraded, or none
   --review-id <id>          Verify the receipt and fill in phase review provenance
@@ -124,7 +124,7 @@ interface ParsedArguments {
   positional: string[];
   explicitTicket: string | undefined;
   reviewerModel: string | undefined;
-  authorAgent: 'claude' | 'codex' | 'cursor' | 'opencode' | undefined;
+  authorAgent: 'claude' | 'codex' | 'cursor' | 'opencode' | 'antigravity' | undefined;
   reviewerAgent: 'claude' | 'codex' | 'cursor' | 'opencode' | undefined;
   independence: 'cross-agent' | 'reduced' | 'degraded' | 'none' | undefined;
   reviewId: string | undefined;
@@ -151,7 +151,9 @@ const VALUE_FLAGS = new Set([
 /** A coordinator review id: the uuid its job record is filed under. */
 const REVIEW_ID = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/iu;
 
-function isAgent(value: string | undefined): value is NonNullable<ParsedArguments['authorAgent']> {
+function isReviewer(
+  value: string | undefined,
+): value is NonNullable<ParsedArguments['reviewerAgent']> {
   return value === 'claude' || value === 'codex' || value === 'cursor' || value === 'opencode';
 }
 
@@ -160,7 +162,7 @@ function parseArguments(argv: string[]): ParsedArguments {
   const positional: string[] = [];
   let explicitTicket: string | undefined;
   let reviewerModel: string | undefined;
-  let authorAgent: 'claude' | 'codex' | 'cursor' | 'opencode' | undefined;
+  let authorAgent: 'claude' | 'codex' | 'cursor' | 'opencode' | 'antigravity' | undefined;
   let reviewerAgent: 'claude' | 'codex' | 'cursor' | 'opencode' | undefined;
   let independence: 'cross-agent' | 'reduced' | 'degraded' | 'none' | undefined;
   let reviewId: string | undefined;
@@ -209,10 +211,10 @@ function parseArguments(argv: string[]): ParsedArguments {
         fail('--review-id must be the review_id the coordinator returned');
       reviewId = value;
     } else {
-      if (!isAgent(value)) {
+      if (flag === '--author-agent' && value === 'antigravity') authorAgent = value;
+      else if (!isReviewer(value)) {
         fail(`${flag} must be claude, codex, cursor, or opencode`);
-      }
-      if (flag === '--author-agent') authorAgent = value;
+      } else if (flag === '--author-agent') authorAgent = value;
       else reviewerAgent = value;
     }
     index += 1;
@@ -248,8 +250,8 @@ if (receipt && options.positional[0] === '--phase' && options.skipReason === und
   if (gap) fail(gap);
   const { authorAgent, actualReviewer, independence } = receipt;
   if (
-    !isAgent(authorAgent) ||
-    !isAgent(actualReviewer) ||
+    (!isReviewer(authorAgent) && authorAgent !== 'antigravity') ||
+    !isReviewer(actualReviewer) ||
     (independence !== 'cross-agent' && independence !== 'reduced' && independence !== 'degraded')
   ) {
     fail(

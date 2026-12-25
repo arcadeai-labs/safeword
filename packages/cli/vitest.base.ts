@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import { defineConfig } from 'vitest/config';
 
-import { candidateDirectory } from './scripts/lib/claude-candidate.ts';
+import { candidateDirectory } from './scripts/lib/plugin-candidate.ts';
 import { codexHomeSandbox, hostProfileSandbox } from './tests/helpers/host-profile-sandbox.ts';
 import { npmRegistryCutoff } from './tests/helpers/registry-cooldown.ts';
 
