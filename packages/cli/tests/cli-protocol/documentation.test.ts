@@ -20,7 +20,6 @@ const CUSTOMER_GUIDANCE_SURFACES = [
   ['packages/cli/src/commands/architecture.ts', ''],
   ['packages/cli/src/learning-sync/index.ts', ''],
   ['packages/cli/src/ticket-sync/index.ts', ''],
-  ['packages/cli/src/tracker-sync/clients.ts', ''],
   ['packages/cli/src/retro/finding.ts', ''],
   ['packages/cli/src/utils/architecture-document.ts', ''],
   ['packages/cli/src/utils/test-skeleton.ts', ''],

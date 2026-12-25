@@ -25,7 +25,6 @@
     "mypy",
     "rustfmt",
     "architecture",
-    "boundary",
     "setup",
     "check",
     "lint-gherkin",

@@ -93,7 +93,6 @@ import {
 import type { SafewordSchema } from '../schema.js';
 import { PLANNING_CONTRACT_TEMPLATE_PATHS } from '../schema.js';
 import { createProjectContext } from '../utils/context.js';
-import { hookIntegrationNudge } from '../utils/hook-nudge.js';
 import {
   type DependencyInstallResult,
   detectPackageManager,
@@ -1218,15 +1217,6 @@ function setupGuidanceFindings(
       detail: architectureEffects.some(effect => effect.target === '.dependency-cruiser.cjs')
         ? '.dependency-cruiser.cjs extends rules from .safeword/depcruise-config.cjs; edit the wrapper to add project rules.'
         : undefined,
-    });
-  }
-  const hookNudge = hookIntegrationNudge(context);
-  if (hookNudge !== undefined) {
-    findings.push({
-      code: 'BOUNDARY_GATE_INTEGRATION_AVAILABLE',
-      message: 'Boundary-gate hook integration is available; use --verbose for the exact snippet.',
-      severity: 'info' as const,
-      detail: hookNudge,
     });
   }
   if (context.languages?.golang && reconciliation.created.includes('.golangci.yml')) {

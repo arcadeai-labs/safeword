@@ -77,7 +77,6 @@ describe('canonical help and compatibility aliases', () => {
       'doctor',
       'uninstall',
       'project',
-      'tracker',
       'codex',
       'ticket',
       'retro',

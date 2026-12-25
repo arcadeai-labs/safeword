@@ -117,9 +117,3 @@ elif git diff --cached --name-only | grep -q '^packages/cli/src/'; then
   fi
   bun packages/cli/scripts/check-generated-surfaces.ts --codex-only || exit 1
 fi
-
-# Boundary reconciliation gate (CDRJTW, #810 slice 1): warn-and-record over
-# staged ticket artifacts. Exits 0 by contract — `|| true` is belt-and-braces
-# so a broken bun/CLI can never block a commit.
-bun packages/cli/src/cli.ts boundary --at commit || true
-[ -x node_modules/.bin/safeword ] && node_modules/.bin/safeword boundary --at commit || true # Safeword boundary gate: warn-only; removed by `safeword uninstall --agents=none`
