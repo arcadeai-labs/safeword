@@ -180,12 +180,19 @@ observations leave usability unproven. Cross-ticket recovery belongs to siblings
 ### Current and target truth
 
 The builder approved seven live scenarios. The plan stays planned until whole-change
-review and reconciliation. No publication is authorized.
+review and reconciliation. Publication requires separate authorization.
 
-The 3.0.2 candidate implements continuation, read-only status and explicit final
-verification. Qualification remains open. The last full sample passed 33/42.
-Misses included logging one audit twice and changing tests after review. The work
-log keeps later focused passes separate.
+**Implemented.** The agent can continue authorized work, read status without
+changing evidence and verify the closing commit.
+
+**Evidence at migration.** The early 3.0.2 sample passed 33 of 42 trials.
+On 0cf3ed0, 37 of 42 passed. System sleep interrupted four trials. The scorer
+mistook a report of an earlier CI wait for a current pending result. All five
+passed separately on 76482ed after the scoring fix.
+
+**Outstanding.** Qualification requires one complete sample and the reader
+check. The task, pause, stale status and closing cases also lack original
+failing-test evidence. Keep them open until independently resolved.
 
 ## Decisions
 
