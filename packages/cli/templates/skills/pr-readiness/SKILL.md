@@ -49,9 +49,10 @@ Respect the latest scope first. If asked only to open a Draft, stop there.
 For ongoing ticketed delivery, run Safeword's `ticket delivery-status <ticket-id> --json`
 in the worktree that owns the change. While CI runs, record any outstanding
 refactor assessment and continue independent work. Collect the existing review
-by ID and check CI against this repository, PR and full head. Resume as each
-dependency clears. Recheck all seven gates on the final head, even after a
-records-only commit. Report the local result, CI and readiness separately.
+by ID and check CI against this repository, PR and full head. If CI was pending,
+read the latest attempt again after local checks, before reporting readiness.
+Resume as each dependency clears. Recheck all seven gates on the final head,
+even after a records-only commit. Report the local result, CI and readiness separately.
 Keep the PR Draft unless promotion itself was authorized.
 
 ## Seven hard Ready-for-Review gates

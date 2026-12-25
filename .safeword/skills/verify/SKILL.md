@@ -328,7 +328,8 @@ be admitted, follow the reported recovery action. For an open contributor row,
 complete its reviewed obligation and use
 `safeword ticket record-delivery-proof <ticket-id> <item-id> <proof-id>` when
 its reviewed proof is an executable command. Resolve stale or partial proof at
-the required boundary. Recheck readiness after the final change. An absent
+the required boundary. When authorized, commit refreshed checklist evidence
+before writing the report. Recheck readiness after the final change. An absent
 readiness result or `contributor_work_incomplete` blocks the ready verdict.
 Record pending human dependencies with their owner and requested action.
 Contributor readiness leaves merge authorization pending.
@@ -339,8 +340,9 @@ when applicable. If review, checklist proofs, CI and local checks cover differen
 commits, name each revision and summarize the intervening changes from Git.
 Distinguish this ticket’s scenarios from suite totals. Separate checks with
 blank lines. Preserve failed checks and include PR scope. For features, finish
-the report **before loading or logging /audit**. Append the audit result
-with any checks skipped during the audit.
+the report **before loading or logging /audit**. Leave `verify.md` uncommitted
+through audit and report review so the inspected commit stays fixed. Append
+the audit result with any checks skipped during the audit.
 Keep the audited text intact and put any clarifications below the result.
 
 The all-green collapse in step 8 applies to the **chat report only** — verify.md always carries the full checklist, even when everything is green.

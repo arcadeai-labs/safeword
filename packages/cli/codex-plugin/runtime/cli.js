@@ -3612,8 +3612,8 @@ var init_historical_catalogue_generated = __esm(() => {
         ".claude/skills/finish-review/REVIEWER.md": "82f914df38bff923c0478a82f22e70c71df2aa74f28e2a626a34e4fd5635ca76",
         ".claude/skills/finish-review/SKILL.md": "003936abdb031d977fc46341e01135f0d63e953511874693f2dfcbab1c57d96f",
         ".claude/skills/lint/SKILL.md": "f8bc868fb10a06ca46a22236309b9f0c3ffbd70eecc024d3c79de8ef0e42fd14",
-        ".claude/skills/pr-readiness/SKILL.md": "4bb23046b034085c265581765d9e28db5e150453e7ec0989ca1cfe0ed0c8f711",
-        ".claude/skills/quality-review/SKILL.md": "f017b95d86a3e99804424d34c0d735a19d417e59e744bed5315747421ad64c75",
+        ".claude/skills/pr-readiness/SKILL.md": "19df43bdc487ebe7544e8dfc9fe2c2380a24d4c66e42c2fd7ede74c7d5050586",
+        ".claude/skills/quality-review/SKILL.md": "330391810750a6a48f8e53ad5a2571efe2a72ef68ee0e58f0de4eb569826ab69",
         ".claude/skills/refactor/SKILL.md": "a51a858fb13b50cbc86789edbde8a39e364b5cdd7d5d3b025d555d90b221760e",
         ".claude/skills/retro-filer/SKILL.md": "096580bed96c794684ae91a686e61be308be6c54086d2839b41be8d2b49029ce",
         ".claude/skills/retro/SKILL.md": "b6e4e298157182a4b89f1bf523e58af7059a31222050fb832bdab7cb9152a5a5",
@@ -3623,7 +3623,7 @@ var init_historical_catalogue_generated = __esm(() => {
         ".claude/skills/tdd-review/SKILL.md": "ae59212a4d368359c3144bde65bb18caaa02fb15590ca72398f15ad507679c70",
         ".claude/skills/testing/SKILL.md": "fe43d03ffe4e39393def44e60a2b88a5f3c70faa878e5e3323f2a22f18470686",
         ".claude/skills/ticket-system/SKILL.md": "56d45450b1690caf21b4eda49b890f2202938e1626541ffcbdcfb29e0d3dd5d5",
-        ".claude/skills/verify/SKILL.md": "bc7263a7bbe355a39087ded1270f4c0bc9df402e7e5a770c63a98db2f923cd34"
+        ".claude/skills/verify/SKILL.md": "eaa6c055838725af83513e786e5df696ce0d71870e6de295e9632e10fa048dfb"
       },
       hook_files: {
         ".safeword/hooks/post-tool-dependency-readiness.ts": "6418539671ace93e5df04b4ee4d74b9f28b241ec81bbcf2588017702d3b092f6",

@@ -318,6 +318,9 @@ Each pass:
 
 2. **Triage.** Fix every rubric error under **Critical issues** this pass. Apply the **Suggested
    improvements** worth the change; list the rest — don't chase them.
+   Before editing the plan or ticket in `implement`, record any missing stamp
+   for the current independent whole-change approval. Reuse its ID with
+   `bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.4/runtime/cli.js" project runtime write-review-stamp -- --phase implement --review-id <review-id>`.
 3. **Decide.** Run the objective check — for code that's `$safeword:verify` (tests, lint,
    typecheck); for other work-products it's the relevant measurable acceptance.
    Stop only when it passes and no finding is an `error`; remaining warnings and
