@@ -162,7 +162,8 @@ until you install the plugin again.
 
 `claude install` and `codex install` remain profile-only legacy routes; use
 `install --agents=claude` or `install --agents=codex` when you also want project
-reconciliation.
+reconciliation. `upgrade` remains a deprecated alias for `install`, because
+Safeword 3.0.4 and earlier run it to update themselves.
 
 {/* safeword:compatibility:end */}
 
@@ -386,6 +387,7 @@ compatibility metadata.
 | bare `safeword`  | `status`                                                |
 | `claude install` | `install --agents=claude (also reconciles the project)` |
 | `codex install`  | `install --agents=codex (also reconciles the project)`  |
+| `upgrade`        | `install`                                               |
 
 {/* safeword:generated-cli-compatibility:end */}
 

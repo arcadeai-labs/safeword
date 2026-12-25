@@ -18,6 +18,17 @@
     "codex install": {
       "syntax": "install",
       "options": []
+    },
+    "upgrade": {
+      "syntax": "upgrade",
+      "options": [
+        "--agents <agents>",
+        "--scope <scope>",
+        "--no-modify",
+        "--migrate-namespace",
+        "--no-migrate-namespace",
+        "--repair-version-marker"
+      ]
     }
   },
   "rewrites": {

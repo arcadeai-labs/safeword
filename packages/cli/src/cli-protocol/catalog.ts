@@ -91,6 +91,22 @@ function command(
   };
 }
 
+function alias(name: string, aliasFor: string): CommandDefinition {
+  const canonical = canonicalDefinition(aliasFor);
+  return {
+    ...command(name, `Deprecated alias for ${aliasFor}`, canonical.effectClass, {
+      promptPolicy: canonical.promptPolicy,
+      networkPolicy: canonical.networkPolicy,
+      commandOptions: canonical.registration.options,
+      handler: canonical.handler,
+    }),
+    aliasFor,
+    classification: 'retained-alias',
+    visibility: 'hidden',
+    compatibility: RETAINED_ALIAS,
+  };
+}
+
 function scopedInstallAlias(name: string, agent: 'claude' | 'codex'): CommandDefinition {
   const canonical = canonicalDefinition('install');
   return {
@@ -951,6 +967,8 @@ function canonicalDefinition(name: string): CommandDefinition {
 const ALIASES: readonly CommandDefinition[] = [
   scopedInstallAlias('claude install', 'claude'),
   scopedInstallAlias('codex install', 'codex'),
+  // Projects on 3.0.4 or earlier update by running `bunx safeword@<latest> upgrade`.
+  alias('upgrade', 'install'),
 ];
 
 const HIDDEN_COMMANDS: readonly CommandDefinition[] = [
