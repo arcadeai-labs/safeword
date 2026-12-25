@@ -95,7 +95,11 @@ async function assertCrossAgentAdmission(
   const stamped = spawnSync(
     bun.stdout.trim(),
     [
-      '.safeword/hooks/write-review-stamp.ts',
+      testCliPath,
+      'project',
+      'runtime',
+      'write-review-stamp',
+      '--',
       '--ticket',
       'ORD123-independent-first',
       '--phase',

@@ -31,6 +31,7 @@ import {
 import { computeSkipMask, parseHeading } from '../utils/markdown-sections.js';
 import { parseTicketMetadata } from '../utils/ticket-metadata.js';
 import { retryCommand } from './command.js';
+import { REVIEW_AUTHORS } from './contract.js';
 import {
   isReviewKind,
   type RedExecutionRequest,
@@ -793,7 +794,7 @@ function isContinuationResultData(data: Record<string, unknown>, state: unknown)
     state === 'action_required' &&
     data.review_policy === 'prefer' &&
     data.independence === 'none' &&
-    ['claude', 'codex', 'cursor', 'opencode'].includes(String(data.author_agent)) &&
+    REVIEW_AUTHORS.includes(data.author_agent as SupportedReviewAuthor) &&
     ['fresh-context', 'self-review'].includes(String(continuation?.tier)) &&
     typeof continuation?.instructions === 'string' &&
     continuation.instructions.length > 0 &&
@@ -2354,6 +2355,43 @@ function hasCurrentFingerprint(cwd: string, record: ReviewJobRecord): boolean {
     return currentReviewIdentity(cwd, record, 'dispatch').fingerprint === record.source_fingerprint;
   } catch {
     return false;
+  }
+}
+
+function currentIndependentQualityApproval(root: string, record: ReviewJobRecord) {
+  const data = record.result?.data as Record<string, unknown> | undefined;
+  const output = data?.reviewer_output as Record<string, unknown> | undefined;
+  return (
+    record.state === 'completed' &&
+    hasIndependentApproval(data) &&
+    data?.assigned_reviewer === data?.actual_reviewer &&
+    output?.verdict === 'approve' &&
+    hasCurrentFingerprint(root, record)
+  );
+}
+
+/** Find the newest review of all retained targets, then verify its outcome and current inputs. */
+export function currentDeliveryQualityReview(
+  cwd: string,
+  targets: readonly string[],
+): string | undefined {
+  try {
+    const root = realpathSync.native(cwd);
+    const relative = (path: string) => nodePath.relative(root, nodePath.resolve(root, path));
+    const required = targets.map(path => relative(path));
+    const covers = (paths: readonly string[]) => {
+      const available = new Set(paths.map(path => relative(path)));
+      return required.every(path => available.has(path));
+    };
+    const record = scenarioReviews(root, required).findLast(
+      candidate => candidate.kind === 'quality-review' && covers(candidate.targets),
+    );
+    if (!record || !currentIndependentQualityApproval(root, record)) return undefined;
+    if (!covers(effectiveReviewTargets(root, record) ?? [])) return undefined;
+    return record.id;
+  } catch {
+    // An unreadable review history cannot establish the latest approval.
+    return undefined;
   }
 }
 

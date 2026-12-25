@@ -24,9 +24,8 @@ import {
   expectHookDeny,
   type HookResult,
   initGitRepo,
-  runCli,
-  SKIP_INSTALL_ENV,
 } from '../helpers';
+import { prepareLegacyProject } from '../helpers/legacy-project.js';
 
 const HOOK_PATH = nodePath.resolve(__dirname, '../../templates/hooks/pre-tool-quality.ts');
 
@@ -55,7 +54,7 @@ function runHook(input: object, hookPath = HOOK_PATH, projectRoot = process.cwd(
   return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
 }
 
-describe('setup-installed JTBD hook persona compatibility', () => {
+describe('legacy project JTBD hook persona compatibility', () => {
   let projectRoot: string;
 
   beforeEach(() => {
@@ -66,14 +65,10 @@ describe('setup-installed JTBD hook persona compatibility', () => {
     rmSync(projectRoot, { recursive: true, force: true });
   });
 
-  it('executes the copied hook with canonical and former collision references', async () => {
+  it('executes the copied hook with canonical and former collision references', () => {
     createTypeScriptPackageJson(projectRoot);
     initGitRepo(projectRoot);
-    const setup = await runCli(['install', '--no-modify'], {
-      cwd: projectRoot,
-      env: { ...SKIP_INSTALL_ENV, SAFEWORD_SKIP_SKILLS: '1' },
-    });
-    expect(setup.exitCode).toBe(0);
+    prepareLegacyProject(projectRoot);
 
     const installedHook = nodePath.join(projectRoot, '.safeword/hooks/pre-tool-quality.ts');
     expect(existsSync(installedHook)).toBe(true);

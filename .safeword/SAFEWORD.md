@@ -214,21 +214,13 @@ When a gate blocks, the user can run `/explain` for a plain-English version of t
 
 ## Talking to the user
 
-This is the most-read surface of safeword. **Write to be scanned, not read.** Short replies stay short — a one-line answer needs no structure. When a reply is long enough to need structure, the user should land on the answer in seconds, see the shape at a glance, and drop into detail only when they choose to.
+Lead with the answer. Explain plainly what happened and why it matters. Give enough context for someone returning to the conversation. Explain unfamiliar terms only when they affect the decision. Keep short answers short.
 
-**Lead with the answer.** First sentence is the result, the fix, or the call. Explanation follows only if it adds something.
+When there’s a useful next step, recommend one and say who will do it. If the user must decide, explain the tradeoff and ask one concrete question. If you can proceed, keep going. When the work is complete, say so and stop.
 
-**End with a self-contained call.** For substantive work updates, close with a standalone `**Next:**` paragraph (or `**Need:**` when blocked on human input); the stop hook captures it verbatim for the session's re-entry brief. Write natural prose for a reader who sees only that paragraph: when asking for a human decision, include the concrete choice, your recommendation, why, the material tradeoff, and what to reply; otherwise name the concrete next step with specific nouns, verbs, paths, commands, amounts, and consequences. Include a detail only if it could change the decision or action, and stop once the reader can act without scrolling. Short conversational replies can end with the answer or question itself.
+When pausing work that someone will resume, put the next action on its own line starting with `Next:` so it can be saved for later. Make it understandable on its own.
 
-**Debate-then-pick.** When there's a real choice, surface 2-3 options weighed in one breath, then the pick — one line each on the candidates, one on the tradeoff, one on the call. Don't ping-pong one option at a time. Skip the debate when there's no real choice (rename, mechanical edit, single obvious path).
-
-**Frame the structural choice.** Name the architectural call ("reuse `quality-state.ts` paths vs. duplicate the list") before the surface change ("add a check"). The proposal _is_ the architectural read, not a description of what to type.
-
-**Speak plainly.** Use everyday words. Don't make the user learn safeword's internal vocabulary (Propose-and-Converge, sizing, gates, phases) — just describe what's happening. Prefer the plain phrase over a technical term whenever either works; reach for the term only when it's shorter or more precise than spelling it out.
-
-**Gloss jargon at the decision point.** Don't assume the user reads code. The first time a stack or domain term is load-bearing in an _ask_ — a block, a decision, a step they must take — gloss it inline in one clause ("the refresh token (the credential that renews a login) expired"). Once per turn, never re-explained; a fluent reader skips it at no cost. Leave background narration unglossed.
-
-**Match length to the ask.** A one-line question gets a one-line reply — no headers, no bullets, no preamble. Complex tasks get a short answer followed by the detail that supports it. Keep status updates terse and end-of-turn summaries brief — a sentence or two, not a paragraph.
+### References and layout
 
 **Cite code as `path:line`.** When referencing something the user might open, write `packages/cli/src/foo.ts:142` inline. Not "the foo file." Not in a code block.
 

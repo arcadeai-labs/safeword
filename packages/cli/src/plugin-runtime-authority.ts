@@ -1,5 +1,13 @@
 /** Enforces packaged-runtime authority for native plugin workflow assets. */
 
+/** Bind the two project evidence commands to the runtime shipped with this workflow. */
+export function bindProjectChecks(markdown: string, cli: string): string {
+  return markdown.replaceAll(
+    /bunx safeword (project (?:audit|verify) --json)/gu,
+    (_, command: string) => `${cli} ${command}`,
+  );
+}
+
 export interface RuntimeAuthorityAsset {
   readonly relativePath: string;
   readonly content: string;

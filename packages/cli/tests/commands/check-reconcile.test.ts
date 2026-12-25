@@ -14,8 +14,7 @@ import nodePath from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { ESLINT_PACKAGE } from '../../src/packs/typescript/files.js';
-
-const __dirname = import.meta.dirname;
+import { runCliWithoutInstall } from '../helpers.js';
 
 describe('Check Command - Reconcile Integration', () => {
   let temporaryDirectory: string;
@@ -96,30 +95,21 @@ describe('Check Command - Reconcile Integration', () => {
       const { projectLifecycleSchema } = await import('../../src/lifecycle/schema.js');
       const { createProjectContext } = await import('../../src/utils/context.js');
 
-      // Full setup to create complete configuration
-      const { execSync } = await import('node:child_process');
-
       writeFileSync(
         nodePath.join(temporaryDirectory, 'package.json'),
         JSON.stringify({ name: 'test', version: '1.0.0' }, undefined, 2),
       );
 
-      // Run actual setup (this is an integration test)
-      const cliPath = nodePath.resolve(__dirname, '../../src/cli.ts');
-      execSync(`bun ${cliPath} install --agents cursor`, {
+      const setup = await runCliWithoutInstall(['install', '--agents=none', '--no-input'], {
         cwd: temporaryDirectory,
-        env: {
-          ...process.env,
-          SAFEWORD_SKIP_INSTALL: '1',
-          SAFEWORD_TEST_DISABLE_AUTO_UPGRADE: '1',
-        },
-        stdio: 'pipe',
+        env: { SAFEWORD_TEST_DISABLE_AUTO_UPGRADE: '1' },
         timeout: 60_000,
       });
+      expect(setup.exitCode, setup.stderr || setup.stdout).toBe(0);
 
       const ctx = createProjectContext(temporaryDirectory);
       const result = await reconcile(
-        projectLifecycleSchema(temporaryDirectory, ['cursor']),
+        projectLifecycleSchema(temporaryDirectory, []),
         'upgrade',
         ctx,
         {

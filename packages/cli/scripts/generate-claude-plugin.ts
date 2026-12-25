@@ -9,12 +9,7 @@ import {
   sealClaudePluginCatalogue,
   writeClaudePluginCatalogue,
 } from '../src/claude-plugin/catalogue.js';
-import { generateDeliveryCompatibilityRubric } from './generate-delivery-compatibility-rubric.js';
-import { generateExecutionPlanRubric } from './generate-execution-plan-rubric.js';
-import { generatePlanRubric } from './generate-plan-rubric.js';
-import { generateQualityRubric } from './generate-quality-rubric.js';
-import { generateRedRubric } from './generate-red-rubric.js';
-import { generateScenarioRubric } from './generate-scenario-rubric.js';
+import { generatePluginInputs } from './generate-plugin-inputs.js';
 import { generatedTreeDifferences, reconcileGeneratedTree } from './generated-tree-differences.js';
 import { buildPluginCliBundle } from './lib/build-plugin-cli-bundle.js';
 import { planningAuthorCopies } from './lib/planning-author-copies.js';
@@ -26,18 +21,7 @@ const candidate = process.argv.includes('--candidate');
 if (candidate && !process.env.SAFEWORD_CLAUDE_GENERATED_PLUGIN_ROOT) {
   throw new Error('A candidate requires a temporary output directory.');
 }
-const verifySources = checkOnly || candidate;
-const rubricResults = [
-  generateScenarioRubric(verifySources),
-  generatePlanRubric(verifySources),
-  generateExecutionPlanRubric(verifySources),
-  generateDeliveryCompatibilityRubric(verifySources),
-  generateQualityRubric(verifySources),
-  generateRedRubric(verifySources),
-];
-if (verifySources && rubricResults.includes('stale')) {
-  throw new Error('Cannot check the Claude plugin while a generated runtime rubric is stale.');
-}
+generatePluginInputs(checkOnly || candidate);
 const temporaryRoot = mkdtempSync(nodePath.join(tmpdir(), 'safeword-claude-plugin-'));
 const pluginRoot = temporaryRoot;
 // Feature checks and drift tests use isolated directories. The explicit release
@@ -94,13 +78,9 @@ try {
   // in the replacement runtime; the catalogue sealer reads those final bytes.
   writeFileSync(
     nodePath.join(pluginRoot, 'runtime/cli.js'),
-    await buildPluginCliBundle(
-      packageRoot,
-      rootPackageJson.packageManager,
-      'Claude',
-      undefined,
-      planningAuthorCopies(pluginRoot, 'claude'),
-    ),
+    await buildPluginCliBundle(packageRoot, rootPackageJson.packageManager, 'Claude', undefined, {
+      planningCopies: planningAuthorCopies(pluginRoot, 'claude'),
+    }),
   );
   sealClaudePluginCatalogue(pluginRoot, packageJson.version);
 

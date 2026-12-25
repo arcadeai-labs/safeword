@@ -29,19 +29,19 @@ describe('Test Suite 11: Reset', () => {
     removeTemporaryDirectory(temporaryDirectory);
   });
 
-  it('a confirmed reset removes the installed Safeword runtime', async () => {
+  it('a confirmed reset removes project enrollment and managed project files', async () => {
     await createConfiguredProject(temporaryDirectory);
 
-    const installedSkill = '.safeword/skills/audit/SKILL.md';
-    expect(fileExists(temporaryDirectory, '.safeword/SAFEWORD.md')).toBe(true);
-    expect(fileExists(temporaryDirectory, installedSkill)).toBe(true);
+    const projectPrompt = '.safeword/prompts/architecture.md';
+    expect(fileExists(temporaryDirectory, '.safeword/enrolled')).toBe(true);
+    expect(fileExists(temporaryDirectory, projectPrompt)).toBe(true);
 
     const result = await runConfirmedRemoval(temporaryDirectory);
 
     expect(result.exitCode, result.stderr).toBe(0);
     expect(result.stdout).toContain('Complete');
     expect(result.stdout).toContain('Changed: yes');
-    expect(fileExists(temporaryDirectory, installedSkill)).toBe(false);
+    expect(fileExists(temporaryDirectory, projectPrompt)).toBe(false);
     expect(fileExists(temporaryDirectory, '.safeword')).toBe(false);
   });
 
@@ -49,7 +49,7 @@ describe('Test Suite 11: Reset', () => {
     it('should require an exact plan in non-TTY mode', async () => {
       await createConfiguredProject(temporaryDirectory);
 
-      const handbook = readTestFile(temporaryDirectory, '.safeword/SAFEWORD.md');
+      const enrollment = readTestFile(temporaryDirectory, '.safeword/enrolled');
 
       const result = await runCli(['uninstall', '--agents=none'], {
         cwd: temporaryDirectory,
@@ -58,7 +58,7 @@ describe('Test Suite 11: Reset', () => {
 
       expect(result.exitCode).toBe(2);
       expect(result.stdout).toMatch(/--yes --plan [a-f\d]{64}\b/);
-      expect(readTestFile(temporaryDirectory, '.safeword/SAFEWORD.md')).toBe(handbook);
+      expect(readTestFile(temporaryDirectory, '.safeword/enrolled')).toBe(enrollment);
     });
   });
 
@@ -163,14 +163,12 @@ describe('Test Suite 11: Reset', () => {
     });
   });
 
-  describe('Test 11.11: Removes safeword slash commands', () => {
-    it('should remove safeword commands but preserve custom ones', async () => {
+  describe('Test 11.11: Preserves unrelated slash commands', () => {
+    it('preserves customer commands even when they share a Safeword command name', async () => {
       await createConfiguredProject(temporaryDirectory);
 
-      // Cursor is the project-authoritative command surface.
-      expect(fileExists(temporaryDirectory, '.cursor/commands')).toBe(true);
-      expect(fileExists(temporaryDirectory, '.cursor/commands/verify.md')).toBe(true);
-
+      expect(fileExists(temporaryDirectory, '.cursor/commands')).toBe(false);
+      writeTestFile(temporaryDirectory, '.cursor/commands/verify.md', '# Custom Verify');
       writeTestFile(
         temporaryDirectory,
         '.cursor/commands/my-custom-command.md',
@@ -187,8 +185,9 @@ describe('Test Suite 11: Reset', () => {
       );
       expect(customContent).toContain('My Custom Command');
 
-      // Safeword commands should be removed.
-      expect(fileExists(temporaryDirectory, '.cursor/commands/verify.md')).toBe(false);
+      expect(readTestFile(temporaryDirectory, '.cursor/commands/verify.md')).toBe(
+        '# Custom Verify',
+      );
     });
   });
 

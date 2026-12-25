@@ -7,6 +7,7 @@ import { hasSafewordProjectMarker } from '../../templates/hooks/lib/namespace-ro
 import { type CliResult, createResult } from '../cli-protocol/result.js';
 import { projectRuntimeHelperDefinition } from '../project-runtime-helpers.js';
 import { ensureTransientStateIgnore } from '../project-state.js';
+import { packagedCliPath, packageRoot } from '../utils/package-paths.js';
 
 interface ProjectRuntimeRunnerResult {
   status: number | null;
@@ -48,22 +49,6 @@ function completedResult(
     presentation: { kind: 'raw', body: stdout },
     data: { command: 'project runtime', helper },
   });
-}
-
-function packageRoot(): string {
-  const runtimeDirectory = nodePath.basename(import.meta.dirname);
-  return runtimeDirectory === 'dist' || runtimeDirectory === 'runtime'
-    ? nodePath.dirname(import.meta.dirname)
-    : nodePath.resolve(import.meta.dirname, '../..');
-}
-
-function packagedCliPath(): string {
-  const runtimeDirectory = nodePath.basename(import.meta.dirname);
-  return nodePath.join(
-    packageRoot(),
-    runtimeDirectory === 'runtime' ? 'runtime' : 'dist',
-    'cli.js',
-  );
 }
 
 function projectRuntimeEnvironment(projectDirectory: string): NodeJS.ProcessEnv {

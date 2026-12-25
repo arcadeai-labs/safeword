@@ -181,6 +181,25 @@ A mechanism earns its place through evidence: a behavioral test, eval comparison
 
 ---
 
+## 7. Author shared behavior once
+
+Prefer [Agent Skills](https://agentskills.io/specification) for instructions,
+[Agent Plugins](https://agent-plugins.org/) for distribution and
+[MCP](https://modelcontextprotocol.io/) for interoperable tools and context.
+Generate host-specific files from the shared source. Keep native adapters small
+and replaceable where a host requires different discovery, invocation, permissions
+or lifecycle events. Retire the adapter when the standard preserves those guarantees.
+
+Keep deterministic decisions in the shared CLI and enforce them at a blockable
+host boundary. Never weaken a safeguard for portability. Qualify each runtime
+independently, even when several apps can see the same user-profile plugin.
+
+Build and test from current source. Keep each published release stable.
+Verify that the development build reflects the current source. Separately
+verify that users receive the exact release that passed testing.
+
+---
+
 ## Further reading
 
 The deeper research backing these principles lives in `<namespace-root>/learnings/`:

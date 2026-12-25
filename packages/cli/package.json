@@ -134,7 +134,6 @@
     "eslint": "^10.6.0",
     "eslint-plugin-jsx-a11y": "^6.10.2",
     "knip": "6.56.2",
-    "opencode-ai": "1.19.6",
     "prettier": "^3.10.3",
     "publint": "^0.3.25",
     "tsup": "^9.0.0",

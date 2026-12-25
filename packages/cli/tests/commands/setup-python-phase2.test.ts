@@ -65,10 +65,10 @@ function readPyprojectToml(dir: string): string {
 }
 
 /**
- * Helper to read the canonical audit skill content
+ * Helper to read the canonical audit script
  */
-function readAuditSkillTemplate(): string {
-  return readFileSync(nodePath.join(__dirname, '../../templates/skills/audit/SKILL.md'), 'utf8');
+function readAuditScript(): string {
+  return readFileSync(nodePath.join(__dirname, '../../templates/scripts/audit.sh'), 'utf8');
 }
 
 /**
@@ -227,9 +227,9 @@ describe('Suite 2: Architecture Validation', () => {
 // =============================================================================
 
 describe('Suite 3: Dead Code Detection', () => {
-  it('Test 3.1: /audit skill includes deadcode for Python', () => {
-    // Assert: the audit skill contains the deadcode command
-    const auditTemplate = readAuditSkillTemplate();
+  it('Test 3.1: /audit script includes deadcode for Python', () => {
+    // Assert: the audit script contains the deadcode command
+    const auditTemplate = readAuditScript();
     expect(auditTemplate).toMatch(/&&\s+deadcode\s+\.\s+--exclude\b/u);
     // Should detect Python projects
     expect(auditTemplate).toMatch(/pyproject\.toml|requirements\.txt/);
@@ -241,19 +241,19 @@ describe('Suite 3: Dead Code Detection', () => {
 // =============================================================================
 
 describe('Suite 4: Copy/Paste Detection', () => {
-  it('Test 4.1: /audit skill includes jscpd', () => {
-    // Assert: the audit skill contains the jscpd command
-    const auditTemplate = readAuditSkillTemplate();
+  it('Test 4.1: /audit script includes jscpd', () => {
+    // Assert: the audit script contains the jscpd command
+    const auditTemplate = readAuditScript();
     expect(auditTemplate).toMatch(/(?:bunx|npx)\s+jscpd\b/u);
   });
 
   it('Test 4.2: jscpd does not use removed --gitignore flag (removed in jscpd v3+)', () => {
-    const auditTemplate = readAuditSkillTemplate();
+    const auditTemplate = readAuditScript();
     expect(auditTemplate).not.toContain('--gitignore');
   });
 
   it('Test 4.3: jscpd uses --min-lines 10', () => {
-    const auditTemplate = readAuditSkillTemplate();
+    const auditTemplate = readAuditScript();
     expect(auditTemplate).toMatch(/--min-lines\s+10/);
   });
 });

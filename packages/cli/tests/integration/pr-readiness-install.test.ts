@@ -17,6 +17,8 @@ import {
   writeTestFile,
 } from '../helpers.js';
 import { candidatePlugin } from '../helpers/claude-candidate.js';
+import { codexAsset } from '../helpers/codex-candidate.js';
+import { prepareLegacyProject } from '../helpers/legacy-project.js';
 
 vi.mock('../../src/claude-plugin/profile.js', () => ({
   observeClaudeProfile: () => ({}),
@@ -35,8 +37,7 @@ vi.mock('../../src/codex-plugin/operations.js', async importOriginal => ({
   observeCodexMigration: () => createResult({ state: 'action_required' }),
 }));
 
-const REPO_ROOT = nodePath.resolve(import.meta.dirname, '../../../..');
-const CODEX_PLUGIN = nodePath.join(REPO_ROOT, 'packages/cli/codex-plugin');
+const CODEX_PLUGIN = codexAsset();
 const CLAUDE_PLUGIN = candidatePlugin;
 const VERSION = JSON.parse(readFileSync(nodePath.join(CODEX_PLUGIN, 'package.json'), 'utf8')) as {
   version: string;
@@ -58,13 +59,13 @@ interface CursorHookOutput {
   user_message?: string;
 }
 
-function invocation(cwd: string, agent: 'claude' | 'codex' | 'cursor'): CommandInvocation {
+function invocation(cwd: string, agent: 'claude' | 'codex'): CommandInvocation {
   return {
     cwd,
     noInput: true,
     offline: false,
     operands: [],
-    options: { agents: agent, modify: false, scope: 'project' },
+    options: { agents: agent, modify: false },
   };
 }
 
@@ -85,11 +86,11 @@ async function installHost(
   codexHome: string,
   claudePluginRoot: string,
 ): Promise<void> {
-  const agent = {
-    'Claude Code': 'claude',
-    'OpenAI Codex': 'codex',
-    Cursor: 'cursor',
-  }[host] as 'claude' | 'codex' | 'cursor';
+  if (host === 'Cursor') {
+    prepareLegacyProject(project);
+    return;
+  }
+  const agent = host === 'Claude Code' ? 'claude' : 'codex';
   const pluginRoot = nodePath.join(codexHome, 'plugins/cache/safeword/safeword', VERSION.version);
   const adapters = {
     installClaude: () => {

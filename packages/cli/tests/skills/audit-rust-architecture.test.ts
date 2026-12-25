@@ -10,7 +10,7 @@ import nodePath from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const audit = readFileSync(
-  nodePath.join(import.meta.dirname, '../../templates/skills/audit/SKILL.md'),
+  nodePath.join(import.meta.dirname, '../../templates/scripts/audit.sh'),
   'utf8',
 );
 

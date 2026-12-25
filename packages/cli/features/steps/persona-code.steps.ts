@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
@@ -11,6 +11,8 @@ import type * as PersonasModule from '../../src/utils/personas.js';
 import type { PersonaValidationError, ResolvedPersona } from '../../src/utils/personas.js';
 import type * as JtbdModule from '../../templates/hooks/lib/jtbd.js';
 import type { JtbdGateVerdict } from '../../templates/hooks/lib/jtbd.js';
+import { candidatePlugin } from '../../tests/helpers/claude-candidate.js';
+import { codexAsset } from '../../tests/helpers/codex-candidate.js';
 import type { SafewordWorld } from './world.js';
 
 const jiti = createJiti(import.meta.url);
@@ -32,7 +34,7 @@ interface PersonaCodeState {
   personaGuidance?: string;
   discoveryGuidance?: string;
   scenarioGuidance?: string;
-  projectRoot?: string;
+  fixtureRoot?: string;
 }
 
 const states = new WeakMap<SafewordWorld, PersonaCodeState>();
@@ -40,8 +42,8 @@ const repoRoot = nodePath.resolve(import.meta.dirname, '../../../..');
 const cliPath = nodePath.join(repoRoot, 'packages/cli/dist/cli.js');
 
 After(function (this: SafewordWorld) {
-  const projectRoot = states.get(this)?.projectRoot;
-  if (projectRoot) rmSync(projectRoot, { recursive: true, force: true });
+  const fixtureRoot = states.get(this)?.fixtureRoot;
+  if (fixtureRoot) rmSync(fixtureRoot, { recursive: true, force: true });
   states.delete(this);
 });
 
@@ -69,31 +71,43 @@ function resolveBoth(current: PersonaCodeState): void {
 }
 
 function prepareFixture(current: PersonaCodeState): void {
-  current.projectRoot = mkdtempSync(nodePath.join(tmpdir(), 'persona-code-bdd-'));
+  current.fixtureRoot = mkdtempSync(nodePath.join(tmpdir(), 'persona-code-bdd-'));
+  const projectRoot = nodePath.join(current.fixtureRoot, 'project');
+  mkdirSync(projectRoot);
   writeFileSync(
-    nodePath.join(current.projectRoot, 'package.json'),
+    nodePath.join(projectRoot, 'package.json'),
     JSON.stringify({ name: 'persona-code-fixture', private: true }),
   );
-  const git = spawnSync('git', ['init', '--quiet'], { cwd: current.projectRoot, encoding: 'utf8' });
+  const git = spawnSync('git', ['init', '--quiet'], { cwd: projectRoot, encoding: 'utf8' });
   assert.equal(git.status, 0, git.stderr);
 }
 
 function installAndReadAssets(current: PersonaCodeState): void {
-  assert.ok(current.projectRoot);
-  const agents = current.surface === 'OpenAI Codex' ? 'none' : 'cursor';
+  assert.ok(current.fixtureRoot);
+  const projectRoot = nodePath.join(current.fixtureRoot, 'project');
+  const grokHome = nodePath.join(current.fixtureRoot, 'grok');
+  // Claude and Codex use the staged candidates. Grok Build stages its plugin during install.
+  const agents = current.surface === 'Grok Build' ? 'grok-build' : 'none';
   const setup = spawnSync('bun', [cliPath, 'install', '--agents', agents, '--no-modify'], {
-    cwd: current.projectRoot,
+    cwd: projectRoot,
     encoding: 'utf8',
-    env: { ...process.env, SAFEWORD_SKIP_INSTALL: '1', SAFEWORD_SKIP_SKILLS: '1' },
+    env: {
+      ...process.env,
+      GROK_HOME: grokHome,
+      SAFEWORD_SKIP_INSTALL: '1',
+      SAFEWORD_SKIP_SKILLS: '1',
+    },
   });
   assert.equal(setup.status, 0, `${setup.stdout}\n${setup.stderr}`);
 
-  const bddGuidanceRoot =
-    current.surface === 'OpenAI Codex'
-      ? nodePath.join(repoRoot, 'packages/cli/codex-plugin/skills/bdd/references')
-      : nodePath.join(current.projectRoot, '.safeword/skills/bdd');
+  const bddGuidanceRoot = new Map([
+    ['Claude Code', nodePath.join(candidatePlugin, 'skills/bdd')],
+    ['OpenAI Codex', codexAsset('skills/bdd/references')],
+    ['Grok Build', nodePath.join(grokHome, 'plugins/safeword/skills/bdd/references')],
+  ]).get(current.surface ?? '');
+  assert.ok(bddGuidanceRoot, current.surface);
   current.personaGuidance = readFileSync(
-    nodePath.join(current.projectRoot, '.project/personas.md'),
+    nodePath.join(projectRoot, '.project/personas.md'),
     'utf8',
   );
   current.discoveryGuidance = readFileSync(nodePath.join(bddGuidanceRoot, 'DISCOVERY.md'), 'utf8');

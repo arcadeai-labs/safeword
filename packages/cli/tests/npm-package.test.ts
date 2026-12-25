@@ -28,6 +28,7 @@ import { describe, expect, it } from 'vitest';
 
 import { testCliRoot } from './helpers.js';
 import { candidatePlugin } from './helpers/claude-candidate.js';
+import { codexAsset } from './helpers/codex-candidate.js';
 
 const require = createRequire(import.meta.url);
 
@@ -276,7 +277,7 @@ describe('NPM Package Structure', () => {
 
 describe('Native plugin runtime distribution', () => {
   it.each([
-    ['Codex', nodePath.join(testCliRoot, 'codex-plugin/runtime/cli.js')],
+    ['Codex', codexAsset('runtime/cli.js')],
     ['Claude', nodePath.join(candidatePlugin, 'runtime/cli.js')],
   ])('requires Bun for the %s plugin with a clear diagnostic', (_plugin, runtime) => {
     const nodeResult = spawnSync(process.execPath, [runtime, '--version'], { encoding: 'utf8' });

@@ -1,0 +1,379 @@
+import { spawnSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import nodePath from 'node:path';
+
+import { afterEach, expect, it } from 'vitest';
+import { parse } from 'yaml';
+
+import { dispatchPortableHook } from '../../src/antigravity/hooks.js';
+import { parseAgentSelection } from '../../src/cli-protocol/agent-selection.js';
+import releases from '../../src/lifecycle/host-releases.json' with { type: 'json' };
+import { PRODUCTION_INTEGRATIONS } from '../../src/lifecycle/integrations.js';
+import { testingCoreBlock } from '../../src/testing/shared-core.js';
+
+const homes: string[] = [];
+afterEach(() => {
+  for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
+});
+
+function fixture() {
+  const home = mkdtempSync(nodePath.join(tmpdir(), 'safeword-antigravity-'));
+  homes.push(home);
+  const cwd = nodePath.join(home, 'customer');
+  const plugin = nodePath.join(home, '.gemini/config/plugins/safeword');
+  mkdirSync(nodePath.join(cwd, '.safeword'), { recursive: true });
+  writeFileSync(nodePath.join(cwd, '.safeword/enrolled'), '');
+  writeFileSync(
+    nodePath.join(cwd, '.safeword/config.json'),
+    JSON.stringify({ installAgents: 'antigravity' }),
+  );
+  const context = {
+    cwd,
+    agents: ['antigravity'],
+    operation: 'install',
+    scope: 'user',
+    environment: { ...process.env, HOME: home },
+  } as const;
+  const adapter = PRODUCTION_INTEGRATIONS.find(row => row.id === 'antigravity');
+  if (!adapter) throw new Error('No Antigravity integration');
+  const uninstallProfile = async (project = context) => {
+    if (!adapter.profile.available) throw new Error('No Antigravity profile');
+    const removal = { ...project, operation: 'uninstall' } as const;
+    const observation = await adapter.profile.observePrecondition(removal);
+    return adapter.uninstall({ ...removal, observation });
+  };
+  return { home, cwd, plugin, context, adapter, uninstallProfile };
+}
+
+it('installs an opt-in profile plugin with public workflows, internal helpers and explicit invocation', async () => {
+  const { cwd, plugin, context, adapter, uninstallProfile } = fixture();
+  expect(parseAgentSelection('antigravity')).toEqual({
+    ok: true,
+    selection: { agents: ['antigravity'] },
+  });
+  expect(parseAgentSelection(undefined)).toEqual({
+    ok: true,
+    selection: { agents: ['claude', 'codex'] },
+  });
+  const first = await adapter.install(context);
+  expect(first.state).toBe('changed');
+  const second = await adapter.install(context);
+  expect(second.changed).toBe(false);
+  expect(existsSync(nodePath.join(cwd, '.agents/plugins'))).toBe(false);
+  const read = (path: string) => readFileSync(nodePath.join(plugin, path), 'utf8');
+  expect(JSON.parse(read('plugin.json')).$schema).toBe(
+    'https://agent-plugins.org/schemas/1.1.0/plugin.schema.json',
+  );
+  const manifest = JSON.parse(read('hooks.json'));
+  expect(Object.keys(manifest.hooks).toSorted((a, b) => a.localeCompare(b))).toEqual([
+    'PostToolUse',
+    'PreToolUse',
+    'SessionStart',
+    'Stop',
+    'UserPromptSubmit',
+  ]);
+  const entries = JSON.parse(read('catalogue.json'));
+  const expected = { skills: [] as string[], internal: [] as string[] };
+  const canonical = nodePath.resolve(import.meta.dirname, '../../templates/skills');
+  for (const name of readdirSync(canonical)) {
+    const source = nodePath.join(canonical, name, 'SKILL.md');
+    if (!existsSync(source)) continue;
+    const metadata = parse(readFileSync(source, 'utf8').split('---', 2)[1] ?? '');
+    const directory = metadata['user-invocable'] === false ? 'internal' : 'skills';
+    expected[directory].push(name);
+    const delivered = parse(read(`${directory}/${name}/SKILL.md`).split('---', 2)[1] ?? '');
+    expect(delivered.name).toBe(metadata.name);
+    expect(delivered['disable-model-invocation']).toBe(metadata['disable-model-invocation']);
+    expect(delivered['user-invocable']).toBe(metadata['user-invocable']);
+  }
+  for (const file of [
+    'internal/testing/SKILL.md',
+    'skills/bdd/references/TDD.md',
+    'templates/guides/testing-guide.md',
+  ])
+    expect(read(file)).toContain(testingCoreBlock());
+  for (const name of ['explain', 'spike'])
+    expect(
+      parse(read(`skills/${name}/SKILL.md`).split('---', 2)[1] ?? '')['disable-model-invocation'],
+    ).toBe(true);
+  expect(entries.some((entry: { name: string }) => entry.name === 'finish-review')).toBe(false);
+  expect(read('internal/finish-review/SKILL.md')).toContain('runtime/cli.js');
+  expect(read('skills/bdd/references/PLAN_EXECUTION.md')).toContain(
+    'internal/finish-review/SKILL.md',
+  );
+  expect(read('runtime/cli.js').length).toBeGreaterThan(0);
+  const [guard] = manifest.hooks.PreToolUse;
+  const checked = spawnSync(guard.command, guard.args, {
+    cwd: plugin,
+    env: context.environment,
+    encoding: 'utf8',
+    input: JSON.stringify({
+      hook_event_name: 'PreToolUse',
+      cwd,
+      session_id: 'sentinel',
+      tool_name: 'run_command',
+      tool_input: { CommandLine: 'killall node' },
+    }),
+  });
+  expect(checked.status, checked.stderr).toBe(0);
+  expect(JSON.parse(checked.stdout)).toMatchObject({
+    decision: 'deny',
+    reason: expect.stringContaining('Broad process kill blocked'),
+  });
+  const byName = (left: string, right: string) => left.localeCompare(right);
+  expect(entries.map((entry: { name: string }) => entry.name).toSorted(byName)).toEqual(
+    expected.skills.toSorted(byName),
+  );
+  expect(readdirSync(nodePath.join(plugin, 'internal')).toSorted(byName)).toEqual(
+    expected.internal.toSorted(byName),
+  );
+  expect(existsSync(nodePath.join(plugin, 'mcp.json'))).toBe(false);
+  const observed = await adapter.observe({
+    ...context,
+    environment: { ...context.environment, PATH: '' },
+  });
+  expect(observed.state).toBe('action_required');
+  expect(observed.data).toMatchObject({ protection: 'unverified' });
+  writeFileSync(nodePath.join(plugin, 'hooks.json'), '{}');
+  const drift = await adapter.observe(context);
+  expect(drift.findings[0]?.code).toBe('ANTIGRAVITY_PLUGIN_DRIFT');
+  const repaired = await adapter.install(context);
+  expect(repaired.state).toBe('changed');
+  expect(read('hooks.json')).toContain('PreToolUse');
+  const removed = await uninstallProfile();
+  expect(removed.state).toBe('changed');
+  expect(existsSync(plugin)).toBe(false);
+});
+
+it('preserves an unrelated plugin at the destination', async () => {
+  const { plugin, context, adapter, uninstallProfile } = fixture();
+  mkdirSync(plugin, { recursive: true });
+  const file = nodePath.join(plugin, 'user.txt');
+  writeFileSync(file, 'mine');
+  const blocked = await adapter.install(context);
+  expect(blocked.state).toBe('action_required');
+  const preserved = await uninstallProfile();
+  expect(preserved.changed).toBe(false);
+  expect(readFileSync(file, 'utf8')).toBe('mine');
+});
+
+it('uses the shared denial for native and portable shell calls and leaves unselected projects alone', () => {
+  const { cwd } = fixture();
+  const event = {
+    cwd,
+    session_id: 'test',
+    hook_event_name: 'PreToolUse',
+    tool_name: 'run_command',
+  };
+  const run = (command: string) =>
+    dispatchPortableHook(
+      'quality.pre-tool',
+      { ...event, tool_input: { CommandLine: command } },
+      nodePath.resolve(import.meta.dirname, '../..'),
+    );
+  expect(run('echo ok')).toBeUndefined();
+  const denied = run('killall node');
+  expect(denied).toMatchObject({
+    decision: 'deny',
+    reason: expect.stringContaining('Broad process kill blocked'),
+  });
+  expect(
+    dispatchPortableHook(
+      'quality.pre-tool',
+      { ...event, tool_profile: { name: 'shell', input: { command: 'killall node' } } },
+      nodePath.resolve(import.meta.dirname, '../..'),
+    ),
+  ).toEqual(denied);
+  writeFileSync(
+    nodePath.join(cwd, '.safeword/config.json'),
+    JSON.stringify({ installAgents: 'codex' }),
+  );
+  expect(run('killall node')).toBeUndefined();
+});
+
+it('keeps the profile after the last project leaves and refuses to remove user additions', async () => {
+  const { home, adapter, context, plugin, uninstallProfile } = fixture();
+  const other = { ...context, cwd: nodePath.join(home, 'other') };
+  mkdirSync(other.cwd);
+  await adapter.install(context);
+  await adapter.install(other);
+  for (const project of [context, other])
+    await adapter.uninstall({ ...project, scope: 'project', operation: 'uninstall' });
+  expect(existsSync(nodePath.join(plugin, 'hooks.json'))).toBe(true);
+  const mine = nodePath.join(plugin, 'personal.md');
+  writeFileSync(mine, 'mine');
+  const blocked = await uninstallProfile(other);
+  expect(blocked.state).toBe('action_required');
+  expect(readFileSync(mine, 'utf8')).toBe('mine');
+  rmSync(mine);
+  await uninstallProfile(other);
+  expect(existsSync(plugin)).toBe(false);
+});
+
+it('requires a verification report but no chat test count when a task has no test command', async () => {
+  const { cwd, plugin, context, adapter } = fixture();
+  await adapter.install(context);
+  const ticket = nodePath.join(cwd, '.project/tickets/ABC123-example');
+  mkdirSync(ticket, { recursive: true });
+  writeFileSync(
+    nodePath.join(ticket, 'ticket.md'),
+    '---\nid: ABC123\ntype: task\nphase: done\nstatus: in_progress\n---\n',
+  );
+  writeFileSync(
+    nodePath.join(cwd, '.project/quality-state-antigravity-example.json'),
+    JSON.stringify({ activeTicket: 'ABC123' }),
+  );
+  const stop = () =>
+    dispatchPortableHook(
+      'quality.stop-continuation',
+      { cwd, session_id: 'example', hook_event_name: 'Stop', continuation_active: false },
+      plugin,
+    );
+  expect(stop()).toMatchObject({
+    decision: 'continue',
+    reason: expect.stringContaining('verify.md'),
+  });
+  writeFileSync(
+    nodePath.join(ticket, 'verify.md'),
+    '**Test Suite:** ⏭️ Skipped — no test suite\n**PR Scope:** ✅ Diff matches ticket scope\n',
+  );
+  expect(stop()).toBeUndefined();
+  expect(readFileSync(nodePath.join(ticket, 'ticket.md'), 'utf8')).toMatch(/^status: done$/m);
+});
+
+it('rejects an incomplete file operation and bounds Stop follow-up in an enrolled project', () => {
+  const { cwd } = fixture();
+  const root = nodePath.resolve(import.meta.dirname, '../..');
+  const event = { cwd, session_id: 'test', hook_event_name: 'PreToolUse' };
+  const response = dispatchPortableHook(
+    'quality.pre-tool',
+    {
+      ...event,
+      tool_profile: {
+        name: 'file.modify',
+        input: { operations: [{ kind: 'move', from: 'source' }] },
+      },
+    },
+    root,
+  );
+  expect(response).toMatchObject({ decision: 'deny', reason: 'Missing file target' });
+  expect(
+    dispatchPortableHook(
+      'quality.stop-continuation',
+      { ...event, hook_event_name: 'Stop', continuation_active: true },
+      root,
+    ),
+  ).toBeUndefined();
+});
+
+it('distinguishes disabled, incomplete and discoverable plugins without claiming enforcement', async () => {
+  const { adapter, home, context, plugin } = fixture();
+  await adapter.install(context);
+  const installed = {
+    name: 'safeword',
+    version: JSON.parse(readFileSync(nodePath.join(plugin, 'plugin.json'), 'utf8')).version,
+    path: plugin,
+    skills: readdirSync(nodePath.join(plugin, 'skills')),
+    hooks: ['PreToolUse', 'PostToolUse', 'Stop', 'SessionStart', 'UserPromptSubmit'],
+  };
+  const executable = nodePath.join(home, 'agy');
+  writeFileSync(
+    executable,
+    `#!/bin/sh\nif [ "$1" = "--version" ]; then echo ${
+      releases.antigravity.version
+    }; else echo "$INVENTORY"; fi\n`,
+    { mode: 0o755 },
+  );
+  const check = async (row: object) => {
+    const result = await adapter.observe({
+      ...context,
+      environment: { HOME: home, PATH: home, INVENTORY: JSON.stringify([row]) },
+    });
+    expect(result.data).toMatchObject({ protection: 'unverified' });
+    return result.findings[0]?.code;
+  };
+  expect(await check({ ...installed, enabled: false })).toBe('ANTIGRAVITY_DISABLED');
+  expect(await check({ ...installed, enabled: true, hooks: ['Stop'] })).toBe(
+    'ANTIGRAVITY_INCOMPLETE',
+  );
+  expect(await check({ ...installed, enabled: true })).toBe('ANTIGRAVITY_UNVERIFIED');
+});
+
+it('checks each delivered planning reference and refuses a changed copy', async () => {
+  const { adapter, context, cwd, plugin } = fixture();
+  await adapter.install(context);
+  const ticket = nodePath.join(cwd, '.project/tickets/fixture');
+  mkdirSync(ticket, { recursive: true });
+  writeFileSync(nodePath.join(ticket, 'ticket.md'), '# Fixture');
+  const check = (phase: string) => {
+    const result = spawnSync(
+      'bun',
+      [
+        '--no-env-file',
+        nodePath.join(plugin, 'runtime/cli.js'),
+        'ticket',
+        'planning-contract-check',
+        'fixture',
+        phase,
+        '--json',
+      ],
+      {
+        cwd,
+        encoding: 'utf8',
+        env: { ...context.environment, SAFEWORD_AGENT_RUNTIME: 'antigravity' },
+      },
+    );
+    return JSON.parse(result.stdout);
+  };
+  for (const phase of ['product-plan', 'plan-implementation', 'plan-execution'])
+    expect(check(phase)).toMatchObject({ state: 'healthy', data: { planning_phase: phase } });
+  const reference = nodePath.join(plugin, 'skills/bdd/references/PLAN_EXECUTION.md');
+  writeFileSync(reference, `${readFileSync(reference, 'utf8')}\nchanged\n`);
+  expect(check('plan-execution')).toMatchObject({
+    state: 'action_required',
+    findings: [expect.objectContaining({ code: 'canonical_contract_copy_mismatch' })],
+  });
+});
+
+it('checks current native file writes and edits against the shared task scope', () => {
+  const { cwd } = fixture();
+  const ticket = nodePath.join(cwd, '.project/tickets/ABC123-native');
+  mkdirSync(ticket, { recursive: true });
+  const file = nodePath.join(ticket, 'ticket.md');
+  const writeScope = (scope: string) => {
+    writeFileSync(file, `---\ntype: task\nphase: define-behavior\n${scope}---\n# Native\n`);
+  };
+  const target = nodePath.join(ticket, 'test-definitions.md');
+  const check = (name: string, input: Record<string, string>) =>
+    dispatchPortableHook(
+      'quality.pre-tool',
+      {
+        cwd,
+        session_id: 'scope',
+        hook_event_name: 'PreToolUse',
+        tool_name: name,
+        tool_input: input,
+      },
+      nodePath.resolve(import.meta.dirname, '../..'),
+    );
+  writeScope('');
+  const denial = {
+    decision: 'deny',
+    reason: expect.stringMatching(/scope.*out_of_scope.*done_when/u),
+  };
+  expect(check('write_file', { Path: target, Content: 'new' })).toMatchObject(denial);
+  expect(check('edit_file', { Path: target, Target: 'old', Replacement: 'new' })).toMatchObject(
+    denial,
+  );
+  writeScope('scope: [Write]\nout_of_scope: [Other work]\ndone_when: [Sentinel exists]\n');
+  expect(check('write_file', { Path: target, Content: 'new' })).toBeUndefined();
+});

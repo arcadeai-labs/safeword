@@ -14,27 +14,14 @@ import {
 import { formatDependencyRecovery, getDependencyReadiness } from './lib/dependency-readiness.ts';
 import { checkFeatureScenarios, checkVerifyArtifact } from './lib/done-gate.ts';
 import { findNextWork, updateTicketStatus } from './lib/hierarchy.ts';
-import { hasCitation, parseImplPlan, sectionBody } from './lib/impl-plan.ts';
+import {
+  architectureReviewReason,
+  implPlanPrerequisiteReason,
+} from './lib/architecture-review-gate.ts';
 import { createLedgerShaResolver } from './lib/ledger-git.ts';
 import { validateLedger, wholeTicketPassApplies } from './lib/ledger-validation.ts';
-import {
-  hashArtifact,
-  isArchitectureReviewGateEnabled,
-  isTerminalHandoffCorrectionEnabled,
-  isStopQualityReviewEnabled,
-  parseReviewStamps,
-  reviewGateForIndependentDesign,
-  reviewScope,
-} from './lib/review-ledger.ts';
-import {
-  type BddPhase,
-  evaluateDecisionBriefCompliance,
-  getDisqualificationMessage,
-  getQualityEvidence,
-  getQualityMessage,
-  renderDecisionBriefCorrection,
-  type TerminalHandoffSubstantiveEvidence,
-} from './lib/quality.ts';
+import { isStopQualityReviewEnabled } from './lib/review-ledger.ts';
+import { type BddPhase, getDisqualificationMessage, getQualityMessage } from './lib/quality.ts';
 import {
   EXPLAIN_HINT,
   type FailureEntry,
@@ -56,7 +43,6 @@ import { runTests } from './lib/test-runner.ts';
 import { changedFilesSinceHead, evaluateImplementStopTypecheck } from './lib/typecheck-gate.ts';
 import { resolveNamespaceRoot } from './lib/namespace-root.ts';
 import { resolveSessionProjectDirectory } from './lib/project-directory.ts';
-import { verifiedStamps } from './lib/verify-stamp-claims.ts';
 import { architectureDocumentNudgeForProject } from './lib/architecture-document-nudge.ts';
 import { evaluateParentContract } from './lib/product-plan-contract.ts';
 import { installCrashCapture } from './lib/self-report.ts';
@@ -78,10 +64,6 @@ interface ContentItem {
   type: string;
   text?: string;
   name?: string; // tool_use: tool name
-  id?: string; // tool_use: call id
-  input?: { run_in_background?: unknown }; // tool_use: arguments
-  tool_use_id?: string; // tool_result: the call it answers
-  is_error?: boolean; // tool_result: the call failed
 }
 
 interface TranscriptMessage {
@@ -114,8 +96,6 @@ const TRANSCRIPT_TURN_START_NOTIFICATION_PATTERN = /^\s*<task-notification\b/i;
  */
 const TRANSCRIPT_SYSTEM_BLOCK_PATTERN = /<(system-reminder|task-notification)\b[\s\S]*?<\/\1>/gi;
 
-/** Evidence patterns for done-phase validation (matched against Claude's last message text). */
-const TEST_EVIDENCE_PATTERN = /\d+\/\d+\s*tests?\s*pass/i; // "156/156 tests pass" or "✓ 156/156 tests pass"
 const USAGE_LIMIT_PATTERN = /\b(usage limit reached|5-hour limit reached)\b/i;
 
 interface TicketInfo {
@@ -234,94 +214,6 @@ function checkParentProductPlan(ticketInfo: TicketInfo): void {
   }
 }
 
-/**
- * Check the impl-plan artifact for new-flow features (tickets XDNSZA + ERVA6V).
- * Features with spec.md (post-DZ2NM5 flow) at implement+ require an
- * impl-plan.md whose five sections are content-or-skip valid; from verify
- * onward its status must be `implemented` — the plan-vs-actual reconciliation
- * at implement exit flips it. Authored during the plan-implementation phase; grandfathered
- * tickets (no spec.md) and tasks are exempt.
- */
-function checkImplPlanArtifact(ticketInfo: TicketInfo): void {
-  if (ticketInfo.type !== 'feature') return;
-  if (!ticketInfo.folder || !ticketInfo.phase) return;
-
-  const phasesRequiringImplPlan = ['implement', 'verify', 'done'];
-  if (!phasesRequiringImplPlan.includes(ticketInfo.phase)) return;
-
-  // Grandfathering: spec.md presence routes new-flow vs pre-spec tickets (DZ2NM5 D5).
-  if (!existsSync(`${ticketsDir}/${ticketInfo.folder}/spec.md`)) return;
-
-  const implPlanPath = `${ticketsDir}/${ticketInfo.folder}/impl-plan.md`;
-  if (!existsSync(implPlanPath)) {
-    hardBlockDone(
-      `Feature at ${ticketInfo.phase} phase requires impl-plan.md (authored during the plan-implementation phase). Create it from the impl-plan template with all five required sections (plus optional Doc impact), each content or skip: <reason>, before stopping.`,
-    );
-  }
-
-  const { status, errors } = parseImplPlan(readFileSync(implPlanPath, 'utf8'));
-  if (errors.length > 0) {
-    hardBlockDone(`impl-plan.md validation failed:\n${errors.map(e => `  - ${e}`).join('\n')}`);
-  }
-
-  // Reconciliation gate (ERVA6V): the plan must reflect shipped reality
-  // before the ticket advances past implement.
-  const phasesRequiringImplemented = ['verify', 'done'];
-  if (phasesRequiringImplemented.includes(ticketInfo.phase) && status !== 'implemented') {
-    hardBlockDone(
-      `Impl plan reconciliation incomplete: impl-plan.md status is "${status ?? 'unknown'}". Walk Decisions, Design alignment, and Known deviations against what shipped, then set **Status:** implemented (see TDD.md "Implement exit: reconcile the plan").`,
-    );
-  }
-}
-
-/**
- * Architecture review gate (ticket MR5M3A). DEFAULT-OFF: fires only when
- * `.safeword/config.json` sets `architectureReviewGate: true`. For a new-flow
- * feature leaving implement (verify/done), require (a) the impl-plan Decisions
- * section to carry cited evidence — the /figure-it-out trace — and (b) a
- * design-review stamp bound to this ticket's impl-plan at its current content,
- * at any achieved independence. Runs AFTER checkImplPlanArtifact, so absent/malformed plans were
- * already blocked there (precedence). Skips and exemptions are auditable.
- */
-function checkArchitectureReviewGate(ticketInfo: TicketInfo): void {
-  if (ticketInfo.type !== 'feature' || !ticketInfo.folder || !ticketInfo.phase) return;
-  if (!['verify', 'done'].includes(ticketInfo.phase)) return;
-
-  const configPath = `${projectDir}/.safeword/config.json`;
-  const rawConfig = existsSync(configPath) ? readFileSync(configPath, 'utf8') : undefined;
-  if (!isArchitectureReviewGateEnabled(rawConfig)) return;
-
-  // Grandfathered (no spec.md) features are exempt, mirroring checkImplPlanArtifact.
-  if (!existsSync(`${ticketsDir}/${ticketInfo.folder}/spec.md`)) return;
-
-  const implPlanPath = `${ticketsDir}/${ticketInfo.folder}/impl-plan.md`;
-  if (!existsSync(implPlanPath)) return; // existence is checkImplPlanArtifact's block (precedence)
-  const planContent = readFileSync(implPlanPath, 'utf8');
-  const parsed = parseImplPlan(planContent);
-  if (parsed.errors.length > 0) return; // parse errors are checkImplPlanArtifact's block (precedence)
-
-  // Generation half: Decisions carries a citation, or an auditable skip.
-  const decisionsSkip = parsed.sections.Decisions?.skip;
-  const decisionsSkipped = typeof decisionsSkip === 'string' && decisionsSkip.trim() !== '';
-  if (!decisionsSkipped && !hasCitation(sectionBody(planContent, 'Decisions'))) {
-    hardBlockDone(
-      'Architecture review gate: the impl-plan Decisions section needs cited evidence (a URL or a [n] source-reference marker) — the trace that real evidence was weighed. Add a citation, or mark the section `skip: <reason>`.',
-    );
-  }
-
-  // Selection half: a satisfying design-review stamp for this ticket's plan at its current content.
-  const logPath = `${resolveNamespaceRoot(projectDir)}/skill-invocations.log`;
-  const scope = reviewScope(ticketInfo.folder, 'impl-plan', hashArtifact(planContent));
-  const stamps = existsSync(logPath)
-    ? verifiedStamps(parseReviewStamps(readFileSync(logPath, 'utf8')), projectDir, scope)
-    : [];
-  if (!reviewGateForIndependentDesign(scope, stamps).ok) {
-    hardBlockDone(
-      'Architecture review gate: the impl-plan design has no independent design review at its current content. Run `safeword review run plan-implementation ...`, then record its author_agent, actual_reviewer, and independence with `bun .safeword/hooks/write-review-stamp.ts impl-plan`; add a model only when independently verified.',
-    );
-  }
-}
-
 // Read hook input from stdin
 let input: HookInput;
 try {
@@ -354,20 +246,13 @@ const skillSessionId =
 // allow Claude to stop. Prevents infinite quality review loops.
 const stopHookActive = input.stop_hook_active ?? false;
 
-const transcriptPath = input.transcript_path;
-let lines: string[] = [];
-if (transcriptPath) {
-  const transcriptFile = Bun.file(transcriptPath);
-  if (await transcriptFile.exists()) {
-    lines = await readBoundedTranscriptLines(transcriptFile);
-  }
-}
+const transcriptFile = input.transcript_path ? Bun.file(input.transcript_path) : undefined;
+const lines =
+  transcriptFile && (await transcriptFile.exists())
+    ? await readBoundedTranscriptLines(transcriptFile)
+    : [];
 
 checkUsageLimit(lines);
-
-// Claude's last response text — provided directly by the hook runtime.
-const combinedText = input.last_assistant_message ?? '';
-const observedLastAssistantMessage = input.last_assistant_message !== undefined;
 
 // Get ticket info for phase-aware decision logic. Resolved BEFORE the edit-tools
 // gate so the done-phase branch runs on any stop at phase: done — closing and its
@@ -383,35 +268,17 @@ const sessionState = readSessionState(projectDir, stateIdentity);
 // gate then guards only the review/backstop path.
 checkCumulativeArtifacts(ticketInfo);
 checkParentProductPlan(ticketInfo);
-checkImplPlanArtifact(ticketInfo);
-checkArchitectureReviewGate(ticketInfo);
+const implPlanReason = implPlanPrerequisiteReason(projectDir, ticketInfo);
+if (implPlanReason) hardBlockDone(implPlanReason);
+const architectureReason = architectureReviewReason(projectDir, ticketInfo);
+if (architectureReason) hardBlockDone(architectureReason);
 
 // No edit tools used in the current user turn → skip the review path (a
 // conversational follow-up has nothing to review). If the record cap is
 // exhausted before a boundary, review conservatively instead of pretending the
 // recent window can be attributed to this turn. A byte-truncated tail retains
 // the prior bounded fallback. The done phase always falls through to its gate.
-const editsToReview = detectEditsToReview(lines);
-const currentTurnToolEvidence = detectToolUseInCurrentUserTurn(lines, () => true);
-// A turn whose last tool call launches background work is waiting, not handing off;
-// the results arrive in a new turn that is checked on its own stop (#5765, #1431).
-const terminalHandoffEvidence = editsToReview
-  ? 'current-turn-edit'
-  : currentTurnToolEvidence === true && !endsWaitingOnBackgroundWork(lines)
-    ? 'current-turn-tool'
-    : 'none';
-
-const stopReviewConfigPath = `${projectDir}/.safeword/config.json`;
-const stopReviewConfig = existsSync(stopReviewConfigPath)
-  ? readFileSync(stopReviewConfigPath, 'utf8')
-  : undefined;
-
-if (!editsToReview && currentPhase !== 'done') {
-  if (!stopHookActive && observedLastAssistantMessage) {
-    enforceTerminalHandoffCorrection(stopReviewConfig, combinedText, terminalHandoffEvidence);
-  }
-  process.exit(0);
-}
+if (currentPhase !== 'done' && !detectEditsToReview(lines)) process.exit(0);
 
 /**
  * Check last transcript line for usage limit phrases.
@@ -473,8 +340,9 @@ function detectEditsToReview(transcriptLines: string[]): boolean {
  */
 async function readBoundedTranscriptLines(
   transcriptFile: ReturnType<typeof Bun.file>,
+  maxBytes = MAX_TRANSCRIPT_TAIL_BYTES,
 ): Promise<string[]> {
-  const transcriptStart = Math.max(0, transcriptFile.size - MAX_TRANSCRIPT_TAIL_BYTES);
+  const transcriptStart = Math.max(0, transcriptFile.size - maxBytes);
   let transcriptText = await transcriptFile.slice(transcriptStart).text();
 
   if (transcriptStart > 0) {
@@ -502,10 +370,17 @@ async function readBoundedTranscriptLines(
 function detectEditToolsUsedInCurrentUserTurn(
   transcriptLines: string[],
 ): boolean | typeof CURRENT_TURN_BOUNDARY_EXHAUSTED | undefined {
-  return detectToolUseInCurrentUserTurn(
-    transcriptLines,
-    name => name !== undefined && EDIT_TOOLS.has(name),
-  );
+  let foundTool = false;
+  const walk = currentUserTurnMessages(transcriptLines);
+  for (let step = walk.next(); ; step = walk.next()) {
+    if (step.done) {
+      if (step.value === 'turn-start') return foundTool;
+      return step.value === 'exhausted' ? CURRENT_TURN_BOUNDARY_EXHAUSTED : undefined;
+    }
+    if (isAssistantMessage(step.value)) {
+      foundTool ||= containsEditToolUse(normalizeContentItems(step.value.message?.content));
+    }
+  }
 }
 
 /**
@@ -527,58 +402,6 @@ function* currentUserTurnMessages(
     yield message;
   }
   return firstRecord > 0 ? 'exhausted' : 'no-boundary';
-}
-
-/** Attribute matching tool use only to the user turn that currently ends the transcript. */
-function detectToolUseInCurrentUserTurn(
-  transcriptLines: string[],
-  matches: (name: string | undefined) => boolean,
-): boolean | typeof CURRENT_TURN_BOUNDARY_EXHAUSTED | undefined {
-  let foundTool = false;
-  const walk = currentUserTurnMessages(transcriptLines);
-  for (let step = walk.next(); ; step = walk.next()) {
-    if (step.done) {
-      if (step.value === 'turn-start') return foundTool;
-      return step.value === 'exhausted' ? CURRENT_TURN_BOUNDARY_EXHAUSTED : undefined;
-    }
-    if (isAssistantMessage(step.value)) {
-      foundTool ||= normalizeContentItems(step.value.message?.content).some(
-        item => item.type === 'tool_use' && matches(item.name),
-      );
-    }
-  }
-}
-
-/**
- * Whether the current user turn's final tool call launched background work that
- * actually started — an errored launch started nothing, so the turn is not waiting.
- */
-function endsWaitingOnBackgroundWork(transcriptLines: string[]): boolean {
-  // Results follow their call, so scanning backward meets a failed result first.
-  const failedToolUseIds = new Set<string>();
-  for (const message of currentUserTurnMessages(transcriptLines)) {
-    const content = normalizeContentItems(message.message?.content);
-    if (!isAssistantMessage(message)) {
-      for (const item of content) {
-        if (item.type === 'tool_result' && item.is_error === true && item.tool_use_id) {
-          failedToolUseIds.add(item.tool_use_id);
-        }
-      }
-      continue;
-    }
-    const toolUse = content.findLast(item => item.type === 'tool_use');
-    if (toolUse) return isBackgroundLaunch(toolUse) && !failedToolUseIds.has(toolUse.id ?? '');
-  }
-  return false;
-}
-
-/** Claude Code's background launches: Bash/Agent with run_in_background, and Monitor. */
-function isBackgroundLaunch(toolUse: ContentItem): boolean {
-  if (toolUse.name === 'Monitor') return true;
-  return (
-    (toolUse.name === 'Bash' || toolUse.name === 'Agent') &&
-    toolUse.input?.run_in_background === true
-  );
 }
 
 function normalizeContentItems(content: ContentItem[] | string | undefined): ContentItem[] {
@@ -622,7 +445,7 @@ function isGenuineUserPrompt(message: TranscriptMessage): boolean {
  * A background-task completion re-invokes the agent, so it starts a new turn:
  * edits before it belong to an earlier unit of work that was reviewed on its
  * own stop. Without this the widened boundary walk (V8Z1NP) reaches past the
- * notification and demands a decision brief for a status turn that edited
+ * notification and requests another review for a status turn that edited
  * nothing — the false positive issue #1431 describes.
  */
 function isBackgroundTaskNotification(message: TranscriptMessage): boolean {
@@ -685,32 +508,6 @@ function isAssistantMessage(message: TranscriptMessage): boolean {
 }
 
 /**
- * Get done gate message based on ticket type.
- */
-function getDoneHardBlockMessage(ticketType: string | undefined, missingAudit: boolean): string {
-  if (missingAudit) {
-    return `Done phase requires audit evidence. Run /audit and show results.
-
-Expected evidence format:
-- "Audit passed" or "Audit passed with warnings"
-
-Run /audit, show output, then try again.`;
-  }
-
-  const auditLine =
-    ticketType === 'feature' ? '\n- "Audit passed" (required for features — run /audit)' : '';
-
-  return `Done phase requires evidence. Run /verify and show results.
-
-Expected evidence formats:
-- "✓ X/X tests pass" or "X/X tests pass" (required for tasks with no test command)
-- "**Gherkin:** ✅ Acceptance lane passes" or "Skipped — no acceptance lane detected" (acceptance lane evidence)${auditLine}
-- "**PR Scope:** ✅ Diff matches ticket scope" or a skipped status with a reason
-
-Run /verify, show output, then try again.`;
-}
-
-/**
  * Hard block for done phase — requires specific evidence before Claude can stop.
  * No bypass: stop_hook_active does not skip this check.
  */
@@ -741,25 +538,6 @@ function presentedScenarioQuestion(): boolean {
   return claudeScenarioEvent({ ...input, hook_event_name: 'Stop' }).status === 'presented';
 }
 
-function enforceTerminalHandoffCorrection(
-  rawConfig: string | undefined,
-  reply: string,
-  substantiveEvidence: TerminalHandoffSubstantiveEvidence,
-  evidence = 'Keep verified evidence intact.',
-): void {
-  if (!isTerminalHandoffCorrectionEnabled(rawConfig)) return;
-  try {
-    const evaluation = evaluateDecisionBriefCompliance(reply, undefined, {
-      substantiveEvidence,
-    });
-    if (!evaluation.compliant && !presentedScenarioQuestion()) {
-      softBlock(renderDecisionBriefCorrection(evaluation, evidence));
-    }
-  } catch {
-    // A correction evaluator failure must never trap the host at Stop.
-  }
-}
-
 // Decision logic:
 // 1. Cumulative artifact missing/empty → hardBlockDone (no bypass; a feature with no scenarios is broken)
 // 2. Done phase with missing evidence → hardBlockDone (no bypass; loops until evidence present)
@@ -787,7 +565,7 @@ if (currentPhase === 'done') {
   }
 
   // Run tests directly — authoritative external gate, cannot be gamed by prose.
-  // skipped=true means no test command found (package.json missing or no scripts.test).
+  // An empty test plan leaves verification to the ticket report below.
   const testResult = runTests(projectDir);
   if (!testResult.skipped && !testResult.passed) {
     // toolchainMissing covers the readiness check's blind spot: an `unsupported`
@@ -877,12 +655,6 @@ if (currentPhase === 'done') {
     if (!featureScenarioVerdict.ok) {
       recordFailure(projectDir, stateIdentity, 'done-gate-tests-failed');
       hardBlockDone(featureScenarioVerdict.reason ?? 'Feature scenario evidence is incomplete.');
-    }
-  } else if (testResult.skipped) {
-    // Tasks with no test command: fall back to text evidence
-    if (!TEST_EVIDENCE_PATTERN.test(combinedText)) {
-      recordFailure(projectDir, stateIdentity, 'done-gate-tests-failed');
-      hardBlockDone(getDoneHardBlockMessage(ticketInfo.type, false));
     }
   }
 
@@ -975,11 +747,13 @@ if (typecheckAdvice.advice !== null) {
   );
 }
 
-const stopQualityReviewEnabled = isStopQualityReviewEnabled(stopReviewConfig);
+// Optional phase review runs only after the evidence gates above.
+const stopReviewConfigPath = `${projectDir}/.safeword/config.json`;
+const stopReviewConfig = existsSync(stopReviewConfigPath)
+  ? readFileSync(stopReviewConfigPath, 'utf8')
+  : undefined;
+if (!isStopQualityReviewEnabled(stopReviewConfig)) process.exit(0);
 
-// Derive phase context before terminal correction so the default-on contract
-// keeps the richer evidence and any disqualification when optional review is
-// also enabled.
 const tddStep =
   currentPhase === 'implement' && ticketInfo.folder
     ? deriveTddStep(projectDir, ticketInfo.folder)
@@ -994,36 +768,10 @@ const recentRelevant = relevantPattern
   ? (sessionState?.recentFailures ?? []).find((f: FailureEntry) => f.pattern === relevantPattern)
       ?.pattern
   : undefined;
-const disqual = stopQualityReviewEnabled
-  ? getDisqualificationMessage({
-      pendingLearningsNudges: sessionState?.learningsNudgesPending ?? [],
-      recentRelevantFailure: recentRelevant,
-    })
-  : undefined;
-const correctionEvidence = [
-  getQualityEvidence(currentPhase, tddStep),
-  ...(disqual ? [getQualityMessage(currentPhase, tddStep), disqual] : []),
-].join('\n\n');
-
-// One owner enforces terminal-handoff correction in every configuration. The
-// helper owns the off switch and fail-open behavior; review throttles below do
-// not suppress the default-on contract.
-if (observedLastAssistantMessage) {
-  enforceTerminalHandoffCorrection(
-    stopReviewConfig,
-    combinedText,
-    terminalHandoffEvidence,
-    correctionEvidence,
-  );
-}
-
-// Stop-time quality review (KHL52X): OFF unless `stopQualityReview: true`.
-// Everything ABOVE this line still runs — the done gate, the impl-plan,
-// architecture and cumulative-artifact gates, hierarchy navigation, typecheck,
-// and the independently configured terminal-handoff correction.
-if (!stopQualityReviewEnabled) {
-  process.exit(0);
-}
+const disqual = getDisqualificationMessage({
+  pendingLearningsNudges: sessionState?.learningsNudgesPending ?? [],
+  recentRelevantFailure: recentRelevant,
+});
 
 // Boundary backstop: phase reviews are no longer LOC-throttled. Implement-step
 // TDD reviews are quiet by default; the real work still happens internally and
@@ -1049,9 +797,8 @@ if (!fireReview) {
   process.exit(0);
 }
 
-// The host did not expose the final reply, so its terminal shape is
-// unobservable. Preserve all earlier evidence gates and fail open here.
-if (!observedLastAssistantMessage) {
+// A host without a final reply can still run all evidence gates above.
+if (input.last_assistant_message === undefined) {
   process.exit(0);
 }
 
@@ -1065,16 +812,5 @@ recordStopReviewState(
 if (disqual) {
   softBlock(`${getQualityMessage(currentPhase, tddStep)}\n\n${disqual}`);
 }
-let decisionBriefCompliant: boolean;
-try {
-  decisionBriefCompliant = evaluateDecisionBriefCompliance(combinedText, undefined, {
-    substantiveEvidence: terminalHandoffEvidence,
-    validationMode: 'structural',
-  }).compliant;
-} catch {
-  process.exit(0);
-}
-if (decisionBriefCompliant || presentedScenarioQuestion()) {
-  process.exit(0);
-}
+if (presentedScenarioQuestion()) process.exit(0);
 softBlock(getQualityMessage(currentPhase, tddStep));

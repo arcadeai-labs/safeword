@@ -7,6 +7,7 @@ import {
 } from '../../templates/hooks/lib/review-ledger.js';
 import { resolveTicketsDirectory } from '../utils/configured-paths.js';
 import { readFileSafe } from '../utils/fs.js';
+import { REVIEW_AUTHORS } from './contract.js';
 
 export function needsIndependentIntakeReview(cwd: string, receipt: IntakeReceipt): boolean {
   return (
@@ -20,7 +21,7 @@ type Agent = NonNullable<ReviewStamp['author']>;
 
 interface Provenance {
   readonly author: Agent;
-  readonly reviewer: Agent;
+  readonly reviewer: NonNullable<ReviewStamp['reviewer']>;
   readonly independence: Independence;
 }
 
@@ -31,11 +32,16 @@ export interface IntakeReceipt extends Provenance {
   readonly model?: string;
 }
 
-const AGENTS: readonly Agent[] = ['claude', 'codex', 'cursor', 'opencode'];
+const AGENTS: readonly NonNullable<ReviewStamp['reviewer']>[] = [
+  'claude',
+  'codex',
+  'cursor',
+  'opencode',
+];
 const INDEPENDENCE: readonly Independence[] = ['cross-agent', 'reduced', 'degraded'];
 
 function provenance(data: Record<string, unknown>): Provenance | undefined {
-  const author = AGENTS.find(agent => agent === data.author_agent);
+  const author = REVIEW_AUTHORS.find(agent => agent === data.author_agent);
   const reviewer = AGENTS.find(agent => agent === data.actual_reviewer);
   const independence = INDEPENDENCE.find(level => level === data.independence);
   const output = data.reviewer_output as { reviewer_agent?: unknown } | undefined;

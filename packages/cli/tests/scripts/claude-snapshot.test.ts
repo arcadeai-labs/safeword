@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import { expect, it, onTestFinished } from 'vitest';
 
-import { snapshotMode } from '../../scripts/lib/claude-snapshot.js';
+import { snapshotMode } from '../../scripts/lib/plugin-snapshot.js';
 
 function fixture() {
   const root = mkdtempSync(path.join(tmpdir(), 'claude-snapshot-'));
@@ -107,4 +107,27 @@ it('rejects a matching tag name when its manifest belongs to another version', (
   git('-c', 'user.name=Tester', '-c', 'user.email=test@example.org', 'commit', '-qam', 'newer');
   write('plugin/identity.json', 'old');
   expect(() => snapshotMode(root, 'HEAD')).toThrow(/plugin.*version/u);
+});
+
+it('rejects partial Codex repairs and accepts the complete tagged marketplace tree', () => {
+  const { root, git, write } = fixture();
+  const plugin = 'packages/cli/codex-plugin';
+  mkdirSync(path.join(root, plugin));
+  write(`${plugin}/cli.js`, 'released');
+  git('add', plugin);
+  const commit = () =>
+    git('-c', 'user.name=Tester', '-c', 'user.email=test@example.org', 'commit', '-qam', 'codex');
+  commit();
+  git('tag', 'v1.0.0');
+  write(`${plugin}/cli.js`, 'drift');
+  write(`${plugin}/extra`, 'drift');
+  git('add', plugin);
+  commit();
+  expect(() => snapshotMode(root, git('rev-parse', 'v1.0.0'))).toThrow(/version/u);
+  write(`${plugin}/cli.js`, 'released');
+  expect(() => snapshotMode(root, 'HEAD')).toThrow(/version/u);
+  rmSync(path.join(root, plugin, 'extra'));
+  expect(snapshotMode(root, 'HEAD')).toBe('candidate');
+  write(`${plugin}/untracked`, 'drift');
+  expect(() => snapshotMode(root, 'HEAD')).toThrow(/untracked/u);
 });

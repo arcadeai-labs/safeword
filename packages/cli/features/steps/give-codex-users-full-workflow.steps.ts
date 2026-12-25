@@ -29,6 +29,7 @@ import {
   type CodexPluginHookEntry,
 } from '../../src/codex-plugin/hooks.ts';
 import { VERSION } from '../../src/version.ts';
+import { codexAsset } from '../../tests/helpers/codex-candidate.js';
 import { assertCachedCodexPlugin } from '../../tests/helpers/codex-plugin-cache.ts';
 import {
   assertPackedCodexPlugin,
@@ -42,7 +43,7 @@ import type { SafewordWorld } from './world.js';
 const CLI_ROOT = nodePath.resolve(import.meta.dirname, '../..');
 const CLI_PATH = nodePath.join(CLI_ROOT, 'dist/cli.js');
 const CANONICAL_SKILLS = nodePath.join(CLI_ROOT, 'templates/skills');
-const PLUGIN_ROOT = nodePath.join(CLI_ROOT, 'codex-plugin');
+const PLUGIN_ROOT = codexAsset();
 const CODEX_WORKFLOW_TREES = ['.agents/skills', '.codex/skills'] as const;
 
 type Contract = () => void;
@@ -271,11 +272,59 @@ When('Safeword generates its Codex plugin skill', function (this: WorkflowWorld)
 Then(
   'the output differs only in supported metadata, scoped invocation, and reference-path adaptations',
   function (this: WorkflowWorld) {
-    assert.deepEqual(this.generatedAssets, [
+    assert.ok(this.generatedAssets);
+    const documents = this.generatedAssets.filter(asset => asset.relativePath.endsWith('.md'));
+    const indexes = this.generatedAssets.filter(asset => !asset.relativePath.endsWith('.md'));
+    assert.deepEqual(
+      indexes.map(asset => asset.relativePath),
+      ['resources/workflow-index.json'],
+    );
+    const [index] = indexes;
+    assert.ok(index);
+    assert.deepEqual(JSON.parse(index.content), {
+      version: 1,
+      workflows: [
+        {
+          name: 'alpha',
+          description: 'Invoke /beta and retain /beta.md',
+          userInvocable: true,
+          allowImplicitInvocation: true,
+          path: 'skills/alpha/SKILL.md',
+          resources: ['skills/alpha/SKILL.md', 'skills/alpha/references/TDD.md'],
+        },
+        {
+          name: 'beta',
+          description: 'Referenced skill',
+          userInvocable: true,
+          allowImplicitInvocation: true,
+          path: 'skills/beta/SKILL.md',
+          resources: ['skills/beta/SKILL.md'],
+        },
+      ],
+    });
+    const adapted = documents.map(({ relativePath, content }) => {
+      const runtime = nodePath.posix.relative(
+        nodePath.posix.dirname(relativePath),
+        'runtime/cli.js',
+      );
+      const introduction = [
+        '## Packaged runtime',
+        '',
+        `Resolve [the bundled Safeword runtime](${runtime}) relative to this containing asset, not the project working directory.`,
+        'Before each shell block, assign SAFEWORD_PLUGIN_RUNTIME to that resolved absolute file path in a separate shell statement ending with a semicolon, then invoke the helper in that same shell call.',
+        'Do not use `SAFEWORD_PLUGIN_RUNTIME=... bun "$SAFEWORD_PLUGIN_RUNTIME" ...`: the shell expands the argument before applying that environment assignment.',
+        'Keep PROJECT_DIR bound to the actual project. Never substitute a project helper or another agent cache.',
+        '',
+        '',
+      ].join('\n');
+      assert.ok(content.includes(introduction), relativePath);
+      return { relativePath, content: content.replace(introduction, '') };
+    });
+    assert.deepEqual(adapted, [
       {
         relativePath: nodePath.join('skills', 'alpha', 'SKILL.md'),
         content:
-          '---\nname: alpha\ndescription: Invoke $safeword:beta and retain /beta.md\n---\n\nRun $safeword:beta, preserve /outside, and consult [TDD](references/TDD.md).\n',
+          '---\nname: alpha\ndescription: Invoke /beta and retain /beta.md\n---\n\nRun $safeword:beta, preserve /outside, and consult [TDD](references/TDD.md).\n',
       },
       {
         relativePath: nodePath.join('skills', 'alpha', 'references', 'TDD.md'),

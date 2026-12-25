@@ -1,12 +1,11 @@
 import { readFileSync } from 'node:fs';
-import nodePath from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-const repoRoot = nodePath.resolve(import.meta.dirname, '../../../..');
+import { testAsset } from '../helpers/claude-candidate.js';
 
 const readRepoFile = (relativePath: string): string =>
-  readFileSync(nodePath.join(repoRoot, relativePath), 'utf8');
+  readFileSync(testAsset(relativePath), 'utf8');
 
 const expectNoHardcodedStableYear = (content: string): void => {
   expect(content).not.toContain('latest stable version 2025');

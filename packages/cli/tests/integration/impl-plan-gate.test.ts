@@ -5,7 +5,6 @@
  * (spec.md present) at implement/done, and exempts tasks, grandfathered
  * tickets, and pre-implement phases. Covers test-definitions.md Rule 3.
  */
-
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
@@ -17,17 +16,17 @@ import {
   createTypeScriptPackageJson,
   initGitRepo,
   removeTemporaryDirectory,
-  setupOrThrow,
   writeTestFile,
 } from '../helpers.js';
+import { prepareLegacyProject } from '../helpers/legacy-project.js';
 
 const shared: { projectDirectory: string } = { projectDirectory: '' };
 
-beforeAll(async () => {
+beforeAll(() => {
   shared.projectDirectory = createTemporaryDirectory();
   createTypeScriptPackageJson(shared.projectDirectory);
   initGitRepo(shared.projectDirectory);
-  await setupOrThrow(shared.projectDirectory);
+  prepareLegacyProject(shared.projectDirectory);
 });
 
 afterAll(() => {

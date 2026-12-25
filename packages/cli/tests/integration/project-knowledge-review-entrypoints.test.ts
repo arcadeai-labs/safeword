@@ -7,16 +7,19 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { reconcile } from '../../src/reconcile.js';
 import { SAFEWORD_SCHEMA } from '../../src/schema.js';
+import { codexAsset } from '../helpers/codex-candidate.js';
+import { codexRuntimeBinding } from '../helpers/codex-runtime-binding.js';
 import {
   CODEX_REVIEW_KNOWLEDGE_RESOLVER,
   GENERATED_CODEX_PLUGIN_ASSETS,
+  readReviewInstructions,
   REVIEW_ENTRYPOINTS,
   REVIEW_KNOWLEDGE_RESOLVER,
 } from '../helpers/review-entrypoints.js';
 
 const RESOLVER_COMMAND = REVIEW_KNOWLEDGE_RESOLVER;
-const BUNDLED_CLI = nodePath.resolve(import.meta.dirname, '../../codex-plugin/runtime/cli.js');
-const BUNDLED_PACKAGE = nodePath.resolve(import.meta.dirname, '../../codex-plugin/package.json');
+const BUNDLED_CLI = codexAsset('runtime/cli.js');
+const BUNDLED_PACKAGE = codexAsset('package.json');
 const CODEX_MARKETPLACE = JSON.parse(
   readFileSync(
     nodePath.resolve(import.meta.dirname, '../../../../.agents/plugins/marketplace.json'),
@@ -60,25 +63,19 @@ const PROJECT_TYPE = {
   scaffoldBddLane: true,
 };
 
-function readEntrypoint(root: string, path: string, resolver: string): string {
-  const absolutePath = nodePath.join(root, path);
-  const entrypoint = readFileSync(absolutePath, 'utf8');
-  if (entrypoint.includes(resolver)) return entrypoint;
-
-  const reference = /@?((?:\.claude|\.safeword)\/skills\/[\w./-]+)/u.exec(entrypoint)?.[1];
-  expect(reference, `entry point ${path} must reference its installed procedure`).toBeDefined();
-  return readFileSync(nodePath.join(root, reference ?? ''), 'utf8');
-}
-
 /**
  * Run what the host is actually told to run. Codex's generated procedure names
  * the versioned bundled CLI followed by `project review-knowledge`; this
  * materializes that exact cache layout and executes the generated command.
  */
-function followCodexResolverInstruction(projectDirectory: string, instructions: string) {
+function followCodexResolverInstruction(
+  projectDirectory: string,
+  instructions: string,
+  asset: string,
+) {
   const pluginName = CODEX_MARKETPLACE.plugins[0]?.name ?? '';
-  const command = `bun "\${CODEX_HOME:-$HOME/.codex}/plugins/cache/${CODEX_MARKETPLACE.name}/${pluginName}/${BUNDLED_VERSION}/runtime/cli.js" ${CODEX_REVIEW_KNOWLEDGE_RESOLVER} --json`;
-  expect(instructions, 'Codex procedure must use the shipped marketplace cache identity').toContain(
+  const command = `bun "$SAFEWORD_PLUGIN_RUNTIME" ${CODEX_REVIEW_KNOWLEDGE_RESOLVER} --json`;
+  expect(instructions, 'Codex procedure must invoke its declared bundled runtime').toContain(
     command,
   );
 
@@ -94,8 +91,11 @@ function followCodexResolverInstruction(projectDirectory: string, instructions: 
   mkdirSync(nodePath.dirname(runtime), { recursive: true });
   copyFileSync(BUNDLED_CLI, runtime);
   copyFileSync(BUNDLED_PACKAGE, nodePath.join(nodePath.dirname(runtime), '../package.json'));
+  const installedAsset = nodePath.join(nodePath.dirname(runtime), '..', asset);
+  mkdirSync(nodePath.dirname(installedAsset), { recursive: true });
+  writeFileSync(installedAsset, instructions);
 
-  return spawnSync(command, {
+  return spawnSync(`${codexRuntimeBinding(installedAsset, runtime)}${command}`, {
     cwd: projectDirectory,
     encoding: 'utf8',
     env: { ...process.env, CODEX_HOME: codexHome },
@@ -170,10 +170,11 @@ describe('installed review entry points resolve current project knowledge', () =
 
   it.each(REVIEW_ENTRYPOINTS)(
     '$host $stage procedure resolves configured sources when its instruction is followed',
-    ({ host, stage, path }) => {
+    entry => {
+      const { host, stage, path } = entry;
       const artifactRoot = host === 'codex' ? codexDistribution : projectDirectory;
       const resolver = resolverFor(host);
-      const instructions = readEntrypoint(artifactRoot, path, resolver);
+      const instructions = readReviewInstructions(artifactRoot, entry);
       expect(instructions).toContain(resolver);
 
       for (const key of ['principles', 'personas', 'surfaces'] as const) {
@@ -185,7 +186,7 @@ describe('installed review entry points resolve current project knowledge', () =
 
       const result =
         host === 'codex'
-          ? followCodexResolverInstruction(projectDirectory, instructions)
+          ? followCodexResolverInstruction(projectDirectory, instructions, path)
           : followResolverInstruction(projectDirectory, instructions);
       expect(result.status, result.stderr).toBe(0);
 

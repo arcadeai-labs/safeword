@@ -20,6 +20,7 @@ import { applyEdits, modify, parse, type ParseError } from 'jsonc-parser';
 import { isDogfoodRepo } from '../../templates/hooks/lib/dogfood.js';
 import { type CliResult, createResult, type Effect, type Finding } from '../cli-protocol/result.js';
 import { writeDurableFile } from '../codex-plugin/durable-write.js';
+import { staleProfileRemoval } from '../lifecycle/profile-removal.js';
 import { canonicalDirectory } from '../utils/fs.js';
 import { compareVersions, isSafePackageVersion } from '../utils/version.js';
 import { VERSION } from '../version.js';
@@ -882,8 +883,8 @@ function ensureMarketplace(
   };
 }
 
-function movesLegacyUserDeclaration(cwd: string, scope: ClaudePluginScope): boolean {
-  const declaration = scope === 'project' ? scopedMarketplaceDeclaration(cwd, 'user') : undefined;
+function movesLegacyUserDeclaration(cwd: string): boolean {
+  const declaration = scopedMarketplaceDeclaration(cwd, 'user');
   // An untrusted pin, such as a newer version, stays put, and Claude refuses the mismatch.
   return (
     declaration !== undefined &&
@@ -893,9 +894,9 @@ function movesLegacyUserDeclaration(cwd: string, scope: ClaudePluginScope): bool
 }
 
 /** What an install will change in the user's own Claude settings, for its preview. */
-export function plannedClaudeUserSettingsEffects(cwd: string, scope: ClaudePluginScope): Effect[] {
+export function plannedClaudeUserSettingsEffects(cwd: string): Effect[] {
   try {
-    return movesLegacyUserDeclaration(cwd, scope) ? [USER_SETTINGS_MOVE_EFFECT] : [];
+    return movesLegacyUserDeclaration(cwd) ? [USER_SETTINGS_MOVE_EFFECT] : [];
   } catch {
     // Unreadable settings change nothing here; the install itself reports them.
     return [];
@@ -912,9 +913,10 @@ function moveLegacyUserDeclaration(
   scope: ClaudePluginScope,
   effects: Effect[],
 ): () => void {
-  const snapshot = movesLegacyUserDeclaration(cwd, scope)
-    ? captureFile(scopedSettingsPath(cwd, 'user'))
-    : undefined;
+  const snapshot =
+    scope === 'project' && movesLegacyUserDeclaration(cwd)
+      ? captureFile(scopedSettingsPath(cwd, 'user'))
+      : undefined;
   if (snapshot?.contents === undefined || snapshot.mode === undefined) {
     return () => {
       // Nothing moved, so nothing to restore.
@@ -1137,11 +1139,18 @@ export function observeApplicableClaudePlugins(cwd: string): ClaudeApplicablePlu
   }
   return {
     status: 'observed',
-    installations: plugins.map(plugin => ({
-      scope: pluginScope(plugin) ?? 'user',
-      plugin,
-      ...observeInstalledPlugin(plugin, projectRoot),
-    })),
+    installations: plugins.map(plugin => scopedInstallation(plugin, projectRoot)),
+  };
+}
+
+function scopedInstallation(
+  plugin: JsonObject,
+  projectRoot: string,
+): ClaudeScopedInstallationObservation {
+  return {
+    scope: pluginScope(plugin) ?? 'user',
+    plugin,
+    ...observeInstalledPlugin(plugin, projectRoot),
   };
 }
 
@@ -1258,7 +1267,7 @@ export function claudeInstallRequiresMutation(cwd: string, scope: ClaudePluginSc
     const projectRoot = canonicalClaudeProjectRoot(cwd);
     if (observeClaudeProfile(projectRoot, scope).health !== 'current') return true;
     const marketplace = observeMarketplace(projectRoot, scope, []);
-    if (!marketplaceIsCurrent(marketplace) || movesLegacyUserDeclaration(projectRoot, scope)) {
+    if (!marketplaceIsCurrent(marketplace) || movesLegacyUserDeclaration(projectRoot)) {
       return true;
     }
     const settings = readScopedSettings(projectRoot, scope);
@@ -1287,7 +1296,7 @@ function releasedPluginFindings(plugin: JsonObject | undefined): Finding[] {
   ];
 }
 
-export function installClaudePlugin(cwd: string, scope: ClaudePluginScope = 'project'): CliResult {
+export function installClaudePlugin(cwd: string, scope: ClaudePluginScope = 'user'): CliResult {
   const effects: Effect[] = [];
   let marketplaceReplacement: MarketplaceReplacement | undefined;
   try {
@@ -1345,7 +1354,8 @@ export function installClaudePlugin(cwd: string, scope: ClaudePluginScope = 'pro
 
 export function uninstallClaudePlugin(
   cwd: string,
-  scope: ClaudePluginScope = 'project',
+  scope: ClaudePluginScope,
+  expected: unknown,
 ): CliResult {
   const effects: Effect[] = [];
   try {
@@ -1353,7 +1363,11 @@ export function uninstallClaudePlugin(
     // same canonical root install used before looking the plugin up.
     const projectRoot = canonicalClaudeProjectRoot(cwd);
     assertSupportedHost(projectRoot);
-    if (safewordPlugin(pluginEntries(projectRoot, effects), scope, projectRoot) === undefined) {
+    const plugin = safewordPlugin(pluginEntries(projectRoot, effects), scope, projectRoot);
+    const current = plugin ? scopedInstallation(plugin, projectRoot) : { health: 'missing' };
+    const stale = staleProfileRemoval('claude', expected, current);
+    if (stale) return stale;
+    if (!plugin) {
       return createResult({
         state: 'healthy',
         data: { command: 'claude uninstall', plugin: CLAUDE_PLUGIN_ID, scope },
@@ -1377,7 +1391,7 @@ export function uninstallClaudePlugin(
       effects: { destructive: effects },
       recovery: [
         {
-          command: `safeword install --agents=claude --scope ${scope}`,
+          command: 'safeword claude install',
           description: 'Reinstall the Claude plugin if this removal must be reversed.',
           requiresHuman: true,
         },
@@ -1397,7 +1411,7 @@ export function uninstallClaudePlugin(
       errors: [{ code: failure.code, message: failure.message, retryable: true }],
       recovery: [
         {
-          command: `safeword install --agents=claude --scope ${scope}`,
+          command: 'safeword claude install',
           description: 'Repair or restore the Claude plugin.',
           requiresHuman: true,
         },

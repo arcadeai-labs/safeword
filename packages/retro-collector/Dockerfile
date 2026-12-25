@@ -2,6 +2,7 @@ FROM oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb472
 
 WORKDIR /workspace
 COPY package.json bun.lock tsconfig.json ./
+COPY patches/ patches/
 COPY packages/cli/package.json packages/cli/package.json
 COPY packages/retro-collector/package.json packages/retro-collector/package.json
 COPY packages/retro-relay/package.json packages/retro-relay/package.json
