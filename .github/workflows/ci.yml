@@ -404,7 +404,7 @@ jobs:
         # (.project/architecture.generated.md) is stale — i.e. the commit-time
         # auto-fix hook was bypassed or a doc was hand-committed out of band.
         # Honors the per-project opt-out (architectureDocEnforcement: false).
-        run: bun packages/cli/src/cli.ts architecture --check
+        run: bun packages/cli/src/cli.ts project architecture --check
 
       - name: Duplicate ticket-ID guard
         # ticket 158: two ticket folders with the same `id:` frontmatter is

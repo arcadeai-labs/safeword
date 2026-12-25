@@ -7,7 +7,6 @@ import process from 'node:process';
 import { describe, expect, it } from 'vitest';
 
 import { repoRoot } from './helpers';
-import { candidatePlugin } from './helpers/claude-candidate.js';
 import { codexAsset } from './helpers/codex-candidate.js';
 
 const templatesDirectory = nodePath.join(repoRoot, 'packages/cli/templates');
@@ -30,36 +29,6 @@ const auditForms: [string, string][] = [['audit-skill', auditSkill]];
 const skillForms: [string, string][] = [
   ['verify-skill', verifySkill],
   ['audit-skill', auditSkill],
-];
-
-const selfReviewCommands: [string, string][] = [
-  [
-    'template self-review command',
-    readFileSync(nodePath.join(templatesDirectory, 'commands/self-review.md'), 'utf8'),
-  ],
-  [
-    'dogfood cursor self-review command',
-    readFileSync(nodePath.join(repoRoot, '.cursor/commands/self-review.md'), 'utf8'),
-  ],
-];
-
-const selfReviewForms: [string, string][] = [
-  [
-    'template self-review skill',
-    readFileSync(nodePath.join(templatesDirectory, 'skills/self-review/SKILL.md'), 'utf8'),
-  ],
-  [
-    'dogfood claude self-review skill',
-    readFileSync(nodePath.join(repoRoot, '.claude/skills/self-review/SKILL.md'), 'utf8'),
-  ],
-  [
-    'native Claude self-review skill',
-    readFileSync(nodePath.join(candidatePlugin, 'skills/self-review/SKILL.md'), 'utf8'),
-  ],
-  [
-    'native Codex self-review skill',
-    readFileSync(codexAsset('internal/self-review/SKILL.md'), 'utf8'),
-  ],
 ];
 
 describe('skill-invocation log: helper invocation in /verify and /audit (147)', () => {
@@ -268,26 +237,5 @@ describe('audit drift check resolves the local safeword CLI, not @latest (#264)'
       '"$SAFEWORD_RUNTIME" "$SAFEWORD_PLUGIN_CLI" project sync-config --check --json',
     );
     expect(script).not.toContain('bunx safeword');
-  });
-});
-
-describe('self-review stamps after the review', () => {
-  it.each(selfReviewCommands)('%s delegates to the skill that owns stamping', (_name, content) => {
-    const body = content.split('---', 3)[2];
-    expect(body?.trim()).toBe(
-      'Read and follow the instructions in .safeword/skills/self-review/SKILL.md',
-    );
-    expect(
-      readFileSync(nodePath.join(repoRoot, '.safeword/skills/self-review/SKILL.md'), 'utf8'),
-    ).toBe(readFileSync(nodePath.join(templatesDirectory, 'skills/self-review/SKILL.md'), 'utf8'));
-  });
-
-  it.each(selfReviewForms)('%s calls the stamp helper after the review', (_name, content) => {
-    expect(content.split('\n').some(line => line.trimStart().startsWith('!`'))).toBe(false);
-    const reviewStart = content.indexOf('## Review the spec');
-    const stampCommand = content.search(/write-review-stamp(?:\.ts"?| --) spec$/mu);
-    expect(reviewStart).toBeGreaterThanOrEqual(0);
-    expect(stampCommand).toBeGreaterThan(reviewStart);
-    expect(content).toContain('[skill-invocation-log] review stamped for spec.md ✓');
   });
 });

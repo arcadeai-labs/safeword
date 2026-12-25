@@ -50,7 +50,8 @@ describe('selfReport (QYYC5Y)', () => {
     recordSignal(projectDirectory, 's2', { source: 'check', exitCode: 1 }, '1');
 
     const result = await runCli([
-      'self-report',
+      'retro',
+      'signals',
       '--no-input',
       '--offline',
       '--cwd',
@@ -61,7 +62,6 @@ describe('selfReport (QYYC5Y)', () => {
     expect(out).toContain('2 signature(s)');
     expect(out).toContain('2×  unknown:TypeError@post-tool-quality');
     expect(out).toContain('1×  unknown:exit1@check');
-    expect(result.stderr).toContain('deprecated');
   });
 
   it('emits the legacy raw JSON format under --format json', async () => {
@@ -73,7 +73,8 @@ describe('selfReport (QYYC5Y)', () => {
     );
 
     const result = await runCli([
-      'self-report',
+      'retro',
+      'signals',
       '--format',
       'json',
       '--no-input',
@@ -100,7 +101,8 @@ describe('selfReport (QYYC5Y)', () => {
     );
 
     const result = await runCli([
-      'self-report',
+      'retro',
+      'signals',
       '--format',
       'issue',
       '--no-input',

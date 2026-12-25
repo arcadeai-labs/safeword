@@ -214,7 +214,16 @@ describe('quality-review regressions for the public CLI boundary', () => {
     mkdirSync(nodePath.join(directory, '.safeword'));
 
     const result = await runCli(
-      ['remove', '--full', '--json', '--no-input', '--offline', '--cwd', directory],
+      [
+        'uninstall',
+        '--agents=none',
+        '--full',
+        '--json',
+        '--no-input',
+        '--offline',
+        '--cwd',
+        directory,
+      ],
       { cwd: directory },
     );
 
@@ -421,8 +430,7 @@ describe('quality-review regressions for the public CLI boundary', () => {
   it.each([
     ['codex', 'migrate', '--finalize', '--yes', '--plan', '--definitely-invalid'],
     ['codex', 'recover', '--yes', '--plan', '--definitely-invalid'],
-    ['reset', '--yes', '--plan', '--definitely-invalid'],
-    ['migrate', 'codex-plugin', '--finalize', '--yes', '--plan', '--definitely-invalid'],
+    ['uninstall', '--agents=none', '--yes', '--plan', '--definitely-invalid'],
   ])('rejects an option token swallowed as a malformed plan identity: %j', async (...argv) => {
     const directory = createTemporaryDirectory();
     const result = await runCli([...argv, '--json', '--no-input', '--cwd', directory]);
@@ -497,9 +505,12 @@ describe('quality-review regressions for the public CLI boundary', () => {
     const directory = createTemporaryDirectory();
     blockScan(nodePath.join(directory, '.safeword'), 'hooks');
 
-    const result = await runCli(['remove', '--json', '--no-input', '--cwd', directory], {
-      cwd: directory,
-    });
+    const result = await runCli(
+      ['uninstall', '--agents=none', '--json', '--no-input', '--cwd', directory],
+      {
+        cwd: directory,
+      },
+    );
 
     expect(result).toMatchObject({ exitCode: 1, stderr: '' });
     expect(JSON.parse(result.stdout)).toMatchObject({

@@ -2,6 +2,7 @@
 // Safeword: Pre-work reminders (UserPromptSubmit)
 // Injects propose-and-converge principles + phase-aware status reminder
 
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 import {
@@ -54,7 +55,8 @@ if (!existsSync(safewordDirectory)) {
 // situational tail, and the two are concatenated at output. Keeping them apart
 // means no push into `lines` can displace an anchor.
 const anchors = ['- Contribute before asking. Embed open questions in your contribution.'];
-const lines: string[] = [];
+const reminderLines: string[] = [];
+const oneShotLines: string[] = [];
 
 // Effective Clarify phase: the active in-progress ticket's phase, else undefined
 // (no ticket, pre-classify, or a ticket that isn't in_progress — all treated as
@@ -62,28 +64,30 @@ const lines: string[] = [];
 let effectivePhase: string | undefined;
 
 // Phase-aware reminder from quality state (compressed cognitive state — one line)
+const hasSessionId = typeof input.session_id === 'string' && input.session_id.trim().length > 0;
 const stateFile = getStateFilePath(projectDirectory, input.session_id);
+let parsedState: QualityState | undefined;
+let stateDirty = false;
+let derivationSucceeded = false;
 
 if (existsSync(stateFile)) {
   // The state file is shared by quality hooks; its on-disk shape is the
   // QualityState contract. Keep the runtime parse/error boundary below because
   // a stale or malformed file must never block the core prompt guidance.
-  let state: QualityState | undefined;
-  let stateDirty = false;
   try {
-    state = JSON.parse(readFileSync(stateFile, 'utf8')) as QualityState;
+    parsedState = JSON.parse(readFileSync(stateFile, 'utf8')) as QualityState;
 
     // A real UserPromptSubmit boundary consumes the quiet period after a
     // generic Stop review. Clear it before deriving this prompt's reminders so
     // the following edited-work turn is eligible for normal review again.
-    if (state.stopQualityReviewAwaitingUserPrompt === true) {
-      state.stopQualityReviewAwaitingUserPrompt = false;
+    if (parsedState.stopQualityReviewAwaitingUserPrompt === true) {
+      parsedState.stopQualityReviewAwaitingUserPrompt = false;
       stateDirty = true;
     }
 
-    if (state.activeTicket) {
+    if (parsedState.activeTicket) {
       // Derive phase from ticket file (not cache) — freshness check
-      const ticketInfo = getTicketInfo(projectDirectory, state.activeTicket);
+      const ticketInfo = getTicketInfo(projectDirectory, parsedState.activeTicket);
       const phase = ticketInfo.phase;
       const isActive = ticketInfo.status === 'in_progress';
 
@@ -120,28 +124,28 @@ if (existsSync(stateFile)) {
         // reads in names, not the opaque ID — recognition over recall. The slug
         // is derived once in getTicketInfo and shared with the compaction hook.
         const ticketSlug = ticketInfo.slug;
-        lines.push(
-          `- Ticket: ${ticketSlug ? `${ticketSlug} (${state.activeTicket})` : state.activeTicket}`,
+        reminderLines.push(
+          `- Ticket: ${ticketSlug ? `${ticketSlug} (${parsedState.activeTicket})` : parsedState.activeTicket}`,
         );
 
         if (phase === 'define-behavior' && ticketInfo.type === 'feature' && ticketInfo.folder) {
           const readiness = evaluateFeatureTicketReadiness(projectDirectory, ticketInfo.folder);
           if (!readiness.ok) {
-            lines.push(`- ${formatFeatureTicketReadiness(readiness)}`);
+            reminderLines.push(`- ${formatFeatureTicketReadiness(readiness)}`);
           }
         }
 
         const reminder = reminders[phase];
         if (reminder) {
-          lines.push(`- ${reminder}`);
+          reminderLines.push(`- ${reminder}`);
         }
 
         // Layer 1: Session-scoped failure injection — parenthetical from recentFailures
-        const failures: FailureEntry[] = state.recentFailures ?? [];
+        const failures: FailureEntry[] = parsedState.recentFailures ?? [];
         if (failures.length > 0) {
           const injection = getFailureInjection(failures, phase);
           if (injection) {
-            lines.push(`- ${injection}`);
+            reminderLines.push(`- ${injection}`);
           }
         }
 
@@ -153,48 +157,50 @@ if (existsSync(stateFile)) {
           projectDirectory,
           ticketInfo.folder ?? '',
           ticketInfo.type,
-          state.replanPromptedHead,
+          parsedState.replanPromptedHead,
         );
         if (replan) {
-          lines.push(`- ${replan.line}`);
-          state.replanPromptedHead = replan.headSha;
+          oneShotLines.push(`- ${replan.line}`);
+          parsedState.replanPromptedHead = replan.headSha;
           stateDirty = true;
         }
       } else {
-        lines.push(
+        reminderLines.push(
           '- No active ticket. Classify (patch/task/feature/epic) before starting. For features, run `/bdd`.',
         );
       }
     } else {
-      lines.push('- No active ticket. Classify (patch/task/feature/epic) before starting.');
+      reminderLines.push('- No active ticket. Classify (patch/task/feature/epic) before starting.');
     }
 
     // One-shot reminder: verify novel research claims before building on them.
     // Atomic move pending → acknowledged so the setter's dedup still works
     // after the nudge has been shown (ticket 4N5Y28).
-    const rawPending: unknown[] = Array.isArray(state.learningsNudgesPending)
-      ? state.learningsNudgesPending
+    const rawPending: unknown[] = Array.isArray(parsedState.learningsNudgesPending)
+      ? parsedState.learningsNudgesPending
       : [];
     const pending = rawPending.filter((value): value is string => typeof value === 'string');
     if (pending.length > 0) {
       const files = pending.map(f => f.split('/').pop() ?? f).join(', ');
-      lines.push(
+      oneShotLines.push(
         `- Novel claim detected in ${files} — verify with /quality-review before building on it.`,
       );
-      state.learningsNudgesAcknowledged ??= [];
-      state.learningsNudgesAcknowledged.push(...pending);
-      state.learningsNudgesPending = [];
+      parsedState.learningsNudgesAcknowledged ??= [];
+      parsedState.learningsNudgesAcknowledged.push(...pending);
+      parsedState.learningsNudgesPending = [];
       stateDirty = true;
     }
+
+    derivationSucceeded = true;
   } catch {
     // State file corrupted or unreadable — skip reminder, keep core principles
   } finally {
     // A reminder failure after the boundary is observed must not keep the
     // session in its quiet period. Keep the prompt hook best-effort if the
     // final state write itself fails.
-    if (stateDirty && state !== undefined) {
+    if (!derivationSucceeded && stateDirty && parsedState !== undefined) {
       try {
-        writeFileSync(stateFile, JSON.stringify(state, null, 2));
+        writeFileSync(stateFile, JSON.stringify(parsedState, null, 2));
       } catch {
         // State write failed — preserve core prompt guidance
       }
@@ -207,7 +213,7 @@ if (existsSync(stateFile)) {
 // phase is under way. Fires whether or not a state file exists, so the
 // motivating first-turn / pre-classify case is covered.
 if (shouldSurfaceReadiness(effectivePhase)) {
-  lines.push(`- ${READINESS_POINTER}`);
+  reminderLines.push(`- ${READINESS_POINTER}`);
 }
 
 // Layer 3: Cross-session escalation suggestion from counter file
@@ -220,7 +226,7 @@ try {
     if (counter.count >= ESCALATION_THRESHOLD && sinceLastSuggestion >= ESCALATION_THRESHOLD) {
       const suggestion = getEscalationSuggestion(pattern, counter.count);
       if (suggestion) {
-        lines.push(`- ${suggestion}`);
+        oneShotLines.push(`- ${suggestion}`);
         counter.countAtLastSuggestion = counter.count;
         countersUpdated = true;
       }
@@ -234,8 +240,32 @@ try {
   // Counter file missing or corrupted — skip escalation
 }
 
-lines.push('- Avoid bloat.');
-console.log([...anchors, ...lines].join('\n'));
+const steadyLines = [...anchors, ...reminderLines];
+const reminderKey = createHash('sha256').update(steadyLines.join('\n')).digest('hex').slice(0, 16);
+const suppressSteadyReminders =
+  hasSessionId && derivationSucceeded && parsedState?.lastPromptReminderKey === reminderKey;
+
+if (hasSessionId && derivationSucceeded && parsedState !== undefined) {
+  if (parsedState.lastPromptReminderKey !== reminderKey) {
+    parsedState.lastPromptReminderKey = reminderKey;
+    stateDirty = true;
+  }
+  if (stateDirty) {
+    try {
+      writeFileSync(stateFile, JSON.stringify(parsedState, null, 2));
+    } catch {
+      // State write failed — preserve core prompt guidance
+    }
+  }
+}
+
+const outputLines = suppressSteadyReminders
+  ? oneShotLines
+  : [...steadyLines, ...oneShotLines, '- Avoid bloat.'];
+
+if (outputLines.length > 0) {
+  console.log(outputLines.join('\n'));
+}
 
 function tddNextStep(step: string): string {
   const next: Record<string, string> = {

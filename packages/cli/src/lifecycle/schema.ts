@@ -122,6 +122,11 @@ export function projectLifecycleSchema(
   operation: 'check' | 'install' | 'uninstall' = 'check',
   remainingNativeProfile = false,
 ): SafewordSchema {
+  if (operation === 'uninstall' && agents.length === 0) {
+    // Project-only removal must not claim host files just because their names
+    // match a former integration's templates.
+    return withSelectedOwnedPaths(schemaForProjectSurfaces(SAFEWORD_SCHEMA, ['core']));
+  }
   const claudeDeliverySchema = schemaForClaudeDelivery(cwd);
   const selected = new Set(agents);
   const legacyClaudeInstalled = hasLegacyClaudeDelivery(claudeDeliverySchema);
@@ -129,8 +134,7 @@ export function projectLifecycleSchema(
   const selectedSchema = selectedDeliverySchema(claudeDeliverySchema, selected);
   const deliverySchema = schemaForCodexDelivery(cwd, selectedSchema);
   const surfaceSchema = schemaForProjectSurfaces(deliverySchema, selectedProjectSurfaces(selected));
-  // `--agents=none` explicitly removes project enrollment, not a host profile.
-  if (operation === 'uninstall' && selected.size > 0) {
+  if (operation === 'uninstall') {
     const retained = retainedHostUninstallSchema(
       surfaceSchema,
       selected,

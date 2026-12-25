@@ -70,7 +70,7 @@ When(
         break;
       case 'upgrade': {
         const before = readFileSync(fixture.config);
-        const result = fixture.run('upgrade');
+        const result = fixture.run('install');
         assert.equal(result.changed, false);
         assert.equal(result.state, 'healthy');
         assert.deepEqual(readFileSync(fixture.config), before);

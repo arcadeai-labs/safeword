@@ -71,5 +71,5 @@ export default {
       `sh -c 'if command -v shellcheck >/dev/null 2>&1; then shellcheck "$@"; else echo "shellcheck not installed; skipping (CI runs it strictly)"; fi' --`,
       files,
     ),
-  '*.feature': ['bun packages/cli/src/cli.ts lint-gherkin'],
+  '*.feature': ['bun packages/cli/src/cli.ts project lint-gherkin'],
 };

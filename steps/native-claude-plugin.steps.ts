@@ -1457,7 +1457,7 @@ Given('a project that has never installed Safeword', function (this: NativeClaud
 
 When('safeword setup runs for native Claude delivery', function (this: NativeClaudePluginWorld) {
   assert.ok(this.lifecycle);
-  this.lifecycle.result = runLifecycleCommand(this, ['setup', '--agents=claude']);
+  this.lifecycle.result = runLifecycleCommand(this, ['install', '--agents=claude']);
 });
 
 Then('project-owned Safeword state is created', function (this: NativeClaudePluginWorld) {
@@ -1681,7 +1681,7 @@ Given(
 
 When('ordinary safeword setup upgrades the project', function (this: NativeClaudePluginWorld) {
   assert.ok(this.lifecycle);
-  this.lifecycle.result = runLifecycleCommand(this, ['setup', '--agents=claude']);
+  this.lifecycle.result = runLifecycleCommand(this, ['install', '--agents=claude']);
 });
 
 Then(
@@ -2175,7 +2175,7 @@ Given(
 
 When('safeword setup runs again', function (this: NativeClaudePluginWorld) {
   assert.ok(this.lifecycle);
-  this.lifecycle.result = runLifecycleCommand(this, ['setup', '--agents=claude']);
+  this.lifecycle.result = runLifecycleCommand(this, ['install', '--agents=claude']);
 });
 
 Then(

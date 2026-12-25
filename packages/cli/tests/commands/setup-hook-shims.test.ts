@@ -50,7 +50,7 @@ describe('setup: husky hook shims (ZJMZ50 slice 3)', () => {
   it('appends both shims without losing user hook content (TB1.R1)', async () => {
     seedHuskyHost();
 
-    const result = await runCli(['setup'], { cwd: dir });
+    const result = await runCli(['install'], { cwd: dir });
 
     expect(result.exitCode).toBe(0);
     const preCommit = readTestFile(dir, '.husky/pre-commit');
@@ -62,7 +62,7 @@ describe('setup: husky hook shims (ZJMZ50 slice 3)', () => {
   it('creates a missing pre-push beside an existing pre-commit (TB1.R1)', async () => {
     seedHuskyHost();
 
-    await runCli(['setup'], { cwd: dir });
+    await runCli(['install'], { cwd: dir });
 
     expect(fileExists(dir, '.husky/pre-push')).toBe(true);
     expect(readTestFile(dir, '.husky/pre-push')).toContain(PUSH_SHIM);
@@ -70,12 +70,12 @@ describe('setup: husky hook shims (ZJMZ50 slice 3)', () => {
 
   it('a second setup run is byte-identical and keeps exactly one shim (TB1.R2)', async () => {
     seedHuskyHost();
-    await runCli(['setup'], { cwd: dir });
+    await runCli(['install'], { cwd: dir });
     const preCommitAfterFirst = readTestFile(dir, '.husky/pre-commit');
     const prePushAfterFirst = readTestFile(dir, '.husky/pre-push');
     expect(preCommitAfterFirst).toContain(COMMIT_SHIM);
 
-    await runCli(['setup'], { cwd: dir });
+    await runCli(['install'], { cwd: dir });
 
     expect(readTestFile(dir, '.husky/pre-commit')).toBe(preCommitAfterFirst);
     expect(readTestFile(dir, '.husky/pre-push')).toBe(prePushAfterFirst);
@@ -84,9 +84,9 @@ describe('setup: husky hook shims (ZJMZ50 slice 3)', () => {
 
   it('upgrade over installed shims adds no duplicate (TB1.R2)', async () => {
     seedHuskyHost();
-    await runCli(['setup'], { cwd: dir });
+    await runCli(['install'], { cwd: dir });
 
-    const result = await runCli(['upgrade'], { cwd: dir });
+    const result = await runCli(['install'], { cwd: dir });
 
     expect(result.exitCode).toBe(0);
     expect(count(readTestFile(dir, '.husky/pre-commit'), COMMIT_SHIM)).toBe(1);
@@ -96,7 +96,7 @@ describe('setup: husky hook shims (ZJMZ50 slice 3)', () => {
   it('reset restores a pre-existing hook byte-for-byte (TB1.R5)', async () => {
     seedHuskyHost();
     const before = readTestFile(dir, '.husky/pre-commit');
-    await runCli(['setup'], { cwd: dir });
+    await runCli(['install'], { cwd: dir });
     expect(readTestFile(dir, '.husky/pre-commit')).toContain(COMMIT_SHIM);
 
     const result = await runConfirmedRemoval(dir);
@@ -107,7 +107,7 @@ describe('setup: husky hook shims (ZJMZ50 slice 3)', () => {
 
   it('reset removes a hook file that setup alone created (TB1.R5)', async () => {
     seedHuskyHost();
-    await runCli(['setup'], { cwd: dir });
+    await runCli(['install'], { cwd: dir });
     expect(readTestFile(dir, '.husky/pre-push')).toContain(PUSH_SHIM);
 
     await runConfirmedRemoval(dir);
@@ -117,7 +117,7 @@ describe('setup: husky hook shims (ZJMZ50 slice 3)', () => {
 
   it('reset spares hook lines the user added after setup (TB1.R5)', async () => {
     seedHuskyHost();
-    await runCli(['setup'], { cwd: dir });
+    await runCli(['install'], { cwd: dir });
     expect(readTestFile(dir, '.husky/pre-commit')).toContain(COMMIT_SHIM);
     const patched = readTestFile(dir, '.husky/pre-commit');
     writeTestFile(dir, '.husky/pre-commit', `${patched}npm run docs-check\n`);
@@ -133,14 +133,14 @@ describe('setup: husky hook shims (ZJMZ50 slice 3)', () => {
     // An install whose shim line came from an "older safeword": same marker,
     // different command line.
     seedHuskyHost();
-    await runCli(['setup'], { cwd: dir });
+    await runCli(['install'], { cwd: dir });
     writeTestFile(
       dir,
       '.husky/pre-commit',
       `${USER_LINE}\nnpx safeword boundary --legacy-flag || true # Safeword boundary gate: warn-only\n`,
     );
 
-    const result = await runCli(['upgrade'], { cwd: dir });
+    const result = await runCli(['install'], { cwd: dir });
 
     expect(result.exitCode).toBe(0);
     const preCommit = readTestFile(dir, '.husky/pre-commit');
@@ -152,10 +152,10 @@ describe('setup: husky hook shims (ZJMZ50 slice 3)', () => {
 
   it('a deleted shim line returns on upgrade (SM1.R1)', async () => {
     seedHuskyHost();
-    await runCli(['setup'], { cwd: dir });
+    await runCli(['install'], { cwd: dir });
     writeTestFile(dir, '.husky/pre-commit', `${USER_LINE}\n`);
 
-    await runCli(['upgrade'], { cwd: dir });
+    await runCli(['install'], { cwd: dir });
 
     expect(readTestFile(dir, '.husky/pre-commit')).toContain(COMMIT_SHIM);
   });
@@ -166,14 +166,14 @@ describe('setup: husky hook shims (ZJMZ50 slice 3)', () => {
     // accidentally-committable audit file (quality-review, PR #938).
     seedHuskyHost();
 
-    await runCli(['setup'], { cwd: dir });
+    await runCli(['install'], { cwd: dir });
 
     expect(readTestFile(dir, '.gitignore')).toContain('.safeword/boundary-audit.jsonl');
   });
 
   it('a host without husky gets no .husky hook files (world gate)', async () => {
     // No .husky dir seeded: bare world — create-if-absent must not fire.
-    const result = await runCli(['setup'], { cwd: dir });
+    const result = await runCli(['install'], { cwd: dir });
 
     expect(result.exitCode).toBe(0);
     expect(fileExists(dir, '.husky/pre-commit')).toBe(false);

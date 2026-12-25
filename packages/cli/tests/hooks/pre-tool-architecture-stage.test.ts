@@ -132,7 +132,7 @@ describe('pre-tool architecture staging hook', () => {
     try {
       git('clone', '--quiet', '--no-local', directory, cleanCheckout);
 
-      const check = await runCli(['architecture', '--check'], { cwd: cleanCheckout });
+      const check = await runCli(['project', 'architecture', '--check'], { cwd: cleanCheckout });
 
       expect(check.exitCode).toBe(0);
     } finally {
@@ -163,7 +163,7 @@ describe('pre-tool architecture staging hook', () => {
       try {
         git('clone', '--quiet', '--no-local', directory, cleanCheckout);
 
-        const check = await runCli(['architecture', '--check'], { cwd: cleanCheckout });
+        const check = await runCli(['project', 'architecture', '--check'], { cwd: cleanCheckout });
 
         expect(check.exitCode).toBe(0);
       } finally {
@@ -193,7 +193,7 @@ describe('pre-tool architecture staging hook', () => {
     try {
       git('clone', '--quiet', '--no-local', directory, cleanCheckout);
 
-      const check = await runCli(['architecture', '--check'], { cwd: cleanCheckout });
+      const check = await runCli(['project', 'architecture', '--check'], { cwd: cleanCheckout });
 
       expect(check.exitCode).toBe(0);
       expect(
@@ -211,7 +211,7 @@ describe('pre-tool architecture staging hook', () => {
       nodePath.join(directory, 'src', 'drafts', 'index.ts'),
       'export const drafts = true;\n',
     );
-    const generate = await runCli(['architecture'], { cwd: directory });
+    const generate = await runCli(['project', 'architecture'], { cwd: directory });
     expect(generate.exitCode).toBe(0);
     writeFileSync(
       documentPath,
@@ -234,7 +234,7 @@ describe('pre-tool architecture staging hook', () => {
     try {
       git('clone', '--quiet', '--no-local', directory, cleanCheckout);
 
-      const check = await runCli(['architecture', '--check'], { cwd: cleanCheckout });
+      const check = await runCli(['project', 'architecture', '--check'], { cwd: cleanCheckout });
 
       expect(check.exitCode).toBe(0);
     } finally {
@@ -259,7 +259,7 @@ describe('pre-tool architecture staging hook', () => {
     try {
       git('clone', '--quiet', '--no-local', directory, cleanCheckout);
 
-      const check = await runCli(['architecture', '--check'], { cwd: cleanCheckout });
+      const check = await runCli(['project', 'architecture', '--check'], { cwd: cleanCheckout });
 
       expect(check.exitCode).toBe(0);
     } finally {
@@ -304,7 +304,7 @@ describe('pre-tool architecture staging hook', () => {
     try {
       git('clone', '--quiet', '--no-local', directory, cleanCheckout);
 
-      const check = await runCli(['architecture', '--check'], { cwd: cleanCheckout });
+      const check = await runCli(['project', 'architecture', '--check'], { cwd: cleanCheckout });
 
       expect(check.exitCode).toBe(0);
     } finally {
@@ -337,7 +337,7 @@ describe('pre-tool architecture staging hook', () => {
     try {
       git('clone', '--quiet', '--no-local', directory, cleanCheckout);
 
-      const check = await runCli(['architecture', '--check'], { cwd: cleanCheckout });
+      const check = await runCli(['project', 'architecture', '--check'], { cwd: cleanCheckout });
 
       expect(check.exitCode).toBe(0);
       expect(
@@ -382,7 +382,7 @@ describe('pre-tool architecture staging hook', () => {
     try {
       git('clone', '--quiet', '--no-local', directory, cleanCheckout);
 
-      const check = await runCli(['architecture', '--check'], { cwd: cleanCheckout });
+      const check = await runCli(['project', 'architecture', '--check'], { cwd: cleanCheckout });
 
       expect(check.exitCode).toBe(0);
       expect(
@@ -456,7 +456,9 @@ describe('pre-tool architecture staging hook', () => {
         try {
           execFileSync('git', ['clone', '--quiet', '--no-local', targetDirectory, cleanCheckout]);
 
-          const check = await runCli(['architecture', '--check'], { cwd: cleanCheckout });
+          const check = await runCli(['project', 'architecture', '--check'], {
+            cwd: cleanCheckout,
+          });
 
           expect(check.exitCode).toBe(0);
         } finally {

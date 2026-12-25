@@ -300,7 +300,6 @@ const CURSOR_COMMAND_WRAPPER_OWNED_FILES: Record<string, FileDefinition> = Objec
     'testing',
     'explain',
     'verify',
-    'self-review',
     'review-spec',
     'cleanup-zombies',
     'lint',
@@ -337,7 +336,6 @@ const CURSOR_SHARED_SKILL_FILES = [
   'retro-filer/SKILL.md',
   'review-spec/SKILL.md',
   'review-spec/REVIEW.md',
-  'self-review/SKILL.md',
   'spike/SKILL.md',
   'tdd-review/SKILL.md',
   'testing/SKILL.md',
@@ -825,6 +823,15 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/.gherkin-lintrc',
     // Merged into session-auto-upgrade.ts — check + apply now run in one pass (XQ9CXA)
     '.safeword/hooks/session-update-check.ts',
+    // Retired legacy template, dormant Cursor nudge adapter, and duplicate JS bypass warn hook
+    '.safeword/templates/feature-spec-template.md',
+    '.safeword/hooks/cursor/post-tool-skill-nudge.ts',
+    '.safeword/hooks/post-tool-bypass-warn.ts',
+    '.safeword/hooks/lib/retrospective-gate.ts',
+    '.safeword/hooks/lib/retrospective-annotation.ts',
+    '.claude/skills/self-review/SKILL.md',
+    '.safeword/skills/self-review/SKILL.md',
+    '.cursor/commands/self-review.md',
     // Legacy Codex assets are intentionally absent. Generic maintenance must
     // preserve them until explicit, proof-gated migration finalization.
   ],
@@ -868,6 +875,8 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.claude/skills/safeword-quality-reviewing',
     '.claude/skills/safeword-refactoring',
     '.claude/skills/safeword-bdd-orchestrating',
+    '.claude/skills/self-review',
+    '.safeword/skills/self-review',
     // Legacy Codex skill directories remain until explicit migration finalization.
   ],
 
@@ -977,11 +986,7 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
       template: 'hooks/lib/skill-invocation-log.ts',
     },
     '.safeword/hooks/lib/parse-annotation.ts': { template: 'hooks/lib/parse-annotation.ts' },
-    '.safeword/hooks/lib/retrospective-gate.ts': { template: 'hooks/lib/retrospective-gate.ts' },
     '.safeword/hooks/lib/safeword-cli.ts': { template: 'hooks/lib/safeword-cli.ts' },
-    '.safeword/hooks/lib/retrospective-annotation.ts': {
-      template: 'hooks/lib/retrospective-annotation.ts',
-    },
     '.safeword/hooks/lib/jtbd.ts': { template: 'hooks/lib/jtbd.ts' },
     '.safeword/hooks/lib/phase-provenance.ts': { template: 'hooks/lib/phase-provenance.ts' },
     '.safeword/hooks/lib/impl-plan.ts': { template: 'hooks/lib/impl-plan.ts' },
@@ -1094,9 +1099,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/post-tool-skill-nudge.ts': {
       template: 'hooks/post-tool-skill-nudge.ts',
     },
-    '.safeword/hooks/post-tool-bypass-warn.ts': {
-      template: 'hooks/post-tool-bypass-warn.ts',
-    },
     '.safeword/hooks/pre-tool-quality.ts': {
       template: 'hooks/pre-tool-quality.ts',
     },
@@ -1175,9 +1177,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     },
     '.safeword/templates/ticket-template.md': {
       template: 'doc-templates/ticket-template.md',
-    },
-    '.safeword/templates/feature-spec-template.md': {
-      template: 'doc-templates/feature-spec-template.md',
     },
     // Per-ticket impl-plan.md scaffold (ticket XDNSZA) — authored at
     // the plan-implementation phase, validated by the stop hook's impl-plan gate.
@@ -1304,7 +1303,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.claude/skills/closeout/SKILL.md': { template: 'skills/closeout/SKILL.md' },
     '.claude/skills/audit/SKILL.md': { template: 'skills/audit/SKILL.md' },
     '.claude/skills/explain/SKILL.md': { template: 'skills/explain/SKILL.md' },
-    '.claude/skills/self-review/SKILL.md': { template: 'skills/self-review/SKILL.md' },
     '.claude/skills/review-spec/SKILL.md': {
       template: 'skills/review-spec/SKILL.md',
     },
@@ -1354,9 +1352,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     },
     '.safeword/hooks/cursor/post-tool-quality.ts': {
       template: 'hooks/cursor/post-tool-quality.ts',
-    },
-    '.safeword/hooks/cursor/post-tool-skill-nudge.ts': {
-      template: 'hooks/cursor/post-tool-skill-nudge.ts',
     },
     '.safeword/hooks/cursor/stop.ts': { template: 'hooks/cursor/stop.ts' },
   },

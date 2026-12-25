@@ -18,20 +18,9 @@
     "codex install": {
       "syntax": "install",
       "options": []
-    },
-    "remove": {
-      "syntax": "remove",
-      "options": ["-y, --yes", "--plan <id>", "--full"]
-    },
-    "reset": {
-      "syntax": "reset",
-      "options": ["-y, --yes", "--plan <id>", "--full"]
     }
   },
   "rewrites": {
-    "bare safeword": "status",
-    "project architecture --stage": "project architecture --from-index --stage-output",
-    "project architecture --staged": "project architecture --from-index",
-    "codex migrate --remove-legacy-hooks": "codex migrate --finalize"
+    "bare safeword": "status"
   }
 }

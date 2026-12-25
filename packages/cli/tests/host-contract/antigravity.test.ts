@@ -82,13 +82,14 @@ it('installs an opt-in profile plugin with public workflows, internal helpers an
     'UserPromptSubmit',
   ]);
   const entries = JSON.parse(read('catalogue.json'));
-  expect(entries).toHaveLength(18);
+  const expected = { skills: [] as string[], internal: [] as string[] };
   const canonical = nodePath.resolve(import.meta.dirname, '../../templates/skills');
   for (const name of readdirSync(canonical)) {
     const source = nodePath.join(canonical, name, 'SKILL.md');
     if (!existsSync(source)) continue;
     const metadata = parse(readFileSync(source, 'utf8').split('---', 2)[1] ?? '');
     const directory = metadata['user-invocable'] === false ? 'internal' : 'skills';
+    expected[directory].push(name);
     const delivered = parse(read(`${directory}/${name}/SKILL.md`).split('---', 2)[1] ?? '');
     expect(delivered.name).toBe(metadata.name);
     expect(delivered['disable-model-invocation']).toBe(metadata['disable-model-invocation']);
@@ -128,7 +129,13 @@ it('installs an opt-in profile plugin with public workflows, internal helpers an
     decision: 'deny',
     reason: expect.stringContaining('Broad process kill blocked'),
   });
-  expect(readdirSync(nodePath.join(plugin, 'internal'))).toHaveLength(6);
+  const byName = (left: string, right: string) => left.localeCompare(right);
+  expect(entries.map((entry: { name: string }) => entry.name).toSorted(byName)).toEqual(
+    expected.skills.toSorted(byName),
+  );
+  expect(readdirSync(nodePath.join(plugin, 'internal')).toSorted(byName)).toEqual(
+    expected.internal.toSorted(byName),
+  );
   expect(existsSync(nodePath.join(plugin, 'mcp.json'))).toBe(false);
   const observed = await adapter.observe({
     ...context,

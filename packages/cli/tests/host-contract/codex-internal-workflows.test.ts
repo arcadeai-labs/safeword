@@ -303,7 +303,7 @@ beforeAll(() => {
     'explain',
     'testing',
     'debug',
-    'self-review',
+    'tdd-review',
     'lint',
     'refactor',
     'review-spec',
@@ -738,7 +738,7 @@ describe('Codex internal workflow source wiring', { concurrent: false, shuffle: 
     for (const relative of [
       'skills/quality-review/SKILL.md',
       'skills/bdd/references/PLAN_EXECUTION.md',
-      'internal/self-review/SKILL.md',
+      'internal/tdd-review/SKILL.md',
     ]) {
       const asset = nodePath.join(fixture.bundle, relative);
       const runtime = containedLink(asset, 'runtime/cli.js');

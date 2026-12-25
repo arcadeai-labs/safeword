@@ -17,7 +17,6 @@ import {
   createTemporaryDirectory,
   getReconcileTestUtilities,
   removeTemporaryDirectory,
-  runCli,
   runConfirmedRemoval,
 } from '../helpers';
 
@@ -327,7 +326,7 @@ describe('Reset Command - Reconcile Integration', () => {
         JSON.stringify({ name: 'test', version: '1.0.0' }, undefined, 2),
       );
 
-      const result = await runCli(['reset'], { cwd: temporaryDirectory });
+      const result = await runConfirmedRemoval(temporaryDirectory);
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toContain('Changed: no');
     });

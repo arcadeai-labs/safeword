@@ -210,7 +210,7 @@ describe('Setup Command - Reconcile Integration', () => {
         pluginEnabled: true,
         pluginInitiallyInstalled: true,
       });
-      const result = await runCli(['setup', '--agents=codex', '--yes', '--no-modify'], {
+      const result = await runCli(['install', '--agents=codex', '--no-modify'], {
         cwd: temporaryDirectory,
         env: {
           SAFEWORD_SKIP_INSTALL: '1',
@@ -232,7 +232,6 @@ describe('Setup Command - Reconcile Integration', () => {
         'each developer profile is checked automatically at task start',
       );
       expect(`${result.stdout}\n${result.stderr}`).not.toContain('codex install');
-      expect(result.stdout).toContain('`setup` is deprecated; use `install`.');
     });
 
     it('should preserve existing AGENTS.md without prepending safeword text', async () => {
@@ -282,7 +281,7 @@ describe('Setup Command - Reconcile Integration', () => {
     it('should run setup successfully via CLI', async () => {
       createTypeScriptProjectReadyForSetup(temporaryDirectory);
 
-      const result = await runCli(['setup', '--agents=none'], { cwd: temporaryDirectory });
+      const result = await runCli(['install', '--agents=none'], { cwd: temporaryDirectory });
 
       expect(result.exitCode, result.stderr).toBe(0);
       expect(result.stdout).toContain('Complete');
@@ -302,7 +301,7 @@ describe('Setup Command - Reconcile Integration', () => {
 
       // Convergence is about reconciling files; skip the incidental npm install, which
       // dependency-install suites cover and which alone exceeded this test's budget (#6357).
-      const result = await runCli(['setup'], { cwd: temporaryDirectory, env: SKIP_INSTALL_ENV });
+      const result = await runCli(['install'], { cwd: temporaryDirectory, env: SKIP_INSTALL_ENV });
 
       expect(result.exitCode, result.stderr).toBe(0);
     });

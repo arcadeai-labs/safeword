@@ -950,29 +950,30 @@ describe('dependency readiness hook support', () => {
     ['command bun test'],
     ['( bun test )'],
     ['env -u FOO bun test'],
-    ['bunx safeword-tools setup'],
-    ['bunx @scope/safeword setup'],
+    ['bunx safeword-tools install'],
+    ['bunx @scope/safeword install'],
     ['bunx safeword'],
-    ['bunx safeword setup'],
+    ['bunx safeword install'],
+    ['bunx safeword@latest setup'],
     ['bunx --bun safeword retro run --transcript /tmp/session.jsonl --auto-extract'],
     ['bunx safeword ticket list'],
-    ['bunx safeword setupx'],
-    ['bunx safeword --unknown-flag setup'],
-    ['bunx safeword --cwd setup'],
-    ['bunx safeword setup && bunx vitest run'],
-    ['bunx safeword setup; bunx vitest run'],
-    ['bunx safeword setup || bunx vitest run'],
-    ['bunx safeword setup | bunx vitest run'],
-    ['bunx safeword setup & bunx vitest run'],
-    ['bunx safeword setup $(bunx vitest run)'],
-    ['bunx safeword setup `bunx vitest run`'],
-    ['bunx safeword setup <(bunx vitest run)'],
-    ['bunx safeword setup >(bunx vitest run)'],
-    ['FOO=$(vitest) bunx safeword setup'],
-    ['FOO=bar BAR=$(vitest) bunx safeword setup'],
-    ['bunx vitest run && bunx safeword setup'],
-    ['bunx safeword --cwd "$(vitest)" setup'],
-    ['bunx safeword setup\nbunx vitest run'],
+    ['bunx safeword installx'],
+    ['bunx safeword --unknown-flag install'],
+    ['bunx safeword --cwd install'],
+    ['bunx safeword install && bunx vitest run'],
+    ['bunx safeword install; bunx vitest run'],
+    ['bunx safeword install || bunx vitest run'],
+    ['bunx safeword install | bunx vitest run'],
+    ['bunx safeword install & bunx vitest run'],
+    ['bunx safeword install $(bunx vitest run)'],
+    ['bunx safeword install `bunx vitest run`'],
+    ['bunx safeword install <(bunx vitest run)'],
+    ['bunx safeword install >(bunx vitest run)'],
+    ['FOO=$(vitest) bunx safeword install'],
+    ['FOO=bar BAR=$(vitest) bunx safeword install'],
+    ['bunx vitest run && bunx safeword install'],
+    ['bunx safeword --cwd "$(vitest)" install'],
+    ['bunx safeword install\nbunx vitest run'],
   ])('treats dependency-backed command "%s" as guarded', command => {
     expect(isDependencyBackedCommand(command)).toBe(true);
   });
@@ -990,19 +991,19 @@ describe('dependency readiness hook support', () => {
     ['corepack pnpm install --frozen-lockfile'],
     ['yarn install --immutable'],
     ['npx cowsay hello'],
-    ['bunx safeword@latest setup'],
+    ['bunx safeword@latest install'],
     ['bunx safeword@0.73.0 status'],
-    ['FOO=bar bunx safeword@latest setup'],
+    ['FOO=bar bunx safeword@latest install'],
     ['bunx safeword@latest status --json'],
     ['bunx --bun safeword@latest doctor'],
     ['bunx --bun safeword@0.82.0 retro run --transcript /tmp/session.jsonl --auto-extract'],
     ['bunx safeword@latest plan --offline'],
-    ['bunx safeword@latest --cwd . setup'],
-    ['bunx safeword@latest --cwd=. setup'],
+    ['bunx safeword@latest --cwd . install'],
+    ['bunx safeword@latest --cwd=. install'],
     ['bunx safeword@latest --quiet doctor'],
-    ['bunx safeword@latest setup && bunx safeword@latest doctor'],
+    ['bunx safeword@latest install && bunx safeword@latest doctor'],
     ['bunx safeword@latest status benign-positional-argument'],
-    ['bunx safeword@latest --cwd "a && b" setup'],
+    ['bunx safeword@latest --cwd "a && b" install'],
     // `>|` is a clobber redirect: `vitest` here is a target filename, not a
     // command — the pre-EDDABK private splitter treated it as one.
     ['echo cfg >| vitest'],
@@ -1348,7 +1349,7 @@ describe('dependency readiness hook support', () => {
     expect(result.stdout.trim()).toBe('');
   });
 
-  it('pre-tool hook keeps safeword setup reachable when dependencies are missing', () => {
+  it('pre-tool hook keeps safeword install reachable when dependencies are missing', () => {
     writeBunProject();
     markSafewordProject();
 
@@ -1357,7 +1358,7 @@ describe('dependency readiness hook support', () => {
       JSON.stringify({
         tool_name: 'Bash',
         tool_input: {
-          command: 'bunx safeword@latest setup',
+          command: 'bunx safeword@latest install',
         },
       }),
     );

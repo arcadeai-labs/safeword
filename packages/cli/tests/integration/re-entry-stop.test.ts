@@ -78,6 +78,24 @@ describe('stop-reentry hook — Rule 1: records intent when present', () => {
     expect(logContent).toContain('sess_test_abc');
   });
 
+  it('writes a re-entry.md line when assistant message ends with **Need:** prompt', () => {
+    const transcriptPath = makeTranscript(
+      projectDirectory,
+      'Checked both stores.\n\n**Need:** Choose Redis or Postgres for session storage.',
+    );
+
+    const result = runStopReentryHook(projectDirectory, transcriptPath, 'sess_test_need');
+
+    expect(result.status).toBe(0);
+
+    const logPath = nodePath.join(projectDirectory, '.project', 're-entry.md');
+    expect(existsSync(logPath)).toBe(true);
+
+    const logContent = readFileSync(logPath, 'utf8');
+    expect(logContent).toContain('Next: Choose Redis or Postgres for session storage.');
+    expect(logContent).toContain('sess_test_need');
+  });
+
   it('writes nothing when the assistant message has no **Next:** line', () => {
     const transcriptPath = makeTranscript(
       projectDirectory,

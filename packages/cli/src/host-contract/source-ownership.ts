@@ -84,7 +84,7 @@ export function hasClaudeEnvelopeProvenance(root: string, envelope: HandlerEnvel
   const childFamily = envelope.event === 'Setup' ? undefined : 'claude-native-event-groups';
   if (
     envelope.owner !== owner ||
-    !['SessionStart', 'UserPromptSubmit', 'Setup'].includes(envelope.event) ||
+    !['SessionStart', 'UserPromptSubmit', 'PostToolUse', 'Setup'].includes(envelope.event) ||
     envelope.childFamily !== childFamily ||
     JSON.stringify(envelope.localPolicyScopes) !== JSON.stringify(scopes)
   )

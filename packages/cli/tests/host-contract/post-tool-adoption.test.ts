@@ -13,21 +13,16 @@ const intended = [
     'hooks/post-tool-skill-nudge.ts',
     'Edit|Write|MultiEdit|NotebookEdit',
   ],
-  [
-    'feedback.bypass-warning',
-    'hooks/post-tool-bypass-warn.ts',
-    'Edit|Write|MultiEdit|NotebookEdit',
-  ],
   ['learning.index-sync', 'hooks/post-tool-sync-learnings.ts', 'Edit|Write|MultiEdit|NotebookEdit'],
   ['ticket.phase-work-log', 'hooks/post-tool-work-log.ts', 'Edit|Write|MultiEdit|NotebookEdit'],
   ['dependencies.install-stamp', 'hooks/post-tool-dependency-readiness.ts', 'Bash'],
 ];
-it('adopts the seven intended post-tool owners in both Claude deliveries', () => {
+it('adopts the six intended post-tool owners in both Claude deliveries', () => {
   const current = registrationFixture('all').report();
   const rows = current.data.behavior_adoptions.filter(
     row => row.host === 'claude' && intended.some(([id]) => id === row.behavior_id),
   );
-  expect(rows, 'POST_TOOL_SHARED_FAMILY_ADOPTION_MISSING').toHaveLength(14);
+  expect(rows, 'POST_TOOL_SHARED_FAMILY_ADOPTION_MISSING').toHaveLength(intended.length * 2);
   for (const [id, owner, matcher] of intended) {
     const pair = rows.filter(row => row.behavior_id === id);
     expect(pair).toHaveLength(2);
@@ -35,7 +30,7 @@ it('adopts the seven intended post-tool owners in both Claude deliveries', () =>
       pair
         .map(row => row.source_family ?? 'legacy')
         .toSorted((left: string, right: string) => left.localeCompare(right)),
-    ).toEqual(['claude-native', 'legacy']);
+    ).toEqual(['claude-native-event-groups', 'legacy']);
     for (const row of pair) {
       expect(row).toMatchObject({
         owner,
@@ -72,7 +67,7 @@ it.each([
     row => row.behavior_id === 'ticket.phase-work-log',
   );
   expect(adopted, 'POST_TOOL_EXECUTION_DRIFT_ACCEPTED').toEqual([]);
-  for (const family of ['legacy', 'claude-native'])
+  for (const family of ['legacy', 'claude-native-event-groups'])
     expect(changed.findings).toContainEqual(
       expect.objectContaining({
         code: 'HOST_CONTRACT_BINDING_ADOPTION_MISSING',
@@ -120,7 +115,7 @@ it.each([
   const original = readFileSync(path, 'utf8');
   writeFileSync(path, `${original}\n${mutation}\n`);
   const changed = report();
-  for (const family of ['legacy', 'claude-native'])
+  for (const family of ['legacy', 'claude-native-event-groups'])
     expect(changed.findings).toContainEqual(
       expect.objectContaining({
         code,

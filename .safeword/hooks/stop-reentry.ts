@@ -39,7 +39,7 @@ function extractLastNextImperative(text: string): string | null {
   for (let index = lines.length - 1; index >= 0; index--) {
     const line = lines[index];
     if (!line) continue;
-    const match = /^(?:Next:|\*\*Next:\*\*)\s+(.+)$/.exec(line.trim());
+    const match = /^(?:(?:Next|Need):|\*\*(?:Next|Need):\*\*)\s+(.+)$/.exec(line.trim());
     if (match) {
       const imperative = match[1]?.trim() ?? '';
       return imperative.length > 0 ? imperative : null;

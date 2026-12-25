@@ -497,7 +497,7 @@ When('the at-rest anchor advisory inspects it', function (this: AnchorWorld) {
 });
 
 When('safeword check runs on the project', function (this: AnchorWorld) {
-  const result = spawnSync('bun', [CLI, 'check', '--agents', 'none', '--offline'], {
+  const result = spawnSync('bun', [CLI, 'status', '--agents', 'none', '--offline'], {
     cwd: this.dir,
     encoding: 'utf8',
   });
@@ -729,7 +729,7 @@ Given(
   'a Safeword project with a feature ticket at rest at phase implement and no implement anchor',
   function (this: AnchorWorld) {
     const dir = createProject(this);
-    const setup = spawnSync('bun', [CLI, 'setup', '--yes', '--agents', 'none'], {
+    const setup = spawnSync('bun', [CLI, 'install', '--agents', 'none'], {
       cwd: dir,
       encoding: 'utf8',
     });

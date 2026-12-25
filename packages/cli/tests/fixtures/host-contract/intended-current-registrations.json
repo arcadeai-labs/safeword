@@ -49,7 +49,6 @@
       { "target": "post-tool-lint.ts", "matcher": "Edit|Write|MultiEdit|NotebookEdit" },
       { "target": "post-tool-quality.ts", "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash" },
       { "target": "post-tool-skill-nudge.ts", "matcher": "Edit|Write|MultiEdit|NotebookEdit" },
-      { "target": "post-tool-bypass-warn.ts", "matcher": "Edit|Write|MultiEdit|NotebookEdit" },
       { "target": "post-tool-sync-learnings.ts", "matcher": "Edit|Write|MultiEdit|NotebookEdit" },
       { "target": "post-tool-work-log.ts", "matcher": "Edit|Write|MultiEdit|NotebookEdit" },
       { "target": "post-tool-dependency-readiness.ts", "matcher": "Bash" },
@@ -65,10 +64,7 @@
     "preToolUse": [{ "target": "cursor/pre-tool-quality.ts", "matcher": "Write" }],
     "beforeShellExecution": [{ "target": "cursor/before-shell-execution.ts" }],
     "afterFileEdit": [{ "target": "cursor/after-file-edit.ts" }],
-    "postToolUse": [
-      { "target": "cursor/post-tool-quality.ts", "matcher": "Write|Shell" },
-      { "target": "cursor/post-tool-skill-nudge.ts", "matcher": "Write" }
-    ],
+    "postToolUse": [{ "target": "cursor/post-tool-quality.ts", "matcher": "Write|Shell" }],
     "stop": [{ "target": "cursor/stop.ts" }]
   },
   "codex": {

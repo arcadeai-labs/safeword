@@ -72,7 +72,7 @@ version = "0.1.0"
       );
 
       // Run upgrade to detect and install Python pack
-      await runCli(['upgrade'], { cwd: projectDirectory });
+      await runCli(['install'], { cwd: projectDirectory });
     }, 60_000);
 
     it('installs Python pack', () => {

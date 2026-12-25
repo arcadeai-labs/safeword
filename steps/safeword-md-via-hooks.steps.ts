@@ -29,10 +29,10 @@ function createProjectDirectory(): string {
   return mkdtempSync(nodePath.join(nodeOs.tmpdir(), 'safeword-md-hooks-'));
 }
 
-function runSafeword(projectDirectory: string, command: 'setup' | 'upgrade'): void {
+function runSafeword(projectDirectory: string): void {
   execFileSync(
     'bun',
-    [nodePath.join(PROJECT_ROOT, 'packages/cli/src/cli.ts'), command, '--agents=none'],
+    [nodePath.join(PROJECT_ROOT, 'packages/cli/src/cli.ts'), 'install', '--agents=none'],
     {
       cwd: projectDirectory,
       env: { ...process.env, SAFEWORD_TEST_DISABLE_AUTO_UPGRADE: '1', SAFEWORD_SKIP_INSTALL: '1' },
@@ -94,7 +94,7 @@ Given(
   'a project with prior safeword-managed AGENTS.md prose and CLAUDE.md import blocks',
   function (this: SafewordMdWorld) {
     this.projectDirectory = createProjectDirectory();
-    runSafeword(this.projectDirectory, 'setup');
+    runSafeword(this.projectDirectory);
     writeFileSync(
       nodePath.join(this.projectDirectory, 'AGENTS.md'),
       [
@@ -152,12 +152,12 @@ When('safeword setup installs managed assets', function (this: SafewordMdWorld) 
     agents: readOptional(this.projectDirectory, 'AGENTS.md'),
     claude: readOptional(this.projectDirectory, 'CLAUDE.md'),
   };
-  runSafeword(this.projectDirectory, 'setup');
+  runSafeword(this.projectDirectory);
 });
 
 When('safeword upgrade reconciles managed assets', function (this: SafewordMdWorld) {
   assert.ok(this.projectDirectory, 'project directory was not created');
-  runSafeword(this.projectDirectory, 'upgrade');
+  runSafeword(this.projectDirectory);
 });
 
 When('the generated hook wiring is inspected', function (this: SafewordMdWorld) {

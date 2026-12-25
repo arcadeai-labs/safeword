@@ -442,8 +442,14 @@ function claudeCommandRoutes(
 const claude = defineIntegrationAdapter({
   id: 'claude',
   handlerEnvelopes: [
-    ...(['SessionStart', 'UserPromptSubmit'] as const).map(event => ({
-      id: event === 'SessionStart' ? 'claude.startup-envelope' : 'claude.prompt-envelope',
+    ...(
+      [
+        ['SessionStart', 'claude.startup-envelope'],
+        ['UserPromptSubmit', 'claude.prompt-envelope'],
+        ['PostToolUse', 'claude.post-tool-envelope'],
+      ] as const
+    ).map(([event, id]) => ({
+      id,
       event,
       sourceFamily: 'claude-native',
       execution: 'synchronous' as const,
@@ -451,9 +457,9 @@ const claude = defineIntegrationAdapter({
       childFamily: 'claude-native-event-groups',
       command: () => pluginEventGroupCommand(event),
       localPolicyScopes:
-        event === 'SessionStart'
-          ? ['viableLegacyAuthority']
-          : ['viableLegacyAuthority', 'automaticMigrationUnsafe'],
+        event === 'UserPromptSubmit'
+          ? ['viableLegacyAuthority', 'automaticMigrationUnsafe']
+          : ['viableLegacyAuthority'],
       reason:
         'Verified command-group transport and local legacy precedence; prompt-only migration delegates to cleanup. Children retain separate guarantees.',
     })),
@@ -611,7 +617,6 @@ const claude = defineIntegrationAdapter({
           ['feedback.lint', EDIT_TOOLS],
           ['feedback.quality', `${EDIT_TOOLS}|Bash`],
           ['feedback.language-skill', EDIT_TOOLS],
-          ['feedback.bypass-warning', EDIT_TOOLS],
           ['learning.index-sync', EDIT_TOOLS],
           ['ticket.phase-work-log', EDIT_TOOLS],
           ['dependencies.install-stamp', 'Bash'],
@@ -1273,19 +1278,14 @@ const cursor = defineIntegrationAdapter({
       guarantees: ['observe'],
       arguments: ['--agent=cursor'],
     },
-    ...(
-      [
-        ['feedback.quality', 'hooks/cursor/post-tool-quality.ts', 'Write|Shell'],
-        ['feedback.language-skill', 'hooks/cursor/post-tool-skill-nudge.ts', 'Write'],
-      ] as const
-    ).map(([behavior, delegate, matcher]) => ({
-      behavior,
-      delegate,
-      matcher,
+    {
+      behavior: 'feedback.quality',
+      delegate: 'hooks/cursor/post-tool-quality.ts',
+      matcher: 'Write|Shell',
       event: 'postToolUse',
-      trigger: 'post_tool' as const,
-      guarantees: ['observe'] as const,
-    })),
+      trigger: 'post_tool',
+      guarantees: ['observe'],
+    },
   ]),
   configuredHandlers: () => configuredCommandHandlers('cursor', CURSOR_HOOKS),
   nativeHandlerSources: [

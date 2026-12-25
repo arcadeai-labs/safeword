@@ -30,7 +30,7 @@ export function intendedRegistrationOwner(row: Registration): string {
   if (
     row.host === 'claude' &&
     row.source_family === 'claude-native' &&
-    ['SessionStart', 'UserPromptSubmit', 'Setup'].includes(row.event)
+    ['SessionStart', 'UserPromptSubmit', 'PostToolUse', 'Setup'].includes(row.event)
   )
     return 'packages/cli/src/claude-plugin/runtime/dispatch.ts';
   return intendedHookOwner(row);
@@ -73,7 +73,6 @@ function intendedHookOwner(row: Registration): string {
     'cursor/pre-tool-quality.ts': 'pre-tool-quality.ts',
     'cursor/before-shell-execution.ts': 'pre-tool-quality.ts',
     'cursor/post-tool-quality.ts': 'post-tool-quality.ts',
-    'cursor/post-tool-skill-nudge.ts': 'post-tool-skill-nudge.ts',
   };
   return `packages/cli/templates/hooks/${owners[file] ?? file}`;
 }
@@ -125,7 +124,7 @@ function intendedClaudeRegistrations(): Registration[] {
       const command = `${entry.interpreter ?? 'bun'} "$CLAUDE_PROJECT_DIR"/.safeword/hooks/${entry.target}`;
       rows.push({ ...base, command });
       const native = `${entry.interpreter ?? 'bun'} "\${CLAUDE_PLUGIN_ROOT}"/runtime/hooks/${entry.target}`;
-      if (['SessionStart', 'UserPromptSubmit'].includes(event)) {
+      if (['SessionStart', 'UserPromptSubmit', 'PostToolUse'].includes(event)) {
         if (entry.target !== 'session-auto-upgrade.ts')
           rows.push({ ...base, command: native, source_family: 'claude-native-event-groups' });
       } else
@@ -136,7 +135,7 @@ function intendedClaudeRegistrations(): Registration[] {
         });
     }
   }
-  for (const event of ['SessionStart', 'UserPromptSubmit'])
+  for (const event of ['SessionStart', 'UserPromptSubmit', 'PostToolUse'])
     rows.push({
       host: 'claude',
       event,

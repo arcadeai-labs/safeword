@@ -521,22 +521,27 @@ function runArchitectureHook(projectDir: string, plan: GitCommitPlan): void {
     const cli = safewordCli(projectDir);
     if (cli === undefined) return;
 
-    spawnSync(cli.command, [...cli.args, 'architecture', '--from-index', '--stage-output'], {
-      cwd: projectDir,
-      env: {
-        ...projectEnvironment(projectDir),
-        ...plan.commit.environment,
-        GIT_DIR: commitTarget.gitDirectory,
-        GIT_INDEX_FILE: commitTarget.indexPath,
-        GIT_WORK_TREE: commitTarget.worktreeRoot,
-        ...(sourceIndex === undefined ? {} : { [ARCHITECTURE_SOURCE_INDEX_ENV]: sourceIndex }),
-        ...(plan.precedingAdds.length === 0 && !stagesTrackedWorktreeChanges(plan.commit.arguments)
-          ? {}
-          : { [ARCHITECTURE_KEEP_MATERIALIZED_ENV]: '1' }),
+    spawnSync(
+      cli.command,
+      [...cli.args, 'project', 'architecture', '--from-index', '--stage-output'],
+      {
+        cwd: projectDir,
+        env: {
+          ...projectEnvironment(projectDir),
+          ...plan.commit.environment,
+          GIT_DIR: commitTarget.gitDirectory,
+          GIT_INDEX_FILE: commitTarget.indexPath,
+          GIT_WORK_TREE: commitTarget.worktreeRoot,
+          ...(sourceIndex === undefined ? {} : { [ARCHITECTURE_SOURCE_INDEX_ENV]: sourceIndex }),
+          ...(plan.precedingAdds.length === 0 &&
+          !stagesTrackedWorktreeChanges(plan.commit.arguments)
+            ? {}
+            : { [ARCHITECTURE_KEEP_MATERIALIZED_ENV]: '1' }),
+        },
+        stdio: 'ignore',
+        timeout: 30_000,
       },
-      stdio: 'ignore',
-      timeout: 30_000,
-    });
+    );
   } finally {
     if (projectedIndex !== undefined) {
       rmSync(projectedIndex.directory, { recursive: true, force: true });

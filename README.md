@@ -311,7 +311,6 @@ inside each agent's plugin.
 | ----------------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------- |
 | **spec-template.md**                                        | Feature spec (JTBD + Numbered Rules) — scaffolded automatically at intake | `safeword ticket new`        |
 | **child-spec-template.md**                                  | Feature spec linked to a parent epic's Product Plan                       | `ticket new --parent`        |
-| **feature-spec-template.md**                                | Legacy manual feature spec (user stories); superseded by spec-template.md | — (legacy)                   |
 | **task-spec-template.md**                                   | Bug, improvement, refactor, or internal task                              | planning-guide.md            |
 | **test-definitions-feature.md**                             | R/G/R progress ledger; scenarios live in `features/<slug>.feature`        | planning-guide.md            |
 | **design-doc-template.md**                                  | Design doc structure (architecture, components)                           | design-doc-guide.md          |
@@ -468,7 +467,7 @@ the reasoned skip remains an auditable escape hatch.
 
 **Codex plugin skills**: Codex gets Safeword workflow skills from the Safeword Codex plugin, with scoped names such as `safeword:bdd`, `safeword:verify`, and `safeword:explain`. Safeword no longer installs Safeword-owned workflow aliases into `.agents/skills/`.
 
-**Language coding-skills** (auto-installed per language): when safeword detects a Go, Python, TypeScript, or Rust project, `install` installs a small third-party coding-skill for that language (via `npx skills`, into `.claude/skills/` and, where supported by the agent, `.agents/skills/`). These are third-party language helpers, not Safeword Codex workflow files. The Claude Code on-edit nudge points the agent at the matching skill the first time you edit that language in a scenario; Cursor's adapter is dormant pending platform bug #534. Best-effort — a missing network or installer error degrades to a warning, never blocks install. Note: frontier models already write most core idioms unaided, so this is a light nudge, not a transformation.
+**Language coding-skills** (auto-installed per language): when safeword detects a Go, Python, TypeScript, or Rust project, `install` installs a small third-party coding-skill for that language (via `npx skills`, into `.claude/skills/` and, where supported by the agent, `.agents/skills/`). These are third-party language helpers, not Safeword Codex workflow files. The Claude Code and Codex on-edit nudges point the agent at the matching skill the first time you edit that language in a scenario. Best-effort — a missing network or installer error degrades to a warning, never blocks install. Note: frontier models already write most core idioms unaided, so this is a light nudge, not a transformation.
 
 **Commands**: Claude Code exposes these workflows as `/safeword:<name>`, Codex as `safeword:<name>`, and OpenCode as `/safeword-<name>`.
 
@@ -489,7 +488,7 @@ the reasoned skip remains an auditable escape hatch.
 - `/testing` - Test writing guidance (Claude Code loads the skill automatically)
 - `/verify` - Verify ticket criteria (tests, build, lint, scenarios, dep drift)
 
-Claude Code and Codex also expose `brainstorm`, `elicit`, and `figure-it-out` as skills. `self-review`, `tdd-review`, `finish-review`, `retro-filer`, and `ticket-system` run inside
+Claude Code and Codex also expose `brainstorm`, `elicit`, and `figure-it-out` as skills. `tdd-review`, `finish-review`, `retro-filer`, and `ticket-system` run inside
 other workflows rather than as user commands.
 
 Closeout can resume after its topic worktree has already been removed. The

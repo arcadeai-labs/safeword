@@ -61,7 +61,6 @@ const EXEMPT_HOOKS: Record<string, string> = {
     'PostToolUse learning-sync hook — no agent-blocking deny path to assert in a live run',
   'post-tool-work-log.ts':
     'PostToolUse work-log stamp, no deny path; covered deterministically by tests/integration/work-log-stamp.test.ts and tests/hooks/work-log-stamp.test.ts',
-  'post-tool-bypass-warn.ts': 'warn-only hook, no deny path — output is informational, not a gate',
   'write-review-stamp.ts':
     'fires on PostToolUse Write of skill-invocations.log specifically; covered by tests/integration/review-stamp.test.ts',
   'resolve-namespace-root.ts':

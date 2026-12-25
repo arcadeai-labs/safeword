@@ -706,8 +706,7 @@ When(
       'bun',
       [
         nodePath.join(REPO_ROOT, 'packages/cli/src/cli.ts'),
-        'setup',
-        '--yes',
+        'install',
         '--agents=grok-build',
         '--offline',
       ],

@@ -2152,4 +2152,54 @@ describe('Claude plugin dispatcher', () => {
     expect(existsSync(target)).toBe(true);
     expect(result.stdout).toContain('different project and user Claude plugin declarations');
   });
+
+  it('isolates PostToolUse sibling failures while filtering by tool_name matcher', () => {
+    const projectDirectory = temporary('safeword-plugin-post-tool-group-project-');
+    const pluginData = temporary('safeword-plugin-post-tool-group-data-');
+    const configDirectory = temporary('safeword-plugin-post-tool-group-config-');
+    const pluginRoot = nodePath.join(temporary('safeword-plugin-post-tool-group-root-'), 'plugin');
+    cpSync(PLUGIN_ROOT, pluginRoot, { recursive: true });
+    const eventGroupsPath = nodePath.join(pluginRoot, 'runtime/event-groups.json');
+    const eventGroups = JSON.parse(readFileSync(eventGroupsPath, 'utf8')) as {
+      groups: Record<string, unknown>;
+    };
+    eventGroups.groups.PostToolUse = [
+      {
+        matcher: 'Edit|Write|MultiEdit|NotebookEdit',
+        hooks: [
+          { type: 'command', command: 'echo "first observer failed" >&2; exit 1' },
+          {
+            type: 'command',
+            command: String.raw`printf '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"healthy edit observer"}}\n'`,
+          },
+        ],
+      },
+      {
+        matcher: 'Bash',
+        hooks: [
+          {
+            type: 'command',
+            command: String.raw`printf '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"bash-only observer"}}\n'`,
+          },
+        ],
+      },
+    ];
+    writeFileSync(eventGroupsPath, `${JSON.stringify(eventGroups, undefined, 2)}\n`);
+    refreshPluginIdentity(pluginRoot, ['runtime/event-groups.json']);
+
+    const result = dispatchEvent(projectDirectory, pluginData, configDirectory, 'post-tool-edit', {
+      event: 'PostToolUse',
+      hookInput: { tool_name: 'Edit' },
+      pluginRoot,
+    });
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stderr).toContain('first observer failed');
+    expect(JSON.parse(result.stdout)).toEqual({
+      hookSpecificOutput: {
+        hookEventName: 'PostToolUse',
+        additionalContext: 'healthy edit observer',
+      },
+    });
+  });
 });

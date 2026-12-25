@@ -373,15 +373,7 @@ function projectFixtureArguments(args: string[]): string[] {
   const hasAgentSelection = args.some(
     argument => argument === '--agents' || argument.startsWith('--agents='),
   );
-  const projectLifecycleCommands = [
-    'setup',
-    'upgrade',
-    'check',
-    'status',
-    'doctor',
-    'diff',
-    'plan',
-  ];
+  const projectLifecycleCommands = ['install', 'status', 'doctor', 'plan'];
   return projectLifecycleCommands.includes(args[0] ?? '') && !hasAgentSelection
     ? [...args, '--agents', 'none']
     : args;
@@ -472,9 +464,7 @@ export async function runCliWithoutInstall(
     argument => argument === '--agents' || argument.startsWith('--agents='),
   );
   const fixtureArguments =
-    ['setup', 'upgrade', 'install'].includes(args[0] ?? '') && !hasAgentSelection
-      ? [...args, '--agents', 'none']
-      : args;
+    args[0] === 'install' && !hasAgentSelection ? [...args, '--agents', 'none'] : args;
   return runner(fixtureArguments, {
     ...options,
     env: {
@@ -484,18 +474,22 @@ export async function runCliWithoutInstall(
   });
 }
 
-/** Preview and then apply the exact destructive plan required by remove/reset. */
+/** Preview and then apply the exact destructive plan required by project-only uninstall. */
 export async function runConfirmedRemoval(
   cwd: string,
-  options: { full?: boolean; command?: 'remove' | 'reset' } = {},
+  options: { full?: boolean } = {},
 ): Promise<CliResult> {
-  const command = options.command ?? 'reset';
   const fullArguments = options.full ? ['--full'] : [];
-  const preview = await runCli([command, ...fullArguments, '--json', '--no-input'], { cwd });
+  const preview = await runCli(
+    ['uninstall', '--agents=none', ...fullArguments, '--json', '--no-input'],
+    { cwd },
+  );
   const envelope = JSON.parse(preview.stdout) as { data?: { plan?: { id?: string } } };
   const planId = envelope.data?.plan?.id;
   if (typeof planId !== 'string') return preview;
-  return runCli([command, ...fullArguments, '--yes', '--plan', planId], { cwd });
+  return runCli(['uninstall', '--agents=none', ...fullArguments, '--yes', '--plan', planId], {
+    cwd,
+  });
 }
 
 /**
@@ -718,7 +712,7 @@ export async function runFixtureUpgradeWithoutInstall(
   cwd: string,
   runner: typeof runCli = runCli,
 ): Promise<CliResult> {
-  const result = await runner(['upgrade', '--agents', 'none'], { cwd, env: SKIP_INSTALL_ENV });
+  const result = await runner(['install', '--agents', 'none'], { cwd, env: SKIP_INSTALL_ENV });
   if (result.exitCode !== 0) {
     throw new Error(
       `Fixture upgrade failed (exit ${result.exitCode}) in ${cwd}.\n` +
@@ -749,18 +743,24 @@ export async function runFixtureUpgradeWithoutInstall(
  */
 export async function setupOrThrow(
   projectDirectory: string,
-  setupArguments: string[] = ['setup', '--yes'],
+  setupArguments: string[] = ['install'],
   cliOptions: { env?: Record<string, string>; timeout?: number } = {},
   // Injectable for tests: defaults to the real CLI runner. Lets unit tests drive
   // the retry policy deterministically without spawning (or actually timing out)
   // a subprocess. Production callers never pass this.
   runner: typeof runCli = runCli,
 ): Promise<CliResult> {
-  const fixtureArguments = setupArguments.some(
+  const normalizedArguments = setupArguments.flatMap((argument, index) => {
+    if (index === 0 && (argument === 'setup' || argument === 'upgrade')) return ['install'];
+    if (argument === '--yes' || argument === '-y') return [];
+    return [argument];
+  });
+  const hasAgentSelection = normalizedArguments.some(
     argument => argument === '--agents' || argument.startsWith('--agents='),
-  )
-    ? setupArguments
-    : [...setupArguments, '--agents', 'none'];
+  );
+  const fixtureArguments = hasAgentSelection
+    ? normalizedArguments
+    : [...normalizedArguments, '--agents', 'none'];
   const label = `safeword ${fixtureArguments.join(' ')}`;
   // One retry (2 attempts). A transient contention spike usually clears by the
   // second attempt; a persistent timeout across both attempts is a real hang and
@@ -812,7 +812,7 @@ export async function createConfiguredProject(dir: string): Promise<void> {
     },
   });
   initGitRepo(dir);
-  await setupOrThrow(dir, ['setup'], { env: SKIP_INSTALL_ENV });
+  await setupOrThrow(dir, ['install'], { env: SKIP_INSTALL_ENV });
 }
 
 /**

@@ -172,8 +172,14 @@ export const SHARED_BEHAVIOR_BINDINGS: SharedBehaviorBinding[] = [
   ...(
     [
       ['feedback.quality', 'hooks/post-tool-quality.ts'],
-      ['feedback.language-skill', 'hooks/post-tool-skill-nudge.ts'],
-      ['feedback.bypass-warning', 'hooks/post-tool-bypass-warn.ts', claudeHook],
+      [
+        'feedback.language-skill',
+        'hooks/post-tool-skill-nudge.ts',
+        {
+          hosts: ['claude', 'codex', 'antigravity'],
+          reason: 'These hosts deliver language skill guidance after an edit.',
+        },
+      ],
       ['learning.index-sync', 'hooks/post-tool-sync-learnings.ts', claudeHook],
       ['ticket.phase-work-log', 'hooks/post-tool-work-log.ts', claudeHook],
       ['dependencies.install-stamp', 'hooks/post-tool-dependency-readiness.ts', claudeHook],

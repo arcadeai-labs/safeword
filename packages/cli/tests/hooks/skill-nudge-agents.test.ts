@@ -13,7 +13,6 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 const repoRoot = nodePath.join(process.cwd(), '..', '..');
 const claudeHook = nodePath.join(repoRoot, '.safeword/hooks/post-tool-skill-nudge.ts');
-const cursorHook = nodePath.join(repoRoot, '.safeword/hooks/cursor/post-tool-skill-nudge.ts');
 const templateCodexHook = nodePath.join(
   repoRoot,
   'packages/cli/templates/hooks/codex/post-tool-skill-nudge.ts',
@@ -68,7 +67,7 @@ afterAll(() => {
   if (fixture.dir) rmSync(fixture.dir, { recursive: true, force: true });
 });
 
-describe('skill nudge fires across all three agents on a .go edit (single-skill entry + description)', () => {
+describe('skill nudge fires across Claude and Codex on a .go edit (single-skill entry + description)', () => {
   it('Claude — emits hookSpecificOutput.additionalContext naming golang-pro + its description', () => {
     const out = run(claudeHook, {
       tool_input: { file_path: goFile('a.go') },
@@ -77,22 +76,6 @@ describe('skill nudge fires across all three agents on a .go edit (single-skill 
     const context = JSON.parse(out).hookSpecificOutput.additionalContext;
     expect(context).toContain('golang-pro');
     expect(context).toContain(GO_SKILL_DESC);
-  });
-
-  it('Cursor — forwards it as additional_context (resolving project from workspace_roots, not a stale CLAUDE_PROJECT_DIR)', () => {
-    // Pass a deliberately wrong CLAUDE_PROJECT_DIR: the adapter must pin the
-    // project to workspace_roots[0], or the nudge would silently no-op.
-    const out = run(
-      cursorHook,
-      {
-        tool_name: 'Write',
-        tool_input: { file_path: goFile('b.go') },
-        workspace_roots: [fixture.dir],
-        conversation_id: 'cursor-1',
-      },
-      nodePath.join(fixture.dir, 'WRONG-stale-dir'),
-    );
-    expect(JSON.parse(out).additional_context).toContain(GO_SKILL_DESC);
   });
 
   it('Codex — forwards it as hookSpecificOutput.additionalContext', () => {

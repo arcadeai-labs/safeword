@@ -64,7 +64,7 @@ describe('Test Suite: Conditional Setup for Go Projects', () => {
         createGoProject(projectDirectory);
         initGitRepo(projectDirectory);
 
-        await runCli(['setup', '--agents', 'none'], { cwd: projectDirectory });
+        await runCli(['install', '--agents', 'none'], { cwd: projectDirectory });
 
         // BDD is core (Option A): the lane's step files are TypeScript, so the
         // TS toolchain comes along even in non-JS repos.
@@ -82,7 +82,7 @@ describe('Test Suite: Conditional Setup for Go Projects', () => {
         createGoProject(projectDirectory);
         initGitRepo(projectDirectory);
 
-        await runCli(['setup', '--agents', 'none'], {
+        await runCli(['install', '--agents', 'none'], {
           cwd: projectDirectory,
           env: SKIP_INSTALL_ENV,
         });
@@ -105,7 +105,7 @@ describe('Test Suite: Conditional Setup for Go Projects', () => {
         createGoProject(projectDirectory);
         initGitRepo(projectDirectory);
 
-        await runCli(['setup', '--agents', 'none'], {
+        await runCli(['install', '--agents', 'none'], {
           cwd: projectDirectory,
           env: SKIP_INSTALL_ENV,
         });
@@ -128,7 +128,7 @@ describe('Test Suite: Conditional Setup for Go Projects', () => {
         createGoProject(projectDirectory);
         initGitRepo(projectDirectory);
 
-        const result = await runCli(['setup', '--agents', 'none'], {
+        const result = await runCli(['install', '--agents', 'none'], {
           cwd: projectDirectory,
           env: SKIP_INSTALL_ENV,
         });
@@ -147,7 +147,7 @@ describe('Test Suite: Conditional Setup for Go Projects', () => {
         createGoProject(projectDirectory);
         initGitRepo(projectDirectory);
 
-        await runCli(['setup', '--agents', 'none'], {
+        await runCli(['install', '--agents', 'none'], {
           cwd: projectDirectory,
           env: SKIP_INSTALL_ENV,
         });
@@ -169,7 +169,7 @@ describe('Test Suite: Conditional Setup for Go Projects', () => {
         createGoProject(projectDirectory);
         initGitRepo(projectDirectory);
 
-        await runCli(['setup', '--agents', 'none'], {
+        await runCli(['install', '--agents', 'none'], {
           cwd: projectDirectory,
           env: SKIP_INSTALL_ENV,
         });
@@ -189,7 +189,7 @@ describe('Test Suite: Conditional Setup for Go Projects', () => {
         createJsGoProject(projectDirectory);
         initGitRepo(projectDirectory);
 
-        await runCli(['setup', '--agents', 'none'], {
+        await runCli(['install', '--agents', 'none'], {
           cwd: projectDirectory,
           env: SKIP_INSTALL_ENV,
         });
@@ -220,7 +220,7 @@ linters:
 `;
         writeTestFile(projectDirectory, '.golangci.yml', customConfig);
 
-        await runCli(['setup', '--agents', 'none'], {
+        await runCli(['install', '--agents', 'none'], {
           cwd: projectDirectory,
           env: SKIP_INSTALL_ENV,
         });

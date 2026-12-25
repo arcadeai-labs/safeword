@@ -11,7 +11,6 @@ import {
 const intended = [
   ['session.standing-context', 'hooks/session-safeword-context.ts', 'sessionStart', undefined],
   ['feedback.quality', 'hooks/post-tool-quality.ts', 'postToolUse', 'Write|Shell'],
-  ['feedback.language-skill', 'hooks/post-tool-skill-nudge.ts', 'postToolUse', 'Write'],
 ] as const;
 const roots: string[] = [];
 afterEach(() => {
@@ -57,13 +56,15 @@ it('reports a real delegate registration orphaned by removing its explicit route
     }),
   );
   writeFileSync(path, original);
-  expect(selected(report(root))).toHaveLength(6);
+  expect(selected(report(root))).toHaveLength(intended.length * 2);
 });
 it('adopts actual Cursor standing-context and canonical post-tool delegates in both deliveries', () => {
   const root = createContractRepoFixture();
   roots.push(root);
   const current = report(root);
-  expect(selected(current), 'CURSOR_FEEDBACK_SHARED_ADOPTION_MISSING').toHaveLength(6);
+  expect(selected(current), 'CURSOR_FEEDBACK_SHARED_ADOPTION_MISSING').toHaveLength(
+    intended.length * 2,
+  );
   for (const [id, owner, event, matcher] of intended) {
     const adapter = event === 'sessionStart' ? owner : owner.replace('hooks/', 'hooks/cursor/');
     const expected = `bun ./.safeword/${adapter}${event === 'sessionStart' ? ' --agent=cursor' : ''}`;
@@ -95,33 +96,31 @@ it('adopts actual Cursor standing-context and canonical post-tool delegates in b
   expect(current.data).toMatchObject({ inventory_complete: true, admission_eligible: false });
 });
 
-it.each(['post-tool-quality.ts', 'post-tool-skill-nudge.ts'])(
-  'rejects an actual %s delegation bypass and restores both deliveries',
-  adapter => {
-    const root = createContractRepoFixture();
-    roots.push(root);
-    const id = adapter === 'post-tool-quality.ts' ? 'feedback.quality' : 'feedback.language-skill';
-    const path = nodePath.join(root, 'packages/cli/templates/hooks/cursor', adapter);
-    const original = readFileSync(path, 'utf8');
-    writeFileSync(
-      path,
-      `${original.replace(
-        'runClaudeHook({',
-        'fakeHook({',
-      )}\nfunction fakeHook(_input: unknown) {return {stdout:""};}\n`,
-    );
-    const current = report(root);
-    expect(selected(current, id)).toEqual([]);
-    expect(current.findings).toContainEqual(
-      expect.objectContaining({
-        code: 'HOST_CONTRACT_BINDING_DELEGATION_MISSING',
-        metadata: expect.objectContaining({ host: 'cursor', behavior_id: id }),
-      }),
-    );
-    writeFileSync(path, original);
-    expect(selected(report(root), id)).toHaveLength(2);
-  },
-);
+it('rejects a post-tool quality delegation bypass and restores both deliveries', () => {
+  const adapter = 'post-tool-quality.ts';
+  const root = createContractRepoFixture();
+  roots.push(root);
+  const id = 'feedback.quality';
+  const path = nodePath.join(root, 'packages/cli/templates/hooks/cursor', adapter);
+  const original = readFileSync(path, 'utf8');
+  writeFileSync(
+    path,
+    `${original.replace(
+      'runClaudeHook({',
+      'fakeHook({',
+    )}\nfunction fakeHook(_input: unknown) {return {stdout:""};}\n`,
+  );
+  const current = report(root);
+  expect(selected(current, id)).toEqual([]);
+  expect(current.findings).toContainEqual(
+    expect.objectContaining({
+      code: 'HOST_CONTRACT_BINDING_DELEGATION_MISSING',
+      metadata: expect.objectContaining({ host: 'cursor', behavior_id: id }),
+    }),
+  );
+  writeFileSync(path, original);
+  expect(selected(report(root), id)).toHaveLength(2);
+});
 it.each([
   [
     'arguments',
@@ -135,11 +134,7 @@ it.each([
   ],
   ['matcher', 'feedback.quality', "CURSOR_HOOKS.postToolUse[0].matcher = 'Read';"],
   ['condition', 'feedback.quality', "Object.assign(CURSOR_HOOKS.postToolUse[0],{if:'never'});"],
-  [
-    'execution',
-    'feedback.language-skill',
-    'Object.assign(CURSOR_HOOKS.postToolUse[1],{async:true});',
-  ],
+  ['execution', 'feedback.quality', 'Object.assign(CURSOR_HOOKS.postToolUse[0],{async:true});'],
 ])('rejects Cursor %s drift then repairs the actual selected rows', (_kind, id, mutation) => {
   const root = createContractRepoFixture();
   roots.push(root);
@@ -179,5 +174,5 @@ it('follows the real delegate after native index movement rather than a foreign 
   );
   expect(legacy[1].command).toBe('bun ./.safeword/hooks/cursor/post-tool-quality.ts');
   writeFileSync(path, original);
-  expect(selected(report(root))).toHaveLength(6);
+  expect(selected(report(root))).toHaveLength(intended.length * 2);
 });

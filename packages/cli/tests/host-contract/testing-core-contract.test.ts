@@ -73,8 +73,6 @@ it.each([
   ['plan-execution', '0007a2f66fdc391067505a162be398fd6e51c4812b7ba0fef852fb35e854c62b'],
   ['delivery-compatibility', 'a75ed7bb1c4b64b5563a816c0d718e96012ddb2f781e74f07a7106fe628b35fd'],
   ['executable-red', '22a817a735d42dbb7b6d0e6c27e07711d1fe33025c4380079f388d729982c5fe'],
-  ['retrospective-eligibility', '7808c2bbe980283818dc2af2556931f5af1a5585fd8f8ebf33b623c788119877'],
-  ['retrospective-proof', '4ec3079f309f7ee8afad08c2d0805741b13251967bbe0b6d72d51670abc22d32'],
 ] as const)('retains the %s prompt identity', (kind, expected) => {
   expect(createHash('sha256').update(reviewPromptContract(kind)).digest('hex')).toBe(expected);
 });

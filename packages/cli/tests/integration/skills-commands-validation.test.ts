@@ -917,7 +917,6 @@ describe('Skill invocation contract', () => {
   const SKILL_ONLY_SKILLS = [
     'finish-review',
     'retro-filer',
-    'self-review',
     'tdd-review',
     'testing',
     'ticket-system',

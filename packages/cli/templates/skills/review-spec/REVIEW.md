@@ -18,7 +18,7 @@ defects on different scenarios, and finding one never lowers the bar for the
 rest; report EACH. First map the whole accepted contract to scenario, named
 lower-level proof, or explicit scope exclusion, then make one compression pass
 over the complete set. Report all material gaps found in that sweep together;
-do not stop after the first Must Fix. (This does not replace `self-review`'s `spec.md` framing
+do not stop after the first Must Fix. (This does not replace Product Plan review's `spec.md` framing
 gate.)
 
 Run the adversarial judgment through the shared coordinator. Pass the feature and its progress ledger as separate targets, feature first. For a legacy ledger-only ticket pass the ledger once as the sole target. Pass the required `spec.md`

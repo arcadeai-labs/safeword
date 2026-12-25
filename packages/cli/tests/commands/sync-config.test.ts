@@ -39,7 +39,7 @@ describe('Sync Config Command', () => {
     createTypeScriptPackageJson(temporaryDirectory);
     initGitRepo(temporaryDirectory);
 
-    const result = await runCli(['sync-config'], { cwd: temporaryDirectory });
+    const result = await runCli(['project', 'sync-config'], { cwd: temporaryDirectory });
 
     expect(result.exitCode).not.toBe(0);
     expect(result.stdout + result.stderr).toContain('safeword install');
@@ -50,7 +50,7 @@ describe('Sync Config Command', () => {
     expect(fileExists(temporaryDirectory, generatedPath)).toBe(false);
     expect(fileExists(temporaryDirectory, wrapperPath)).toBe(false);
 
-    const result = await runCli(['sync-config'], { cwd: temporaryDirectory });
+    const result = await runCli(['project', 'sync-config'], { cwd: temporaryDirectory });
 
     expect(result.exitCode, result.stderr).toBe(0);
     const generated = readTestFile(temporaryDirectory, generatedPath);
@@ -66,7 +66,7 @@ describe('Sync Config Command', () => {
     const customContent = `// Custom config\nmodule.exports = { custom: true };`;
     writeTestFile(temporaryDirectory, wrapperPath, customContent);
 
-    const result = await runCli(['sync-config'], { cwd: temporaryDirectory });
+    const result = await runCli(['project', 'sync-config'], { cwd: temporaryDirectory });
 
     expect(result.exitCode).toBe(0);
 
@@ -89,7 +89,7 @@ describe('Sync Config Command', () => {
       'export const Button = () => null;',
     );
 
-    const result = await runCli(['sync-config'], { cwd: temporaryDirectory });
+    const result = await runCli(['project', 'sync-config'], { cwd: temporaryDirectory });
 
     expect(result.exitCode).toBe(0);
 
@@ -108,7 +108,7 @@ describe('Sync Config Command', () => {
     packageJson.workspaces = ['packages/*', 'apps/*', 'libs/*'];
     writeTestFile(temporaryDirectory, 'package.json', JSON.stringify(packageJson, undefined, 2));
 
-    const result = await runCli(['sync-config'], { cwd: temporaryDirectory });
+    const result = await runCli(['project', 'sync-config'], { cwd: temporaryDirectory });
 
     expect(result.exitCode).toBe(0);
 
@@ -120,12 +120,12 @@ describe('Sync Config Command', () => {
 
   it('should not modify .safeword/depcruise-config.cjs when on-disk matches generated', async () => {
     copyConfiguredProject(temporaryDirectory);
-    const sync = await runCli(['sync-config'], { cwd: temporaryDirectory });
+    const sync = await runCli(['project', 'sync-config'], { cwd: temporaryDirectory });
     expect(sync.exitCode, sync.stderr).toBe(0);
 
     const before = readTestFile(temporaryDirectory, generatedPath);
 
-    const result = await runCli(['sync-config', '--check'], { cwd: temporaryDirectory });
+    const result = await runCli(['project', 'sync-config', '--check'], { cwd: temporaryDirectory });
 
     expect(result.exitCode).toBe(0);
     const after = readTestFile(temporaryDirectory, generatedPath);
@@ -134,14 +134,14 @@ describe('Sync Config Command', () => {
 
   it('should report drift and leave the existing file untouched', async () => {
     copyConfiguredProject(temporaryDirectory);
-    const sync = await runCli(['sync-config'], { cwd: temporaryDirectory });
+    const sync = await runCli(['project', 'sync-config'], { cwd: temporaryDirectory });
     expect(sync.exitCode, sync.stderr).toBe(0);
 
     // Simulate drift: customer's committed config diverged from what would be generated
     const driftedContent = '// drifted - not what generator would produce\nmodule.exports = {};';
     writeTestFile(temporaryDirectory, generatedPath, driftedContent);
 
-    const result = await runCli(['sync-config', '--check'], { cwd: temporaryDirectory });
+    const result = await runCli(['project', 'sync-config', '--check'], { cwd: temporaryDirectory });
 
     expect(result.exitCode).not.toBe(0);
     expect(result.stdout + result.stderr).toMatch(/sync-config/);
@@ -151,11 +151,11 @@ describe('Sync Config Command', () => {
 
   it('reports regeneration of an existing drifted config as an update', async () => {
     copyConfiguredProject(temporaryDirectory);
-    const sync = await runCli(['sync-config'], { cwd: temporaryDirectory });
+    const sync = await runCli(['project', 'sync-config'], { cwd: temporaryDirectory });
     expect(sync.exitCode, sync.stderr).toBe(0);
     writeTestFile(temporaryDirectory, generatedPath, '// drifted\nmodule.exports = {};');
 
-    const result = await runCli(['sync-config', '--json'], { cwd: temporaryDirectory });
+    const result = await runCli(['project', 'sync-config', '--json'], { cwd: temporaryDirectory });
 
     expect(result.exitCode).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({
@@ -169,7 +169,7 @@ describe('Sync Config Command', () => {
     copyConfiguredProject(temporaryDirectory);
     expect(fileExists(temporaryDirectory, generatedPath)).toBe(false);
 
-    const result = await runCli(['sync-config', '--check'], { cwd: temporaryDirectory });
+    const result = await runCli(['project', 'sync-config', '--check'], { cwd: temporaryDirectory });
 
     expect(result.exitCode).not.toBe(0);
     expect(fileExists(temporaryDirectory, generatedPath)).toBe(false);
@@ -177,13 +177,13 @@ describe('Sync Config Command', () => {
 
   it('should report the missing wrapper and leave it alone in check mode', async () => {
     copyConfiguredProject(temporaryDirectory);
-    const sync = await runCli(['sync-config'], { cwd: temporaryDirectory });
+    const sync = await runCli(['project', 'sync-config'], { cwd: temporaryDirectory });
     expect(sync.exitCode, sync.stderr).toBe(0);
     const generated = readTestFile(temporaryDirectory, generatedPath);
     unlinkSync(`${temporaryDirectory}/${wrapperPath}`);
     expect(fileExists(temporaryDirectory, wrapperPath)).toBe(false);
 
-    const result = await runCli(['sync-config', '--check'], { cwd: temporaryDirectory });
+    const result = await runCli(['project', 'sync-config', '--check'], { cwd: temporaryDirectory });
 
     expect(result.exitCode).not.toBe(0);
     expect(fileExists(temporaryDirectory, wrapperPath)).toBe(false);

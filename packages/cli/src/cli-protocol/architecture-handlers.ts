@@ -170,24 +170,13 @@ async function runArchitectureStagedTreeMode(
 interface ArchitectureCliMode {
   readonly fromIndex: boolean;
   readonly stageOutput: boolean;
-  readonly legacy?: '--stage' | '--staged';
 }
 
 function architectureCliMode(options: Readonly<Record<string, unknown>>): ArchitectureCliMode {
-  let legacy: ArchitectureCliMode['legacy'];
-  if (options.stage === true) legacy = '--stage';
-  else if (options.staged === true) legacy = '--staged';
   return {
-    fromIndex: options.fromIndex === true || legacy !== undefined,
-    stageOutput: options.stageOutput === true || legacy === '--stage',
-    ...(legacy !== undefined && { legacy }),
+    fromIndex: options.fromIndex === true,
+    stageOutput: options.stageOutput === true,
   };
-}
-
-function architectureOptionsConflict(options: Readonly<Record<string, unknown>>): boolean {
-  const legacyCount = Number(options.stage === true) + Number(options.staged === true);
-  const canonicalSelected = options.fromIndex === true || options.stageOutput === true;
-  return legacyCount > 1 || (legacyCount > 0 && canonicalSelected);
 }
 
 /**
@@ -196,8 +185,7 @@ function architectureOptionsConflict(options: Readonly<Record<string, unknown>>)
  * index. `--check --from-index` is legal: it is answered read-only.
  */
 function architectureCheckWriteConflict(options: Readonly<Record<string, unknown>>): boolean {
-  const stageOutputRequested = options.stageOutput === true || options.stage === true;
-  return options.check === true && stageOutputRequested;
+  return options.check === true && options.stageOutput === true;
 }
 
 async function runArchitectureIndexCheck(invocation: CommandInvocation): Promise<CliResult> {
@@ -223,26 +211,6 @@ async function runArchitectureIndexCheck(invocation: CommandInvocation): Promise
   return architectureCheckResult(outcome.stale, advisories);
 }
 
-function withArchitectureOptionCompatibility(
-  result: CliResult,
-  legacy: ArchitectureCliMode['legacy'],
-): CliResult {
-  if (legacy === undefined) return result;
-  const replacement = legacy === '--stage' ? '--from-index --stage-output' : '--from-index';
-  return {
-    ...result,
-    findings: [
-      ...result.findings,
-      {
-        code: 'CLI_OPTION_DEPRECATED',
-        message: `${legacy} is deprecated; use ${replacement}.`,
-        severity: 'warning',
-        metadata: { legacy, replacement, retention: 'indefinite' },
-      },
-    ],
-  };
-}
-
 export async function architectureHandler(invocation: CommandInvocation): Promise<CliResult> {
   const { planSelfHealProject, selfHealProject } =
     await import('../utils/architecture-document.js');
@@ -251,20 +219,6 @@ export async function architectureHandler(invocation: CommandInvocation): Promis
   const { isArchitectureDocumentEnforcementEnabled } = await import('../utils/configured-paths.js');
 
   const enforcementEnabled = isArchitectureDocumentEnforcementEnabled(invocation.cwd);
-  if (architectureOptionsConflict(invocation.options)) {
-    return createResult({
-      state: 'failed',
-      errors: [
-        {
-          code: 'CLI_ARGUMENT_INVALID',
-          message:
-            'Choose either one legacy architecture option or the canonical --from-index/--stage-output options.',
-          retryable: false,
-        },
-      ],
-      data: { command: 'project architecture' },
-    });
-  }
   if (architectureCheckWriteConflict(invocation.options)) {
     return createResult({
       state: 'failed',
@@ -304,10 +258,9 @@ export async function architectureHandler(invocation: CommandInvocation): Promis
     // `--check` wins over the generation modes: it must stay read-only even when
     // the caller also names the deterministic index source.
     const generationMode = mode.stageOutput ? 'stage' : 'staged';
-    const result = await (invocation.options.check === true
+    return invocation.options.check === true
       ? runArchitectureIndexCheck(invocation)
-      : runArchitectureStagedTreeMode(invocation, generationMode));
-    return withArchitectureOptionCompatibility(result, mode.legacy);
+      : runArchitectureStagedTreeMode(invocation, generationMode);
   }
 
   const snapshot = extractMonorepoArchitectureSnapshot(invocation.cwd);

@@ -47,7 +47,9 @@ describe('Test Suite 1: Version and Help', () => {
       expect(quickPath).not.toContain('  upgrade');
       expect(quickPath).not.toContain('  diff');
       expect(quickPath).not.toContain('  reset');
-      expect(output).toContain('setup -> install');
+      expect(output).toContain(
+        'claude install -> install --agents=claude (also reconciles the project)',
+      );
     });
 
     it('should display all global flags', async () => {
@@ -63,17 +65,17 @@ describe('Test Suite 1: Version and Help', () => {
     });
 
     it('should display command-specific flags in command help', async () => {
-      // Check diff --help for --verbose flag
-      const diffHelp = await runCli(['diff', '--help']);
-      expect(diffHelp.stdout).toMatch(/--verbose|-v/);
+      // Check plan --help for --verbose flag
+      const planHelp = await runCli(['plan', '--help']);
+      expect(planHelp.stdout).toMatch(/--verbose|-v/);
 
-      // Check check --help for --offline flag
-      const checkHelp = await runCli(['check', '--help']);
-      expect(checkHelp.stdout).toContain('--offline');
+      // Check status --help for --offline flag
+      const statusHelp = await runCli(['status', '--help']);
+      expect(statusHelp.stdout).toContain('--offline');
 
-      // Check reset --help for --yes flag
-      const resetHelp = await runCli(['reset', '--help']);
-      expect(resetHelp.stdout).toMatch(/--yes|-y/);
+      // Check uninstall --help for --yes flag
+      const uninstallHelp = await runCli(['uninstall', '--help']);
+      expect(uninstallHelp.stdout).toMatch(/--yes|-y/);
     });
   });
 

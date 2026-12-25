@@ -52,7 +52,7 @@ describe('Test Suite 2: Setup - Core Files', () => {
       createTypeScriptProjectReadyForSetup(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      const result = await runCli(['setup', '--verbose', '--agents', 'none'], {
+      const result = await runCli(['install', '--verbose', '--agents', 'none'], {
         cwd: temporaryDirectory,
       });
 
@@ -78,7 +78,7 @@ describe('Test Suite 2: Setup - Core Files', () => {
       createTypeScriptProjectReadyForSetup(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCli(['setup', '--agents', 'none'], { cwd: temporaryDirectory });
+      await runCli(['install', '--agents', 'none'], { cwd: temporaryDirectory });
 
       const version = readTestFile(temporaryDirectory, '.safeword/version').trim();
       // Should be semver format.
@@ -92,7 +92,7 @@ describe('Test Suite 2: Setup - Core Files', () => {
       createTypeScriptProjectReadyForSetup(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCli(['setup', '--agents', 'none'], { cwd: temporaryDirectory });
+      await runCli(['install', '--agents', 'none'], { cwd: temporaryDirectory });
 
       expect(fileExists(temporaryDirectory, 'AGENTS.md')).toBe(false);
     });
@@ -106,7 +106,7 @@ describe('Test Suite 2: Setup - Core Files', () => {
       const existingContent = '# My Project\n\nExisting content here.\n';
       writeTestFile(temporaryDirectory, 'AGENTS.md', existingContent);
 
-      await runCli(['setup', '--agents', 'none'], { cwd: temporaryDirectory });
+      await runCli(['install', '--agents', 'none'], { cwd: temporaryDirectory });
 
       const content = readTestFile(temporaryDirectory, 'AGENTS.md');
       expect(content).toBe(existingContent);
@@ -119,7 +119,7 @@ describe('Test Suite 2: Setup - Core Files', () => {
 
       expect(fileExists(temporaryDirectory, 'AGENTS.md')).toBe(false);
 
-      await runCli(['upgrade', '--agents', 'none'], { cwd: temporaryDirectory });
+      await runCli(['install', '--agents', 'none'], { cwd: temporaryDirectory });
 
       expect(fileExists(temporaryDirectory, 'AGENTS.md')).toBe(false);
     });
@@ -130,7 +130,7 @@ describe('Test Suite 2: Setup - Core Files', () => {
       createTypeScriptProjectReadyForSetup(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      const result = await runCli(['setup', '--verbose', '--agents', 'none'], {
+      const result = await runCli(['install', '--verbose', '--agents', 'none'], {
         cwd: temporaryDirectory,
       });
 
@@ -149,7 +149,7 @@ describe('Test Suite 2: Setup - Core Files', () => {
         createProject(temporaryDirectory);
         initGitRepo(temporaryDirectory);
 
-        const result = await runCli(['setup', '--agents', 'none'], {
+        const result = await runCli(['install', '--agents', 'none'], {
           cwd: temporaryDirectory,
           env: SKIP_INSTALL_ENV,
         });
@@ -172,7 +172,7 @@ describe('Test Suite 2: Setup - Core Files', () => {
       writeTestFile(temporaryDirectory, 'pyproject.toml', `[project]\nname = "test"\n`);
       initGitRepo(temporaryDirectory);
 
-      await runCli(['setup', '--agents', 'none'], { cwd: temporaryDirectory });
+      await runCli(['install', '--agents', 'none'], { cwd: temporaryDirectory });
 
       const config = readSafewordConfig(temporaryDirectory);
       expect(config.installedPacks).toContain('python');
@@ -185,7 +185,7 @@ describe('Test Suite 2: Setup - Core Files', () => {
       writeTestFile(temporaryDirectory, '.safeword/config.json', JSON.stringify({}));
       initGitRepo(temporaryDirectory);
 
-      await runCli(['setup', '--agents', 'none'], {
+      await runCli(['install', '--agents', 'none'], {
         cwd: temporaryDirectory,
         env: SKIP_INSTALL_ENV,
       });
@@ -205,7 +205,7 @@ describe('Test Suite 2: Setup - Core Files', () => {
       writeTestFile(temporaryDirectory, '.safeword/version', '0.82.0\n');
       initGitRepo(temporaryDirectory);
 
-      const result = await runCli(['setup', '--agents', 'none'], {
+      const result = await runCli(['install', '--agents', 'none'], {
         cwd: temporaryDirectory,
         env: SKIP_INSTALL_ENV,
       });
@@ -221,7 +221,7 @@ describe('Test Suite 2: Setup - Core Files', () => {
       writeTestFile(temporaryDirectory, '.safeword/version', '0.82.0\n');
       initGitRepo(temporaryDirectory);
 
-      const result = await runCli(['setup', '--agents', 'none'], {
+      const result = await runCli(['install', '--agents', 'none'], {
         cwd: temporaryDirectory,
         env: SKIP_INSTALL_ENV,
       });

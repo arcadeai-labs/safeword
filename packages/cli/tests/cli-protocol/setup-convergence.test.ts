@@ -39,7 +39,7 @@ function withoutProjectIdentity(config: Record<string, unknown>): Record<string,
 
 function runOfflineSetup(directory: string) {
   return runCliWithoutInstall(
-    ['setup', '--json', '--no-input', '--offline', '--cwd', directory, '--no-modify'],
+    ['install', '--json', '--no-input', '--offline', '--cwd', directory, '--no-modify'],
     { cwd: directory },
   );
 }
@@ -102,7 +102,7 @@ describe('convergent setup', () => {
   it('repairs a malformed public-retro project identity locally', async () => {
     const directory = createTemporaryDirectory();
     const arguments_ = [
-      'setup',
+      'install',
       '--json',
       '--no-input',
       '--offline',
@@ -177,7 +177,7 @@ describe('convergent setup', () => {
   it('rejects a malformed public-retro collection setting before changing the project', async () => {
     const directory = createTemporaryDirectory();
     const arguments_ = [
-      'setup',
+      'install',
       '--json',
       '--no-input',
       '--offline',
@@ -208,7 +208,7 @@ describe('convergent setup', () => {
 
   it('uses the concise shared renderer for an ordinary interactive-style invocation', async () => {
     const directory = createTemporaryDirectory();
-    const result = await runCliWithoutInstall(['setup', '--agents=none', '--cwd', directory], {
+    const result = await runCliWithoutInstall(['install', '--agents=none', '--cwd', directory], {
       cwd: directory,
     });
 
@@ -224,7 +224,7 @@ describe('convergent setup', () => {
   it('reports changed once and unchanged on an identical second run', async () => {
     const directory = createTemporaryDirectory();
     const arguments_ = [
-      'setup',
+      'install',
       '--json',
       '--no-input',
       '--offline',
@@ -297,7 +297,7 @@ describe('convergent setup', () => {
       }),
     );
     const arguments_ = [
-      'setup',
+      'install',
       '--json',
       '--no-input',
       '--offline',
@@ -362,7 +362,7 @@ describe('convergent setup', () => {
 
     const result = await runCliWithoutInstall(
       [
-        'setup',
+        'install',
         '--agents=none',
         '--json',
         '--no-input',
@@ -663,7 +663,7 @@ describe('convergent setup', () => {
 
     const result = await runCliWithoutInstall(
       [
-        'setup',
+        'install',
         '--repair-version-marker',
         '--json',
         '--no-input',
@@ -737,7 +737,7 @@ describe('convergent setup', () => {
 
     const result = await runCliWithoutInstall(
       [
-        'setup',
+        'install',
         '--repair-version-marker',
         '--json',
         '--no-input',
@@ -805,7 +805,7 @@ describe('convergent setup', () => {
 
     const result = await runCliWithoutInstall(
       [
-        'setup',
+        'install',
         '--repair-version-marker',
         '--json',
         '--no-input',

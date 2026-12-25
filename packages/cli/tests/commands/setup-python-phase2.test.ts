@@ -91,7 +91,7 @@ describe('Suite 1: Ruff Config Generation', () => {
       initGitRepo(state.projectDirectory);
 
       // Act
-      await runCli(['setup'], {
+      await runCli(['install'], {
         cwd: state.projectDirectory,
         env: SKIP_INSTALL_ENV,
         timeout: TIMEOUT_SETUP,
@@ -142,7 +142,7 @@ testpaths = ["tests"]
       initGitRepo(state.projectDirectory);
 
       // Act
-      await runCli(['setup'], {
+      await runCli(['install'], {
         cwd: state.projectDirectory,
         env: SKIP_INSTALL_ENV,
         timeout: TIMEOUT_SETUP,
@@ -181,7 +181,7 @@ describe('Suite 2: Architecture Validation', () => {
       initGitRepo(state.projectDirectory);
 
       // Act
-      await runCli(['setup'], {
+      await runCli(['install'], {
         cwd: state.projectDirectory,
         env: SKIP_INSTALL_ENV,
         timeout: TIMEOUT_SETUP,
@@ -209,7 +209,7 @@ describe('Suite 2: Architecture Validation', () => {
       initGitRepo(state.projectDirectory);
 
       // Act
-      await runCli(['setup'], {
+      await runCli(['install'], {
         cwd: state.projectDirectory,
         env: SKIP_INSTALL_ENV,
         timeout: TIMEOUT_SETUP,
@@ -271,7 +271,7 @@ describe('Suite 5: mypy Configuration', () => {
       initGitRepo(state.projectDirectory);
 
       // Act
-      await runCli(['setup'], {
+      await runCli(['install'], {
         cwd: state.projectDirectory,
         env: SKIP_INSTALL_ENV,
         timeout: TIMEOUT_SETUP,
@@ -313,7 +313,7 @@ strict = true
       initGitRepo(state.projectDirectory);
 
       // Act
-      await runCli(['setup'], {
+      await runCli(['install'], {
         cwd: state.projectDirectory,
         env: SKIP_INSTALL_ENV,
         timeout: TIMEOUT_SETUP,
@@ -343,7 +343,7 @@ describe('Suite 6: Auto-Install Python Tools', () => {
       initGitRepo(state.projectDirectory);
 
       // Act
-      const result = await runCli(['setup'], {
+      const result = await runCli(['install'], {
         cwd: state.projectDirectory,
         timeout: TIMEOUT_SETUP,
         env: SKIP_INSTALL_ENV,
@@ -364,7 +364,7 @@ describe('Suite 6: Auto-Install Python Tools', () => {
       initGitRepo(state.projectDirectory);
 
       // Act
-      const result = await runCli(['setup'], {
+      const result = await runCli(['install'], {
         cwd: state.projectDirectory,
         timeout: TIMEOUT_SETUP,
         env: SKIP_INSTALL_ENV,
@@ -395,7 +395,7 @@ dev = ["ruff>=0.8.0"]
       initGitRepo(state.projectDirectory);
 
       // Act
-      const result = await runCli(['setup'], {
+      const result = await runCli(['install'], {
         cwd: state.projectDirectory,
         timeout: TIMEOUT_SETUP,
         env: SKIP_INSTALL_ENV,
@@ -429,7 +429,7 @@ dev = ["ruff>=0.8.0"]
       );
       chmodSync(uv, 0o755);
 
-      const result = await runCli(['setup'], {
+      const result = await runCli(['install'], {
         cwd: state.projectDirectory,
         timeout: TIMEOUT_SETUP,
         env: {
@@ -468,7 +468,7 @@ dev = ["ruff>=0.8.0"]
       );
       chmodSync(uv, 0o755);
 
-      await runCli(['setup'], {
+      await runCli(['install'], {
         cwd: state.projectDirectory,
         timeout: TIMEOUT_SETUP,
         env: {
@@ -511,7 +511,7 @@ dev = ["ruff>=0.8.0"]
       );
       chmodSync(uv, 0o755);
 
-      await runCli(['setup'], {
+      await runCli(['install'], {
         cwd: state.projectDirectory,
         timeout: TIMEOUT_SETUP,
         env: {
@@ -562,7 +562,7 @@ exit 1
       );
       chmodSync(uv, 0o755);
 
-      await runCli(['setup'], {
+      await runCli(['install'], {
         cwd: state.projectDirectory,
         timeout: TIMEOUT_SETUP,
         env: {
@@ -622,7 +622,7 @@ exit 1
       );
       chmodSync(uv, 0o755);
 
-      await runCli(['setup'], {
+      await runCli(['install'], {
         cwd: state.projectDirectory,
         timeout: TIMEOUT_SETUP,
         env: {
@@ -670,7 +670,7 @@ exit 1
       );
       chmodSync(uv, 0o755);
 
-      await runCli(['setup'], {
+      await runCli(['install'], {
         cwd: state.projectDirectory,
         timeout: TIMEOUT_SETUP,
         env: {
@@ -694,7 +694,7 @@ exit 1
       initGitRepo(state.projectDirectory);
 
       // Act
-      const result = await runCli(['setup'], {
+      const result = await runCli(['install'], {
         cwd: state.projectDirectory,
         timeout: TIMEOUT_SETUP,
         env: SKIP_INSTALL_ENV,
@@ -712,7 +712,7 @@ exit 1
       initGitRepo(state.projectDirectory);
 
       // Act
-      const result = await runCli(['setup'], {
+      const result = await runCli(['install'], {
         cwd: state.projectDirectory,
         timeout: TIMEOUT_SETUP,
         env: SKIP_INSTALL_ENV,

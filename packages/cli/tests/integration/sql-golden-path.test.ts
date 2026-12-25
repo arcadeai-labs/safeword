@@ -77,7 +77,7 @@ describe('E2E: dbt Golden Path', () => {
       createDbtProject(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCli(['setup'], { cwd: temporaryDirectory });
+      await runCli(['install'], { cwd: temporaryDirectory });
 
       expect(fileExists(temporaryDirectory, '.sqlfluff')).toBe(true);
       expect(fileExists(temporaryDirectory, '.safeword/sqlfluff.cfg')).toBe(true);
@@ -87,7 +87,7 @@ describe('E2E: dbt Golden Path', () => {
       createSafewordBasePackageJson(temporaryDirectory, { name: 'test', private: true });
       initGitRepo(temporaryDirectory);
 
-      await runCli(['setup'], { cwd: temporaryDirectory });
+      await runCli(['install'], { cwd: temporaryDirectory });
 
       expect(fileExists(temporaryDirectory, '.sqlfluff')).toBe(false);
       expect(fileExists(temporaryDirectory, '.safeword/sqlfluff.cfg')).toBe(false);
@@ -103,7 +103,7 @@ describe('E2E: dbt Golden Path', () => {
       );
       initGitRepo(temporaryDirectory);
 
-      await runCli(['setup'], { cwd: temporaryDirectory });
+      await runCli(['install'], { cwd: temporaryDirectory });
 
       expect(fileExists(temporaryDirectory, '.sqlfluff')).toBe(false);
     });
@@ -118,7 +118,7 @@ describe('E2E: dbt Golden Path', () => {
       createDbtProject(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCli(['setup'], { cwd: temporaryDirectory });
+      await runCli(['install'], { cwd: temporaryDirectory });
 
       const config = readTestFile(temporaryDirectory, '.sqlfluff');
       expect(config).toContain('dialect = ansi');
@@ -129,7 +129,7 @@ describe('E2E: dbt Golden Path', () => {
       createDbtProject(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCli(['setup'], { cwd: temporaryDirectory });
+      await runCli(['install'], { cwd: temporaryDirectory });
 
       const config = readTestFile(temporaryDirectory, '.safeword/sqlfluff.cfg');
       expect(config).toContain('dialect = ansi');
@@ -152,7 +152,7 @@ describe('E2E: dbt Golden Path', () => {
       );
       initGitRepo(temporaryDirectory);
 
-      await runCli(['setup'], { cwd: temporaryDirectory });
+      await runCli(['install'], { cwd: temporaryDirectory });
 
       const managedConfig = readTestFile(temporaryDirectory, '.sqlfluff');
       expect(managedConfig).toContain('dialect = snowflake');
@@ -168,7 +168,7 @@ describe('E2E: dbt Golden Path', () => {
       writeTestFile(temporaryDirectory, '.sqlfluff', '[sqlfluff]\ndialect = bigquery\n');
       initGitRepo(temporaryDirectory);
 
-      await runCli(['setup'], { cwd: temporaryDirectory });
+      await runCli(['install'], { cwd: temporaryDirectory });
 
       const config = readTestFile(temporaryDirectory, '.sqlfluff');
       expect(config).toContain('dialect = bigquery');
@@ -179,10 +179,10 @@ describe('E2E: dbt Golden Path', () => {
       createDbtProject(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCli(['setup'], { cwd: temporaryDirectory });
+      await runCli(['install'], { cwd: temporaryDirectory });
       writeTestFile(temporaryDirectory, '.safeword/sqlfluff.cfg', '# old config');
 
-      await runCli(['upgrade'], { cwd: temporaryDirectory });
+      await runCli(['install'], { cwd: temporaryDirectory });
 
       const config = readTestFile(temporaryDirectory, '.safeword/sqlfluff.cfg');
       expect(config).toContain('capitalisation_policy');
@@ -205,7 +205,7 @@ describe('E2E: dbt Golden Path', () => {
         });
         initGitRepo(temporaryDirectory);
 
-        await runCli(['setup'], { cwd: temporaryDirectory });
+        await runCli(['install'], { cwd: temporaryDirectory });
 
         // Anchor: the sql pack itself still installs (deference suppresses
         // configs, not detection) — guards against a vacuous pass where SQL
@@ -221,7 +221,7 @@ describe('E2E: dbt Golden Path', () => {
       createDbtProject(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCli(['setup'], { cwd: temporaryDirectory });
+      await runCli(['install'], { cwd: temporaryDirectory });
       expect(fileExists(temporaryDirectory, '.sqlfluff')).toBe(true);
 
       // Host adopts prettier-plugin-sql and removes the generated configs
@@ -233,7 +233,7 @@ describe('E2E: dbt Golden Path', () => {
       rmSync(nodePath.join(temporaryDirectory, '.sqlfluff'));
       rmSync(nodePath.join(temporaryDirectory, '.safeword', 'sqlfluff.cfg'));
 
-      await runCli(['upgrade'], { cwd: temporaryDirectory });
+      await runCli(['install'], { cwd: temporaryDirectory });
 
       expect(fileExists(temporaryDirectory, '.sqlfluff')).toBe(false);
       expect(fileExists(temporaryDirectory, '.safeword/sqlfluff.cfg')).toBe(false);
@@ -267,7 +267,7 @@ describe('E2E: dbt Golden Path', () => {
       createDbtProject(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      const result = await runCli(['setup'], { cwd: temporaryDirectory });
+      const result = await runCli(['install'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
     });
@@ -281,7 +281,7 @@ describe('E2E: dbt Golden Path', () => {
     it('4.2: config exists for lint hook to use', async () => {
       createDbtProject(temporaryDirectory);
       initGitRepo(temporaryDirectory);
-      await runCli(['setup'], { cwd: temporaryDirectory });
+      await runCli(['install'], { cwd: temporaryDirectory });
 
       expect(fileExists(temporaryDirectory, '.safeword/sqlfluff.cfg')).toBe(true);
     });
@@ -289,7 +289,7 @@ describe('E2E: dbt Golden Path', () => {
     it('4.3: no SQL linting config in non-dbt projects', async () => {
       createSafewordBasePackageJson(temporaryDirectory, { name: 'test', private: true });
       initGitRepo(temporaryDirectory);
-      await runCli(['setup'], { cwd: temporaryDirectory });
+      await runCli(['install'], { cwd: temporaryDirectory });
 
       expect(fileExists(temporaryDirectory, '.safeword/sqlfluff.cfg')).toBe(false);
     });
@@ -304,10 +304,10 @@ describe('E2E: dbt Golden Path', () => {
       createDbtProject(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCli(['setup'], { cwd: temporaryDirectory });
+      await runCli(['install'], { cwd: temporaryDirectory });
       writeTestFile(temporaryDirectory, '.safeword/sqlfluff.cfg', '# tampered');
 
-      await runCli(['upgrade'], { cwd: temporaryDirectory });
+      await runCli(['install'], { cwd: temporaryDirectory });
 
       const config = readTestFile(temporaryDirectory, '.safeword/sqlfluff.cfg');
       expect(config).not.toBe('# tampered');
@@ -318,12 +318,12 @@ describe('E2E: dbt Golden Path', () => {
       createSafewordBasePackageJson(temporaryDirectory, { name: 'test', private: true });
       initGitRepo(temporaryDirectory);
 
-      await runCli(['setup'], { cwd: temporaryDirectory });
+      await runCli(['install'], { cwd: temporaryDirectory });
       expect(fileExists(temporaryDirectory, '.sqlfluff')).toBe(false);
 
       createDbtProject(temporaryDirectory);
 
-      await runCli(['upgrade'], { cwd: temporaryDirectory });
+      await runCli(['install'], { cwd: temporaryDirectory });
 
       expect(fileExists(temporaryDirectory, '.sqlfluff')).toBe(true);
       expect(fileExists(temporaryDirectory, '.safeword/sqlfluff.cfg')).toBe(true);

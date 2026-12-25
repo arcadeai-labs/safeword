@@ -159,9 +159,12 @@ describe('plan and remove wiring', () => {
     const directory = createTemporaryDirectory();
     configureMinimalProject(directory);
 
-    const preview = await runCli(['remove', '--json', '--no-input', '--cwd', directory], {
-      cwd: directory,
-    });
+    const preview = await runCli(
+      ['uninstall', '--agents=none', '--json', '--no-input', '--cwd', directory],
+      {
+        cwd: directory,
+      },
+    );
     expect(preview.exitCode).toBe(2);
     const envelope = JSON.parse(preview.stdout) as {
       data: { plan: { id: string; effects: { destructive: unknown[] } } };
@@ -180,7 +183,8 @@ describe('plan and remove wiring', () => {
 
     const applied = await runCli(
       [
-        'remove',
+        'uninstall',
+        '--agents=none',
         '--json',
         '--no-input',
         '--yes',
@@ -220,7 +224,16 @@ describe('plan and remove wiring', () => {
     const directory = createTemporaryDirectory();
 
     const result = await runCli(
-      ['remove', '--plan', '--definitely-invalid', '--json', '--no-input', '--cwd', directory],
+      [
+        'uninstall',
+        '--agents=none',
+        '--plan',
+        '--definitely-invalid',
+        '--json',
+        '--no-input',
+        '--cwd',
+        directory,
+      ],
       { cwd: directory },
     );
 
@@ -233,7 +246,7 @@ describe('plan and remove wiring', () => {
   });
 
   it('renders a missing removal plan value through the machine envelope', async () => {
-    const result = await runCli(['remove', '--plan', '--json', '--no-input']);
+    const result = await runCli(['uninstall', '--agents=none', '--plan', '--json', '--no-input']);
 
     expect(result).toMatchObject({ exitCode: 1, stderr: '' });
     expect(JSON.parse(result.stdout)).toMatchObject({
@@ -247,14 +260,16 @@ describe('plan and remove wiring', () => {
     const directory = createTemporaryDirectory();
     configureMinimalProject(directory);
 
-    const preview = await runCli(['remove', '--full', '--json', '--no-input'], {
+    const preview = await runCli(['uninstall', '--agents=none', '--full', '--json', '--no-input'], {
       cwd: directory,
     });
     const envelope = JSON.parse(preview.stdout) as {
       next_actions: { command: string }[];
     };
     const advertised = envelope.next_actions[0]?.command;
-    expect(advertised).toMatch(/^safeword remove --full --yes --plan [a-f\d]{64}$/);
+    expect(advertised).toMatch(
+      /^safeword uninstall --agents=none --full --yes --plan [a-f\d]{64}$/,
+    );
 
     const applied = await runCli(advertised?.split(' ').slice(1) ?? [], { cwd: directory });
 
@@ -842,16 +857,20 @@ describe('plan and remove wiring', () => {
     const directory = createTemporaryDirectory();
     configureMinimalProject(directory);
 
-    const preview = await runCli(['remove', '--json', '--no-input', '--cwd', directory], {
-      cwd: directory,
-    });
+    const preview = await runCli(
+      ['uninstall', '--agents=none', '--json', '--no-input', '--cwd', directory],
+      {
+        cwd: directory,
+      },
+    );
     const envelope = JSON.parse(preview.stdout) as { data: { plan: { id: string } } };
     const versionPath = nodePath.join(directory, '.safeword', 'version');
     writeFileSync(versionPath, 'changed-after-preview\n');
 
     const stale = await runCli(
       [
-        'remove',
+        'uninstall',
+        '--agents=none',
         '--json',
         '--no-input',
         '--yes',
@@ -896,12 +915,26 @@ describe('plan and remove wiring', () => {
     );
     chmodSync(npm, 0o755);
 
-    const preview = await runCli(['remove', '--full', '--json', '--no-input', '--cwd', directory], {
-      cwd: directory,
-    });
+    const preview = await runCli(
+      ['uninstall', '--agents=none', '--full', '--json', '--no-input', '--cwd', directory],
+      {
+        cwd: directory,
+      },
+    );
     const planId = (JSON.parse(preview.stdout) as { data: { plan: { id: string } } }).data.plan.id;
     const applied = await runCli(
-      ['remove', '--full', '--json', '--no-input', '--yes', '--plan', planId, '--cwd', directory],
+      [
+        'uninstall',
+        '--agents=none',
+        '--full',
+        '--json',
+        '--no-input',
+        '--yes',
+        '--plan',
+        planId,
+        '--cwd',
+        directory,
+      ],
       {
         cwd: directory,
         env: { PATH: `${bin}:${process.env.PATH ?? ''}` },

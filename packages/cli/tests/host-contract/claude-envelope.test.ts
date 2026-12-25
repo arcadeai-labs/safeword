@@ -28,13 +28,18 @@ function report(root: string) {
       admission_eligible: boolean;
     };
   };
-  // Keep this independent oracle scoped to its three Claude registrations.
+  // Keep this independent oracle scoped to its Claude registrations.
   current.data.handler_envelopes = current.data.handler_envelopes?.filter(row =>
     row.id.startsWith('claude.'),
   );
   return current;
 }
-const ids = ['claude.startup-envelope', 'claude.prompt-envelope', 'claude.setup-envelope'];
+const ids = [
+  'claude.startup-envelope',
+  'claude.prompt-envelope',
+  'claude.post-tool-envelope',
+  'claude.setup-envelope',
+];
 it('accounts exact Claude envelopes without inheriting their child guarantees', () => {
   const root = createContractRepoFixture();
   roots.push(root);
@@ -45,9 +50,12 @@ it('accounts exact Claude envelopes without inheriting their child guarantees', 
   ).toEqual([
     ['claude.startup-envelope', 'SessionStart'],
     ['claude.prompt-envelope', 'UserPromptSubmit'],
+    ['claude.post-tool-envelope', 'PostToolUse'],
     ['claude.setup-envelope', 'Setup'],
   ]);
-  expect(current.data.handler_envelopes?.map(row => row.child_indices.length)).toEqual([8, 4, 0]);
+  expect(current.data.handler_envelopes?.map(row => row.child_indices.length)).toEqual([
+    8, 4, 7, 0,
+  ]);
   expect(
     current.data.handler_envelopes?.[1]?.child_indices.map(
       index => current.data.handler_inventory[index]?.command,
@@ -162,7 +170,7 @@ it('rejects duplicate envelope assignment without inflating accounting', () => {
   const broken = report(root);
   expect(
     broken.findings.filter(row => row.code === 'HOST_CONTRACT_ENVELOPE_SELECTION_INVALID'),
-  ).toHaveLength(3);
+  ).toHaveLength(ids.length);
   expect(broken.data.handler_envelopes?.map(row => row.id)).toEqual(ids);
   writeFileSync(target, original);
   expect(report(root).findings.map(row => row.code)).not.toContain(

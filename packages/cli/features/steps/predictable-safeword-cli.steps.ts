@@ -24,7 +24,6 @@ import { claudeProjectDigest, claudeProofDirectory } from '../../src/claude-plug
 import {
   commandCatalog,
   type CommandDefinition,
-  findCommandDefinition,
   publicCommands,
 } from '../../src/cli-protocol/catalog.ts';
 import { createProgressReporter } from '../../src/cli-protocol/policy.ts';
@@ -210,13 +209,6 @@ function stableMachineResult(value: unknown): unknown {
   );
 }
 
-function withoutDeprecation(result: CliResult): CliResult {
-  return {
-    ...result,
-    findings: result.findings.filter(candidate => candidate.code !== 'CLI_ALIAS_DEPRECATED'),
-  };
-}
-
 function setupProject(world: PredictableCliWorld): void {
   const directory = temporaryProject(world);
   runCli(
@@ -281,7 +273,7 @@ function prepareGlobalOptionScenario(world: PredictableCliWorld, option: string)
   const cwd = temporaryProject(world);
   if (option === '--no-input') {
     setupProject(world);
-    return ['remove', '--json', '--offline', '--cwd', cwd];
+    return ['uninstall', '--agents=none', '--json', '--offline', '--cwd', cwd];
   }
   if (option === '--quiet') return ['capabilities'];
   if (option === '--offline') return ['tracker', 'sync', '--json', '--no-input'];
@@ -693,7 +685,14 @@ Then(
 
 Given('a configured project and its remove plan', function (this: PredictableCliWorld) {
   setupProject(this);
-  runCli(this, ['remove', '--json', '--no-input', '--cwd', temporaryProject(this)]);
+  runCli(this, [
+    'uninstall',
+    '--agents=none',
+    '--json',
+    '--no-input',
+    '--cwd',
+    temporaryProject(this),
+  ]);
   const result = wireResult(this);
   const plan = (result.data as { plan: { id: string; effects: Effects } }).plan;
   this.planId = plan.id;
@@ -703,7 +702,8 @@ Given('a configured project and its remove plan', function (this: PredictableCli
 
 When('the user explicitly confirms that plan', function (this: PredictableCliWorld) {
   runCli(this, [
-    'remove',
+    'uninstall',
+    '--agents=none',
     '--yes',
     '--plan',
     assertPresent(this.planId),
@@ -740,7 +740,14 @@ Given(
   'the project changed after a remove plan was previewed',
   function (this: PredictableCliWorld) {
     setupProject(this);
-    runCli(this, ['remove', '--json', '--no-input', '--cwd', temporaryProject(this)]);
+    runCli(this, [
+      'uninstall',
+      '--agents=none',
+      '--json',
+      '--no-input',
+      '--cwd',
+      temporaryProject(this),
+    ]);
     this.planId = (wireResult(this).data as { plan: { id: string } }).plan.id;
     writeFileSync(join(temporaryProject(this), '.safeword', 'version'), 'changed-after-plan\n');
     this.beforeTree = treeDigest(temporaryProject(this));
@@ -749,7 +756,8 @@ Given(
 
 When('the user confirms the stale plan', function (this: PredictableCliWorld) {
   runCli(this, [
-    'remove',
+    'uninstall',
+    '--agents=none',
     '--yes',
     '--plan',
     assertPresent(this.planId),
@@ -857,7 +865,8 @@ Given('a destructive command has a valid plan', function (this: PredictableCliWo
 
 When('it runs in {word}', function (this: PredictableCliWorld, mode: string) {
   runCli(this, [
-    'remove',
+    'uninstall',
+    '--agents=none',
     '--json',
     ...(mode === '--no-input' ? ['--no-input'] : []),
     '--offline',
@@ -1231,42 +1240,6 @@ Then(
     for (const helper of ['boundary', 'codex-hook', 'feature-directories']) {
       assert.doesNotMatch(this.result.stdout, new RegExp(String.raw`\b${helper}\b`));
     }
-  },
-);
-
-Given('the legacy command {string}', function (this: PredictableCliWorld, legacy: string) {
-  this.legacy = legacy;
-});
-
-When('the user invokes the retained alias', function (this: PredictableCliWorld) {
-  const legacy = assertPresent(this.legacy);
-  const definition = findCommandDefinition(legacy);
-  const run = runPublicFixture(this, definition, legacy);
-  assert.equal(run.stderr, '');
-  this.protocolResult = JSON.parse(run.stdout) as CliResult;
-  const replacement = definition.compatibility?.replacement ?? assertPresent(definition.aliasFor);
-  const fixtureArguments = definition.fixture.argv.slice(legacy.split(' ').length);
-  const canonicalArgv = [...replacement.split(' '), ...fixtureArguments];
-  const canonicalRun = runPublicFixture(this, definition, legacy, canonicalArgv);
-  assert.equal(canonicalRun.stderr, '');
-  this.canonicalAliasResult = JSON.parse(canonicalRun.stdout) as CliResult;
-});
-
-Then(
-  'canonical behavior runs with indefinite-retention compatibility metadata',
-  function (this: PredictableCliWorld) {
-    const finding = assertPresent(this.protocolResult).findings.find(
-      candidate => candidate.code === 'CLI_ALIAS_DEPRECATED',
-    );
-    assert.equal(finding?.metadata?.retention, 'indefinite');
-    assert.equal(finding?.metadata?.removal_eligible_after, undefined);
-    if (assertPresent(this.legacy) === 'reset') {
-      assert.equal(finding?.metadata?.replacement, 'uninstall --agents=none');
-      return;
-    }
-    const aliasResult = withoutDeprecation(assertPresent(this.protocolResult));
-    const canonicalResult = assertPresent(this.canonicalAliasResult);
-    assert.deepEqual(stableMachineResult(aliasResult), stableMachineResult(canonicalResult));
   },
 );
 

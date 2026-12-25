@@ -52,7 +52,7 @@ describe('predictable CLI wiring', () => {
     };
     expect(envelope.schema_version).toBe(1);
     expect(envelope.data.commands.some(command => command.name === 'boundary')).toBe(false);
-    expect(envelope.data.commands.find(command => command.name === 'remove')?.options).toEqual(
+    expect(envelope.data.commands.find(command => command.name === 'uninstall')?.options).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           flags: '--plan <id>',

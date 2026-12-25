@@ -56,7 +56,7 @@ export default [
         // asserts the .safeword/eslint.config.mjs *extension* mechanism,
         // not the project-config-mutation behavior (which has dedicated
         // tests in src/utils/eslint-auto-patch.test.ts).
-        await runCliWithoutInstall(['setup', '--no-modify'], {
+        await runCliWithoutInstall(['install', '--no-modify'], {
           cwd: projectDirectory,
           timeout: TIMEOUT_SETUP,
         });
@@ -97,7 +97,7 @@ export default [
         );
         writeTestFile(projectDirectory, '.eslintrc.json', legacyConfig);
 
-        await runCliWithoutInstall(['setup'], {
+        await runCliWithoutInstall(['install'], {
           cwd: projectDirectory,
           timeout: TIMEOUT_SETUP,
         });
@@ -126,7 +126,7 @@ export default [
         createTypeScriptPackageJson(projectDirectory);
         initGitRepo(projectDirectory);
 
-        await runCliWithoutInstall(['setup'], {
+        await runCliWithoutInstall(['install'], {
           cwd: projectDirectory,
           timeout: TIMEOUT_SETUP,
         });
@@ -167,7 +167,7 @@ select = ["E", "F"]
 `;
         writeTestFile(projectDirectory, 'pyproject.toml', pyprojectContent);
 
-        await runCliWithoutInstall(['setup'], {
+        await runCliWithoutInstall(['install'], {
           cwd: projectDirectory,
           timeout: TIMEOUT_SETUP,
         });
@@ -204,7 +204,7 @@ version = "1.0.0"
 `;
         writeTestFile(projectDirectory, 'pyproject.toml', pyprojectContent);
 
-        await runCliWithoutInstall(['setup'], {
+        await runCliWithoutInstall(['install'], {
           cwd: projectDirectory,
           timeout: TIMEOUT_SETUP,
         });
@@ -253,7 +253,7 @@ formatters:
 `;
         writeTestFile(projectDirectory, '.golangci.yml', golangciConfig);
 
-        await runCliWithoutInstall(['setup'], {
+        await runCliWithoutInstall(['install'], {
           cwd: projectDirectory,
           timeout: TIMEOUT_SETUP,
         });
@@ -295,7 +295,7 @@ formatters:
         // Create go.mod to mark as Go project
         writeTestFile(projectDirectory, 'go.mod', 'module example.com/myproject\n\ngo 1.21\n');
 
-        await runCliWithoutInstall(['setup'], {
+        await runCliWithoutInstall(['install'], {
           cwd: projectDirectory,
           timeout: TIMEOUT_SETUP,
         });
@@ -324,7 +324,7 @@ formatters:
         createTypeScriptPackageJson(projectDirectory);
         initGitRepo(projectDirectory);
 
-        await runCliWithoutInstall(['setup'], {
+        await runCliWithoutInstall(['install'], {
           cwd: projectDirectory,
           timeout: TIMEOUT_SETUP,
         });

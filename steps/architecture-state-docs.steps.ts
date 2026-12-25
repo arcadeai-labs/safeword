@@ -42,7 +42,7 @@ function makeModule(world: ArchitectureWorld, name: string): void {
 }
 
 function runArchitecture(world: ArchitectureWorld): void {
-  const result = spawnSync('bun', [CLI_PATH, 'architecture'], {
+  const result = spawnSync('bun', [CLI_PATH, 'project', 'architecture'], {
     cwd: dir(world),
     encoding: 'utf8',
     timeout: 30_000,

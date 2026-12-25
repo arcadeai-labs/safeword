@@ -861,7 +861,7 @@ describe('Codex plugin release contract', () => {
       );
       const workflowPath = nodePath.join(
         cachebusted.installedPath,
-        'internal/self-review/SKILL.md',
+        'skills/quality-review/SKILL.md',
       );
       const resolvedRuntime = codexRuntimePath(
         workflowPath,

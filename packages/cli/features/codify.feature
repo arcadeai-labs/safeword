@@ -8,6 +8,6 @@ Feature: safeword codify emits a Gherkin skeleton
   @fast
   Scenario: Codify a ticket as a Gherkin feature
     Given a ticket "DEMO" with one scenario
-    When I run "codify DEMO --format gherkin"
+    When I run "project codify DEMO --format gherkin"
     Then the output contains "Feature:"
     And the output contains "Scenario:"

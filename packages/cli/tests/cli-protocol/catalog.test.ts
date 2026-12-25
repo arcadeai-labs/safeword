@@ -11,17 +11,11 @@ import { renderJsonResult } from '../../src/cli-protocol/result.js';
 function publishedOptions(definition: (typeof publicCommands)[number]): Record<string, unknown>[] {
   return definition.registration.options
     .filter(option => option.hidden !== true)
-    .map(({ flags, description, defaultValue, valueKind, compatibilityReplacement }) => ({
+    .map(({ flags, description, defaultValue, valueKind }) => ({
       flags,
       description,
       ...(defaultValue !== undefined && { default_value: defaultValue }),
       ...(valueKind !== undefined && { value_kind: valueKind }),
-      ...(compatibilityReplacement !== undefined && {
-        compatibility: {
-          replacement: compatibilityReplacement,
-          retention: 'indefinite',
-        },
-      }),
     }));
 }
 
@@ -54,13 +48,6 @@ function publishedCapabilitiesData(): {
 }
 
 describe('CLI command catalog', () => {
-  it.each(['review attest retrospective', 'review attest retrospective-close'])(
-    'declares the dependency-registry access used by %s',
-    name => {
-      expect(commandCatalog.find(command => command.name === name)?.networkPolicy).toBe('declared');
-    },
-  );
-
   it('publishes the generated-review scope and failure codes', () => {
     const review = publicCommands.find(command => command.name === 'review run');
     expect(review?.description).toContain('data.excluded_targets');
@@ -169,10 +156,6 @@ describe('CLI command catalog', () => {
       'review advance-intake',
       'review continue',
       'review gate executable-red',
-      'review gate retrospective',
-      'review attest retrospective',
-      'review attest retrospective-close',
-      'review gate retrospective-close',
       'review cancel',
       'review routes set',
       'review routes list',
@@ -201,29 +184,7 @@ describe('CLI command catalog', () => {
 
   it('contains the complete compatibility and hidden-helper inventory', () => {
     const aliases = commandCatalog.filter(command => command.aliasFor !== undefined);
-    expect(aliases.map(alias => alias.name)).toEqual([
-      'check',
-      'claude install',
-      'codex install',
-      'setup',
-      'upgrade',
-      'diff',
-      'remove',
-      'reset',
-      'sync-config',
-      'architecture',
-      'sync-learnings',
-      'sync-tickets',
-      'codify',
-      'test-plan',
-      'lint-gherkin',
-      'sync-tracker',
-      'connect',
-      'self-report',
-      'retro',
-      'retro-reconcile',
-      'migrate codex-plugin',
-    ]);
+    expect(aliases.map(alias => alias.name)).toEqual(['claude install', 'codex install']);
     for (const alias of aliases) {
       expect(alias.compatibility).toEqual(
         expect.objectContaining({ introducedIn: expect.any(String), retention: 'indefinite' }),
@@ -231,7 +192,6 @@ describe('CLI command catalog', () => {
       expect(alias.compatibility).not.toHaveProperty('retainedThrough');
       expect(alias.compatibility).not.toHaveProperty('removalEligibleAfter');
     }
-    expect(aliases.find(alias => alias.name === 'setup')?.compatibility?.introducedIn).toBe('0.72');
 
     const hidden = commandCatalog.filter(command => command.classification === 'internal');
     expect(hidden.map(command => command.name)).toEqual([
@@ -266,41 +226,19 @@ describe('CLI command catalog', () => {
       ),
     ).not.toContain('--worker-job-id <id>');
 
-    expect(compatibilityRoutes).toEqual(
-      expect.arrayContaining([
-        { route: 'bare safeword', replacement: 'status', retention: 'indefinite' },
-        {
-          route: 'claude install',
-          replacement: 'install --agents=claude (also reconciles the project)',
-          retention: 'indefinite',
-        },
-        {
-          route: 'codex install',
-          replacement: 'install --agents=codex (also reconciles the project)',
-          retention: 'indefinite',
-        },
-        {
-          route: 'project architecture --stage',
-          replacement: 'project architecture --from-index --stage-output',
-          retention: 'indefinite',
-        },
-        {
-          route: 'architecture --stage',
-          replacement: 'architecture --from-index --stage-output',
-          retention: 'indefinite',
-        },
-      ]),
-    );
-
-    const setup = data.commands.find(command => command.name === 'setup');
-    expect(setup?.compatibility).toEqual(
-      expect.objectContaining({
-        introduced_in: '0.72',
+    expect(compatibilityRoutes).toEqual([
+      { route: 'bare safeword', replacement: 'status', retention: 'indefinite' },
+      {
+        route: 'claude install',
+        replacement: 'install --agents=claude (also reconciles the project)',
         retention: 'indefinite',
-        redundant_options: [{ flag: '--yes', replacement: 'install' }],
-      }),
-    );
-    expect(setup?.compatibility).not.toHaveProperty('removal_eligible_after');
+      },
+      {
+        route: 'codex install',
+        replacement: 'install --agents=codex (also reconciles the project)',
+        retention: 'indefinite',
+      },
+    ]);
 
     const claudeInstall = data.commands.find(command => command.name === 'claude install');
     const codexInstall = data.commands.find(command => command.name === 'codex install');
@@ -311,8 +249,8 @@ describe('CLI command catalog', () => {
       }),
     ]);
     expect(codexInstall?.options).toEqual([]);
-    const remove = data.commands.find(command => command.name === 'remove');
-    expect(remove?.options).toEqual(
+    const uninstall = data.commands.find(command => command.name === 'uninstall');
+    expect(uninstall?.options).toEqual(
       expect.arrayContaining([
         {
           flags: '--plan <id>',
@@ -321,11 +259,6 @@ describe('CLI command catalog', () => {
         },
       ]),
     );
-    const projectOnlyOptions = remove?.options as { flags: string }[];
-    const projectOnlyFlags = projectOnlyOptions.map(option => option.flags);
-    expect(projectOnlyFlags).not.toContain('--profile');
-    expect(projectOnlyFlags).not.toContain('--agents <agents>');
-    expect(projectOnlyFlags).not.toContain('--scope <scope>');
     const trackerSync = data.commands.find(command => command.name === 'tracker sync');
     expect(trackerSync?.options).toEqual(
       expect.arrayContaining([

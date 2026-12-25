@@ -54,7 +54,7 @@ describe('Test Suite 0: Technical Constraints', () => {
       initGitRepo(temporaryDirectory);
 
       const { result, timeMs } = await measureTime(async () =>
-        runCli(['setup'], {
+        runCli(['install'], {
           cwd: temporaryDirectory,
           timeout: TIMEOUT_SETUP,
         }),
@@ -74,7 +74,7 @@ describe('Test Suite 0: Technical Constraints', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      const result = await runCli(['setup'], {
+      const result = await runCli(['install'], {
         cwd: temporaryDirectory,
         timeout: TIMEOUT_SETUP,
       });

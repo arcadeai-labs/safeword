@@ -1,3 +1,4 @@
+import { legacyProjectResult } from '../packages/cli/tests/helpers/legacy-project.js';
 import { candidatePlugin } from '../packages/cli/tests/helpers/claude-candidate.js';
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
@@ -27,7 +28,6 @@ import type { SafewordWorld } from './world.js';
 
 const REPO_ROOT = nodePath.resolve(import.meta.dirname, '..');
 const PROMPT_QUESTIONS = nodePath.join(REPO_ROOT, '.safeword/hooks/prompt-questions.ts');
-const SAFEWORD_CLI = nodePath.join(REPO_ROOT, 'packages/cli/src/cli.ts');
 const QUALITY_TEMPLATE = nodePath.join(REPO_ROOT, 'packages/cli/templates/hooks/lib/quality.ts');
 interface ContractState {
   projectDirectory?: string;
@@ -488,25 +488,7 @@ Given('an installed hook differs from its canonical template', function (this: S
     nodePath.join(state.projectDirectory, 'package.json'),
     JSON.stringify({ private: true }),
   );
-  const setup = spawnSync(
-    'bun',
-    [
-      SAFEWORD_CLI,
-      'setup',
-      '--yes',
-      '--agents',
-      'cursor',
-      '--no-modify',
-      '--cwd',
-      state.projectDirectory,
-    ],
-    {
-      cwd: REPO_ROOT,
-      encoding: 'utf8',
-      timeout: 60_000,
-      env: { ...process.env, SAFEWORD_SKIP_INSTALL: '1' },
-    },
-  );
+  const setup = legacyProjectResult(state.projectDirectory);
   assert.equal(setup.status, 0, setup.stderr || setup.stdout);
   const installed = nodePath.join(state.projectDirectory, '.safeword/hooks/lib/quality.ts');
   writeFileSync(installed, `${readFileSync(installed, 'utf8')}\n// drift fixture\n`);
@@ -515,25 +497,7 @@ Given('an installed hook differs from its canonical template', function (this: S
 When('the setup reconciliation runs', function (this: SafewordWorld) {
   const state = stateFor(this);
   assert.ok(state.projectDirectory);
-  const result = spawnSync(
-    'bun',
-    [
-      SAFEWORD_CLI,
-      'setup',
-      '--yes',
-      '--agents',
-      'cursor',
-      '--no-modify',
-      '--cwd',
-      state.projectDirectory,
-    ],
-    {
-      cwd: REPO_ROOT,
-      encoding: 'utf8',
-      timeout: 60_000,
-      env: { ...process.env, SAFEWORD_SKIP_INSTALL: '1' },
-    },
-  );
+  const result = legacyProjectResult(state.projectDirectory);
   state.validatorExit = result.status ?? 1;
 });
 

@@ -167,13 +167,13 @@ Given(
 );
 
 When('safeword setup reconciles only the project state', function (this: FeatureSurfacesWorld) {
-  this.result = runSafeword(this.temporaryDirectory, ['setup', '--yes', '--agents', 'none']);
+  this.result = runSafeword(this.temporaryDirectory, ['install', '--agents', 'none']);
   assertCommandSucceeded(this.result);
 });
 
 When('safeword upgrade reconciles only the project state', function (this: FeatureSurfacesWorld) {
   this.result = runSafeword(this.temporaryDirectory, [
-    'upgrade',
+    'install',
     '--agents',
     'none',
     '--no-migrate-namespace',
@@ -215,9 +215,7 @@ Given(
   'an in-progress feature that affects Claude Code and OpenAI Codex',
   function (this: FeatureSurfacesWorld) {
     this.temporaryDirectory = createCustomerProject('safeword-surfaces-check-');
-    assertCommandSucceeded(
-      runSafeword(this.temporaryDirectory, ['setup', '--yes', '--agents', 'none']),
-    );
+    assertCommandSucceeded(runSafeword(this.temporaryDirectory, ['install', '--agents', 'none']));
     markSafewordDevDependenciesInstalled(this.temporaryDirectory);
 
     const ticketRoot = nodePath.join(this.temporaryDirectory, '.project/tickets/SUR001-demo');
@@ -268,7 +266,7 @@ Given(
 
 When('safeword check runs', function (this: FeatureSurfacesWorld) {
   assert.ok(this.temporaryDirectory, 'customer project was not created');
-  this.result = runSafeword(this.temporaryDirectory, ['check', '--agents', 'none', '--offline']);
+  this.result = runSafeword(this.temporaryDirectory, ['status', '--agents', 'none', '--offline']);
 });
 
 Then(

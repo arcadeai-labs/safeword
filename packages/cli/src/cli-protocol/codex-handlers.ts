@@ -585,10 +585,7 @@ async function codexRecoveryRequired(cwd: string, isFinalization: boolean): Prom
 }
 
 function isCodexFinalization(name: CodexMutationName, invocation: CommandInvocation): boolean {
-  return (
-    name === 'codex migrate' &&
-    (invocation.options.finalize === true || invocation.options.removeLegacyHooks === true)
-  );
+  return name === 'codex migrate' && invocation.options.finalize === true;
 }
 
 function codexPluginUpdateFailure(observed: CliResult): CliResult | undefined {
@@ -630,12 +627,10 @@ async function codexFinalizationPreflight(
   const pluginUpdateFailure = codexPluginUpdateFailure(observed);
   if (pluginUpdateFailure !== undefined) return { result: pluginUpdateFailure };
   const suppliedPlan = stringOption(invocation.options, 'plan');
-  const deprecatedAssumeYes =
-    invocation.options.removeLegacyHooks === true && invocation.options.yes === true;
-  if (invocation.options.yes !== true || (suppliedPlan === undefined && !deprecatedAssumeYes)) {
+  if (invocation.options.yes !== true || suppliedPlan === undefined) {
     return { result: codexConfirmation(observedPlan.plan, observedPlan.exactConfigBlocks) };
   }
-  return suppliedPlan === undefined || suppliedPlan === observedPlan.plan.id
+  return suppliedPlan === observedPlan.plan.id
     ? { finalizationPlan: observedPlan }
     : { result: staleCodexPlan(observedPlan.plan) };
 }
@@ -670,7 +665,7 @@ async function codexMutationPreflight(
   return {};
 }
 
-async function codexMutationHandlerCore(
+export async function codexMutationHandler(
   name: CodexMutationName,
   invocation: CommandInvocation,
 ): Promise<CliResult> {
@@ -696,28 +691,4 @@ async function codexMutationHandlerCore(
   } catch (codexError) {
     return codexFailure(codexError, name, isFinalization);
   }
-}
-
-export async function codexMutationHandler(
-  name: CodexMutationName,
-  invocation: CommandInvocation,
-): Promise<CliResult> {
-  const result = await codexMutationHandlerCore(name, invocation);
-  if (name !== 'codex migrate' || invocation.options.removeLegacyHooks !== true) return result;
-  return {
-    ...result,
-    findings: [
-      ...result.findings,
-      {
-        code: 'CLI_OPTION_DEPRECATED',
-        message: '--remove-legacy-hooks is deprecated; use --finalize.',
-        severity: 'warning',
-        metadata: {
-          legacy: '--remove-legacy-hooks',
-          replacement: '--finalize',
-          retention: 'indefinite',
-        },
-      },
-    ],
-  };
 }

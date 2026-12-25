@@ -14,7 +14,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 it.each(['legacy', 'native'] as const)(
-  'characterizes installed %s post-tool advice and phase stamps',
+  'characterizes installed %s post-tool phase stamps',
   async delivery => {
     const root = mkdtempSync(nodePath.join(tmpdir(), 'safeword-post-tool-'));
     roots.push(root);
@@ -50,13 +50,17 @@ it.each(['legacy', 'native'] as const)(
       };
     };
     const invoke = (owner: string, toolInput: Record<string, unknown>) => {
-      const group = manifest.hooks.PostToolUse.find(row =>
-        row.hooks.some(hook => hook.command.includes(`/${owner}`)),
-      );
-      const hook = group?.hooks.find(row => row.command.includes(`/${owner}`));
+      const matches = (row: { command: string }) =>
+        delivery === 'native'
+          ? row.command.endsWith(' PostToolUse --event-group')
+          : row.command.includes(`/${owner}`);
+      const group = manifest.hooks.PostToolUse.find(row => row.hooks.some(matches));
+      const hook = group?.hooks.find(matches);
       assert.ok(hook);
       assert.ok(group);
-      expect(group.matcher).toBe('Edit|Write|MultiEdit|NotebookEdit');
+      expect(group.matcher).toBe(
+        delivery === 'native' ? undefined : 'Edit|Write|MultiEdit|NotebookEdit',
+      );
       expect([hook.async, hook.asyncRewake, hook.if]).toEqual([undefined, undefined, undefined]);
       const result = spawnSync('sh', ['-c', hook.command], {
         cwd: project,
@@ -77,20 +81,9 @@ it.each(['legacy', 'native'] as const)(
       return result;
     };
     const file = nodePath.join(project, 'sample.ts');
-    const warning = invoke('post-tool-bypass-warn.ts', {
-      file_path: file,
-      new_string: '// @ts-ignore\nconst x = 1;',
-    });
-    expect(warning.stdout).toContain('TypeScript bypass');
-    expect(warning.stdout).toContain(file);
-    const quiet = invoke('post-tool-bypass-warn.ts', {
-      file_path: file,
-      new_string: 'const x = 1;',
-    });
-    expect(quiet.stdout).toBe('');
     const ticket = nodePath.join(project, '.project/tickets/ABC123-synthetic/ticket.md');
     mkdirSync(nodePath.dirname(ticket), { recursive: true });
-    writeFileSync(ticket, '---\nid: ABC123\nphase: implement\n---\n# Synthetic\n\n## Work Log\n');
+    writeFileSync(ticket, '---\nid: ABC123\nphase: implement\n---\n\n# Synthetic\n\n## Work Log\n');
     const stamped = invoke('post-tool-work-log.ts', {
       file_path: ticket,
       old_string: 'phase: plan-execution',

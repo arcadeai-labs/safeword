@@ -132,21 +132,6 @@ describe('remaining hooks act on the resolved project (#5467)', () => {
     expect(result.stdout).toContain('ESLint config not found');
   });
 
-  it('post-tool-bypass-warn warns about a bypass added in the worktree', () => {
-    const file = nodePath.join(worktree, 'src/a.ts');
-    writeFileSync(file, '// eslint-disable-next-line\nexport const a = 1;\n');
-
-    const result = runHook('post-tool-bypass-warn.ts', launch, {
-      hook_event_name: 'PostToolUse',
-      tool_name: 'Edit',
-      cwd: launch,
-      tool_input: { file_path: file, new_string: '// eslint-disable-next-line' },
-    });
-
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain('eslint-disable');
-  });
-
   it("pre-tool-config-guard asks before an edit to the worktree's CI config", () => {
     const file = nodePath.join(worktree, '.gitlab-ci.yml');
 
@@ -228,7 +213,7 @@ describe('remaining hooks act on the resolved project (#5467)', () => {
 
     expect(result.status).toBe(0);
     const runs = cliRuns(log);
-    expect(runs.map(run => run.args[0])).toEqual(['sync-learnings']);
+    expect(runs.map(run => run.args.slice(0, 2))).toEqual([['project', 'sync-learnings']]);
     expect(realpathSync(runs[0]?.project ?? '')).toBe(realpathSync(worktree));
   });
 
