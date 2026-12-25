@@ -2154,7 +2154,7 @@ describe('Claude plugin dispatcher', () => {
   });
 
   it('isolates PostToolUse sibling failures while filtering by tool_name matcher', () => {
-    const projectDirectory = temporary('safeword-plugin-post-tool-group-project-');
+    const projectDirectory = enrolledProject('safeword-plugin-post-tool-group-project-');
     const pluginData = temporary('safeword-plugin-post-tool-group-data-');
     const configDirectory = temporary('safeword-plugin-post-tool-group-config-');
     const pluginRoot = nodePath.join(temporary('safeword-plugin-post-tool-group-root-'), 'plugin');
