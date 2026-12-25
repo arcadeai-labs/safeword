@@ -104083,6 +104083,21 @@ function command2(name, description, effectClass, options = {}) {
     }
   };
 }
+function alias(name, aliasFor) {
+  const canonical = canonicalDefinition(aliasFor);
+  return {
+    ...command2(name, `Deprecated alias for ${aliasFor}`, canonical.effectClass, {
+      promptPolicy: canonical.promptPolicy,
+      networkPolicy: canonical.networkPolicy,
+      commandOptions: canonical.registration.options,
+      handler: canonical.handler
+    }),
+    aliasFor,
+    classification: "retained-alias",
+    visibility: "hidden",
+    compatibility: RETAINED_ALIAS
+  };
+}
 function scopedInstallAlias(name, agent) {
   const canonical = canonicalDefinition("install");
   return {
@@ -104760,7 +104775,8 @@ function canonicalDefinition(name) {
 }
 var ALIASES = [
   scopedInstallAlias("claude install", "claude"),
-  scopedInstallAlias("codex install", "codex")
+  scopedInstallAlias("codex install", "codex"),
+  alias("upgrade", "install")
 ];
 var HIDDEN_COMMANDS = [
   hidden("boundary", {
