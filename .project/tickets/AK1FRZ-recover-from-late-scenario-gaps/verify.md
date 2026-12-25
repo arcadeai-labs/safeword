@@ -1,6 +1,6 @@
 # Verify: recover-from-late-scenario-gaps (AK1FRZ)
 
-Run on 2026-12-25, 15:48 to 16:08 UTC, on this change combined with `rerun-scenario-review-after-fallback` (AGF2NJ), `finish-already-passing-scenarios` (ZT2RJ9), `keep-approval-when-skipping-cleanup` (GRB9JE) and public `main` at `629b4f75a`. After the run, only one sentence in `TDD.md`, one pinned test value, the generated copies and ticket files changed. Every local test that reads that guide passed again. The ticket stays open until a real Claude build finishes on this code.
+Run on 2026-12-25, 15:48 to 16:08 UTC, on this change combined with `rerun-scenario-review-after-fallback` (AGF2NJ), `finish-already-passing-scenarios` (ZT2RJ9), `keep-approval-when-skipping-cleanup` (GRB9JE) and public `main` at `629b4f75a`. After the run, only one sentence in `TDD.md`, one pinned test value, the generated copies and ticket files changed. Every local test that reads that guide passed again. CI passed on `1f1cfc275`.
 
 ## Verify Checklist
 
@@ -16,7 +16,7 @@ Run on 2026-12-25, 15:48 to 16:08 UTC, on this change combined with `rerun-scena
 **Parent Epic:** N/A
 **Reconcile:** ✅ No pattern deviation
 **Experience:** ✅ No new friction. Walked an assistant from approved scenarios, through writing the feature in a file its reviewers had been given, to finding a missing scenario late and going back for it; worst step = the scenarios and both plans are reviewed again after going back, which is intended; new steps vs before = 0, and one dead end removed
-**Surface Evidence:** ⚠️ The Codex hook and the review status command are covered by tests. No real build has run on this code yet
+**Surface Evidence:** ⚠️ The Codex hook and the review status command are covered by tests. A real Claude build on `1f1cfc275` finished and closed its ticket, with 15 approved Codex reviews. It never went back a phase or triggered the code-edit check after writing the feature, so the tests are the proof for both fixes. No Codex build has run on this code
 **Evidence limits:** ⚠️ The dependency audit exits 1 for three moderate notices in libraries this change does not touch. CI blocks only high ones
 
 ## Before and after
