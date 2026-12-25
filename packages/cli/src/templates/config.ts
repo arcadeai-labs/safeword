@@ -405,10 +405,6 @@ export const CURSOR_HOOKS = {
   // which must never block work.
   postToolUse: [
     { command: 'bun ./.safeword/hooks/cursor/post-tool-quality.ts', matcher: 'Write|Shell' },
-    // Observational: language-skill nudge on edits. Fail-open — emits {} on any
-    // miss, never blocks. Forwards the Claude hook's additionalContext as Cursor
-    // additional_context.
-    { command: 'bun ./.safeword/hooks/cursor/post-tool-skill-nudge.ts', matcher: 'Write' },
   ],
   // Observational: nudges a quality review. Cursor `stop` cannot block anyway —
   // the real done enforcement lives in preToolUse (above). loop_limit:1 is
@@ -463,7 +459,10 @@ function matchedHookWithIf(matcher: string, ifRule: string, command: string) {
   };
 }
 
-const EDIT_TOOLS = 'Edit|Write|MultiEdit|NotebookEdit';
+export const EDIT_TOOLS = 'Edit|Write|MultiEdit|NotebookEdit';
+
+// Match only the retired project registration on upgrade and uninstall.
+export const RETIRED_REPLY_HOOK = hook(`bun ${HOOKS_DIR}/session-reply-format.ts --agent=claude`);
 
 export const SETTINGS_HOOKS = {
   SessionStart: [
@@ -471,7 +470,6 @@ export const SETTINGS_HOOKS = {
     hook(`bun ${HOOKS_DIR}/session-dependency-readiness.ts`),
     asyncRewakeHook(`bun ${HOOKS_DIR}/session-auto-upgrade.ts`),
     hook(`bun ${HOOKS_DIR}/session-safeword-context.ts --agent=claude`),
-    hook(`bun ${HOOKS_DIR}/session-reply-format.ts --agent=claude`),
     hook(`bun ${HOOKS_DIR}/session-version.ts`),
     hook(`bun ${HOOKS_DIR}/session-lint-check.ts`),
     hook(`bun ${HOOKS_DIR}/session-architecture-heal.ts`),
@@ -530,7 +528,6 @@ export const SETTINGS_HOOKS = {
     matchedHook(EDIT_TOOLS, `bun ${HOOKS_DIR}/post-tool-lint.ts`),
     matchedHook(`${EDIT_TOOLS}|Bash`, `bun ${HOOKS_DIR}/post-tool-quality.ts`),
     matchedHook(EDIT_TOOLS, `bun ${HOOKS_DIR}/post-tool-skill-nudge.ts`),
-    matchedHook(EDIT_TOOLS, `bun ${HOOKS_DIR}/post-tool-bypass-warn.ts`),
     matchedHook(EDIT_TOOLS, `bun ${HOOKS_DIR}/post-tool-sync-learnings.ts`),
     // Stamp a real-timestamp work-log line when a ticket.md phase transition
     // lands (E32M4P, #772) — replaces the bdd files' fabricated {timestamp}

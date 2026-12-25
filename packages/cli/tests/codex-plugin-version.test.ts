@@ -19,6 +19,7 @@ import nodePath from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
+import { buildCodexCandidate, candidateDirectory } from '../scripts/lib/plugin-candidate.js';
 import {
   assertBundledHookCommand,
   codexPluginHookCommands,
@@ -26,11 +27,15 @@ import {
 } from '../src/codex-plugin/hooks.js';
 import { PROJECT_RUNTIME_HELPERS } from '../src/project-runtime-helpers.js';
 import { candidatePlugin } from './helpers/claude-candidate.js';
+import { codexAsset } from './helpers/codex-candidate.js';
 import {
+  assertMatchingTree,
   assertPackedCodexPlugin,
   extractPackedCliPackage,
   packCliPackage,
 } from './helpers/codex-plugin-package.js';
+import { codexRuntimePath } from './helpers/codex-runtime-binding.js';
+import { enrollProject } from './helpers/project-enrollment.js';
 
 const currentCliVersion = (
   JSON.parse(readFileSync(nodePath.resolve(import.meta.dirname, '../package.json'), 'utf8')) as {
@@ -248,7 +253,7 @@ describe('Codex plugin release contract', () => {
         );
         const runtimePackageContents = readFileSync(nodePath.join(output, 'package.json'), 'utf8');
         const generatedHookManifest = readFileSync(nodePath.join(output, 'hooks.json'));
-        const sourceHookManifest = readFileSync(nodePath.join(root, 'codex-plugin/hooks.json'));
+        const sourceHookManifest = readFileSync(codexAsset('hooks.json'));
         expect(JSON.parse(manifestContents)).toMatchObject({ version: effectiveVersion });
         expect(JSON.parse(runtimePackageContents)).toMatchObject({ version: effectiveVersion });
         expect(generatedHookManifest).toEqual(sourceHookManifest);
@@ -265,7 +270,14 @@ describe('Codex plugin release contract', () => {
         const bundleContents = filesUnder(output)
           .map(path => readFileSync(nodePath.join(output, path), 'utf8'))
           .join('\n');
-        expect(bundleContents).toContain(`/safeword/${effectiveVersion}/runtime/cli.js`);
+        const workflowFiles = filesUnder(output).filter(path =>
+          /^(?:skills|internal)\/[^/]+\/SKILL\.md$/u.test(path),
+        );
+        expect(workflowFiles.length).toBeGreaterThan(0);
+        for (const file of workflowFiles)
+          expect(
+            codexRuntimePath(nodePath.join(output, file), nodePath.join(output, 'runtime/cli.js')),
+          ).toBe(nodePath.join(output, 'runtime/cli.js'));
         if (effectiveVersion !== packageVersion) {
           expect(bundleContents).not.toContain(`/safeword/${packageVersion}/runtime/cli.js`);
         }
@@ -308,6 +320,7 @@ describe('Codex plugin release contract', () => {
         );
         expect(install.status, `${install.stdout}${install.stderr}`).toBe(0);
         expect(existsSync(nodePath.join(project, '.safeword/enrolled'))).toBe(true);
+        enrollProject(project, 'codex');
         const sessionStart = spawnSync(
           'bun',
           [runtimePath, 'hook', 'codex', 'session-start', '--plugin-hook'],
@@ -441,7 +454,7 @@ describe('Codex plugin release contract', () => {
 
   it('keeps default generation deterministic at the package version', () => {
     const root = nodePath.resolve(import.meta.dirname, '..');
-    const generation = spawnSync('bun', ['scripts/generate-codex-plugin.ts', '--check'], {
+    const generation = spawnSync('bun', ['scripts/check-codex-snapshot.ts'], {
       cwd: root,
       encoding: 'utf8',
     });
@@ -451,6 +464,7 @@ describe('Codex plugin release contract', () => {
 
     expect(generation.status, generation.stderr).toBe(0);
     expect(generation.stdout).toContain(`current at ${packageVersion}`);
+    assertMatchingTree(codexAsset(), buildCodexCandidate(candidateDirectory()));
   });
 
   it('does not change Claude or Cursor artifacts during cachebusted generation', () => {
@@ -557,6 +571,7 @@ describe('Codex plugin release contract', () => {
       const installed = JSON.parse(install.stdout) as { installedPath: string; version: string };
       expect(installed.version).toBe(cachebustedVersion);
       const runtimePath = nodePath.join(installed.installedPath, 'runtime/cli.js');
+      enrollProject(project, 'codex');
       const sessionStart = spawnSync(
         'bun',
         [runtimePath, 'hook', 'codex', 'session-start', '--plugin-hook'],
@@ -620,7 +635,7 @@ describe('Codex plugin release contract', () => {
       }).not.toThrow();
     }
 
-    expect(runtimeWithoutVerifiedAuthorCopies(nodePath.join(root, 'codex-plugin'), 'codex')).toBe(
+    expect(runtimeWithoutVerifiedAuthorCopies(codexAsset(), 'codex')).toBe(
       // The Claude candidate built from source: plugin/ stays at the last release on feature PRs.
       runtimeWithoutVerifiedAuthorCopies(candidatePlugin, 'claude'),
     );
@@ -644,15 +659,11 @@ describe('Codex plugin release contract', () => {
     const root = nodePath.resolve(import.meta.dirname, '..');
     const fixture = mkdtempSync(nodePath.join(tmpdir(), 'safeword-codex-runtime-'));
     try {
-      const result = spawnSync(
-        'bun',
-        [nodePath.join(root, 'codex-plugin/runtime/cli.js'), '--version'],
-        {
-          cwd: fixture,
-          encoding: 'utf8',
-          env: { ...process.env, BUN_INSTALL_CACHE_DIR: nodePath.join(fixture, 'empty-cache') },
-        },
-      );
+      const result = spawnSync('bun', [codexAsset('runtime/cli.js'), '--version'], {
+        cwd: fixture,
+        encoding: 'utf8',
+        env: { ...process.env, BUN_INSTALL_CACHE_DIR: nodePath.join(fixture, 'empty-cache') },
+      });
       const version = (
         JSON.parse(readFileSync(nodePath.join(root, 'package.json'), 'utf8')) as {
           version: string;
@@ -679,13 +690,9 @@ describe('Codex plugin release contract', () => {
       nodePath.join(repoRoot, '.agents/plugins/marketplace.json'),
       nodePath.join(marketplaceRoot, '.agents/plugins/marketplace.json'),
     );
-    cpSync(
-      nodePath.join(root, 'codex-plugin'),
-      nodePath.join(marketplaceRoot, 'packages/cli/codex-plugin'),
-      {
-        recursive: true,
-      },
-    );
+    cpSync(codexAsset(), nodePath.join(marketplaceRoot, 'packages/cli/codex-plugin'), {
+      recursive: true,
+    });
 
     try {
       const environment = { ...process.env, CLAUDE_PROJECT_DIR: '', CODEX_HOME: codexHome };
@@ -720,8 +727,8 @@ describe('Codex plugin release contract', () => {
       expect(runtime.status, runtime.stderr).toBe(0);
       expect(runtime.stdout.trim()).toBe(installed.version);
 
-      const unenrolledProject = nodePath.join(fixture, 'unenrolled-project');
-      mkdirSync(unenrolledProject, { recursive: true });
+      const selectedProject = nodePath.join(fixture, 'selected-project');
+      enrollProject(selectedProject, 'codex');
       const sessionStart = spawnSync(
         'bun',
         [
@@ -732,10 +739,10 @@ describe('Codex plugin release contract', () => {
           '--plugin-hook',
         ],
         {
-          cwd: unenrolledProject,
+          cwd: selectedProject,
           encoding: 'utf8',
           env: environment,
-          input: JSON.stringify({ cwd: unenrolledProject, session_id: 'release-contract' }),
+          input: JSON.stringify({ cwd: selectedProject, session_id: 'release-contract' }),
         },
       );
       expect(sessionStart.status, sessionStart.stderr).toBe(0);
@@ -749,20 +756,20 @@ describe('Codex plugin release contract', () => {
         readFileSync(nodePath.join(codexHome, 'safeword/hook-proof-v2/session-start.json'), 'utf8'),
       ) as Record<string, unknown>;
       const hookManifest = readFileSync(nodePath.join(installed.installedPath, 'hooks.json'));
-      const sourceHookManifest = readFileSync(nodePath.join(root, 'codex-plugin/hooks.json'));
+      const sourceHookManifest = readFileSync(codexAsset('hooks.json'));
       expect(hookManifest).toEqual(sourceHookManifest);
       expect(sessionProof).toMatchObject({
         schema_version: 3,
         event: 'session-start',
         plugin_version: installed.version,
         manifest_sha256: createHash('sha256').update(sourceHookManifest).digest('hex'),
-        project_directory: realpathSync(unenrolledProject),
+        project_directory: realpathSync(selectedProject),
         session_id: 'release-contract',
       });
       const status = spawnSync(
         'bun',
         [nodePath.join(installed.installedPath, 'runtime/cli.js'), 'codex', 'status', '--json'],
-        { cwd: unenrolledProject, encoding: 'utf8', env: environment },
+        { cwd: selectedProject, encoding: 'utf8', env: environment },
       );
       expect(status.status, status.stderr).toBe(2);
       expect(JSON.parse(status.stdout)).toMatchObject({
@@ -852,16 +859,15 @@ describe('Codex plugin release contract', () => {
           nodePath.join(codexHome, 'plugins/cache/safeword/safeword', cachebustedVersion),
         ),
       );
-      const generatedWorkflow = readFileSync(
-        nodePath.join(cachebusted.installedPath, 'skills/self-review/SKILL.md'),
-        'utf8',
+      const workflowPath = nodePath.join(
+        cachebusted.installedPath,
+        'skills/quality-review/SKILL.md',
       );
-      expect(generatedWorkflow).toContain(
-        `/plugins/cache/safeword/safeword/${cachebustedVersion}/runtime/cli.js`,
+      const resolvedRuntime = codexRuntimePath(
+        workflowPath,
+        nodePath.join(cachebusted.installedPath, 'runtime/cli.js'),
       );
-      expect(generatedWorkflow).not.toContain(
-        `/plugins/cache/safeword/safeword/${installed.version}/runtime/cli.js`,
-      );
+      expect(resolvedRuntime).not.toBe(nodePath.join(baseInstalledPath, 'runtime/cli.js'));
 
       const cachebustedRuntime = spawnSync(
         'bun',
@@ -881,11 +887,11 @@ describe('Codex plugin release contract', () => {
           '--plugin-hook',
         ],
         {
-          cwd: unenrolledProject,
+          cwd: selectedProject,
           encoding: 'utf8',
           env: environment,
           input: JSON.stringify({
-            cwd: unenrolledProject,
+            cwd: selectedProject,
             session_id: 'cachebusted-release-contract',
           }),
         },
@@ -894,7 +900,7 @@ describe('Codex plugin release contract', () => {
       const cachebustedStatus = spawnSync(
         'bun',
         [nodePath.join(cachebusted.installedPath, 'runtime/cli.js'), 'codex', 'status', '--json'],
-        { cwd: unenrolledProject, encoding: 'utf8', env: environment },
+        { cwd: selectedProject, encoding: 'utf8', env: environment },
       );
       expect(cachebustedStatus.status, cachebustedStatus.stderr).toBe(2);
       const cachebustedStatusResult = JSON.parse(cachebustedStatus.stdout) as Record<

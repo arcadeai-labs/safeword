@@ -63,7 +63,7 @@ function createUserScopedClaudeHost(
           safeword: {
             source: {
               source: 'git',
-              url: 'https://github.com/ArcadeAI/safeword.git',
+              url: 'https://github.com/arcadeai-labs/safeword.git',
               ref: CURRENT_MARKETPLACE_REF,
             },
             autoUpdate,
@@ -81,7 +81,7 @@ printf '%s\n' "$*" >> ${JSON.stringify(log)}
 case "$*" in
   '--version') echo '2.1.170' ;;
   'plugin marketplace list --json')
-    ${marketplaceCurrent ? `echo '[{"name":"safeword","source":{"url":"https://github.com/ArcadeAI/safeword.git","ref":"${CURRENT_MARKETPLACE_REF}"}}]'` : "echo '[]'"}
+    ${marketplaceCurrent ? `echo '[{"name":"safeword","source":{"url":"https://github.com/arcadeai-labs/safeword.git","ref":"${CURRENT_MARKETPLACE_REF}"}}]'` : "echo '[]'"}
     ;;
   'plugin list --json')
     if [ -f ${JSON.stringify(removed)} ]; then
@@ -105,10 +105,10 @@ describe('plan and remove wiring', () => {
   let profileRoot: string;
 
   beforeEach(() => {
-    // Removal also observes unselected consumers. These fixtures describe an
-    // empty profile unless a case explicitly supplies an installed host.
+    // All plugin operations use disposable profiles.
     profileRoot = createTemporaryDirectory();
     for (const [variable, host] of [
+      ['GROK_HOME', 'grok'],
       ['CODEX_HOME', 'codex'],
       ['CLAUDE_CONFIG_DIR', 'claude'],
       ['OPENCODE_CONFIG_DIR', 'opencode'],
@@ -130,9 +130,12 @@ describe('plan and remove wiring', () => {
     const versionPath = nodePath.join(directory, '.safeword', 'version');
     const before = readFileSync(versionPath, 'utf8');
 
-    const result = await runCli(['plan', '--json', '--no-input', '--offline', '--cwd', directory], {
-      cwd: directory,
-    });
+    const result = await runCli(
+      ['plan', '--agents=none', '--json', '--no-input', '--offline', '--cwd', directory],
+      {
+        cwd: directory,
+      },
+    );
 
     expect(result.exitCode).toBe(2);
     expect(result.stderr).toBe('');
@@ -156,9 +159,12 @@ describe('plan and remove wiring', () => {
     const directory = createTemporaryDirectory();
     configureMinimalProject(directory);
 
-    const preview = await runCli(['remove', '--json', '--no-input', '--cwd', directory], {
-      cwd: directory,
-    });
+    const preview = await runCli(
+      ['uninstall', '--agents=none', '--json', '--no-input', '--cwd', directory],
+      {
+        cwd: directory,
+      },
+    );
     expect(preview.exitCode).toBe(2);
     const envelope = JSON.parse(preview.stdout) as {
       data: { plan: { id: string; effects: { destructive: unknown[] } } };
@@ -177,7 +183,8 @@ describe('plan and remove wiring', () => {
 
     const applied = await runCli(
       [
-        'remove',
+        'uninstall',
+        '--agents=none',
         '--json',
         '--no-input',
         '--yes',
@@ -188,7 +195,7 @@ describe('plan and remove wiring', () => {
       ],
       { cwd: directory },
     );
-    expect(applied.exitCode).toBe(0);
+    expect(applied.exitCode, applied.stdout).toBe(0);
     const appliedEnvelope = JSON.parse(applied.stdout) as {
       state: string;
       changed: boolean;
@@ -217,7 +224,16 @@ describe('plan and remove wiring', () => {
     const directory = createTemporaryDirectory();
 
     const result = await runCli(
-      ['remove', '--plan', '--definitely-invalid', '--json', '--no-input', '--cwd', directory],
+      [
+        'uninstall',
+        '--agents=none',
+        '--plan',
+        '--definitely-invalid',
+        '--json',
+        '--no-input',
+        '--cwd',
+        directory,
+      ],
       { cwd: directory },
     );
 
@@ -230,7 +246,7 @@ describe('plan and remove wiring', () => {
   });
 
   it('renders a missing removal plan value through the machine envelope', async () => {
-    const result = await runCli(['remove', '--plan', '--json', '--no-input']);
+    const result = await runCli(['uninstall', '--agents=none', '--plan', '--json', '--no-input']);
 
     expect(result).toMatchObject({ exitCode: 1, stderr: '' });
     expect(JSON.parse(result.stdout)).toMatchObject({
@@ -244,18 +260,20 @@ describe('plan and remove wiring', () => {
     const directory = createTemporaryDirectory();
     configureMinimalProject(directory);
 
-    const preview = await runCli(['remove', '--full', '--json', '--no-input'], {
+    const preview = await runCli(['uninstall', '--agents=none', '--full', '--json', '--no-input'], {
       cwd: directory,
     });
     const envelope = JSON.parse(preview.stdout) as {
       next_actions: { command: string }[];
     };
     const advertised = envelope.next_actions[0]?.command;
-    expect(advertised).toMatch(/^safeword remove --full --yes --plan [a-f\d]{64}$/);
+    expect(advertised).toMatch(
+      /^safeword uninstall --agents=none --full --yes --plan [a-f\d]{64}$/,
+    );
 
     const applied = await runCli(advertised?.split(' ').slice(1) ?? [], { cwd: directory });
 
-    expect(applied.exitCode).toBe(0);
+    expect(applied.exitCode, applied.stdout).toBe(0);
     expect(applied.stdout).toContain('Changed: yes');
   });
 
@@ -305,7 +323,7 @@ describe('plan and remove wiring', () => {
   it.each([
     { agents: 'none', expected: '--agents=none' },
     { agents: 'claude', expected: '--agents=claude' },
-    { agents: 'cursor', expected: '--agents=cursor' },
+    { agents: 'grok-build', expected: '--agents=grok-build' },
   ])('preserves $agents selection in plan next actions', async ({ agents, expected }) => {
     const directory = createTemporaryDirectory();
     configureMinimalProject(directory);
@@ -325,7 +343,7 @@ describe('plan and remove wiring', () => {
     }
   });
 
-  it('includes the Cursor project surface in default uninstall plans', async () => {
+  it('defaults to the enrolled agents and leaves shared plugins alone', async () => {
     const directory = createTemporaryDirectory();
     configureMinimalProject(directory);
     const bin = createMissingClaudeHost(directory);
@@ -338,7 +356,12 @@ describe('plan and remove wiring', () => {
       next_actions: { command: string }[];
     };
 
-    expect(envelope.next_actions[0]?.command).toContain('--agents=claude,codex,cursor');
+    expect(envelope.next_actions[0]?.command).toMatch(
+      /^safeword uninstall --agents=claude,codex --yes --plan [a-f\d]{64}$/u,
+    );
+    expect(
+      JSON.parse(preview.stdout).data.surfaces.map((surface: { name: string }) => surface.name),
+    ).toEqual(['project']);
   });
 
   it('binds install plans to the requested Claude scope and its observed state', async () => {
@@ -369,9 +392,44 @@ describe('plan and remove wiring', () => {
     };
 
     expect(preview.exitCode).toBe(2);
-    expect(envelope.next_actions[0]?.command).toContain('--scope=user');
+    expect(envelope.next_actions[0]?.command).toBe('safeword install --agents=claude');
     expect(envelope.data.plan.effects.configuration).not.toContainEqual(
       expect.objectContaining({ target: 'Claude profile plugin' }),
+    );
+  });
+
+  it.each([
+    ['names the user settings change', 'ArcadeAI/safeword', true],
+    ['names no user settings change', 'arcadeai-labs/safeword', false],
+  ])('%s when user settings register %s', async (_title, repo, moves) => {
+    const directory = createTemporaryDirectory();
+    configureMinimalProject(directory);
+    const { bin, claudeConfig } = createUserScopedClaudeHost(directory);
+    const source = {
+      source: 'git',
+      url: `https://github.com/${repo}.git`,
+      ref: CURRENT_MARKETPLACE_REF,
+    };
+    writeFileSync(
+      nodePath.join(claudeConfig, 'settings.json'),
+      JSON.stringify({ extraKnownMarketplaces: { safeword: { source } } }),
+    );
+
+    const preview = await runCli(
+      ['plan', 'install', '--agents=claude', '--json', '--no-input', '--cwd', directory],
+      {
+        cwd: directory,
+        env: { CLAUDE_CONFIG_DIR: claudeConfig, PATH: `${bin}:${process.env.PATH ?? ''}` },
+      },
+    );
+    const envelope = JSON.parse(preview.stdout) as {
+      data: { plan: { effects: { configuration: { target: string }[] } } };
+    };
+    const targets = envelope.data.plan.effects.configuration.map(effect => effect.target);
+
+    expect(targets).toContain('safeword@safeword');
+    expect(targets.includes('safeword marketplace address in your Claude user settings')).toBe(
+      moves,
     );
   });
 
@@ -512,7 +570,7 @@ describe('plan and remove wiring', () => {
         'plan',
         'uninstall',
         '--agents=claude',
-        '--scope=user',
+        '--profile',
         '--json',
         '--no-input',
         '--cwd',
@@ -525,7 +583,7 @@ describe('plan and remove wiring', () => {
       data: { plan: { effects: { destructive: { target: string }[] } } };
     };
 
-    expect(envelope.next_actions[0]?.command).toContain('--scope=user');
+    expect(envelope.next_actions).toEqual([]);
     expect(envelope.data.plan.effects.destructive).not.toContainEqual(
       expect.objectContaining({ target: 'Claude profile plugin' }),
     );
@@ -541,13 +599,13 @@ describe('plan and remove wiring', () => {
     };
 
     const preview = await runCli(
-      ['uninstall', '--agents=claude', '--scope=user', '--json', '--no-input', '--cwd', directory],
+      ['uninstall', '--agents=claude', '--profile', '--json', '--no-input', '--cwd', directory],
       { cwd: directory, env: environment },
     );
     const envelope = JSON.parse(preview.stdout) as { next_actions: { command: string }[] };
     const advertised = envelope.next_actions[0]?.command;
     expect(advertised).toMatch(
-      /^safeword uninstall --agents=claude --scope=user --yes --plan [a-f\d]{64}$/,
+      /^safeword uninstall --agents=claude --profile --yes --plan [a-f\d]{64}$/,
     );
 
     const applied = await runCli(
@@ -555,7 +613,7 @@ describe('plan and remove wiring', () => {
       { cwd: directory, env: environment },
     );
 
-    expect(applied.exitCode).toBe(0);
+    expect(applied.exitCode, applied.stdout).toBe(0);
     expect(readFileSync(log, 'utf8')).toContain(
       'plugin uninstall safeword@safeword --scope user --keep-data',
     );
@@ -580,7 +638,7 @@ describe('plan and remove wiring', () => {
         errors: [
           {
             code: 'CLI_ARGUMENT_INVALID',
-            message: 'User scope requires Claude in the selected agents.',
+            message: expect.stringContaining('scope'),
           },
         ],
       });
@@ -607,63 +665,41 @@ describe('plan and remove wiring', () => {
     });
   });
 
-  it('does not report an absent Cursor surface as changed during uninstall', async () => {
-    const directory = createTemporaryDirectory();
-    configureMinimalProject(directory);
-
-    const preview = await runCli(
-      ['uninstall', '--agents=cursor', '--json', '--no-input', '--cwd', directory],
-      { cwd: directory },
-    );
-    const advertised = (JSON.parse(preview.stdout) as { next_actions: { command: string }[] })
-      .next_actions[0]?.command;
-    const applied = await runCli(
-      [...(advertised?.split(' ').slice(1) ?? []), '--json', '--no-input', '--cwd', directory],
-      { cwd: directory },
-    );
-    const envelope = JSON.parse(applied.stdout) as {
-      data: { surfaces: { name: string; state: string }[] };
-    };
-
-    expect(applied.exitCode).toBe(0);
-    expect(envelope.data.surfaces).toContainEqual({
-      name: 'cursor',
-      selected: true,
-      state: 'healthy',
-    });
-  });
-
-  it('reports Cursor changed when selected Cursor assets are removed', async () => {
-    const directory = createTemporaryDirectory();
-    configureMinimalProject(directory);
-    const cursorCommand = nodePath.join(directory, '.cursor/commands/explain.md');
-    mkdirSync(nodePath.dirname(cursorCommand), { recursive: true });
-    writeFileSync(
-      cursorCommand,
-      readFileSync(nodePath.join(REPO_ROOT, 'packages/cli/templates/commands/explain.md')),
-    );
-
-    const preview = await runCli(
-      ['uninstall', '--agents=cursor', '--json', '--no-input', '--cwd', directory],
-      { cwd: directory },
-    );
-    const advertised = (JSON.parse(preview.stdout) as { next_actions: { command: string }[] })
-      .next_actions[0]?.command;
-    const applied = await runCli(
-      [...(advertised?.split(' ').slice(1) ?? []), '--json', '--no-input', '--cwd', directory],
-      { cwd: directory },
-    );
-    const envelope = JSON.parse(applied.stdout) as {
-      data: { surfaces: { name: string; selected: boolean; state: string }[] };
-    };
-
-    expect(applied.exitCode).toBe(0);
-    expect(envelope.data.surfaces).toContainEqual({
-      name: 'cursor',
-      selected: true,
-      state: 'changed',
-    });
-  });
+  it.each([false, true])(
+    'reports whether the Grok Build profile changed on removal (installed %s)',
+    async installed => {
+      const directory = createTemporaryDirectory();
+      const command = nodePath.join(directory, '.cursor/commands/explain.md');
+      mkdirSync(nodePath.dirname(command), { recursive: true });
+      const content = readFileSync(
+        nodePath.join(REPO_ROOT, 'packages/cli/templates/commands/explain.md'),
+      );
+      writeFileSync(command, content);
+      if (installed) {
+        const result = await runCli(
+          ['install', '--agents=grok-build', '--no-input', '--json', '--offline'],
+          { cwd: directory, env: { SAFEWORD_SKIP_INSTALL: '1' } },
+        );
+        expect(result.exitCode, result.stdout).toBe(0);
+      }
+      const preview = await runCli(
+        ['uninstall', '--agents=grok-build', '--profile', '--json', '--no-input'],
+        { cwd: directory },
+      );
+      const advertised = JSON.parse(preview.stdout).next_actions[0].command;
+      expect(advertised).toMatch(
+        /^safeword uninstall --agents=grok-build --profile --yes --plan [a-f\d]{64}$/u,
+      );
+      const applied = await runCli([...advertised.split(' ').slice(1), '--json', '--no-input'], {
+        cwd: directory,
+      });
+      expect(applied.exitCode, applied.stdout).toBe(0);
+      expect(JSON.parse(applied.stdout).data.surfaces).toEqual([
+        { name: 'grok-build', selected: true, state: installed ? 'changed' : 'healthy' },
+      ]);
+      expect(readFileSync(command)).toEqual(content);
+    },
+  );
 
   it('previews and applies canonical full uninstall with its package effects', async () => {
     const directory = createTemporaryDirectory();
@@ -702,7 +738,7 @@ describe('plan and remove wiring', () => {
         env: environment,
       },
     );
-    expect(applied.exitCode).toBe(0);
+    expect(applied.exitCode, applied.stdout).toBe(0);
     expect(JSON.parse(applied.stdout)).toMatchObject({
       state: 'changed',
       effects: { packages: expect.arrayContaining([{ kind: 'remove', target: 'safeword' }]) },
@@ -752,7 +788,7 @@ describe('plan and remove wiring', () => {
       { cwd: directory, env: environment },
     );
 
-    expect(applied.exitCode).toBe(0);
+    expect(applied.exitCode, applied.stdout).toBe(0);
     expect(JSON.parse(applied.stdout)).toMatchObject({
       effects: { packages: expect.arrayContaining([{ kind: 'remove', target: 'safeword' }]) },
       findings: [
@@ -821,16 +857,20 @@ describe('plan and remove wiring', () => {
     const directory = createTemporaryDirectory();
     configureMinimalProject(directory);
 
-    const preview = await runCli(['remove', '--json', '--no-input', '--cwd', directory], {
-      cwd: directory,
-    });
+    const preview = await runCli(
+      ['uninstall', '--agents=none', '--json', '--no-input', '--cwd', directory],
+      {
+        cwd: directory,
+      },
+    );
     const envelope = JSON.parse(preview.stdout) as { data: { plan: { id: string } } };
     const versionPath = nodePath.join(directory, '.safeword', 'version');
     writeFileSync(versionPath, 'changed-after-preview\n');
 
     const stale = await runCli(
       [
-        'remove',
+        'uninstall',
+        '--agents=none',
         '--json',
         '--no-input',
         '--yes',
@@ -875,12 +915,26 @@ describe('plan and remove wiring', () => {
     );
     chmodSync(npm, 0o755);
 
-    const preview = await runCli(['remove', '--full', '--json', '--no-input', '--cwd', directory], {
-      cwd: directory,
-    });
+    const preview = await runCli(
+      ['uninstall', '--agents=none', '--full', '--json', '--no-input', '--cwd', directory],
+      {
+        cwd: directory,
+      },
+    );
     const planId = (JSON.parse(preview.stdout) as { data: { plan: { id: string } } }).data.plan.id;
     const applied = await runCli(
-      ['remove', '--full', '--json', '--no-input', '--yes', '--plan', planId, '--cwd', directory],
+      [
+        'uninstall',
+        '--agents=none',
+        '--full',
+        '--json',
+        '--no-input',
+        '--yes',
+        '--plan',
+        planId,
+        '--cwd',
+        directory,
+      ],
       {
         cwd: directory,
         env: { PATH: `${bin}:${process.env.PATH ?? ''}` },

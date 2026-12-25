@@ -1,6 +1,6 @@
 # Safeword Architecture
 
-Safeword installs and upgrades coding-agent workflows across Claude Code, Cursor, Codex, and OpenCode. The [generated package map](.project/architecture.generated.md) tracks workspace dependencies. The [CLI module map](packages/cli/architecture.generated.md) describes what each module does.
+Safeword targets Claude Code, Grok Build, Codex, and OpenCode. The [Grok Build decision](.project/architecture-decisions/shared-host-contracts.md#grok-build-local-delivery) covers the planned local Cursor replacement. The [generated package map](.project/architecture.generated.md) tracks workspace dependencies. The [CLI module map](packages/cli/architecture.generated.md) describes what each module does.
 
 ## Table of Contents
 
@@ -221,16 +221,9 @@ The approval owner binds new human decisions to the exact plan and its authentic
 
 ### [Go lint package loading preserves configuration context](.project/architecture/go-lint-package-loading-preserves-configuration-context.md)
 
-## Retrospective migration authorization
-
-Only the CKWE2D migration can receive separate `VERIFIED` credit. Safeword fixes
-the ticket, cutoff, feature and ledger in source. Project configuration cannot
-enroll another migration. Current independent verification preserves the
-original test history, including missing evidence. Removing an exception
-prevents new approvals and revalidation without rewriting past records.
-
 ## References
 
+- [Host contracts](.project/architecture-decisions/shared-host-contracts.md)
 - Language Pack Spec: `packages/cli/src/packs/LANGUAGE_PACK_SPEC.md`
 - Ruff docs: https://docs.astral.sh/ruff/
 - golangci-lint docs: https://golangci-lint.run/

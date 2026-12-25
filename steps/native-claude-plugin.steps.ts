@@ -81,7 +81,7 @@ const REPO_ROOT = nodePath.resolve(import.meta.dirname, '..');
 const PLUGIN_ROOT = candidatePlugin;
 const EXPECTED_VERSION = SAFEWORD_SCHEMA.version;
 const OFFICIAL_MARKETPLACE_REF = EXPECTED_VERSION.includes('-') ? `v${EXPECTED_VERSION}` : 'stable';
-const OFFICIAL_MARKETPLACE_SOURCE = `https://github.com/ArcadeAI/safeword.git#${OFFICIAL_MARKETPLACE_REF}`;
+const OFFICIAL_MARKETPLACE_SOURCE = `https://github.com/arcadeai-labs/safeword.git#${OFFICIAL_MARKETPLACE_REF}`;
 
 function pluginCachePath(root: string): string {
   return nodePath.join(root, 'cache', 'safeword', EXPECTED_VERSION);
@@ -450,11 +450,8 @@ Then(
       .map(response => response.hookSpecificOutput?.additionalContext ?? '')
       .join('\n\n');
     assert.match(contexts, /SAFEWORD\.md/u);
-    assert.match(contexts, /Safeword Claude Config/u);
-    const contractContext = responses
-      .map(response => response.hookSpecificOutput?.additionalContext ?? '')
-      .find(context => context.includes('**CONFIDENT**'));
-    assert.ok(contractContext && contractContext.length < 10_000);
+    assert.ok(contexts.includes(`Safeword Claude plugin v${EXPECTED_VERSION}`));
+    assert.doesNotMatch(contexts, /\*\*CONFIDENT\*\*|\*\*BLOCKED\*\*/u);
   },
 );
 
@@ -1460,14 +1457,15 @@ Given('a project that has never installed Safeword', function (this: NativeClaud
 
 When('safeword setup runs for native Claude delivery', function (this: NativeClaudePluginWorld) {
   assert.ok(this.lifecycle);
-  this.lifecycle.result = runLifecycleCommand(this, ['setup', '--agents=claude']);
+  this.lifecycle.result = runLifecycleCommand(this, ['install', '--agents=claude']);
 });
 
 Then('project-owned Safeword state is created', function (this: NativeClaudePluginWorld) {
   assert.equal(this.lifecycle?.result?.status, 2, this.lifecycle?.result?.output);
   assert.ok(this.lifecycle);
   assert.ok(existsSync(nodePath.join(this.lifecycle.project, '.safeword/version')));
-  assert.ok(existsSync(nodePath.join(this.lifecycle.project, '.safeword/SAFEWORD.md')));
+  assert.ok(existsSync(nodePath.join(this.lifecycle.project, '.safeword/enrolled')));
+  assert.equal(existsSync(nodePath.join(this.lifecycle.project, '.safeword/SAFEWORD.md')), false);
   // A Claude-only project never reads .safeword/hooks|skills|scripts — native
   // Claude uses its own packaged copies instead (ticket 0VG5AC).
   assert.equal(existsSync(nodePath.join(this.lifecycle.project, '.safeword/skills')), false);
@@ -1683,7 +1681,7 @@ Given(
 
 When('ordinary safeword setup upgrades the project', function (this: NativeClaudePluginWorld) {
   assert.ok(this.lifecycle);
-  this.lifecycle.result = runLifecycleCommand(this, ['setup', '--agents=claude']);
+  this.lifecycle.result = runLifecycleCommand(this, ['install', '--agents=claude']);
 });
 
 Then(
@@ -2040,7 +2038,7 @@ Given(
           {
             name: 'safeword',
             source: 'git',
-            url: 'https://github.com/ArcadeAI/safeword.git',
+            url: 'https://github.com/arcadeai-labs/safeword.git',
             ref: `v${EXPECTED_VERSION}`,
           },
         ],
@@ -2177,7 +2175,7 @@ Given(
 
 When('safeword setup runs again', function (this: NativeClaudePluginWorld) {
   assert.ok(this.lifecycle);
-  this.lifecycle.result = runLifecycleCommand(this, ['setup', '--agents=claude']);
+  this.lifecycle.result = runLifecycleCommand(this, ['install', '--agents=claude']);
 });
 
 Then(
@@ -2288,7 +2286,7 @@ Given(
         {
           name: 'safeword',
           source: 'git',
-          url: 'https://github.com/ArcadeAI/safeword.git',
+          url: 'https://github.com/arcadeai-labs/safeword.git',
           ref: `v${EXPECTED_VERSION}`,
         },
       ],
@@ -3009,11 +3007,11 @@ Given(
 );
 
 Given(
-  'the project-scope marketplace and plugin mutations will complete',
+  'the user-scope marketplace and plugin mutations will complete',
   function (this: NativeClaudePluginWorld) {
     createLifecycleFixture(this, {});
     assert.ok(this.lifecycle);
-    this.lifecycle.selectedScope = 'project';
+    this.lifecycle.selectedScope = 'user';
     const state = JSON.parse(readFileSync(this.lifecycle.statePath, 'utf8')) as {
       installPath: string;
       marketplaceDeclarations: Record<string, unknown>[];
@@ -3034,7 +3032,8 @@ Given(
         source: 'git',
         url: OFFICIAL_MARKETPLACE_SOURCE.split('#')[0],
         ref: OFFICIAL_MARKETPLACE_REF,
-        scope: 'user',
+        scope: 'project',
+        projectPath: this.lifecycle.project,
       },
     ];
     state.plugins = [
@@ -3043,7 +3042,8 @@ Given(
         version: EXPECTED_VERSION,
         enabled: true,
         installPath: state.installPath,
-        scope: 'user',
+        scope: 'project',
+        projectPath: this.lifecycle.project,
       },
     ];
     writeFileSync(this.lifecycle.statePath, `${JSON.stringify(state, undefined, 2)}\n`);
@@ -3057,7 +3057,7 @@ Given(
 );
 
 Given(
-  'observing the final project-scope installation will fail',
+  'observing the final user-scope installation will fail',
   function (this: NativeClaudePluginWorld) {
     assert.ok(this.lifecycle);
     const state = JSON.parse(readFileSync(this.lifecycle.statePath, 'utf8')) as {
@@ -3275,12 +3275,12 @@ Then(
 );
 
 Then(
-  'only the official marketplace, failure fallback, and Safeword plugin declarations are added at project scope',
+  'the official marketplace, failure fallback, and Safeword plugin declarations are added at user scope',
   function (this: NativeClaudePluginWorld) {
     assert.equal(this.lifecycle?.result?.status, 2, this.lifecycle?.result?.output);
     assert.ok(this.lifecycle);
     const settings = JSON.parse(
-      readFileSync(nodePath.join(this.lifecycle.project, '.claude/settings.json'), 'utf8'),
+      readFileSync(nodePath.join(this.lifecycle.configRoot ?? '', 'settings.json'), 'utf8'),
     ) as {
       env?: Record<string, unknown>;
       enabledPlugins?: Record<string, unknown>;
@@ -3385,17 +3385,17 @@ Then(
     };
     assert.deepEqual(result.effects?.configuration, [
       {
-        kind: expectedMarketplaceRegistrationKind(this.lifecycle!, 'project'),
+        kind: expectedMarketplaceRegistrationKind(this.lifecycle!, 'user'),
         target: 'safeword',
-        operation: 'project',
+        operation: 'user',
       },
-      { kind: 'enable', target: 'safeword marketplace auto-update', operation: 'project' },
+      { kind: 'enable', target: 'safeword marketplace auto-update', operation: 'user' },
       {
         kind: 'enable',
         target: 'safeword last-known-good marketplace fallback',
-        operation: 'project',
+        operation: 'user',
       },
-      { kind: 'install', target: 'safeword@safeword', operation: 'project' },
+      { kind: 'install', target: 'safeword@safeword', operation: 'user' },
     ]);
   },
 );
@@ -3642,7 +3642,7 @@ Then(
       {
         name: 'safeword',
         source: 'git',
-        url: 'https://github.com/ArcadeAI/safeword.git',
+        url: 'https://github.com/arcadeai-labs/safeword.git',
         ref: OFFICIAL_MARKETPLACE_REF,
       },
     ]);

@@ -24,7 +24,7 @@ import {
 } from '../helpers.js';
 
 async function runCheck(directory: string): Promise<string> {
-  const result = await runCli(['check', '--offline'], { cwd: directory });
+  const result = await runCli(['status', '--offline'], { cwd: directory });
   return `${result.stdout}\n${result.stderr}`;
 }
 

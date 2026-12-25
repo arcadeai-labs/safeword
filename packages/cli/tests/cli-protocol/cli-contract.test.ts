@@ -29,16 +29,18 @@ describe('production CLI contract reconciliation', () => {
 
   it('rejects a catalogued retained alias missing from the runtime tree', () => {
     const program = createCliProgram();
-    const setup = program.commands.find(command => command.name() === 'setup');
-    assert.ok(setup);
+    const claude = program.commands.find(command => command.name() === 'claude');
+    assert.ok(claude);
+    const claudeInstall = claude.commands.find(command => command.name() === 'install');
+    assert.ok(claudeInstall);
     (
-      program.commands as typeof program.commands extends readonly (infer Item)[] ? Item[] : never
-    ).splice(program.commands.indexOf(setup), 1);
+      claude.commands as typeof claude.commands extends readonly (infer Item)[] ? Item[] : never
+    ).splice(claude.commands.indexOf(claudeInstall), 1);
 
     expect(reconcileCliProgram(program)).toContainEqual(
       expect.objectContaining({
         code: 'CLI_CONTRACT_MISSING_REGISTRATION',
-        route: 'setup',
+        route: 'claude install',
       }),
     );
   });

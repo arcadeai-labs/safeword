@@ -16,7 +16,6 @@ import {
 } from './lib/active-ticket.ts';
 import { detectInspirationArtifactWrite, detectLedgerWrite } from './lib/bash-ledger-writes.ts';
 import { intakeShellWriteTargets } from './lib/intake-write-targets.ts';
-import { retrospectiveGateDenial } from './lib/retrospective-gate.ts';
 import {
   askTrustedSafeword,
   configuredPluginCli,
@@ -81,11 +80,11 @@ import {
 } from './lib/project-directory.ts';
 import { reviewKindForPhase } from './lib/review-receipt.ts';
 import { verifiedStamps } from './lib/verify-stamp-claims.ts';
-import { evaluateTicketWrite } from './lib/phase-provenance.ts';
+import { evaluateTicketWrite, movesBack } from './lib/phase-provenance.ts';
 import { claudeScenarioEvent } from './lib/scenario-handoff.ts';
 import {
   evaluateCodingAuthorization,
-  evaluateExecutionPlanningEntry,
+  evaluateManualExecutionPlanningEntry,
   evaluateImplementEntry,
   firstNamedRedAction,
 } from './lib/plan-gate.ts';
@@ -683,7 +682,7 @@ if (!EDIT_TOOLS.includes(tool)) {
 
 if (
   nodePath.basename(editedFile) === 'test-definitions.md' &&
-  isNamespacePath(editedFile, 'tickets/', projectDirectory) &&
+  isNamespacePath(editedFile, 'tickets/', canonicalProjectDirectory) &&
   !existsSync(editedFile) // Only gate creation, not edits to existing files
 ) {
   const ticketDirectory = nodePath.dirname(editedFile);
@@ -840,7 +839,7 @@ if (
       if (!reviewGateForNextAsset(priorScope, stamps).ok) {
         deny(
           'spec.md has not been reviewed at its current content. Review it (or log a skip with a reason) before writing scenarios.',
-          'Run `/self-review` (or log a skip), then create test-definitions.md.',
+          'Run Product Plan review (or log a skip), then create test-definitions.md.',
         );
       }
     }
@@ -909,10 +908,10 @@ function frontmatterFromContent(content: string): Record<string, string | string
 // canonical-ticket branches and be judged on their own frontmatter.
 const isCanonicalTicketEdit =
   nodePath.basename(editedFile) === 'ticket.md' &&
-  isNamespacePath(editedFile, 'tickets/', projectDirectory);
+  isNamespacePath(editedFile, 'tickets/', canonicalProjectDirectory);
 const isCanonicalSpecEdit =
   nodePath.basename(editedFile) === 'spec.md' &&
-  isNamespacePath(editedFile, 'tickets/', projectDirectory);
+  isNamespacePath(editedFile, 'tickets/', canonicalProjectDirectory);
 
 // Some hosts report a ticket/spec save without exposing either complete content
 // or an applicable edit delta. There is no proposed state to validate in that
@@ -997,7 +996,7 @@ if (isCanonicalTicketEdit) {
   ) {
     const ticketDirectory = nodePath.dirname(editedFile);
     assertPlanningContractCopy(nodePath.basename(ticketDirectory), 'plan-implementation');
-    const verdict = evaluateExecutionPlanningEntry(ticketDirectory, { projectDirectory });
+    const verdict = evaluateManualExecutionPlanningEntry(ticketDirectory, { projectDirectory });
     if (!verdict.ok) deny(verdict.reason, verdict.remediation);
 
     if (isReviewGateOn()) {
@@ -1181,17 +1180,21 @@ if (isCanonicalTicketEdit) {
   const context = canonicalTicketEditContext();
   const exitedPhase = detectPhaseAdvance(context.priorContent, context.proposedContent);
   const feature = frontmatterFromContent(context.priorContent).type === 'feature';
-  const nextPhase = frontmatterFromContent(context.proposedContent).phase;
+  const nextPhase = frontmatterScalar(frontmatterFromContent(context.proposedContent), 'phase');
   const enteringReview =
     feature && exitedPhase === 'define-behavior' && nextPhase === 'scenario-gate';
-  const reopeningDraft =
-    feature && exitedPhase === 'scenario-gate' && nextPhase === 'define-behavior';
+  // A feature goes forward again one reviewed phase at a time, so going back skips nothing.
+  const goingBack =
+    feature &&
+    exitedPhase !== undefined &&
+    nextPhase !== undefined &&
+    movesBack(exitedPhase, nextPhase);
   // Either historical phase selection buys the same independent scenario review.
   const leavingReview = feature && exitedPhase === 'scenario-gate';
   if (
     exitedPhase !== undefined &&
     !enteringReview &&
-    !reopeningDraft &&
+    !goingBack &&
     (reviewGateAppliesTo(exitedPhase) || (leavingReview && reviewGateAppliesTo('define-behavior')))
   ) {
     const ticketFolder = nodePath.basename(nodePath.dirname(editedFile));
@@ -1249,7 +1252,7 @@ if (isCanonicalTicketEdit) {
 
 if (
   nodePath.basename(editedFile) === 'test-definitions.md' &&
-  isNamespacePath(editedFile, 'tickets/', projectDirectory)
+  isNamespacePath(editedFile, 'tickets/', canonicalProjectDirectory)
 ) {
   if (input.tool_name === 'NotebookEdit') {
     deny(
@@ -1285,16 +1288,6 @@ if (
       'Split the edit so each GREEN transition receives one bounded executable-RED receipt check. This prevents a multi-replacement edit from outliving the host hook timeout.',
     );
   }
-  if (
-    transitions.filter(
-      transition => transition.step === 'VERIFIED' && transition.historicalEvidenceRemoved !== true,
-    ).length > 1
-  ) {
-    deny(
-      'Cannot mark more than one VERIFIED row in one tool call.',
-      'Check each scenario separately so its independent receipts and current proof are verified at the edit boundary.',
-    );
-  }
   // A checked row citing a SHA that names no commit was never evidence (a typo,
   // usually). Let it be rewritten in place to a SHA that does name a commit, so
   // a mistyped annotation cannot permanently block closeout (#6987).
@@ -1317,39 +1310,6 @@ if (
         `Cannot move, rewrite, uncheck, or remove a ${transition.step} row that already carries historical evidence.`,
         `Keep the checked ${transition.step} row and its scenario binding intact. If you are renaming a scenario while checking another row, split those changes into separate edits.`,
       );
-    }
-    if (transition.step === 'VERIFIED') {
-      const parsed = transition.retrospective;
-      if (parsed?.kind !== 'claim' || transition.scenario === undefined) {
-        deny(
-          'Cannot mark VERIFIED without one scenario and two distinct review receipts.',
-          'Use the exact `VERIFIED eligibility=<review-id> proof=<review-id>` row after both independent reviews complete.',
-        );
-      }
-      const ticketFolder = nodePath.basename(nodePath.dirname(editedFile));
-      const ticketId = ticketFolder.split('-', 1)[0] ?? '';
-      const ledger = nodePath.relative(canonicalProjectDirectory, editedFile);
-      const scenario = /^Scenario: (.+)$/u.exec(transition.scenario)?.[1];
-      if (scenario === undefined) {
-        deny(
-          'Cannot mark VERIFIED without a standard Scenario heading.',
-          'Keep this row under a unique `### Scenario: <title>` heading and retry.',
-        );
-      }
-      const gateDenial = retrospectiveGateDenial(projectDirectory, {
-        ticketId,
-        scenario,
-        ledger,
-        eligibilityId: parsed.eligibilityId,
-        proofId: parsed.proofId,
-      });
-      if (gateDenial !== undefined) {
-        deny(
-          `Cannot mark VERIFIED: ${gateDenial}`,
-          'Restore an unchecked VERIFIED row, complete both independent reviews, and rerun the current retrospective proof gate.',
-        );
-      }
-      continue;
     }
     if (transition.annotation === '') {
       deny(
@@ -1412,7 +1372,7 @@ if (
       if (gateDenial !== undefined) {
         deny(
           `Cannot mark GREEN without either prior manual/live evidence or a fresh independent executable RED approval. ${gateDenial}`,
-          `Run the exact \`safeword review run executable-red --scenario ${JSON.stringify(scenario)} --ledger ${JSON.stringify(ledger)} ...\` request for the current proof, wait for independent approval, then retry this GREEN edit.`,
+          `Run the exact \`safeword review run executable-red --scenario ${JSON.stringify(scenario)} --ledger ${JSON.stringify(ledger)} ...\` request for the current proof, wait for independent approval, then retry this GREEN edit. If the scenario already passes, temporarily break the code it relies on so its Given still passes and its Then fails, and add \`--temporary-break '<file>: <what you changed>'\` to that request. Restore the code once the review finishes. The bdd skill's TDD.md has the steps under "A scenario that already passes".`,
         );
       }
     }

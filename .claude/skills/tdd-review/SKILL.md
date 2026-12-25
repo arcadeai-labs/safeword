@@ -8,6 +8,27 @@ user-invocable: false
 
 # TDD Review
 
+<!-- SAFEWORD:TESTING_CORE_START -->
+<!-- source: src/testing/shared-core.ts; sha256: 3ef67a9e573e0f3a94f1348ef859a3a658b567c29785d90efdc436c392deef33 -->
+
+## Essential testing rules
+
+State the test-scope choice and why in one line, unless it's obvious from context.
+
+A suite that fakes _internal_ seams can be fully green while the real wiring is
+broken. Name the **process boundary** you mock — the network, filesystem, clock,
+or subprocess at the edge of your code — and mock _only_ that. Every entry point
+or command that wires modules together gets **≥1 test built from real
+collaborators**, faking nothing but that boundary.
+
+If the only way to exercise a code path is through an injected internal value
+(`provider: 'none'`, a hand-passed `repoVisibility`) and never through the real
+command, that path has **no wiring test** — add one.
+
+Before writing or reviewing tests, identify the distinct behavior partitions and choose a representative for each, including validation failures for individual inputs or input combinations. For bounded inputs, include a value strictly inside the valid range when one exists, boundary values, and out-of-range values, whether accepted or rejected. Check that the resulting tests cover those choices before reporting completion.
+
+<!-- SAFEWORD:TESTING_CORE_END -->
+
 Step-aware quality review at TDD phase boundaries. Run it as an internal self-check after RED, GREEN, and REFACTOR during implement phase.
 
 These per-step reviews are **advisory self-checks** — the only hard gates in the implement phase are the commit ledger (`test-definitions.md` annotations) and the done-gate. Use these reviews to catch problems early; don't treat them as blocking walls.
@@ -48,6 +69,17 @@ undefined or pending Cucumber steps, infrastructure, an unrelated actor-boundary
 a passing command, timeout, or signal. Do not infer execution from cached suite status or the
 author's account. Explain the mismatch and name
 the exact proof or environment correction to make before retrying.
+
+When the attestation has a `temporary_break`, the scenario already passed and the author
+deliberately broke the named code to show that its test can fail. Judge the failure by the same
+rules, with the named break as the missing behavior. Do not object that the behavior was already
+built, or that a plan says to record it as already passing. Request changes when the break stops
+the scenario before its `When`, changes the proof instead of the code, or is not what made the
+`When` or `Then` fail.
+
+When the command passed and the behavior already exists, name a declared temporary break as the
+correction: break the code the scenario relies on and rerun the request with `--temporary-break`.
+Never ask for the broken file as a target or context: the approval must survive restoring it.
 
 <!-- SAFEWORD:EXECUTABLE_RED_RUBRIC_END -->
 

@@ -11,7 +11,7 @@ describe('auto-upgrade hook response mapping', () => {
   it('keeps Claude major-version notices on the asyncRewake exit-2 path', () => {
     const outcome: AutoUpgradeOutcome = {
       kind: 'notify',
-      message: 'v2.0.0 available (major) - run `bunx safeword@2.0.0 upgrade` to update',
+      message: 'v2.0.0 available (major) - run `bunx safeword@2.0.0 install` to update',
     };
 
     expect(toClaudeAutoUpgradeResponse(outcome)).toEqual({
@@ -23,7 +23,7 @@ describe('auto-upgrade hook response mapping', () => {
   it('keeps Codex major-version notices successful and visible in SessionStart output', () => {
     const outcome: AutoUpgradeOutcome = {
       kind: 'notify',
-      message: 'v2.0.0 available (major) - run `bunx safeword@2.0.0 upgrade` to update',
+      message: 'v2.0.0 available (major) - run `bunx safeword@2.0.0 install` to update',
     };
 
     const response = toCodexSessionStartResponse({

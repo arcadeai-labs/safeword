@@ -159,7 +159,7 @@ function migrationMarketplaceSource(): string {
   assertSuccess(branch, 'git branch --show-current');
   const ref = branch.stdout.trim();
   if (ref === '') throw new Error('live migration smoke requires a checked-out branch');
-  return `ArcadeAI/safeword@${ref}`;
+  return `arcadeai-labs/safeword@${ref}`;
 }
 
 async function withEnvironment<T>(

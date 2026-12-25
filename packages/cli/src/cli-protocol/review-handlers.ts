@@ -19,6 +19,10 @@ import type {
   ReviewFailure,
   ReviewKind,
 } from '../review/contract.js';
+import {
+  REVIEW_AUTHOR_CHOICES,
+  REVIEW_AUTHORS as REVIEW_ROUTE_AUTHORS,
+} from '../review/contract.js';
 import type {
   PlanningContextError,
   PlanningContractCopyError,
@@ -44,7 +48,7 @@ export async function reviewRunHandler(invocation: CommandInvocation): Promise<C
         {
           code: 'REVIEW_KIND_INVALID',
           message:
-            'Review kind must be quality-review, scenario-gate, plan-implementation, plan-execution, delivery-compatibility, executable-red, retrospective-eligibility, or retrospective-proof.',
+            'Review kind must be quality-review, scenario-gate, plan-implementation, plan-execution, delivery-compatibility, or executable-red.',
           retryable: false,
         },
       ],
@@ -139,71 +143,8 @@ export async function executableRedGateHandler(invocation: CommandInvocation): P
   return executableRedGate(invocation.cwd, scenario, ledger);
 }
 
-export async function retrospectiveGateHandler(invocation: CommandInvocation): Promise<CliResult> {
-  return retrospectiveHandler(invocation, false);
-}
-
-export async function retrospectiveAttestHandler(
-  invocation: CommandInvocation,
-): Promise<CliResult> {
-  return retrospectiveHandler(invocation, true);
-}
-
-async function retrospectiveHandler(
-  invocation: CommandInvocation,
-  replay: boolean,
-): Promise<CliResult> {
-  const command = replay ? 'review attest retrospective' : 'review gate retrospective';
-  if (replay && invocation.offline) return onlineRequired(command);
-  const { ticket, scenario, ledger, eligibility, proof } = invocation.options;
-  if (
-    [ticket, scenario, ledger, eligibility, proof].some(
-      value => typeof value !== 'string' || value.trim() === '',
-    )
-  )
-    return invalidOperand(
-      command,
-      'Ticket, scenario, ledger, eligibility, and proof are required.',
-    );
-  const request = {
-    ticketId: ticket as string,
-    scenario: scenario as string,
-    ledger: ledger as string,
-    eligibilityId: eligibility as string,
-    proofId: proof as string,
-  };
-  const { retrospectiveGate, attestRetrospectiveRow } =
-    await import('../review/retrospective-gate.js');
-  return replay
-    ? attestRetrospectiveRow(invocation.cwd, request)
-    : retrospectiveGate(invocation.cwd, request);
-}
-
-export async function retrospectiveCloseAttestHandler(
-  invocation: CommandInvocation,
-): Promise<CliResult> {
-  if (invocation.offline) return onlineRequired('review attest retrospective-close');
-  const { ticket, ledger } = invocation.options;
-  if (typeof ticket !== 'string' || typeof ledger !== 'string')
-    return invalidOperand('review attest retrospective-close', 'Ticket and ledger are required.');
-  const { attestRetrospectiveClose } = await import('../review/retrospective-close.js');
-  return attestRetrospectiveClose(invocation.cwd, ticket, ledger);
-}
-
-export async function retrospectiveCloseGateHandler(
-  invocation: CommandInvocation,
-): Promise<CliResult> {
-  const { ticket, ledger } = invocation.options;
-  if (typeof ticket !== 'string' || typeof ledger !== 'string')
-    return invalidOperand('review gate retrospective-close', 'Ticket and ledger are required.');
-  const { retrospectiveCloseGate } = await import('../review/retrospective-close.js');
-  return retrospectiveCloseGate(invocation.cwd, ticket, ledger);
-}
-
-function reviewRouteAuthor(value: unknown): 'claude' | 'codex' | 'cursor' | 'opencode' | undefined {
-  return typeof value === 'string' && ['claude', 'codex', 'cursor', 'opencode'].includes(value)
-    ? (value as 'claude' | 'codex' | 'cursor' | 'opencode')
-    : undefined;
+function reviewRouteAuthor(value: unknown) {
+  return REVIEW_ROUTE_AUTHORS.find(author => author === value);
 }
 
 function reviewRoutesFailure(command: string, error: unknown): CliResult {
@@ -281,16 +222,12 @@ export async function reviewRoutesSetHandler(invocation: CommandInvocation): Pro
   });
 }
 
-const REVIEW_ROUTE_AUTHORS = ['claude', 'codex', 'cursor', 'opencode'] as const;
 const REVIEW_ROUTE_CONFIG_KEY = 'crossAgentReviewRoutes';
 
 export async function reviewRoutesListHandler(invocation: CommandInvocation): Promise<CliResult> {
   const requested = reviewRouteAuthor(invocation.options.author);
   if (requested === undefined && invocation.options.author !== undefined)
-    return invalidOperand(
-      'review routes list',
-      'Provide --author as claude, codex, cursor, or opencode.',
-    );
+    return invalidOperand('review routes list', `Provide --author as ${REVIEW_AUTHOR_CHOICES}.`);
   // Without --author, list every author. Reviewer routing is the thing users
   // come here to discover, so the read-only command should answer without
   // first requiring the vocabulary it exists to teach.
@@ -416,6 +353,7 @@ function redExecutionRequest(
       'evidenceClass',
       'expectedFailure',
       'executionTimeout',
+      'temporaryBreak',
     ].find(option => options[option] !== undefined);
     if (redOnlyOption !== undefined) {
       const flag = redOnlyOption.replaceAll(/[A-Z]/gu, letter => `-${letter.toLowerCase()}`);
@@ -455,6 +393,12 @@ function redExecutionRequest(
   const timeoutMs = Number(options.executionTimeout ?? 120_000);
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 600_000)
     return new Error('--execution-timeout must be an integer from 1 to 600000 milliseconds.');
+  const temporaryBreak = options.temporaryBreak;
+  if (
+    temporaryBreak !== undefined &&
+    (typeof temporaryBreak !== 'string' || temporaryBreak.trim() === '')
+  )
+    return new Error('--temporary-break must name the file and change you broke.');
   return {
     scenario,
     ledger,
@@ -463,6 +407,7 @@ function redExecutionRequest(
     evidenceClass: evidenceClass as RedEvidenceClass,
     expectedFailure,
     timeoutMs,
+    ...(temporaryBreak !== undefined && { temporaryBreak }),
   };
 }
 

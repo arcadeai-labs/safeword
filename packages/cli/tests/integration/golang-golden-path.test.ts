@@ -56,7 +56,7 @@ describe('E2E: Go Golden Path', () => {
     configuredProject = createTemporaryDirectory();
     createGoProject(configuredProject);
     initGitRepo(configuredProject);
-    await setupOrThrow(configuredProject, ['setup', '--yes', '--agents', 'cursor'], {
+    await setupOrThrow(configuredProject, ['install', '--agents', 'none'], {
       env: SKIP_SKILLS_ENV,
     });
     // Inherits the 300s base hookTimeout, which contains setupOrThrow's retry.
@@ -227,12 +227,12 @@ describe('E2E: Go Setup Idempotency', () => {
     createGoProject(projectDirectory);
     initGitRepo(projectDirectory);
     // Run setup TWICE
-    await setupOrThrow(projectDirectory, ['setup', '--yes', '--agents', 'cursor'], {
+    await setupOrThrow(projectDirectory, ['install', '--agents', 'none'], {
       env: SKIP_SKILLS_ENV,
     });
     // Second call intentionally allowed to fail with "Already configured" exit 1 —
     // we verify file state survives an accidental re-run, not that setup is idempotent.
-    await runCli(['setup', '--yes', '--agents', 'cursor'], {
+    await runCli(['install', '--agents', 'none'], {
       cwd: projectDirectory,
       env: SKIP_SKILLS_ENV,
     });
@@ -279,7 +279,7 @@ describe('E2E: Go Lint Hook Fallback', () => {
     projectDirectory = createTemporaryDirectory();
     createGoProject(projectDirectory);
     initGitRepo(projectDirectory);
-    await setupOrThrow(projectDirectory, ['setup', '--yes', '--agents', 'cursor'], {
+    await setupOrThrow(projectDirectory, ['install', '--agents', 'none'], {
       env: SKIP_SKILLS_ENV,
     });
 

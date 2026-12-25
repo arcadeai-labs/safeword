@@ -22,7 +22,7 @@ import type { SafewordWorld } from './world.js';
 const CLI_PATH = nodePath.resolve(import.meta.dirname, '../../dist/cli.js');
 const REPO_PLUGIN = nodePath.resolve(import.meta.dirname, '../../../../plugin');
 const OFFERED_VERSION = '1.1.0';
-const MARKETPLACE_URL = 'https://github.com/ArcadeAI/safeword.git';
+const MARKETPLACE_URL = 'https://github.com/arcadeai-labs/safeword.git';
 // installClaudePlugin expects the prerelease-aware ref officialMarketplaceSource() uses.
 const MARKETPLACE_REF = SAFEWORD_SCHEMA.version.includes('-')
   ? `v${SAFEWORD_SCHEMA.version}`
@@ -78,12 +78,8 @@ function claudeConfig(configDirectory: string): void {
     nodePath.join(configDirectory, 'plugins/installed_plugins.json'),
     json({ version: 2, plugins: { 'safeword@safeword': [] } }),
   );
-}
-
-function projectSettings(project: string): void {
-  mkdirSync(nodePath.join(project, '.claude'), { recursive: true });
   writeFileSync(
-    nodePath.join(project, '.claude/settings.json'),
+    nodePath.join(configDirectory, 'settings.json'),
     json({
       env: { CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE: '1' },
       extraKnownMarketplaces: {
@@ -98,7 +94,7 @@ function projectSettings(project: string): void {
 
 /** A `claude` CLI that reports the installed plugin and logs every command it receives. */
 function fakeClaude(bin: string, paths: Record<string, string>): void {
-  const { installed, installPath, log, project } = paths;
+  const { installed, installPath, log } = paths;
   const executable = nodePath.join(bin, 'claude');
   writeFileSync(
     executable,
@@ -110,8 +106,8 @@ case "$*" in
   'plugin marketplace list --json')
     printf '[{"name":"safeword","source":{"url":"${MARKETPLACE_URL}","ref":"${MARKETPLACE_REF}"}}]\n' ;;
   'plugin list --json')
-    printf '[{"id":"safeword@safeword","scope":"project","projectPath":"${project}","version":"%s","enabled":true,"installPath":"${installPath}"}]\n' "$(cat '${installed}')" ;;
-  'plugin update safeword@safeword --scope project') printf '${OFFERED_VERSION}\n' > '${installed}' ;;
+    printf '[{"id":"safeword@safeword","scope":"user","version":"%s","enabled":true,"installPath":"${installPath}"}]\n' "$(cat '${installed}')" ;;
+  'plugin update safeword@safeword --scope user') printf '${OFFERED_VERSION}\n' > '${installed}' ;;
   *) echo "unexpected claude command: $*" >&2; exit 97 ;;
 esac
 `,
@@ -132,7 +128,6 @@ function createFixture(world: SourceRepoWorld, sourceRepo: boolean, version: str
     nodePath.join(project, 'package.json'),
     json({ name: sourceRepo ? 'safeword' : 'consumer-app' }),
   );
-  projectSettings(project);
   claudeConfig(configDirectory);
   const installed = nodePath.join(root, 'installed-version');
   writeFileSync(installed, `${version}\n`);
@@ -142,7 +137,6 @@ function createFixture(world: SourceRepoWorld, sourceRepo: boolean, version: str
     installed,
     installPath: releasedPayload(root, version),
     log: claudeLog,
-    project,
   });
   world.fixtureRoot = root;
   world.project = project;
@@ -243,7 +237,7 @@ Then('Safeword does not ask Claude to update the plugin', function (this: Source
 
 // Positive sibling: without it, "does not ask" would survive an install that never updates.
 Then('Safeword asks Claude to update the plugin', function (this: SourceRepoWorld) {
-  assert.match(claudeCommands(this), /^plugin update safeword@safeword --scope project$/mu);
+  assert.match(claudeCommands(this), /^plugin update safeword@safeword --scope user$/mu);
 });
 
 Then('the install fails with {string}', function (this: SourceRepoWorld, code: string) {

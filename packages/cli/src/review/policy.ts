@@ -40,7 +40,7 @@ export function reviewRoutePlan(author: ReviewAuthor): ReviewRoutePlan | undefin
       degradedFallback: author,
     };
   }
-  if (author === 'cursor') {
+  if (author === 'cursor' || author === 'antigravity') {
     return {
       author,
       preferred: 'claude',

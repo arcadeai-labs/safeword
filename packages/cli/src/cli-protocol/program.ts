@@ -1,19 +1,16 @@
+import nodePath from 'node:path';
 import process from 'node:process';
 
 import type { OutputConfiguration } from 'commander';
-import { Command, CommanderError, Option } from 'commander';
+import { Command, CommanderError } from 'commander';
 
 import { installCliCrashCapture } from '../self-report-capture.js';
 import { error } from '../utils/output.js';
 import { VERSION } from '../version.js';
 import { commandFamilies, findCommandDefinition } from './catalog.js';
-import { addGlobalOptions, GLOBAL_OPTION_DEFINITIONS } from './execute.js';
+import { addGlobalOptions } from './execute.js';
 import { machineOutputRequested } from './machine-output.js';
-import {
-  addDefinitionOptions,
-  registerPublicCommandCatalog,
-  type RuntimeInvocation,
-} from './register.js';
+import { addDefinitionOptions, registerPublicCommandCatalog } from './register.js';
 import { createResult, renderJsonResult } from './result.js';
 
 function isCommanderError(value: unknown): value is CommanderError {
@@ -69,6 +66,18 @@ function registerInternalCommands(program: Command): void {
     },
   );
 
+  hook
+    .command(findCommandDefinition('hook portable').registration.syntax, { hidden: true })
+    .action(async (behavior: string) => {
+      const { readFileSync } = await import('node:fs');
+      const { dispatchPortableHook } = await import('../antigravity/hooks.js');
+      const raw = readFileSync(0, 'utf8').trim();
+      if (!raw) return;
+      const root = nodePath.resolve(nodePath.dirname(process.argv[1] ?? ''), '..');
+      const response = dispatchPortableHook(behavior, JSON.parse(raw), root);
+      if (response) process.stdout.write(JSON.stringify(response));
+    });
+
   const hookCodex = hook
     .command(hookDefinition.registration.syntax, { hidden: true })
     .description(hookDefinition.description);
@@ -97,69 +106,16 @@ function registerInternalCommands(program: Command): void {
     });
 }
 
-export function createCliProgram(invocation: RuntimeInvocation = {}): Command {
+export function createCliProgram(): Command {
   const program = new Command()
     .name('safeword')
     .description('CLI for setting up and managing Safeword development environments')
     .version(VERSION);
   program.exitOverride();
   addGlobalOptions(program);
-  registerPublicCommandCatalog(program, invocation);
+  registerPublicCommandCatalog(program);
   registerInternalCommands(program);
   return program;
-}
-
-const ROOT_OPTIONS = [
-  ...GLOBAL_OPTION_DEFINITIONS.map(definition => new Option(definition.flags)),
-  new Option('-V, --version'),
-  new Option('-h, --help'),
-];
-
-function rootOptionMatch(
-  token: string,
-): { readonly option: Option; readonly attached: boolean } | undefined {
-  const exact = ROOT_OPTIONS.find(
-    candidate =>
-      token === candidate.short ||
-      token === candidate.long ||
-      (candidate.long !== undefined && token.startsWith(`${candidate.long}=`)),
-  );
-  if (exact !== undefined) return { option: exact, attached: token.includes('=') };
-  const attached = ROOT_OPTIONS.find(
-    candidate =>
-      candidate.required && candidate.short !== undefined && token.startsWith(candidate.short),
-  );
-  return attached === undefined ? undefined : { option: attached, attached: true };
-}
-
-function commandTokenIndex(argv: readonly string[]): number | undefined {
-  for (let index = 2; index < argv.length; index += 1) {
-    const token = argv[index];
-    if (token === undefined || token === '--') return undefined;
-    if (!token.startsWith('-')) return index;
-    const match = rootOptionMatch(token);
-    if (match === undefined) return undefined;
-    if (match.option.required && !match.attached) index += 1;
-  }
-  return undefined;
-}
-
-export function normalizeCliArgv(argv: readonly string[]): {
-  readonly argv: string[];
-  readonly invocation: RuntimeInvocation;
-} {
-  const normalized = [...argv];
-  const commandIndex = commandTokenIndex(normalized);
-  const nextToken = commandIndex === undefined ? undefined : normalized[commandIndex + 1];
-  if (
-    commandIndex !== undefined &&
-    normalized[commandIndex] === 'retro' &&
-    (nextToken === undefined || nextToken.startsWith('-'))
-  ) {
-    normalized.splice(commandIndex + 1, 0, 'run');
-    return { argv: normalized, invocation: { retainedAlias: 'retro' } };
-  }
-  return { argv: normalized, invocation: {} };
 }
 
 export function configureCliOutput(program: Command, config: OutputConfiguration): void {
@@ -169,9 +125,8 @@ export function configureCliOutput(program: Command, config: OutputConfiguration
 
 export async function runCli(argv: readonly string[]): Promise<void> {
   installCliCrashCapture();
-  const normalized = normalizeCliArgv(argv);
-  const machineOutput = machineOutputRequested(normalized.argv.slice(2));
-  const program = createCliProgram(normalized.invocation);
+  const machineOutput = machineOutputRequested(argv.slice(2));
+  const program = createCliProgram();
   configureCliOutput(program, {
     writeErr: output => {
       if (!machineOutput) process.stderr.write(output);
@@ -179,7 +134,7 @@ export async function runCli(argv: readonly string[]): Promise<void> {
   });
 
   try {
-    await program.parseAsync(normalized.argv);
+    await program.parseAsync([...argv]);
   } catch (parseError: unknown) {
     if (isCommanderError(parseError) && parseError.exitCode === 0) {
       process.exitCode = 0;

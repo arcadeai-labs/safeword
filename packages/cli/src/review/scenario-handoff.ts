@@ -511,8 +511,10 @@ function isFinalStatusCheck(cwd: string, folder: string | undefined, event: Scen
   if (!folder) return false;
   try {
     const { specialistStamp: stamp } = scenarioStamps(cwd, folder);
+    // A fallback review never opens signoff. Its status says how to get another one.
+    if (stamp?.independence !== 'cross-agent') return false;
     return Boolean(
-      stamp?.reviewId && !stamp.skipReason && hasScenarioStatusCheck(event, stamp.reviewId),
+      stamp.reviewId && !stamp.skipReason && hasScenarioStatusCheck(event, stamp.reviewId),
     );
   } catch {
     // An unreadable ledger cannot identify a final probe. Keep the ordinary review hold.

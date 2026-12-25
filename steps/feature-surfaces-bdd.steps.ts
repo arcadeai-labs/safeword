@@ -1,3 +1,4 @@
+import { testAsset } from '../packages/cli/tests/helpers/claude-candidate.js';
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -102,9 +103,7 @@ function readProjectFile(world: FeatureSurfacesWorld, relativePath: string): str
 }
 
 function readRepoFiles(relativePaths: readonly string[]): string[] {
-  return relativePaths.map(relativePath =>
-    readFileSync(nodePath.join(REPO_ROOT, relativePath), 'utf8'),
-  );
+  return relativePaths.map(relativePath => readFileSync(testAsset(relativePath), 'utf8'));
 }
 
 function expectSurfacesStarter(content: string): void {
@@ -168,13 +167,13 @@ Given(
 );
 
 When('safeword setup reconciles only the project state', function (this: FeatureSurfacesWorld) {
-  this.result = runSafeword(this.temporaryDirectory, ['setup', '--yes', '--agents', 'none']);
+  this.result = runSafeword(this.temporaryDirectory, ['install', '--agents', 'none']);
   assertCommandSucceeded(this.result);
 });
 
 When('safeword upgrade reconciles only the project state', function (this: FeatureSurfacesWorld) {
   this.result = runSafeword(this.temporaryDirectory, [
-    'upgrade',
+    'install',
     '--agents',
     'none',
     '--no-migrate-namespace',
@@ -216,9 +215,7 @@ Given(
   'an in-progress feature that affects Claude Code and OpenAI Codex',
   function (this: FeatureSurfacesWorld) {
     this.temporaryDirectory = createCustomerProject('safeword-surfaces-check-');
-    assertCommandSucceeded(
-      runSafeword(this.temporaryDirectory, ['setup', '--yes', '--agents', 'none']),
-    );
+    assertCommandSucceeded(runSafeword(this.temporaryDirectory, ['install', '--agents', 'none']));
     markSafewordDevDependenciesInstalled(this.temporaryDirectory);
 
     const ticketRoot = nodePath.join(this.temporaryDirectory, '.project/tickets/SUR001-demo');
@@ -269,7 +266,7 @@ Given(
 
 When('safeword check runs', function (this: FeatureSurfacesWorld) {
   assert.ok(this.temporaryDirectory, 'customer project was not created');
-  this.result = runSafeword(this.temporaryDirectory, ['check', '--agents', 'none', '--offline']);
+  this.result = runSafeword(this.temporaryDirectory, ['status', '--agents', 'none', '--offline']);
 });
 
 Then(

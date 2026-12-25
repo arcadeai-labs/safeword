@@ -9,6 +9,8 @@
  * @see /Users/alex/.claude/plans/sunny-frolicking-pumpkin.md
  */
 
+import { readFileSync } from 'node:fs';
+
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
@@ -23,6 +25,7 @@ import {
   TIMEOUT_SETUP,
   writeTestFile,
 } from '../helpers';
+import { codexAsset } from '../helpers/codex-candidate.js';
 
 describe('E2E: Invisible Extension - Config Separation', () => {
   let projectDirectory: string;
@@ -53,7 +56,7 @@ export default [
         // asserts the .safeword/eslint.config.mjs *extension* mechanism,
         // not the project-config-mutation behavior (which has dedicated
         // tests in src/utils/eslint-auto-patch.test.ts).
-        await runCliWithoutInstall(['setup', '--no-modify'], {
+        await runCliWithoutInstall(['install', '--no-modify'], {
           cwd: projectDirectory,
           timeout: TIMEOUT_SETUP,
         });
@@ -94,7 +97,7 @@ export default [
         );
         writeTestFile(projectDirectory, '.eslintrc.json', legacyConfig);
 
-        await runCliWithoutInstall(['setup'], {
+        await runCliWithoutInstall(['install'], {
           cwd: projectDirectory,
           timeout: TIMEOUT_SETUP,
         });
@@ -123,7 +126,7 @@ export default [
         createTypeScriptPackageJson(projectDirectory);
         initGitRepo(projectDirectory);
 
-        await runCliWithoutInstall(['setup'], {
+        await runCliWithoutInstall(['install'], {
           cwd: projectDirectory,
           timeout: TIMEOUT_SETUP,
         });
@@ -164,7 +167,7 @@ select = ["E", "F"]
 `;
         writeTestFile(projectDirectory, 'pyproject.toml', pyprojectContent);
 
-        await runCliWithoutInstall(['setup'], {
+        await runCliWithoutInstall(['install'], {
           cwd: projectDirectory,
           timeout: TIMEOUT_SETUP,
         });
@@ -201,7 +204,7 @@ version = "1.0.0"
 `;
         writeTestFile(projectDirectory, 'pyproject.toml', pyprojectContent);
 
-        await runCliWithoutInstall(['setup'], {
+        await runCliWithoutInstall(['install'], {
           cwd: projectDirectory,
           timeout: TIMEOUT_SETUP,
         });
@@ -250,7 +253,7 @@ formatters:
 `;
         writeTestFile(projectDirectory, '.golangci.yml', golangciConfig);
 
-        await runCliWithoutInstall(['setup'], {
+        await runCliWithoutInstall(['install'], {
           cwd: projectDirectory,
           timeout: TIMEOUT_SETUP,
         });
@@ -292,7 +295,7 @@ formatters:
         // Create go.mod to mark as Go project
         writeTestFile(projectDirectory, 'go.mod', 'module example.com/myproject\n\ngo 1.21\n');
 
-        await runCliWithoutInstall(['setup'], {
+        await runCliWithoutInstall(['install'], {
           cwd: projectDirectory,
           timeout: TIMEOUT_SETUP,
         });
@@ -315,20 +318,20 @@ formatters:
 
   describe('Hook Template', () => {
     it(
-      'creates hook that uses explicit --config flags for safeword configs',
+      'uses the packaged hook with explicit --config flags for safeword configs',
       async () => {
         projectDirectory = createTemporaryDirectory();
         createTypeScriptPackageJson(projectDirectory);
         initGitRepo(projectDirectory);
 
-        await runCliWithoutInstall(['setup'], {
+        await runCliWithoutInstall(['install'], {
           cwd: projectDirectory,
           timeout: TIMEOUT_SETUP,
         });
 
         // Check hook lib uses explicit config paths
-        expect(fileExists(projectDirectory, '.safeword/hooks/lib/lint.ts')).toBe(true);
-        const lintHook = readTestFile(projectDirectory, '.safeword/hooks/lib/lint.ts');
+        expect(fileExists(projectDirectory, '.safeword/hooks/lib/lint.ts')).toBe(false);
+        const lintHook = readFileSync(codexAsset('templates/hooks/lib/lint.ts'), 'utf8');
 
         // Should check for safeword configs
         expect(lintHook).toContain('.safeword/eslint.config.mjs');

@@ -17,6 +17,7 @@ import type {
   SupportedReviewAuthor,
   UnverifiedReviewerOutput,
 } from './contract.js';
+import { isolatedGraderScope } from './isolated-grader.js';
 import { prepareReviewPacket } from './packet.js';
 import type { ReviewRoute } from './policy.js';
 import {
@@ -112,6 +113,10 @@ function planExecutionRecovery(input: {
       requiresHuman: false,
     },
   ];
+}
+
+function isolatedGradeModel(kind: ReviewKind, model: ConfirmedReviewerModel | undefined) {
+  return kind === 'quality-review' && isolatedGraderScope() === 'valid' ? model : undefined;
 }
 
 function confirmedReviewerData(model: ConfirmedReviewerModel | undefined): {
@@ -391,6 +396,7 @@ function assessReviewOutcome(
 function agentName(agent: SupportedReviewAuthor): string {
   if (agent === 'codex') return 'Codex';
   if (agent === 'opencode') return 'OpenCode';
+  if (agent === 'antigravity') return 'Antigravity';
   if (agent === 'cursor') return 'Cursor';
   return 'Claude';
 }
@@ -479,6 +485,8 @@ function primaryFailureRoutes(input: {
 
 /** The single next step, chosen from the assigned reviewer's own failure. */
 function nextStepFor(reviewer: ReviewAgent, failure: ReviewFailure): string {
+  if (failure === 'process_failed' && isolatedGraderScope() === 'invalid')
+    return 'Run the isolated grader from its bound project, profile, and runtime; rebuild its binding if needed.';
   const name = agentName(reviewer);
   if (failure === 'not_installed') return `Install or update ${name}, then run the review again.`;
   if (failure === 'untrusted_install')
@@ -605,7 +613,7 @@ function degradedIndependenceMessage(
   return `This review was not independent: ${agentName(author)} checked its own work${suffix}.${detail}`;
 }
 
-function isPlanningReview(kind: ReviewKind): boolean {
+export function isPlanningReview(kind: ReviewKind): boolean {
   return ['scenario-gate', 'plan-implementation', 'plan-execution'].includes(kind);
 }
 
@@ -652,7 +660,11 @@ function rankedExhaustedResult(input: {
   readonly targets: readonly string[];
   readonly context?: readonly string[];
   readonly evidence: readonly RankedRouteEvidence[];
-  readonly degraded?: { readonly output: ReviewerOutput; readonly route: ReviewRoute };
+  readonly degraded?: {
+    readonly output: ReviewerOutput;
+    readonly route: ReviewRoute;
+    readonly confirmedModel?: ConfirmedReviewerModel;
+  };
 }): CliResult {
   if (input.degraded !== undefined) {
     return createResult({
@@ -673,6 +685,7 @@ function rankedExhaustedResult(input: {
         author_agent: input.author,
         assigned_reviewer: input.degraded.route.reviewer,
         actual_reviewer: input.degraded.output.reviewer_agent,
+        ...confirmedReviewerData(input.degraded.confirmedModel),
         ...(input.degraded.route.model !== undefined && {
           reviewer_model: input.degraded.route.model,
         }),
@@ -875,7 +888,13 @@ async function runConfiguredRankedRoutes({
 }: RankedRun): Promise<CliResult> {
   const evidence: RankedRouteEvidence[] = [];
   const unavailable = new Set<ReviewAgent>();
-  let degraded: { readonly output: ReviewerOutput; readonly route: ReviewRoute } | undefined;
+  let degraded:
+    | {
+        readonly output: ReviewerOutput;
+        readonly route: ReviewRoute;
+        readonly confirmedModel?: ConfirmedReviewerModel;
+      }
+    | undefined;
   const runDeadline = Date.now() + runBoundMs();
   const orderedRoutes = [...orderedReviewRoutes(routes)];
   const prepared = preparedRankedPacket(input, existingPrepared);
@@ -954,7 +973,12 @@ async function runConfiguredRankedRoutes({
           data: { ...(result.data as Record<string, unknown>), review_routes: evidence },
         };
       }
-      degraded = { output: assessment.output, route };
+      // Preserve observed identity only in the bound evaluation; independence stays degraded.
+      degraded = {
+        output: assessment.output,
+        route,
+        confirmedModel: isolatedGradeModel(input.kind, assessment.confirmedModel),
+      };
     }
 
     return rankedTerminalResult({
@@ -1937,7 +1961,8 @@ async function runReviewCore(input: ReviewRunInput): Promise<CliResult> {
   const ranked = selectRankedReview(input, routes.author, configuredRoutes);
   if (ranked !== undefined)
     return runRankedRoutes({ input, author: routes.author, policy, ...ranked });
-  if (routes.author === 'cursor') return unsupportedAuthorResult({ author, policy });
+  if (routes.author === 'cursor' || routes.author === 'antigravity')
+    return unsupportedAuthorResult({ author, policy });
   const reviewer = routes.preferred;
   const primaryModel = readPrimaryReviewerModel(input.cwd, reviewer);
 
@@ -2088,19 +2113,21 @@ function selectRankedReview(
       : undefined;
   const productPlan = productPacket?.packet.planning_phase === 'product-plan';
   const planning = isPlanningReview(input.kind) || productPlan;
-  const routes = planning ? planningRoutes(input.cwd, author, configured) : configured;
+  const routes = rankedRoutes(input.cwd, author, configured, planning);
   if (!productPlan || routes === undefined) productPacket?.cleanup();
   if (routes === undefined) return undefined;
   return { routes, planning, ...(productPlan && { prepared: productPacket }) };
 }
 
-/** Planning work always gets ordered routes: the configured ones, or the built-in chain. */
-function planningRoutes(
+/** Planning and Antigravity authors use the built-in chain unless configured. */
+function rankedRoutes(
   cwd: string,
   author: SupportedReviewAuthor,
   configured: readonly ReviewRoute[] | undefined,
-): readonly ReviewRoute[] {
-  return configured ?? builtInReviewRoutes(cwd, author);
+  planning: boolean,
+): readonly ReviewRoute[] | undefined {
+  if (configured || (!planning && author !== 'antigravity')) return configured;
+  return builtInReviewRoutes(cwd, author);
 }
 
 export async function runReview(input: ReviewRunInput): Promise<CliResult> {

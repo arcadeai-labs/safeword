@@ -1,6 +1,3 @@
-import { existsSync } from 'node:fs';
-import nodePath from 'node:path';
-
 import { schemaForClaudeDelivery } from '../claude-plugin/delivery-schema.js';
 import { schemaForCodexDelivery } from '../codex-plugin/delivery-schema.js';
 import { legacyCodexEventIsViable } from '../codex-plugin/legacy-authority.js';
@@ -61,13 +58,6 @@ function sharedRuntimeNeeded(selected: ReadonlySet<string>, legacyClaudeActive: 
   return selected.has('cursor') || legacyClaudeActive;
 }
 
-function installedCursorActive(cwd: string): boolean {
-  const cursorSchema = schemaForProjectSurfaces(SAFEWORD_SCHEMA, ['cursor']);
-  return [...Object.keys(cursorSchema.ownedFiles), ...Object.keys(cursorSchema.jsonMerges)].some(
-    path => path.startsWith('.cursor/') && existsSync(nodePath.join(cwd, path)),
-  );
-}
-
 function preserveSharedProjectSchema(
   schema: SafewordSchema,
   keepPath: (path: string) => boolean = () => false,
@@ -80,18 +70,11 @@ function preserveSharedProjectSchema(
 }
 
 function retainedHostUninstallSchema(
-  cwd: string,
   schema: SafewordSchema,
   selected: ReadonlySet<string>,
   legacyClaudeInstalled: boolean,
   remainingNativeProfile: boolean,
 ): SafewordSchema | undefined {
-  if (!selected.has('cursor') && installedCursorActive(cwd)) {
-    return preserveSharedProjectSchema(
-      schema,
-      path => selected.has('claude') && isLegacyClaudePath(path),
-    );
-  }
   const remainingLegacyClaude = legacyClaudeInstalled && !selected.has('claude');
   if (!remainingNativeProfile && !remainingLegacyClaude) return undefined;
   // Retain shared enrollment, configuration, and dependencies. Only remove the
@@ -117,7 +100,6 @@ function projectHandbookNeeded(
 ): boolean {
   return (
     selected.has('cursor') ||
-    installedCursorActive(cwd) ||
     legacyClaudeInstalled ||
     legacyCodexEventIsViable(cwd, 'session-start')
   );
@@ -140,6 +122,11 @@ export function projectLifecycleSchema(
   operation: 'check' | 'install' | 'uninstall' = 'check',
   remainingNativeProfile = false,
 ): SafewordSchema {
+  if (operation === 'uninstall' && agents.length === 0) {
+    // Project-only removal must not claim host files just because their names
+    // match a former integration's templates.
+    return withSelectedOwnedPaths(schemaForProjectSurfaces(SAFEWORD_SCHEMA, ['core']));
+  }
   const claudeDeliverySchema = schemaForClaudeDelivery(cwd);
   const selected = new Set(agents);
   const legacyClaudeInstalled = hasLegacyClaudeDelivery(claudeDeliverySchema);
@@ -147,10 +134,8 @@ export function projectLifecycleSchema(
   const selectedSchema = selectedDeliverySchema(claudeDeliverySchema, selected);
   const deliverySchema = schemaForCodexDelivery(cwd, selectedSchema);
   const surfaceSchema = schemaForProjectSurfaces(deliverySchema, selectedProjectSurfaces(selected));
-  // `--agents=none` explicitly removes project enrollment, not a host profile.
-  if (operation === 'uninstall' && selected.size > 0) {
+  if (operation === 'uninstall') {
     const retained = retainedHostUninstallSchema(
-      cwd,
       surfaceSchema,
       selected,
       legacyClaudeInstalled,

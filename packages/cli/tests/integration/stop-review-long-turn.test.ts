@@ -26,7 +26,6 @@ beforeEach(() => {
   state.projectDirectory = createTemporaryDirectory();
   writeGateConfig(state.projectDirectory, {
     stopQualityReview: true,
-    terminalHandoffCorrection: false,
   });
   mkdirSync(nodePath.join(state.projectDirectory, '.safeword'), { recursive: true });
   createStopHookTicket(state.projectDirectory, {

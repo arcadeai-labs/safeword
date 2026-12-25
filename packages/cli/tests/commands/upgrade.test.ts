@@ -145,7 +145,7 @@ if (args.includes(\`safeword@\${version}\`)) {
     const fakeBin = installFakeNpm();
     const fakeNpmLog = nodePath.join(temporaryDirectory, 'npm-args.log');
 
-    return runCli(['upgrade'], {
+    return runCli(['install'], {
       cwd: temporaryDirectory,
       env: {
         FAKE_NPM_LOG: fakeNpmLog,
@@ -160,13 +160,14 @@ if (args.includes(\`safeword@\${version}\`)) {
       copyConfiguredProject(temporaryDirectory);
       writeTestFile(temporaryDirectory, '.safeword/version', '0.0.1');
 
-      const result = await runCli(['upgrade'], { cwd: temporaryDirectory });
+      const result = await runCli(['install'], { cwd: temporaryDirectory });
 
       expect(result.exitCode, result.stderr).toBe(0);
       expect(result.stdout.toLowerCase()).toMatch(/upgrad|update|version|file/i);
       expect(readTestFile(temporaryDirectory, '.safeword/version').trim()).toBe(VERSION);
       expect(fileExists(temporaryDirectory, '.safeword.backup')).toBe(false);
-      expect(fileExists(temporaryDirectory, '.safeword/SAFEWORD.md')).toBe(true);
+      expect(fileExists(temporaryDirectory, '.safeword/enrolled')).toBe(true);
+      expect(fileExists(temporaryDirectory, '.safeword/SAFEWORD.md')).toBe(false);
     });
 
     it('should update package.json safeword dependency to the CLI version', async () => {
@@ -187,7 +188,7 @@ if (args.includes(\`safeword@\${version}\`)) {
       const packageJson = readPackageJson();
       const originalSpec = packageJson.devDependencies.safeword;
 
-      const result = await runCli(['upgrade'], { cwd: temporaryDirectory });
+      const result = await runCli(['install'], { cwd: temporaryDirectory });
       expect(result.exitCode, result.stderr).toBe(0);
 
       const updatedPackageJson = readPackageJson();
@@ -212,18 +213,18 @@ if (args.includes(\`safeword@\${version}\`)) {
     });
   });
 
-  describe('Test 9.2: Updates skills', () => {
-    it('should restore modified skill files', async () => {
+  describe('Test 9.2: Updates project prompts', () => {
+    it('should restore modified project prompts', async () => {
       copyConfiguredProject(temporaryDirectory);
 
-      const skill = '.safeword/skills/audit/SKILL.md';
-      const original = readTestFile(temporaryDirectory, skill);
-      writeTestFile(temporaryDirectory, skill, '# Corrupted skill\n');
+      const prompt = '.safeword/prompts/architecture.md';
+      const original = readTestFile(temporaryDirectory, prompt);
+      writeTestFile(temporaryDirectory, prompt, '# Corrupted prompt\n');
 
-      const result = await runCli(['upgrade'], { cwd: temporaryDirectory });
+      const result = await runCli(['install'], { cwd: temporaryDirectory });
 
       expect(result.exitCode, result.stderr).toBe(0);
-      expect(readTestFile(temporaryDirectory, skill)).toBe(original);
+      expect(readTestFile(temporaryDirectory, prompt)).toBe(original);
     });
   });
 
@@ -250,7 +251,7 @@ if (args.includes(\`safeword@\${version}\`)) {
         JSON.stringify(settings, undefined, 2),
       );
 
-      const result = await runCli(['upgrade'], { cwd: temporaryDirectory });
+      const result = await runCli(['install'], { cwd: temporaryDirectory });
       expect(result.exitCode, result.stderr).toBe(0);
 
       const updatedSettings = JSON.parse(readTestFile(temporaryDirectory, '.claude/settings.json'));
@@ -266,12 +267,12 @@ if (args.includes(\`safeword@\${version}\`)) {
     it('should restore files even at same version', async () => {
       copyConfiguredProject(temporaryDirectory);
 
-      const file = '.safeword/SAFEWORD.md';
+      const file = '.safeword/AGENTS.md';
       const original = readTestFile(temporaryDirectory, file);
       expect(readTestFile(temporaryDirectory, '.safeword/version').trim()).toBe(VERSION);
       writeTestFile(temporaryDirectory, file, '# Corrupted\n');
 
-      const result = await runCli(['upgrade'], { cwd: temporaryDirectory });
+      const result = await runCli(['install'], { cwd: temporaryDirectory });
 
       expect(result.exitCode, result.stderr).toBe(0);
       expect(readTestFile(temporaryDirectory, file)).toBe(original);
@@ -286,7 +287,7 @@ if (args.includes(\`safeword@\${version}\`)) {
       // Set a future version
       writeTestFile(temporaryDirectory, '.safeword/version', '99.99.99');
 
-      const result = await runCli(['upgrade'], { cwd: temporaryDirectory });
+      const result = await runCli(['install'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(1);
       expect(`${result.stdout}\n${result.stderr}`.toLowerCase()).toMatch(
@@ -295,18 +296,19 @@ if (args.includes(\`safeword@\${version}\`)) {
     });
   });
 
-  describe('Test 9.6: Canonical setup convergence through the upgrade alias', () => {
-    it('should configure an unconfigured project and report deprecation', async () => {
-      // No Safeword installation yet. Declare the tools so this alias check stays offline.
+  describe('Test 9.6: Canonical setup convergence through install', () => {
+    it('should configure an unconfigured project without deprecation warnings', async () => {
+      // No Safeword installation yet. Declare the tools so this check stays offline.
       createTypeScriptProjectReadyForSetup(temporaryDirectory);
       expect(fileExists(temporaryDirectory, '.safeword')).toBe(false);
 
-      const result = await runCli(['upgrade'], { cwd: temporaryDirectory });
+      const result = await runCli(['install'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       expect(readTestFile(temporaryDirectory, '.safeword/version').trim()).toBe(VERSION);
-      expect(fileExists(temporaryDirectory, '.safeword/SAFEWORD.md')).toBe(true);
-      expect(result.stdout).toContain('deprecated');
+      expect(fileExists(temporaryDirectory, '.safeword/enrolled')).toBe(true);
+      expect(fileExists(temporaryDirectory, '.safeword/SAFEWORD.md')).toBe(false);
+      expect(result.stdout).not.toContain('deprecated');
     });
   });
 
@@ -324,7 +326,7 @@ if (args.includes(\`safeword@\${version}\`)) {
       // Modify version to trigger upgrade
       writeTestFile(temporaryDirectory, '.safeword/version', '0.0.1');
 
-      const result = await runCli(['upgrade'], { cwd: temporaryDirectory });
+      const result = await runCli(['install'], { cwd: temporaryDirectory });
       expect(result.exitCode, result.stderr).toBe(0);
 
       // User learning should be preserved
@@ -347,7 +349,7 @@ if (args.includes(\`safeword@\${version}\`)) {
         installedPacks: ['typescript'],
       });
 
-      const result = await runCli(['upgrade'], { cwd: temporaryDirectory });
+      const result = await runCli(['install'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(2);
       expect(readSafewordConfig(temporaryDirectory).installedPacks).toContain('python');
@@ -366,7 +368,7 @@ if (args.includes(\`safeword@\${version}\`)) {
         installedPacks: ['typescript', 'python'],
       });
 
-      const result = await runCli(['upgrade'], { cwd: temporaryDirectory });
+      const result = await runCli(['install'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(2);
       expect(result.stdout).not.toMatch(/installed.*python.*pack/i);
@@ -393,7 +395,7 @@ if (args.includes(\`safeword@\${version}\`)) {
         version: '0.25.14',
       });
 
-      const result = await runCli(['upgrade'], { cwd: temporaryDirectory });
+      const result = await runCli(['install'], { cwd: temporaryDirectory });
       expect(result.exitCode, result.stderr).toBe(0);
 
       const raw = JSON.parse(readTestFile(temporaryDirectory, '.safeword/config.json')) as Record<
@@ -413,7 +415,7 @@ if (args.includes(\`safeword@\${version}\`)) {
         JSON.stringify({ installedPacks: ['typescript'] }),
       );
 
-      const result = await runCli(['upgrade'], { cwd: temporaryDirectory });
+      const result = await runCli(['install'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
       const raw = JSON.parse(readTestFile(temporaryDirectory, '.safeword/config.json')) as Record<

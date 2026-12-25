@@ -1069,6 +1069,7 @@ let decisionBriefCompliant: boolean;
 try {
   decisionBriefCompliant = evaluateDecisionBriefCompliance(combinedText, undefined, {
     substantiveEvidence: terminalHandoffEvidence,
+    validationMode: 'structural',
   }).compliant;
 } catch {
   process.exit(0);

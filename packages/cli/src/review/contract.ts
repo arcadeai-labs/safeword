@@ -1,7 +1,11 @@
 import type { ReviewDispositionContext } from './planning-accepted-boundary.js';
 import type { PlanningRoleContext } from './planning-role-context.js';
 export type ReviewAgent = 'claude' | 'codex' | 'opencode';
-export type ReviewAuthor = ReviewAgent | 'cursor' | 'unknown';
+export const REVIEW_AUTHORS = ['claude', 'codex', 'cursor', 'opencode', 'antigravity'] as const;
+export const REVIEW_AUTHOR_CHOICES = new Intl.ListFormat('en-US', { type: 'disjunction' }).format(
+  REVIEW_AUTHORS,
+);
+export type ReviewAuthor = (typeof REVIEW_AUTHORS)[number] | 'unknown';
 export type SupportedReviewAuthor = Exclude<ReviewAuthor, 'unknown'>;
 export type ReviewKind =
   | 'quality-review'
@@ -9,9 +13,7 @@ export type ReviewKind =
   | 'plan-implementation'
   | 'plan-execution'
   | 'delivery-compatibility'
-  | 'executable-red'
-  | 'retrospective-eligibility'
-  | 'retrospective-proof';
+  | 'executable-red';
 export type ReviewPolicy = 'prefer' | 'off';
 export type RedEvidenceClass =
   'pure-contract' | 'simulated-host' | 'local-live-host' | 'external-live-host';
@@ -24,6 +26,8 @@ export interface RedExecutionRequest {
   readonly evidenceClass: RedEvidenceClass;
   readonly expectedFailure: string;
   readonly timeoutMs: number;
+  /** What the author deliberately broke to show that an already-passing scenario can fail. */
+  readonly temporaryBreak?: string;
 }
 
 export interface RedExecutionAttestation {
@@ -31,6 +35,7 @@ export interface RedExecutionAttestation {
   readonly argv: readonly string[];
   readonly cwd: string;
   readonly evidence_class: RedEvidenceClass;
+  readonly temporary_break?: string;
   readonly expected_failure: { readonly literal: string; readonly matched: boolean };
   readonly timeout_ms: number;
   readonly source_fingerprint: string;
@@ -125,7 +130,12 @@ export interface ExecutionPlanProofSpecification {
   readonly qualifies_as: 'real_boundary' | 'partial_or_structural';
   readonly currency: 'current_required' | 'compatible_earlier_allowed';
   readonly invocation:
-    | { readonly type: 'command'; readonly cwd: string; readonly argv: readonly string[] }
+    | {
+        readonly type: 'command';
+        readonly cwd: string;
+        readonly argv: readonly string[];
+        readonly timeoutMs?: number;
+      }
     | {
         readonly type: 'review_receipt';
         readonly kind: string;
@@ -244,8 +254,6 @@ const REVIEW_KINDS = new Set<ReviewKind>([
   'plan-execution',
   'delivery-compatibility',
   'executable-red',
-  'retrospective-eligibility',
-  'retrospective-proof',
 ]);
 
 export function isReviewKind(value: unknown): value is ReviewKind {

@@ -2,16 +2,18 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, readFileSync, type Stats } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, rmSync, type Stats } from 'node:fs';
 import { homedir } from 'node:os';
 import nodePath from 'node:path';
 
 import { parse } from 'smol-toml';
 
 import { type CliResult, createResult } from '../cli-protocol/result.js';
+import { staleProfileRemoval } from '../lifecycle/profile-removal.js';
 import { SAFEWORD_SCHEMA } from '../schema.js';
 import { info, success } from '../utils/output.js';
 import { compareVersions, isSafePackageVersion } from '../utils/version.js';
+import { writeDurableFile } from './durable-write.js';
 import {
   applyCodexFinalization,
   codexFinalizationIsComplete,
@@ -51,6 +53,7 @@ import {
   codexActivationIsPending,
   codexActivationRestartIsProven,
   codexActivationRestartWasObserved,
+  codexOptOutPath,
   observeCodexHookProof,
   writeCodexActivationMarker,
 } from './profile-proof.js';
@@ -58,7 +61,10 @@ import { preparedCodexProjectBootstrap } from './project-bootstrap.js';
 
 export { codexInstallRequiresMutation } from './migration.js';
 
-const MARKETPLACE_SOURCE = 'ArcadeAI/safeword';
+const MARKETPLACE_SOURCE = 'arcadeai-labs/safeword';
+// GitHub resolves the old name to the private development archive, so public users cannot fetch
+// it. Registrations of it are replaced with the public repository.
+const LEGACY_MARKETPLACE_SOURCE = 'arcadeai/safeword';
 const PLUGIN_ID = 'safeword@safeword';
 const CODEX_CONFIG_PATH = CODEX_MIGRATION_SCHEMA.paths.config;
 type CodexPluginList = {
@@ -107,21 +113,20 @@ function pluginObservationFromList(output: string): CodexPluginObservation {
   };
 }
 
-function isOfficialSafewordGitSource(source: string | undefined): boolean {
-  if (source === undefined) return false;
-  const normalized = source
+/** The official repository a Git marketplace source names, or undefined for any other source. */
+function officialSafewordRepo(source: string | undefined): string | undefined {
+  if (source === undefined) return undefined;
+  const repo = source
     .toLowerCase()
     .replace(/\/$/u, '')
-    .replace(/\.git$/u, '');
-  return new Set([
-    'arcadeai/safeword',
-    'git@github.com:arcadeai/safeword',
-    'https://github.com/arcadeai/safeword',
-    'ssh://git@github.com/arcadeai/safeword',
-  ]).has(normalized);
+    .replace(/\.git$/u, '')
+    .replace(/^(?:git@github\.com:|https:\/\/github\.com\/|ssh:\/\/git@github\.com\/)/u, '');
+  return [MARKETPLACE_SOURCE, LEGACY_MARKETPLACE_SOURCE].includes(repo) ? repo : undefined;
 }
 
-function observeCodexPlugin(environment: NodeJS.ProcessEnv = process.env): CodexPluginObservation {
+export function observeCodexPlugin(
+  environment: NodeJS.ProcessEnv = process.env,
+): CodexPluginObservation {
   return pluginObservationFromList(run('codex', ['plugin', 'list', '--json'], environment));
 }
 
@@ -262,7 +267,9 @@ function replaceCodexMarketplace(
         { cause: error, profileChanged: true, recoveryCommand: restoreCommand },
       );
     }
-    throw error;
+    // A move off the old address restores the address it was moving to, so the retry finished it.
+    const moved = source === MARKETPLACE_SOURCE && configured.ref === requiredReference;
+    if (!moved) throw error;
   }
   return true;
 }
@@ -294,7 +301,8 @@ function refreshOfficialGitMarketplace(
   environment: NodeJS.ProcessEnv,
 ): boolean {
   const source = marketplace.marketplaceSource?.source;
-  if (!isOfficialSafewordGitSource(source)) {
+  const repo = officialSafewordRepo(source);
+  if (repo === undefined) {
     throw new CodexMigrationError(
       'PLUGIN_MARKETPLACE_FAILED',
       `The configured Codex marketplace named safeword does not point to ${MARKETPLACE_SOURCE}; plugin installation did not run.`,
@@ -304,6 +312,13 @@ function refreshOfficialGitMarketplace(
   const ref = configured?.ref;
   const pinnedVersion = ref === undefined ? undefined : exactVersionReference(ref);
   assertMarketplacePinIsNotNewer(ref, pinnedVersion);
+  if (repo === LEGACY_MARKETPLACE_SOURCE) {
+    // Users cannot fetch the old address, so a failed move retries the public one.
+    return replaceCodexMarketplace(
+      { source: MARKETPLACE_SOURCE, ref: requiredMarketplaceReference() },
+      environment,
+    );
+  }
   if (marketplaceNeedsReplacement(ref, pinnedVersion)) {
     return replaceCodexMarketplace(
       {
@@ -670,6 +685,13 @@ function reportCodexMigration(
   process.exitCode = codexMigrationExitCode(result);
 }
 
+function automaticInstallDisabled(options: {
+  automatic?: boolean;
+  environment?: NodeJS.ProcessEnv;
+}) {
+  return options.automatic && existsSync(codexOptOutPath(options.environment));
+}
+
 export function installCodexPlugin(
   // The CLI always uses MARKETPLACE_SOURCE. The source override lets the live
   // test validate a pushed release branch before its marketplace reaches main.
@@ -677,6 +699,7 @@ export function installCodexPlugin(
     marketplaceSource?: string;
     reportMigrationState?: boolean;
     recordActivationPending?: boolean;
+    automatic?: boolean;
     json?: boolean;
     cwd?: string;
     environment?: NodeJS.ProcessEnv;
@@ -697,11 +720,13 @@ export function installCodexPlugin(
   }
   let marketplaceReplaced = false;
   try {
+    if (automaticInstallDisabled(options)) return false;
     run('bun', ['--version'], options.environment);
     run('codex', ['--version'], options.environment);
     marketplaceReplaced = addCodexPluginToProfile(options.marketplaceSource, options.environment);
     verifyCodexPluginIsEnabled({ installationCompleted: true, environment: options.environment });
     if (options.recordActivationPending !== false) writeCodexActivationMarker(options.environment);
+    rmSync(codexOptOutPath(options.environment), { force: true });
   } catch (error) {
     rethrowCodexInstallFailure(error, marketplaceReplaced);
   } finally {
@@ -802,9 +827,24 @@ function finalizationEffects(
   });
 }
 
-export function uninstallCodexPlugin(): CliResult {
+export function uninstallCodexPlugin(expected: unknown): CliResult {
+  const lock = acquireCodexProfileLock(process.env);
+  if (!lock)
+    return createResult({
+      state: 'failed',
+      errors: [
+        {
+          code: 'PLUGIN_PROFILE_BUSY',
+          message: 'Retry after the current Codex profile change.',
+          retryable: true,
+        },
+      ],
+    });
   try {
-    if (!observeCodexPlugin().installed) {
+    const plugin = observeCodexPlugin();
+    const stale = staleProfileRemoval('codex', expected, { plugin });
+    if (stale) return stale;
+    if (!plugin.installed) {
       return createResult({
         state: 'healthy',
         data: { command: 'codex uninstall', plugin: PLUGIN_ID },
@@ -814,6 +854,9 @@ export function uninstallCodexPlugin(): CliResult {
     if (observeCodexPlugin().installed) {
       throw new Error(`Codex still reports ${PLUGIN_ID} after uninstall.`);
     }
+    writeDurableFile(codexOptOutPath(), 'Removed by safeword uninstall --profile.\n', {
+      mode: 0o600,
+    });
     return createResult({
       state: 'changed',
       effects: {
@@ -821,7 +864,7 @@ export function uninstallCodexPlugin(): CliResult {
       },
       recovery: [
         {
-          command: 'safeword install --agents=codex',
+          command: 'safeword codex install',
           description: 'Reinstall the Codex profile plugin if this removal must be reversed.',
           requiresHuman: true,
         },
@@ -840,13 +883,15 @@ export function uninstallCodexPlugin(): CliResult {
       ],
       recovery: [
         {
-          command: 'safeword install --agents=codex',
+          command: 'safeword codex install',
           description: 'Repair or restore the Codex profile plugin.',
           requiresHuman: true,
         },
       ],
       data: { command: 'codex uninstall', plugin: PLUGIN_ID },
     });
+  } finally {
+    releaseCodexProfileLock(lock);
   }
 }
 

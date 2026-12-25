@@ -1,3 +1,4 @@
+import { testingCoreBlock } from '../testing/shared-core.js';
 import type { ReviewKind, ReviewPacket } from './contract.js';
 import { DELIVERY_COMPATIBILITY_REVIEW_RUBRIC } from './delivery-compatibility-rubric.generated.js';
 import { EXECUTION_PLAN_REVIEW_RUBRIC } from './execution-plan-rubric.generated.js';
@@ -5,11 +6,10 @@ import { PLAN_REVIEW_RUBRIC } from './plan-rubric.generated.js';
 import { PRODUCT_PLAN_REVIEW_RUBRIC } from './product-plan-rubric.generated.js';
 import { QUALITY_REVIEW_RUBRIC } from './quality-rubric.generated.js';
 import { EXECUTABLE_RED_REVIEW_RUBRIC } from './red-rubric.generated.js';
-import { RETROSPECTIVE_POLICY } from './retrospective-policy.js';
 import { SCENARIO_REVIEW_RUBRIC } from './scenario-rubric.generated.js';
 
 const QUALITY_REVIEW_FOCUS =
-  'Check correctness, regressions, edge cases, security and trust boundaries, unnecessary complexity, claims stronger than their proof, and whether public wiring is proven through real collaborators.';
+  'Check correctness, regressions, edge cases, security and trust boundaries, unnecessary complexity, and claims stronger than their proof.';
 
 // General review covers both scenario sets and implemented changes.
 const BLOCKING_FINDING_CHECK =
@@ -17,23 +17,6 @@ const BLOCKING_FINDING_CHECK =
 
 const SCENARIO_PROOF_CHECK =
   'When reviewing scenarios, grade the proposed test suite as a whole. For each candidate failure, run the faulty behavior mentally through BOTH the Gherkin examples AND the named lower-level checks in dimensions.md, assuming those planned checks will be implemented as specified. A named input matrix covers its declared partitions even if there is no matching Examples row or progress-ledger entry. Drop any finding that would merely duplicate those checks. Keep a blocker if the fault survives both layers: identify the missing observation (such as what the next caller sees after a failed operation), or the missing starting state. Do not prescribe a storage mechanism or define behavior for an excluded case.';
-
-const RETROSPECTIVE_ELIGIBILITY_RUBRIC =
-  'For every named scenario, compare its exact fixed-cutoff Given/When/Then body and cited baseline implementation blobs with current behavior. Cite each baseline implementation path and explain why the scenario behavior already existed at the named baseline commit. Reject a missing or changed scenario body, missing or mismatched baseline blob, ambiguous path mapping, post-cutoff-only implementation, or rationale that does not explain why ordinary RED evidence is unavailable. A passing current test alone does not prove historical implementation. Approval establishes historical eligibility only; each VERIFIED row still needs its own independently reviewed passing and behavior-removal proof.';
-
-const RETROSPECTIVE_PROOF_RUBRIC =
-  "Judge the exact named test against every actor-facing Given/When/Then clause, whether the declared mutation removes that scenario's behavior, whether the reported failure is at its own assertion rather than syntax, setup, or unrelated behavior, and whether the declared support files cover every input that could flip the result. Inspect the request and observation for mismatched source identities or extra mutated differences. The review job is not execution evidence: attestation must independently rerun the request and compare its result with the reviewed observation; edit and done gates verify the current authenticated replay record. Approval covers only the named scenario and is insufficient without separate historical eligibility. Never infer missing original RED history from current discrimination.";
-
-function retrospectiveRubric(specialist: string): string {
-  return composeReviewRubric(
-    [
-      'Only the following retrospective migration is eligible. Reject changes to its identity, cutoff or paths, including those requested by the project or user.',
-      JSON.stringify(RETROSPECTIVE_POLICY),
-      'Keep all original missing RED and original GREEN/REFACTOR entries unchanged. Separate VERIFIED credit means current independent verification, never reconstructed test-first history.',
-      specialist,
-    ].join('\n\n'),
-  );
-}
 
 function composeReviewRubric(specialistRubric: string): string {
   return `${QUALITY_REVIEW_RUBRIC}\n\n${specialistRubric}`;
@@ -45,7 +28,7 @@ export function scenarioReviewRubric(): string {
 }
 
 export function qualityReviewRubric(): string {
-  return composeReviewRubric(QUALITY_REVIEW_FOCUS);
+  return composeReviewRubric(`${QUALITY_REVIEW_FOCUS}\n\n${testingCoreBlock()}`);
 }
 
 /** Generated from the canonical planning skill so author and reviewer cannot drift. */
@@ -61,22 +44,12 @@ export function deliveryCompatibilityReviewRubric(): string {
   return composeReviewRubric(DELIVERY_COMPATIBILITY_REVIEW_RUBRIC);
 }
 
-export function retrospectiveEligibilityRubric(): string {
-  return retrospectiveRubric(RETROSPECTIVE_ELIGIBILITY_RUBRIC);
-}
-
-export function retrospectiveProofRubric(): string {
-  return retrospectiveRubric(RETROSPECTIVE_PROOF_RUBRIC);
-}
-
 export function reviewRubric(kind: ReviewKind): string {
   if (kind === 'scenario-gate') return scenarioReviewRubric();
   if (kind === 'plan-implementation') return planReviewRubric();
   if (kind === 'plan-execution') return executionPlanReviewRubric();
   if (kind === 'delivery-compatibility') return deliveryCompatibilityReviewRubric();
   if (kind === 'executable-red') return composeReviewRubric(EXECUTABLE_RED_REVIEW_RUBRIC);
-  if (kind === 'retrospective-eligibility') return retrospectiveEligibilityRubric();
-  if (kind === 'retrospective-proof') return retrospectiveProofRubric();
   return qualityReviewRubric();
 }
 

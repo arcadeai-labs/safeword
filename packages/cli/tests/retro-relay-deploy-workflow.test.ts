@@ -252,9 +252,11 @@ describe('Retro deployment input selection', () => {
     );
     const test = workflow.jobs.test;
     expect(test?.needs).toContain('relay-inputs');
-    expect(test?.steps?.find(step => step.run === 'bun run test')?.env?.QUALIFY_RELAY_IMAGE).toBe(
-      '${{ needs.relay-inputs.outputs.qualify }}',
-    );
+    expect(
+      test?.steps?.find(
+        step => step.run?.startsWith('bun run test ') || step.run === 'bun run test',
+      )?.env?.QUALIFY_RELAY_IMAGE,
+    ).toBe('${{ needs.relay-inputs.outputs.qualify }}');
   });
 
   it('passes the correct comparison range to each selector', () => {

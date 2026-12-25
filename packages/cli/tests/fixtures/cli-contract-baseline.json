@@ -19,19 +19,19 @@
       "syntax": "install",
       "options": []
     },
-    "remove": {
-      "syntax": "remove",
-      "options": ["-y, --yes", "--plan <id>", "--full"]
-    },
-    "reset": {
-      "syntax": "reset",
-      "options": ["-y, --yes", "--plan <id>", "--full"]
+    "upgrade": {
+      "syntax": "upgrade",
+      "options": [
+        "--agents <agents>",
+        "--scope <scope>",
+        "--no-modify",
+        "--migrate-namespace",
+        "--no-migrate-namespace",
+        "--repair-version-marker"
+      ]
     }
   },
   "rewrites": {
-    "bare safeword": "status",
-    "project architecture --stage": "project architecture --from-index --stage-output",
-    "project architecture --staged": "project architecture --from-index",
-    "codex migrate --remove-legacy-hooks": "codex migrate --finalize"
+    "bare safeword": "status"
   }
 }

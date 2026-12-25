@@ -90,6 +90,19 @@ Classify by the requested outcome before estimating implementation size. Use the
 2. **Task:** The request restores existing behavior or changes an isolated behavior with a testable outcome. Use TDD.
 3. **Patch:** A small mechanical or cosmetic correction with no behavior to discover can be fixed directly.
 
+When multi-step task, epic, or investigation work needs a ticket to anchor context across turns or sessions (features scaffold one at BDD intake), resolve the Safeword CLI locally first and mint the ticket atomically:
+
+```bash
+if [ -x node_modules/.bin/safeword ]; then
+  SW="node_modules/.bin/safeword"
+elif [ -f packages/cli/src/cli.ts ]; then
+  SW="bun packages/cli/src/cli.ts"
+else SW="bunx safeword"; fi
+$SW ticket new <slug> # --type=patch|task|feature|epic, --title="...", --goal="...", --why="...", --issue="<existing-key>"
+```
+
+It creates `<namespace-root>/tickets/{ID}-{slug}/ticket.md` (e.g. `7K9M3P-login-bug/`, or the tracker key when GitHub/Linear is connected; older `{ID}/` and `{numeric-id}-{slug}/` folders remain readable). **Edit** the scaffolded fields rather than blind-**Write**ing the unread file, and never scan `tickets/` to hand-mint an ID or folder yourself.
+
 When the user pauses a feature for an unrelated ticketless patch in the same conversation, run the `safeword ticket pause <ticket-id> <session>` command from the ticket binding or edit gate before starting the detour. When the user returns to the feature, run its matching `safeword ticket resume <ticket-id> <session>` command first. Both commands act in the current checkout and preserve the ticket's phase and approvals. During intake, the guard checks direct project edits and writes. For shell tools it checks the opening simple command or pipeline when the arguments and paths are literal. Supported writes include output redirection (including append or clobber), plain two-operand copies and moves, tee outputs and a single sed in-place edit. Input redirection and file-descriptor duplication can accompany an output. Relative destinations use the host-reported working directory. Computed paths, script effects, heredoc bodies and later command lists fall outside this check.
 
 Users can explicitly override the workflow with `/bdd`. Use TDD-only for a feature when the user explicitly requests that path.
@@ -186,7 +199,7 @@ Read the matching guide when its trigger fires. For a feature ledger, go directl
 
 Safeword runs hooks each turn to track your phase and TDD step. A feature ticket moves one step at a time through `intake → define-behavior → scenario-gate → plan-implementation → plan-execution → implement → verify → done` (deviations need a recorded `phase_skips` reason). The main hard blocks:
 
-- **Scenario prerequisites** — `test-definitions.md` needs `scope` / `out_of_scope` / `done_when` in ticket frontmatter and a phase past intake; features also need `dimensions.md`, a `spec.md` with valid jobs and Rules, and a `/self-review` stamp on its current content. Leaving intake also waits on unfinished `blocked_on` tickets.
+- **Scenario prerequisites** — `test-definitions.md` needs `scope` / `out_of_scope` / `done_when` in ticket frontmatter and a phase past intake; features also need `dimensions.md`, a `spec.md` with valid jobs and Rules, and a review stamp on its current content. Leaving intake also waits on unfinished `blocked_on` tickets.
 - **Phase review** — leaving a phase needs an independent review stamp, unless `reviewGate` in `.safeword/config.json` excludes that exit.
 - **Planning gates** — a new-flow feature can't enter `plan-execution` without a current reviewed Implementation Plan, or enter `implement` without a current reviewed Execution Plan. It can't reach `verify`/`done` until the Implementation Plan is reconciled to `implemented`.
 - **Ledger** — each RED/GREEN/REFACTOR checkbox needs a commit SHA or `skip: <reason>`; a REFACTOR commit can't touch tests.
@@ -205,7 +218,7 @@ This is the most-read surface of safeword. **Write to be scanned, not read.** Sh
 
 **Lead with the answer.** First sentence is the result, the fix, or the call. Explanation follows only if it adds something.
 
-**End with a self-contained call.** For structured replies (verdicts, reviews, recommendations, audits), close with a literal `**Next:**` paragraph for CONFIDENT or `**Need:**` for BLOCKED; the stop hook captures it verbatim for the session's re-entry brief. Write for a reader who sees only that paragraph. Under `terminal-handoff/v1`, declare `**Open:** human: <one choice>.` for a human decision or `**Open:** none.` when no decision remains. A human decision uses exactly `Choice: <concrete choice>. Recommendation: <recommended option>. Reason: <controlling reason>. Impact: <material tradeoff or consequences>. Reply: <exact reply>.` Explain any necessary marked term as `Term: <name> = <plain-language meaning>.` If no decision is required, use exactly `Action: <imperative>. Object: <specific object>.` and optionally only `Reason: Required because <essential reason>.` Use specific nouns, verbs, paths, commands, amounts, and consequences. Include a detail only if it could change the decision or action. Stop once the reader can act without scrolling. Short conversational replies can end with the question itself.
+**End with a self-contained call.** For substantive work updates, close with a standalone `**Next:**` paragraph (or `**Need:**` when blocked on human input); the stop hook captures it verbatim for the session's re-entry brief. Write natural prose for a reader who sees only that paragraph: when asking for a human decision, include the concrete choice, your recommendation, why, the material tradeoff, and what to reply; otherwise name the concrete next step with specific nouns, verbs, paths, commands, amounts, and consequences. Include a detail only if it could change the decision or action, and stop once the reader can act without scrolling. Short conversational replies can end with the answer or question itself.
 
 **Debate-then-pick.** When there's a real choice, surface 2-3 options weighed in one breath, then the pick — one line each on the candidates, one on the tradeoff, one on the call. Don't ping-pong one option at a time. Skip the debate when there's no real choice (rename, mechanical edit, single obvious path).
 

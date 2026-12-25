@@ -15,7 +15,7 @@ import {
   fileExists,
   readTestFile,
   removeTemporaryDirectory,
-  runCli,
+  runCliWithoutInstall,
   writeTestFile,
 } from '../helpers';
 
@@ -37,7 +37,7 @@ describe('Test Suite 5: Setup Converges Existing Projects', () => {
       // Create existing .safeword directory
       mkdirSync(nodePath.join(temporaryDirectory, '.safeword'));
 
-      const result = await runCli(['setup'], { cwd: temporaryDirectory });
+      const result = await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
     });
@@ -54,7 +54,7 @@ describe('Test Suite 5: Setup Converges Existing Projects', () => {
       const originalContent = '# Original AGENTS.md\n\nThis should not change.\n';
       writeTestFile(temporaryDirectory, 'AGENTS.md', originalContent);
 
-      const result = await runCli(['setup'], { cwd: temporaryDirectory });
+      const result = await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
 
@@ -62,7 +62,8 @@ describe('Test Suite 5: Setup Converges Existing Projects', () => {
       const content = readTestFile(temporaryDirectory, 'AGENTS.md');
       expect(content).toBe(originalContent);
 
-      expect(fileExists(temporaryDirectory, '.safeword/skills')).toBe(true);
+      expect(fileExists(temporaryDirectory, '.safeword/enrolled')).toBe(true);
+      expect(fileExists(temporaryDirectory, '.safeword/skills')).toBe(false);
       expect(fileExists(temporaryDirectory, '.claude')).toBe(false);
       expect(fileExists(temporaryDirectory, 'eslint.config.mjs')).toBe(true);
       expect(fileExists(temporaryDirectory, '.prettierrc')).toBe(true);

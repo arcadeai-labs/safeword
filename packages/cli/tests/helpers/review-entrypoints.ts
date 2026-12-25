@@ -18,7 +18,6 @@ export const REVIEW_KNOWLEDGE_RESOLVER = '.safeword/hooks/resolve-project-knowle
 export const CODEX_REVIEW_KNOWLEDGE_RESOLVER = 'project review-knowledge';
 
 const REVIEW_STAGE_TEMPLATES = {
-  spec: 'skills/self-review/SKILL.md',
   scenario: 'skills/review-spec/REVIEW.md',
   plan: 'skills/bdd/PLAN_IMPLEMENTATION.md',
   execution: 'skills/bdd/PLAN_EXECUTION.md',
@@ -71,7 +70,7 @@ const CURSOR_REVIEW_ENTRYPOINTS: ReviewEntrypoint[] = CLAUDE_REVIEW_ENTRYPOINTS.
   const skill = required(claude.path.split('/', 3)[2], `missing skill name in ${claude.path}`);
   const commandPath = `.cursor/commands/${skill}.md`;
   if (
-    claude.stage.endsWith('/SKILL.md') &&
+    (claude.stage.endsWith('/SKILL.md') || claude.review === 'scenario') &&
     Object.hasOwn(SAFEWORD_SCHEMA.ownedFiles, commandPath)
   ) {
     return { ...claude, host: 'cursor', path: commandPath };
@@ -91,6 +90,26 @@ const CURSOR_REVIEW_ENTRYPOINTS: ReviewEntrypoint[] = CLAUDE_REVIEW_ENTRYPOINTS.
   return { ...claude, host: 'cursor', path: required(matches[0], 'missing Cursor row')[0] };
 });
 
+/** Walk the installed command or rule, including the scenario skill's review guide. */
+export function readReviewInstructions(root: string, entry: ReviewEntrypoint): string {
+  const read = (file: string) => readFileSync(nodePath.join(root, file), 'utf8');
+  const content = read(entry.path);
+  if (entry.host !== 'cursor') return content;
+
+  const reference = required(
+    /@?((?:\.claude|\.safeword)\/skills\/[\w./-]+)/u.exec(content)?.[1],
+    `${entry.path} must reference its installed procedure`,
+  );
+  if (reference.endsWith(`/${entry.stage}`)) return read(reference);
+
+  const guide = nodePath.basename(entry.stage);
+  const skill = nodePath.dirname(entry.stage);
+  if (!reference.endsWith(`/${skill}/SKILL.md`) || !read(reference).includes(`](${guide})`)) {
+    throw new Error(`${entry.path} must link through the installed skill to ${entry.stage}`);
+  }
+  return read(nodePath.join(nodePath.dirname(reference), guide));
+}
+
 // Generated with the shipped pin, so these assets are the ones Codex users get.
 export const GENERATED_CODEX_PLUGIN_ASSETS = generateCodexPluginAssets(
   nodePath.join(TEMPLATES, 'skills'),
@@ -100,7 +119,9 @@ export const GENERATED_CODEX_PLUGIN_ASSETS = generateCodexPluginAssets(
 const CODEX_REVIEW_ENTRYPOINTS: ReviewEntrypoint[] = GENERATED_CODEX_PLUGIN_ASSETS.filter(asset =>
   asset.content.includes(CODEX_REVIEW_KNOWLEDGE_RESOLVER),
 ).map(asset => {
-  const canonicalSuffix = asset.relativePath.replace('/references/', '/');
+  const canonicalSuffix = asset.relativePath
+    .replace(/^internal\//u, 'skills/')
+    .replace('/references/', '/');
   const canonical = required(
     CLAUDE_REVIEW_ENTRYPOINTS.find(row => row.stage === canonicalSuffix),
     `missing canonical source for ${asset.relativePath}`,

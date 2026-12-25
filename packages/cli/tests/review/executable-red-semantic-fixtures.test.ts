@@ -48,7 +48,7 @@ describe('executable RED semantic fixtures', () => {
       assertOutcomeError(testCase, steps);
       expect(`${executed.stdout}${executed.stderr}`).toContain(fixture.expectedFailure);
       expect(existsSync(nodePath.join(fixture.directory, 'actor-invoked'))).toBe(
-        testCase.id === 'actor-assertion' || testCase.id === 'unrelated-assertion',
+        !['undefined-step', 'pending-step', 'setup-failure'].includes(testCase.id),
       );
       if (testCase.id === 'setup-failure') {
         expect(

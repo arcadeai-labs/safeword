@@ -21,7 +21,6 @@ import { readConfiguredReviewRoutes } from '../review/policy.js';
 import { inspectReviewRoute, type ReviewRouteObservation } from '../review/runtime.js';
 import { detectPackageManager } from '../utils/install.js';
 import { compareVersions, isSafePackageVersion } from '../utils/version.js';
-import { unselectedCursorFinding } from './cursor.js';
 import { coordinateSelectedIntegrations, PRODUCTION_INTEGRATIONS } from './integrations.js';
 import { projectLifecycleSchema } from './schema.js';
 
@@ -394,7 +393,6 @@ async function observeProjectStatus(
         ? []
         : [versionGuidance.finding]),
       ...healthFindings(health.advisories, 'PROJECT_ADVISORY', 'info'),
-      ...unselectedCursorFinding(cwd, agents),
     ];
     const nextActions = statusNextActions(blockingFindings, versionGuidance.nextAction);
     const { reviewRoutes, routeFinding } = await configuredReviewRouteStatus(

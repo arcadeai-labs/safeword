@@ -1,0 +1,6 @@
+{
+  "integration": "grok-build",
+  "operation": "install",
+  "result_sha256": "1557fab880523fe3a64628ad49445b3664e41d70f2b672f3a72f3fdb43898489",
+  "tree_sha256": "f80ce02c67e31273c4433812f4fa44ebb8a88c3c7d082431658acf18bb6ae4aa"
+}

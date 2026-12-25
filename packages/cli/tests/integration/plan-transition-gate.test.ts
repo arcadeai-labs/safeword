@@ -19,6 +19,7 @@ import {
   validImplementationInspiration,
 } from '../fixtures/inspiration.js';
 import { expectHookAllow, expectHookDeny, type HookResult, writeGateConfig } from '../helpers';
+import { codexAsset } from '../helpers/codex-candidate.js';
 
 const GATE_PATH = nodePath.resolve(__dirname, '../../templates/hooks/pre-tool-quality.ts');
 const STAMP_PATH = nodePath.resolve(__dirname, '../../templates/hooks/write-review-stamp.ts');
@@ -30,7 +31,7 @@ const CURSOR_GATE_PATH = nodePath.resolve(
   __dirname,
   '../../templates/hooks/cursor/pre-tool-quality.ts',
 );
-const PACKAGED_CODEX_CLI = nodePath.resolve(__dirname, '../../codex-plugin/runtime/cli.js');
+const PACKAGED_CODEX_CLI = codexAsset('runtime/cli.js');
 const PACKAGED_CLI = nodePath.resolve(__dirname, '../../dist/cli.js');
 const TICKET_ID = 'TX480G';
 const REVIEW_ID = 'b3f1c2d4-0000-4000-8000-000000000420';
@@ -467,7 +468,11 @@ describe('implementation planning transition gates (wired)', () => {
       { cwd: projectRoot, encoding: 'utf8' },
     );
     expect(install.status, `${install.stdout ?? ''}\n${install.stderr ?? ''}`).toBe(0);
-    writeGateConfig(projectRoot, { reviewGate: false, designApprovalGate: false });
+    writeGateConfig(projectRoot, {
+      installAgents: 'codex',
+      reviewGate: false,
+      designApprovalGate: false,
+    });
     writeFileSync(ticketFile, ticketBody('plan-implementation'));
     writeFileSync(nodePath.join(ticketDirectory, 'spec.md'), '# Spec\n');
     expectHookDeny(

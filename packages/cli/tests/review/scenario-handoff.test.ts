@@ -93,6 +93,10 @@ function setupReviewProject(
   if (supportingEvidence) {
     mkdirSync(join(root, 'src'));
     mkdirSync(join(root, 'tests'));
+    mkdirSync(join(root, 'docs'));
+    writeFileSync(join(root, 'src/scores.sql'), 'SELECT 1;\n');
+    writeFileSync(join(root, 'docs/rules.md'), 'Show the result once.\n');
+    writeFileSync(join(root, 'features/related.feature'), 'Feature: Related behavior\n');
     writeFileSync(join(root, 'src/scorer.ts'), 'original scorer\n');
     writeFileSync(join(root, 'tests/scorer.test.ts'), 'original test\n');
   }
@@ -149,12 +153,24 @@ function setupReviewProject(
         ? [feature]
         : [feature, ledger, ...(contextStyle === 'target' ? [ticket] : [])];
     const contexts = [ticket.replace('ticket.md', 'spec.md')];
-    if (supportingEvidence) contexts.push('src/scorer.ts', 'tests/scorer.test.ts');
+    if (supportingEvidence)
+      contexts.push(
+        'src/scorer.ts',
+        'src/scores.sql',
+        'tests/scorer.test.ts',
+        'docs/rules.md',
+        'features/related.feature',
+      );
     if (contextStyle !== 'target')
       contexts.push(ticketContext[contextStyle as keyof typeof ticketContext]);
     return { targets, context: contexts };
   }
-  async function review(kind: 'quality-review' | 'scenario-gate', verdict = 'approve') {
+  async function review(
+    kind: 'quality-review' | 'scenario-gate',
+    verdict = 'approve',
+    independence: 'cross-agent' | 'reduced' = 'cross-agent',
+  ) {
+    const actualReviewer = ({ 'cross-agent': reviewer, reduced: host } as const)[independence];
     const pending = await startReviewJob({ cwd: root, kind, ...reviewPacket(kind) });
     const id = (pending.data as { review_id: string }).review_id;
     if (verdict === 'cancel') {
@@ -201,13 +217,13 @@ function setupReviewProject(
           command: 'review run',
           status: verdict === 'approve' ? 'approved' : 'changes_requested',
           author_agent: host,
-          actual_reviewer: reviewer,
+          actual_reviewer: actualReviewer,
           reviewer_model: 'fixture-model',
-          independence: 'cross-agent',
+          independence,
           reviewer_output: {
             schema_version: 1,
             dispatch_id: 'fixture',
-            reviewer_agent: reviewer,
+            reviewer_agent: actualReviewer,
             verdict,
             summary: 'Reviewed.',
             findings:
@@ -227,8 +243,8 @@ function setupReviewProject(
           undefined,
           'fixture-model',
           host,
-          reviewer,
-          'cross-agent',
+          actualReviewer,
+          independence,
           id,
         )}\n`,
       );
@@ -247,6 +263,11 @@ it('permits repair of signed test evidence only when the accepted behavior is un
   const act = (action: HandoffAction, text = '') =>
     scenarioHandoff(root, session('first'), action, text);
   const id = await review('scenario-gate');
+  const scorer = join(root, 'src/scorer.ts');
+  const reviewedScorer = readFileSync(scorer, 'utf8');
+  writeFileSync(scorer, 'changed before the scenarios were accepted\n');
+  expect(reviewJobStatus(root, id).data).toMatchObject({ status: 'stale' });
+  writeFileSync(scorer, reviewedScorer);
   expect(scenarioEvidenceRepairFiles(root, id)).toEqual([]);
   expect(act('stop', act('prepare').question).status).toBe('presented');
   expect(act('reply', 'yes').status).toBe('accepted');
@@ -254,7 +275,11 @@ it('permits repair of signed test evidence only when the accepted behavior is un
   writeFileSync(ticketFile, readFileSync(ticketFile, 'utf8').replace('scenario-gate', 'implement'));
   expect(reviewJobStatus(root, id).data).toMatchObject({ status: 'approved' });
   expect(scenarioEvidenceRepairFiles(root, id)).toEqual([]);
-  writeFileSync(join(root, 'src/scorer.ts'), 'updated scorer\n');
+  writeFileSync(scorer, 'updated scorer\n');
+  writeFileSync(join(root, 'src/scores.sql'), 'SELECT 2;\n');
+  expect(reviewJobStatus(root, id).data).toMatchObject({ status: 'approved' });
+  // A newer review that asks for changes withholds the approval; only the repair remains.
+  await review('scenario-gate', 'request_changes');
   const repairFiles = [join('tests', 'scorer.test.ts')];
   expect(scenarioEvidenceRepairFiles(root, id)).toEqual(repairFiles);
   // Exercise different packet and signed filesystem separators even on a POSIX runner.
@@ -277,13 +302,14 @@ it('permits repair of signed test evidence only when the accepted behavior is un
   expect(admittedRepair).toEqual({ kind: 'not_admitted', repairFiles });
   writeFileSync(join(root, 'tests/scorer.test.ts'), 'repaired test\n');
   expect(scenarioEvidenceRepairFiles(root, id)).toEqual(repairFiles);
-  expect(reviewJobStatus(root, id).data).toMatchObject({ status: 'stale' });
+  expect(reviewJobStatus(root, id).data).toMatchObject({ status: 'superseded' });
   expect(scenarioEvidenceRepairFiles(root, '00000000-0000-4000-8000-000000000000')).toEqual([]);
   const implementing = readFileSync(ticketFile, 'utf8');
   writeFileSync(
     ticketFile,
     implementing.replace('scope: preserve approved behavior', 'scope: expand behavior'),
   );
+  expect(reviewJobStatus(root, id).data).toMatchObject({ status: 'stale' });
   expect(scenarioEvidenceRepairFiles(root, id)).toEqual([]);
   writeFileSync(ticketFile, implementing);
   rmSync(join(root, 'tests/scorer.test.ts'));
@@ -296,15 +322,25 @@ it('permits repair of signed test evidence only when the accepted behavior is un
     feature,
     `${original}  Scenario: Changed requirement\n    Then another result is shown\n`,
   );
+  expect(reviewJobStatus(root, id).data).toMatchObject({ status: 'stale' });
   expect(scenarioEvidenceRepairFiles(root, id)).toEqual([]);
   writeFileSync(feature, original);
   const spec = join(root, ticket.replace('ticket.md', 'spec.md'));
   const originalSpec = readFileSync(spec, 'utf8');
   writeFileSync(spec, '# Changed scope\n');
+  expect(reviewJobStatus(root, id).data).toMatchObject({ status: 'stale' });
   expect(scenarioEvidenceRepairFiles(root, id)).toEqual([]);
   writeFileSync(spec, originalSpec);
+  for (const attached of ['docs/rules.md', 'features/related.feature']) {
+    const document = join(root, attached);
+    const reviewed = readFileSync(document, 'utf8');
+    appendFileSync(document, 'Show the result twice.\n');
+    expect(reviewJobStatus(root, id).data, attached).toMatchObject({ status: 'stale' });
+    writeFileSync(document, reviewed);
+  }
   const ledger = join(root, ticket.replace('ticket.md', 'test-definitions.md'));
   appendFileSync(ledger, '\nNew scenario requirement\n');
+  expect(reviewJobStatus(root, id).data).toMatchObject({ status: 'stale' });
   expect(scenarioEvidenceRepairFiles(root, id)).toEqual([]);
 });
 
@@ -452,6 +488,8 @@ it.each([
       );
     }
     appendFileSync(ledger, '### Scenario: Another example\n\n- [ ] RED\n- [ ] GREEN\n');
+    // A note that names the cleanup section is not the section itself.
+    appendFileSync(ledger, '<!-- ## Feature-level cross-scenario refactor: later -->\n');
     if (named)
       writeFileSync(
         ledger,
@@ -476,6 +514,12 @@ it.each([
         'claude',
       ).status;
     expectHookAllow(runScenarioPhaseGate(root, ticket));
+    const expectStillAccepted = (content: string) => {
+      writeFileSync(ledger, content);
+      expect(reviewJobStatus(root, specialist).data).toMatchObject({ status: 'approved' });
+      expect(accepted()).toBe('accepted');
+      expectHookAllow(runScenarioPhaseGate(root, ticket));
+    };
     let progress = original;
     const steps = ['RED', 'GREEN'];
     for (const step of steps) {
@@ -484,11 +528,19 @@ it.each([
         named && step === 'RED' ? '- [ ] RED — node test.js' : `- [ ] ${step}`,
         () => `- [x] ${step} ${git('rev-parse', '--short', 'HEAD')}`,
       );
-      writeFileSync(ledger, progress);
-      expect(reviewJobStatus(root, specialist).data).toMatchObject({ status: 'approved' });
-      expect(accepted()).toBe('accepted');
-      expectHookAllow(runScenarioPhaseGate(root, ticket));
+      expectStillAccepted(progress);
     }
+    progress = progress.replace('- [ ] REFACTOR', '- [x] REFACTOR skip: nothing to restructure');
+    expectStillAccepted(progress);
+    const eol = crlf ? '\r\n' : '\n';
+    for (const row of [
+      '[ ] cross-scenario',
+      `[x] cross-scenario ${git('rev-parse', '--short', 'HEAD')}`,
+      '[x] cross-scenario skip: no shared cleanup',
+    ])
+      expectStillAccepted(
+        [progress, '## Feature-level cross-scenario refactor', '', `- ${row}`, ''].join(eol),
+      );
     const implementing = readFileSync(file, 'utf8').replace(
       'phase: scenario-gate',
       'phase: implement',
@@ -509,6 +561,104 @@ it.each([
     appendFileSync(ledger, 'Then a different result is expected\n');
     expect(accepted()).toBe('unbound');
     expect(reviewJobStatus(root, specialist).data).toMatchObject({ status: 'stale' });
+  },
+);
+
+it.each([
+  ['\n', ''],
+  ['\r\n', ''],
+  ['\n', '\n'],
+  ['\r\n', '\r\n\r\n'],
+  ['\n', 'Notes: '],
+])(
+  'keeps scenario approval when cleanup is recorded as the guide says (%j, ending %j)',
+  async (eol, ending) => {
+    const { root, review, ledger, file } = progressFixture();
+    appendFileSync(
+      ledger,
+      '### Scenario: Reviewed example\n\n- [ ] RED\n- [ ] GREEN\n- [ ] REFACTOR\n',
+    );
+    const open = readFileSync(ledger, 'utf8').replaceAll('\n', () => eol) + ending;
+    writeFileSync(ledger, open);
+    const id = await review('scenario-gate');
+    writeFileSync(
+      file,
+      readFileSync(file, 'utf8').replace('phase: scenario-gate', 'phase: implement'),
+    );
+    const status = (content: string) => {
+      writeFileSync(ledger, content);
+      return (reviewJobStatus(root, id).data as { status: string }).status;
+    };
+    const git = (...args: string[]) =>
+      execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+    git('commit', '--no-gpg-sign', '--allow-empty', '-qm', 'step');
+    const sha = git('rev-parse', '--short', 'HEAD');
+    const done = open
+      .replace('[ ] RED', () => `[x] RED ${sha}`)
+      .replace('[ ] GREEN', () => `[x] GREEN ${sha}`)
+      .replace('[ ] REFACTOR', '[x] REFACTOR skip: nothing to restructure');
+    expect(status(done)).toBe('approved');
+
+    // The guide has the author add this section once every scenario is done.
+    const cleanup = (row: string) =>
+      [done, '## Feature-level cross-scenario refactor', '', `- ${row}`, ''].join(eol);
+    expect(status(cleanup('[ ] cross-scenario'))).toBe('approved');
+    expect(status(cleanup(`[x] cross-scenario ${sha}`))).toBe('approved');
+    expect(status(cleanup('[x] cross-scenario skip: no shared cleanup'))).toBe('approved');
+
+    // The template Safeword installs has a divider above the heading and a sentence above the row.
+    const template = readFileSync(
+      new URL('../../templates/doc-templates/test-definitions-feature.md', import.meta.url),
+      'utf8',
+    );
+    const lastRow = '- [ ] REFACTOR\n';
+    const section = template.slice(template.lastIndexOf(lastRow) + lastRow.length);
+    const shipped = (row: string) =>
+      [done, section.replace('[ ] cross-scenario', () => row).replaceAll('\n', () => eol)].join(
+        eol,
+      );
+    expect(section).toMatch(/^\n---\n\n## Feature-level [\s\S]+At implement-exit/u);
+    expect(status(shipped('[ ] cross-scenario'))).toBe('approved');
+    expect(status(shipped(`[x] cross-scenario ${sha}`))).toBe('approved');
+    expect(status(shipped('[x] cross-scenario skip: no shared cleanup'))).toBe('approved');
+
+    // The checklist stays approved while the ticket is checked and closed.
+    const implementing = readFileSync(file, 'utf8');
+    for (const [phase, expected] of [
+      ['verify', 'approved'],
+      ['done', 'approved'],
+      ['plan-execution', 'stale'],
+    ] as const) {
+      writeFileSync(
+        file,
+        implementing.replace('phase: implement', () => `phase: ${phase}`),
+      );
+      expect(status(done)).toBe(expected);
+      expect(status(shipped('[x] cross-scenario skip: no shared cleanup'))).toBe(expected);
+      expect(status(`${done}${eol}Extra obligation${eol}`)).toBe('stale');
+    }
+    writeFileSync(file, implementing);
+
+    // Without a line break first, it joins the last line of text and is not a section.
+    const joined = done + cleanup('[ ] cross-scenario').slice(done.length + eol.length);
+    expect(status(joined)).toBe(ending === 'Notes: ' ? 'stale' : 'approved');
+
+    // RED and GREEN still need a commit, and any other text is a change.
+    for (const changed of [
+      open.replace('[ ] RED', '[x] RED skip: not run'),
+      open.replace('[ ] GREEN', '[x] GREEN skip: not run'),
+      done.replace('skip: nothing to restructure', 'skip:'),
+      done.replace('skip: nothing to restructure', '0000000'),
+      cleanup('[x] cross-scenario skip:'),
+      cleanup('[x] cross-scenario 0000000'),
+      shipped('[ ] cross-scenario').replace('two or more', 'nine or more'),
+      shipped('[ ] cross-scenario').replace('---', () => `---${eol}${eol}---`),
+      shipped('[ ] cross-scenario').replace('---', '--- Extra'),
+      shipped('[ ] cross-scenario').replace('- [ ]', () => `Extra obligation${eol}${eol}- [ ]`),
+      `${cleanup('[ ] cross-scenario')}${eol}### Scenario: Unreviewed example${eol}`,
+      `${cleanup('[ ] cross-scenario')}## Feature-level cross-scenario refactor${eol}Extra${eol}`,
+    ])
+      expect(status(changed)).toBe('stale');
   },
 );
 
@@ -1069,6 +1219,105 @@ it('withholds a stale stamped final status while other review polls and product 
       'claude',
     ).status,
   ).toBe('ordinary');
+});
+
+it('opens scenario approval however the status check was launched', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'safeword-status-launchers-'));
+  roots.push(root);
+  vi.stubEnv('SAFEWORD_REVIEW_KEY_ROOT', join(root, 'keys'));
+  const { review } = setupReviewProject(root);
+  const { nativeScenarioEvent } = await import('../../src/review/scenario-handoff.js');
+  const id = await review('scenario-gate');
+  const status = (command: string) =>
+    nativeScenarioEvent(
+      root,
+      {
+        session_id: 'first',
+        hook_event_name: 'PostToolUse',
+        tool_name: 'Bash',
+        tool_input: { command },
+      },
+      'claude',
+    ).status;
+
+  expect(status(`echo safeword review status ${id}`)).toBeUndefined();
+  for (const launcher of [
+    'safeword',
+    'npx safeword',
+    'pnpm exec safeword',
+    // An npm-installed Bun is named bun.exe, and Safeword prints this command itself.
+    '/usr/local/lib/node_modules/bun/bin/bun.exe /plugin/runtime/cli.js',
+  ])
+    expect(status(`${launcher} review status ${id} 2>&1 | tail -3`), launcher).toBe('ready');
+});
+
+it.each(['claude', 'codex'] as const)(
+  'tells %s to review scenarios again after its own fallback review, then records approval',
+  async host => {
+    const root = mkdtempSync(join(tmpdir(), 'safeword-fallback-signoff-'));
+    roots.push(root);
+    vi.stubEnv('SAFEWORD_REVIEW_KEY_ROOT', join(root, 'keys'));
+    const { review, session, ticket } = setupReviewProject(root, 'relative', host);
+    const { nativeScenarioEvent, scenarioHandoff } =
+      await import('../../src/review/scenario-handoff.js');
+    const act = (action: HandoffAction, text = '') =>
+      scenarioHandoff(root, session('first'), action, text);
+    const poll = (id: string, hookEvent: string) =>
+      nativeScenarioEvent(
+        root,
+        {
+          session_id: 'first',
+          hook_event_name: hookEvent,
+          tool_name: 'Bash',
+          tool_input: { command: `safeword review status ${id} --json` },
+        },
+        host,
+      );
+
+    const fallback = await review('scenario-gate', 'approve', 'reduced');
+
+    const result = reviewJobStatus(root, fallback);
+    expect(result).toMatchObject({
+      state: 'action_required',
+      data: { status: 'approved', independence: 'reduced' },
+      findings: [{ code: 'SCENARIO_INDEPENDENT_REVIEW_REQUIRED' }],
+    });
+    expect(result.nextActions).toEqual([
+      expect.objectContaining({
+        command: expect.stringMatching(/review run scenario-gate .*features\/first\.feature/u),
+      }),
+    ]);
+    // The status call carries that instruction, so the hook must let it through.
+    expect(poll(fallback, 'PreToolUse')).toEqual({});
+    expect(poll(fallback, 'PostToolUse').status).toBe('review-needed');
+
+    const independent = await review('scenario-gate');
+
+    expect(reviewJobStatus(root, independent)).toMatchObject({ state: 'healthy', findings: [] });
+    expect(act('stop', act('prepare').question).status).toBe('presented');
+    expect(act('reply', 'yes').status).toBe('accepted');
+
+    // Later phases accept a fallback review of repaired scenarios.
+    writeFileSync(
+      join(root, ticket),
+      readFileSync(join(root, ticket), 'utf8').replace('phase: scenario-gate', 'phase: implement'),
+    );
+    const later = await review('scenario-gate', 'approve', 'reduced');
+    expect(reviewJobStatus(root, later)).toMatchObject({ state: 'healthy', findings: [] });
+  },
+);
+
+it('leaves a fallback scenario review alone when the project turned that check off', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'safeword-fallback-optout-'));
+  roots.push(root);
+  vi.stubEnv('SAFEWORD_REVIEW_KEY_ROOT', join(root, 'keys'));
+  const { review } = setupReviewProject(root);
+  mkdirSync(join(root, '.safeword'), { recursive: true });
+  writeFileSync(join(root, '.safeword/config.json'), JSON.stringify({ reviewGate: ['intake'] }));
+
+  const fallback = await review('scenario-gate', 'approve', 'reduced');
+
+  expect(reviewJobStatus(root, fallback)).toMatchObject({ state: 'healthy', findings: [] });
 });
 
 it('defers a launch-checkout reminder while Claude presents approval in a linked worktree', async () => {

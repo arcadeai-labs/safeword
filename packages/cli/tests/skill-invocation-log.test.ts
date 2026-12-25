@@ -7,7 +7,7 @@ import process from 'node:process';
 import { describe, expect, it } from 'vitest';
 
 import { repoRoot } from './helpers';
-import { candidatePlugin } from './helpers/claude-candidate.js';
+import { codexAsset } from './helpers/codex-candidate.js';
 
 const templatesDirectory = nodePath.join(repoRoot, 'packages/cli/templates');
 
@@ -29,36 +29,6 @@ const auditForms: [string, string][] = [['audit-skill', auditSkill]];
 const skillForms: [string, string][] = [
   ['verify-skill', verifySkill],
   ['audit-skill', auditSkill],
-];
-
-const selfReviewForms: [string, string][] = [
-  [
-    'template self-review command',
-    readFileSync(nodePath.join(templatesDirectory, 'commands/self-review.md'), 'utf8'),
-  ],
-  [
-    'template self-review skill',
-    readFileSync(nodePath.join(templatesDirectory, 'skills/self-review/SKILL.md'), 'utf8'),
-  ],
-  [
-    'dogfood claude self-review skill',
-    readFileSync(nodePath.join(repoRoot, '.claude/skills/self-review/SKILL.md'), 'utf8'),
-  ],
-  [
-    'dogfood cursor self-review command',
-    readFileSync(nodePath.join(repoRoot, '.cursor/commands/self-review.md'), 'utf8'),
-  ],
-  [
-    'native Claude self-review skill',
-    readFileSync(nodePath.join(candidatePlugin, 'skills/self-review/SKILL.md'), 'utf8'),
-  ],
-  [
-    'native Codex self-review skill',
-    readFileSync(
-      nodePath.join(repoRoot, 'packages/cli/codex-plugin/skills/self-review/SKILL.md'),
-      'utf8',
-    ),
-  ],
 ];
 
 describe('skill-invocation log: helper invocation in /verify and /audit (147)', () => {
@@ -200,10 +170,7 @@ const qualityReviewForms: [string, string][] = [
   ],
   [
     'quality-review Codex plugin skill',
-    readFileSync(
-      nodePath.join(repoRoot, 'packages/cli/codex-plugin/skills/quality-review/SKILL.md'),
-      'utf8',
-    ),
+    readFileSync(codexAsset('skills/quality-review/SKILL.md'), 'utf8'),
   ],
 ];
 
@@ -233,24 +200,14 @@ describe('skill-invocation log: /quality-review carries its invocation line (W61
   );
 });
 
-// /audit's depcruise drift check (#264) must resolve the locally installed
-// safeword CLI, not pin to the npm registry's `@latest` — otherwise audit
-// behavior depends on whatever the registry currently publishes instead of the
-// repo's installed/pinned version. Mirrors the local-first resolver /verify
-// already uses for `safeword test-plan`.
+// Drift inspection runs from the same package as the audit.
 const auditDriftForms: [string, string][] = [
   ['audit template skill', auditSkill],
   [
     'audit dogfood claude skill',
     readFileSync(nodePath.join(repoRoot, '.claude/skills/audit/SKILL.md'), 'utf8'),
   ],
-  [
-    'audit Codex plugin skill',
-    readFileSync(
-      nodePath.join(repoRoot, 'packages/cli/codex-plugin/skills/audit/SKILL.md'),
-      'utf8',
-    ),
-  ],
+  ['audit Codex plugin skill', readFileSync(codexAsset('skills/audit/SKILL.md'), 'utf8')],
 ];
 
 describe('audit drift check resolves the local safeword CLI, not @latest (#264)', () => {
@@ -262,24 +219,23 @@ describe('audit drift check resolves the local safeword CLI, not @latest (#264)'
   );
 
   it.each(auditDriftForms)(
-    '%s prefers the locally installed safeword binary before bunx',
-    (_name, content) => {
-      expect(content).toContain('node_modules/.bin/safeword');
-      // The in-repo source checkout is the middle fallback — assert it too so a
-      // regression that drops the dogfood branch can't pass silently.
-      expect(content).toContain('bun packages/cli/src/cli.ts');
-      expect(content).toContain('$SW project sync-config --check');
+    '%s delegates drift inspection to the selected runtime',
+    (name, content) => {
+      expect(content).toContain(
+        name.includes('Codex')
+          ? 'bun "$SAFEWORD_PLUGIN_RUNTIME" project audit --json'
+          : 'bunx safeword project audit --json',
+      );
     },
   );
-});
-
-describe('self-review stamps after the review', () => {
-  it.each(selfReviewForms)('%s calls the stamp helper after the review', (_name, content) => {
-    expect(content.split('\n').some(line => line.trimStart().startsWith('!`'))).toBe(false);
-    const reviewStart = content.indexOf('## Review the spec');
-    const stampCommand = content.search(/write-review-stamp(?:\.ts"?| --) spec$/mu);
-    expect(reviewStart).toBeGreaterThanOrEqual(0);
-    expect(stampCommand).toBeGreaterThan(reviewStart);
-    expect(content).toContain('[skill-invocation-log] review stamped for spec.md ✓');
+  it('reuses the calling package for config inspection without registry fallback', () => {
+    const script = readFileSync(
+      nodePath.join(repoRoot, 'packages/cli/templates/scripts/audit.sh'),
+      'utf8',
+    );
+    expect(script).toContain(
+      '"$SAFEWORD_RUNTIME" "$SAFEWORD_PLUGIN_CLI" project sync-config --check --json',
+    );
+    expect(script).not.toContain('bunx safeword');
   });
 });

@@ -8,6 +8,7 @@ import { parse, type ParseError } from 'jsonc-parser';
 import { spawnFailureError } from '../../../templates/hooks/lib/child-exit.js';
 import { isDogfoodRepo } from '../../../templates/hooks/lib/dogfood.js';
 import { writeDurableFile } from '../../codex-plugin/durable-write.js';
+import { projectSelects } from '../../lifecycle/project-selection.js';
 import { claudeAssetMatches } from '../asset-integrity.js';
 import { claudeLegacyMutations, migrateClaudeLegacyAutomatically } from '../cleanup.js';
 import {
@@ -340,11 +341,12 @@ function runFunctionalCommand(
   arguments_: string[],
   input: Buffer,
   captureOutput = false,
+  cwd?: string,
 ): FunctionalCommandResult {
-  if (arguments_.length === 0) return { status: 0, stdout: '' };
   const [executable, ...parameters] = arguments_;
   if (executable === undefined) return { status: 0, stdout: '' };
   const result = spawnSync(executable, parameters, {
+    cwd,
     // Bun snapshots the parent environment for child_process unless it is
     // passed explicitly. The dispatcher sets SAFEWORD_PLUGIN_CLI at runtime,
     // so aggregate child hooks need the current environment rather than the
@@ -533,6 +535,8 @@ function specificOutput(target: HookResponse, event: string): HookResponse {
   return created;
 }
 
+const CONTEXT_AGGREGABLE_EVENTS = new Set(['SessionStart', 'UserPromptSubmit', 'PostToolUse']);
+
 function parseHookOutput(
   event: string,
   target: HookResponse,
@@ -541,7 +545,7 @@ function parseHookOutput(
   try {
     const parsed = JSON.parse(trimmed) as unknown;
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-      if (event !== 'SessionStart' && event !== 'UserPromptSubmit') {
+      if (!CONTEXT_AGGREGABLE_EVENTS.has(event)) {
         throw new TypeError(`Safeword cannot safely aggregate plain ${event} hook output.`);
       }
       const output = specificOutput(target, event);
@@ -551,7 +555,7 @@ function parseHookOutput(
     return parsed as HookResponse;
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error;
-    if (event !== 'SessionStart' && event !== 'UserPromptSubmit') {
+    if (!CONTEXT_AGGREGABLE_EVENTS.has(event)) {
       throw new TypeError(`Safeword cannot safely aggregate unparseable ${event} hook output.`, {
         cause: error,
       });
@@ -867,23 +871,46 @@ function emitDamagedPlugin(response: DamagedPlugin): number {
   return response.status;
 }
 
+function mergeSiblingOutput(event: string, response: HookResponse, stdout: string): void {
+  if (event !== 'PostToolUse') {
+    mergeHookOutput(event, response, stdout);
+    return;
+  }
+  try {
+    mergeHookOutput(event, response, stdout);
+  } catch (error) {
+    process.stderr.write(
+      `Safeword skipped conflicting PostToolUse sibling-hook output: ${error instanceof Error ? error.message : String(error)}\n`,
+    );
+  }
+}
+
 function runEventHooks(
   event: string,
   hooks: readonly { readonly type?: string; readonly command?: string }[],
   standardInput: Buffer,
   response: HookResponse,
 ): number {
+  let incompleteStartup = false;
   for (const hook of hooks) {
     if (hook.type !== 'command' || typeof hook.command !== 'string') {
       throw new Error(`Safeword Claude plugin event group has an unsupported ${event} hook.`);
     }
     const result = runFunctionalCommand(['bash', '-c', hook.command], standardInput, true);
     if (result.status !== 0) {
-      return 2;
+      // PostToolUse observers run after the tool call has already completed;
+      // isolate a failing sibling so remaining observers and their context survive.
+      if (event === 'PostToolUse') continue;
+      if (event !== 'SessionStart') return 2;
+      incompleteStartup = true;
+      process.stderr.write(
+        `Safeword SessionStart observer exited with status ${result.status}; continuing remaining startup hooks.\n`,
+      );
+      continue; // A failed child's stdout must not become successful context or authority.
     }
-    mergeHookOutput(event, response, result.stdout);
+    mergeSiblingOutput(event, response, result.stdout);
   }
-  return 0;
+  return incompleteStartup ? 1 : 0;
 }
 
 function runEventGroup(
@@ -894,22 +921,27 @@ function runEventGroup(
 ): FunctionalCommandResult {
   const entries = readEventEntries(event, eventGroupsContent);
   const response: HookResponse = {};
+  let incompleteStartup = false;
   for (const entry of entries) {
     if (!eventEntryMatches(event, entry, hookInput)) continue;
     const hooks = entry.hooks ?? [];
     const status = runEventHooks(event, hooks, standardInput, response);
-    if (status !== 0) {
-      if (event === 'UserPromptSubmit') {
-        const priorReason = typeof response.reason === 'string' ? ` ${response.reason}` : '';
-        process.stderr.write(
-          `Safeword blocked prompt submission because a sibling hook failed; later checks did not run.${priorReason}\n`,
-        );
-        return { postExecutionEligible: false, status: 2, stdout: '' };
-      }
-      return { status, stdout: '' };
+    if (status === 0) continue;
+    if (event === 'SessionStart') {
+      incompleteStartup = true;
+      continue;
     }
+    if (event === 'UserPromptSubmit') {
+      const priorReason = typeof response.reason === 'string' ? ` ${response.reason}` : '';
+      process.stderr.write(
+        `Safeword blocked prompt submission because a sibling hook failed; later checks did not run.${priorReason}\n`,
+      );
+      return { postExecutionEligible: false, status: 2, stdout: '' };
+    }
+    return { status, stdout: '' };
   }
   return {
+    ...(incompleteStartup && { postExecutionEligible: false }),
     status: 0,
     stdout: Object.keys(response).length === 0 ? '' : `${JSON.stringify(response)}\n`,
   };
@@ -953,12 +985,16 @@ function executeConfiguredHooks(input: {
 }): FunctionalCommandResult {
   try {
     if (viableLegacyAuthority(input.event, input.projectRoot)) return { status: 0, stdout: '' };
+    // Shell hooks need the actual tool cwd; Bun hooks retain plugin-root startup isolation.
+    const commandCwd =
+      input.command[0] === 'bash' ? (input.hookInput.cwd ?? input.projectRoot) : undefined;
     return input.mode === '--event-group'
       ? runEventGroup(input.event, input.eventGroupsContent, input.hookInput, input.standardInput)
       : runFunctionalCommand(
           input.command,
           input.standardInput,
           input.event === 'UserPromptSubmit',
+          commandCwd,
         );
   } catch (error) {
     return functionalExecutionFailure(input.event, error);
@@ -1035,6 +1071,7 @@ function mainUnsafe(event: string, mode: string | undefined, command: string[]):
   const standardInput = readFileSync(0);
   const hookInput = parseHookInput(standardInput);
   const projectRoot = canonicalClaudeProjectRoot(hookInput.cwd ?? process.cwd());
+  if (!projectSelects(projectRoot, 'claude')) return 0;
   const verification = verifyPlugin(event, pluginRoot);
   if (verification.kind === 'damaged') return emitDamagedPlugin(verification);
   const { eventGroupsContent, identity } = verification;
@@ -1050,7 +1087,7 @@ function mainUnsafe(event: string, mode: string | undefined, command: string[]):
     projectRoot,
     standardInput,
   });
-  if (execution.status === 0 && execution.stdout !== '') process.stdout.write(execution.stdout);
+  if (execution.status === 0) process.stdout.write(execution.stdout);
   return execution.status;
 }
 

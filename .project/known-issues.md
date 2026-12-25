@@ -12,7 +12,7 @@ Systemic issues with the hook system, Claude Code bugs, and gaps in enforcement.
 
 **`suppressOutput: true` does NOT fix these.** The field suppresses stdout from verbose mode only. Label generation is separate logic — adding `suppressOutput` has no effect on Claude's context pollution.
 
-**#10412 (open):** Stop hooks with exit code 2 fail silently when installed via plugin system (`.claude/plugins/`). Our hooks use `.safeword/hooks/` + `.claude/settings.json`, so not currently affected — but relevant if we ever use plugins.
+**#10412 (open):** Stop hooks with exit code 2 fail silently when installed via plugin system (`.claude/plugins/`). Safeword now delivers Claude hooks through the native plugin (`plugin/hooks/hooks.json` → `runtime/dispatch.js`), where normal Stop gates block via JSON `decision: "block"` + exit code `0` rather than exit code `2`. Note that `dispatch.js` still exits `2` on unexpected hook-output combination or integrity failures, which `#10412` can silence on affected Claude builds.
 
 ---
 

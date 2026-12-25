@@ -11,7 +11,7 @@ One command. Your agent writes better code.
 
 - Node `^22.22.3`, `^24.16.0`, or `>=26.3.0`
 - [Bun](https://bun.sh) — Safeword's hooks and native plugin CLI bundles run with Bun
-- Claude Code 2.1.170 or newer, if you use the Claude Code plugin
+- The [registered Claude Code release](https://github.com/ArcadeAI/safeword/blob/main/packages/cli/src/lifecycle/host-releases.json), if you use the Claude Code plugin
 
 ## Install
 
@@ -23,15 +23,15 @@ Takes about 30 seconds. Works with TypeScript, Python (beta), Go (beta), Rust (b
 
 `@latest` still resolves to the 0.x line. 1.0 release candidates publish to the npm `next` tag — use `bunx safeword@next install` to try one.
 
-By default, Safeword configures the project and installs both the Claude Code and Codex profile plugins. Cursor and OpenCode stay untouched unless you select them, for example `safeword install --agents=cursor` or `--agents=claude,codex,opencode,cursor`. OpenCode installs into your OpenCode profile; run `safeword conformance --agents=opencode` to prove it blocks in your OpenCode version. Your application code, runtime dependencies, and existing configs are unchanged.
+A new project selects Claude Code and Codex. To change the selection, list all the agents you want. For example, `safeword install --agents=claude,codex,opencode,grok-build,antigravity` selects all five. Plugins live in your user profile. Each repository remembers which agents should enforce Safeword. See [OpenCode setup](/reference/cli/) for its separate CLI and TUI checks.
 
 ## What Changes
 
-You use Claude Code, Codex, Cursor, or OpenCode the same way you always have. Type a prompt, get code. But now there's a safety net running in the background.
+You use your agent the same way you always have. Type a prompt, get code. But now there's a safety net running in the background.
 
 <Tabs>
   <TabItem label="Claude Code">
-    **Install the native plugin for this project.** Run `safeword install --agents=claude`, then `/reload-plugins` inside Claude Code. Project scope is the default and records activation in `.claude/settings.json`; use `safeword install --agents=claude --scope user` when you intentionally want Safeword active across every project in your Claude profile.
+    Run `safeword install --agents=claude`, then `/reload-plugins` inside Claude Code. This installs the plugin in your profile and selects Claude in this repository.
 
     **Hosted sessions (Claude Code on the web) install the same way.** `/plugin` is terminal-only, and declaring the plugin in `.claude/settings.json` does not install it — a hosted session that only has the declaration starts with no Safeword skills or hooks and says nothing about it. `safeword install --agents=claude` is the non-interactive install path: it registers the marketplace, installs the plugin into the host registry, and needs no interactive command. Run it from the session terminal, then resume the session to load the plugin.
 
@@ -42,13 +42,8 @@ You use Claude Code, Codex, Cursor, or OpenCode the same way you always have. Ty
     **Every phase exit gets an independent review.** When a ticket moves between phases, Safeword requires a review stamp from a fresh-context reviewer (another agent CLI when available) before the move lands. Catches things like missing error handling, security issues, or code that doesn't match the codebase style. An end-of-session review prompt is available as an opt-in (`stopQualityReview: true`).
 
   </TabItem>
-  <TabItem label="Cursor">
-    **Cursor is explicit opt-in.** Run `safeword install --agents=cursor` to install only the project and Cursor integration, or include Cursor in a comma-separated agent selection.
-
-    **Your agent follows structured workflows.** Safeword adds rules (`.cursor/rules/`) that guide how your agent approaches tasks. When debugging, it investigates before jumping to fixes. When building features, it follows your codebase patterns.
-
-    **Better decisions, automatically.** The rules kick in based on what you're asking for—no special commands needed.
-
+  <TabItem label="Grok Build CLI">
+    Run `safeword install --agents=grok-build` and restart Grok Build CLI. The shared skills and hook extension are installed in your profile. Check `safeword status` before relying on protection.
   </TabItem>
   <TabItem label="Codex">
     **Your agent gets scoped safeword plugin skills.** The Safeword Codex plugin exposes names such as `safeword:bdd`, `safeword:verify`, and `safeword:explain` instead of installing Safeword workflow files into your repo.
@@ -79,15 +74,8 @@ Open your project and ask your agent to build something real:
     5. When the ticket moves to its next phase, an independent review runs first
 
   </TabItem>
-  <TabItem label="Cursor">
-    Watch what happens:
-
-    1. Run `safeword install --agents=cursor`
-    2. It follows the structure of your codebase
-    3. If you ask it to debug something, it'll investigate before jumping to fixes
-
-    The rules in `.cursor/rules/` guide this behavior automatically.
-
+  <TabItem label="Grok Build CLI">
+    Run `safeword install --agents=grok-build` and restart Grok Build CLI. The shared skills and hook extension are installed in your profile. Check `safeword status` before relying on protection.
   </TabItem>
   <TabItem label="Codex">
     Watch what happens:
@@ -106,15 +94,15 @@ Open your project and ask your agent to build something real:
 
 Safeword added a few folders to your project:
 
-| Folder / surface                                            | What's in it                                                                 |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `.safeword/`                                                | `enrolled` and `config.json` — project enrollment and configuration          |
-| Safeword Claude plugin                                      | Skills, hooks, agents, guides, and templates; project-scoped by default      |
-| Safeword Codex plugin                                       | Project bootstrap plus profile-scoped workflow skills and hooks              |
-| Safeword OpenCode delivery                                  | Profile plugin, commands, agents, and skills (only with `--agents=opencode`) |
-| `.cursor/` and `.safeword/{hooks,guides,templates,skills}/` | Cursor hooks, rules, commands, and runtime (only with `--agents=cursor`)     |
+| Folder / surface           | What's in it                                                                 |
+| -------------------------- | ---------------------------------------------------------------------------- |
+| `.safeword/`               | `enrolled` and `config.json` — project enrollment and configuration          |
+| Safeword Claude plugin     | Skills, hooks, agents, guides and templates in your profile                  |
+| Safeword Codex plugin      | Project bootstrap plus profile-scoped workflow skills and hooks              |
+| Safeword OpenCode delivery | Profile plugin, commands, agents, and skills (only with `--agents=opencode`) |
+| `.safeword/config.json`    | Selected agents and other project settings                                   |
 
-Project-scope Claude activation commits in `.claude/settings.json`; Claude keeps the plugin payload in each user's cache and follows the verified stable channel unless native updates were explicitly disabled. Codex install commits advisory SessionStart hooks for profile enrollment and dependency preparation, and each collaborator's first task enrolls only that collaborator's profile. Until a later task records exact native proof, startup warns that work is unprotected but permits it to continue. Each repository is enrolled with `safeword install`, which creates the project namespace before plugin hooks write project state.
+Each developer installs the Claude plugin in their own profile. Codex install commits advisory SessionStart hooks for profile enrollment and dependency preparation, and each collaborator's first task enrolls only that collaborator's profile. Until a later task records exact native proof, startup warns that work is unprotected but permits it to continue. Each repository is enrolled with `safeword install`, which creates the project namespace before plugin hooks write project state.
 
 For JS/TS projects, safeword also adds ESLint and Prettier as **devDependencies** in your `package.json`. These are development-only code quality tools — they don't ship with your application.
 
@@ -140,6 +128,6 @@ Your customizations are preserved. Only the core files get updated.
 
 <footer class="docs-footer">
 
-[GitHub](https://github.com/ArcadeAI/safeword) · MIT License · © 2026
+[GitHub](https://github.com/arcadeai-labs/safeword) · MIT License · © 2026
 
 </footer>

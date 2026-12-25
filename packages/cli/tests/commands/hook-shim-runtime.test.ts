@@ -35,7 +35,7 @@ describe('emitted shim under sh -e (ZJMZ50 slice 5)', () => {
     // Husky world with no pre-existing hooks: setup creates both hook files
     // holding exactly the shim — the emitted artifact under test.
     mkdirSync(nodePath.join(dir, '.husky'), { recursive: true });
-    await runCli(['setup'], { cwd: dir });
+    await runCli(['install'], { cwd: dir });
   });
 
   afterEach(() => {

@@ -22,6 +22,7 @@ import { SAFEWORD_SCHEMA } from '../../cli/src/schema.js';
 import { createProjectContext } from '../../cli/src/utils/context.js';
 import { VERSION } from '../../cli/src/version.js';
 import { offsetStatePath } from '../../cli/templates/hooks/lib/retro-trigger.js';
+import { codexAsset } from '../../cli/tests/helpers/codex-candidate.js';
 import { startPublicRetroCollector } from '../../retro-collector/src/index.js';
 import {
   CredentialRegistry,
@@ -145,7 +146,7 @@ async function installSurfaceFixtures(project: string): Promise<{
   await reconcile(SAFEWORD_SCHEMA, 'install', createProjectContext(project));
 
   const canonicalSkills = path.join(cli, 'templates', 'skills');
-  const packagedPlugin = path.join(cli, 'codex-plugin');
+  const packagedPlugin = codexAsset();
   assertCodexPluginCatalogue(canonicalSkills, packagedPlugin, VERSION);
   const installedPlugin = path.join(project, '.codex', 'plugins', 'safeword');
   cpSync(packagedPlugin, installedPlugin, { recursive: true });

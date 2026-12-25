@@ -1,13 +1,11 @@
 import { readFileSync } from 'node:fs';
-import nodePath from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { testAsset } from '../helpers/claude-candidate.js';
 import { reviewArtifactPaths } from '../helpers/review-entrypoints.js';
 
-const repoRoot = nodePath.resolve(import.meta.dirname, '../../../..');
-const read = (relativePath: string): string =>
-  readFileSync(nodePath.join(repoRoot, relativePath), 'utf8');
+const read = (relativePath: string): string => readFileSync(testAsset(relativePath), 'utf8');
 
 const VERIFY_SURFACES = [
   'packages/cli/templates/skills/verify/SKILL.md',
@@ -25,17 +23,6 @@ describe('persona and surface review flow', () => {
       expect(content).toMatch(/reviewer[\s\S]*configured personas file/i);
       expect(content).toMatch(/reviewer[\s\S]*configured surfaces file/i);
       expect(content).toMatch(/omitted[\s\S]*surface/i);
-    },
-  );
-
-  it.each(reviewArtifactPaths('spec'))(
-    '%s validates spec references against configured knowledge',
-    path => {
-      const content = read(path);
-
-      expect(content).toContain('paths.personas');
-      expect(content).toContain('paths.surfaces');
-      expect(content).toMatch(/affected surface[\s\S]*configured surfaces/i);
     },
   );
 

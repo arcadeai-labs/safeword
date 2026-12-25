@@ -140,7 +140,7 @@ Given(
 // --- When ---
 
 When('safeword generates the architecture doc', function (this: CoverageWorld) {
-  const result = spawnSync('bun', [CLI_PATH, 'architecture'], {
+  const result = spawnSync('bun', [CLI_PATH, 'project', 'architecture'], {
     cwd: dir(this),
     encoding: 'utf8',
     timeout: 30_000,

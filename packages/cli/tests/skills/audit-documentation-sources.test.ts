@@ -1,7 +1,6 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import {
   chmodSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -14,7 +13,7 @@ import nodePath from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { extractFencedBashBlock } from '../helpers/fenced-bash.js';
+import { auditFixture } from '../helpers/audit.js';
 
 const ROOT = nodePath.resolve(import.meta.dirname, '../../../..');
 
@@ -91,17 +90,6 @@ function writeAuditToolStubs(binDirectory: string): void {
   );
 }
 
-function writeAuditScopeHelper(projectDirectory: string): void {
-  const sourcePath = nodePath.join(ROOT, 'packages/cli/templates/hooks/lib/audit-scope.sh');
-  if (existsSync(sourcePath)) {
-    writeProjectFile(
-      projectDirectory,
-      '.safeword/hooks/lib/audit-scope.sh',
-      readFileSync(sourcePath, 'utf8'),
-    );
-  }
-}
-
 function applyWorktreeChanges(
   projectDirectory: string,
   changedFiles: Record<string, string>,
@@ -133,11 +121,6 @@ function runAuditAutomation(
 } {
   const projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-audit-'));
   const binDirectory = nodePath.join(projectDirectory, 'fake-bin');
-  const auditSkillContent = readFileSync(
-    nodePath.join(ROOT, 'packages/cli/templates/skills/audit/SKILL.md'),
-    'utf8',
-  );
-
   try {
     mkdirSync(binDirectory);
     for (const [relativePath, content] of Object.entries(files)) {
@@ -145,29 +128,16 @@ function runAuditAutomation(
     }
 
     writeAuditToolStubs(binDirectory);
-    writeAuditScopeHelper(projectDirectory);
     const missingCommands = options.missingCommands ?? [];
     for (const command of missingCommands) {
       rmSync(nodePath.join(binDirectory, command), { force: true });
     }
 
-    const result = spawnSync('bash', ['-c', extractFencedBashBlock(auditSkillContent, 2)], {
-      cwd: projectDirectory,
-      env: {
-        ...process.env,
-        CLAUDE_PROJECT_DIR: projectDirectory,
-        // Keep host-installed analyzers out of the fixture so omitted tools
-        // exercise the skill's loud manual-evidence path deterministically.
-        PATH: `${binDirectory}:/usr/bin:/bin`,
-      },
-      encoding: 'utf8',
+    return auditFixture(projectDirectory, 'quality', {
+      PATH: `${binDirectory}:/usr/bin:/bin`,
+      SAFEWORD_RUNTIME: 'bun',
+      SAFEWORD_PLUGIN_CLI: 'packages/cli/src/cli.ts',
     });
-
-    return {
-      stdout: result.stdout,
-      stderr: result.stderr,
-      status: result.status ?? 0,
-    };
   } finally {
     rmSync(projectDirectory, { recursive: true, force: true });
   }
@@ -177,8 +147,7 @@ function runDiffScopedAuditAutomation(options: {
   baseRefOverride?: string;
   baselineFiles: Record<string, string>;
   changedFiles: Record<string, string>;
-  blockOrdinal?: number;
-  blockMarker?: string;
+  section?: 'learnings' | 'domains';
   deletedFiles?: string[];
   includeOriginMain?: boolean;
   staleLocalMain?: boolean;
@@ -188,7 +157,6 @@ function runDiffScopedAuditAutomation(options: {
 }): { stdout: string; stderr: string; status: number } {
   const projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-audit-diff-'));
   const binDirectory = nodePath.join(projectDirectory, 'fake-bin');
-  const auditSkillContent = readAuditSurface('packages/cli/templates/skills/audit/SKILL.md');
 
   try {
     mkdirSync(binDirectory);
@@ -227,32 +195,14 @@ function runDiffScopedAuditAutomation(options: {
       options.typeChangedFiles,
     );
     writeAuditToolStubs(binDirectory);
-    writeAuditScopeHelper(projectDirectory);
 
-    const result = spawnSync(
-      'bash',
-      [
-        '-c',
-        extractFencedBashBlock(auditSkillContent, options.blockMarker ?? options.blockOrdinal ?? 2),
-      ],
-      {
-        cwd: projectDirectory,
-        env: {
-          ...process.env,
-          AUDIT_SCOPE_REQUEST: options.scopeRequest ?? 'diff',
-          CLAUDE_PROJECT_DIR: projectDirectory,
-          PATH: `${binDirectory}:/usr/bin:/bin`,
-          SAFEWORD_AUDIT_BASE_REF: options.baseRefOverride ?? '',
-        },
-        encoding: 'utf8',
-      },
-    );
-
-    return {
-      stdout: result.stdout,
-      stderr: result.stderr,
-      status: result.status ?? 0,
-    };
+    return auditFixture(projectDirectory, options.section ?? 'quality', {
+      PATH: `${binDirectory}:/usr/bin:/bin`,
+      SAFEWORD_RUNTIME: 'bun',
+      SAFEWORD_PLUGIN_CLI: nodePath.join(projectDirectory, 'packages/cli/src/cli.ts'),
+      AUDIT_SCOPE_REQUEST: options.scopeRequest ?? 'diff',
+      SAFEWORD_AUDIT_BASE_REF: options.baseRefOverride ?? '',
+    });
   } finally {
     rmSync(projectDirectory, { recursive: true, force: true });
   }
@@ -261,11 +211,9 @@ function runDiffScopedAuditAutomation(options: {
 describe('audit documentation source guidance', () => {
   it.each(AUDIT_SURFACES)('%s scopes principle checks to the current ticket', relativePath => {
     const content = readAuditSurface(relativePath);
-    const principleSection = content
-      .split('### 6. Principle Trace Integrity', 2)[1]
-      ?.split('### 7. Namespace Domain Docs', 2)[0];
-
-    expect(principleSection).toBeDefined();
+    expect(content).toContain('project audit --json');
+    expect(content).toContain('### 6. Principle Trace Integrity');
+    const principleSection = readAuditSurface('packages/cli/templates/scripts/audit.sh');
     expect(principleSection).toContain('resolve-verify-ticket.ts');
     expect(principleSection).toContain('PLAN_PATH="$(dirname "$TICKET_PATH")/impl-plan.md"');
     expect(principleSection).toContain('audit-principle-trace.ts" "$PROJECT_DIR" "$PLAN_PATH"');
@@ -331,15 +279,18 @@ describe('audit installed-project stack awareness', () => {
     expect(readAuditSurface('.claude/skills/audit/SKILL.md')).toBe(template);
   });
 
-  it.each(AUDIT_SURFACES)('%s gates JavaScript checks on package.json evidence', relativePath => {
-    const content = readAuditSurface(relativePath);
+  it.each(['packages/cli/templates/scripts/audit.sh', '.safeword/scripts/audit.sh'])(
+    '%s gates JavaScript checks on package.json evidence',
+    relativePath => {
+      const content = readAuditSurface(relativePath);
 
-    expect(content).toContain('JavaScript-specific checks');
-    expect(content).toContain('[ -f package.json ]');
-    expect(content).toContain('skip JavaScript');
-  });
+      expect(content).toContain('JavaScript-specific checks');
+      expect(content).toContain('[ -f package.json ]');
+      expect(content).toContain('skip JavaScript');
+    },
+  );
 
-  it.each(AUDIT_SURFACES)(
+  it.each(['packages/cli/templates/scripts/audit.sh', '.safeword/scripts/audit.sh'])(
     '%s chooses outdated dependency commands from the project package manager',
     relativePath => {
       const content = readAuditSurface(relativePath);
@@ -355,19 +306,22 @@ describe('audit installed-project stack awareness', () => {
     },
   );
 
-  it.each(AUDIT_SURFACES)('%s audits supported non-JavaScript stacks', relativePath => {
-    const content = readAuditSurface(relativePath);
+  it.each(['packages/cli/templates/scripts/audit.sh', '.safeword/scripts/audit.sh'])(
+    '%s audits supported non-JavaScript stacks',
+    relativePath => {
+      const content = readAuditSurface(relativePath);
 
-    expect(content).toContain('Python-specific checks');
-    expect(content).toContain('uv pip list --outdated');
-    expect(content).toContain('poetry show --outdated');
-    expect(content).toContain('pipenv update --outdated');
-    expect(content).toContain('Go-specific checks');
-    expect(content).toContain('go list -m -u all');
-    expect(content).toContain('Rust-specific checks');
-    expect(content).toContain('cargo clippy');
-    expect(content).toContain('cargo update --dry-run');
-  });
+      expect(content).toContain('Python-specific checks');
+      expect(content).toContain('uv pip list --outdated');
+      expect(content).toContain('poetry show --outdated');
+      expect(content).toContain('pipenv update --outdated');
+      expect(content).toContain('Go-specific checks');
+      expect(content).toContain('go list -m -u all');
+      expect(content).toContain('Rust-specific checks');
+      expect(content).toContain('cargo clippy');
+      expect(content).toContain('cargo update --dry-run');
+    },
+  );
 
   it('runs native checks from nested monorepo manifests', () => {
     const result = runAuditAutomation({
@@ -665,7 +619,7 @@ describe('audit diff scope', () => {
         'features/unrelated.feature': '@surface.missing\nFeature: unrelated\n',
       },
       changedFiles: { 'README.md': '# Updated fixture\n' },
-      blockMarker: 'domain-docs-check',
+      section: 'domains',
       includeOriginMain: true,
     });
 
@@ -682,7 +636,7 @@ describe('audit diff scope', () => {
         'features/unrelated.feature': '@surface.missing\nFeature: unrelated\n',
       },
       changedFiles: { 'features/changed.feature': '@surface.known\nFeature: changed\n' },
-      blockMarker: 'domain-docs-check',
+      section: 'domains',
       includeOriginMain: true,
     });
 
@@ -698,7 +652,7 @@ describe('audit diff scope', () => {
         '.project/surfaces.md': '## Known\n',
       },
       changedFiles: { 'features/invalid.feature': '@surface.missing\nFeature: invalid\n' },
-      blockMarker: 'domain-docs-check',
+      section: 'domains',
       includeOriginMain: true,
     });
 
@@ -713,7 +667,7 @@ describe('audit diff scope', () => {
         '.project/personas.md': '## Designer (DES)\n',
       },
       changedFiles: { '.project/tickets/fixture/spec.md': '**Persona:** (GM)\n' },
-      blockMarker: 'domain-docs-check',
+      section: 'domains',
       includeOriginMain: true,
     });
 
@@ -730,7 +684,7 @@ describe('audit diff scope', () => {
         'features/unrelated.feature': '@surface.missing\nFeature: unrelated\n',
       },
       changedFiles: { 'README.md': '# Updated fixture\n' },
-      blockMarker: 'domain-docs-check',
+      section: 'domains',
       includeOriginMain: true,
       scopeRequest: 'repository',
     });
@@ -746,7 +700,7 @@ describe('audit diff scope', () => {
         '.project/learnings/without-covers.md': '# Learning\n\nMissing Covers line\n',
       },
       changedFiles: { 'README.md': '# Updated fixture\n' },
-      blockOrdinal: 3,
+      section: 'learnings',
       includeOriginMain: true,
       scopeRequest: 'repository',
     });

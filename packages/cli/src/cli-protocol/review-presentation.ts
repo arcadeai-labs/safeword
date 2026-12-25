@@ -1,10 +1,11 @@
+import { REVIEW_AUTHORS as REVIEW_AUTHOR_IDS } from '../review/contract.js';
 import type { CliResult } from './result.js';
 
 type ReviewCoverage = 'standard' | 'independent' | 'reduced' | 'incomplete';
 type ReviewVerdict = 'approve' | 'request_changes';
 
 const REVIEW_AGENTS = new Set(['claude', 'codex', 'opencode']);
-const REVIEW_AUTHORS = new Set(['claude', 'codex', 'cursor', 'opencode']);
+const REVIEW_AUTHORS = new Set<string>(REVIEW_AUTHOR_IDS);
 const REPLACED_REVIEW_FINDINGS = new Set([
   'REVIEW_INDEPENDENCE',
   'REVIEW_NOT_REQUESTED',

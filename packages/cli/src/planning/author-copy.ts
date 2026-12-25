@@ -1,23 +1,16 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import nodePath from 'node:path';
-import process from 'node:process';
 
 import { hasCursorProjectAssets } from '../lifecycle/cursor.js';
 import { ReviewPacketError } from '../review/packet-error.js';
 import { cursorPlanningContractPath, SAFEWORD_SCHEMA } from '../schema.js';
+import { packageRoot } from '../utils/package-paths.js';
 import { PLANNING_AUTHOR_COPIES } from './contracts.generated.js';
 import type { PlanningAuthorCopyIdentity, PlanningPhase } from './phase-contract.js';
 
 function digest(bytes: Buffer): string {
   return createHash('sha256').update(bytes).digest('hex');
-}
-
-function packageRoot(): string {
-  const directory = nodePath.basename(import.meta.dirname);
-  return directory === 'dist' || directory === 'runtime'
-    ? nodePath.dirname(import.meta.dirname)
-    : nodePath.resolve(import.meta.dirname, '../..');
 }
 
 export class PlanningContractCopyError extends ReviewPacketError {
@@ -77,12 +70,8 @@ export function packagedPlanningAuthor(phase: PlanningPhase, verifyWholeCopy = t
 /** Raw author-copy integrity is separate from the authenticated reviewer verdict. */
 export function assertActivePlanningAuthorCopy(cwd: string, phase: PlanningPhase): void {
   packagedPlanningAuthor(phase);
-  if (
-    process.env.SAFEWORD_AGENT_RUNTIME !== 'cursor' &&
-    !hasCursorProjectAssets(cwd, SAFEWORD_SCHEMA)
-  ) {
-    return;
-  }
+  // Grok Build shares the Cursor adapter. Only a legacy project delivery owns a second copy.
+  if (!hasCursorProjectAssets(cwd, SAFEWORD_SCHEMA)) return;
   const identity = PLANNING_AUTHOR_COPIES[phase];
   const template = identity.relativePath.replace(/^templates\//u, '');
   readPlanningAuthor(cwd, phase, {

@@ -22,9 +22,9 @@ import { createResult } from '../../src/cli-protocol/result.js';
 import { DELIVERY_CHECKLIST_CATEGORIES } from '../../src/execution-plan/delivery-checklist.js';
 import type { RedExecutionRequest } from '../../src/review/contract.js';
 import {
-  approvedRetrospectiveReview,
   cancelReviewJob,
   completeReviewJob,
+  currentDeliveryQualityReview,
   executableRedGate,
   readReviewRouteProofs,
   relayManagedWorkerStderr,
@@ -54,6 +54,14 @@ import { mkdirSync, openSync, closeSync, readFileSync, realpathSync, renameSync,
 import { dirname, join } from 'node:path';
 const id = process.env.SAFEWORD_REVIEW_JOB_ID;
 const path = join(process.cwd(), '.safeword', 'state', 'reviews', id + '.json');
+// The real worker takes the record lock. This one waits for the launcher to save its PID instead:
+// publishing sooner can leave the launcher's PID in the result or let the launcher overwrite it.
+let launch = JSON.parse(readFileSync(path, 'utf8'));
+while (launch.state === 'launching') {
+  process.kill(launch.pid, 0); // Throws if the launcher has died, so this worker exits too.
+  await new Promise(resolve => setTimeout(resolve, 5));
+  launch = JSON.parse(readFileSync(path, 'utf8'));
+}
 const record = JSON.parse(readFileSync(path, 'utf8'));
 record.state = 'completed';
 record.updated_at = new Date().toISOString();
@@ -265,6 +273,44 @@ afterEach(() => {
 });
 
 describe('durable review jobs', () => {
+  it('records only the newest independent approval covering all current delivery targets', async () => {
+    const cwd = project();
+    const targets = ['input.md'];
+    const approvedWorker = COMPLETE_WORKER.replace(
+      "actual_reviewer: 'codex'",
+      "assigned_reviewer: 'codex', actual_reviewer: 'codex'",
+    );
+    vi.stubEnv('SAFEWORD_REVIEW_FOREGROUND_MS', '3000');
+    async function run(source: string) {
+      vi.stubEnv('SAFEWORD_CLI_ENTRYPOINT', worker(cwd, source));
+      const result = await startReviewJob({ cwd, kind: 'quality-review', targets });
+      return (result.data as { review_id: string }).review_id;
+    }
+    expect(currentDeliveryQualityReview(cwd, targets)).toBeUndefined();
+    const id = await run(approvedWorker);
+    expect(currentDeliveryQualityReview(cwd, targets)).toBe(id);
+    expect(currentDeliveryQualityReview(cwd, [...targets, 'other.md'])).toBeUndefined();
+    writeFileSync(nodePath.join(cwd, 'input.md'), 'different bytes');
+    expect(currentDeliveryQualityReview(cwd, targets)).toBeUndefined();
+    writeFileSync(nodePath.join(cwd, 'input.md'), 'review me\n');
+    for (const source of [
+      REQUEST_CHANGES_WORKER,
+      approvedWorker.replace("independence: 'cross-agent'", "independence: 'reduced'"),
+      approvedWorker.replace("assigned_reviewer: 'codex'", "assigned_reviewer: 'claude'"),
+      approvedWorker.replace(
+        "command: 'review run'",
+        "excluded_targets: ['input.md'], command: 'review run'",
+      ),
+    ]) {
+      const newer = await run(source);
+      expect(newer).not.toBe(id);
+      expect(currentDeliveryQualityReview(cwd, targets)).toBeUndefined();
+    }
+    const record = nodePath.join(cwd, '.safeword/state/reviews', `${id}.json`);
+    writeFileSync(record, '{}');
+    expect(currentDeliveryQualityReview(cwd, targets)).toBeUndefined();
+  });
+
   it('refuses a different recognized host without consuming the pending continuation', async () => {
     const cwd = project();
     vi.stubEnv('SAFEWORD_CLI_ENTRYPOINT', worker(cwd, CONTINUATION_WORKER));
@@ -984,7 +1030,7 @@ describe('durable review jobs', () => {
 
     const result = await startReviewJob({
       cwd,
-      kind: 'retrospective-eligibility',
+      kind: 'quality-review',
       targets: [
         'input.md',
         'generated.md',
@@ -997,8 +1043,6 @@ describe('durable review jobs', () => {
       review_targets: ['input.md'],
       review_excluded_targets: [],
     });
-    const id = (result.data as { review_id: string }).review_id;
-    expect(approvedRetrospectiveReview(cwd, id, 'retrospective-eligibility')).toEqual(['input.md']);
   });
 
   it('publishes only original exclusions still confirmed by generated packet classification', async () => {
@@ -1647,10 +1691,15 @@ describe('durable review jobs', () => {
     );
 
     await startReviewJob({ cwd, kind: 'executable-red', targets: ['input.md'], execution });
-    expect(executableRedGate(cwd, execution.scenario, execution.ledger)).toMatchObject({
-      state: 'healthy',
-      data: { command: 'review gate executable-red', status: 'approved' },
-    });
+    await vi.waitFor(
+      () => {
+        expect(executableRedGate(cwd, execution.scenario, execution.ledger)).toMatchObject({
+          state: 'healthy',
+          data: { command: 'review gate executable-red', status: 'approved' },
+        });
+      },
+      { timeout: 3000 },
+    );
     // The write-time gate requires the GREEN SHA to name a real commit (#6987).
     spawnSync('git', ['init', '-q'], { cwd });
     const greenSha = spawnSync(
@@ -1818,6 +1867,8 @@ describe('durable review jobs', () => {
     const refactored = passed.replace('- [ ] REFACTOR', () => `- [x] REFACTOR ${green}`);
     writeFileSync(ledger, refactored);
     expect(reviewJobStatus(cwd, afterGreenId).data).toMatchObject({ status: 'approved' });
+    writeFileSync(ledger, passed.replace('[ ] REFACTOR', '[x] REFACTOR skip: no cleanup needed'));
+    expect(reviewJobStatus(cwd, afterGreenId).data).toMatchObject({ status: 'approved' });
     writeFileSync(
       ledger,
       refactored.replace(`GREEN ${green}`, () => `GREEN ${sha}`),
@@ -1890,7 +1941,12 @@ describe('durable review jobs', () => {
     const result = await review();
     const id = (result.data as { review_id: string }).review_id;
     const gate = () => executableRedGate(cwd, execution.scenario, execution.ledger);
-    expect(gate().data).toMatchObject({ status: 'approved', review_id: id });
+    await vi.waitFor(
+      () => {
+        expect(gate().data).toMatchObject({ status: 'approved', review_id: id });
+      },
+      { timeout: 3000 },
+    );
     writePlan(completed);
     expect(gate().data).toMatchObject({ status: 'approved', review_id: id });
     expect(reviewJobStatus(cwd, id).data).toMatchObject({ status: 'approved' });
@@ -1960,10 +2016,15 @@ describe('durable review jobs', () => {
       ),
     );
 
-    expect(executableRedGate(cwd, execution.scenario, execution.ledger)).toMatchObject({
-      state: 'healthy',
-      data: { command: 'review gate executable-red', status: 'approved' },
-    });
+    await vi.waitFor(
+      () => {
+        expect(executableRedGate(cwd, execution.scenario, execution.ledger)).toMatchObject({
+          state: 'healthy',
+          data: { command: 'review gate executable-red', status: 'approved' },
+        });
+      },
+      { timeout: 3000 },
+    );
   });
 
   it('returns a typed stale denial when a reviewed proof target was deleted', async () => {
@@ -2046,10 +2107,15 @@ describe('durable review jobs', () => {
     expect((retried.data as { review_id: string }).review_id).not.toBe(
       (degraded.data as { review_id: string }).review_id,
     );
-    expect(executableRedGate(cwd, execution.scenario, execution.ledger)).toMatchObject({
-      state: 'healthy',
-      data: { command: 'review gate executable-red', status: 'approved' },
-    });
+    await vi.waitFor(
+      () => {
+        expect(executableRedGate(cwd, execution.scenario, execution.ledger)).toMatchObject({
+          state: 'healthy',
+          data: { command: 'review gate executable-red', status: 'approved' },
+        });
+      },
+      { timeout: 3000 },
+    );
   });
 
   it('blocks GREEN when claimed reviewer provenance contradicts the signed verdict author', async () => {
@@ -2121,10 +2187,15 @@ describe('durable review jobs', () => {
     vi.stubEnv('SAFEWORD_CLI_ENTRYPOINT', worker(cwd, approvedWorker));
     await startReviewJob({ cwd, kind: 'executable-red', targets: ['input.md'], execution });
 
-    expect(executableRedGate(cwd, execution.scenario, execution.ledger)).toMatchObject({
-      state: 'healthy',
-      data: { command: 'review gate executable-red', status: 'approved' },
-    });
+    await vi.waitFor(
+      () => {
+        expect(executableRedGate(cwd, execution.scenario, execution.ledger)).toMatchObject({
+          state: 'healthy',
+          data: { command: 'review gate executable-red', status: 'approved' },
+        });
+      },
+      { timeout: 3000 },
+    );
   });
 
   it('blocks GREEN when an approved review carries passing execution evidence', async () => {

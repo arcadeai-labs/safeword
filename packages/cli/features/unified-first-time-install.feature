@@ -33,11 +33,16 @@ Feature: One coherent Safeword command model
         | claude,codex |
 
     @rejection
-    Scenario: An unknown agent selector is rejected before mutation
+    Scenario Outline: An unsupported agent selector is rejected before mutation
       Given an unconfigured project
-      When the user installs with agents "unknown"
+      When the user installs with agents "<unsupported>"
       Then the selector error names the supported values
       And no project or agent effect occurs
+
+      Examples:
+        | unsupported |
+        | unknown     |
+        | cursor      |
 
     Scenario: Duplicate agent values are normalized to one integration
       Given an unconfigured project with the Claude host available
@@ -51,10 +56,10 @@ Feature: One coherent Safeword command model
       Then core project configuration is installed without a network effect
       And every agent integration is unchanged
 
-    Scenario: Explicit Cursor installation works offline when core dependencies are satisfied
-      Given an unconfigured project whose core dependencies and Cursor assets are locally available
-      When the user installs offline with agents "cursor"
-      Then core project configuration and Cursor assets are installed without a network effect
+    Scenario: Explicit Grok Build installation works offline when core dependencies are satisfied
+      Given an unconfigured project whose core dependencies and Grok Build assets are locally available
+      When the user installs offline with agents "grok-build"
+      Then core project configuration and Grok Build profile plugins are installed without a network effect
       And Claude and Codex are unchanged
 
     Scenario: Non-destructive install can run without input
@@ -85,20 +90,20 @@ Feature: One coherent Safeword command model
       Then no Cursor file or directory is created
 
   @unified-first-time-install.TBU1.R4
-  Rule: unified-first-time-install.TBU1.R4 — Cursor configuration is created only when cursor appears in agents
+  Rule: unified-first-time-install.TBU1.R4 — Grok Build installs only in the user profile
 
-    @surface.cursor
-    Scenario: Explicit Cursor install reconciles its project-local assets
+    @surface.grok-build
+    Scenario: Explicit Grok Build install creates no project plugin
       Given a project with no Cursor configuration
-      When the user installs with agents "cursor"
-      Then core project configuration and Safeword-owned Cursor assets are installed
+      When the user installs with agents "grok-build"
+      Then core project configuration and Grok Build profile plugins are installed
       And Claude and Codex profiles are unchanged
 
-    @rejection @surface.cursor
-    Scenario: Explicit Cursor install preserves customer and third-party Cursor content
+    @rejection @surface.grok-build
+    Scenario: Grok Build install preserves customer and third-party Cursor content
       Given a project with customer and third-party Cursor configuration
-      When the user installs with agents "cursor"
-      Then Safeword Cursor entries are reconciled without replacing unrelated content
+      When the user installs with agents "grok-build"
+      Then Grok Build profile plugins are installed without replacing unrelated content
 
   @unified-first-time-install.TBU1.R5
   Rule: unified-first-time-install.TBU1.R5 — Repeated installation converges safely across the selected surfaces
@@ -161,18 +166,18 @@ Feature: One coherent Safeword command model
         | install   | claude              |
         | install   | codex               |
         | install   | claude,codex        |
-        | install   | cursor              |
+        | install   | grok-build          |
         | uninstall | none                |
         | uninstall | claude              |
         | uninstall | codex               |
         | uninstall | claude,codex        |
-        | uninstall | cursor              |
-        | uninstall | claude,codex,cursor |
+        | uninstall | grok-build          |
+        | uninstall | claude,codex,grok-build |
 
-    Scenario: A user-scoped Claude uninstall leaves project-scoped delivery alone
+    Scenario: A profile uninstall explicitly targets Claude without changing project enrollment
       Given a default unified installation
       When the user previews user-scoped Claude uninstall
-      Then the plan reports no removable user-scoped Claude installation
+      Then the plan removes only the user-scoped Claude installation
       And no effect is applied
 
     @rejection
@@ -184,17 +189,18 @@ Feature: One coherent Safeword command model
   @unified-first-time-install.TBU2.R3
   Rule: unified-first-time-install.TBU2.R3 — Uninstallation reverses only recognized Safeword-owned state after exact-plan confirmation
 
-    Scenario: Unqualified uninstall previews every supported surface
+    Scenario: Unqualified uninstall previews project changes only
       Given a default unified installation
       When the user runs uninstall without confirmation
-      Then an exact plan covers project, Claude, Codex, and Cursor
+      Then an exact plan covers only this project
       And no state is changed
 
     Scenario: Confirmed uninstall preserves custom and third-party content
       Given an exact uninstall plan and unrelated project and profile content
       When the user confirms that exact plan
-      Then only recognized Safeword-owned state is removed
-      And backup and recovery actions are reported where required
+      Then only project enrollment is removed and both profile plugins remain installed
+      When the user previews and confirms removal of both profile plugins
+      Then the profile uninstall offers recovery for both plugins
 
     @rejection
     Scenario: A stale uninstall plan is refused
@@ -220,24 +226,6 @@ Feature: One coherent Safeword command model
         |                             | worktree | unstaged |
         | --from-index                | index    | unstaged |
         | --from-index --stage-output | index    | staged   |
-
-    Scenario Outline: Legacy architecture flags retain their exact behavior
-      Given a project with different worktree and index architecture
-      When the user runs architecture with legacy flag "<flag>"
-      Then it behaves like canonical flags "<canonical>" and reports compatibility guidance
-      Examples:
-        | flag     | canonical                     |
-        | --staged | --from-index                  |
-        | --stage  | --from-index --stage-output   |
-
-    Scenario Outline: Canonical architecture flags are differential-tested against legacy behavior
-      Given divergent worktree and index inputs with an existing generated document
-      When legacy "<legacy>" and canonical "<canonical>" run in equivalent isolated fixtures
-      Then generated content and index staging effects are identical
-      Examples:
-        | legacy   | canonical                   |
-        | --staged | --from-index                |
-        | --stage  | --from-index --stage-output |
 
     @rejection
     Scenario: Stage output without a reproducible input is rejected
@@ -290,44 +278,16 @@ Feature: One coherent Safeword command model
       Then the named canonical behavior runs with compatibility guidance
       And metadata schedules no deletion date
       Examples:
-        | alias                 | canonical                              |
-        | bare safeword         | status                                 |
-        | setup                 | install                                |
-        | claude install        | install --agents=claude (also reconciles the project) |
-        | codex install         | install --agents=codex (also reconciles the project)  |
-        | remove                | uninstall --agents=none                |
-        | check                 | status                                 |
-        | upgrade               | install                                |
-        | diff                  | plan                                   |
-        | reset                 | uninstall --agents=none                |
-        | sync-config           | project sync-config                    |
-        | architecture          | project architecture                   |
-        | sync-learnings        | project sync-learnings                 |
-        | sync-tickets          | project sync-tickets                   |
-        | codify                | project codify                         |
-        | test-plan             | project test-plan                      |
-        | lint-gherkin          | project lint-gherkin                   |
-        | sync-tracker          | tracker sync                           |
-        | connect               | tracker connect                        |
-        | self-report           | retro signals                          |
-        | retro                 | retro run                              |
-        | retro-reconcile       | retro reconcile                        |
-        | migrate codex-plugin  | codex migrate                          |
-        | --remove-legacy-hooks | codex migrate --finalize               |
-        | --stage               | --from-index --stage-output            |
-        | --staged              | --from-index                           |
+        | alias          | canonical                                             |
+        | bare safeword  | status                                                |
+        | claude install | install --agents=claude (also reconciles the project) |
+        | codex install  | install --agents=codex (also reconciles the project)  |
 
     Scenario: Specialized canonical commands remain first-class operations
       Given migration cleanup recovery and project commands outside the unified lifecycle
       When the canonical command catalogue is validated
       Then each specialized operation retains its own behavior and effect policy
       And only its alternate spelling is marked as a compatibility alias
-
-    Scenario: Setup yes is accepted and explicitly reported as redundant
-      Given setup is a retained compatibility route for non-destructive install
-      When the user runs setup with yes
-      Then unified installation runs without inferring additional consent
-      And compatibility guidance reports that yes is redundant and names install
 
     @rejection
     Scenario Outline: Profile-only aliases reject project lifecycle options they do not implement
@@ -340,18 +300,6 @@ Feature: One coherent Safeword command model
         | claude install | --no-modify     |
         | codex install  | --agents=cursor |
         | codex install  | --scope=user    |
-
-    Scenario Outline: Nontrivial aliases preserve their defined observable contract
-      Given compatibility route "<alias>"
-      When its behavior is compared with "<canonical>"
-      Then the observable contract remains "<invariant>"
-      Examples:
-        | alias   | canonical               | invariant                                             |
-        | setup   | install                 | core Claude and Codex install while Cursor is omitted |
-        | upgrade | install                 | core Claude and Codex converge while Cursor is omitted |
-        | diff    | plan                    | selected effects are reported without mutation       |
-        | remove  | uninstall --agents=none | project-only removal requires an exact plan           |
-        | reset   | uninstall --agents=none | project-only removal requires an exact plan           |
 
     Scenario: The exhaustive reference includes review and destructive guidance commands
       Given canonical review run and codex clean-guidance commands
@@ -373,7 +321,7 @@ Feature: One coherent Safeword command model
       Given core Claude and Codex installation all succeed
       When the user runs the default install
       Then the human result names each surface and its outcome
-      And Cursor is identified as not selected
+      And no unselected plugin is reported as installed
 
     @rejection
     Scenario: A summary never collapses mixed outcomes into success

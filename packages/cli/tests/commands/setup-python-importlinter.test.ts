@@ -65,7 +65,7 @@ const USER_CONTRACT_SUFFIX =
 async function setUpFlatProject(): Promise<void> {
   createFlatSinglePackageProject(state.projectDirectory);
   initGitRepo(state.projectDirectory);
-  await runCli(['setup'], {
+  await runCli(['install'], {
     cwd: state.projectDirectory,
     env: SKIP_INSTALL_ENV,
     timeout: TIMEOUT_SETUP,
@@ -79,7 +79,7 @@ describe('python-importlinter-scaffold.TB1.R1 — working cycle check with zero 
       createFlatSinglePackageProject(state.projectDirectory);
       initGitRepo(state.projectDirectory);
 
-      await runCli(['setup'], {
+      await runCli(['install'], {
         cwd: state.projectDirectory,
         env: SKIP_INSTALL_ENV,
         timeout: TIMEOUT_SETUP,
@@ -104,7 +104,7 @@ describe('python-importlinter-scaffold.TB1.R1 — working cycle check with zero 
       writeTestFile(state.projectDirectory, 'src/srcpkg/core.py', 'VALUE = 1\n');
       initGitRepo(state.projectDirectory);
 
-      await runCli(['setup'], {
+      await runCli(['install'], {
         cwd: state.projectDirectory,
         env: SKIP_INSTALL_ENV,
         timeout: TIMEOUT_SETUP,
@@ -126,7 +126,7 @@ describe('python-importlinter-scaffold.TB1.R2 — existing import-linter config 
       writeTestFile(state.projectDirectory, 'setup.cfg', USER_INI);
       initGitRepo(state.projectDirectory);
 
-      await runCli(['setup'], {
+      await runCli(['install'], {
         cwd: state.projectDirectory,
         env: SKIP_INSTALL_ENV,
         timeout: TIMEOUT_SETUP,
@@ -160,13 +160,13 @@ describe('python-importlinter-scaffold.TB1.R2 — existing import-linter config 
       }
       initGitRepo(state.projectDirectory);
 
-      await runCli(['setup'], {
+      await runCli(['install'], {
         cwd: state.projectDirectory,
         env: SKIP_INSTALL_ENV,
         timeout: TIMEOUT_SETUP,
       });
       if (command === 'upgrade') {
-        await runCli(['upgrade'], {
+        await runCli(['install'], {
           cwd: state.projectDirectory,
           env: SKIP_INSTALL_ENV,
           timeout: TIMEOUT_SETUP,
@@ -195,7 +195,7 @@ describe('python-importlinter-scaffold.TB1.R3 — ambiguous package layout scaff
       writeTestFile(state.projectDirectory, 'run.py', 'print("script")\n');
       initGitRepo(state.projectDirectory);
 
-      await runCli(['setup'], {
+      await runCli(['install'], {
         cwd: state.projectDirectory,
         env: SKIP_INSTALL_ENV,
         timeout: TIMEOUT_SETUP,
@@ -230,13 +230,13 @@ describe('python-importlinter-scaffold.TB1.R3 — ambiguous package layout scaff
       for (const f of files) writeTestFile(state.projectDirectory, f, '');
       initGitRepo(state.projectDirectory);
 
-      await runCli(['setup'], {
+      await runCli(['install'], {
         cwd: state.projectDirectory,
         env: SKIP_INSTALL_ENV,
         timeout: TIMEOUT_SETUP,
       });
       if (command === 'upgrade') {
-        await runCli(['upgrade'], {
+        await runCli(['install'], {
           cwd: state.projectDirectory,
           env: SKIP_INSTALL_ENV,
           timeout: TIMEOUT_SETUP,
@@ -251,7 +251,7 @@ describe('python-importlinter-scaffold.TB1.R3 — ambiguous package layout scaff
 
 describe('python-importlinter-scaffold.TB1.R4 — create-once lifecycle (upgrade)', () => {
   async function runUpgrade(): Promise<void> {
-    await runCli(['upgrade'], {
+    await runCli(['install'], {
       cwd: state.projectDirectory,
       env: SKIP_INSTALL_ENV,
       timeout: TIMEOUT_SETUP,
@@ -340,7 +340,7 @@ describe('python-importlinter-scaffold.TB1.R4 — create-once lifecycle (reset)'
       createFlatSinglePackageProject(state.projectDirectory);
       writeTestFile(state.projectDirectory, '.importlinter', USER_INI);
       initGitRepo(state.projectDirectory);
-      await runCli(['setup'], {
+      await runCli(['install'], {
         cwd: state.projectDirectory,
         env: SKIP_INSTALL_ENV,
         timeout: TIMEOUT_SETUP,
@@ -363,7 +363,7 @@ describe("python-importlinter-scaffold.TB1.R5 — installed with the pack's othe
       createFlatSinglePackageProject(state.projectDirectory);
       initGitRepo(state.projectDirectory);
 
-      const result = await runCli(['setup'], {
+      const result = await runCli(['install'], {
         cwd: state.projectDirectory,
         timeout: TIMEOUT_SETUP,
       });
@@ -387,7 +387,7 @@ describe("python-importlinter-scaffold.TB1.R5 — installed with the pack's othe
       chmodSync(nodePath.join(state.projectDirectory, 'bin/uv'), 0o755);
       initGitRepo(state.projectDirectory);
 
-      const result = await runCli(['setup'], {
+      const result = await runCli(['install'], {
         cwd: state.projectDirectory,
         env: {
           PATH: `${nodePath.join(state.projectDirectory, 'bin')}:/usr/bin:/bin`,
@@ -420,7 +420,7 @@ async function setUpAcyclicProject(): Promise<void> {
   writeTestFile(state.projectDirectory, 'mypkg/alpha.py', 'VALUE = 1\n');
   writeTestFile(state.projectDirectory, 'mypkg/beta.py', 'from mypkg.alpha import VALUE\n');
   initGitRepo(state.projectDirectory);
-  await runCli(['setup'], {
+  await runCli(['install'], {
     cwd: state.projectDirectory,
     env: SKIP_INSTALL_ENV,
     timeout: TIMEOUT_SETUP,

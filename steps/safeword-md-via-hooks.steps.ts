@@ -1,3 +1,4 @@
+import { prepareLegacyProject } from '../packages/cli/tests/helpers/legacy-project.js';
 import { candidatePlugin } from '../packages/cli/tests/helpers/claude-candidate.js';
 import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
@@ -10,14 +11,6 @@ import { After, Given, Then, When } from '@cucumber/cucumber';
 import type { SafewordWorld } from './world.js';
 
 const PROJECT_ROOT = nodePath.resolve(import.meta.dirname, '..');
-const CLI_PATH = nodePath.join(PROJECT_ROOT, 'packages/cli/src/cli.ts');
-const PROJECT_HANDBOOK_BOOTSTRAP = [
-  'Safeword session bootstrap:',
-  'Before non-trivial work, read `.safeword/SAFEWORD.md` and the applicable guide in `.safeword/guides/`.',
-  'Current tickets, learnings, and project context are under `.project/` (or the configured namespace root).',
-  'Follow the active Safeword workflow and its gates.',
-].join('\n');
-
 interface SafewordMdWorld extends SafewordWorld {
   contextFiles?: {
     agents?: string;
@@ -36,22 +29,16 @@ function createProjectDirectory(): string {
   return mkdtempSync(nodePath.join(nodeOs.tmpdir(), 'safeword-md-hooks-'));
 }
 
-function runSafeword(projectDirectory: string, command: 'setup' | 'upgrade'): void {
-  execFileSync('bun', [CLI_PATH, command, '--agents', 'cursor'], {
-    cwd: projectDirectory,
-    // These scenarios prove context-file behavior and hook wiring, not
-    // package-manager integration. SAFEWORD_SKIP_INSTALL keeps setup/upgrade
-    // hermetic: managed assets are still written, but the live devDependency
-    // install is skipped so a flaky network install can't red the lane with a
-    // failure the scenario name doesn't describe (ticket #493). Live install
-    // coverage lives in the dedicated setup/upgrade integration lanes.
-    env: {
-      ...process.env,
-      SAFEWORD_TEST_DISABLE_AUTO_UPGRADE: '1',
-      SAFEWORD_SKIP_INSTALL: '1',
+function runSafeword(projectDirectory: string): void {
+  execFileSync(
+    'bun',
+    [nodePath.join(PROJECT_ROOT, 'packages/cli/src/cli.ts'), 'install', '--agents=none'],
+    {
+      cwd: projectDirectory,
+      env: { ...process.env, SAFEWORD_TEST_DISABLE_AUTO_UPGRADE: '1', SAFEWORD_SKIP_INSTALL: '1' },
+      stdio: 'pipe',
     },
-    stdio: 'pipe',
-  });
+  );
 }
 
 function readOptional(projectDirectory: string, relativePath: string): string | undefined {
@@ -107,7 +94,7 @@ Given(
   'a project with prior safeword-managed AGENTS.md prose and CLAUDE.md import blocks',
   function (this: SafewordMdWorld) {
     this.projectDirectory = createProjectDirectory();
-    runSafeword(this.projectDirectory, 'setup');
+    runSafeword(this.projectDirectory);
     writeFileSync(
       nodePath.join(this.projectDirectory, 'AGENTS.md'),
       [
@@ -140,7 +127,7 @@ Given(
   function (this: SafewordMdWorld) {
     this.projectDirectory = createProjectDirectory();
     declareLegacyClaudeDelivery(this.projectDirectory);
-    runSafeword(this.projectDirectory, 'setup');
+    prepareLegacyProject(this.projectDirectory);
   },
 );
 
@@ -148,7 +135,7 @@ Given(
   'an installed safeword project with .safeword\\/SAFEWORD.md',
   function (this: SafewordMdWorld) {
     this.projectDirectory = createProjectDirectory();
-    runSafeword(this.projectDirectory, 'setup');
+    prepareLegacyProject(this.projectDirectory);
     assert.ok(existsSync(nodePath.join(this.projectDirectory, '.safeword/SAFEWORD.md')));
   },
 );
@@ -156,7 +143,7 @@ Given(
 Given("safeword's generated Claude plugin hooks", function (this: SafewordMdWorld) {
   this.projectDirectory = createProjectDirectory();
   declareLegacyClaudeDelivery(this.projectDirectory);
-  runSafeword(this.projectDirectory, 'setup');
+  prepareLegacyProject(this.projectDirectory);
 });
 
 When('safeword setup installs managed assets', function (this: SafewordMdWorld) {
@@ -165,12 +152,12 @@ When('safeword setup installs managed assets', function (this: SafewordMdWorld) 
     agents: readOptional(this.projectDirectory, 'AGENTS.md'),
     claude: readOptional(this.projectDirectory, 'CLAUDE.md'),
   };
-  runSafeword(this.projectDirectory, 'setup');
+  runSafeword(this.projectDirectory);
 });
 
 When('safeword upgrade reconciles managed assets', function (this: SafewordMdWorld) {
   assert.ok(this.projectDirectory, 'project directory was not created');
-  runSafeword(this.projectDirectory, 'upgrade');
+  runSafeword(this.projectDirectory);
 });
 
 When('the generated hook wiring is inspected', function (this: SafewordMdWorld) {
@@ -217,12 +204,11 @@ Then(
   'safeword-owned hook configuration still includes startup SAFEWORD context loading',
   function (this: SafewordMdWorld) {
     assert.ok(this.projectDirectory, 'project directory was not created');
-    const cursorHooks = readProjectFile(this.projectDirectory, '.cursor/hooks.json');
+    assert.equal(existsSync(nodePath.join(this.projectDirectory, '.cursor/hooks.json')), false);
     const pluginHooks = readProjectFile(candidatePlugin, 'hooks/hooks.json');
     const pluginEventGroups = readProjectFile(candidatePlugin, 'runtime/event-groups.json');
     assert.match(pluginHooks, /dispatch\.js SessionStart --event-group/u);
     assert.match(pluginEventGroups, /session-safeword-context\.ts/u);
-    assert.match(cursorHooks, /session-safeword-context\.ts/);
   },
 );
 
@@ -285,9 +271,15 @@ Then(
       outputs.claude?.hookSpecificOutput?.additionalContext,
       outputs.cursor?.additional_context,
     ];
+    assert.ok(this.projectDirectory);
+    const handbook = nodePath.join(this.projectDirectory, '.safeword/SAFEWORD.md');
+    const bootstrap =
+      'First, Read `' +
+      handbook +
+      '` in full, even for trivial requests or right after compaction; a summary or earlier read does not count.';
     for (const context of contexts) {
-      assert.equal(context, PROJECT_HANDBOOK_BOOTSTRAP);
-      assert.equal(context?.split('Safeword session bootstrap:').length, 2);
+      assert.equal(context, bootstrap);
+      assert.equal(context?.split(handbook).length, 2);
     }
   },
 );

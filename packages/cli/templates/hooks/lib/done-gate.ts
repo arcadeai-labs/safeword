@@ -1,7 +1,8 @@
 // Safeword: shared done-gate evidence checks.
 //
 // The done gate is the "you may close this ticket" chokepoint. Claude and Codex
-// run it at Stop; Cursor runs it at the closing edit because its Stop cannot block.
+// run it at Stop; Cursor runs it at the closing edit and can request a bounded
+// conversation continuation at Stop. Cursor Stop does not reject ticket edits.
 // OpenCode also checks unfinished feature evidence at that edit because its Stop is
 // observational and its pre-tool dispatcher has a strict two-second budget. These
 // paths MUST agree on what counts as unfinished feature evidence, so it lives here:
@@ -19,8 +20,9 @@ import nodePath from 'node:path';
 
 import { balancedFenceBodyLines } from './checkbox-transitions.js';
 import { formatDependencyRecovery, getDependencyReadiness } from './dependency-readiness.js';
-import { parseRetrospectiveAnnotation } from './retrospective-annotation.js';
-import { retrospectiveCloseDenial } from './retrospective-gate.js';
+import { resolveNamespaceRoot } from './namespace-root.js';
+import { readSessionActiveTicket } from './quality-state.js';
+import type { RunIdentity } from './run-identity.js';
 import { analyzeScenarioFormat } from './scenario-format.js';
 import { runTests } from './test-runner.js';
 
@@ -31,59 +33,14 @@ const FAILED_VERIFY_CHECK_PATTERN =
 const FEATURE_SOURCE_PATTERN = /^\s*(?:\*\*)?Feature source:(?:\*\*)?\s*`(?<path>[^`]+)`/im;
 const FEATURE_SOURCE_LABEL_PATTERN = /^\s*(?:\*\*)?Feature source:/im;
 
-function verifiedScenarioView(
-  projectDir: string,
-  ticketDir: string,
-  content: string,
-): { content: string; error?: string } {
-  const ticketId = nodePath.basename(ticketDir).split('-', 1)[0] ?? '';
-  const ledger = nodePath.relative(projectDir, nodePath.join(ticketDir, 'test-definitions.md'));
-  const verified = new Set<string>();
-  const ordinary = new Set<string>();
-  const headings = new Set<string>();
-  let duplicateHeading = false;
+function unfencedScenarioView(content: string): string {
   const rawLines = content.split('\n');
   const fenced = balancedFenceBodyLines(rawLines);
-  const lines = rawLines.filter((_line, index) => !fenced.has(index));
-  let scenario: string | undefined;
-  for (const line of lines) {
-    const heading = /^#{2,6}\s+Scenario:\s*(.+)$/u.exec(line);
-    if (/^#{1,6}\s+/u.test(line)) {
-      scenario = heading?.[1]?.trim();
-      if (scenario !== undefined) {
-        if (headings.has(scenario)) duplicateHeading = true;
-        headings.add(scenario);
-      }
-    }
-    if (scenario !== undefined && /^\s*- \[[ xX]\] (?:RED|GREEN|REFACTOR)\b/u.test(line))
-      ordinary.add(scenario);
-    const annotation = parseRetrospectiveAnnotation(line);
-    if (annotation?.kind === 'invalid') return { content, error: annotation.reason };
-    if (annotation?.kind !== 'claim') continue;
-    if (scenario === undefined || verified.has(scenario))
-      return { content, error: 'Each VERIFIED row needs one unique scenario heading.' };
-    verified.add(scenario);
-  }
-  if (verified.size > 0) {
-    if (duplicateHeading) return { content, error: 'VERIFIED requires unique scenario headings.' };
-    const denial = retrospectiveCloseDenial(projectDir, ticketId, ledger);
-    if (denial !== undefined) return { content, error: `VERIFIED closing proof: ${denial}` };
-  }
-  scenario = undefined;
-  const visible = rawLines.filter((line, index) => {
+  const visible = rawLines.filter((line, index) =>
     // Examples earn no completion credit, but cannot conceal unfinished work.
-    if (fenced.has(index)) return /^\s*- \[ \]/u.test(line);
-    const heading = /^#{2,6}\s+Scenario:\s*(.+)$/u.exec(line);
-    if (/^#{1,6}\s+/u.test(line)) scenario = heading?.[1]?.trim();
-    if (scenario !== undefined && /^\s*- \[ \] VERIFIED\b/u.test(line) && ordinary.has(scenario))
-      return false;
-    return !(
-      scenario !== undefined &&
-      verified.has(scenario) &&
-      /^\s*- \[[ xX]\] (?:RED|GREEN|REFACTOR)\b/u.test(line)
-    );
-  });
-  return { content: visible.join('\n') };
+    fenced.has(index) ? /^\s*- \[ \]/u.test(line) : true,
+  );
+  return visible.join('\n');
 }
 
 export interface VerifyArtifactStatus {
@@ -156,6 +113,24 @@ export interface DoneEvidenceVerdict {
   reason?: string;
 }
 
+/** Evaluate only a completion explicitly owned by this host conversation. */
+export function evaluateSessionDoneEvidence(
+  projectDir: string,
+  identity: RunIdentity,
+): { ticketDir: string; verdict: DoneEvidenceVerdict } | undefined {
+  // An absent identity must never adopt another session's unscoped state or
+  // the globally most-recent ticket. Both adapters share this ownership rule.
+  if (identity.sessionKey === null) return undefined;
+  const ticket = readSessionActiveTicket(projectDir, identity);
+  if (!ticket?.folder || ticket.status !== 'in_progress' || ticket.phase !== 'done')
+    return undefined;
+  const ticketDir = nodePath.join(resolveNamespaceRoot(projectDir), 'tickets', ticket.folder);
+  return {
+    ticketDir,
+    verdict: evaluateDoneEvidence({ projectDir, ticketDir, ticketType: ticket.type }),
+  };
+}
+
 /**
  * Evaluate whether a ticket has the evidence required to be marked done.
  *
@@ -165,11 +140,6 @@ export interface DoneEvidenceVerdict {
  * edit gate can translate it into a `deny` decision. Tests run here ("full"
  * enforcement for this subset, ticket AKNWZK): the suite is the one piece of
  * evidence prose can't fake.
- *
- * Cursor divergence: where the Claude gate falls back to scanning the agent's last
- * message for "X/X tests pass" on a task with no test command, this requires a
- * valid verify.md instead — Cursor's preToolUse payload has no transcript to scan,
- * and verify.md is the stronger artifact anyway.
  */
 export function evaluateDoneEvidence(params: DoneEvidenceParams): DoneEvidenceVerdict {
   const { projectDir, ticketDir, ticketType } = params;
@@ -256,9 +226,9 @@ export function checkFeatureScenarios(projectDir: string, ticketDir: string): Do
         'Feature scenario evidence could not be read. Restore test-definitions.md before marking done.',
     };
   }
-  const retrospective = verifiedScenarioView(projectDir, ticketDir, testDefinitions);
-  if (retrospective.error !== undefined) return { ok: false, reason: retrospective.error };
-  const { checked, unchecked, isUnrecognized } = analyzeScenarioFormat(retrospective.content);
+  const { checked, unchecked, isUnrecognized } = analyzeScenarioFormat(
+    unfencedScenarioView(testDefinitions),
+  );
   if (isUnrecognized) {
     return {
       ok: false,

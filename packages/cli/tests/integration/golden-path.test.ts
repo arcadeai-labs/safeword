@@ -50,7 +50,7 @@ describe('E2E: Golden Path', () => {
     projectDirectory = createTemporaryDirectory();
     createTypeScriptPackageJson(projectDirectory);
     initGitRepo(projectDirectory);
-    await setupOrThrow(projectDirectory, ['setup', '--yes', '--agents', 'cursor'], {
+    await setupOrThrow(projectDirectory, ['install', '--agents', 'none'], {
       env: INSTALL_DEPENDENCIES_ENV,
     });
   });
@@ -220,12 +220,12 @@ describe('E2E: TypeScript Setup Idempotency', () => {
     createTypeScriptPackageJson(projectDirectory);
     initGitRepo(projectDirectory);
     // Run setup TWICE
-    await setupOrThrow(projectDirectory, ['setup', '--yes', '--agents', 'cursor'], {
+    await setupOrThrow(projectDirectory, ['install', '--agents', 'none'], {
       env: INSTALL_DEPENDENCIES_ENV,
     });
     // Second call intentionally allowed to fail with "Already configured" exit 1 —
     // we verify file state survives an accidental re-run, not that setup is idempotent.
-    await runCli(['setup', '--yes', '--agents', 'cursor'], { cwd: projectDirectory });
+    await runCli(['install', '--agents', 'none'], { cwd: projectDirectory });
   });
 
   afterAll(() => {
@@ -289,7 +289,7 @@ describe('E2E: TypeScript Lint Hook Fallback', () => {
     projectDirectory = createTemporaryDirectory();
     createTypeScriptPackageJson(projectDirectory);
     initGitRepo(projectDirectory);
-    await setupOrThrow(projectDirectory, ['setup', '--yes', '--agents', 'cursor'], {
+    await setupOrThrow(projectDirectory, ['install', '--agents', 'none'], {
       env: INSTALL_DEPENDENCIES_ENV,
     });
 

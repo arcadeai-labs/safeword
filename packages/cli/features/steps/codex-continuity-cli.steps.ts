@@ -153,7 +153,7 @@ case "$*" in
       exit 7
     fi
     if [ "$(cat "$marketplace_state")" = "git" ]; then
-      echo '{"marketplaces":[{"name":"safeword","marketplaceSource":{"sourceType":"git","source":"https://github.com/ArcadeAI/safeword.git"}}]}'
+      echo '{"marketplaces":[{"name":"safeword","marketplaceSource":{"sourceType":"git","source":"https://github.com/arcadeai-labs/safeword.git"}}]}'
     else
       echo '{"marketplaces":[]}'
     fi
@@ -260,15 +260,12 @@ function run(
   return world.result;
 }
 
-function runPlannedFinalization(
-  world: ContinuityCliWorld,
-  flag: '--finalize' | '--remove-legacy-hooks' = '--finalize',
-): CliResult {
-  const preview = run(world, ['codex', 'migrate', flag, '--json']);
+function runPlannedFinalization(world: ContinuityCliWorld): CliResult {
+  const preview = run(world, ['codex', 'migrate', '--finalize', '--json']);
   const envelope = JSON.parse(preview.stdout) as { data?: { plan?: { id?: string } } };
   const planId = envelope.data?.plan?.id;
   assert.ok(planId, `finalization preview did not return a plan: ${preview.stdout}`);
-  return run(world, ['codex', 'migrate', flag, '--yes', '--plan', planId]);
+  return run(world, ['codex', 'migrate', '--finalize', '--yes', '--plan', planId]);
 }
 
 function runPlannedRecovery(world: ContinuityCliWorld): CliResult {
@@ -555,7 +552,7 @@ When('the builder migrates Codex', function (this: ContinuityCliWorld) {
 When(
   'the builder upgrades only the Safeword project with legacy Codex protection',
   function (this: ContinuityCliWorld) {
-    run(this, ['upgrade', '--agents', 'none', '--no-migrate-namespace']);
+    run(this, ['install', '--agents', 'none', '--no-migrate-namespace']);
   },
 );
 
@@ -1244,13 +1241,6 @@ Then(
   },
 );
 
-When(
-  'the builder uses the deprecated remove-legacy-hooks alias with confirmation',
-  function (this: ContinuityCliWorld) {
-    runPlannedFinalization(this, '--remove-legacy-hooks');
-  },
-);
-
 Given(
   'legacy Codex assets and current profile hook proof in a non-interactive shell',
   function (this: ContinuityCliWorld) {
@@ -1741,7 +1731,7 @@ Given('a repository that has never finalized Codex migration', function (this: C
 });
 
 When('the builder runs Safeword setup', function (this: ContinuityCliWorld) {
-  run(this, ['setup', '--yes', '--agents', 'none', '--no-modify'], {
+  run(this, ['install', '--agents', 'none', '--no-modify'], {
     SAFEWORD_SKIP_INSTALL: '1',
   });
 });

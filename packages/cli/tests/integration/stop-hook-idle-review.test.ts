@@ -26,7 +26,6 @@ describe('Stop Hook: Idle Review Suppression (1492)', () => {
     projectDirectory = createTemporaryDirectory();
     writeGateConfig(projectDirectory, {
       stopQualityReview: true,
-      terminalHandoffCorrection: false,
     });
     mkdirSync(nodePath.join(projectDirectory, '.safeword'), { recursive: true });
   });

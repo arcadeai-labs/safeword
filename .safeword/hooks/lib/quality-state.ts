@@ -192,6 +192,12 @@ export interface QualityState {
    * never by bumping `last_modified`, which is also the active-ticket mtime.
    */
   replanPromptedHead?: string;
+  /**
+   * Fingerprint of the steady-state prompt reminder last emitted for this session.
+   * Suppresses repeating unchanged prompt guidance every turn while phase, TDD
+   * step, readiness, and failure context stay identical; cleared on compaction.
+   */
+  lastPromptReminderKey?: string;
 }
 
 /**
@@ -253,7 +259,12 @@ export function stateStorageKey(sessionId: string | RunIdentity | undefined): st
   if (sessionId === undefined || sessionId.trim().length === 0) return 'undefined';
 
   const runtime = process.env.SAFEWORD_AGENT_RUNTIME;
-  if (runtime === 'codex' || runtime === 'cursor' || runtime === 'opencode') {
+  if (
+    runtime === 'codex' ||
+    runtime === 'cursor' ||
+    runtime === 'opencode' ||
+    runtime === 'antigravity'
+  ) {
     const identityInput =
       runtime === 'cursor' ? { conversation_id: sessionId } : { session_id: sessionId };
     const identity = resolveRunIdentity(identityInput, { runtime });

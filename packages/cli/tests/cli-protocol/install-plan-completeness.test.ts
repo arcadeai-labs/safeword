@@ -103,16 +103,7 @@ async function planProject(
 ): Promise<{ envelope: LifecycleEnvelope; stdout: string }> {
   const before = treeDigest(directory);
   const result = await runCliWithoutInstall(
-    [
-      'plan',
-      `--agents=${agents}`,
-      '--scope=project',
-      ...options,
-      '--json',
-      '--offline',
-      '--cwd',
-      directory,
-    ],
+    ['plan', `--agents=${agents}`, ...options, '--json', '--offline', '--cwd', directory],
     { cwd: directory, env: environment },
   );
   expect(result.exitCode).toBe(2);
@@ -433,7 +424,7 @@ fs.writeFileSync('package-lock.json', JSON.stringify({ lockfileVersion: 3 }) + '
     });
     writeFileSync(
       nodePath.join(runtime.codexHome, 'config.toml'),
-      '[marketplaces.safeword]\nsource = "https://github.com/ArcadeAI/safeword.git"\nref = "main"\n',
+      '[marketplaces.safeword]\nsource = "https://github.com/arcadeai-labs/safeword.git"\nref = "main"\n',
     );
     const environment = {
       CODEX_HOME: runtime.codexHome,
@@ -442,7 +433,7 @@ fs.writeFileSync('package-lock.json', JSON.stringify({ lockfileVersion: 3 }) + '
       PATH: `${runtime.bin}:${process.env.PATH ?? ''}`,
     };
 
-    const { envelope: planEnvelope } = await planProject(directory, 'none', [], environment);
+    const { envelope: planEnvelope } = await planProject(directory, 'codex', [], environment);
     expectEffectsInclude(planEnvelope, 'configuration', [
       { kind: 'enable', target: 'Safeword Codex profile plugin' },
     ]);
@@ -474,10 +465,10 @@ fs.writeFileSync('package-lock.json', JSON.stringify({ lockfileVersion: 3 }) + '
     ]);
 
     const installed = await runCliWithoutInstall(
-      ['install', '--agents=none', '--no-input', '--no-modify', '--json', '--cwd', directory],
+      ['install', '--agents=codex', '--no-input', '--no-modify', '--json', '--cwd', directory],
       { cwd: directory, env: environment },
     );
-    expect(installed.exitCode, installed.stdout).toBe(0);
+    expect(installed.exitCode, installed.stdout).toBe(2);
     const installEnvelope = JSON.parse(installed.stdout) as LifecycleEnvelope & {
       findings: { code: string; message: string }[];
     };
@@ -509,10 +500,10 @@ fs.writeFileSync('package-lock.json', JSON.stringify({ lockfileVersion: 3 }) + '
 
     const firstLog = readFileSync(runtime.logPath, 'utf8');
     const repeated = await runCliWithoutInstall(
-      ['install', '--agents=none', '--no-input', '--no-modify', '--json', '--cwd', directory],
+      ['install', '--agents=codex', '--no-input', '--no-modify', '--json', '--cwd', directory],
       { cwd: directory, env: environment },
     );
-    expect(repeated.exitCode, repeated.stdout).toBe(0);
+    expect(repeated.exitCode, repeated.stdout).toBe(2);
     const repeatedEnvelope = JSON.parse(repeated.stdout) as LifecycleEnvelope & {
       changed: boolean;
     };
@@ -534,7 +525,7 @@ fs.writeFileSync('package-lock.json', JSON.stringify({ lockfileVersion: 3 }) + '
     });
     writeFileSync(
       nodePath.join(runtime.codexHome, 'config.toml'),
-      '[marketplaces.safeword]\nsource = "https://github.com/ArcadeAI/safeword.git"\nref = "main"\n',
+      '[marketplaces.safeword]\nsource = "https://github.com/arcadeai-labs/safeword.git"\nref = "main"\n',
     );
     const environment = {
       CODEX_HOME: runtime.codexHome,
@@ -546,7 +537,7 @@ fs.writeFileSync('package-lock.json', JSON.stringify({ lockfileVersion: 3 }) + '
     const installed = await runCliWithoutInstall(
       [
         'install',
-        '--agents=none',
+        '--agents=codex',
         '--no-input',
         '--no-modify',
         '--json',
@@ -557,12 +548,15 @@ fs.writeFileSync('package-lock.json', JSON.stringify({ lockfileVersion: 3 }) + '
       { cwd: directory, env: environment },
     );
 
-    expect(installed.exitCode, installed.stdout).toBe(0);
+    expect(installed.exitCode, installed.stdout).toBe(2);
     expect(existsSync(runtime.logPath)).toBe(false);
     expect(JSON.parse(installed.stdout)).toMatchObject({
-      findings: expect.arrayContaining([
-        expect.objectContaining({ code: 'CODEX_PLUGIN_HANDOFF_DEFERRED' }),
+      state: 'action_required',
+      changed: false,
+      next_actions: expect.arrayContaining([
+        expect.objectContaining({ command: 'safeword install' }),
       ]),
+      findings: expect.arrayContaining([expect.objectContaining({ code: 'CLI_ONLINE_REQUIRED' })]),
     });
   });
 
@@ -613,7 +607,7 @@ fs.writeFileSync('package-lock.json', JSON.stringify({ lockfileVersion: 3 }) + '
     });
     writeFileSync(
       nodePath.join(runtime.codexHome, 'config.toml'),
-      '[marketplaces.safeword]\nsource = "https://github.com/ArcadeAI/safeword.git"\nref = "main"\n',
+      '[marketplaces.safeword]\nsource = "https://github.com/arcadeai-labs/safeword.git"\nref = "main"\n',
     );
     const environment = {
       CODEX_HOME: runtime.codexHome,
@@ -622,10 +616,10 @@ fs.writeFileSync('package-lock.json', JSON.stringify({ lockfileVersion: 3 }) + '
       SAFEWORD_SKIP_INSTALL: '1',
       PATH: `${runtime.bin}:${process.env.PATH ?? ''}`,
     };
-    const { envelope: planEnvelope } = await planProject(directory, 'none', [], environment);
+    const { envelope: planEnvelope } = await planProject(directory, 'codex', [], environment);
 
     const installed = await runCliWithoutInstall(
-      ['install', '--agents=none', '--no-input', '--no-modify', '--json', '--cwd', directory],
+      ['install', '--agents=codex', '--no-input', '--no-modify', '--json', '--cwd', directory],
       { cwd: directory, env: environment },
     );
     expect(installed.exitCode, installed.stdout).toBe(0);
@@ -673,7 +667,7 @@ fs.writeFileSync('package-lock.json', JSON.stringify({ lockfileVersion: 3 }) + '
     });
     writeFileSync(
       nodePath.join(runtime.codexHome, 'config.toml'),
-      '[marketplaces.safeword]\nsource = "https://github.com/ArcadeAI/safeword.git"\nref = "main"\n',
+      '[marketplaces.safeword]\nsource = "https://github.com/arcadeai-labs/safeword.git"\nref = "main"\n',
     );
     const environment = {
       CODEX_HOME: runtime.codexHome,
@@ -682,10 +676,10 @@ fs.writeFileSync('package-lock.json', JSON.stringify({ lockfileVersion: 3 }) + '
       SAFEWORD_SKIP_INSTALL: '1',
       PATH: `${runtime.bin}:${process.env.PATH ?? ''}`,
     };
-    const { envelope: planEnvelope } = await planProject(directory, 'none', [], environment);
+    const { envelope: planEnvelope } = await planProject(directory, 'codex', [], environment);
 
     const installed = await runCliWithoutInstall(
-      ['install', '--agents=none', '--no-input', '--no-modify', '--json', '--cwd', directory],
+      ['install', '--agents=codex', '--no-input', '--no-modify', '--json', '--cwd', directory],
       { cwd: directory, env: environment },
     );
     expect(installed.exitCode, installed.stdout).toBe(0);
@@ -740,7 +734,16 @@ fs.writeFileSync('package-lock.json', JSON.stringify({ lockfileVersion: 3 }) + '
     writeJson(directory, 'packages/app/package.json', { name: 'app', private: true });
     writeFileSync(nodePath.join(directory, 'pyproject.toml'), '[project]\nname = "polyglot"\n');
 
-    const { envelope: planEnvelope } = await planProject(directory);
+    const runtime = installFakeCodexRuntime(temporaryDirectory(), {
+      pluginEnabled: true,
+      pluginInitiallyInstalled: true,
+    });
+    const environment = {
+      CODEX_HOME: runtime.codexHome,
+      SAFEWORD_CODEX_LOG: runtime.logPath,
+      PATH: runtime.bin + nodePath.delimiter + (process.env.PATH ?? ''),
+    };
+    const { envelope: planEnvelope } = await planProject(directory, 'codex', [], environment);
     expectEffectsInclude(planEnvelope, 'files', [
       { kind: 'update', target: '.safeword/config.json' },
       { kind: 'create', target: '.codex/config.toml' },
@@ -750,17 +753,8 @@ fs.writeFileSync('package-lock.json', JSON.stringify({ lockfileVersion: 3 }) + '
     ]);
 
     const installed = await runCliWithoutInstall(
-      [
-        'install',
-        '--agents=none',
-        '--scope=project',
-        '--no-input',
-        '--no-modify',
-        '--json',
-        '--cwd',
-        directory,
-      ],
-      { cwd: directory },
+      ['install', '--agents=codex', '--no-input', '--no-modify', '--json', '--cwd', directory],
+      { cwd: directory, env: environment },
     );
     expect([0, 2], `${installed.stdout}\n${installed.stderr}`).toContain(installed.exitCode);
 
@@ -806,33 +800,34 @@ set -eu
 case "$*" in
   '--version') echo '2.1.170' ;;
   'plugin marketplace list --json')
-    echo '[{"name":"safeword","source":{"source":"git","url":"https://github.com/ArcadeAI/safeword.git","ref":"${marketplaceReference}"}}]'
+    echo '[{"name":"safeword","source":{"source":"git","url":"https://github.com/arcadeai-labs/safeword.git","ref":"${marketplaceReference}"}}]'
     ;;
-  'plugin marketplace add '*' --scope project')
-    mkdir -p .claude
-    echo '{"extraKnownMarketplaces":{"safeword":{"source":{"source":"git","url":"https://github.com/ArcadeAI/safeword.git","ref":"${marketplaceReference}"}}}}' > .claude/settings.json
+  'plugin marketplace add '*' --scope user')
+    mkdir -p "$CLAUDE_CONFIG_DIR"
+    echo '{"extraKnownMarketplaces":{"safeword":{"source":{"source":"git","url":"https://github.com/arcadeai-labs/safeword.git","ref":"${marketplaceReference}"}}}}' > "$CLAUDE_CONFIG_DIR/settings.json"
     ;;
   'plugin list --json')
     if [ -f ${JSON.stringify(claudeInstalled)} ]; then
-      printf '[{"id":"safeword@safeword","scope":"project","projectPath":"%s","version":"${VERSION}","enabled":true,"installPath":${JSON.stringify(claudePluginPath)}}]\n' "$PWD"
+      printf '[{"id":"safeword@safeword","scope":"user","version":"${VERSION}","enabled":true,"installPath":${JSON.stringify(claudePluginPath)}}]\n'
     else
       echo '[]'
     fi
     ;;
-  'plugin install safeword@safeword --scope project'*) touch ${JSON.stringify(claudeInstalled)} ;;
+  'plugin install safeword@safeword --scope user'*) touch ${JSON.stringify(claudeInstalled)} ;;
   *) ;;
 esac
 `,
     );
     chmodSync(claude, 0o755);
     const environment = {
+      GROK_HOME: nodePath.join(runtimeDirectory, 'grok'),
       CLAUDE_CONFIG_DIR: nodePath.join(runtimeDirectory, 'claude-config'),
       CODEX_HOME: runtime.codexHome,
       SAFEWORD_CODEX_LOG: runtime.logPath,
       PATH: `${runtime.bin}:${process.env.PATH ?? ''}`,
     };
 
-    const { envelope } = await planProject(directory, 'claude,codex,cursor', [], environment);
+    const { envelope } = await planProject(directory, 'claude,codex,grok-build', [], environment);
 
     expectEffectsInclude(envelope, 'files', [
       { kind: 'update', target: '.safeword/config.json' },
@@ -843,8 +838,7 @@ esac
     const installed = await runCliWithoutInstall(
       [
         'install',
-        '--agents=claude,codex,cursor',
-        '--scope=project',
+        '--agents=claude,codex,grok-build',
         '--no-input',
         '--no-modify',
         '--json',
@@ -922,7 +916,6 @@ esac
       [
         'install',
         '--agents=none',
-        '--scope=project',
         '--no-input',
         '--no-modify',
         '--json',
@@ -1022,16 +1015,7 @@ fs.writeFileSync("package-lock.json", JSON.stringify(lock, null, 2) + "\\n");
     ]);
 
     const installed = await runCli(
-      [
-        'install',
-        '--agents=none',
-        '--scope=project',
-        '--no-input',
-        '--no-modify',
-        '--json',
-        '--cwd',
-        directory,
-      ],
+      ['install', '--agents=none', '--no-input', '--no-modify', '--json', '--cwd', directory],
       {
         cwd: directory,
         env: {

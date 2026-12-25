@@ -11,21 +11,21 @@ Feature: Gherkin feature files are the scenario source
     Scenario: Check reads feature tags before markdown scenario titles
       Given a ticket "DEMO" with two acceptance criteria
       And a feature source for "DEMO" that covers "demo.SM1.AC1"
-      When I run "check --offline"
+      When I run "status --offline"
       Then the output contains "demo.SM1.AC2"
       And the output contains "uncovered"
 
     @feature-files-as-source.SM1.AC2
     Scenario: Codify emits Vitest from feature source
       Given a ticket "DEMO" with a feature source containing two scenarios
-      When I run "codify DEMO"
+      When I run "project codify DEMO"
       Then the output contains "describe("
       And the output contains "demo.SM1.AC1.feature_source_one"
 
     @feature-files-as-source.SM1.AC2
     Scenario: Codify expands Scenario Outline rows from feature source
       Given a ticket "DEMO" with a Scenario Outline feature source
-      When I run "codify DEMO"
+      When I run "project codify DEMO"
       Then the output contains "demo.SM1.AC1.outline_source (source=valid, result=a test stub)"
       And the output contains "demo.SM1.AC1.outline_source (source=tagged, result=coverage tag)"
 
@@ -33,7 +33,7 @@ Feature: Gherkin feature files are the scenario source
     Scenario: Check reports invalid feature syntax without parser stack
       Given a ticket "DEMO" with two acceptance criteria
       And an invalid feature source for "DEMO"
-      When I run "check --offline"
+      When I run "status --offline"
       Then the output contains "features/demo.feature"
       And the output contains "invalid Gherkin feature"
       And the output does not contain "CompositeParserException"
@@ -43,7 +43,7 @@ Feature: Gherkin feature files are the scenario source
     @feature-files-as-source.SM1.AC4
     Scenario: Markdown-only tickets still codify
       Given a ticket "DEMO" with one scenario
-      When I run "codify DEMO"
+      When I run "project codify DEMO"
       Then the output contains "describe("
       And the output contains "demo.TB1.AC1.one"
 

@@ -8,7 +8,6 @@
  *    a ticket with >=2 ANNOTATED loops needs /quality-review; single-loop and
  *    pure-legacy (unannotated) tickets do not.
  */
-
 import { execSync, spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
@@ -21,22 +20,20 @@ import {
   initGitRepo,
   INSTALL_DEPENDENCIES_ENV,
   removeTemporaryDirectory,
-  setupOrThrow,
   writeTestFile,
 } from '../helpers.js';
+import { prepareLegacyProject } from '../helpers/legacy-project.js';
 
 const shared: { projectDirectory: string; ticketSeq: number } = {
   projectDirectory: '',
   ticketSeq: 0,
 };
 
-beforeAll(async () => {
+beforeAll(() => {
   shared.projectDirectory = createTemporaryDirectory();
   createTypeScriptPackageJson(shared.projectDirectory);
   initGitRepo(shared.projectDirectory);
-  await setupOrThrow(shared.projectDirectory, ['setup', '--yes'], {
-    env: INSTALL_DEPENDENCIES_ENV,
-  });
+  prepareLegacyProject(shared.projectDirectory, INSTALL_DEPENDENCIES_ENV);
 });
 
 afterAll(() => {
@@ -138,9 +135,6 @@ function runDoneGate(sessionId: string): { exitCode: number; reason: string } {
     input: JSON.stringify({
       transcript_path: transcriptPath,
       session_id: sessionId,
-      // Tasks fall back to text evidence when no test command runs — supply it
-      // so the task fixtures reach the ledger/skill gates under test.
-      last_assistant_message: '1/1 tests pass',
     }),
     cwd: shared.projectDirectory,
     env: { ...process.env, CLAUDE_PROJECT_DIR: shared.projectDirectory },

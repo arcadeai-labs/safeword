@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import nodePath from 'node:path';
 
+import { projectInstallAgents } from '../packs/config.js';
 import { type AgentSelectionError, parseAgentSelection } from './agent-selection.js';
 import { architectureHandler } from './architecture-handlers.js';
 import {
@@ -13,7 +14,6 @@ import type { CommandHandler, CommandInvocation } from './handler.js';
 import { withLegacyRawJsonGuidance } from './legacy-raw-json.js';
 import { onlineRequired } from './online-required.js';
 import { stringOption } from './option-values.js';
-import { isPlanIdentity, malformedPlanIdentity } from './plan.js';
 import { type CliResult, createResult, invalidOperand } from './result.js';
 import {
   retroReconcileHandler,
@@ -24,10 +24,6 @@ import {
 } from './retro-handlers.js';
 import {
   executableRedGateHandler,
-  retrospectiveAttestHandler,
-  retrospectiveCloseAttestHandler,
-  retrospectiveCloseGateHandler,
-  retrospectiveGateHandler,
   reviewAdvanceIntakeHandler,
   reviewCancelHandler,
   reviewContinueHandler,
@@ -124,7 +120,9 @@ function syncedConfigResult(
 }
 
 async function statusHandler(invocation: CommandInvocation): Promise<CliResult> {
-  const parsed = parseAgentSelection(invocation.options.agents);
+  const parsed = parseAgentSelection(
+    invocation.options.agents ?? projectInstallAgents(invocation.cwd),
+  );
   if (!parsed.ok) return invalidAgentSelection('status', parsed.error);
   const { observeLifecycleStatus } = await import('../lifecycle/status.js');
   return observeLifecycleStatus(
@@ -138,13 +136,31 @@ async function statusHandler(invocation: CommandInvocation): Promise<CliResult> 
 async function conformanceHandler(invocation: CommandInvocation): Promise<CliResult> {
   const parsed = parseAgentSelection(invocation.options.agents);
   if (!parsed.ok) return invalidAgentSelection('conformance', parsed.error);
+  if (parsed.selection.agents.length === 1 && parsed.selection.agents[0] === 'antigravity') {
+    const { checkAntigravity } = await import('../antigravity/profile.js');
+    return checkAntigravity(invocation.cwd, process.env, invocation.options.runtime);
+  }
   if (parsed.selection.agents.length !== 1 || parsed.selection.agents[0] !== 'opencode') {
     return createResult({
       state: 'failed',
       errors: [
         {
           code: 'CONFORMANCE_AGENT_UNSUPPORTED',
-          message: 'Conformance currently requires exactly --agents=opencode.',
+          message: 'Select --agents=opencode or --agents=antigravity for conformance.',
+          retryable: false,
+        },
+      ],
+      data: { command: 'conformance' },
+    });
+  }
+  const lane = invocation.options.runtime;
+  if (lane !== undefined && lane !== 'cli' && lane !== 'tui') {
+    return createResult({
+      state: 'failed',
+      errors: [
+        {
+          code: 'CONFORMANCE_RUNTIME_INVALID',
+          message: 'Select --runtime=cli or --runtime=tui.',
           retryable: false,
         },
       ],
@@ -152,11 +168,17 @@ async function conformanceHandler(invocation: CommandInvocation): Promise<CliRes
     });
   }
   const { runOpenCodeConformance } = await import('../opencode/conformance.js');
-  return runOpenCodeConformance(process.env);
+  return runOpenCodeConformance(process.env, {
+    shippedPackage: true,
+    projectDirectory: invocation.cwd,
+    runtime: lane === 'tui' ? 'TUI' : 'CLI',
+  });
 }
 
 async function doctorHandler(invocation: CommandInvocation): Promise<CliResult> {
-  const parsed = parseAgentSelection(invocation.options.agents);
+  const parsed = parseAgentSelection(
+    invocation.options.agents ?? projectInstallAgents(invocation.cwd),
+  );
   if (!parsed.ok) return invalidAgentSelection('doctor', parsed.error);
   const { diagnoseLifecycle } = await import('../lifecycle/doctor.js');
   return diagnoseLifecycle(invocation.cwd, parsed.selection.agents);
@@ -172,14 +194,14 @@ async function installHandler(invocation: CommandInvocation): Promise<CliResult>
 
 async function claudeInstallHandler(invocation: CommandInvocation): Promise<CliResult> {
   if (invocation.offline) return onlineRequired('claude install');
-  const requestedScope = invocation.options.scope ?? 'project';
-  if (requestedScope !== 'project' && requestedScope !== 'user') {
+  const requestedScope = invocation.options.scope ?? 'user';
+  if (requestedScope !== 'user') {
     return createResult({
       state: 'failed',
       errors: [
         {
           code: 'CLI_ARGUMENT_INVALID',
-          message: 'Claude plugin scope must be either project or user.',
+          message: 'Claude plugins install only in the user profile. Omit --scope to continue.',
           retryable: false,
         },
       ],
@@ -187,7 +209,7 @@ async function claudeInstallHandler(invocation: CommandInvocation): Promise<CliR
     });
   }
   const { installClaudePlugin } = await import('../claude-plugin/profile.js');
-  return installClaudePlugin(invocation.cwd, requestedScope);
+  return installClaudePlugin(invocation.cwd, 'user');
 }
 
 async function claudeStatusHandler(invocation: CommandInvocation): Promise<CliResult> {
@@ -213,23 +235,10 @@ async function planHandler(invocation: CommandInvocation): Promise<CliResult> {
   return planLifecycle(invocation);
 }
 
-async function removeHandler(invocation: CommandInvocation): Promise<CliResult> {
-  const suppliedPlan = stringOption(invocation.options, 'plan');
-  if (suppliedPlan !== undefined && !isPlanIdentity(suppliedPlan)) {
-    return malformedPlanIdentity('remove');
-  }
-  const { removeProject } = await import('../commands/remove.js');
-  return removeProject(invocation.cwd, {
-    full: invocation.options.full === true,
-    yes: invocation.options.yes === true,
-    plan: suppliedPlan,
-    offline: invocation.offline,
-  });
-}
-
 async function uninstallHandler(invocation: CommandInvocation): Promise<CliResult> {
   const { uninstallLifecycle } = await import('../lifecycle/commands.js');
   const result = await uninstallLifecycle(invocation);
+  if (invocation.options.profile === true) return result;
   if (result.state !== 'healthy' && result.state !== 'changed') return result;
   const { remoteWorkflowUninstallFinding } = await import('../commands/test-execution.js');
   const finding = remoteWorkflowUninstallFinding(invocation.cwd);
@@ -577,7 +586,6 @@ const HANDLERS: Readonly<Record<string, CommandHandler>> = {
   plan: planHandler,
   doctor: doctorHandler,
   uninstall: uninstallHandler,
-  remove: removeHandler,
   'project sync-config': syncConfigHandler,
   'project architecture': architectureHandler,
   'project sync-learnings': syncLearningsHandler,
@@ -592,6 +600,16 @@ const HANDLERS: Readonly<Record<string, CommandHandler>> = {
   'project review-knowledge': reviewKnowledgeHandler,
   'project public-retros': publicRetrosHandler,
   'project retro-drain': retroDrainHandler,
+  'project audit': async invocation => {
+    if (invocation.offline) return onlineRequired('project audit');
+    const { runProjectChecks } = await import('../commands/project-checks.js');
+    return runProjectChecks(invocation.cwd, 'audit');
+  },
+  'project verify': async invocation => {
+    if (invocation.offline) return onlineRequired('project verify');
+    const { runProjectChecks } = await import('../commands/project-checks.js');
+    return runProjectChecks(invocation.cwd, 'verify');
+  },
   'project test': projectTestHandler,
   'project test-execution status': testExecutionStatusHandler,
   'project test-execution remote status': remoteWorkflowStatusHandler,
@@ -632,10 +650,6 @@ const HANDLERS: Readonly<Record<string, CommandHandler>> = {
   'ticket record-delivery-proof': recordDeliveryProofHandler,
   'review run': reviewRunHandler,
   'review gate executable-red': executableRedGateHandler,
-  'review gate retrospective': retrospectiveGateHandler,
-  'review attest retrospective': retrospectiveAttestHandler,
-  'review attest retrospective-close': retrospectiveCloseAttestHandler,
-  'review gate retrospective-close': retrospectiveCloseGateHandler,
   'review advance-intake': reviewAdvanceIntakeHandler,
   'review status': reviewStatusHandler,
   'review continue': reviewContinueHandler,
@@ -666,6 +680,10 @@ const HANDLERS: Readonly<Record<string, CommandHandler>> = {
   'hook go-lint': () =>
     Promise.resolve(
       createResult({ state: 'healthy', data: { command: 'hook go-lint', internal: true } }),
+    ),
+  'hook portable': () =>
+    Promise.resolve(
+      createResult({ state: 'healthy', data: { command: 'hook portable', internal: true } }),
     ),
   'hook codex': () =>
     Promise.resolve(

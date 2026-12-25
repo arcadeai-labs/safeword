@@ -58,7 +58,7 @@ const contractCount = Object.keys(SAFEWORD_SCHEMA.contracts).length;
 // Mutation fixtures supply a complete tree whose on-disk drift is the test input.
 const candidate = arguments_.includes('--fixture')
   ? undefined
-  : await import('../packages/cli/scripts/lib/claude-candidate.js');
+  : await import('../packages/cli/scripts/lib/plugin-candidate.js');
 const result = runParity({
   claudePluginRoot: candidate?.buildCandidate(candidate.candidateDirectory()),
   schema: SAFEWORD_SCHEMA,

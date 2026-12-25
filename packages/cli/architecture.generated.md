@@ -1,15 +1,23 @@
 ---
 generator: safeword-architecture
-fingerprint: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f
+fingerprint: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762
 ---
 
 # Architecture
 
 ## Modules
 
+### antigravity
+
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
+
+`src/antigravity`
+
+Renders, installs and checks the Antigravity CLI user plugin. Its hook bindings dispatch shared behavior for enrolled projects.
+
 ### boundary
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/boundary`
 
@@ -17,7 +25,7 @@ Evaluates architectural boundary evidence and dependency-policy compliance.
 
 ### claude-plugin
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/claude-plugin`
 
@@ -25,7 +33,7 @@ Owns native Claude plugin delivery, exact execution proof, historical ownership 
 
 ### cli
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/cli.ts`
 
@@ -33,7 +41,7 @@ Composes the executable and registers public, compatibility, and hidden hook com
 
 ### cli-protocol
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/cli-protocol`
 
@@ -41,7 +49,7 @@ Defines the typed command catalogue, effect policy, plans, results, rendering, a
 
 ### codex-plugin
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/codex-plugin`
 
@@ -49,15 +57,23 @@ Owns Codex profile-plugin installation, proof, legacy authority, migration, fina
 
 ### commands
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/commands`
 
 Implements domain handlers for removal, project workflows, tickets, Codex, and retrospectives; the install/status/doctor lifecycle lives in `src/lifecycle`.
 
+### cursor-plugin
+
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
+
+`src/cursor-plugin`
+
+Maps Grok Build events to shared hook handlers and translates their decisions back to the host.
+
 ### cursor-wrappers
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/cursor-wrappers.ts`
 
@@ -65,7 +81,7 @@ Generates thin Cursor command and rule wrappers from canonical workflow template
 
 ### execution-plan
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/execution-plan`
 
@@ -73,7 +89,7 @@ Defines Execution Plan delivery obligations, checklist state, and coding prerequ
 
 ### go-lint
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/go-lint`
 
@@ -81,7 +97,7 @@ Preserves Go lint configuration context and owns linter child-process cleanup.
 
 ### health
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/health.ts`
 
@@ -89,9 +105,17 @@ Preserves Go lint configuration context and owns linter child-process cleanup.
 
 Config-health verification core (ticket 3293WH).
 
+### host-contract
+
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
+
+`src/host-contract`
+
+Renders canonical workflows for each agent, maps host events to shared handlers and detects competing sources for the same behavior.
+
 ### index
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/index.ts`
 
@@ -99,7 +123,7 @@ Exposes the stable library API for version, detection, reconciliation, and ESLin
 
 ### learning-sync
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/learning-sync`
 
@@ -109,7 +133,7 @@ Learning sync — generates `<namespace-root>/learnings/INDEX.md` from the `*.md
 
 ### lifecycle
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/lifecycle`
 
@@ -117,15 +141,15 @@ Orchestrates the unified install, plan, status, doctor, and uninstall lifecycle 
 
 ### opencode
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/opencode`
 
-Owns OpenCode profile discovery, bounded evidence records, and collision-safe reconciliation. Conformance exercises local plugins against a loopback provider. The real-host tests use the version of OpenCode pinned in the CLI development dependencies.
+Manages the OpenCode profile, checks native CLI and terminal activation, and records conformance evidence. The adapter loads the OpenCode V2 package built from this source tree.
 
 ### owned-paths
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/owned-paths.ts`
 
@@ -135,7 +159,7 @@ Derive the set of top-level path prefixes that safeword may write to, sourced fr
 
 ### packs
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/packs`
 
@@ -143,7 +167,7 @@ Detects supported languages and supplies their files, packages, and setup behavi
 
 ### parity
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/parity.ts`
 
@@ -151,7 +175,7 @@ Checks canonical templates, dogfood mirrors, generated catalogues, and one-way c
 
 ### planning
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/planning`
 
@@ -159,7 +183,7 @@ Defines shared planning authority clauses, typed phase contracts, generated auth
 
 ### plugin-bundle
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/plugin-bundle.ts`
 
@@ -168,7 +192,7 @@ bytes or integrity hashes.
 
 ### plugin-runtime-authority
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/plugin-runtime-authority.ts`
 
@@ -178,7 +202,7 @@ Enforces packaged-runtime authority for native plugin workflow assets.
 
 ### pr-review
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/pr-review`
 
@@ -186,7 +210,7 @@ Reviews pull-request evidence, applies conservative routing, and separates model
 
 ### presets
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/presets`
 
@@ -194,7 +218,7 @@ Publishes conditional JavaScript and TypeScript ESLint presets through the packa
 
 ### project-runtime-helpers
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/project-runtime-helpers.ts`
 
@@ -204,7 +228,7 @@ Dependency-free inventory of helpers the packaged project runtime may execute.
 
 ### project-state
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/project-state.ts`
 
@@ -214,7 +238,7 @@ Exposes lazy transient-state ignore management to the packaged CLI runtime.
 
 ### reconcile
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/reconcile.ts`
 
@@ -224,7 +248,7 @@ Reconciliation Engine
 
 ### retro
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/retro`
 
@@ -232,7 +256,7 @@ Sanitizes, deduplicates, triages, reconciles, and files retrospective findings.
 
 ### review
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/review`
 
@@ -240,7 +264,7 @@ Coordinates independent adversarial reviews, including planning contract judgmen
 
 ### schema
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/schema.ts`
 
@@ -248,9 +272,17 @@ Coordinates independent adversarial reviews, including planning contract judgmen
 
 SAFEWORD Schema - Single Source of Truth
 
+### schema-layouts
+
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
+
+`src/schema-layouts.ts`
+
+Defines paths for Codex workflows, shared testing rules and the files each integration installs.
+
 ### self-report-capture
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/self-report-capture.ts`
 
@@ -260,7 +292,7 @@ CLI-side self-observation producer (ticket 5XXQQZ, issues #345 / #720).
 
 ### skills
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/skills`
 
@@ -268,7 +300,7 @@ Installs optional third-party language coding skills without owning Safeword wor
 
 ### templates
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/templates`
 
@@ -276,7 +308,7 @@ Builds dynamic configuration and legacy-cleanup content consumed by reconciliati
 
 ### test-execution
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/test-execution`
 
@@ -286,15 +318,23 @@ Resolves Safeword's local versus remote-preferred test-execution choice, includi
 
 ### test-plan
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/test-plan`
 
 Resolves and renders the canonical test, build, typecheck, BDD, and dependency plan for a project.
 
+### testing
+
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
+
+`src/testing`
+
+Defines shared testing rules and embeds the same version into each workflow that needs them.
+
 ### ticket-create
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/ticket-create`
 
@@ -304,7 +344,7 @@ Route `ticket new` between the local-id path and issue-first creation (KKNFZA TB
 
 ### ticket-split
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/ticket-split`
 
@@ -312,7 +352,7 @@ Prepares child tickets from an approved split plan, checks their review packets,
 
 ### ticket-sync
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/ticket-sync`
 
@@ -322,7 +362,7 @@ Ticket sync — generates capability-discovery indexes over the ticket corpus: `
 
 ### tracker-connect
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/tracker-connect`
 
@@ -332,7 +372,7 @@ The connect orchestration (2TK5AD) — the single flow `setup` and `connect` bot
 
 ### tracker-sync
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/tracker-sync`
 
@@ -342,7 +382,7 @@ The sync-tracker orchestrator — the single call site that projects the ticket 
 
 ### upstream-monitor
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/upstream-monitor`
 
@@ -350,7 +390,7 @@ Tracks upstream Claude Code, Codex CLI, and Cursor release signals for compatibi
 
 ### utils
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/utils`
 
@@ -358,7 +398,7 @@ Provides shared architecture, manifest, filesystem, Git, path, detection, Gherki
 
 ### version
 
-<!-- reconciled: b750a2d6a80787ab32ba53f0faf4f665d546010f68b2ee2a0df6f18f8ae4a64f -->
+<!-- reconciled: e7e4d9440a353ded7a0b2dace81a5e75c2152702619e9b01d0cbf90710aa0762 -->
 
 `src/version.ts`
 

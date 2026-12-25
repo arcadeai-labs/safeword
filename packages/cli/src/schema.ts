@@ -9,6 +9,7 @@
 
 import nodePath from 'node:path';
 
+export { PLANNING_DATA_GUIDE_PATH, TESTING_CORE_LAYOUT } from './schema-layouts.js';
 import { acceptedHistoricalHookEntries } from './claude-plugin/historical-ownership.js';
 import { CODEX_MIGRATION_SCHEMA } from './codex-plugin/inventory.js';
 import { golangManagedFiles, golangOwnedFiles } from './packs/golang/files.js';
@@ -21,6 +22,7 @@ import {
   typescriptOwnedFiles,
   typescriptPackages,
 } from './packs/typescript/files.js';
+import { PROJECT_GUIDE_FILES } from './schema-layouts.js';
 // Re-export shared types from packs/types.ts (breaks circular dependency)
 export type {
   FileDefinition,
@@ -28,7 +30,7 @@ export type {
   ManagedFileDefinition,
   ProjectContext,
 } from './packs/types.js';
-import { CURSOR_COMMAND_WRAPPERS, CURSOR_RULE_WRAPPERS } from './cursor-wrappers.js';
+import { CURSOR_RULE_WRAPPERS } from './cursor-wrappers.js';
 import {
   dirGlobExcludeMerge,
   durableNamespaceDirectories,
@@ -43,7 +45,7 @@ import type {
   ManagedFileDefinition,
   ProjectContext,
 } from './packs/types.js';
-import { CURSOR_HOOKS, SETTINGS_HOOKS } from './templates/config.js';
+import { CURSOR_HOOKS, RETIRED_REPLY_HOOK, SETTINGS_HOOKS } from './templates/config.js';
 import { AGENTS_MD_LINK, CLAUDE_MD_IMPORT_BLOCK } from './templates/content.js';
 import { SAFEWORD_ENROLLMENT_MARKER_CONTENT } from './utils/configured-paths.js';
 import { getTemplatesDirectory, readFile, readFileSafe } from './utils/fs.js';
@@ -52,7 +54,76 @@ import { MCP_SERVERS } from './utils/install.js';
 import { assignOrPrune } from './utils/json-merge.js';
 import { VERSION } from './version.js';
 
-export const PLANNING_DATA_GUIDE_PATH = '.safeword/guides/data-architecture-guide.md';
+function previousSettingsHooks(event: string): unknown[] {
+  const entries = acceptedHistoricalHookEntries(event);
+  if (event === 'SessionStart') entries.push(RETIRED_REPLY_HOOK);
+  return entries;
+}
+
+/** Shared native package layout; these are bundle paths, not project installs. */
+export const PORTABLE_PLUGIN_LAYOUT = {
+  manifest: 'plugin.json',
+  hooks: 'hooks.json',
+  hooksSchema: 'https://agent-plugins.org/schemas/1.1.0/hooks.schema.json',
+  manifestWithHooks: 'https://agent-plugins.org/schemas/1.1.0/plugin.schema.json',
+  manifestSchema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+  skills: 'skills',
+  catalogue: 'catalogue.json',
+  runtime: 'runtime/cli.js',
+  templates: 'templates',
+} as const;
+
+export const ANTIGRAVITY_PROFILE_LAYOUT = {
+  plugin: '.gemini/config/plugins/safeword',
+  state: '.gemini/config/safeword',
+} as const;
+
+/** Codex-native discovery resources; portable hosts retain their own registrations. */
+export { CODEX_WORKFLOW_LAYOUT } from './schema-layouts.js';
+
+/** Profile-owned state for native Cursor CLI conformance. */
+export const CURSOR_CLI_PROFILE_LAYOUT = {
+  enrollments: 'safeword/enrollments/cursor-cli',
+  activations: 'safeword/activations/cursor-cli',
+  profileLock: 'safeword/profile-mutation.lock',
+} as const;
+
+/** Native Cursor extension; workflow skills remain in the portable core. */
+export const CURSOR_PLUGIN_LAYOUT = {
+  directory: 'cursor-plugin',
+  manifest: '.cursor-plugin/plugin.json',
+  hooks: 'hooks/hooks.json',
+  dispatcher: 'runtime/dispatch.js',
+  runtime: 'runtime/cli.js',
+  templates: 'templates',
+} as const;
+
+/** Isolated native SDK carrier; content and policy remain in the portable core. */
+export const OPENCODE_V2_PLUGIN_LAYOUT = {
+  directory: 'opencode-v2-plugin',
+  releaseDigest: 'opencode-v2-plugin.sha256',
+  manifest: 'package.json',
+  entry: 'index.js',
+  dispatcher: 'runtime/dispatch.js',
+  workers: 'workers.json',
+  commands: 'commands.json',
+  enrollments: 'safeword/enrollment-v2',
+  activation: 'safeword/activation-v2',
+  lock: 'safeword/profile-mutation.lock',
+  skills: PORTABLE_PLUGIN_LAYOUT.skills,
+  catalogue: PORTABLE_PLUGIN_LAYOUT.catalogue,
+  runtime: PORTABLE_PLUGIN_LAYOUT.runtime,
+  templates: PORTABLE_PLUGIN_LAYOUT.templates,
+} as const;
+
+export const CONFORMANCE_RUN_LAYOUT = {
+  directory: '.safeword/state/conformance-runs-v1',
+  activation: OPENCODE_V2_PLUGIN_LAYOUT.activation,
+  key: 'safeword/conformance-integrity.key',
+  heads: 'safeword/conformance-heads-v1',
+} as const;
+
+export const PROJECT_MUTATION_LOCK = '.safeword/project-mutation.lock';
 
 /** Closed planning-template classifier; registered templates stay literal for catalogue extraction. */
 export const PLANNING_CONTRACT_TEMPLATE_PATHS = {
@@ -214,10 +285,25 @@ const CURSOR_RULE_WRAPPER_OWNED_FILES: Record<string, FileDefinition> = Object.f
 );
 
 const CURSOR_COMMAND_WRAPPER_OWNED_FILES: Record<string, FileDefinition> = Object.fromEntries(
-  CURSOR_COMMAND_WRAPPERS.map(wrapper => [
-    `.cursor/commands/${wrapper.name}.md`,
-    { template: `commands/${wrapper.name}.md` },
-  ]),
+  [
+    'pr-readiness',
+    'bdd',
+    'debug',
+    'demand-research',
+    'quality-review',
+    'finish-review',
+    'audit',
+    'closeout',
+    'refactor',
+    'retro',
+    'spike',
+    'testing',
+    'explain',
+    'verify',
+    'review-spec',
+    'cleanup-zombies',
+    'lint',
+  ].map(name => [`.cursor/commands/${name}.md`, { template: `commands/${name}.md` }]),
 );
 
 const CURSOR_SHARED_SKILL_FILES = [
@@ -250,11 +336,9 @@ const CURSOR_SHARED_SKILL_FILES = [
   'retro-filer/SKILL.md',
   'review-spec/SKILL.md',
   'review-spec/REVIEW.md',
-  'self-review/SKILL.md',
   'spike/SKILL.md',
   'tdd-review/SKILL.md',
   'testing/SKILL.md',
-  'ticket-system/SKILL.md',
   'verify/SKILL.md',
 ] as const;
 
@@ -358,6 +442,7 @@ export const SAFEWORD_TRANSIENT_PATHS: readonly string[] = [
   // dirty tree, and quarantined bytes are recovery material, not source.
   '.safeword/claude-plugin/',
   '.safeword/state/reviews/',
+  `${CONFORMANCE_RUN_LAYOUT.directory}/`,
   '.safeword/state/scenario-handoff/',
   ...['.project', '.safeword-project'].flatMap(root =>
     NAMESPACE_TRANSIENT_BASENAMES.map(name => `${root}/${name}`),
@@ -607,19 +692,6 @@ function boundaryShimPatch(at: 'commit' | 'push'): TextPatchDefinition {
 }
 
 /** The canonical schema is plugin-only for Codex. */
-const TERMINAL_HANDOFF_CONTRACT_MARKERS = [
-  "TERMINAL_HANDOFF_CONTRACT_VERSION = 'terminal-handoff/v1'",
-  "'concrete choice'",
-  "'recommendation'",
-  "'controlling reason'",
-  "'material tradeoff or consequences'",
-  "'exact reply'",
-  "role: 'Action'",
-  "objectRole: 'Object'",
-  "optionalReasonPrefix: 'Required because'",
-  'evaluateDecisionBriefCompliance',
-] as const;
-
 export const SAFEWORD_SCHEMA: SafewordSchema = {
   version: VERSION,
   codexMigration: CODEX_MIGRATION_SCHEMA,
@@ -675,6 +747,7 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
 
   // Files to delete on upgrade (renamed or removed in newer versions)
   deprecatedFiles: [
+    '.safeword/hooks/session-reply-format.ts',
     '.safeword/templates/user-stories-template.md',
     // Consolidated into planning-guide.md and testing-guide.md (v0.8.0)
     '.safeword/guides/development-workflow.md',
@@ -749,6 +822,18 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/.gherkin-lintrc',
     // Merged into session-auto-upgrade.ts — check + apply now run in one pass (XQ9CXA)
     '.safeword/hooks/session-update-check.ts',
+    // Retired legacy template, dormant Cursor nudge adapter, and duplicate JS bypass warn hook
+    '.safeword/templates/feature-spec-template.md',
+    '.safeword/hooks/cursor/post-tool-skill-nudge.ts',
+    '.safeword/hooks/post-tool-bypass-warn.ts',
+    '.safeword/hooks/lib/retrospective-gate.ts',
+    '.safeword/hooks/lib/retrospective-annotation.ts',
+    '.claude/skills/self-review/SKILL.md',
+    '.safeword/skills/self-review/SKILL.md',
+    '.cursor/commands/self-review.md',
+    '.claude/skills/ticket-system/SKILL.md',
+    '.safeword/skills/ticket-system/SKILL.md',
+    '.cursor/rules/safeword-ticket-system.mdc',
     // Legacy Codex assets are intentionally absent. Generic maintenance must
     // preserve them until explicit, proof-gated migration finalization.
   ],
@@ -792,6 +877,10 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.claude/skills/safeword-quality-reviewing',
     '.claude/skills/safeword-refactoring',
     '.claude/skills/safeword-bdd-orchestrating',
+    '.claude/skills/self-review',
+    '.safeword/skills/self-review',
+    '.claude/skills/ticket-system',
+    '.safeword/skills/ticket-system',
     // Legacy Codex skill directories remain until explicit migration finalization.
   ],
 
@@ -888,6 +977,7 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/lib/namespace-root.ts': { template: 'hooks/lib/namespace-root.ts' },
     '.safeword/hooks/lib/project-directory.ts': { template: 'hooks/lib/project-directory.ts' },
     '.safeword/hooks/lib/child-exit.ts': { template: 'hooks/lib/child-exit.ts' },
+    '.safeword/hooks/lib/behavior-contract.ts': { template: 'hooks/lib/behavior-contract.ts' },
     '.safeword/hooks/lib/drain-retro-spool.ts': { template: 'hooks/lib/drain-retro-spool.ts' },
     '.safeword/hooks/lib/retro-draft-spool.ts': { template: 'hooks/lib/retro-draft-spool.ts' },
     '.safeword/hooks/lib/retro-debug.ts': { template: 'hooks/lib/retro-debug.ts' },
@@ -900,14 +990,13 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
       template: 'hooks/lib/skill-invocation-log.ts',
     },
     '.safeword/hooks/lib/parse-annotation.ts': { template: 'hooks/lib/parse-annotation.ts' },
-    '.safeword/hooks/lib/retrospective-gate.ts': { template: 'hooks/lib/retrospective-gate.ts' },
     '.safeword/hooks/lib/safeword-cli.ts': { template: 'hooks/lib/safeword-cli.ts' },
-    '.safeword/hooks/lib/retrospective-annotation.ts': {
-      template: 'hooks/lib/retrospective-annotation.ts',
-    },
     '.safeword/hooks/lib/jtbd.ts': { template: 'hooks/lib/jtbd.ts' },
     '.safeword/hooks/lib/phase-provenance.ts': { template: 'hooks/lib/phase-provenance.ts' },
     '.safeword/hooks/lib/impl-plan.ts': { template: 'hooks/lib/impl-plan.ts' },
+    '.safeword/hooks/lib/architecture-review-gate.ts': {
+      template: 'hooks/lib/architecture-review-gate.ts',
+    },
     '.safeword/hooks/lib/project-knowledge.ts': { template: 'hooks/lib/project-knowledge.ts' },
     '.safeword/hooks/lib/principle-trace.ts': { template: 'hooks/lib/principle-trace.ts' },
     '.safeword/hooks/lib/plan-gate.ts': { template: 'hooks/lib/plan-gate.ts' },
@@ -969,9 +1058,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/session-safeword-context.ts': {
       template: 'hooks/session-safeword-context.ts',
     },
-    '.safeword/hooks/session-reply-format.ts': {
-      template: 'hooks/session-reply-format.ts',
-    },
     '.safeword/hooks/session-codex-start.ts': {
       template: 'hooks/session-codex-start.ts',
       // Packaged by the CLI for native Codex dispatch, but no longer copied
@@ -1016,9 +1102,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     },
     '.safeword/hooks/post-tool-skill-nudge.ts': {
       template: 'hooks/post-tool-skill-nudge.ts',
-    },
-    '.safeword/hooks/post-tool-bypass-warn.ts': {
-      template: 'hooks/post-tool-bypass-warn.ts',
     },
     '.safeword/hooks/pre-tool-quality.ts': {
       template: 'hooks/pre-tool-quality.ts',
@@ -1080,61 +1163,8 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.claude/agents/safeword-reviewer.md': { template: 'agents/safeword-reviewer.md' },
     '.cursor/agents/safeword-reviewer.md': { template: 'agents/safeword-reviewer.md' },
 
-    // Guides
-    '.safeword/guides/architecture-guide.md': {
-      template: 'guides/architecture-guide.md',
-    },
-    '.safeword/guides/self-report-filing.md': {
-      template: 'guides/self-report-filing.md',
-    },
-    '.safeword/guides/retro.md': {
-      template: 'guides/retro.md',
-    },
-    '.safeword/guides/cold-start-check.md': {
-      template: 'guides/cold-start-check.md',
-    },
-    '.safeword/guides/context-files-guide.md': {
-      template: 'guides/context-files-guide.md',
-    },
-    [PLANNING_DATA_GUIDE_PATH]: {
-      template: 'guides/data-architecture-guide.md',
-    },
-    '.safeword/guides/interface-contract-guide.md': {
-      template: 'guides/interface-contract-guide.md',
-    },
-    '.safeword/guides/design-doc-guide.md': {
-      template: 'guides/design-doc-guide.md',
-    },
-    '.safeword/guides/learning-extraction.md': {
-      template: 'guides/learning-extraction.md',
-    },
-    '.safeword/guides/llm-writing-guide.md': {
-      template: 'guides/llm-writing-guide.md',
-    },
-    '.safeword/guides/llm-evals-guide.md': {
-      template: 'guides/llm-evals-guide.md',
-    },
-    '.safeword/guides/planning-guide.md': {
-      template: 'guides/planning-guide.md',
-    },
-    '.safeword/guides/release-recovery-guide.md': {
-      template: 'guides/release-recovery-guide.md',
-    },
-    '.safeword/guides/measurement-design-guide.md': {
-      template: 'guides/measurement-design-guide.md',
-    },
-    '.safeword/guides/skill-eval-optimization-guide.md': {
-      template: 'guides/skill-eval-optimization-guide.md',
-    },
-    '.safeword/guides/testing-guide.md': {
-      template: 'guides/testing-guide.md',
-    },
-    '.safeword/guides/verification-lanes-guide.md': {
-      template: 'guides/verification-lanes-guide.md',
-    },
-    '.safeword/guides/zombie-process-cleanup.md': {
-      template: 'guides/zombie-process-cleanup.md',
-    },
+    // Guides share their schema declarations with package resource rendering.
+    ...PROJECT_GUIDE_FILES,
 
     // Templates
     '.safeword/templates/architecture-template.md': {
@@ -1151,9 +1181,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     },
     '.safeword/templates/ticket-template.md': {
       template: 'doc-templates/ticket-template.md',
-    },
-    '.safeword/templates/feature-spec-template.md': {
-      template: 'doc-templates/feature-spec-template.md',
     },
     // Per-ticket impl-plan.md scaffold (ticket XDNSZA) — authored at
     // the plan-implementation phase, validated by the stop hook's impl-plan gate.
@@ -1192,6 +1219,7 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     },
 
     // Scripts
+    '.safeword/scripts/audit.sh': { template: 'scripts/audit.sh' },
     '.safeword/scripts/bisect-test-pollution.sh': {
       template: 'scripts/bisect-test-pollution.sh',
     },
@@ -1264,9 +1292,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.claude/skills/bdd/VERIFY.md': {
       template: 'skills/bdd/VERIFY.md',
     },
-    '.claude/skills/ticket-system/SKILL.md': {
-      template: 'skills/ticket-system/SKILL.md',
-    },
     // Claude skills — Cursor-side action commands (manual-only on Cursor).
     // Claude invocation is configured independently: `disable-model-invocation`
     // makes a skill slash-command-only, while `user-invocable: false` reserves an
@@ -1279,7 +1304,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.claude/skills/closeout/SKILL.md': { template: 'skills/closeout/SKILL.md' },
     '.claude/skills/audit/SKILL.md': { template: 'skills/audit/SKILL.md' },
     '.claude/skills/explain/SKILL.md': { template: 'skills/explain/SKILL.md' },
-    '.claude/skills/self-review/SKILL.md': { template: 'skills/self-review/SKILL.md' },
     '.claude/skills/review-spec/SKILL.md': {
       template: 'skills/review-spec/SKILL.md',
     },
@@ -1313,14 +1337,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
 
     // Cursor commands (Cursor needs explicit commands for all action capabilities)
     ...CURSOR_COMMAND_WRAPPER_OWNED_FILES,
-    '.cursor/commands/explain.md': { template: 'commands/explain.md' },
-    '.cursor/commands/verify.md': { template: 'commands/verify.md' },
-    '.cursor/commands/self-review.md': { template: 'commands/self-review.md' },
-    '.cursor/commands/review-spec.md': { template: 'commands/review-spec.md' },
-    '.cursor/commands/cleanup-zombies.md': {
-      template: 'commands/cleanup-zombies.md',
-    },
-    '.cursor/commands/lint.md': { template: 'commands/lint.md' },
 
     // Cursor hooks adapters - TypeScript with Bun runtime
     '.safeword/hooks/cursor/after-file-edit.ts': {
@@ -1337,9 +1353,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     },
     '.safeword/hooks/cursor/post-tool-quality.ts': {
       template: 'hooks/cursor/post-tool-quality.ts',
-    },
-    '.safeword/hooks/cursor/post-tool-skill-nudge.ts': {
-      template: 'hooks/cursor/post-tool-skill-nudge.ts',
     },
     '.safeword/hooks/cursor/stop.ts': { template: 'hooks/cursor/stop.ts' },
   },
@@ -1458,7 +1471,7 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
           const withoutCurrentHooks = filterOutEquivalentSafewordHooks(eventHooks, newHooks);
           const nonSafewordHooks = filterOutSafewordHooks(
             withoutCurrentHooks,
-            acceptedHistoricalHookEntries(event),
+            previousSettingsHooks(event),
           );
           mergedHooks[event] = [...nonSafewordHooks, ...newHooks];
         }
@@ -1477,7 +1490,7 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
           );
           const nonSafewordHooks = filterOutSafewordHooks(
             withoutCurrentHooks,
-            acceptedHistoricalHookEntries(event),
+            previousSettingsHooks(event),
           );
           if (nonSafewordHooks.length > 0) {
             cleanedHooks[event] = nonSafewordHooks;
@@ -1677,34 +1690,7 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
       requires: SHARED_FILING_INVARIANTS,
     },
     'packages/cli/templates/hooks/lib/quality.ts': {
-      // Cursor's stop hook imports QUALITY_REVIEW_MESSAGE. The grammar, renderer,
-      // and evaluator exports keep proactive wording and Stop validation coupled;
-      // requiring individual labels here would create a second grammar source.
-      requires: [
-        'QUALITY_REVIEW_MESSAGE',
-        // prompt-questions.ts imports all three pre-response pointers; the Stop
-        // header composes the bare rule inline. Removing any one forks the
-        // reply-shape vocabulary back across two hooks.
-        'REPLY_FORMAT_LEAD_RULE',
-        'REPLY_FORMAT_LEAD',
-        'REPLY_FORMAT_REMINDER',
-        'DECISION_BRIEF_GRAMMAR',
-        'GENERIC_REVIEW_EVIDENCE',
-        'renderDecisionBriefContract',
-        'renderDecisionBriefCorrection',
-        'evaluateDecisionBriefCompliance',
-        'getQualityEvidence',
-        ...TERMINAL_HANDOFF_CONTRACT_MARKERS,
-      ],
-    },
-    'plugin/runtime/hooks/lib/quality.ts': {
-      requires: [...TERMINAL_HANDOFF_CONTRACT_MARKERS],
-    },
-    'packages/cli/codex-plugin/templates/hooks/lib/quality.ts': {
-      requires: [...TERMINAL_HANDOFF_CONTRACT_MARKERS],
-    },
-    '.safeword/hooks/lib/quality.ts': {
-      requires: [...TERMINAL_HANDOFF_CONTRACT_MARKERS],
+      requires: ['QUALITY_REVIEW_MESSAGE', 'GENERIC_REVIEW_EVIDENCE', 'getQualityEvidence'],
     },
     'packages/cli/templates/doc-templates/test-definitions-feature.md': {
       // Canonical test-definitions.md format. Rule grouping (Gherkin 6+
