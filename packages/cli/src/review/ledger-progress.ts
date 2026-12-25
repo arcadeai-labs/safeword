@@ -18,8 +18,13 @@ export function recordedRows(content: string): number[] {
     .flatMap((line, index) => (parseCheckboxAnnotation(line.trimEnd())?.checked ? [index] : []));
 }
 
-// TDD.md has the author add this section once the scenarios are finished. Only its open row may
-// follow the heading. Everything before it still has to match the reviewed ledger.
+// test-definitions-feature.md puts this sentence above the cleanup row.
+const CLEANUP_GUIDANCE =
+  'At implement-exit, record the cross-scenario refactor commit or `skip: <reason>` when the feature has two or more R/G/R loops.';
+
+// TDD.md has the author add this section once the scenarios are finished. Only its open row, with
+// or without the template's sentence, may follow the heading. Everything before it still has to
+// match the reviewed ledger.
 function withoutAddedCleanup(ledger: string): string[] {
   const lines = ledger.split('\n');
   const skipped = computeSkipMask(lines);
@@ -27,8 +32,8 @@ function withoutAddedCleanup(ledger: string): string[] {
     (line, index) =>
       !skipped.at(index) && parseHeading(line)?.text === 'Feature-level cross-scenario refactor',
   );
-  const added = lines.slice(start + 1).join('\n');
-  if (start === -1 || added.trim() !== '- [ ] cross-scenario') return [];
+  const added = lines.slice(start + 1).filter(line => line.trim() !== CLEANUP_GUIDANCE);
+  if (start === -1 || added.join('\n').trim() !== '- [ ] cross-scenario') return [];
   // The author may have added up to two line breaks before the heading. Keep any others, which
   // were there when the ledger was reviewed.
   const reviewed = `${lines.slice(0, start).join('\n')}\n`;

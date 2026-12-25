@@ -3601,8 +3601,8 @@ var init_historical_catalogue_generated = __esm(() => {
         ".claude/skills/audit/SKILL.md": "379473dba1ec5a9322adcc4f46a827811b1caa90991cd7b6a14c32234515332c",
         ".claude/skills/bdd/DISCOVERY.md": "27681dc600d4eec5f08f1b747edb6348709a0e661eb74f0ff8c6d01ce86395e5",
         ".claude/skills/bdd/DONE.md": "e9f22430341cf225eaf58ef6335720c5033cb8f6779425d5740adc0ff80a5f60",
-        ".claude/skills/bdd/PLAN_EXECUTION.md": "b32e1b0778773165d0a66bd49d0a57ffc7653c8707381d89090268b3dc56853d",
-        ".claude/skills/bdd/PLAN_IMPLEMENTATION.md": "da25a09d6caa34f1e1f7ff3e33c64c5c4a59797145a0c6346b5efec46193f62b",
+        ".claude/skills/bdd/PLAN_EXECUTION.md": "e3dd61d5a872a13e41bfd7392c365808c695e3a680e7a813ad00499e167a6b47",
+        ".claude/skills/bdd/PLAN_IMPLEMENTATION.md": "5fabd508f3f426d4932de4f7c3dfff0615e53b9f6444cad09d791012761afcf9",
         ".claude/skills/bdd/SCENARIO_GATE.md": "777dafcc0757688a60c275c4bf02eb02f21f0913e5442e3e0ce4d49d1cafd61c",
         ".claude/skills/bdd/SCENARIOS.md": "048ad94ed959db1d2b4509c8f73e5ad6be8e00960447f88539128a248399d578",
         ".claude/skills/bdd/SKILL.md": "7bafd711b1c4652b5c7ac89daa44f1b3dc76d49bc47092538d42ba1d8d2792ca",
@@ -3625,7 +3625,7 @@ var init_historical_catalogue_generated = __esm(() => {
         ".claude/skills/refactor/SKILL.md": "a51a858fb13b50cbc86789edbde8a39e364b5cdd7d5d3b025d555d90b221760e",
         ".claude/skills/retro-filer/SKILL.md": "096580bed96c794684ae91a686e61be308be6c54086d2839b41be8d2b49029ce",
         ".claude/skills/retro/SKILL.md": "b6e4e298157182a4b89f1bf523e58af7059a31222050fb832bdab7cb9152a5a5",
-        ".claude/skills/review-spec/REVIEW.md": "a0286ca0a493d27a53e334ac020061226e279fce30f1d706dd59ae0787ba2b0f",
+        ".claude/skills/review-spec/REVIEW.md": "9a501ac9b7b545d33ee1053544fc196045e1a871e6939d5c5515477c7143a26d",
         ".claude/skills/review-spec/SKILL.md": "a239c92a3332d8cc2eda96cfab02643f35e6d04cc9d323b066fe3116e0ddbca7",
         ".claude/skills/self-review/SKILL.md": "ad2be508b31643507792ca708d018532b1343ac3c24b95b77b972df62c48f2d0",
         ".claude/skills/spike/SKILL.md": "905aab56037ad5a258bafa91cb2ebf05cff1acffbc9e1fd6f7a1f27230672f37",
@@ -38426,11 +38426,11 @@ var init_contracts_generated = __esm(() => {
     },
     "plan-implementation": {
       relativePath: "templates/skills/bdd/PLAN_IMPLEMENTATION.md",
-      sha256: "da25a09d6caa34f1e1f7ff3e33c64c5c4a59797145a0c6346b5efec46193f62b"
+      sha256: "5fabd508f3f426d4932de4f7c3dfff0615e53b9f6444cad09d791012761afcf9"
     },
     "plan-execution": {
       relativePath: "templates/skills/bdd/PLAN_EXECUTION.md",
-      sha256: "b32e1b0778773165d0a66bd49d0a57ffc7653c8707381d89090268b3dc56853d"
+      sha256: "e3dd61d5a872a13e41bfd7392c365808c695e3a680e7a813ad00499e167a6b47"
     }
   };
 });
@@ -38460,7 +38460,7 @@ function readPlanningAuthor(root, phase, identity, verifyWholeCopy = true) {
   return bytes.toString("utf8");
 }
 function packagedPlanningAuthor(phase, verifyWholeCopy = true) {
-  const copies = typeof { "product-plan": { relativePath: "skills/bdd/references/DISCOVERY.md", sha256: "e720dc98aff1b513f93cc248bbe93ee4606cd1100a1de94b968ff106b5b521d7" }, "plan-implementation": { relativePath: "skills/bdd/references/PLAN_IMPLEMENTATION.md", sha256: "1a39b283115a57a5006cf64dd4bf50dfc8751d716990b8343467ec2be426cf84" }, "plan-execution": { relativePath: "skills/bdd/references/PLAN_EXECUTION.md", sha256: "a62308bd8035d1ee7da2d130331bf46214c733b485c639f2610c3b4d2f723fb3" } } === "object" ? { "product-plan": { relativePath: "skills/bdd/references/DISCOVERY.md", sha256: "e720dc98aff1b513f93cc248bbe93ee4606cd1100a1de94b968ff106b5b521d7" }, "plan-implementation": { relativePath: "skills/bdd/references/PLAN_IMPLEMENTATION.md", sha256: "1a39b283115a57a5006cf64dd4bf50dfc8751d716990b8343467ec2be426cf84" }, "plan-execution": { relativePath: "skills/bdd/references/PLAN_EXECUTION.md", sha256: "a62308bd8035d1ee7da2d130331bf46214c733b485c639f2610c3b4d2f723fb3" } } : PLANNING_AUTHOR_COPIES;
+  const copies = typeof { "product-plan": { relativePath: "skills/bdd/references/DISCOVERY.md", sha256: "e720dc98aff1b513f93cc248bbe93ee4606cd1100a1de94b968ff106b5b521d7" }, "plan-implementation": { relativePath: "skills/bdd/references/PLAN_IMPLEMENTATION.md", sha256: "915a028399e688459f8420ddd14d1f67d5cce64bb005f79bfbc3535da736db92" }, "plan-execution": { relativePath: "skills/bdd/references/PLAN_EXECUTION.md", sha256: "f560e934243caa98866aefc7d28599afd3b391adaf16316578a260e35db0eeee" } } === "object" ? { "product-plan": { relativePath: "skills/bdd/references/DISCOVERY.md", sha256: "e720dc98aff1b513f93cc248bbe93ee4606cd1100a1de94b968ff106b5b521d7" }, "plan-implementation": { relativePath: "skills/bdd/references/PLAN_IMPLEMENTATION.md", sha256: "915a028399e688459f8420ddd14d1f67d5cce64bb005f79bfbc3535da736db92" }, "plan-execution": { relativePath: "skills/bdd/references/PLAN_EXECUTION.md", sha256: "f560e934243caa98866aefc7d28599afd3b391adaf16316578a260e35db0eeee" } } : PLANNING_AUTHOR_COPIES;
   return readPlanningAuthor(packageRoot(), phase, copies[phase], verifyWholeCopy);
 }
 function assertActivePlanningAuthorCopy(cwd, phase) {
@@ -70385,9 +70385,9 @@ function withoutAddedCleanup(ledger) {
 `);
   const skipped = computeSkipMask(lines);
   const start = lines.findLastIndex((line, index) => !skipped.at(index) && parseHeading(line)?.text === "Feature-level cross-scenario refactor");
-  const added = lines.slice(start + 1).join(`
-`);
-  if (start === -1 || added.trim() !== "- [ ] cross-scenario")
+  const added = lines.slice(start + 1).filter((line) => line.trim() !== CLEANUP_GUIDANCE);
+  if (start === -1 || added.join(`
+`).trim() !== "- [ ] cross-scenario")
     return [];
   const reviewed = `${lines.slice(0, start).join(`
 `)}
@@ -70454,6 +70454,7 @@ function acceptedLedger(cwd, ticket, file, content, { digest, recordedRows: reco
   }
   return;
 }
+var CLEANUP_GUIDANCE = "At implement-exit, record the cross-scenario refactor commit or `skip: <reason>` when the feature has two or more R/G/R loops.";
 var init_ledger_progress = __esm(() => {
   init_ledger_git();
   init_parse_annotation();
@@ -70669,7 +70670,8 @@ function beforeScenarioProgress(packet, progress) {
   if (!ledger)
     return packet;
   const ticket = nodePath68.resolve(cwd, nodePath68.dirname(ledger.path), "ticket.md");
-  if (parseTicketMetadata(readFileSync44(ticket, "utf8")).metadata.phase !== "implement")
+  const { phase } = parseTicketMetadata(readFileSync44(ticket, "utf8")).metadata;
+  if (phase !== "implement" && phase !== "verify" && phase !== "done")
     return packet;
   return {
     ...packet,

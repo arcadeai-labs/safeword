@@ -255,6 +255,8 @@ the sole work target and the accepted plans and scenarios as bounded context:
 SAFEWORD_REVIEW_PROGRESS=1 bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.4/runtime/cli.js" review run plan-execution --agent-handoff --json --context ticket-path/spec.md ticket-path/ticket.md feature-file ticket-path/impl-plan.md principles-file personas-file surfaces-file dimensions-file-if-present testing-guide-file applicable-guide-files execution-plan-template-file -- ticket-path/execution-plan.md
 ```
 
+Leave out project code this feature will change. Editing it later cancels the approval.
+
 **The dispatch is authorized; skipping it is not your call.** The configured
 coordinator enforces `crossAgentReview` before provider dispatch, so do not
 stop and ask for consent in chat. Never pass credentials, customer data, or

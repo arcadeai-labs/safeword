@@ -575,6 +575,38 @@ it.each([
     expect(status(cleanup(`[x] cross-scenario ${sha}`))).toBe('approved');
     expect(status(cleanup('[x] cross-scenario skip: no shared cleanup'))).toBe('approved');
 
+    // The template Safeword installs has a sentence above the row.
+    const template = readFileSync(
+      new URL('../../templates/doc-templates/test-definitions-feature.md', import.meta.url),
+      'utf8',
+    );
+    const section = template.slice(template.indexOf('## Feature-level cross-scenario refactor'));
+    const shipped = (row: string) =>
+      [done, section.replace('[ ] cross-scenario', () => row).replaceAll('\n', () => eol)].join(
+        eol,
+      );
+    expect(section).toContain('At implement-exit');
+    expect(status(shipped('[ ] cross-scenario'))).toBe('approved');
+    expect(status(shipped(`[x] cross-scenario ${sha}`))).toBe('approved');
+    expect(status(shipped('[x] cross-scenario skip: no shared cleanup'))).toBe('approved');
+
+    // The checklist stays approved while the ticket is checked and closed.
+    const implementing = readFileSync(file, 'utf8');
+    for (const [phase, expected] of [
+      ['verify', 'approved'],
+      ['done', 'approved'],
+      ['plan-execution', 'stale'],
+    ] as const) {
+      writeFileSync(
+        file,
+        implementing.replace('phase: implement', () => `phase: ${phase}`),
+      );
+      expect(status(done)).toBe(expected);
+      expect(status(shipped('[x] cross-scenario skip: no shared cleanup'))).toBe(expected);
+      expect(status(`${done}${eol}Extra obligation${eol}`)).toBe('stale');
+    }
+    writeFileSync(file, implementing);
+
     // Without a line break first, it joins the last line of text and is not a section.
     const joined = done + cleanup('[ ] cross-scenario').slice(done.length + eol.length);
     expect(status(joined)).toBe(ending === 'Notes: ' ? 'stale' : 'approved');
@@ -587,6 +619,8 @@ it.each([
       done.replace('skip: nothing to restructure', '0000000'),
       cleanup('[x] cross-scenario skip:'),
       cleanup('[x] cross-scenario 0000000'),
+      shipped('[ ] cross-scenario').replace('two or more', 'nine or more'),
+      shipped('[ ] cross-scenario').replace('- [ ]', () => `Extra obligation${eol}${eol}- [ ]`),
       `${cleanup('[ ] cross-scenario')}${eol}### Scenario: Unreviewed example${eol}`,
       `${cleanup('[ ] cross-scenario')}## Feature-level cross-scenario refactor${eol}Extra${eol}`,
     ])

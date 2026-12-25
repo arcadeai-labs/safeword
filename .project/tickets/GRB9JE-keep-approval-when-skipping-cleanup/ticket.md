@@ -8,11 +8,14 @@ created: 2026-12-24T21:37:08.365Z
 last_modified: 2026-12-24T21:46:00.000Z
 scope:
   - Ticking `REFACTOR skip: <reason>` during implementation keeps the scenarios approved, as ticking it with a commit already does.
-  - Adding the final `cross-scenario` cleanup section, and completing it with a commit or `skip: <reason>`, keeps them approved too.
+  - Adding the final `cross-scenario` cleanup section, and completing it with a commit or `skip: <reason>`, keeps them approved too. That includes the section as `test-definitions-feature.md` writes it, with a sentence above the row.
+  - Recorded progress keeps counting in the `verify` and `done` phases, where the edit check still runs.
   - The guide's warning about `RED skip:` no longer says every skip has this effect.
+  - The scenario and plan review guides say, in one line, not to attach project code the feature will change.
 out_of_scope:
   - "`RED skip:` and `GREEN skip:`. They still count as changes, because a skipped test is weaker evidence than the reviewer saw."
   - What a reviewer checks, and any other edit to the scenarios or checklist.
+  - The rule that changing an attached file cancels the approval. It is deliberate and has a test.
 done_when:
   - A test shows the real hook allows the next code edit after `REFACTOR skip:`, and it fails without the fix.
   - Tests show skipped RED or GREEN, empty reasons, unknown commits and extra text still count as changes.
@@ -48,4 +51,9 @@ Seen in `release-claude-4` and `release-codex-5` on 2026-12-24, right after each
 - 2026-12-24T23:09Z The real Codex build passed. Its five `REFACTOR skip:` rows and its `cross-scenario` skip all kept the scenarios approved.
 - 2026-12-24T23:40Z The real Claude build stopped at its $9 cap while closing its ticket. Its twelve `REFACTOR skip:` rows did not cost it the approval, but the cleanup section did, so this fix is incomplete. Reproduced both causes in a temporary test: the section as `test-definitions-feature.md` writes it, with a guidance sentence above the row, and any new row or section once the ticket is in `verify`. The exhaustive check missed both because it had neither the sentence nor the phase.
 - 2026-12-24T23:40Z The same build lost its approval once more for a different reason. It attached `task.mjs`, the file it was about to write, to its scenario review, so writing the feature made the approval out of date. That rule is deliberate and has a test, but the guide does not warn about it.
+- 2026-12-25T00:53Z The user chose "Finish and rerun": fix both causes and add a one-line warning to the guide in pull request 48, then run one more Claude build, up to $12.
+- 2026-12-25T01:01Z Claude had attached `task.mjs` to every implementation-plan and execution-plan review too, so the warning goes in all three review guides. Codex attached only what the guides list and never repeated a review for this reason.
+- 2026-12-25T01:09Z Fixed both causes, each with a test that failed first. The test reads the cleanup section from the shipped template, so the two cannot drift apart. Progress also counts in `done`, because the edit check runs there as well.
+- 2026-12-25T01:17Z Widened the exhaustive check with the template's sentence and ran it on 9.7 million short checklists. Recorded progress never lost approval, and no other edit kept it except from a blank checklist. It caught all 11 deliberate breaks, including the previous version of this code. It does not cover phases, which the unit tests do.
+- 2026-12-25T01:21Z Codex approved the change (review `53211b10-63b6-49e3-8ac3-524bd26b529f`). Reading the diff again, I corrected the new warning. It said that editing any attached file cancels the approval, which is wrong for the ticket: it is always attached, and routine updates to it are allowed. The warning now covers only project code, and Codex approved that version with no findings (review `9ce538c6-12cb-4be4-9edf-053dc4355bc5`).
 - 2026-12-24T22:14:55.049Z Phase: intake → implement

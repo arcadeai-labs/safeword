@@ -329,7 +329,7 @@ function scenarioRows(packet: ReviewPacket) {
 }
 
 // Manual handoffs have no signed owner decision to supply the original rows.
-// Only during implementation, try the same progress projection against the
+// Once implementation starts, try the same progress projection against the
 // signed review. Dispatch and the scenario decision still use the saved bytes.
 function beforeScenarioProgress(packet: ReviewPacket, progress?: ProgressPoint): ReviewPacket {
   if (progress?.reviewedLedger === undefined) return packet;
@@ -337,8 +337,8 @@ function beforeScenarioProgress(packet: ReviewPacket, progress?: ProgressPoint):
   const ledger = scenarioLedger(packet);
   if (!ledger) return packet;
   const ticket = nodePath.resolve(cwd, nodePath.dirname(ledger.path), 'ticket.md');
-  if (parseTicketMetadata(readFileSync(ticket, 'utf8')).metadata.phase !== 'implement')
-    return packet;
+  const { phase } = parseTicketMetadata(readFileSync(ticket, 'utf8')).metadata;
+  if (phase !== 'implement' && phase !== 'verify' && phase !== 'done') return packet;
   return {
     ...packet,
     logical_files: packet.logical_files.map(file =>
