@@ -64,7 +64,7 @@ describe('Test Suite 3: Conditional Setup for Python Projects', () => {
         createPythonProject(projectDirectory);
         initGitRepo(projectDirectory);
 
-        await runCli(['setup', '--agents', 'cursor'], { cwd: projectDirectory });
+        await runCli(['install', '--agents', 'cursor'], { cwd: projectDirectory });
 
         // BDD is core (Option A): the lane's step files are TypeScript, so the
         // TS toolchain comes along even in non-JS repos.
@@ -82,7 +82,7 @@ describe('Test Suite 3: Conditional Setup for Python Projects', () => {
         createPythonProject(projectDirectory);
         initGitRepo(projectDirectory);
 
-        await runCli(['setup', '--agents', 'cursor'], {
+        await runCli(['install', '--agents', 'cursor'], {
           cwd: projectDirectory,
           env: SKIP_INSTALL_ENV,
         });
@@ -105,7 +105,7 @@ describe('Test Suite 3: Conditional Setup for Python Projects', () => {
         createPythonProject(projectDirectory);
         initGitRepo(projectDirectory);
 
-        const result = await runCli(['setup', '--agents', 'cursor'], {
+        const result = await runCli(['install', '--agents', 'cursor'], {
           cwd: projectDirectory,
           env: SKIP_INSTALL_ENV,
         });
@@ -124,7 +124,7 @@ describe('Test Suite 3: Conditional Setup for Python Projects', () => {
         createPythonProject(projectDirectory);
         initGitRepo(projectDirectory);
 
-        await runCli(['setup', '--agents', 'cursor'], {
+        await runCli(['install', '--agents', 'cursor'], {
           cwd: projectDirectory,
           env: SKIP_INSTALL_ENV,
         });
@@ -145,7 +145,7 @@ describe('Test Suite 3: Conditional Setup for Python Projects', () => {
         createPythonProject(projectDirectory);
         initGitRepo(projectDirectory);
 
-        await runCli(['setup', '--agents', 'cursor'], {
+        await runCli(['install', '--agents', 'cursor'], {
           cwd: projectDirectory,
           env: SKIP_INSTALL_ENV,
         });
@@ -164,7 +164,7 @@ describe('Test Suite 3: Conditional Setup for Python Projects', () => {
         createPolyglotProject(projectDirectory);
         initGitRepo(projectDirectory);
 
-        const result = await runCli(['setup', '--agents', 'cursor'], {
+        const result = await runCli(['install', '--agents', 'cursor'], {
           cwd: projectDirectory,
           env: SKIP_INSTALL_ENV,
         });

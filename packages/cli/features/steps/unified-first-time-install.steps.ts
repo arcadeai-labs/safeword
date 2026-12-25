@@ -78,11 +78,7 @@ interface UnifiedInstallWorld extends SafewordWorld {
   legacyGuidancePath?: string;
   recoveryCommand?: string;
   unrelatedProfileBefore?: string;
-  architectureLegacyFlags?: string;
-  architectureCanonicalFlags?: string;
   architectureDocument?: string;
-  architectureLegacyOutcome?: ArchitectureRunOutcome;
-  architectureCanonicalOutcome?: ArchitectureRunOutcome;
   retiredFixtureRoots?: string[];
 }
 
@@ -1130,135 +1126,21 @@ Then(
 );
 
 Given(
-  'setup is a retained compatibility route for non-destructive install',
-  function (this: UnifiedInstallWorld) {
-    initializeHosts(this);
-  },
-);
-
-When('the user runs setup with yes', function (this: UnifiedInstallWorld) {
-  runRawCommand(this, ['setup', '--yes']);
-});
-
-Then(
-  'unified installation runs without inferring additional consent',
-  function (this: UnifiedInstallWorld) {
-    assertCommandDidNotFail(this);
-    assert.equal(readFileSync(requiredValue(this.claudeState, 'Claude state'), 'utf8'), 'enabled');
-    assert.equal(readFileSync(requiredValue(this.codexState, 'Codex state'), 'utf8'), 'enabled');
-  },
-);
-
-Then(
-  'compatibility guidance reports that yes is redundant and names install',
-  function (this: UnifiedInstallWorld) {
-    const envelope = JSON.parse(this.result.stdout) as {
-      findings?: { code?: string; message?: string; metadata?: Record<string, unknown> }[];
-    };
-    assert.equal(
-      envelope.findings?.some(
-        finding =>
-          finding.code === 'CLI_OPTION_REDUNDANT' &&
-          finding.message?.includes('--yes') === true &&
-          finding.metadata?.replacement === 'install',
-      ),
-      true,
-    );
-  },
-);
-
-Given(
   'the retained compatibility route {string} for {string}',
   function (this: UnifiedInstallWorld, alias: string, canonical: string) {
     this.compatibilityAlias = alias;
     this.compatibilityCanonical = canonical;
-    this.compatibilityRoute = compatibilityRoutes.find(route => {
-      const routeMatches = route.route === alias || route.route.endsWith(` ${alias}`);
-      const replacementMatches =
-        route.replacement === canonical || route.replacement.endsWith(` ${canonical}`);
-      return routeMatches && replacementMatches;
-    });
+    this.compatibilityRoute = compatibilityRoutes.find(
+      route => route.route === alias && route.replacement === canonical,
+    );
   },
 );
 
-/**
- * Operands required by an alias before Commander will dispatch it. Argument
- * validation runs ahead of the handler, so an alias missing a required operand
- * exits without compatibility guidance; supplying one exercises the route.
- */
-const ALIAS_REQUIRED_OPERANDS: Readonly<Record<string, readonly string[]>> = {
-  codify: ['NOSUCH'],
-  connect: ['unsupported-provider'],
-};
-
-function invokeOptionAlias(world: UnifiedInstallWorld, alias: string): boolean {
-  if (alias === '--stage' || alias === '--staged') {
-    createDivergentArchitectureFixture(world);
-    runRawCommand(world, ['project', 'architecture', alias]);
-    return true;
-  }
-  if (alias !== '--remove-legacy-hooks') return false;
-
-  initializeHosts(world);
-  for (const event of CODEX_PLUGIN_HOOK_EVENTS) {
-    recordCodexHookProof(event, world.hostEnvironment);
-  }
-  const argv = ['codex', 'migrate', alias];
-  runRawCommand(world, argv);
-  return true;
-}
-
-function assertCredentialIsolationInChild(world: UnifiedInstallWorld): void {
-  const observed = spawnSync(
-    process.execPath,
-    [
-      '-e',
-      'process.stdout.write(`${process.env.GITHUB_TOKEN ?? "unset"}|${process.env.GH_TOKEN ?? "unset"}`)',
-    ],
-    { env: fixtureProcessEnvironment(world), encoding: 'utf8' },
-  );
-  assert.equal(observed.status, 0, observed.stderr);
-  assert.equal(observed.stdout, 'unset|unset');
-}
-
-function assertOptionAliasResult(result: string, alias: string, canonical: string): void {
-  const envelope = JSON.parse(result) as {
-    schema_version?: number;
-    data?: { command?: string };
-    findings?: { code?: string; metadata?: { legacy?: string; replacement?: string } }[];
-  };
-  assert.equal(envelope.schema_version, 1, `${alias} did not return a result envelope`);
-  assert.equal(
-    envelope.findings?.some(
-      finding =>
-        finding.code === 'CLI_OPTION_DEPRECATED' &&
-        finding.metadata?.legacy === alias &&
-        canonical.endsWith(finding.metadata?.replacement ?? '\0'),
-    ),
-    true,
-    `${alias} did not dispatch with compatibility guidance: ${result}`,
-  );
-  if (alias === '--remove-legacy-hooks') {
-    assert.equal(envelope.data?.command, 'codex migrate --finalize');
-  }
-}
-
 When('the user invokes it', function (this: UnifiedInstallWorld) {
   const alias = requiredValue(this.compatibilityAlias, 'compatibility alias');
-  if (invokeOptionAlias(this, alias)) return;
   initializeHosts(this);
-  // Reproduce the credential-bearing developer/CI environment that exposed
-  // this fixture's former live-network leak. The fixture process boundary must
-  // remove it before exercising the reconcile alias.
-  if (alias === 'retro-reconcile') {
-    this.hostEnvironment = {
-      ...this.hostEnvironment,
-      GITHUB_TOKEN: `ghp_${'a'.repeat(36)}`,
-    };
-    assertCredentialIsolationInChild(this);
-  }
   const argv = alias === 'bare safeword' ? [] : alias.split(' ');
-  runRawCommand(this, [...argv, ...(ALIAS_REQUIRED_OPERANDS[alias] ?? [])]);
+  runRawCommand(this, argv);
 });
 
 Then(
@@ -1268,29 +1150,13 @@ Then(
     const canonical = requiredValue(this.compatibilityCanonical, 'canonical route');
     assertRetainedCompatibilityRoute(this);
 
-    if (alias.startsWith('--')) {
-      assertOptionAliasResult(this.result.stdout, alias, canonical);
-      return;
-    }
-
-    // Every alias must dispatch for real: the envelope proves the CLI accepted
-    // the spelling, and the deprecation finding proves which canonical route ran.
     const envelope = JSON.parse(this.result.stdout) as {
       schema_version?: number;
       findings?: { code?: string; metadata?: { replacement?: string } }[];
     };
     assert.equal(envelope.schema_version, 1, `${alias} did not return a result envelope`);
 
-    if (alias === 'retro-reconcile') {
-      const calls = readFileSync(requiredValue(this.githubLog, 'GitHub log'), 'utf8')
-        .trim()
-        .split('\n')
-        .filter(call => call.length > 0);
-      assert.equal(
-        calls.every(call => call.endsWith('|unset|unset')),
-        true,
-      );
-    } else if (alias === 'bare safeword') {
+    if (alias === 'bare safeword') {
       // Bare invocation is the default route, not a named alias, so it carries
       // no deprecation finding; it must still resolve to canonical status.
       assert.equal((envelope as { data?: { command?: string } }).data?.command, canonical);
@@ -1360,102 +1226,6 @@ Then('only its alternate spelling is marked as a compatibility alias', () => {
     true,
   );
 });
-
-Given('compatibility route {string}', function (this: UnifiedInstallWorld, alias: string) {
-  this.compatibilityAlias = alias;
-  initializeHosts(this);
-});
-
-function assertUnifiedInstallAlias(world: UnifiedInstallWorld, alias: string): void {
-  assert.ok(alias === 'setup' || alias === 'upgrade');
-  const project = requiredValue(world.projectRoot, 'project root');
-  assert.equal(existsSync(nodePath.join(project, '.safeword/enrolled')), true);
-  assert.equal(readFileSync(requiredValue(world.claudeState, 'Claude state'), 'utf8'), 'enabled');
-  assert.equal(readFileSync(requiredValue(world.codexState, 'Codex state'), 'utf8'), 'enabled');
-  assert.equal(directoryDigest(nodePath.join(project, '.cursor')), world.cursorBefore);
-}
-
-function assertPlanAlias(world: UnifiedInstallWorld, alias: string): void {
-  assert.equal(alias, 'diff');
-  const envelope = JSON.parse(world.result.stdout) as {
-    data?: {
-      operation?: string;
-      selected_agents?: string[];
-      plan?: { command?: string };
-    };
-  };
-  assert.equal(envelope.data?.operation, 'install');
-  assert.deepEqual(envelope.data?.selected_agents, []);
-  assert.equal(envelope.data?.plan?.command, 'install');
-  assert.equal(fixtureEffectDigest(world), world.fixtureBefore);
-}
-
-function assertProjectRemovalAlias(world: UnifiedInstallWorld, alias: string): void {
-  assert.ok(alias === 'remove' || alias === 'reset');
-  const envelope = JSON.parse(world.result.stdout) as {
-    data: {
-      plan: {
-        command: string;
-        id: string;
-        requires_confirmation: boolean;
-        effects: { destructive: unknown[] };
-      };
-    };
-    next_actions: { command: string }[];
-  };
-  assert.equal(envelope.data.plan.command, 'remove');
-  assert.equal(envelope.data.plan.requires_confirmation, true);
-  assert.match(envelope.data.plan.id, /^[a-f\d]{64}$/u);
-  assert.ok(envelope.data.plan.effects.destructive.length > 0);
-  assert.equal(
-    envelope.next_actions.some(action =>
-      action.command.startsWith('safeword remove --yes --plan '),
-    ),
-    true,
-  );
-  assert.equal(fixtureEffectDigest(world), world.fixtureBefore);
-}
-
-const compatibilityInvariantAssertions: Readonly<
-  Record<string, (world: UnifiedInstallWorld, alias: string) => void>
-> = {
-  'core Claude and Codex install while Cursor is omitted': assertUnifiedInstallAlias,
-  'core Claude and Codex converge while Cursor is omitted': assertUnifiedInstallAlias,
-  'selected effects are reported without mutation': assertPlanAlias,
-  'project-only removal requires an exact plan': assertProjectRemovalAlias,
-};
-
-When(
-  'its behavior is compared with {string}',
-  function (this: UnifiedInstallWorld, canonical: string) {
-    const alias = requiredValue(this.compatibilityAlias, 'compatibility alias');
-    this.compatibilityCanonical = canonical;
-    if (alias === 'setup' || alias === 'upgrade') {
-      runRawCommand(this, [alias]);
-      return;
-    }
-    if (alias === 'diff') {
-      this.fixtureBefore = fixtureEffectDigest(this);
-      runRawCommand(this, ['diff', 'install', '--agents', 'none']);
-      return;
-    }
-    runInstall(this, ['--agents', 'none']);
-    assert.equal(this.result.exitCode, 0, this.result.stderr || this.result.stdout);
-    this.fixtureBefore = fixtureEffectDigest(this);
-    runRawCommand(this, [alias]);
-  },
-);
-
-Then(
-  'the observable contract remains {string}',
-  function (this: UnifiedInstallWorld, invariant: string) {
-    const alias = requiredValue(this.compatibilityAlias, 'compatibility alias');
-    assertCommandDidNotFail(this);
-    const assertInvariant = compatibilityInvariantAssertions[invariant];
-    assert.ok(assertInvariant, `Unhandled compatibility invariant: ${invariant}`);
-    assertInvariant(this, alias);
-  },
-);
 
 Given(
   'canonical review run and codex clean-guidance commands',
@@ -1733,135 +1503,6 @@ Then(
     assert.equal(
       stagedArchitecturePaths(this).includes('.project/architecture.generated.md'),
       output === 'staged',
-    );
-  },
-);
-
-Given(
-  'a project with different worktree and index architecture',
-  function (this: UnifiedInstallWorld) {
-    createDivergentArchitectureFixture(this);
-  },
-);
-
-When(
-  'the user runs architecture with legacy flag {string}',
-  function (this: UnifiedInstallWorld, legacy: string) {
-    this.architectureLegacyFlags = legacy;
-    runRawCommand(this, ['project', 'architecture', legacy]);
-  },
-);
-
-Then(
-  'it behaves like canonical flags {string} and reports compatibility guidance',
-  function (this: UnifiedInstallWorld, canonical: string) {
-    const legacy = requiredValue(this.architectureLegacyFlags, 'legacy architecture flag');
-    assert.equal(this.result.exitCode, 0, this.result.stderr || this.result.stdout);
-    const envelope = JSON.parse(this.result.stdout) as {
-      findings?: { code?: string; metadata?: { legacy?: string; replacement?: string } }[];
-    };
-    assert.equal(
-      envelope.findings?.some(
-        finding =>
-          finding.code === 'CLI_OPTION_DEPRECATED' &&
-          finding.metadata?.legacy === legacy &&
-          finding.metadata?.replacement === canonical,
-      ),
-      true,
-      `${legacy} did not report ${canonical} as its canonical spelling: ${this.result.stdout}`,
-    );
-    assert.equal(
-      compatibilityRoutes.some(
-        route =>
-          route.route === `project architecture ${legacy}` &&
-          route.replacement === `project architecture ${canonical}`,
-      ),
-      true,
-    );
-  },
-);
-
-interface ArchitectureRunOutcome {
-  readonly document: string;
-  readonly baseline: string;
-  readonly staged: readonly string[];
-  readonly exitCode: number;
-}
-
-/** Run one architecture spelling in its own fresh fixture and record the effects. */
-function runArchitectureInFreshFixture(
-  world: UnifiedInstallWorld,
-  flags: string,
-): ArchitectureRunOutcome {
-  world.retiredFixtureRoots ??= [];
-  if (world.fixtureRoot !== undefined) world.retiredFixtureRoots.push(world.fixtureRoot);
-  createDivergentArchitectureFixture(world);
-  // Generate a Safeword-owned document from the worktree first: regeneration
-  // from the index is only observable against an existing owned document, and
-  // an unowned file is deliberately left untouched.
-  runRawCommand(world, ['project', 'architecture']);
-  assert.equal(world.result.exitCode, 0, world.result.stderr || world.result.stdout);
-  const baseline = readArchitectureDocument(world);
-  runRawCommand(world, [
-    'project',
-    'architecture',
-    ...flags.split(' ').filter(flag => flag.length > 0),
-  ]);
-  return {
-    document: readArchitectureDocument(world),
-    baseline,
-    staged: stagedArchitecturePaths(world),
-    exitCode: world.result.exitCode,
-  };
-}
-
-Given('divergent worktree and index inputs with an existing generated document', () => {
-  // Each spelling builds its own fixture in the comparison below so neither run
-  // can observe the other's effects.
-});
-
-When(
-  'legacy {string} and canonical {string} run in equivalent isolated fixtures',
-  function (this: UnifiedInstallWorld, legacy: string, canonical: string) {
-    this.architectureLegacyFlags = legacy;
-    this.architectureCanonicalFlags = canonical;
-    this.architectureLegacyOutcome = runArchitectureInFreshFixture(this, legacy);
-    this.architectureCanonicalOutcome = runArchitectureInFreshFixture(this, canonical);
-  },
-);
-
-Then(
-  'generated content and index staging effects are identical',
-  function (this: UnifiedInstallWorld) {
-    const legacy = requiredValue(this.architectureLegacyFlags, 'legacy architecture flags');
-    const canonical = requiredValue(
-      this.architectureCanonicalFlags,
-      'canonical architecture flags',
-    );
-    const legacyOutcome = this.architectureLegacyOutcome;
-    const canonicalOutcome = this.architectureCanonicalOutcome;
-    assert.ok(legacyOutcome && canonicalOutcome, 'both spellings must have run');
-    assert.equal(legacyOutcome.exitCode, 0, `${legacy} failed`);
-    assert.equal(canonicalOutcome.exitCode, 0, `${canonical} failed`);
-    // Guard against a vacuous match: both runs must have produced a real
-    // Safeword-owned document, and the two rows of this outline must differ
-    // from each other in staging, so a constant implementation cannot pass.
-    assert.match(legacyOutcome.document, /<!-- reconciled: [a-f\d]{64} -->/u);
-    const documentPath = '.project/architecture.generated.md';
-    assert.equal(
-      legacyOutcome.staged.includes(documentPath),
-      canonical.includes('--stage-output'),
-      `${legacy} staging did not follow the ${canonical} contract`,
-    );
-    assert.equal(
-      legacyOutcome.document,
-      canonicalOutcome.document,
-      `${legacy} and ${canonical} generated different documents`,
-    );
-    assert.deepEqual(
-      legacyOutcome.staged,
-      canonicalOutcome.staged,
-      `${legacy} and ${canonical} left different index staging effects`,
     );
   },
 );

@@ -322,7 +322,7 @@ export async function runAutoUpgrade({
   if (decision === 'notify') {
     return noticeOutcome(
       'notify',
-      `v${latest} available (${bump}) — run \`bunx safeword@${latest} upgrade\` to update`,
+      `v${latest} available (${bump}) — run \`bunx safeword@${latest} install\` to update`,
     );
   }
 
@@ -367,7 +367,7 @@ export async function runAutoUpgrade({
     // The CLI still picks its project from CLAUDE_PROJECT_DIR when set, which
     // stays at the launch checkout in a worktree session: point it at the
     // project this hook resolved, or the upgrade lands in the wrong checkout.
-    execFileSync('bunx', [`safeword@${latest}`, 'upgrade'], {
+    execFileSync('bunx', [`safeword@${latest}`, 'install'], {
       ...execOptions,
       stdio: 'pipe',
       env: projectEnvironment(projectDir, env),
@@ -408,7 +408,7 @@ export async function runAutoUpgrade({
     if (failure.reachedCap) {
       return noticeOutcome(
         'failure-cap',
-        `auto-upgrade to v${latest} failed ${MAX_UPGRADE_ATTEMPTS}× — run \`bunx safeword@${latest} upgrade\` manually, or disable with \`autoUpgrade: false\` in .safeword/config.json`,
+        `auto-upgrade to v${latest} failed ${MAX_UPGRADE_ATTEMPTS}× — run \`bunx safeword@${latest} install\` manually, or disable with \`autoUpgrade: false\` in .safeword/config.json`,
       );
     }
     return { kind: 'skipped', reason: 'upgrade failed below failure cap' };

@@ -221,14 +221,6 @@ The approval owner binds new human decisions to the exact plan and its authentic
 
 ### [Go lint package loading preserves configuration context](.project/architecture/go-lint-package-loading-preserves-configuration-context.md)
 
-## Retrospective migration authorization
-
-Only the CKWE2D migration can receive separate `VERIFIED` credit. Safeword fixes
-the ticket, cutoff, feature and ledger in source. Project configuration cannot
-enroll another migration. Current independent verification preserves the
-original test history, including missing evidence. Removing an exception
-prevents new approvals and revalidation without rewriting past records.
-
 ## References
 
 - Language Pack Spec: `packages/cli/src/packs/LANGUAGE_PACK_SPEC.md`

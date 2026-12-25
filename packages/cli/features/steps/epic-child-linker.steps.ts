@@ -149,7 +149,7 @@ When('I link a second child to that epic with --parent', async function (this: S
 });
 
 When('the ticket index is regenerated', async function (this: SafewordWorld) {
-  await runCli(this, ['sync-tickets']);
+  await runCli(this, ['project', 'sync-tickets']);
 });
 
 Then("the child's parent field names the epic", function (this: SafewordWorld) {

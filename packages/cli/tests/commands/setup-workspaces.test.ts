@@ -75,7 +75,7 @@ describe('Setup - Workspace Format Scripts', () => {
       });
       initGitRepo(temporaryDirectory);
 
-      const result = await runCli(['setup'], {
+      const result = await runCli(['install'], {
         cwd: temporaryDirectory,
         env: SKIP_INSTALL_ENV,
       });
@@ -103,7 +103,7 @@ describe('Setup - Workspace Format Scripts', () => {
       });
       initGitRepo(temporaryDirectory);
 
-      const result = await runCli(['setup'], {
+      const result = await runCli(['install'], {
         cwd: temporaryDirectory,
         env: SKIP_INSTALL_ENV,
       });
@@ -124,7 +124,7 @@ describe('Setup - Workspace Format Scripts', () => {
       createWorkspacePackage(temporaryDirectory, 'packages/utils', {});
       initGitRepo(temporaryDirectory);
 
-      const result = await runCli(['setup'], {
+      const result = await runCli(['install'], {
         cwd: temporaryDirectory,
         env: SKIP_INSTALL_ENV,
       });
@@ -153,7 +153,7 @@ describe('Setup - Workspace Format Scripts', () => {
       writeFileSync(nodePath.join(temporaryDirectory, 'biome.json'), '{}');
       initGitRepo(temporaryDirectory);
 
-      const result = await runCli(['setup'], {
+      const result = await runCli(['install'], {
         cwd: temporaryDirectory,
         env: SKIP_INSTALL_ENV,
       });
@@ -184,7 +184,7 @@ describe('Setup - Workspace Format Scripts', () => {
       createWorkspacePackage(temporaryDirectory, 'packages/app', {});
       initGitRepo(temporaryDirectory);
 
-      const result = await runCli(['setup'], {
+      const result = await runCli(['install'], {
         cwd: temporaryDirectory,
         env: SKIP_INSTALL_ENV,
       });
@@ -206,7 +206,7 @@ describe('Setup - Workspace Format Scripts', () => {
       // Don't create packages/missing
       initGitRepo(temporaryDirectory);
 
-      const result = await runCli(['setup'], {
+      const result = await runCli(['install'], {
         cwd: temporaryDirectory,
         env: SKIP_INSTALL_ENV,
       });

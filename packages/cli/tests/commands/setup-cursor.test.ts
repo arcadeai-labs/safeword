@@ -41,7 +41,7 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCliWithoutInstall(['setup', '--yes'], { cwd: temporaryDirectory });
+      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
 
       expect(fileExists(temporaryDirectory, '.cursor/rules/safeword-core.mdc')).toBe(true);
 
@@ -54,7 +54,7 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCliWithoutInstall(['setup', '--yes'], { cwd: temporaryDirectory });
+      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
 
       const content = readTestFile(temporaryDirectory, '.safeword/SAFEWORD.md');
       expect(content).toContain('**Worktree entry (all hosts).**');
@@ -69,7 +69,7 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCliWithoutInstall(['setup', '--yes'], { cwd: temporaryDirectory });
+      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
 
       expect(fileExists(temporaryDirectory, '.cursor/commands')).toBe(true);
       expect(fileExists(temporaryDirectory, '.cursor/commands/lint.md')).toBe(true);
@@ -80,7 +80,7 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCliWithoutInstall(['setup', '--yes'], { cwd: temporaryDirectory });
+      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
 
       // Cursor commands are installed (Claude commands moved to skills)
       expect(fileExists(temporaryDirectory, '.cursor/commands')).toBe(true);
@@ -92,7 +92,7 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCliWithoutInstall(['setup', '--yes'], { cwd: temporaryDirectory });
+      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
 
       expect(fileExists(temporaryDirectory, '.cursor/hooks.json')).toBe(true);
 
@@ -108,7 +108,7 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCliWithoutInstall(['setup', '--yes'], { cwd: temporaryDirectory });
+      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
 
       expect(fileExists(temporaryDirectory, '.safeword/hooks/cursor/after-file-edit.ts')).toBe(
         true,
@@ -133,7 +133,7 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCliWithoutInstall(['setup', '--yes'], { cwd: temporaryDirectory });
+      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
 
       // Cursor runs hooks from workspace root, so paths use ./ prefix
       const hooksConfig = JSON.parse(readTestFile(temporaryDirectory, '.cursor/hooks.json'));
@@ -188,7 +188,7 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
         )}\n`,
       );
 
-      await runCliWithoutInstall(['setup', '--yes'], { cwd: temporaryDirectory });
+      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
 
       const hooksConfig = JSON.parse(readTestFile(temporaryDirectory, '.cursor/hooks.json'));
       expect(
@@ -233,7 +233,7 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
         )}\n`,
       );
 
-      await runCliWithoutInstall(['setup', '--yes'], { cwd: temporaryDirectory });
+      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
 
       const hooksConfig = JSON.parse(readTestFile(temporaryDirectory, '.cursor/hooks.json'));
       expect(hooksConfig.hooks.beforeShellExecution).toEqual([
@@ -264,7 +264,7 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
         )}\n`,
       );
 
-      await runCliWithoutInstall(['setup', '--yes'], { cwd: temporaryDirectory });
+      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
       await runConfirmedRemoval(temporaryDirectory);
 
       const hooksConfig = JSON.parse(readTestFile(temporaryDirectory, '.cursor/hooks.json'));
@@ -280,7 +280,7 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCliWithoutInstall(['setup', '--yes'], { cwd: temporaryDirectory });
+      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
 
       const hooksConfig = JSON.parse(readTestFile(temporaryDirectory, '.cursor/hooks.json'));
 
@@ -302,7 +302,7 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCliWithoutInstall(['setup', '--yes'], { cwd: temporaryDirectory });
+      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
 
       expect(fileExists(temporaryDirectory, '.cursor/mcp.json')).toBe(true);
 
@@ -318,7 +318,7 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCliWithoutInstall(['setup', '--yes'], { cwd: temporaryDirectory });
+      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
       expect(fileExists(temporaryDirectory, '.cursor')).toBe(true);
 
       await runConfirmedRemoval(temporaryDirectory);
@@ -329,7 +329,7 @@ describe('Test Suite: Setup - Cursor IDE Support', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
-      await runCliWithoutInstall(['setup', '--yes'], { cwd: temporaryDirectory });
+      await runCliWithoutInstall(['install'], { cwd: temporaryDirectory });
       expect(fileExists(temporaryDirectory, '.safeword/hooks/cursor')).toBe(true);
 
       await runConfirmedRemoval(temporaryDirectory);

@@ -1,6 +1,6 @@
 {
   "integration": "cursor",
   "operation": "uninstall",
-  "result_sha256": "8c4f60b4e057ac06b5d38b526fdec50154f3cd213570248bca12b98fa78397d0",
-  "tree_sha256": "956a437362596701399641b9173db3d14a5c81e3e307e2661f3c3caf5deffe94"
+  "result_sha256": "667a489f8c4f522684d17f9ab66c0190706c296a5b0a5339e64d64228e7d04b9",
+  "tree_sha256": "9c074f074d600c78f236ae6faa1d5f6214216491b4d9bc2f5447a9932cf24160"
 }

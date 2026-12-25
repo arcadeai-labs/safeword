@@ -78,7 +78,7 @@ function featureWithScenarios(
 const R1_RULE_LINE = 'Rule: demo.TB2.R1 — failed deliveries retry on backoff';
 
 function runSafewordSetup(project: string): void {
-  const result = spawnSync('bun', [CLI_PATH, 'setup', '--yes', '--agents', 'none'], {
+  const result = spawnSync('bun', [CLI_PATH, 'install', '--agents', 'none'], {
     cwd: project,
     env: {
       ...process.env,
@@ -481,7 +481,7 @@ When('gherkin lint runs', function (this: RuleTierWorld) {
 
 When('safeword check and gherkin lint run', function (this: RuleTierWorld) {
   assert.ok(this.temporaryDirectory, 'customer project was not created');
-  const check = spawnSync('bun', [CLI_PATH, 'check', '--offline'], {
+  const check = spawnSync('bun', [CLI_PATH, 'status', '--offline'], {
     cwd: this.temporaryDirectory,
     env: { ...process.env, SAFEWORD_NO_AUTO_UPGRADE: '1' },
     encoding: 'utf8',
@@ -494,7 +494,12 @@ When('safeword check and gherkin lint run', function (this: RuleTierWorld) {
   };
   const lint = spawnSync(
     'bun',
-    [CLI_PATH, 'lint-gherkin', nodePath.join(this.temporaryDirectory, 'features/demo.feature')],
+    [
+      CLI_PATH,
+      'project',
+      'lint-gherkin',
+      nodePath.join(this.temporaryDirectory, 'features/demo.feature'),
+    ],
     { cwd: this.temporaryDirectory, encoding: 'utf8', timeout: 60_000 },
   );
   this.lintExitCode = lint.status ?? 1;

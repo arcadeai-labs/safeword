@@ -13,7 +13,7 @@ const PROJECT_ROOT = nodePath.resolve(import.meta.dirname, '../../../..');
 const CLI_PATH = nodePath.resolve(import.meta.dirname, '../../dist/cli.js');
 const TARGET_VERSION = '0.58.0';
 const NOW = Date.parse('2026-06-25T00:00:00Z');
-type SafewordCommand = 'setup';
+type SafewordCommand = 'install';
 
 interface CommandCall {
   command: string;
@@ -52,7 +52,7 @@ function runSafeword(projectDirectory: string, command: SafewordCommand): void {
 }
 
 function runSafewordSetup(projectDirectory: string): void {
-  runSafeword(projectDirectory, 'setup');
+  runSafeword(projectDirectory, 'install');
 }
 
 function readProjectFile(projectDirectory: string, relativePath: string): string {
@@ -100,7 +100,7 @@ Given(
 Given('a major safeword version is available', function (this: AutoUpgradeCodexWorld) {
   this.majorOutcome = {
     kind: 'notify',
-    message: 'v2.0.0 available (major) - run `bunx safeword@2.0.0 upgrade` to update',
+    message: 'v2.0.0 available (major) - run `bunx safeword@2.0.0 install` to update',
   };
 });
 

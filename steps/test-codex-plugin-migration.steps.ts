@@ -1649,7 +1649,7 @@ When(
     this.codexPluginCodexHome = codexHomeRoot;
     this.codexPluginMigrationResult = runCommand(
       process.execPath,
-      [SAFEWORD_CLI_PATH, 'upgrade', '--agents=codex'],
+      [SAFEWORD_CLI_PATH, 'install', '--agents=codex'],
       {
         cwd: repoRoot,
         env: {
@@ -1682,7 +1682,7 @@ When(
     };
     this.codexPluginMigrationResult = runCommand(
       process.execPath,
-      [SAFEWORD_CLI_PATH, 'upgrade', '--agents=codex'],
+      [SAFEWORD_CLI_PATH, 'install', '--agents=codex'],
       { cwd: repoRoot, env: environment, timeout: 120_000 },
     );
     const markerPath = nodePath.join(runtime.codexHome, 'safeword/activation-pending-v2.json');

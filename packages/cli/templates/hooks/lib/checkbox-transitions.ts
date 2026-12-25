@@ -10,10 +10,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 
 import { classifyAnnotation, parseCheckboxAnnotation } from './parse-annotation.js';
-import {
-  parseRetrospectiveAnnotation,
-  type RetrospectiveAnnotation,
-} from './retrospective-annotation.js';
 
 export interface CheckboxTransition {
   step: string;
@@ -25,7 +21,6 @@ export interface CheckboxTransition {
   /** Annotation of the historical row that was removed or rewritten. */
   priorAnnotation?: string;
   editReconstructionFailed?: boolean;
-  retrospective?: RetrospectiveAnnotation;
 }
 
 export interface TransitionHookInput {
@@ -96,12 +91,7 @@ function checkboxStates(text: string): CheckboxState[] {
     if (heading !== null) {
       scenario = heading[1]?.length === 1 ? undefined : heading[2]?.trim();
     }
-    const retrospective = parseRetrospectiveAnnotation(line);
-    const parsed =
-      parseCheckboxAnnotation(line) ??
-      (retrospective?.kind === 'invalid'
-        ? { step: 'VERIFIED' as const, checked: /^\s*- \[[xX]\]/u.test(line), annotation: '' }
-        : null);
+    const parsed = parseCheckboxAnnotation(line);
     if (parsed === null) continue;
     const match =
       parsed.step === 'RED' && parsed.checked
@@ -116,7 +106,6 @@ function checkboxStates(text: string): CheckboxState[] {
       ...parsed,
       scenario,
       ordinal: states.filter(row => row.scenario === scenario && row.step === parsed.step).length,
-      ...(parsed.step === 'VERIFIED' && { retrospective }),
       ...((mode === 'manual' || mode === 'live') && { evidenceMode: mode }),
     });
   }
@@ -167,9 +156,7 @@ function findTransitions(
       renamedScenarioOrigins.get(newScenario) === oldScenario);
   const priorEvidenceModeByScenario = new Map<string | undefined, 'live' | 'manual'>();
   const sameEvidenceBinding = (old: CheckboxState, next: CheckboxState): boolean =>
-    old.step === 'VERIFIED'
-      ? old.scenario === next.scenario && next.retrospective?.kind === 'claim'
-      : sameScenario(old.scenario, next.scenario);
+    sameScenario(old.scenario, next.scenario);
   for (const state of checkboxStates(evidenceBaseline)) {
     if (state.step === 'RED' && state.checked && state.evidenceMode !== undefined) {
       priorEvidenceModeByScenario.set(state.scenario, state.evidenceMode);
@@ -189,9 +176,7 @@ function findTransitions(
   // phase transition and therefore is not immutable completion credit here.
   const historicalRows = oldStates.filter(
     state =>
-      ['RED', 'GREEN', 'REFACTOR', 'VERIFIED'].includes(state.step) &&
-      state.checked &&
-      state.annotation !== '',
+      ['RED', 'GREEN', 'REFACTOR'].includes(state.step) && state.checked && state.annotation !== '',
   );
   // Match each historical row to an unchanged row, preferring the same row
   // (same position among its step's rows) over any row with equal text, so a
@@ -328,7 +313,6 @@ function findTransitions(
       evidenceModeChanged,
       historicalEvidenceRemoved,
       priorAnnotation,
-      retrospective,
     }) => ({
       step,
       annotation,
@@ -340,7 +324,6 @@ function findTransitions(
       evidenceModeChanged,
       historicalEvidenceRemoved,
       ...(priorAnnotation !== undefined && { priorAnnotation }),
-      ...(retrospective !== undefined && { retrospective }),
     }),
   );
 }

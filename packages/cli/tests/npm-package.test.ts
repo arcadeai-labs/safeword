@@ -213,7 +213,6 @@ describe('NPM Package Structure', () => {
     // Post-tool hooks
     expect(files).toContain('post-tool-lint.ts');
     expect(files).toContain('post-tool-quality.ts');
-    expect(files).toContain('post-tool-bypass-warn.ts');
 
     // Pre-tool hooks
     expect(files).toContain('pre-tool-quality.ts');

@@ -72,7 +72,7 @@ function writeEnforcementConfig(world: EnforcementWorld, enabled: boolean): void
 
 /** Generate a fresh, safeword-owned doc on disk (the "committed current" state). */
 function generateDocument(world: EnforcementWorld): void {
-  const result = spawnSync('bun', [CLI_PATH, 'architecture'], {
+  const result = spawnSync('bun', [CLI_PATH, 'project', 'architecture'], {
     cwd: dir(world),
     encoding: 'utf8',
     timeout: 30_000,
@@ -94,16 +94,20 @@ function stagedFiles(world: EnforcementWorld): string[] {
 }
 
 function runStage(world: EnforcementWorld): void {
-  const result = spawnSync('bun', [CLI_PATH, 'architecture', '--stage'], {
-    cwd: dir(world),
-    encoding: 'utf8',
-    timeout: 30_000,
-  });
+  const result = spawnSync(
+    'bun',
+    [CLI_PATH, 'project', 'architecture', '--from-index', '--stage-output'],
+    {
+      cwd: dir(world),
+      encoding: 'utf8',
+      timeout: 30_000,
+    },
+  );
   world.stageStatus = result.status ?? 1;
 }
 
 function runCheck(world: EnforcementWorld): void {
-  const result = spawnSync('bun', [CLI_PATH, 'architecture', '--check'], {
+  const result = spawnSync('bun', [CLI_PATH, 'project', 'architecture', '--check'], {
     cwd: dir(world),
     encoding: 'utf8',
     timeout: 30_000,

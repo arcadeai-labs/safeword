@@ -72,7 +72,7 @@ describe('upgrade recognizes a previous template revision as its own scaffold (T
     // previously shipped template revision, not the current one.
     writeTestFile(directory, 'cucumber.mjs', PREVIOUS_TEMPLATE_REVISION);
 
-    const upgrade = await runCli(['upgrade'], { cwd: directory });
+    const upgrade = await runCli(['install'], { cwd: directory });
     expect(upgrade.exitCode, upgrade.stderr).toBe(0);
     upgradeOutput = `${upgrade.stdout}\n${upgrade.stderr}`;
   }, TIMEOUT_BUN_INSTALL);
@@ -102,7 +102,7 @@ describe('upgrade on a bitten repo maintains the lane without touching the host 
     writeTestFile(directory, 'cucumber.mjs', PREVIOUS_TEMPLATE_REVISION);
     writeTestFile(directory, 'cucumber.yaml', HOST_CUCUMBER_YAML);
 
-    const upgrade = await runCli(['upgrade'], { cwd: directory });
+    const upgrade = await runCli(['install'], { cwd: directory });
     expect(upgrade.exitCode, upgrade.stderr).toBe(0);
   }, TIMEOUT_BUN_INSTALL);
 
@@ -128,7 +128,7 @@ describe('upgrade keeps maintaining the lane safeword installed (TB1.AC2)', () =
     createTypeScriptPackageJson(directory);
     await setupOrThrow(directory);
 
-    const upgrade = await runCli(['upgrade'], { cwd: directory });
+    const upgrade = await runCli(['install'], { cwd: directory });
     expect(upgrade.exitCode, upgrade.stderr).toBe(0);
     upgradeOutput = `${upgrade.stdout}\n${upgrade.stderr}`;
   }, TIMEOUT_BUN_INSTALL);
