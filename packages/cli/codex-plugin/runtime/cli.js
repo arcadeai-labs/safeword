@@ -70389,11 +70389,16 @@ function withoutAddedCleanup(ledger) {
   if (start === -1 || added.join(`
 `).trim() !== "- [ ] cross-scenario")
     return [];
-  const reviewed = `${lines.slice(0, start).join(`
+  const above = lines.slice(0, start);
+  const divider = above.findLastIndex((line) => line.trim() !== "");
+  const starts = above[divider]?.trim() === "---" ? [start, divider] : [start];
+  return starts.flatMap((end) => {
+    const reviewed = `${lines.slice(0, end).join(`
 `)}
 `;
-  const oneFewer = reviewed.replace(/\r?\n$/u, "");
-  return [reviewed, oneFewer, oneFewer.replace(/\r?\n$/u, "")];
+    const oneFewer = reviewed.replace(/\r?\n$/u, "");
+    return [reviewed, oneFewer, oneFewer.replace(/\r?\n$/u, "")];
+  });
 }
 function isRecordedProgress(cwd, { step, annotation }) {
   const kind = classifyAnnotation(annotation);

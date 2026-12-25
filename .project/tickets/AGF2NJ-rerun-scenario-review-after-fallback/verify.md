@@ -16,10 +16,10 @@ Checked on 2026-12-24 at 16:33 to 16:54 UTC, on this fix combined with `finish-a
 **Parent Epic:** N/A
 **Reconcile:** ✅ No pattern deviation
 **Experience:** ✅ Walked a Claude Code user through a scenario review that fell back; worst step = waiting for the second review; new steps vs before = 1 (the rerun), where there used to be a dead end. Checking a review through `npx` now opens the approval question; new steps = 0
-**Surface Evidence:** ⚠️ No Claude or Codex build has run with all the fixes yet
-**Evidence limits:** ⚠️ The combined change still needs public CI and a review by Codex
+**Surface Evidence:** ✅ A real Codex build and a real Claude build passed the release check with this fix, on 2026-12-24 and 2026-12-25. Public CI passed and Codex approved it
+**Evidence limits:** ⚠️ `keep-approval-when-skipping-cleanup` (GRB9JE) changed the shared pull request after this run. Its `verify.md` has the latest numbers
 
-## Release builds so far
+## First release builds with this work
 
 Both used a local 3.0.5 build with only the first fix.
 

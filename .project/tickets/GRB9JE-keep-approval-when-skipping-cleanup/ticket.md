@@ -8,7 +8,7 @@ created: 2026-12-24T21:37:08.365Z
 last_modified: 2026-12-24T21:46:00.000Z
 scope:
   - Ticking `REFACTOR skip: <reason>` during implementation keeps the scenarios approved, as ticking it with a commit already does.
-  - Adding the final `cross-scenario` cleanup section, and completing it with a commit or `skip: <reason>`, keeps them approved too. That includes the section as `test-definitions-feature.md` writes it, with a sentence above the row.
+  - Adding the final `cross-scenario` cleanup section, and completing it with a commit or `skip: <reason>`, keeps them approved too. That includes the section as `test-definitions-feature.md` writes it, with a `---` divider above the heading and a sentence above the row.
   - Recorded progress keeps counting in the `verify` and `done` phases, where the edit check still runs.
   - The guide's warning about `RED skip:` no longer says every skip has this effect.
   - The scenario and plan review guides say, in one line, not to attach project code the feature will change.
@@ -56,4 +56,9 @@ Seen in `release-claude-4` and `release-codex-5` on 2026-12-24, right after each
 - 2026-12-25T01:09Z Fixed both causes, each with a test that failed first. The test reads the cleanup section from the shipped template, so the two cannot drift apart. Progress also counts in `done`, because the edit check runs there as well.
 - 2026-12-25T01:17Z Widened the exhaustive check with the template's sentence and ran it on 9.7 million short checklists. Recorded progress never lost approval, and no other edit kept it except from a blank checklist. It caught all 11 deliberate breaks, including the previous version of this code. It does not cover phases, which the unit tests do.
 - 2026-12-25T01:21Z Codex approved the change (review `53211b10-63b6-49e3-8ac3-524bd26b529f`). Reading the diff again, I corrected the new warning. It said that editing any attached file cancels the approval, which is wrong for the ticket: it is always attached, and routine updates to it are allowed. The warning now covers only project code, and Codex approved that version with no findings (review `9ce538c6-12cb-4be4-9edf-053dc4355bc5`).
+- 2026-12-25T02:49Z The real Claude build (`release-claude-6`) passed on `4985067c1`, in 33 minutes for about $9.25. No scenario or implementation-plan review was repeated after approval, and `task.mjs` was not attached to any of them.
+- 2026-12-25T02:55Z Checking its saved checklist showed one more gap. Claude added the whole template section, including the `---` divider above the heading, and that still cancelled the approval. It cost nothing there, because no code was edited afterwards. My test had read the template from the heading down, so it skipped the divider.
+- 2026-12-25T03:07Z Fixed. The test now uses everything the template has after its last scenario, and it failed first. Claude's saved checklist keeps its approval with the fix. The exhaustive check, with the divider added, ran on 3.3 million checklists with no mistakes and caught all 14 deliberate breaks, including the previous version of this code.
+- 2026-12-25T03:12Z Codex approved the final version with no findings (review `c0903ab7-ff56-40e9-ad8b-0ddf282996a4`).
+- 2026-12-25T03:33Z Every local check passes; `verify.md` has the numbers.
 - 2026-12-24T22:14:55.049Z Phase: intake → implement

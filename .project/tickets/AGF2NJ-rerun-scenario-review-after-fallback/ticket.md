@@ -50,3 +50,4 @@ done_when:
 - 2026-12-24T17:16Z Public CI passed on `c59339a16`.
 - 2026-12-24T17:30Z Scenario approval worked in both real builds. Neither passed the release check: both reached their spending caps, Claude after 1 of 8 scenarios and Codex while closing its ticket. A separate Safeword bug used up part of both budgets: a `REFACTOR skip:` row makes approved scenarios count as changed.
 - 2026-12-24T23:40Z Scenario approval worked again in two more real builds. Codex passed the release check. Claude finished all 12 scenarios but reached its $9 cap while closing its ticket, so the real-build item here stays open.
+- 2026-12-25T02:49Z A real Claude build (`release-claude-6`) passed the release check on `4985067c1`. Three of its scenario reviews fell back to Claude's own agent. Each time Safeword told it to run the review again, it did, and the approval then counted. With Codex's pass on 2026-12-24, both hosts have now passed with this fix.

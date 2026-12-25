@@ -23,8 +23,8 @@ const CLEANUP_GUIDANCE =
   'At implement-exit, record the cross-scenario refactor commit or `skip: <reason>` when the feature has two or more R/G/R loops.';
 
 // TDD.md has the author add this section once the scenarios are finished. Only its open row, with
-// or without the template's sentence, may follow the heading. Everything before it still has to
-// match the reviewed ledger.
+// or without the template's sentence, may follow the heading. The template's divider may come
+// before it. Everything above that still has to match the reviewed ledger.
 function withoutAddedCleanup(ledger: string): string[] {
   const lines = ledger.split('\n');
   const skipped = computeSkipMask(lines);
@@ -34,11 +34,16 @@ function withoutAddedCleanup(ledger: string): string[] {
   );
   const added = lines.slice(start + 1).filter(line => line.trim() !== CLEANUP_GUIDANCE);
   if (start === -1 || added.join('\n').trim() !== '- [ ] cross-scenario') return [];
-  // The author may have added up to two line breaks before the heading. Keep any others, which
-  // were there when the ledger was reviewed.
-  const reviewed = `${lines.slice(0, start).join('\n')}\n`;
-  const oneFewer = reviewed.replace(/\r?\n$/u, '');
-  return [reviewed, oneFewer, oneFewer.replace(/\r?\n$/u, '')];
+  const above = lines.slice(0, start);
+  const divider = above.findLastIndex(line => line.trim() !== '');
+  const starts = above[divider]?.trim() === '---' ? [start, divider] : [start];
+  return starts.flatMap(end => {
+    // The author may have added up to two line breaks before the section. Keep any others, which
+    // were there when the ledger was reviewed.
+    const reviewed = `${lines.slice(0, end).join('\n')}\n`;
+    const oneFewer = reviewed.replace(/\r?\n$/u, '');
+    return [reviewed, oneFewer, oneFewer.replace(/\r?\n$/u, '')];
+  });
 }
 
 // Cleanup can be skipped with a reason. RED and GREEN progress needs a commit.

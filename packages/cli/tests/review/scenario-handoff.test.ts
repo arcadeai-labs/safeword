@@ -575,17 +575,18 @@ it.each([
     expect(status(cleanup(`[x] cross-scenario ${sha}`))).toBe('approved');
     expect(status(cleanup('[x] cross-scenario skip: no shared cleanup'))).toBe('approved');
 
-    // The template Safeword installs has a sentence above the row.
+    // The template Safeword installs has a divider above the heading and a sentence above the row.
     const template = readFileSync(
       new URL('../../templates/doc-templates/test-definitions-feature.md', import.meta.url),
       'utf8',
     );
-    const section = template.slice(template.indexOf('## Feature-level cross-scenario refactor'));
+    const lastRow = '- [ ] REFACTOR\n';
+    const section = template.slice(template.lastIndexOf(lastRow) + lastRow.length);
     const shipped = (row: string) =>
       [done, section.replace('[ ] cross-scenario', () => row).replaceAll('\n', () => eol)].join(
         eol,
       );
-    expect(section).toContain('At implement-exit');
+    expect(section).toMatch(/^\n---\n\n## Feature-level [\s\S]+At implement-exit/u);
     expect(status(shipped('[ ] cross-scenario'))).toBe('approved');
     expect(status(shipped(`[x] cross-scenario ${sha}`))).toBe('approved');
     expect(status(shipped('[x] cross-scenario skip: no shared cleanup'))).toBe('approved');
@@ -620,6 +621,8 @@ it.each([
       cleanup('[x] cross-scenario skip:'),
       cleanup('[x] cross-scenario 0000000'),
       shipped('[ ] cross-scenario').replace('two or more', 'nine or more'),
+      shipped('[ ] cross-scenario').replace('---', () => `---${eol}${eol}---`),
+      shipped('[ ] cross-scenario').replace('---', '--- Extra'),
       shipped('[ ] cross-scenario').replace('- [ ]', () => `Extra obligation${eol}${eol}- [ ]`),
       `${cleanup('[ ] cross-scenario')}${eol}### Scenario: Unreviewed example${eol}`,
       `${cleanup('[ ] cross-scenario')}## Feature-level cross-scenario refactor${eol}Extra${eol}`,
