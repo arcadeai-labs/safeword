@@ -51,21 +51,12 @@ describe('predictable CLI wiring', () => {
       };
     };
     expect(envelope.schema_version).toBe(1);
-    expect(envelope.data.commands.some(command => command.name === 'boundary')).toBe(false);
+    expect(envelope.data.commands.some(command => command.name === 'codex-hook')).toBe(false);
     expect(envelope.data.commands.find(command => command.name === 'uninstall')?.options).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           flags: '--plan <id>',
           value_kind: 'plan-identity',
-        }),
-      ]),
-    );
-    expect(
-      envelope.data.commands.find(command => command.name === 'tracker sync')?.options,
-    ).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          flags: '--plan',
         }),
       ]),
     );

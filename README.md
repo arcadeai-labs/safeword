@@ -147,7 +147,7 @@ Commit the project configuration. Each developer keeps plugin files in their own
 
 **Dev-only tools** — Safeword installs ESLint, Prettier, supporting plugins, `jiti` for TypeScript config loading, plus the Gherkin acceptance lane (cucumber-js + tsx, and `typescript` when the project doesn't already have it), as `devDependencies` — in every project. A pure Go/Python/Rust repo gets a minimal `private: true` package.json created to host them (the lane's step definitions are TypeScript and test your app from the outside). These are development tools — they never ship with your application or affect your runtime.
 
-**AI guardrails, not human blockers** — Hooks and stricter linting rules only fire during AI agent sessions. They never run during normal human development. In repos that already use husky, install appends one warn-only line to `pre-commit`/`pre-push` (the boundary evidence check — it reports, never blocks, and `safeword uninstall --agents=none` removes it); safeword never installs a hook manager or blocks a commit.
+**AI guardrails, not human blockers** — Hooks and stricter linting rules only fire during AI agent sessions. They never run during normal human development, and Safeword never installs git hooks or blocks a commit.
 
 **Use in CI if you want** — Safeword adds `lint`, `lint:gherkin`, `format`, `format:check`, and `test:bdd` scripts to your `package.json` (the format scripts only when no other formatter is detected). You can wire these into your CI pipeline or precommit hooks — but it's your choice, not forced.
 
@@ -548,7 +548,7 @@ bunx safeword@latest capabilities --json --no-input
 
 Beyond the lifecycle commands, the CLI groups its workflows under `project`
 (config, architecture, indexes, codify, tests, Gherkin lint), `ticket`,
-`tracker`, `review`, `retro`, `claude`, and `codex`, plus `conformance`
+`review`, `retro`, `claude`, and `codex`, plus `conformance`
 for OpenCode. The [CLI reference](https://safeword.dev/reference/cli/) lists
 every command, and `--help` on any command shows its options.
 
@@ -800,7 +800,7 @@ No. Safeword detects a non-Prettier formatter (`biome.json`, `dprint.json`, `.ox
 No. Commit the Safeword project configuration your team uses, including the Claude declaration and Codex SessionStart hooks. Claude keeps each user's payload cache locally. Codex enrolls every teammate's separate profile automatically and prepares missing dependencies in trusted fresh worktrees; startup warnings remain advisory. The linting devDependencies also install with the normal package-manager workflow.
 
 **Will it interfere with my development workflow?**
-No. Safeword's hooks and stricter linting rules only fire during AI agent sessions. They don't run when you code normally. In husky repos, install appends one warn-only boundary-check line to `pre-commit`/`pre-push` — it reports workflow-evidence gaps, never blocks a commit, and `safeword uninstall --agents=none` removes it. Safeword never installs a hook manager. It also adds `lint`, `lint:gherkin`, `format`, `format:check`, and `test:bdd` scripts to `package.json` that you can optionally use in CI or precommit hooks.
+No. Safeword's hooks and stricter linting rules only fire during AI agent sessions. They don't run when you code normally, and Safeword never installs git hooks or modifies your commit hooks. It also adds `lint`, `lint:gherkin`, `format`, `format:check`, and `test:bdd` scripts to `package.json` that you can optionally use in CI or precommit hooks.
 
 **What Claude Code permissions does safeword need?**
 Safeword's done gate verifies that required skills were actually invoked by reading a session-scoped log written via bash injection at the top of each skill: `/verify` and `/audit` for feature tickets, plus `/quality-review` for any ticket that needs the whole-ticket cross-scenario pass. If Claude Code denies that bash injection, those tickets hard-block at done-phase.

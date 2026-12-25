@@ -182,18 +182,6 @@ describe('an owner-approved garden split', () => {
     expect(read(`${parent}/ticket.md`)).toBe(original[`${parent}/ticket.md`]);
     expect(readdirSync(path.join(cwd, 'features'))).toEqual(['garden-service.feature']);
   });
-  it('leaves tracker identities to the configured provider', async () => {
-    const original = seed('complete');
-    mkdirSync(path.join(cwd, '.safeword'), { recursive: true });
-    writeFileSync(
-      path.join(cwd, '.safeword/config.json'),
-      JSON.stringify({ ticketBridge: { provider: 'github' } }),
-    );
-    const rejected = await split();
-    expect(rejected.exitCode).toBe(1);
-    expect(rejected.stdout).toContain('tracker');
-    expect(read(`${parent}/ticket.md`)).toBe(original[`${parent}/ticket.md`]);
-  });
   it('catches a missing child ledger before reporting readiness', async () => {
     const original = seed('complete');
     const preload = path.join(cwd, 'remove-ledger.cjs');

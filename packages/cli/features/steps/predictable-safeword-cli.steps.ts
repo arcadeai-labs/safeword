@@ -276,7 +276,7 @@ function prepareGlobalOptionScenario(world: PredictableCliWorld, option: string)
     return ['uninstall', '--agents=none', '--json', '--offline', '--cwd', cwd];
   }
   if (option === '--quiet') return ['capabilities'];
-  if (option === '--offline') return ['tracker', 'sync', '--json', '--no-input'];
+  if (option === '--offline') return ['project', 'audit', '--json', '--no-input'];
   if (option === '--verbose') {
     mkdirSync(join(cwd, '.safeword'), { recursive: true });
     writeFileSync(join(cwd, '.safeword', 'version'), '0.0.0\n');
@@ -994,7 +994,7 @@ When(
     const value = option === '--cwd' ? temporaryProject(this) : undefined;
     const command = prepareGlobalOptionScenario(this, option);
     const optionWithValue = [option, ...(value === undefined ? [] : [value])];
-    const split = command[0] === 'tracker' ? 2 : 1;
+    const split = command[0] === 'project' ? 2 : 1;
     runCli(this, [...optionWithValue, ...command]);
     const beforeRun = { ...this.result };
     runCli(this, [...command.slice(0, split), ...optionWithValue, ...command.slice(split)]);
@@ -1056,7 +1056,7 @@ Given('a public command plan that declares a network effect', function (this: Pr
 });
 
 When('the agent invokes it with {string}', function (this: PredictableCliWorld, _contract: string) {
-  runCli(this, ['tracker', 'sync', '--offline', '--json', '--no-input']);
+  runCli(this, ['project', 'audit', '--offline', '--json', '--no-input']);
 });
 
 Then(
@@ -1234,10 +1234,10 @@ When('the user requests ordinary help', function (this: PredictableCliWorld) {
 Then(
   'canonical command families are visible and internal helpers are hidden',
   function (this: PredictableCliWorld) {
-    for (const family of ['project', 'tracker', 'codex', 'ticket', 'retro']) {
+    for (const family of ['project', 'codex', 'ticket', 'retro']) {
       assert.match(this.result.stdout, new RegExp(String.raw`^  ${family}(?:\s|$)`, 'm'));
     }
-    for (const helper of ['boundary', 'codex-hook', 'feature-directories']) {
+    for (const helper of ['codex-hook', 'feature-directories']) {
       assert.doesNotMatch(this.result.stdout, new RegExp(String.raw`\b${helper}\b`));
     }
   },

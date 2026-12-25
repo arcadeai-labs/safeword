@@ -446,29 +446,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
       ],
     },
   ),
-  command('tracker sync', 'Synchronize tickets with the configured tracker', 'mutate', {
-    networkPolicy: 'declared',
-    fixture: { argv: ['tracker', 'sync', '--offline'], environment: MACHINE_ENVIRONMENT },
-    commandOptions: [
-      { flags: '--reset-tracker-map', description: 'Rebuild the tracker map' },
-      { flags: '--plan', description: 'Compute an offline tracker plan' },
-      { flags: '--apply-results <file>', description: 'Apply executor results offline' },
-    ],
-  }),
-  command('tracker connect', 'Connect a project to a tracker', 'mutate', {
-    promptPolicy: 'confirm',
-    networkPolicy: 'declared',
-    syntax: 'connect <provider>',
-    commandOptions: [
-      { flags: '--repo <owner/name>', description: 'GitHub target repository' },
-      { flags: '--team <team>', description: 'Linear target team' },
-      { flags: '--workspace <workspace>', description: 'Linear target workspace' },
-    ],
-    fixture: {
-      argv: ['tracker', 'connect', 'github'],
-      environment: MACHINE_ENVIRONMENT,
-    },
-  }),
   command(
     'codex migrate',
     'Deactivate proven legacy Codex hooks after creating a recovery backup',
@@ -547,7 +524,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
   }),
   command('ticket list', 'List project tickets', 'observe'),
   command('ticket new', 'Create a project ticket', 'mutate', {
-    networkPolicy: 'declared',
     syntax: 'new <slug>',
     commandOptions: [
       {
@@ -561,7 +537,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
       { flags: '--parent <epicId>', description: 'Link the ticket to an epic' },
       { flags: '--milestone <id>', description: 'Select a parent Product Plan milestone' },
       { flags: '--parent-job <id>', description: 'Select a parent Product Plan job' },
-      { flags: '--issue <key>', description: 'Adopt an existing tracker issue key' },
     ],
     fixture: {
       argv: ['ticket', 'new', 'machine-fixture', '--type', 'task'],
@@ -977,9 +952,6 @@ const ALIASES: readonly CommandDefinition[] = [
 ];
 
 const HIDDEN_COMMANDS: readonly CommandDefinition[] = [
-  hidden('boundary', {
-    commandOptions: [{ flags: '--at <boundary>', description: 'which boundary: commit | push' }],
-  }),
   {
     ...hidden('hook portable', { syntax: 'portable <behavior>' }),
     fixture: {
@@ -1050,11 +1022,6 @@ export const commandFamilies = [
   {
     route: 'project test-execution remote',
     description: 'Manage remote test execution',
-    visibility: 'public',
-  },
-  {
-    route: 'tracker',
-    description: 'Manage tracker connections and synchronization',
     visibility: 'public',
   },
   { route: 'codex', description: 'Manage the Safeword Codex plugin', visibility: 'public' },

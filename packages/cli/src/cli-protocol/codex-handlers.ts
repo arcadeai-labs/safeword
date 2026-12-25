@@ -2,7 +2,7 @@
  * Handlers for the `codex` command family: status, bootstrap, the shared
  * install/migrate/recover mutation, and legacy global-guidance cleanup.
  *
- * A sibling module, matching tracker-ticket-handlers.ts and
+ * A sibling module, matching ticket-handlers.ts and
  * retro-handlers.ts: the routing table stays in public-handlers.ts while each
  * domain owns its handlers, and heavy implementations stay behind dynamic
  * imports so the dispatch layer remains cheap to load.

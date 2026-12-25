@@ -14,7 +14,7 @@ describe('machine output detection', () => {
   });
 
   it('recognizes machine output after both boolean and value-taking options', () => {
-    expect(machineOutputRequested(['tracker', 'sync', '--plan', '--json'])).toBe(true);
+    expect(machineOutputRequested(['project', 'sync-config', '--check', '--json'])).toBe(true);
     expect(machineOutputRequested(['remove', '--plan', '--json'])).toBe(true);
   });
 });

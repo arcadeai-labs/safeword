@@ -1564,23 +1564,6 @@ When('the agent ends the session', SUBPROCESS, function (this: PlanWorld) {
   this.stop = runStopHook(this);
 });
 
-When('the boundary check runs on its commit', SUBPROCESS, function (this: PlanWorld) {
-  const directory = this.projectDirectory!;
-  git(directory, 'init --quiet');
-  git(directory, 'config user.email test@test.com');
-  git(directory, 'config user.name Test');
-  git(directory, 'commit --allow-empty -m baseline --quiet');
-  git(directory, 'add -A');
-  const result = spawnSync('bun', [CLI, 'boundary', '--at', 'commit'], {
-    cwd: directory,
-    encoding: 'utf8',
-  });
-  this.cli = {
-    exitCode: result.status ?? 1,
-    output: `${result.stdout ?? ''}\n${result.stderr ?? ''}`.trim(),
-  };
-});
-
 When('the user submits a prompt', SUBPROCESS, function (this: PlanWorld) {
   this.promptOutput = execFileSync('bun', [PROMPT_HOOK], {
     cwd: PROJECT_ROOT,
@@ -2538,11 +2521,6 @@ Then('the stop is allowed', function (this: PlanWorld) {
     !reason.includes('requires test-definitions.md'),
     `stop must not demand the ledger it already has; got:\n${reason}`,
   );
-});
-
-Then('the ledger check reports the missing ledger', function (this: PlanWorld) {
-  assert.equal(this.cli?.exitCode, 0);
-  assert.match(this.cli?.output ?? '', /ledger is missing|no test-definitions/i);
 });
 
 Then(
