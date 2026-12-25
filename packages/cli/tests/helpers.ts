@@ -431,7 +431,7 @@ function projectFixtureArguments(args: string[]): string[] {
   const hasAgentSelection = args.some(
     argument => argument === '--agents' || argument.startsWith('--agents='),
   );
-  const projectLifecycleCommands = ['install', 'status', 'doctor', 'plan'];
+  const projectLifecycleCommands = ['install', 'upgrade', 'status', 'doctor', 'plan'];
   return projectLifecycleCommands.includes(args[0] ?? '') && !hasAgentSelection
     ? [...args, '--agents', 'cursor']
     : args;
@@ -522,7 +522,9 @@ export async function runCliWithoutInstall(
     argument => argument === '--agents' || argument.startsWith('--agents='),
   );
   const fixtureArguments =
-    args[0] === 'install' && !hasAgentSelection ? [...args, '--agents', 'cursor'] : args;
+    ['install', 'upgrade'].includes(args[0] ?? '') && !hasAgentSelection
+      ? [...args, '--agents', 'cursor']
+      : args;
   return runner(fixtureArguments, {
     ...options,
     env: {
