@@ -318,7 +318,7 @@ inside each agent's plugin.
 | **adr-template.md**                                         | Standalone record for a structural or hard-to-reverse decision            | bdd skill (plan)             |
 | **impl-plan-template.md**                                   | Feature approach decisions, reviewed before Execution Planning            | bdd skill, planning-guide.md |
 | **execution-plan-template.md**                              | Concrete proof and build order, reviewed before TDD                       | bdd skill, planning-guide.md |
-| **ticket-template.md**                                      | Context anchor for complex/multi-step work                                | ticket-system skill          |
+| **ticket-template.md**                                      | Context anchor for complex/multi-step work                                | `safeword ticket new`        |
 | **work-log-template.md**                                    | Scratch pad and working memory during execution                           | planning-guide.md            |
 | **tripwire-template.md**                                    | Upstream-workaround tripwire (header + pinned-version test)               | testing-guide.md             |
 | **principles / personas / glossary / surfaces-template.md** | Project knowledge, scaffolded once into `<namespace-root>/`               | `safeword install`           |
@@ -488,7 +488,7 @@ the reasoned skip remains an auditable escape hatch.
 - `/testing` - Test writing guidance (Claude Code loads the skill automatically)
 - `/verify` - Verify ticket criteria (tests, build, lint, scenarios, dep drift)
 
-Claude Code and Codex also expose `brainstorm`, `elicit`, and `figure-it-out` as skills. `tdd-review`, `finish-review`, `retro-filer`, and `ticket-system` run inside
+Claude Code and Codex also expose `brainstorm`, `elicit`, and `figure-it-out` as skills. `tdd-review`, `finish-review`, and `retro-filer` run inside
 other workflows rather than as user commands.
 
 Closeout can resume after its topic worktree has already been removed. The
