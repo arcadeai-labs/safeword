@@ -610,6 +610,20 @@ statusMessage = "Checking safeword PreToolUse gates"
       expect(result.stdout).toContain('Complete');
     });
 
+    it('still updates when a released version runs its own `upgrade` command', async () => {
+      // The updater in every release up to 3.0.4 runs `bunx safeword@<latest> upgrade`.
+      createConfiguredProject('3.0.4');
+
+      const result = await runCliWithoutInstall(['upgrade'], { cwd: temporaryDirectory });
+
+      expect(result.exitCode, result.stderr).toBe(0);
+      expect(result.stdout).toContain('Complete');
+      expect(result.stdout).toContain('`upgrade` is deprecated; use `install`.');
+      expect(
+        readFileSync(nodePath.join(temporaryDirectory, '.safeword/SAFEWORD.md'), 'utf8'),
+      ).toContain('SAFEWORD Agent Instructions');
+    });
+
     it('should refuse downgrade when project is newer', async () => {
       createConfiguredProject('99.99.99');
 

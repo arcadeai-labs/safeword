@@ -207,15 +207,6 @@ export const CURSOR_RULE_WRAPPERS: readonly CursorRuleWrapper[] = [
     skill: 'testing',
   },
   {
-    name: 'safeword-ticket-system',
-    alwaysApply: false,
-    description:
-      'Ticket system and work logs for context anchoring during complex work. Use when creating tickets, managing work logs, referencing ticket IDs, or when work needs context anchoring (multi-step tasks, debugging, investigation).',
-    globs: ['.project/tickets/**', '.safeword-project/tickets/**', '.safeword/logs/**'],
-    referencePath: '.safeword/skills/ticket-system/SKILL.md',
-    skill: 'ticket-system',
-  },
-  {
     name: 'safeword-retro-filer',
     alwaysApply: false,
     description:
