@@ -20,6 +20,7 @@ import nodePath from 'node:path';
 
 import { beforePlanReconciliation } from '../../templates/hooks/lib/impl-plan.js';
 import { isTestFile } from '../../templates/hooks/lib/project-directory.js';
+import { reviewGateAppliesToPhase } from '../../templates/hooks/lib/review-ledger.js';
 import { appendWorkLogEntry } from '../../templates/hooks/lib/work-log-stamp.js';
 import type { ProgressReporter } from '../cli-protocol/handler.js';
 import { createBestEffortByteSink } from '../cli-protocol/policy.js';
@@ -30,6 +31,7 @@ import {
   hasExecutionPlanDeliveryChecklist,
 } from '../execution-plan/review-identity.js';
 import { resolveTicketsDirectory } from '../utils/configured-paths.js';
+import { readFileSafe } from '../utils/fs.js';
 import { computeSkipMask, parseHeading } from '../utils/markdown-sections.js';
 import { parseTicketMetadata } from '../utils/ticket-metadata.js';
 import { retryCommand } from './command.js';
@@ -45,7 +47,7 @@ import {
   type ReviewPacketFile,
   type SupportedReviewAuthor,
 } from './contract.js';
-import { hostContinuationCompletion } from './coordinator.js';
+import { hostContinuationCompletion, isPlanningReview } from './coordinator.js';
 import {
   addedPatchSpec,
   canRecoverPatchReview,
@@ -61,7 +63,7 @@ import {
   acceptedLedger,
   beforeTestProgress,
   recordedRows,
-  withNamedRedCommands,
+  reviewedLedgerCandidates,
 } from './ledger-progress.js';
 import { type PlanningContractUse, prepareReviewPacket, toReviewPath } from './packet.js';
 import {
@@ -93,6 +95,8 @@ interface ReviewJobRecord {
   readonly context?: readonly string[];
   readonly execution?: RedExecutionRequest;
   readonly source_fingerprint: string;
+  /** What a planning review judged, apart from the project code it was given as background. */
+  readonly plan_fingerprint?: string;
   readonly open_delivery_cells?: readonly string[];
   readonly recorded_test_rows?: readonly number[];
   readonly review_identity?: PlanningReviewIdentity;
@@ -277,6 +281,32 @@ function fileFingerprint(file: ReviewPacketFile, content: string, domain: string
     : JSON.stringify({ path: file.path, content, representation: file.representation });
 }
 
+// Documents, including scenarios, state what was agreed. Any other attached file is code the work
+// may change.
+const DOCUMENT = /\.(?:mdx?|feature|txt|rst|adoc)$/iu;
+
+/** Hash everything a review read and, for planning reviews, what it judged without that code. */
+function reviewHashes(kind: ReviewKind) {
+  const all = createHash('sha256');
+  const plan = createHash('sha256');
+  const add = (part: string, planPart = part) => {
+    all.update(part);
+    plan.update(planPart);
+  };
+  return {
+    add,
+    addFile: (section: 'targets' | 'context', path: string, part: string) => {
+      const isBackgroundCode = section === 'context' && !DOCUMENT.test(path);
+      add(part, isBackgroundCode ? path : part);
+      add('\0');
+    },
+    digest: () => ({
+      fingerprint: all.digest('hex'),
+      planFingerprint: isPlanningReview(kind) ? plan.digest('hex') : undefined,
+    }),
+  };
+}
+
 interface FilePreimage {
   readonly path: string;
   readonly content: string;
@@ -345,18 +375,22 @@ function scenarioRows(packet: ReviewPacket) {
   return ledger && recordedRows(ledger.content);
 }
 
+/** Whether the ticket beside a reviewed file has reached the phases that build and close it. */
+function isBuilding(cwd: string, reviewed: string): boolean {
+  const ticket = nodePath.resolve(cwd, nodePath.dirname(reviewed), 'ticket.md');
+  if (!existsSync(ticket)) return false;
+  const { phase } = parseTicketMetadata(readFileSync(ticket, 'utf8')).metadata;
+  return ['implement', 'verify', 'done'].includes(String(phase));
+}
+
 // Manual handoffs have no signed owner decision to supply the original rows.
-// Only during implementation, try the same progress projection against the
+// Once implementation starts, try the same progress projection against the
 // signed review. Dispatch and the scenario decision still use the saved bytes.
 function beforeScenarioProgress(packet: ReviewPacket, progress?: ProgressPoint): ReviewPacket {
-  if (!progress?.recorded) return packet;
+  if (progress?.reviewedLedger === undefined) return packet;
+  const { cwd, reviewedLedger: content } = progress;
   const ledger = scenarioLedger(packet);
-  if (!ledger) return packet;
-  const ticket = nodePath.resolve(progress.cwd, nodePath.dirname(ledger.path), 'ticket.md');
-  if (parseTicketMetadata(readFileSync(ticket, 'utf8')).metadata.phase !== 'implement')
-    return packet;
-  const before = beforeTestProgress(progress.cwd, ledger.content, false, progress.recorded);
-  const content = progress.namedRed ? withNamedRedCommands(ledger.content, before) : before;
+  if (!ledger || !isBuilding(cwd, ledger.path)) return packet;
   return {
     ...packet,
     logical_files: packet.logical_files.map(file =>
@@ -381,9 +415,11 @@ function reviewIdentity(
   },
 ): {
   fingerprint: string;
+  planFingerprint?: string;
   excludedTargets: readonly string[];
   reviewIdentity?: PlanningReviewIdentity;
   deliveryPlan?: ReviewPacketFile;
+  ledger?: ReviewPacketFile;
   testRows?: number[];
 } {
   const { execution, planningContractUse } = options;
@@ -403,13 +439,13 @@ function reviewIdentity(
     const packet = options.beforeActivation ? packetBeforeActivation(cwd, captured) : captured;
     const planningIdentity = createPlanningReviewIdentity(packet);
     const projectedContext = planningFingerprintContext(packet, planningIdentity);
-    const hash = createHash('sha256');
+    const hashes = reviewHashes(kind);
     const domain = representationDomain(prepared.packet);
-    hash.update(domain);
-    hash.update(`kind\0${kind}\0`);
-    hash.update(planningIdentityFingerprint(planningIdentity));
-    if (execution !== undefined) hash.update(`execution\0${JSON.stringify(execution)}\0`);
-    if (ledger.missing) hash.update('ledger\0missing\0');
+    hashes.add(domain);
+    hashes.add(`kind\0${kind}\0`);
+    hashes.add(planningIdentityFingerprint(planningIdentity));
+    if (execution !== undefined) hashes.add(`execution\0${JSON.stringify(execution)}\0`);
+    if (ledger.missing) hashes.add('ledger\0missing\0');
     const executionPlanTarget = reviewedExecutionPlan(kind, prepared.packet);
     const executionPlanFingerprint =
       executionPlanTarget === undefined
@@ -420,7 +456,7 @@ function reviewIdentity(
       ['targets', packet.logical_files],
       ['context', packet.context_files ?? []],
     ] as const) {
-      hash.update(`${section}\0${files.length}\0`);
+      hashes.add(`${section}\0${files.length}\0`);
       for (const file of files) {
         const scenario = executableRedScenarioForFile(cwd, file.path, execution);
         const source = preimageContent(file, options.closurePreimages);
@@ -432,15 +468,15 @@ function reviewIdentity(
           progress: options.beforeProgress,
         });
         if (scenario) testRows = recordedRows(content);
-        hash.update(fileFingerprint(file, content, domain));
-        hash.update('\0');
+        hashes.addFile(section, file.path, fileFingerprint(file, content, domain));
       }
     }
     return {
-      fingerprint: hash.digest('hex'),
+      ...hashes.digest(),
       excludedTargets: prepared.excludedTargets,
       reviewIdentity: planningIdentity,
       deliveryPlan: deliveryPlanContext(cwd, execution, packet),
+      ledger: scenarioLedger(packet),
       testRows,
     };
   } finally {
@@ -459,7 +495,8 @@ function deliveryPlanContext(
 }
 
 interface ProgressPoint {
-  readonly namedRed?: boolean;
+  /** The ledger as it may have been reviewed; scenario reviews only. */
+  readonly reviewedLedger?: string;
   readonly cwd: string;
   readonly keepRed: boolean;
   readonly recorded?: readonly number[];
@@ -672,6 +709,7 @@ function hasMatchingPlanningIdentity(candidate: Record<string, unknown>): boolea
 function hasValidProgress(candidate: Record<string, unknown>): boolean {
   return (
     isOptional(candidate.rechecks, isStringArray) &&
+    isOptional(candidate.plan_fingerprint, value => typeof value === 'string') &&
     isOptional(candidate.open_delivery_cells, isStringArray) &&
     isOptional(
       candidate.recorded_test_rows,
@@ -709,14 +747,14 @@ function isRedExecutionRequest(value: unknown): value is RedExecutionRequest {
     ['scenario', 'ledger', 'cwd', 'expectedFailure'].every(
       key => typeof candidate[key] === 'string' && candidate[key].length > 0,
     ) &&
-    Array.isArray(candidate.argv) &&
+    isStringArray(candidate.argv) &&
     candidate.argv.length > 0 &&
-    candidate.argv.every(argument => typeof argument === 'string') &&
     ['pure-contract', 'simulated-host', 'local-live-host', 'external-live-host'].includes(
       candidate.evidenceClass as string,
     ) &&
     Number.isSafeInteger(candidate.timeoutMs) &&
-    (candidate.timeoutMs as number) > 0
+    (candidate.timeoutMs as number) > 0 &&
+    isOptional(candidate.temporaryBreak, what => typeof what === 'string' && what.length > 0)
   );
 }
 
@@ -1206,9 +1244,7 @@ function supportingSources(root: string, record: ReviewJobRecord) {
   const canonical = (file: string) =>
     nodePath.relative(root, realpathSync.native(nodePath.resolve(root, file)));
   const sources = new Set(
-    (record.context ?? [])
-      .map(file => canonical(file))
-      .filter(file => /\.(?:[cm]?[jt]sx?|py|go|rs)$/u.test(file)),
+    (record.context ?? []).map(file => canonical(file)).filter(file => !DOCUMENT.test(file)),
   );
   for (const target of record.targets) sources.delete(canonical(target));
   const dependencies = record.review_identity?.dependencies ?? [];
@@ -1272,16 +1308,18 @@ export function scenarioEvidenceRepairFiles(cwd: string, id: string): readonly s
   }
 }
 
-// eslint-disable-next-line sonarjs/function-return-type -- false is the fail-closed sentinel.
-function acceptedScenarioTicketPreimage(cwd: string, record: ReviewJobRecord) {
-  if (record.kind !== 'quality-review' && record.kind !== 'scenario-gate') return false;
-  const inputs = [
+function reviewedTickets(record: ReviewJobRecord): string[] {
+  return [
     ...record.targets,
     ...(record.context ?? []),
     ...(record.review_identity?.dependencies.map(source => source.path) ?? []),
-  ];
-  for (const input of inputs) {
-    if (nodePath.basename(input) !== 'ticket.md') continue;
+  ].filter(input => nodePath.basename(input) === 'ticket.md');
+}
+
+// eslint-disable-next-line sonarjs/function-return-type -- false is the fail-closed sentinel.
+function acceptedScenarioTicketPreimage(cwd: string, record: ReviewJobRecord) {
+  if (record.kind !== 'quality-review' && record.kind !== 'scenario-gate') return false;
+  for (const input of reviewedTickets(record)) {
     const canonicalRoot = realpathSync.native(cwd);
     const canonicalTicket = realpathSync.native(nodePath.resolve(cwd, input));
     if (pathEscapes(canonicalRoot, canonicalTicket)) continue;
@@ -1365,7 +1403,7 @@ function identityBeforeProgress(
   const compare = (beforeActivation: boolean) =>
     currentReviewIdentity(cwd, record, 'currency', { filePreimage, beforeActivation });
   const prior = filePreimage && compare(false);
-  if (prior?.fingerprint === record.source_fingerprint) return prior;
+  if (prior && matchesReview(cwd, record, prior)) return prior;
   return scenarioReview ? compare(true) : prior;
 }
 
@@ -1389,18 +1427,33 @@ function approvedBeforeDeliveryProgress(cwd: string, record: ReviewJobRecord): b
 
 type Identity = ReturnType<typeof reviewIdentity>;
 
+/**
+ * Whether what the review judged is unchanged. Building a feature changes the code its planning
+ * reviews read as background, so from `implement` on, that code no longer counts.
+ */
+function matchesReview(cwd: string, record: ReviewJobRecord, current: Identity): boolean {
+  if (current.fingerprint === record.source_fingerprint) return true;
+  return (
+    record.plan_fingerprint !== undefined &&
+    record.plan_fingerprint === current.planFingerprint &&
+    record.targets.some(target => isBuilding(cwd, target))
+  );
+}
+
 function scenarioProgressIdentity(
   cwd: string,
   record: ReviewJobRecord,
   identity: (progress: ProgressPoint) => Identity,
   current: Identity,
 ) {
-  if (!record.recorded_test_rows) return current;
-  const progress = { cwd, keepRed: false, recorded: record.recorded_test_rows };
-  const before = identity(progress);
-  if (before.fingerprint === record.source_fingerprint) return before;
-  const named = identity({ ...progress, namedRed: true });
-  return named.fingerprint === record.source_fingerprint ? named : current;
+  const recorded = record.recorded_test_rows;
+  if (!recorded || !current.ledger) return current;
+  const ledgers = reviewedLedgerCandidates(cwd, current.ledger.content, false, recorded);
+  for (const reviewedLedger of ledgers) {
+    const before = identity({ cwd, keepRed: false, reviewedLedger });
+    if (matchesReview(cwd, record, before)) return before;
+  }
+  return current;
 }
 
 function currentReviewIdentity(
@@ -1417,7 +1470,7 @@ function currentReviewIdentity(
       beforeProgress,
     });
   const current = identity();
-  if (current.fingerprint === record.source_fingerprint) return current;
+  if (matchesReview(cwd, record, current)) return current;
   // Signed decisions restore their ledger with the ticket. Manual reviews still
   // need to account for recorded progress when undoing @wip removal.
   if (
@@ -1468,11 +1521,10 @@ function terminalResult(cwd: string, record: ReviewJobRecord): CliResult {
   }
   try {
     const current = currentReviewIdentity(cwd, record, 'currency');
-    const prior =
-      current.fingerprint === record.source_fingerprint
-        ? current
-        : (identityBeforeProgress(cwd, record) ?? current);
-    if (prior.fingerprint !== record.source_fingerprint) {
+    const prior = matchesReview(cwd, record, current)
+      ? current
+      : (identityBeforeProgress(cwd, record) ?? current);
+    if (!matchesReview(cwd, record, prior)) {
       const approval = approvalAfterProgress(cwd, record);
       if (approval !== record.id)
         return staleResult(
@@ -1642,11 +1694,28 @@ function verifiedExcludedTargets(
   return current.filter(target => recordedPaths.has(target));
 }
 
-function intakeNextAction(
+interface ReviewNextStep {
+  readonly action: NextAction;
+  /** Set when the approved review is not enough and has to run again. */
+  readonly reviewAgain?: CliResult['findings'][number];
+}
+
+function reviewAgain(record: ReviewJobRecord, code: string, message: string): ReviewNextStep {
+  return {
+    action: {
+      command: retryCommand(record.kind, record.targets, record.context),
+      mutates: true,
+      requiresHuman: false,
+    },
+    reviewAgain: { code, message, severity: 'warning' },
+  };
+}
+
+function intakeNextStep(
   cwd: string,
   data: unknown,
   record: ReviewJobRecord,
-): { action: NextAction; needsReview: boolean } | undefined {
+): ReviewNextStep | undefined {
   try {
     const receipt = intakeReceipt(cwd, data);
     if (receipt === undefined) return undefined;
@@ -1657,13 +1726,15 @@ function intakeNextAction(
       metadata.phase !== 'intake'
     )
       return undefined;
-    const needsReview = needsIndependentIntakeReview(cwd, receipt);
+    if (needsIndependentIntakeReview(cwd, receipt))
+      return reviewAgain(
+        record,
+        'INTAKE_INDEPENDENT_REVIEW_REQUIRED',
+        'Intake remains open. Retry the plan review when the independent reviewer is available.',
+      );
     return {
-      needsReview,
       action: {
-        command: needsReview
-          ? retryCommand(record.kind, record.targets, record.context)
-          : `${shellQuote(process.execPath)} ${shellQuote(cliEntrypoint())} review advance-intake ${shellQuote(receipt.id)} --cwd ${shellQuote(cwd)}`,
+        command: `${shellQuote(process.execPath)} ${shellQuote(cliEntrypoint())} review advance-intake ${shellQuote(receipt.id)} --cwd ${shellQuote(cwd)}`,
         mutates: true,
         requiresHuman: false,
       },
@@ -1672,6 +1743,42 @@ function intakeNextAction(
     // A ticket that cannot be opened does not invalidate the review itself.
     return undefined;
   }
+}
+
+/** Scenario approval only counts after another agent's review, so a fallback has to run again. */
+function scenarioNextStep(
+  cwd: string,
+  data: Record<string, unknown>,
+  record: ReviewJobRecord,
+): ReviewNextStep | undefined {
+  // Only Claude and Codex record scenario approval.
+  if (
+    record.kind !== 'scenario-gate' ||
+    data.status !== 'approved' ||
+    data.independence === 'cross-agent' ||
+    (data.author_agent !== 'claude' && data.author_agent !== 'codex')
+  )
+    return undefined;
+  try {
+    const config = readFileSafe(nodePath.join(cwd, '.safeword', 'config.json'));
+    // Either historical phase name turns the scenario review on.
+    const reviewed = ['scenario-gate', 'define-behavior'].some(phase =>
+      reviewGateAppliesToPhase(config, phase),
+    );
+    const awaitingApproval = reviewedTickets(record).some(input => {
+      const { metadata } = parseTicketMetadata(readFileSync(nodePath.resolve(cwd, input), 'utf8'));
+      return metadata.status === 'in_progress' && metadata.phase === 'scenario-gate';
+    });
+    if (!reviewed || !awaitingApproval) return undefined;
+  } catch {
+    // A ticket that cannot be opened does not invalidate the review itself.
+    return undefined;
+  }
+  return reviewAgain(
+    record,
+    'SCENARIO_INDEPENDENT_REVIEW_REQUIRED',
+    'The user cannot approve these scenarios until another agent reviews them. Run the review again. If it falls back again, tell the user which reviewer is unavailable and wait.',
+  );
 }
 
 function withReviewProvenance(
@@ -1694,21 +1801,13 @@ function withReviewProvenance(
     review_excluded_targets: verifiedExcludedTargets(record, currentExclusions),
     ...(record.review_identity !== undefined && { review_identity: record.review_identity }),
   };
-  const next = intakeNextAction(cwd, data, record);
-  if (next?.needsReview) {
+  const next = intakeNextStep(cwd, data, record) ?? scenarioNextStep(cwd, data, record);
+  if (next?.reviewAgain !== undefined) {
     return {
       ...result,
       state: 'action_required',
       data,
-      findings: [
-        ...result.findings,
-        {
-          code: 'INTAKE_INDEPENDENT_REVIEW_REQUIRED',
-          message:
-            'Intake remains open. Retry the plan review when the independent reviewer is available.',
-          severity: 'warning',
-        },
-      ],
+      findings: [...result.findings, next.reviewAgain],
       nextActions: [next.action],
     };
   }
@@ -1871,6 +1970,7 @@ export async function startReviewJob(input: {
   const context = input.context ?? [];
   const {
     fingerprint: sourceFingerprint,
+    planFingerprint,
     reviewIdentity: planningIdentity,
     deliveryPlan,
     testRows,
@@ -1895,6 +1995,7 @@ export async function startReviewJob(input: {
       context,
       execution: input.execution,
       source_fingerprint: sourceFingerprint,
+      ...(planFingerprint && { plan_fingerprint: planFingerprint }),
       ...(testRows && { recorded_test_rows: testRows }),
       ...(deliveryPlan && { open_delivery_cells: openDeliveryCells(deliveryPlan.content) }),
       ...(planningIdentity !== undefined && { review_identity: planningIdentity }),

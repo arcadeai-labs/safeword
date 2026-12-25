@@ -58,11 +58,13 @@ describe('the recovery command Safeword suggests', () => {
       evidenceClass: 'pure-contract',
       expectedFailure: 'actor assertion',
       timeoutMs: 1000,
+      temporaryBreak: 'src/actor.ts: return an empty reply',
     });
 
     expect(command).toContain("--scenario 'Scenario: actor boundary'");
     expect(command).toContain('--ledger .project/tickets/TST/test-definitions.md');
     expect(command).toContain("--expected-failure 'actor assertion'");
+    expect(command).toContain("--temporary-break 'src/actor.ts: return an empty reply'");
     expect(command).toContain(`--execute '["bun","run","test","proof.test.ts"]'`);
     expect(command).not.toContain('-- scenario.feature');
     expect(command).toContain('-- proof.test.ts');

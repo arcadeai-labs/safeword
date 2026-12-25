@@ -721,6 +721,22 @@ describe('Execution Plan cold-start journey', () => {
       expect(readFileSync(ledgerPath, 'utf8')).toContain(
         [checkedRed, ...Object.values(checkedSteps)].join('\n'),
       );
+      // Skipping cleanup must not reopen scenario review and block the next code edit.
+      expectHookAllow(
+        runPreTool(
+          root,
+          {
+            tool_name: 'Edit',
+            tool_input: {
+              file_path: nodePath.join(root, 'src', 'auth.ts'),
+              old_string: 'export const policy = "denied";',
+              new_string: 'export const policy = "refused";',
+            },
+          },
+          reviewKeyRoot,
+          receiptPluginRoot,
+        ),
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

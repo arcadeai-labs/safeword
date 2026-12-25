@@ -210,6 +210,9 @@ export async function executeRedProof(input: {
     argv: [...observation.argv],
     cwd: observation.cwd,
     evidence_class: input.request.evidenceClass,
+    ...(input.request.temporaryBreak !== undefined && {
+      temporary_break: input.request.temporaryBreak,
+    }),
     expected_failure: {
       literal: input.request.expectedFailure,
       matched: observation.expectedOutputMatched,

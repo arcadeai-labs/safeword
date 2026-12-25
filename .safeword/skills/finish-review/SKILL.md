@@ -70,7 +70,9 @@ approving receipt names the actual reviewer and reduced independence; it is
 not cross-agent review, human approval, or merge authority. A rejected result
 stays rejected, and a blocked result does not admit the planning phase.
 Phase admission and the existing ledger decide whether a current receipt may
-advance; do not write a stamp from this workflow. When this review was part of
+advance; do not write a stamp from this workflow. When the terminal result
+returns a command to run the review again, hand that command back too. The
+workflow that asked for the review runs it. When this review was part of
 PR readiness, return to `/pr-readiness` with the authenticated result; this
 workflow never authorizes Ready promotion.
 

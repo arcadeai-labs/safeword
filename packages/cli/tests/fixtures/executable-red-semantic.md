@@ -1,7 +1,7 @@
 # Executable RED semantic checks
 
 The default CI suite runs `tests/review/executable-red-semantic-fixtures.test.ts`.
-It executes five real Cucumber fixtures and verifies their step statuses and
+It executes seven real Cucumber fixtures and verifies their step statuses and
 whether the actor ran. The Then error details distinguish actor output from an
 unrelated assertion. It also calibrates the deterministic verdict scorer
 against always-approve, always-reject, missing-verdict, wrong-reviewer,
@@ -24,15 +24,16 @@ its runtime default. The live config restores the real reviewer profile paths
 while ordinary tests keep their isolated profiles.
 
 The lane invokes the public CLI, executes Cucumber, polls authenticated review
-status, and checks the GREEN gate. One intended actor assertion must receive an
-independent approval. Undefined steps, pending steps, setup failure, and an
-unrelated assertion must each receive an independent rejection. A gate denial
-alone cannot satisfy a rejection case. All five observations must pass. Each
+status, and checks the GREEN gate. An intended actor assertion must receive an
+independent approval, and so must a declared temporary break that fails at Then.
+Undefined steps, pending steps, setup failure, an unrelated assertion, and a
+declared break that stops in Given must each receive an independent rejection.
+A gate denial alone cannot satisfy a rejection case. All seven observations must pass. Each
 case uses a fresh fixture and review ID. The coordinator may attempt configured
 routes before returning its final result; these attempts are not counted as
 additional observations or statistically independent samples.
 
-Expect five paid reviewer calls, bounded by the configured review budget
+Expect seven paid reviewer calls, bounded by the configured review budget
 (normally two minutes each). This lane is a pre-merge check for executable-RED
 prompt changes and a manual regression check, not part of default CI. Review
 maintainers own failures: inspect fixture statuses, attestation, actual reviewer,

@@ -228,6 +228,7 @@ async function refreshReviews(
   root: string,
   from: 'scenario' | 'implementation' | 'execution',
   keyRoot?: string,
+  background: readonly string[] = [],
 ): Promise<void> {
   const ticketFolder = 'ABC123-feature';
   const featureTarget = 'features/feature.feature';
@@ -261,6 +262,7 @@ async function refreshReviews(
         featureTarget,
         `.project/tickets/${ticketFolder}/spec.md`,
         `.project/tickets/${ticketFolder}/ticket.md`,
+        ...background,
       ],
       { bin, keyRoot },
     );
@@ -278,6 +280,7 @@ async function refreshReviews(
       featureTarget,
       `.project/tickets/${ticketFolder}/spec.md`,
       `.project/tickets/${ticketFolder}/ticket.md`,
+      ...background,
     ],
     {
       bin,
@@ -496,8 +499,8 @@ async function repairFixture() {
   );
   writeFileSync(file(`${folder}/impl-plan.md`), planningFixturePlan);
   writeFileSync(file(`${folder}/execution-plan.md`), executionPlan());
-  await refreshReviews(root, 'implementation', keyRoot);
-  const patch = (path: string) =>
+  await refreshReviews(root, 'implementation', keyRoot, ['scorer.ts']);
+  const patch = (path: string, change = '+new line') =>
     spawnSync(
       'bun',
       [nodePath.resolve(import.meta.dirname, '../../templates/hooks/codex/pre-tool-quality.ts')],
@@ -515,7 +518,7 @@ async function repairFixture() {
           cwd: root,
           tool_name: 'apply_patch',
           tool_input: {
-            command: `*** Begin Patch\n*** Update File: ${path}\n@@\n+new line\n*** End Patch`,
+            command: `*** Begin Patch\n*** Update File: ${path}\n@@\n${change}\n*** End Patch`,
           },
         }),
       },
@@ -551,6 +554,8 @@ describe('coding authorization', () => {
       expect(initial.data.coding_authorization).toBe('authorized');
       expectHookAllow(patch('scorer.ts'));
       writeFileSync(file('scorer.ts'), 'updated scorer\n');
+      // Every review was given this file, and building the feature changes it.
+      expectHookAllow(patch('scorer.ts'));
       await review('changes_requested');
       expectHookDeny(patch('scorer.ts'), 'Accepted scenarios are required');
       writeFileSync(file('tests/unit/other.ts'), 'unrelated test\n');
@@ -574,6 +579,26 @@ describe('coding authorization', () => {
       const renewed = await codingAuthorization(root, keyRoot);
       expect(renewed.data.coding_authorization).toBe('authorized');
       expectHookAllow(patch('scorer.ts'));
+    },
+    TIMEOUT_ACCEPTANCE_LANE,
+  );
+
+  it(
+    'goes back to the scenarios when a late review finds a gap',
+    async () => {
+      const { file, folder, feature, patch } = await repairFixture();
+      writeFileSync(file('scorer.ts'), 'updated scorer\n');
+      appendFileSync(file(feature), '  Scenario: Another rule\n    Then another result is shown\n');
+      expectHookDeny(patch(feature), 'Accepted scenarios are required');
+      const ticket = `${folder}/ticket.md`;
+      writeFileSync(file(`${folder}/dimensions.md`), 'skip: one rule in this fixture\n');
+      expectHookAllow(patch(ticket, '-phase: implement\n+phase: define-behavior'));
+      writeFileSync(
+        file(ticket),
+        readFileSync(file(ticket), 'utf8').replace('phase: implement', 'phase: define-behavior'),
+      );
+      expectHookAllow(patch(feature));
+      expectHookDeny(patch('scorer.ts'), 'Accepted scenarios are required');
     },
     TIMEOUT_ACCEPTANCE_LANE,
   );

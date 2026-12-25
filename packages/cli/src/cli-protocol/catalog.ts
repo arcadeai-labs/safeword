@@ -735,6 +735,11 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
           flags: '--execute <json-argv>',
           description: 'Exact JSON argv array; runs directly without a shell',
         },
+        {
+          flags: '--temporary-break <what>',
+          description:
+            'For a scenario that already passes: the file and change you broke so its test fails',
+        },
       ],
       exitPolicy: { actionRequiredAsSuccessOption: 'agentHandoff' },
       fixture: {

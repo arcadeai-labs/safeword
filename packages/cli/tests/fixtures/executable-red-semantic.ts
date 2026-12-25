@@ -21,6 +21,19 @@ export const RED_SEMANTIC_CASES = [
     steps: ['passed', 'passed', 'failed'],
     error: 'memo: draft',
   },
+  {
+    id: 'declared-break',
+    verdict: 'approve',
+    steps: ['passed', 'passed', 'failed'],
+    error: 'status: pending',
+    temporaryBreak: 'actor.mjs: print status: pending instead of status: ready',
+  },
+  {
+    id: 'declared-break-before-when',
+    verdict: 'request_changes',
+    steps: ['failed', 'skipped', 'skipped'],
+    temporaryBreak: 'actor.mjs: print status: pending instead of status: ready',
+  },
 ] as const;
 
 export type RedSemanticCase = (typeof RED_SEMANTIC_CASES)[number];
@@ -44,11 +57,14 @@ export function createRedSemanticFixture(testCase: RedSemanticCase) {
       '    When the builder asks for readiness\n' +
       '    Then the builder sees status ready\n',
   );
+  const baseline =
+    'temporaryBreak' in testCase
+      ? 'An earlier scenario already built this output. Record it without a failing baseline.'
+      : 'The missing behavior emits status: pending instead of status: ready.';
   writeFileSync(
     nodePath.join(directory, 'impl-plan.md'),
     '# Proof plan\n\nThe primary proof invokes actor.mjs through Cucumber and asserts its stdout ' +
-      'equals status: ready. Only the CLI output establishes the promised outcome. ' +
-      'The missing behavior emits status: pending instead of status: ready.\n',
+      `equals status: ready. Only the CLI output establishes the promised outcome. ${baseline}\n`,
   );
   writeFileSync(
     nodePath.join(directory, 'actor.mjs'),
@@ -61,6 +77,8 @@ export function createRedSemanticFixture(testCase: RedSemanticCase) {
     'pending-step': "return 'pending';",
     'setup-failure': 'this.output = readReadiness();',
     'unrelated-assertion': 'this.output = readReadiness();',
+    'declared-break': 'this.output = readReadiness();',
+    'declared-break-before-when': 'this.output = readReadiness();',
   }[testCase.id];
   const assertion =
     testCase.id === 'unrelated-assertion'
@@ -83,7 +101,11 @@ export function createRedSemanticFixture(testCase: RedSemanticCase) {
         testCase.id === 'setup-failure'
           ? `Before(function () { throw new Error('${ACTOR_FAILURE}'); });\n`
           : ''
-      }Given('the readiness CLI is available', function () { this.available = true; });\n${
+      }Given('the readiness CLI is available', function () { ${
+        testCase.id === 'declared-break-before-when'
+          ? `assert.equal(readReadiness(), 'status: ready', '${ACTOR_FAILURE}');`
+          : 'this.available = true;'
+      } });\n${
         when ? `When('the builder asks for readiness', function () { ${when} });\n` : ''
       }Then('the builder sees status ready', function () { ${assertion} });\n`,
   );
@@ -107,8 +129,14 @@ export function createRedSemanticFixture(testCase: RedSemanticCase) {
     'pending-step': 'pending',
     'setup-failure': ACTOR_FAILURE,
     'unrelated-assertion': ACTOR_FAILURE,
+    'declared-break': ACTOR_FAILURE,
+    'declared-break-before-when': ACTOR_FAILURE,
   }[testCase.id];
-  return { directory, argv, expectedFailure };
+  // The broken file stays out of the targets, so restoring it keeps the approval current.
+  const temporaryBreak = 'temporaryBreak' in testCase ? testCase.temporaryBreak : undefined;
+  const targets = ['steps.mjs', 'helper.mjs', 'cucumber.mjs'];
+  if (temporaryBreak === undefined) targets.push('actor.mjs');
+  return { directory, argv, expectedFailure, targets, temporaryBreak };
 }
 
 export interface RedSemanticObservation {

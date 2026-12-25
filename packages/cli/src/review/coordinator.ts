@@ -615,7 +615,7 @@ function degradedIndependenceMessage(
   return `This review was not independent: ${agentName(author)} checked its own work${suffix}.${detail}`;
 }
 
-function isPlanningReview(kind: ReviewKind): boolean {
+export function isPlanningReview(kind: ReviewKind): boolean {
   return ['scenario-gate', 'plan-implementation', 'plan-execution'].includes(kind);
 }
 

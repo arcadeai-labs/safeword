@@ -267,6 +267,21 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
     expectHookAllow(runGateEdit('define-behavior', 'scenario-gate'));
   });
 
+  it.each(['intake', 'define-behavior', 'scenario-gate', 'plan-implementation', 'plan-execution'])(
+    'lets a feature go back from implement to %s without a review',
+    phase => {
+      writeFileSync(ticketFile, ticketBody('implement'));
+      expectHookAllow(runGateEdit('implement', phase));
+      expectHookDeny(runGateEdit('implement', 'verify'), 'Phase "implement" has no independent');
+    },
+  );
+
+  it('still reviews the phase a task leaves when it goes back', () => {
+    // Nothing makes a task step through each phase, so going back could skip a review.
+    writeFileSync(ticketFile, ticketBody('implement').replace('type: feature', 'type: task'));
+    expectHookDeny(runGateEdit('implement', 'intake'), 'Phase "implement" has no independent');
+  });
+
   it.each(['claude', 'codex'])(
     'requires a current specialist stamp and owner approval for %s',
     author => {

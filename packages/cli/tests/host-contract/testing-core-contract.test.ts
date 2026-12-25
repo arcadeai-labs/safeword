@@ -72,7 +72,8 @@ it.each([
   ['plan-implementation', '6eaef13b2e9cef8d30bd449b578623f376be6c9f8f1f1c713f5f4494a89126a9'],
   ['plan-execution', '0007a2f66fdc391067505a162be398fd6e51c4812b7ba0fef852fb35e854c62b'],
   ['delivery-compatibility', 'a75ed7bb1c4b64b5563a816c0d718e96012ddb2f781e74f07a7106fe628b35fd'],
-  ['executable-red', '22a817a735d42dbb7b6d0e6c27e07711d1fe33025c4380079f388d729982c5fe'],
+  // Changed on purpose since: it now covers a temporary break (ZT2RJ9).
+  ['executable-red', 'd2017170ccfbd79670377c55bb130c3ab00e481de2037fcd3be920906f7e0216'],
 ] as const)('retains the %s prompt identity', (kind, expected) => {
   expect(createHash('sha256').update(reviewPromptContract(kind)).digest('hex')).toBe(expected);
 });
