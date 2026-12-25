@@ -14,7 +14,7 @@ it('refuses an old nine-target review after valid authenticated capture', async 
     readFileSync(path.join(state.pair.project, 'canonical-input-delta.json'), 'utf8'),
   ) as { inputs: Record<string, string> };
   const targets = Object.values(index.inputs);
-  expect(targets).toHaveLength(9);
+  expect(targets).toHaveLength(8);
   const raw = { role: 'raw-deltas' as const, targets, context: [...code.context] };
   expect(raw.context).toHaveLength(6);
   const ids = [await approve(code), await approve(raw)] as const;

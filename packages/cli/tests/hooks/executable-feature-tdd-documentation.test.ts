@@ -62,7 +62,7 @@ describe('executable feature-source TDD documentation (ZA0JQR)', () => {
 
   it('makes undefined or pending steps an explicit executable-RED review refusal', () => {
     const rubric = readFileSync(
-      nodePath.join(repoRoot, 'packages/cli/templates/skills/tdd-review/SKILL.md'),
+      nodePath.join(repoRoot, 'packages/cli/templates/skills/bdd/TDD.md'),
       'utf8',
     );
 

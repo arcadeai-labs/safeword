@@ -21,7 +21,6 @@
     "Stop": [
       { "target": "stop-quality.ts" },
       { "target": "stop-reentry.ts" },
-      { "target": "stop-self-report.ts" },
       { "target": "stop-retro-filing.ts" },
       { "target": "stop-retro.ts", "execution": "background" }
     ],

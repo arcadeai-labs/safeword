@@ -1,9 +1,9 @@
 ---
 name: testing
 description: How to write good tests. Use when writing tests, improving test
-  coverage, or evaluating test quality. Also invoked by other skills — BDD at
-  RED phase, tdd-review at GREEN gate, refactor at PROTECT phase, and debug.
-  Core test quality knowledge across all workflows.
+  coverage, or evaluating test quality. Also invoked by other skills — BDD during
+  RED/GREEN, refactor at PROTECT phase, and debug. Core test quality knowledge
+  across all workflows.
 user-invocable: false
 allowed-tools: '*'
 ---

@@ -59,7 +59,9 @@ it.each(['legacy', 'native'] as const)(
       assert.ok(hook);
       assert.ok(group);
       expect(group.matcher).toBe(
-        delivery === 'native' ? undefined : 'Edit|Write|MultiEdit|NotebookEdit',
+        delivery === 'native'
+          ? 'Edit|Write|MultiEdit|NotebookEdit|Bash'
+          : 'Edit|Write|MultiEdit|NotebookEdit',
       );
       expect([hook.async, hook.asyncRewake, hook.if]).toEqual([undefined, undefined, undefined]);
       const result = spawnSync('sh', ['-c', hook.command], {

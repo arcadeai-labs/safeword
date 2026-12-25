@@ -134,6 +134,13 @@ head serves the job better than an exhaustive one they skim, and exhaustiveness
 belongs in lower-level tests rather than product invariants. If a Rule exists
 only because the template has a slot for it, cut it.
 
+Keep every Rule observable and falsifiable at the actor boundary — e.g.
+"switching workspaces preserves unsaved drafts" or "error states name the
+blocking field", never vague prose ("switching works") or implementation choices
+("uses Zustand"). Do not invent fake developer-persona jobs for internal
+refactors with no observable behavior change; classify pure refactors as `task`
+tickets instead.
+
 ### Shape
 
 Use the smallest value-bearing milestones. Give each a stable ID, one outcome and its own non-goals.

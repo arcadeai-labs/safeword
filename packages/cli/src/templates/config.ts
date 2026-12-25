@@ -487,7 +487,6 @@ export const SETTINGS_HOOKS = {
   Stop: [
     hook(`bun ${HOOKS_DIR}/stop-quality.ts`, COMPLETION_HOOK_TIMEOUT_SECONDS),
     hook(`bun ${HOOKS_DIR}/stop-reentry.ts`),
-    hook(`bun ${HOOKS_DIR}/stop-self-report.ts`),
     // Retro filing gate (#628/GH628F): when earlier async extraction left unfiled
     // drafts spooled (REST 401 in cloud), block the stop ONCE (attempt-capped) with
     // the sanctioned continuation that dispatches the safeword-retro-filer subagent.

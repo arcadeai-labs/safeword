@@ -139,6 +139,7 @@ function intendedClaudeRegistrations(): Registration[] {
     rows.push({
       host: 'claude',
       event,
+      ...(event === 'PostToolUse' && { matcher: 'Edit|Write|MultiEdit|NotebookEdit|Bash' }),
       source_family: 'claude-native',
       execution: 'synchronous',
       command: `${claudeDispatch} ${event} --event-group`,

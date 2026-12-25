@@ -59,30 +59,11 @@ Keep asking until one of:
 
 Usually a handful — fewer for small scope, more for ambiguous scope. Let the stop conditions above end it, not a target count.
 
-## Phase 2: Research
+## Then Hand Off
 
-After elicitation, check the latest evidence on the decision at hand. Web-search for:
+`elicit` gathers tacit user-only context; it does not research external evidence or recommend options on its own. Once the stop conditions above are met:
 
-- Meta-analyses or systematic reviews
-- Replicated findings with effect sizes
-- How leading organizations handle this
-- Boundary conditions and known limitations
-
-**Skip** if the task is purely operational (no empirical claims involved).
-**Defer** if the calling skill has its own research phase — don't duplicate work.
-
-## Phase 3: Options
-
-Present 2-3 options. Each option:
-
-- **What:** the approach, concretely
-- **Why it's good:** what it gets right
-- **What it costs:** complexity, length, tradeoff
-- **Evidence:** what supports it (from Phase 2, if applicable)
-
-For small scope (patch/task): just do it — skip the proposal, apply the best option directly.
-For larger scope (feature/policy): present options, let the user pick.
-
-## From Other Skills
-
-When called from another skill, the elicitation results feed directly into the calling skill's next phase. No separate artifact — the conversation is the artifact.
+- **Called from another skill:** feed the settled answers directly into the calling skill's next phase. No separate artifact — the conversation is the record.
+- **Called directly, with a real decision or multiple plausible approaches:** hand off to `/figure-it-out` with the settled constraints as input (it owns research and option tradeoffs).
+- **Called directly, with the option space still wide open:** hand off to `/brainstorm`.
+- **Otherwise:** execute the request directly using the settled answers, and state which assumptions they resolved.

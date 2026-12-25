@@ -28,7 +28,7 @@ function judgedRawRole() {
   const code = workflowReviewGroups(state.pair)[0];
   const index = path.join(state.pair.project, 'canonical-input-delta.json');
   const targets = Object.values<string>(json(index).inputs);
-  expect(targets).toHaveLength(9);
+  expect(targets).toHaveLength(8);
   expect(code.targets.filter(file => targets.includes(file))).toEqual([]);
   expect(code.context).toHaveLength(6);
   const first = state.pair.stages[0];

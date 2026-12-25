@@ -69,7 +69,6 @@ it('delivers the current essential block through raw project reconciliation and 
   expect(TESTING_CORE_LAYOUT.templates).toEqual([
     'skills/testing/SKILL.md',
     'skills/quality-review/SKILL.md',
-    'skills/tdd-review/SKILL.md',
     'skills/debug/SKILL.md',
     'skills/refactor/SKILL.md',
     'skills/bdd/TDD.md',

@@ -11,7 +11,7 @@ export const generateRedRubric = defineGeneratedRubric({
   generatorEntrypoint: import.meta.filename,
   label: 'executable RED',
   output: 'src/review/red-rubric.generated.ts',
-  source: 'templates/skills/tdd-review/SKILL.md',
+  source: 'templates/skills/bdd/TDD.md',
 });
 
 if (isDirectGeneratorInvocation(import.meta.filename)) {

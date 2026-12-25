@@ -149,7 +149,47 @@ An unsuccessful TDD step stays at the failing step and reports its evidence:
 | RED proof passes  | `RED — failing evidence: proof passed instead of exposing missing behavior` | `implementation`  |
 | GREEN check fails | `GREEN — failing evidence: required check failed`                           | `refactor`        |
 
+### Step self-checks (RED / GREEN / REFACTOR)
+
+Keep ordinary per-step self-checks quiet; surface only blockers, scope decisions, or risky external API findings:
+
+- **After RED:** Adversarially check the actual test boundary — could this test pass while the user-facing claim remains broken? A same-process test cannot prove caller-exit survival, an injected fake cannot prove real CLI wiring, and a unit test cannot prove a runtime or protocol boundary. **Where a coverage gap goes:** a missing scenario is a scope change, not a mid-implement edit — defer it to a follow-up ticket, or loop back to `define-behavior`, re-run `scenario-gate`, and revise and re-review `impl-plan.md` and `execution-plan.md` before resuming implementation. Do not silently append scenarios to a signed-off `test-definitions.md`.
+- **After GREEN:** Keep code minimal to what the test requires. When the step adds shared surface (a helper, util, or type others would reach for), grep the repository first and prefer the standard library or an installed dependency over creating a duplicate.
+- **After REFACTOR (scenario close):** Re-confirm scenario proof fidelity (`When` uses the actor-facing entry point; `Then` observes the actor-visible result) and run the full suite once to catch cross-module regressions. If this scenario introduced a **new** external dependency or third-party API, run `/quality-review` now to verify versions, deprecated APIs, and security before later scenarios build on it.
+
 ### Trusted executable RED review
+
+<!-- SAFEWORD:EXECUTABLE_RED_RUBRIC_START -->
+
+For an `executable-red` independent review, treat `execution_attestation` as the only execution
+evidence. Refuse author-pasted output, a missing attestation, or an attestation whose source
+fingerprint does not bind the supplied scenario, proof-plan row, primary proof target, and declared
+support files. Approval requires all of the following:
+
+- the exact attested command failed without timing out;
+- the expected-failure literal matched the attested full stdout or stderr stream;
+- the named proof exercises the scenario's actor-facing `When` and observes its actor-visible
+  `Then`;
+- the observed failure is the intended missing behavior at that boundary.
+
+Request changes when the failure is caused by syntax, imports, fixtures, configuration,
+undefined or pending Cucumber steps, infrastructure, an unrelated actor-boundary assertion,
+a passing command, timeout, or signal. Do not infer execution from cached suite status or the
+author's account. Explain the mismatch and name
+the exact proof or environment correction to make before retrying.
+
+When the attestation has a `temporary_break`, the scenario already passed and the author
+deliberately broke the named code to show that its test can fail. Judge the failure by the same
+rules, with the named break as the missing behavior. Do not object that the behavior was already
+built, or that a plan says to record it as already passing. Request changes when the break stops
+the scenario before its `When`, changes the proof instead of the code, or is not what made the
+`When` or `Then` fail.
+
+When the command passed and the behavior already exists, name a declared temporary break as the
+correction: break the code the scenario relies on and rerun the request with `--temporary-break`.
+Never ask for the broken file as a target or context: the approval must survive restoring it.
+
+<!-- SAFEWORD:EXECUTABLE_RED_RUBRIC_END -->
 
 Before production implementation begins for a new or changed primary proof, self-check the proof
 plan, then ask Safeword to execute and independently review each distinct proof implementation:

@@ -337,7 +337,6 @@ const CURSOR_SHARED_SKILL_FILES = [
   'review-spec/SKILL.md',
   'review-spec/REVIEW.md',
   'spike/SKILL.md',
-  'tdd-review/SKILL.md',
   'testing/SKILL.md',
   'verify/SKILL.md',
 ] as const;
@@ -834,6 +833,16 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.claude/skills/ticket-system/SKILL.md',
     '.safeword/skills/ticket-system/SKILL.md',
     '.cursor/rules/safeword-ticket-system.mdc',
+    '.claude/skills/tdd-review/SKILL.md',
+    '.safeword/skills/tdd-review/SKILL.md',
+    '.cursor/rules/safeword-tdd-review.mdc',
+    '.safeword/hooks/stop-self-report.ts',
+    '.safeword/guides/design-doc-guide.md',
+    '.safeword/templates/architecture-template.md',
+    '.safeword/templates/design-doc-template.md',
+    '.safeword/templates/task-spec-template.md',
+    '.safeword/templates/ticket-template.md',
+    '.safeword/templates/work-log-template.md',
     // Legacy Codex assets are intentionally absent. Generic maintenance must
     // preserve them until explicit, proof-gated migration finalization.
   ],
@@ -881,6 +890,8 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/skills/self-review',
     '.claude/skills/ticket-system',
     '.safeword/skills/ticket-system',
+    '.claude/skills/tdd-review',
+    '.safeword/skills/tdd-review',
     // Legacy Codex skill directories remain until explicit migration finalization.
   ],
 
@@ -1139,7 +1150,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/stop-retro.ts': { template: 'hooks/stop-retro.ts' },
     '.safeword/hooks/scenario-handoff.ts': { template: 'hooks/scenario-handoff.ts' },
     '.safeword/hooks/lib/scenario-handoff.ts': { template: 'hooks/lib/scenario-handoff.ts' },
-    '.safeword/hooks/stop-self-report.ts': { template: 'hooks/stop-self-report.ts' },
     '.safeword/hooks/session-start-reentry.ts': {
       template: 'hooks/session-start-reentry.ts',
     },
@@ -1167,20 +1177,8 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     ...PROJECT_GUIDE_FILES,
 
     // Templates
-    '.safeword/templates/architecture-template.md': {
-      template: 'doc-templates/architecture-template.md',
-    },
-    '.safeword/templates/design-doc-template.md': {
-      template: 'doc-templates/design-doc-template.md',
-    },
-    '.safeword/templates/task-spec-template.md': {
-      template: 'doc-templates/task-spec-template.md',
-    },
     '.safeword/templates/test-definitions-feature.md': {
       template: 'doc-templates/test-definitions-feature.md',
-    },
-    '.safeword/templates/ticket-template.md': {
-      template: 'doc-templates/ticket-template.md',
     },
     // Per-ticket impl-plan.md scaffold (ticket XDNSZA) — authored at
     // the plan-implementation phase, validated by the stop hook's impl-plan gate.
@@ -1192,9 +1190,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     },
     '.safeword/templates/adr-template.md': {
       template: 'doc-templates/adr-template.md',
-    },
-    '.safeword/templates/work-log-template.md': {
-      template: 'doc-templates/work-log-template.md',
     },
     // Upstream-workaround tripwire scaffold (issue #1907) — header runbook +
     // pinned-version test, emitted when a workaround's removal depends on
@@ -1324,9 +1319,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     },
     '.claude/skills/elicit/SKILL.md': {
       template: 'skills/elicit/SKILL.md',
-    },
-    '.claude/skills/tdd-review/SKILL.md': {
-      template: 'skills/tdd-review/SKILL.md',
     },
     '.claude/skills/figure-it-out/SKILL.md': {
       template: 'skills/figure-it-out/SKILL.md',
