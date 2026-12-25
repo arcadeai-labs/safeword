@@ -1,6 +1,6 @@
 # Verify — finish-already-passing-scenarios (ZT2RJ9)
 
-Run 2026-12-24 on this branch, based on public `main` at `7ccc4e883`.
+Run 2026-12-24 on this branch, based on public `main` at `7ccc4e883`. The latest full run of this pull request, with this fix in it, passed 12,213 unit tests and 551 scenarios on 2026-12-25; `recover-from-late-scenario-gaps` (AK1FRZ) has the details.
 
 ## Verify Checklist
 
@@ -17,7 +17,7 @@ Run 2026-12-24 on this branch, based on public `main` at `7ccc4e883`.
 **Reconcile:** ✅ No pattern deviation.
 **Experience:** ✅ Walked an assistant through a scenario that already passes, with every planning gate on; worst step = keeping the break in place until the review finishes; new steps vs before = 3 (break, declare, restore), where before there was no way through.
 **Surface Evidence:** ✅ 3/3 affected surfaces have recorded proof (below).
-**Evidence limits:** ⚠️ This run had no paid Harbor build. Later real builds followed the new guide from start to finish and closed their tickets: Codex on 2026-12-24 (one temporary break) and Claude on 2026-12-25 (seven). `bun audit` reports one moderate advisory (postcss-selector-parser, GHSA-67xj-gfww-g738) that this change does not touch.
+**Evidence limits:** ⚠️ This run had no paid Harbor build. Later real builds followed the new guide from start to finish and closed their tickets: Codex on 2026-12-24 (one temporary break), and Claude twice on 2026-12-25 (seven, then three on `1f1cfc275`). `bun audit` reports one moderate advisory (postcss-selector-parser, GHSA-67xj-gfww-g738) that this change does not touch.
 
 ## Surface evidence
 

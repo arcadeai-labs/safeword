@@ -2,8 +2,8 @@
 id: GRB9JE
 slug: keep-approval-when-skipping-cleanup
 type: task
-phase: implement
-status: in_progress
+phase: done
+status: done
 created: 2026-12-24T21:37:08.365Z
 last_modified: 2026-12-24T21:46:00.000Z
 scope:
@@ -64,4 +64,8 @@ Seen in `release-claude-4` and `release-codex-5` on 2026-12-24, right after each
 - 2026-12-25T04:30Z Public `main` gained a large cleanup (pull request 50) while the build ran. Merged it in. Only generated files conflicted, and this pull request's own changes are the same as before. Neither real build included that cleanup.
 - 2026-12-25T04:36Z Codex's first two reviews of the merged code each raised one error, and both were wrong. One said ticking a row in a file with Windows line endings loses the approval; the real code keeps it, and tests cover it. The other said no test tries the next code edit after a skipped cleanup; `plan-execution-journey.test.ts` does. Neither review had been given the test file in question. With both files included, Codex approved with no findings (review `02a95315-08ba-404e-835b-6aa31278c9d8`).
 - 2026-12-25T04:49Z Every local check passes on the merged code; `verify.md` has the numbers.
+- 2026-12-25T17:11Z Two more real builds passed with all of this fix: Codex on `9aba526e5` and Claude on `1f1cfc275`. Both skipped every cleanup row, and neither reviewed its scenarios or Implementation Plan again after coding began.
+- 2026-12-25T17:21Z The user chose "Close and merge" for arcadeai-labs/safeword#48. The implement exit is a skip that cites Codex's approval (review `02a95315-08ba-404e-835b-6aa31278c9d8`), because `origin` in this checkout is the private archive and shares no history with the public repository.
 - 2026-12-24T22:14:55.049Z Phase: intake → implement
+- 2026-12-25T17:22:35.725Z Phase: implement → verify
+- 2026-12-25T17:23:21.438Z Phase: verify → done

@@ -2,8 +2,8 @@
 id: AGF2NJ
 slug: rerun-scenario-review-after-fallback
 type: task
-phase: implement
-status: in_progress
+phase: done
+status: done
 created: 2026-12-23T21:33:29.508Z
 last_modified: 2026-12-23T21:40:00.000Z
 scope:
@@ -51,3 +51,6 @@ done_when:
 - 2026-12-24T17:30Z Scenario approval worked in both real builds. Neither passed the release check: both reached their spending caps, Claude after 1 of 8 scenarios and Codex while closing its ticket. A separate Safeword bug used up part of both budgets: a `REFACTOR skip:` row makes approved scenarios count as changed.
 - 2026-12-24T23:40Z Scenario approval worked again in two more real builds. Codex passed the release check. Claude finished all 12 scenarios but reached its $9 cap while closing its ticket, so the real-build item here stays open.
 - 2026-12-25T02:49Z A real Claude build (`release-claude-6`) passed the release check on `4985067c1`. Three of its scenario reviews fell back to Claude's own agent. Each time Safeword told it to run the review again, it did, and the approval then counted. With Codex's pass on 2026-12-24, both hosts have now passed with this fix.
+- 2026-12-25T17:21Z The user chose "Close and merge" for arcadeai-labs/safeword#48. The implement exit is a skip that cites Codex's approval (review `02a95315-08ba-404e-835b-6aa31278c9d8`), because `origin` in this checkout is the private archive and shares no history with the public repository.
+- 2026-12-25T17:22:33.640Z Phase: implement → verify
+- 2026-12-25T17:23:18.776Z Phase: verify → done

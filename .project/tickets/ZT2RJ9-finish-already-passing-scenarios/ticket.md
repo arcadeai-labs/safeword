@@ -2,8 +2,8 @@
 id: ZT2RJ9
 slug: finish-already-passing-scenarios
 type: task
-phase: implement
-status: in_progress
+phase: done
+status: done
 created: 2026-12-24T04:53:01.281Z
 last_modified: 2026-12-24T04:53:01.281Z
 scope:
@@ -74,3 +74,6 @@ Evidence: James Shore says an unexpected pass needs investigating as much as an 
 - 2026-12-24T23:09Z Found: a real Codex build (`release-codex-6`) passed the release check, ticket closed. One scenario already passed, and Claude approved a temporary break for it. Codex also wrote a `RED skip:` row there, which the guide says not to do, so the scenarios were reviewed once more.
 - 2026-12-25T02:49Z Found: a real Claude build (`release-claude-6`) passed the release check, ticket closed. It used a temporary break for 7 of its 10 scenarios, and Codex approved each one.
 - 2026-12-25T04:20Z Found: a real Codex build (`release-codex-7`) passed too. It used a temporary break for two of its five scenarios, and Claude approved both.
+- 2026-12-25T17:21Z The user chose "Close and merge" for arcadeai-labs/safeword#48. The implement exit is a skip that cites Codex's approval (review `02a95315-08ba-404e-835b-6aa31278c9d8`), because `origin` in this checkout is the private archive and shares no history with the public repository.
+- 2026-12-25T17:22:34.649Z Phase: implement → verify
+- 2026-12-25T17:23:20.113Z Phase: verify → done

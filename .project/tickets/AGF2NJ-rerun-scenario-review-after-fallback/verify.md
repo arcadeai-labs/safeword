@@ -1,6 +1,6 @@
 # Verification
 
-Checked on 2026-12-24 at 16:33 to 16:54 UTC, on this fix combined with `finish-already-passing-scenarios` (ZT2RJ9). The ticket stays open until both release builds pass.
+Checked on 2026-12-24 at 16:33 to 16:54 UTC, on this fix combined with `finish-already-passing-scenarios` (ZT2RJ9). Both release builds have passed since. The latest full run of this pull request, with this fix in it, passed 12,213 unit tests and 551 scenarios on 2026-12-25; `recover-from-late-scenario-gaps` (AK1FRZ) has the details.
 
 ## Verify Checklist
 
@@ -17,7 +17,7 @@ Checked on 2026-12-24 at 16:33 to 16:54 UTC, on this fix combined with `finish-a
 **Reconcile:** ✅ No pattern deviation
 **Experience:** ✅ Walked a Claude Code user through a scenario review that fell back; worst step = waiting for the second review; new steps vs before = 1 (the rerun), where there used to be a dead end. Checking a review through `npx` now opens the approval question; new steps = 0
 **Surface Evidence:** ✅ A real Codex build and a real Claude build passed the release check with this fix, on 2026-12-24 and 2026-12-25. Public CI passed and Codex approved it
-**Evidence limits:** ⚠️ `keep-approval-when-skipping-cleanup` (GRB9JE) changed the shared pull request after this run. Its `verify.md` has the latest numbers
+**Evidence limits:** ⚠️ The numbers in this list are from 2026-12-24. Two more fixes joined the shared pull request after that, and the later full run above covers all four
 
 ## First release builds with this work
 

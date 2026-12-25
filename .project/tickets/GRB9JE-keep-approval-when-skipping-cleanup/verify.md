@@ -1,6 +1,6 @@
 # Verify: keep-approval-when-skipping-cleanup (GRB9JE)
 
-Run on 2026-12-25, 04:33 to 04:49 UTC, on this change combined with `rerun-scenario-review-after-fallback` (AGF2NJ), `finish-already-passing-scenarios` (ZT2RJ9) and public `main` at `e78c4b13f`. Nothing changed after the run except this ticket's own files. The totals are lower than in earlier runs because pull request 50, now in `main`, removed features and their tests.
+Run on 2026-12-25, 04:33 to 04:49 UTC, on this change combined with `rerun-scenario-review-after-fallback` (AGF2NJ), `finish-already-passing-scenarios` (ZT2RJ9) and public `main` at `e78c4b13f`. The latest full run of this pull request, with this fix in it, passed 12,213 unit tests and 551 scenarios later that day; `recover-from-late-scenario-gaps` (AK1FRZ) has the details. The totals are lower than in earlier runs because pull request 50, now in `main`, removed features and their tests.
 
 ## Verify Checklist
 
@@ -16,7 +16,7 @@ Run on 2026-12-25, 04:33 to 04:49 UTC, on this change combined with `rerun-scena
 **Parent Epic:** N/A
 **Reconcile:** ✅ No pattern deviation
 **Experience:** ✅ No new friction. Walked an assistant from ticking `REFACTOR skip: <reason>`, through adding the final cleanup section as the template writes it, to closing the ticket; worst step = none added; new steps vs before = 0, and no repeat review along the way
-**Surface Evidence:** ⚠️ The Codex hook and the review status command are covered by tests. Real builds passed: Codex on `9da6bcf3a`, which has all of this ticket's code, and Claude on `4985067c1`, which lacks only the `---` divider fix. Neither has run with pull request 50 merged in
+**Surface Evidence:** ✅ The Codex hook and the review status command are covered by tests. Real builds with all of this ticket's code passed and closed their tickets: Codex on `9da6bcf3a` and `9aba526e5`, and Claude on `1f1cfc275`. All three skipped their cleanup rows, and none reviewed its scenarios or Implementation Plan again after coding began
 **Evidence limits:** ⚠️ The dependency audit exits 1 for one moderate notice in a docs-site library this change does not touch. CI blocks only high ones
 
 ## Before and after

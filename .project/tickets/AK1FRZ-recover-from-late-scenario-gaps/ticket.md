@@ -2,8 +2,8 @@
 id: AK1FRZ
 slug: recover-from-late-scenario-gaps
 type: task
-phase: implement
-status: in_progress
+phase: done
+status: done
 created: 2026-12-25T15:23:46.538Z
 last_modified: 2026-12-25T15:26:00.000Z
 scope:
@@ -56,3 +56,6 @@ Version 3.0.4 has both rules.
 - 2026-12-25T16:20Z CI's new host contract tests failed on two things from the earlier fixes here, before any money was spent. Codex's plugin builder turned an in-page link in `TDD.md` into a link to a folder, so the guide now names the section instead. A test pins the failing-test reviewer's instructions, which `finish-already-passing-scenarios` (ZT2RJ9) changed on purpose, so the pin was updated with a note.
 - 2026-12-25T17:11Z The real Claude build on `1f1cfc275` (`release-claude-8`) passed: the feature works, its ticket closed, and Codex approved 15 reviews. It took 25 minutes and cost about $6.65.
 - 2026-12-25T17:16Z That run did not reach either problem. Claude wrote the feature with shell commands, so the code-edit check never ran afterwards, and it never went back a phase. The tests are the proof for both fixes. It did finish three already-passing scenarios with reviewed breaks (ZT2RJ9).
+- 2026-12-25T17:21Z The user chose "Close and merge" for arcadeai-labs/safeword#48. The implement exit is a skip that cites Codex's approval (review `688cff03-0a14-4682-9a75-8a8a7ea7b90f`), because `origin` in this checkout is the private archive and shares no history with the public repository.
+- 2026-12-25T17:22:36.753Z Phase: implement → verify
+- 2026-12-25T17:23:22.686Z Phase: verify → done
