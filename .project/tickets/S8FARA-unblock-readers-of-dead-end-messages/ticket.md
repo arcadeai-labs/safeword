@@ -5,7 +5,7 @@ type: task
 phase: done
 status: done
 created: 2026-12-23T01:25:51.421Z
-last_modified: 2026-12-23T01:25:51.421Z
+last_modified: 2026-12-25T21:15:46.144Z
 scope:
   - "Replace the messages the user approved on 2026-12-23 (the 39 serious entries of the message review) with text that names what happened and a step that works. The OpenCode ones are left out, because pull request 44 replaced that integration and its messages"
   - "Where the same text appears at sibling call sites, change it there too"

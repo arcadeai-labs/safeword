@@ -19,6 +19,10 @@ Run on 2026-12-25, 20:04 to 20:26 UTC, on this change combined with `reopen-clos
 **Surface Evidence:** ✅ Every command the messages name was run with `--help` on this code and exists. `tracker connect linear` was run in an empty project: it says Safeword cannot connect Linear yet, names what works, and exits 1 as before
 **Evidence limits:** ⚠️ The other messages were checked by tests and by reading the code around them, not by triggering each one by hand. The dependency audit exits 1 for moderate notices in libraries this change does not touch
 
+## Checked again on the pushed commit
+
+On 2026-12-25, between 20:28 and 21:15 UTC, on commit `15c10f20f5`: Safeword's closing check passed for all four tickets, and every GitHub check passed in run 51844795604. An earlier run of those checks was cancelled because it compared the pull request with its old base branch.
+
 ## Each promise in the ticket and its proof
 
 | Promise                                                                  | Proof                                                                                                                         |

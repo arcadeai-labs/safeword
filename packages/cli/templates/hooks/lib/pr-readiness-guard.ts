@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
-import { getTicketInfo } from './active-ticket.js';
+import { getTicketInfo, readTicketInfo } from './active-ticket.js';
 import { checkVerifyArtifact } from './done-gate.js';
 import { atomicWriteFile } from './jsonl-spool.js';
 import { resolveNamespaceRoot } from './namespace-root.js';
@@ -271,6 +271,16 @@ function evaluateTicket(
   return { ok: true };
 }
 
+/** A ticket that is here but unreadable still counts, so the check asks for its repair. */
+function isTicketHere(projectDirectory: string, ticketId: string): boolean {
+  try {
+    return readTicketInfo(projectDirectory, ticketId).folder !== undefined;
+  } catch {
+    // evaluateTicket reads the ticket again and reports why it failed.
+    return true;
+  }
+}
+
 export function evaluatePrReadiness(
   projectDirectory: string,
   sessionId: string | undefined,
@@ -281,7 +291,7 @@ export function evaluatePrReadiness(
   // Session state and receipts can name another checkout's ticket. Only a ticket that
   // exists here can be this change's delivery ticket.
   const ticketId = [state?.activeTicket, state?.recentCompletedTicket, receipt?.ticket_id].find(
-    id => id && getTicketInfo(projectDirectory, id).folder,
+    id => id && isTicketHere(projectDirectory, id),
   );
   if (!ticketId) {
     return {

@@ -30,3 +30,7 @@ Run on 2026-12-25, 20:04 to 20:26 UTC, on this change combined with `reopen-clos
 | Stamp tool shows an example folder name                      | `review-stamp.test.ts`                                                                      |
 
 Codex reviewed the merged change as a different agent and approved it with no findings (review `39d50043-6d00-47a2-9f11-e9330dcbbb5a`).
+
+## Fixed after Bugbot's review
+
+Bugbot found that the Ready check skipped a ticket that is in this checkout but cannot be read, so another ticket's closing could make the pull request Ready. It now asks for that ticket to be repaired, as it did before this change. The new test in `pr-readiness-delivery-gate.test.ts` failed before the fix. The checklist above is from before this fix. On the fixed code, between 21:48 and 22:05 UTC, all 12250 tests passed in one full run (14 skipped), all 551 scenarios passed, and the other checks gave the same results as before. Codex approved the fix with no findings (review `63fe0b1b-0bab-42af-9c2a-2bd1cb66b382`).
