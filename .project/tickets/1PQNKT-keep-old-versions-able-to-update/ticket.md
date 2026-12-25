@@ -2,8 +2,8 @@
 id: 1PQNKT
 slug: keep-old-versions-able-to-update
 type: task
-phase: implement
-status: in_progress
+phase: done
+status: done
 created: 2026-12-25T05:03:44.428Z
 last_modified: 2026-12-25T05:22:00.000Z
 scope:
@@ -47,3 +47,9 @@ Projects that use the Claude plugin update through Claude instead and are not af
 - 2026-12-25T05:33Z Found: the updater on `main` undoes a successful update for the same reason as 3.0.3's. After three tries it tells people to run the command by hand.
 - 2026-12-25T05:50Z Full run in the scratch checkout: 22 tests and 21 scenarios failed. That checkout is under `/private/tmp`, where Safeword refuses to run reviewers, and it had not built the relay package.
 - 2026-12-25T06:14Z All 22 tests and all 550 scenarios pass from a normal checkout with the same change.
+- 2026-12-25T06:38Z CI passed on `12e1d91c68`.
+- 2026-12-25T09:00Z The user said to merge it.
+- 2026-12-25T09:03Z Merged `main` at `ed7c7cec8b` (pull request 51) with no conflicts and no generated files to update. 901 affected tests, lint on the changed code and types pass. The bundled Codex copy still updates a 3.0.3 project to 3.0.4.
+- 2026-12-25T09:04Z Codex approved every changed file (review `ddeea4d1-8689-4a5d-98dd-7026d07a12a0`) and the verification record (review `a82f828a-800b-45e5-9d4c-1b587d68d771`). The implement exit is a skip citing the first one, because `origin` in this checkout is the private archive and shares no history with the public repository. The merge needs this ticket closed.
+- 2026-12-25T09:04:35.360Z Phase: implement → verify
+- 2026-12-25T09:05:04.878Z Phase: verify → done
