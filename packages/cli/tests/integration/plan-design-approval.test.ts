@@ -1205,9 +1205,7 @@ describe('Implementation Plan review admission controls Execution Planning', () 
       expect(result.stdout).not.toContain('Consider documenting the optional recovery example.');
       expect(result.stdout).not.toContain('Implementation Plan review is blocked');
       expect(result.stdout).toContain(
-        evidence === 'invalid-plan'
-          ? 'Approach'
-          : 'has no current authenticated Implementation Plan review receipt',
+        evidence === 'invalid-plan' ? 'Approach' : 'has no current recorded independent review',
       );
     },
   );
@@ -1262,9 +1260,7 @@ describe('Implementation Plan review admission controls Execution Planning', () 
 
     expect(result.exitCode).toBe(2);
     expect(phase(project.ticketPath)).toBe('plan-implementation');
-    expect(result.stdout).toContain(
-      'has no current authenticated Implementation Plan review receipt',
-    );
+    expect(result.stdout).toContain('has no current recorded independent review');
   });
 
   it('rejects an authenticated receipt for earlier plan bytes', async () => {
@@ -1288,9 +1284,7 @@ describe('Implementation Plan review admission controls Execution Planning', () 
 
     expect(result.exitCode).toBe(2);
     expect(phase(project.ticketPath)).toBe('plan-implementation');
-    expect(result.stdout).toContain(
-      'has no current authenticated Implementation Plan review receipt',
-    );
+    expect(result.stdout).toContain('has no current recorded independent review');
   });
 
   it('reports a rejected semantic verdict instead of treating its stamp as approval', async () => {

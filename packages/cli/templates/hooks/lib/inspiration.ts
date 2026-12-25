@@ -60,7 +60,10 @@ const {
 } = IMPLEMENTATION_INSPIRATION_GRAMMAR;
 
 const EVIDENCE_REMEDIATION =
-  'Complete one evidence record as the packaged table, labeled prose or bullets, or the exact unsuccessful-search table; keep every required field current and non-empty.';
+  'Complete one evidence record and keep every required field current and non-empty. Implementation formats (table, labeled prose or bullets, unsuccessful-search table) are in impl-plan-template.md, in .safeword/templates/ or packaged with the Safeword plugin; product evidence goes in the Product Inspiration table or the `### Product Unsuccessful Search` table.';
+
+const NO_USABLE_DECISION =
+  'No usable entry in `## Decisions` > `### Recorded Decisions`. Add rows under `| Decision | Choice | Alternatives considered | Rejected because |` with unique Decision names and no empty cells, or write `Decision evidence applicability: skip: <reason>` in that section.';
 
 function frontmatterLines(content: string): string[] {
   const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(content);
@@ -387,7 +390,10 @@ function validateProductReferences(
   evaluationDate: string,
 ): InspirationEvidenceVerdict {
   const table = parseExactTable(section, PRODUCT_HEADER, PRODUCT_DELIMITER, 7);
-  if (!table) return evidenceFailure('The product inspiration table does not match v1 grammar.');
+  if (!table)
+    return evidenceFailure(
+      `The Product Inspiration table is not in the required format. Use these two lines exactly, once, then rows with all 7 cells filled: \`${PRODUCT_HEADER}\` and \`${PRODUCT_DELIMITER}\``,
+    );
   for (const row of table.rows) {
     const [reference, checkedOn, , , , , impact] = row;
     if (!isHttpsUrl(reference!))
@@ -411,7 +417,9 @@ function validateProductSearch(
 ): InspirationEvidenceVerdict {
   const table = parseExactTable(searchSection, PRODUCT_SEARCH_HEADER, PRODUCT_SEARCH_DELIMITER, 9);
   if (!table || table.rows.length !== 1) {
-    return evidenceFailure('The product unsuccessful-search table does not match v1 grammar.');
+    return evidenceFailure(
+      `The \`### Product Unsuccessful Search\` table is not in the required format. Use these two lines exactly, once, then one row with all 9 cells filled: \`${PRODUCT_SEARCH_HEADER}\` and \`${PRODUCT_SEARCH_DELIMITER}\``,
+    );
   }
   const row = table.rows[0]!;
   if (!dateInRange(row[5]!, baseline, evaluationDate)) {
@@ -608,15 +616,11 @@ export function evaluateImplementationInspiration(
 
   const decisions = extractSection(input.planContent, '## Decisions', 2);
   if (decisions === undefined) {
-    return evidenceFailure(
-      'Recorded Decisions has a missing decision entry and no justified applicability skip.',
-    );
+    return evidenceFailure(NO_USABLE_DECISION);
   }
   const recordedDecisions = extractSection(decisions, '### Recorded Decisions', 3);
   if (recordedDecisions === undefined) {
-    return evidenceFailure(
-      'Recorded Decisions has a missing decision entry and no justified applicability skip.',
-    );
+    return evidenceFailure(NO_USABLE_DECISION);
   }
   const narrativeEvidence = validateNarrativeImplementationEvidence(
     recordedDecisions,
@@ -629,9 +633,7 @@ export function evaluateImplementationInspiration(
     return { ok: true, path: 'not-applicable' };
   }
   if (recordedRows.length === 0) {
-    return evidenceFailure(
-      'Recorded Decisions has a missing decision entry and no justified applicability skip.',
-    );
+    return evidenceFailure(NO_USABLE_DECISION);
   }
   const section = extractSection(decisions, '### Implementation Inspiration', 3);
   if (section === undefined) {

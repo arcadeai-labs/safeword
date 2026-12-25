@@ -125,13 +125,24 @@ function commitAll(directory: string, message: string): void {
   execFileSync('git', ['commit', '-m', message], { cwd: directory, stdio: 'ignore' });
 }
 
+const SESSION_STATE_FILES = [
+  'quality-state-claude-test.json',
+  'quality-state-codex-codex-test.json',
+  'quality-state-cursor-cursor-test.json',
+];
+
 function clearSessionBindings(directory: string): void {
-  for (const state of [
-    'quality-state-claude-test.json',
-    'quality-state-codex-codex-test.json',
-    'quality-state-cursor-cursor-test.json',
-  ]) {
+  for (const state of SESSION_STATE_FILES) {
     rmSync(nodePath.join(directory, '.project', state), { force: true });
+  }
+}
+
+function bindSessionsTo(
+  directory: string,
+  binding: { activeTicket?: string; recentCompletedTicket?: string },
+): void {
+  for (const state of SESSION_STATE_FILES) {
+    writeTestFile(directory, `.project/${state}`, JSON.stringify(binding));
   }
 }
 
@@ -165,6 +176,7 @@ function runHostShellHook(
   host: Host,
   directory: string,
   command: string,
+  expectedStderr: unknown = '',
 ): ClaudeHookOutput | CursorHookOutput {
   const hook = HOST_HOOKS[host];
   const input =
@@ -194,7 +206,7 @@ function runHostShellHook(
     timeout: TIMEOUT_QUICK,
   });
   expect(result.status).toBe(0);
-  expect(result.stderr).toBe('');
+  expect(result.stderr).toEqual(expectedStderr);
   return result.stdout.trim() === ''
     ? {}
     : (JSON.parse(result.stdout) as ClaudeHookOutput | CursorHookOutput);
@@ -1014,6 +1026,86 @@ describe('pull-request readiness delivery gate', () => {
         '.project/readiness-ticket.json',
         `${JSON.stringify({ schema_version: 1, ticket_id: 'ZZ9999', head_sha: 'deadbeef' })}\n`,
       );
+
+      const output = runHostShellHook(host, directory, 'gh pr ready');
+
+      expectDenied(host, output);
+      expect(denialReason(host, output)).not.toContain('ZZ9999');
+      expect(denialReason(host, output)).toContain('Open or resume the delivery ticket');
+    },
+  );
+
+  it.each<Host>(['Claude Code', 'OpenAI Codex', 'Cursor'])(
+    'uses the ticket closed here when the session is bound to one from another checkout on %s',
+    host => {
+      const directory = unfinishedProject();
+      writeTicket(directory, 'done', 'done');
+      writeTestFile(directory, VERIFY_PATH, '**PR Scope:** ✅ Diff matches ticket scope\n');
+      runHostPostTool(host, directory);
+      commitAll(directory, 'close ticket');
+      runHostPostTool(host, directory);
+      bindSessionsTo(directory, { activeTicket: 'ZZ9999', recentCompletedTicket: 'ZZ9998' });
+
+      const output = runHostShellHook(host, directory, 'gh pr ready');
+
+      if (host === 'Cursor') expect((output as CursorHookOutput).permission).toBe('allow');
+      else expect(output).toEqual({});
+    },
+  );
+
+  it.each<Host>(['Claude Code', 'OpenAI Codex', 'Cursor'])(
+    'keeps an unfinished ticket in this checkout ahead of a closed one on %s',
+    host => {
+      const directory = unfinishedProject();
+      writeTicket(directory, 'done', 'done');
+      writeTestFile(directory, VERIFY_PATH, '**PR Scope:** ✅ Diff matches ticket scope\n');
+      writeTestFile(
+        directory,
+        OTHER_TICKET_PATH,
+        ['---', 'id: OTHER', 'type: task', 'phase: implement', 'status: in_progress', '---'].join(
+          '\n',
+        ),
+      );
+      runHostPostTool(host, directory);
+      commitAll(directory, 'close ticket');
+      runHostPostTool(host, directory);
+      bindSessionsTo(directory, { activeTicket: 'OTHER' });
+
+      const output = runHostShellHook(host, directory, 'gh pr ready');
+
+      expectDenied(host, output);
+      expect(denialReason(host, output)).toContain('OTHER');
+    },
+  );
+
+  it('asks to repair an unreadable session ticket instead of using a closed one', () => {
+    const host = 'Claude Code';
+    const directory = unfinishedProject();
+    writeTicket(directory, 'done', 'done');
+    writeTestFile(directory, VERIFY_PATH, '**PR Scope:** ✅ Diff matches ticket scope\n');
+    runHostPostTool(host, directory);
+    commitAll(directory, 'close ticket');
+    runHostPostTool(host, directory);
+    // A ticket folder without its ticket.md.
+    writeTestFile(directory, OTHER_VERIFY_PATH, 'Not verified yet\n');
+    bindSessionsTo(directory, { activeTicket: 'OTHER' });
+
+    const output = runHostShellHook(
+      host,
+      directory,
+      'gh pr ready',
+      expect.stringContaining('OTHER-unrelated-ticket/ticket.md'),
+    );
+
+    expectDenied(host, output);
+    expect(denialReason(host, output)).toContain('Repair ticket OTHER');
+  });
+
+  it.each<Host>(['Claude Code', 'OpenAI Codex', 'Cursor'])(
+    'asks for a delivery ticket when the session ticket is not in this checkout on %s',
+    host => {
+      const directory = unfinishedProject();
+      bindSessionsTo(directory, { activeTicket: 'ZZ9999' });
 
       const output = runHostShellHook(host, directory, 'gh pr ready');
 

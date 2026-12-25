@@ -38,7 +38,10 @@ describe('Implementation Plan decision-evidence applicability', () => {
     const result = inspectStructure(plan);
 
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.reason).toContain('missing decision entry');
+    if (!result.ok)
+      expect(result.reason).toContain(
+        'No usable entry in `## Decisions` > `### Recorded Decisions`',
+      );
   });
 
   it.each([
@@ -68,7 +71,10 @@ describe('Implementation Plan decision-evidence applicability', () => {
     const result = inspectStructure(plan);
 
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.reason).toContain('missing decision entry');
+    if (!result.ok)
+      expect(result.reason).toContain(
+        'No usable entry in `## Decisions` > `### Recorded Decisions`',
+      );
   });
 
   it('keeps signal-free pre-v1 plans on the established legacy path', () => {

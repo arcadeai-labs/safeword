@@ -14,6 +14,7 @@ import nodePath from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { receiptGateVerdict } from '../../templates/hooks/lib/review-receipt.js';
 import { reviewClaimContext } from '../../templates/hooks/lib/verify-stamp-claims.js';
 
 function git(cwd: string, ...args: string[]): void {
@@ -72,6 +73,45 @@ function coverageSet(projectDirectory: string): string[] {
   ).implementationFiles;
   return [...(files ?? [])].toSorted((left, right) => left.localeCompare(right));
 }
+
+describe('implement-phase claim without a shared base', () => {
+  it.each(['unrelated history', 'no default branch'])('names the missing base: %s', state => {
+    const root = mkdtempSync(nodePath.join(tmpdir(), 'stamp-base-'));
+    try {
+      initRepo(root, '', { 'src/feature.ts': 'export const a = 1;\n' });
+      if (state === 'unrelated history') git(root, 'checkout', '-q', '--orphan', 'other');
+      else git(root, 'branch', '-q', '-D', 'main');
+      write(root, 'src/feature.ts', 'export const a = 2;\n');
+      commitAll(root, 'work');
+
+      const ticketDirectory = nodePath.join(root, '.project/tickets/T1');
+      const verdict = receiptGateVerdict(
+        {
+          ...reviewClaimContext(root, ticketDirectory),
+          independence: 'cross-agent',
+          phase: 'implement',
+          ticketFolder: 'T1',
+          projectDirectory: root,
+          ticketDirectory,
+        },
+        {
+          reviewId: 'b3f1c2d4-0000-4000-8000-000000000001',
+          status: 'approved',
+          kind: 'quality-review',
+          targets: ['src/feature.ts'],
+          independence: 'cross-agent',
+        },
+      );
+
+      expect(verdict).toMatchObject({
+        ok: false,
+        reason: expect.stringContaining('shares history with HEAD'),
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
 
 describe('implement-phase coverage set', () => {
   let root: string;

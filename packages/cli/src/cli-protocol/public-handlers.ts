@@ -408,7 +408,7 @@ async function planningContractCheckHandler(invocation: CommandInvocation): Prom
   ) {
     return invalidOperand(
       'ticket planning-contract-check',
-      'Supply a ticket id and a canonical planning phase.',
+      'Supply a ticket id and a phase: product-plan, plan-implementation, or plan-execution.',
     );
   }
   const { checkPlanningContractCopy } = await import('../commands/planning-contract-check.js');

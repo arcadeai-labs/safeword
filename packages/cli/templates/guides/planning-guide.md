@@ -95,7 +95,7 @@ Before `test-definitions.md` can be created, the ticket frontmatter must contain
 
 - `scope:` — what this ticket builds
 - `out_of_scope:` — what it does NOT build
-- `done_when:` — the observable outcome that signals done
+- `done_when:` — the observable outcome that signals done. Leave out checks that can only run after the pull request is Ready or merged; the ticket closes before then.
 
 `pre-tool-quality.ts` hard-blocks creation otherwise. For features, BDD additionally requires `dimensions.md` (the dimension table derived in define-behavior, partitioned into equivalence classes + boundary values) before scenarios can be written.
 

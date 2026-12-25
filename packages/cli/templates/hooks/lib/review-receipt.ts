@@ -41,6 +41,8 @@ export interface StampClaim {
   readonly intakeArtifact?: 'spec.md' | 'ticket.md';
   /** Repo-relative files changed by the current branch/worktree. */
   readonly implementationFiles?: readonly string[];
+  /** No default branch shares history with HEAD, so Git cannot say what changed. */
+  readonly missingBase?: boolean;
   /** Scenario source declared by this ticket, which may live outside its folder. */
   readonly scenarioArtifact?: string;
   /** Author runtime the stamp reports, when it reports one. */
@@ -280,10 +282,11 @@ export function receiptGateVerdict(claim: StampClaim, receipt?: ReviewReceipt): 
       ok: false,
       reason:
         receipt.status === 'stale'
-          ? `review ${receipt.reviewId} is stale — its sources changed after the review; rerun it against the current sources`
+          ? `review ${receipt.reviewId} is stale — its sources, which include its context files, changed after the review; rerun it against the current sources`
           : receipt.status === 'superseded'
             ? `review ${receipt.reviewId} no longer counts — newer review ${receipt.supersededBy ?? 'of the same files'} has not approved; wait for it, or address its findings and run a new review`
             : `review ${receipt.reviewId} did not approve (status: ${receipt.status ?? 'unknown'})`,
+      ...(receipt.status === 'superseded' && { namesNextStep: true }),
     };
 
   // A stamp reports the coordinator's provenance verdict; the receipt is where
@@ -316,6 +319,14 @@ export function receiptGateVerdict(claim: StampClaim, receipt?: ReviewReceipt): 
       return {
         ok: false,
         reason: `review ${receipt.reviewId} is a "${receipt.kind ?? 'unknown'}" review, but the "${claim.phase}" exit needs a "${requiredKind}" review`,
+      };
+    if (claim.phase === 'implement' && claim.missingBase === true)
+      return {
+        ok: false,
+        reason:
+          'Git cannot tell what this branch changed: no default branch (main or master, on origin or local) ' +
+          'exists and shares history with HEAD. Fetch the branch this work started from, then retry',
+        namesNextStep: true,
       };
     if (!coversPhase(targets, claim, claim.phase, receipt.excludedTargets))
       return {

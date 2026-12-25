@@ -934,7 +934,7 @@ function runEventGroup(
     if (event === 'UserPromptSubmit') {
       const priorReason = typeof response.reason === 'string' ? ` ${response.reason}` : '';
       process.stderr.write(
-        `Safeword blocked prompt submission because a sibling hook failed; later checks did not run.${priorReason}\n`,
+        `Safeword blocked your prompt because one of its hooks failed; later checks did not run.${priorReason} Send the prompt again; if it is blocked again, run \`safeword claude status\`.\n`,
       );
       return { postExecutionEligible: false, status: 2, stdout: '' };
     }

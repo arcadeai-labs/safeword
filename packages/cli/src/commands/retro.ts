@@ -1307,7 +1307,9 @@ export async function retryRelayDeadLetterCommand(
   try {
     rearmed = await rearmRelayDeadLetter(dependencies.projectDirectory, requestId);
   } catch {
-    error('retro relay: request identity must be a lowercase UUIDv4.');
+    error(
+      `retro relay: could not rearm ${requestId}; run \`safeword retro-relay-retry\` to list current state, then retry.`,
+    );
     return false;
   }
   if (!rearmed) {

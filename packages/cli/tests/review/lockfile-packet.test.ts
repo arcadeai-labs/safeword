@@ -459,7 +459,10 @@ describe('bounded logical review of large lockfile changes', () => {
     f.git('update-ref', 'refs/remotes/origin/main', unrelated);
     f.write(f.before.replace('1.1.0', '1.2.0'));
     expect(() => prepareReviewPacket(f.root, 'quality-review', ['bun.lock'])).toThrow(
-      expect.objectContaining({ code: 'REVIEW_LOCKFILE_DIFF_UNAVAILABLE' }),
+      expect.objectContaining({
+        code: 'REVIEW_LOCKFILE_DIFF_UNAVAILABLE',
+        message: expect.stringContaining('refs/remotes/origin/main shares no history with HEAD'),
+      }),
     );
   });
 
