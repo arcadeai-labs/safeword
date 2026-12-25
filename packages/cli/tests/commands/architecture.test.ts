@@ -47,7 +47,7 @@ describe('architecture command', () => {
   it('does not create the document when enforcement is opted out', async () => {
     writeEnforcementConfig(context.directory, false);
 
-    const result = await runCli(['architecture'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture'], { cwd: context.directory });
 
     expect(result.exitCode).toBe(0);
     expect(existsSync(resolveGeneratedArchitecturePath(context.directory))).toBe(false);
@@ -56,7 +56,7 @@ describe('architecture command', () => {
 
 describe('architecture --check — CI staleness backstop (FPV0E4 Slice 2)', () => {
   it('exits non-zero when modules exist but no doc was committed (uncreated)', async () => {
-    const result = await runCli(['architecture', '--check'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--check'], { cwd: context.directory });
 
     expect(result.exitCode).not.toBe(0);
   });
@@ -65,7 +65,7 @@ describe('architecture --check — CI staleness backstop (FPV0E4 Slice 2)', () =
     selfHeal(context.directory);
     mkdirSync(nodePath.join(context.directory, 'src', 'billing'), { recursive: true });
 
-    const result = await runCli(['architecture', '--check'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--check'], { cwd: context.directory });
 
     expect(result.exitCode).not.toBe(0);
     expect(`${result.stdout}\n${result.stderr}`).toContain(
@@ -80,7 +80,7 @@ describe('architecture --check — CI staleness backstop (FPV0E4 Slice 2)', () =
       '---\ngenerator: safeword-architecture\n---\n\n# fingerprint gone\n',
     );
 
-    const result = await runCli(['architecture', '--check'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--check'], { cwd: context.directory });
 
     expect(result.exitCode).not.toBe(0);
   });
@@ -90,7 +90,7 @@ describe('architecture --check — CI staleness backstop (FPV0E4 Slice 2)', () =
     mkdirSync(nodePath.join(context.directory, 'src', 'billing'), { recursive: true });
     // No .safeword/config.json written: default-on must still apply.
 
-    const result = await runCli(['architecture', '--check'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--check'], { cwd: context.directory });
 
     expect(result.exitCode).not.toBe(0);
   });
@@ -98,7 +98,7 @@ describe('architecture --check — CI staleness backstop (FPV0E4 Slice 2)', () =
   it('exits zero when the committed doc matches the current shape (fresh)', async () => {
     selfHeal(context.directory);
 
-    const result = await runCli(['architecture', '--check'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--check'], { cwd: context.directory });
 
     expect(result.exitCode).toBe(0);
   });
@@ -106,7 +106,7 @@ describe('architecture --check — CI staleness backstop (FPV0E4 Slice 2)', () =
   it('exits zero for a project with no modules and no doc (noop)', async () => {
     rmSync(nodePath.join(context.directory, 'src'), { recursive: true, force: true });
 
-    const result = await runCli(['architecture', '--check'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--check'], { cwd: context.directory });
 
     expect(result.exitCode).toBe(0);
   });
@@ -120,7 +120,7 @@ describe('architecture --check — CI staleness backstop (FPV0E4 Slice 2)', () =
       '# Our Architecture\n\nHand-written, no marker.\n',
     );
 
-    const result = await runCli(['architecture', '--check'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--check'], { cwd: context.directory });
 
     expect(result.exitCode).toBe(0);
   });
@@ -130,13 +130,13 @@ describe('architecture --check — CI staleness backstop (FPV0E4 Slice 2)', () =
     mkdirSync(nodePath.join(context.directory, 'src', 'billing'), { recursive: true });
     writeEnforcementConfig(context.directory, false);
 
-    const result = await runCli(['architecture', '--check'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--check'], { cwd: context.directory });
 
     expect(result.exitCode).toBe(0);
   });
 
   it('does not write the doc in check mode (dry-run)', async () => {
-    const result = await runCli(['architecture', '--check'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--check'], { cwd: context.directory });
 
     expect(result.exitCode).not.toBe(0);
     expect(existsSync(resolveGeneratedArchitecturePath(context.directory))).toBe(false);

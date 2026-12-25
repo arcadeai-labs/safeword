@@ -69,7 +69,7 @@ describe('Test Suite 10: Diff', () => {
     // Modify version to create differences
     writeTestFile(temporaryDirectory, '.safeword/version', '0.0.1');
 
-    const result = await runCli(['diff'], { cwd: temporaryDirectory });
+    const result = await runCli(['plan'], { cwd: temporaryDirectory });
 
     expect(result.exitCode).toBe(2);
 
@@ -86,7 +86,7 @@ describe('Test Suite 10: Diff', () => {
     // Create a difference
     writeTestFile(temporaryDirectory, '.safeword/version', '0.0.1');
 
-    const result = await runCli(['diff', '--json'], { cwd: temporaryDirectory });
+    const result = await runCli(['plan', '--json'], { cwd: temporaryDirectory });
 
     expect(result.exitCode).toBe(2);
 
@@ -105,7 +105,7 @@ describe('Test Suite 10: Diff', () => {
       // Set older project version
       writeTestFile(temporaryDirectory, '.safeword/version', '0.83.1');
 
-      const result = await runCli(['diff', '--json'], { cwd: temporaryDirectory });
+      const result = await runCli(['plan', '--json'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(2);
       expect(JSON.parse(result.stdout)).toMatchObject({
@@ -119,7 +119,7 @@ describe('Test Suite 10: Diff', () => {
       copyConfiguredProject(temporaryDirectory);
       writeTestFile(temporaryDirectory, '.safeword/version', '0.0.1');
 
-      const result = await runCli(['diff'], {
+      const result = await runCli(['plan'], {
         cwd: temporaryDirectory,
         env: registryLatestEnvironment('999.0.0'),
       });
@@ -134,7 +134,7 @@ describe('Test Suite 10: Diff', () => {
       writeTestFile(temporaryDirectory, '.safeword/version', '0.0.1');
       writeUpdateCache('999.0.0');
 
-      const result = await runCli(['diff'], {
+      const result = await runCli(['plan'], {
         cwd: temporaryDirectory,
         env: registryFailureEnvironment(),
       });
@@ -148,7 +148,7 @@ describe('Test Suite 10: Diff', () => {
       copyConfiguredProject(temporaryDirectory);
       writeTestFile(temporaryDirectory, '.safeword/version', '999.0.0');
 
-      const result = await runCli(['diff'], {
+      const result = await runCli(['plan'], {
         cwd: temporaryDirectory,
         env: registryLatestEnvironment('999.1.0'),
       });
@@ -165,7 +165,7 @@ describe('Test Suite 10: Diff', () => {
     // Create a modification
     writeTestFile(temporaryDirectory, '.safeword/SAFEWORD.md', '# Modified\n');
 
-    const result = await runCli(['diff', '--verbose'], {
+    const result = await runCli(['plan', '--verbose'], {
       cwd: temporaryDirectory,
     });
 
@@ -179,7 +179,7 @@ describe('Test Suite 10: Diff', () => {
     createTypeScriptPackageJson(temporaryDirectory);
     // No setup
 
-    const result = await runCli(['diff'], { cwd: temporaryDirectory });
+    const result = await runCli(['plan'], { cwd: temporaryDirectory });
 
     expect(result.exitCode).toBe(2);
     expect(result.stdout).toContain('Planned effects:');

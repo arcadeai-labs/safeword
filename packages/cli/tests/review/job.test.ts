@@ -22,7 +22,6 @@ import { createResult } from '../../src/cli-protocol/result.js';
 import { DELIVERY_CHECKLIST_CATEGORIES } from '../../src/execution-plan/delivery-checklist.js';
 import type { RedExecutionRequest } from '../../src/review/contract.js';
 import {
-  approvedRetrospectiveReview,
   cancelReviewJob,
   completeReviewJob,
   executableRedGate,
@@ -1025,7 +1024,7 @@ describe('durable review jobs', () => {
 
     const result = await startReviewJob({
       cwd,
-      kind: 'retrospective-eligibility',
+      kind: 'quality-review',
       targets: [
         'input.md',
         'generated.md',
@@ -1038,8 +1037,6 @@ describe('durable review jobs', () => {
       review_targets: ['input.md'],
       review_excluded_targets: [],
     });
-    const id = (result.data as { review_id: string }).review_id;
-    expect(approvedRetrospectiveReview(cwd, id, 'retrospective-eligibility')).toEqual(['input.md']);
   });
 
   it('publishes only original exclusions still confirmed by generated packet classification', async () => {

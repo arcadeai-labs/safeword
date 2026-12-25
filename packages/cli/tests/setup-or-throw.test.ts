@@ -75,7 +75,7 @@ describe('runCliWithoutInstall', () => {
     }) as Parameters<typeof runCliWithoutInstall>[2];
 
     await runCliWithoutInstall(
-      ['setup', '--yes'],
+      ['install'],
       {
         cwd: '/fake/project',
         env: {
@@ -89,7 +89,7 @@ describe('runCliWithoutInstall', () => {
 
     expect(calls).toEqual([
       {
-        args: ['setup', '--yes', '--agents', 'cursor'],
+        args: ['install', '--agents', 'cursor'],
         options: {
           cwd: '/fake/project',
           env: {

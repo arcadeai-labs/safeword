@@ -73,7 +73,7 @@ describe('3293WH: setup self-verify (clean fixture)', () => {
   beforeAll(async () => {
     dir = createTemporaryDirectory();
     freshProject(dir);
-    const result = await runCli(['setup'], { cwd: dir });
+    const result = await runCli(['install'], { cwd: dir });
     output = result.stdout + result.stderr;
     exitCode = result.exitCode;
   }, TIMEOUT_SETUP);
@@ -114,7 +114,7 @@ describe('3293WH: setup self-verify (deliberately-skipped install)', () => {
       createTypeScriptPackageJson(dir);
       initGitRepo(dir);
 
-      const result = await runCli(['setup'], {
+      const result = await runCli(['install'], {
         cwd: dir,
         env: { SAFEWORD_SKIP_INSTALL: '1' },
       });
@@ -144,7 +144,7 @@ describe('3293WH: setup self-verify (broken postcondition)', () => {
       // so the malformed personas survive setup and fail its self-verify.
       writeTestFile(dir, '.project/personas.md', BROKEN_PERSONAS);
 
-      const result = await runCli(['setup'], { cwd: dir });
+      const result = await runCli(['install'], { cwd: dir });
       const output = result.stdout + result.stderr;
 
       expect(result.exitCode).not.toBe(0);
@@ -162,7 +162,7 @@ describe('3293WH: upgrade self-verify (clean fixture)', () => {
   beforeAll(async () => {
     dir = createTemporaryDirectory();
     await createConfiguredProject(dir);
-    const result = await runCli(['upgrade'], { cwd: dir });
+    const result = await runCli(['install'], { cwd: dir });
     output = result.stdout + result.stderr;
     exitCode = result.exitCode;
   }, TIMEOUT_SETUP * 2);
@@ -200,12 +200,12 @@ describe('3293WH + BBJKR5: upgrade self-verify (reported health issue)', () => {
       await createConfiguredProject(dir);
       writeTestFile(dir, '.project/personas.md', BROKEN_PERSONAS);
 
-      const checkBefore = await runCli(['check', '--offline'], { cwd: dir });
+      const checkBefore = await runCli(['status', '--offline'], { cwd: dir });
       const checkBeforeOutput = checkBefore.stdout + checkBefore.stderr;
       expect(checkBefore.exitCode).not.toBe(0);
       expect(checkBeforeOutput).toMatch(/personas\.md:\d+/);
 
-      const result = await runCli(['upgrade'], { cwd: dir });
+      const result = await runCli(['install'], { cwd: dir });
       const output = result.stdout + result.stderr;
 
       expect(result.exitCode).toBe(0);
@@ -213,7 +213,7 @@ describe('3293WH + BBJKR5: upgrade self-verify (reported health issue)', () => {
       expect(output).not.toContain(RUN_SETUP_HINT);
       expect(output).not.toContain(HEALTHY_LINE);
 
-      const checkAfter = await runCli(['check', '--offline'], { cwd: dir });
+      const checkAfter = await runCli(['status', '--offline'], { cwd: dir });
       const checkAfterOutput = checkAfter.stdout + checkAfter.stderr;
       expect(checkAfter.exitCode).not.toBe(0);
       expect(checkAfterOutput).toMatch(/personas\.md:\d+/);
@@ -238,7 +238,7 @@ describe('3293WH: upgrade self-verify (advisories only)', () => {
       // before the post-install health check runs.
       mkdirSync(nodePath.join(dir, '.safeword-project'), { recursive: true });
 
-      const result = await runCli(['upgrade'], { cwd: dir });
+      const result = await runCli(['install'], { cwd: dir });
       const output = result.stdout + result.stderr;
 
       expect(result.exitCode).toBe(0);

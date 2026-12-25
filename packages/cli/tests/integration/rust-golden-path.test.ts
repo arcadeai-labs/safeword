@@ -721,7 +721,7 @@ describe('E2E: Add Rust to Existing TypeScript Project', () => {
       // Note: upgrade command doesn't have --yes flag
       // Skip the npm dependency install like the setup above: these assertions cover
       // pack configs, and the network install alone took most of this 60 s budget (#6357).
-      const result = await runCli(['upgrade'], { cwd: projectDirectory, env: SKIP_INSTALL_ENV });
+      const result = await runCli(['install'], { cwd: projectDirectory, env: SKIP_INSTALL_ENV });
       expect(result.exitCode, result.stderr).toBe(0);
     }, 60_000);
 
@@ -768,7 +768,7 @@ describe('E2E: Rust Setup Idempotency', () => {
     await setupOrThrow(projectDirectory, ['setup', '--yes', '--agents', 'cursor']);
     // Second call intentionally allowed to fail with "Already configured" exit 1 —
     // we verify file state survives an accidental re-run, not that setup is idempotent.
-    await runCli(['setup', '--yes', '--agents', 'cursor'], { cwd: projectDirectory });
+    await runCli(['install', '--agents', 'cursor'], { cwd: projectDirectory });
   });
 
   afterAll(() => {

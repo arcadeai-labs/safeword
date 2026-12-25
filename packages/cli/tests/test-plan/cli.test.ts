@@ -24,7 +24,9 @@ describe('safeword test-plan --json', () => {
   it('publishes the resolved plan in the shared schema-1 envelope', async () => {
     const root = makeGoRepo();
 
-    const result = await runCli(['test-plan', '--kind', 'test', '--json'], { cwd: root });
+    const result = await runCli(['project', 'test-plan', '--kind', 'test', '--json'], {
+      cwd: root,
+    });
 
     expect(result.exitCode).toBe(0);
     const envelope = JSON.parse(result.stdout) as {

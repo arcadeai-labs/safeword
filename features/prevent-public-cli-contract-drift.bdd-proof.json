@@ -19,9 +19,9 @@
       "packages/cli/tests/cli-protocol/cli-program.test.ts",
       "assembles the complete production tree without touching process state"
     ],
-    "runCli applies rewrites and parses through the factory program": [
+    "runCli remains the Commander-free entry boundary and parses through the factory program": [
       "packages/cli/tests/cli-protocol/cli-program.test.ts",
-      "normalizes the retained retro spelling without mutating or losing delimiter values"
+      "keeps the executable entry point as a Commander-free runCli wrapper"
     ],
     "Runtime registration drift is rejected": [
       [
@@ -40,16 +40,12 @@
     "Supported retained-alias behavior remains invocable": [
       [
         "packages/cli/tests/cli-protocol/help-aliases.test.ts",
-        "routes retro after the real short verbose root option"
+        "exposes only meaningful options on retained profile-install aliases"
       ],
       [
         "packages/cli/tests/cli-protocol/help-aliases.test.ts",
-        "retains the diff -v argument spelling"
+        "runs %s %s as a JSON-compatible retained route for %s"
       ]
-    ],
-    "An intentional redundant option remains explicit compatibility": [
-      "packages/cli/tests/cli-protocol/help-aliases.test.ts",
-      "reports setup --yes as explicit redundant compatibility"
     ],
     "Removing or renaming a retained alias is rejected": [
       "packages/cli/tests/cli-protocol/cli-contract.test.ts",

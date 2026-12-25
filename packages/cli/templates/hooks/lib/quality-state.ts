@@ -191,6 +191,12 @@ export interface QualityState {
    * never by bumping `last_modified`, which is also the active-ticket mtime.
    */
   replanPromptedHead?: string;
+  /**
+   * Fingerprint of the steady-state prompt reminder last emitted for this session.
+   * Suppresses repeating unchanged prompt guidance every turn while phase, TDD
+   * step, readiness, and failure context stay identical; cleared on compaction.
+   */
+  lastPromptReminderKey?: string;
 }
 
 /**

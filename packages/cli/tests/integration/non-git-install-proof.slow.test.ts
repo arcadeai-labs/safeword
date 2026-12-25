@@ -36,7 +36,7 @@ describe('E2E: Non-Git Dependency Installation', () => {
       projectDirectory = createTemporaryDirectory();
       createTypeScriptPackageJson(projectDirectory);
 
-      const result = await runCli(['setup', '--yes'], {
+      const result = await runCli(['install'], {
         cwd: projectDirectory,
         env: INSTALL_DEPENDENCIES_ENV,
         timeout: INSTALL_TIMEOUT,

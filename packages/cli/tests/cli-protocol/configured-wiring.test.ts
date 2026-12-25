@@ -462,12 +462,9 @@ describe('configured public-command wiring', () => {
     expect(existsSync(github.log)).toBe(false);
   });
 
-  it.each([
-    ['canonical command', ['retro', 'run']],
-    ['retained alias', ['retro']],
-  ] as const)(
-    'drives retro run through extraction, egress, triage, and recoverable spooling via the %s',
-    async (_label, command) => {
+  it('drives retro run through extraction, egress, triage, and recoverable spooling', async () => {
+    const command = ['retro', 'run'] as const;
+    {
       const directory = createTemporaryDirectory();
       writeSelfReportConfig(directory, { file: true });
       const github = installFakeGitHubCli(directory);
@@ -537,8 +534,8 @@ describe('configured public-command wiring', () => {
       expect(
         existsSync(nodePath.join(directory, '.safeword/retro-drafts/configured-wiring.jsonl')),
       ).toBe(true);
-    },
-  );
+    }
+  });
 
   it('saves retro findings and makes no GitHub call until the project opts in', async () => {
     const directory = createTemporaryDirectory();

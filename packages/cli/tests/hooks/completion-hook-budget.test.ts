@@ -29,5 +29,5 @@ it('serializes the same completion allowance into the OpenCode dispatcher', () =
   const source = generateOpenCodeProfilePlugin();
 
   expect(source).toContain('? 2400000');
-  expect(source).toContain(String.raw`: /\bVERIFIED\b/iu.test(inputText) ? 30_000 : 2_000`);
+  expect(source).toContain(': 2_000');
 });

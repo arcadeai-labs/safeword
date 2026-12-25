@@ -100,7 +100,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
     async ({ flags }) => {
       writeEnforcementConfig(context.directory, false);
 
-      const result = await runCli(['architecture', ...flags], { cwd: context.directory });
+      const result = await runCli(['project', 'architecture', ...flags], {
+        cwd: context.directory,
+      });
 
       expect(result.exitCode).toBe(0);
       expect(existsSync(nodePath.join(context.directory, DOC_RELATIVE))).toBe(false);
@@ -118,7 +120,7 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
     );
     git(context.directory, 'add', '--', 'src/billing/index.ts');
 
-    const fromIndex = await runCli(['architecture', '--from-index'], {
+    const fromIndex = await runCli(['project', 'architecture', '--from-index'], {
       cwd: context.directory,
     });
 
@@ -128,16 +130,19 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
     );
     expect(stagedFiles(context.directory)).not.toContain(DOC_RELATIVE);
 
-    const stageOutput = await runCli(['architecture', '--from-index', '--stage-output'], {
-      cwd: context.directory,
-    });
+    const stageOutput = await runCli(
+      ['project', 'architecture', '--from-index', '--stage-output'],
+      {
+        cwd: context.directory,
+      },
+    );
 
     expect(stageOutput.exitCode).toBe(0);
     expect(stagedFiles(context.directory)).toContain(DOC_RELATIVE);
   });
 
   it('refuses staged output without reproducible index input', async () => {
-    const result = await runCli(['architecture', '--stage-output', '--json'], {
+    const result = await runCli(['project', 'architecture', '--stage-output', '--json'], {
       cwd: context.directory,
     });
 
@@ -149,46 +154,13 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
     expect(stagedFiles(context.directory)).not.toContain(DOC_RELATIVE);
   });
 
-  it.each([
-    ['--stage', '--staged'],
-    ['--stage', '--from-index'],
-    ['--staged', '--stage-output'],
-  ])('rejects conflicting architecture options %s %s', async (...flags) => {
-    const result = await runCli(['architecture', ...flags, '--json'], {
-      cwd: context.directory,
-    });
-
-    expect(result.exitCode).toBe(1);
-    expect(JSON.parse(result.stdout)).toMatchObject({
-      state: 'failed',
-      errors: [{ code: 'CLI_ARGUMENT_INVALID' }],
-    });
-    expect(stagedFiles(context.directory)).not.toContain(DOC_RELATIVE);
-  });
-
-  it.each([
-    ['--staged', '--from-index'],
-    ['--stage', '--from-index --stage-output'],
-  ])('retains %s with explicit compatibility guidance', async (legacy, replacement) => {
-    const result = await runCli(['architecture', legacy, '--json'], {
-      cwd: context.directory,
-    });
-
-    expect(result.exitCode).toBe(0);
-    expect(JSON.parse(result.stdout)).toMatchObject({
-      findings: expect.arrayContaining([
-        expect.objectContaining({
-          code: 'CLI_OPTION_DEPRECATED',
-          metadata: { legacy, replacement, retention: 'indefinite' },
-        }),
-      ]),
-    });
-  });
-
   it('creates and stages a doc carrying the current fingerprint when none exists', async () => {
-    const result = await runCli(['architecture', '--stage', '--json'], {
-      cwd: context.directory,
-    });
+    const result = await runCli(
+      ['project', 'architecture', '--from-index', '--stage-output', '--json'],
+      {
+        cwd: context.directory,
+      },
+    );
 
     expect(result.exitCode).toBe(0);
     const envelope = JSON.parse(result.stdout) as {
@@ -221,7 +193,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
     );
     git(context.directory, 'add', '--', 'src/billing/index.ts');
 
-    const result = await runCli(['architecture', '--stage'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--from-index', '--stage-output'], {
+      cwd: context.directory,
+    });
 
     expect(result.exitCode).toBe(0);
     expect(stagedFiles(context.directory)).toContain(DOC_RELATIVE);
@@ -244,7 +218,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
     );
     git(context.directory, 'add', '--', 'src/billing/index.ts');
 
-    const stage = await runCli(['architecture', '--stage'], { cwd: context.directory });
+    const stage = await runCli(['project', 'architecture', '--from-index', '--stage-output'], {
+      cwd: context.directory,
+    });
     expect(stage.exitCode).toBe(0);
     execFileSync('git', ['commit', '-m', 'agent change'], { cwd: context.directory });
 
@@ -263,7 +239,7 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
 
     const cleanCheckout = nodePath.join(context.directory, 'clean-checkout');
     git(context.directory, 'clone', '--quiet', '--no-local', context.directory, cleanCheckout);
-    const check = await runCli(['architecture', '--check'], { cwd: cleanCheckout });
+    const check = await runCli(['project', 'architecture', '--check'], { cwd: cleanCheckout });
     expect(check.exitCode).toBe(0);
   });
 
@@ -271,7 +247,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
     selfHeal(context.directory);
     commitAll(context.directory, 'record current architecture');
 
-    const result = await runCli(['architecture', '--stage'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--from-index', '--stage-output'], {
+      cwd: context.directory,
+    });
 
     expect(result.exitCode).toBe(0);
     expect(stagedFiles(context.directory)).not.toContain(DOC_RELATIVE);
@@ -283,7 +261,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
     writeFileSync(resolveGeneratedArchitecturePath(context.directory), foreign);
     commitAll(context.directory, 'record hand-written architecture');
 
-    const result = await runCli(['architecture', '--stage'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--from-index', '--stage-output'], {
+      cwd: context.directory,
+    });
 
     expect(result.exitCode).toBe(0);
     expect(stagedFiles(context.directory)).not.toContain(DOC_RELATIVE);
@@ -305,7 +285,7 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
     );
     git(context.directory, 'add', '--', 'src/billing/index.ts');
 
-    const result = await runCli(['architecture', '--stage'], {
+    const result = await runCli(['project', 'architecture', '--from-index', '--stage-output'], {
       cwd: context.directory,
       env,
     });
@@ -331,7 +311,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
     writeFileSync(nodePath.join(context.directory, 'NOTES.md'), 'unrelated work\n');
     git(context.directory, 'add', '--', 'src/billing/index.ts', 'NOTES.md');
 
-    const result = await runCli(['architecture', '--stage'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--from-index', '--stage-output'], {
+      cwd: context.directory,
+    });
 
     expect(result.exitCode).toBe(0);
     const staged = stagedFiles(context.directory);
@@ -350,7 +332,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
     writeEnforcementConfig(context.directory, false);
     git(context.directory, 'add', '--', 'src/billing/index.ts', '.safeword/config.json');
 
-    const result = await runCli(['architecture', '--stage'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--from-index', '--stage-output'], {
+      cwd: context.directory,
+    });
 
     expect(result.exitCode).toBe(0);
     expect(stagedFiles(context.directory)).not.toContain(DOC_RELATIVE);
@@ -386,7 +370,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
     writeEnforcementConfig(context.directory, false);
     git(context.directory, 'add', '-A');
 
-    const result = await runCli(['architecture', '--stage'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--from-index', '--stage-output'], {
+      cwd: context.directory,
+    });
 
     expect(result.exitCode).toBe(0);
     const output = `${result.stdout}\n${result.stderr}`;
@@ -397,7 +383,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
   it('exits zero even with no modules and no doc (noop never blocks)', async () => {
     git(context.directory, 'rm', '-r', 'src');
 
-    const result = await runCli(['architecture', '--stage'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--from-index', '--stage-output'], {
+      cwd: context.directory,
+    });
 
     expect(result.exitCode).toBe(0);
     expect(existsSync(resolveGeneratedArchitecturePath(context.directory))).toBe(false);
@@ -412,7 +400,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
     );
     expect(shapeFingerprint(context.directory)).not.toBe(stagedTreeFingerprint);
 
-    const result = await runCli(['architecture', '--stage'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--from-index', '--stage-output'], {
+      cwd: context.directory,
+    });
 
     expect(result.exitCode).toBe(0);
     expect(`${result.stdout}\n${result.stderr}`).toContain('src/auth/editor/schema.sql');
@@ -440,7 +430,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
     );
     git(context.directory, 'add', '--', 'src/billing/index.ts');
 
-    const result = await runCli(['architecture', '--stage'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--from-index', '--stage-output'], {
+      cwd: context.directory,
+    });
 
     expect(result.exitCode).toBe(0);
     expect(readFileSync(documentPath, 'utf8')).toContain('IMPORTANT HUMAN PROSE.');
@@ -456,7 +448,7 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
       nodePath.join(context.directory, 'src', 'drafts', 'index.ts'),
       'export const drafts = true;\n',
     );
-    await runCli(['architecture'], { cwd: context.directory });
+    await runCli(['project', 'architecture'], { cwd: context.directory });
     writeFileSync(
       documentPath,
       readFileSync(documentPath, 'utf8').replaceAll(
@@ -471,7 +463,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
     );
     git(context.directory, 'add', '--', 'src/billing/index.ts');
 
-    const result = await runCli(['architecture', '--stage'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--from-index', '--stage-output'], {
+      cwd: context.directory,
+    });
 
     expect(result.exitCode).toBe(0);
     const stagedDocument = git(context.directory, 'show', `:${DOC_RELATIVE}`);
@@ -494,7 +488,7 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
       nodePath.join(context.directory, 'src', 'drafts', 'index.ts'),
       'export const drafts = true;\n',
     );
-    await runCli(['architecture'], { cwd: context.directory });
+    await runCli(['project', 'architecture'], { cwd: context.directory });
     writeFileSync(
       documentPath,
       readFileSync(documentPath, 'utf8').replaceAll(
@@ -526,7 +520,7 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
     );
     git(context.directory, 'add', '--', '.gitattributes');
 
-    const result = await runCli(['architecture', '--stage'], {
+    const result = await runCli(['project', 'architecture', '--from-index', '--stage-output'], {
       cwd: context.directory,
       env: {
         SAFEWORD_TEST_ARCHITECTURE_DOCUMENT: documentPath,
@@ -570,7 +564,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
     );
     git(context.directory, 'add', '--', 'src/billing/index.ts');
 
-    const result = await runCli(['architecture', '--stage'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--from-index', '--stage-output'], {
+      cwd: context.directory,
+    });
 
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain('enforcement is opted out');
@@ -591,7 +587,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
       `160000,${head},vendor/submodule`,
     );
 
-    const result = await runCli(['architecture', '--stage'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--from-index', '--stage-output'], {
+      cwd: context.directory,
+    });
     const output = `${result.stdout}\n${result.stderr}`;
 
     expect(result.exitCode).toBe(0);
@@ -616,7 +614,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
     );
     git(context.directory, 'add', '--', 'src/billing/index.ts');
 
-    const result = await runCli(['architecture', '--stage'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--from-index', '--stage-output'], {
+      cwd: context.directory,
+    });
 
     expect(result.exitCode).toBe(0);
     expect(`${result.stdout}\n${result.stderr}`).toContain('.safeword/config.json');
@@ -630,7 +630,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
       'CREATE TABLE drafts (id integer);\n',
     );
 
-    const result = await runCli(['architecture', '--staged'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--from-index'], {
+      cwd: context.directory,
+    });
 
     expect(result.exitCode).toBe(0);
     expect(stagedFiles(context.directory)).not.toContain(DOC_RELATIVE);
@@ -653,7 +655,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
     );
     commitAll(context.directory, 'record monorepo fixture');
 
-    const result = await runCli(['architecture', '--staged'], { cwd: packageDirectory });
+    const result = await runCli(['project', 'architecture', '--from-index'], {
+      cwd: packageDirectory,
+    });
 
     expect(result.exitCode).toBe(0);
     const packageDocument = nodePath.join(packageDirectory, DOC_RELATIVE);
@@ -675,7 +679,7 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
       nodePath.join(context.directory, 'src', 'auth', 'editor', 'schema.sql'),
       'CREATE TABLE drafts (id integer);\n',
     );
-    await runCli(['architecture'], { cwd: context.directory });
+    await runCli(['project', 'architecture'], { cwd: context.directory });
     const generatedPath = resolveGeneratedArchitecturePath(context.directory);
     writeFileSync(
       generatedPath,
@@ -688,7 +692,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
       stagedTreeFingerprint,
     );
 
-    const result = await runCli(['architecture', '--staged'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--from-index'], {
+      cwd: context.directory,
+    });
 
     expect(result.exitCode).toBe(0);
     expect(stagedFiles(context.directory)).not.toContain(DOC_RELATIVE);
@@ -707,7 +713,7 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
       nodePath.join(context.directory, 'src', 'drafts', 'index.ts'),
       'export const drafts = true;\n',
     );
-    await runCli(['architecture'], { cwd: context.directory });
+    await runCli(['project', 'architecture'], { cwd: context.directory });
     writeFileSync(
       generatedPath,
       readFileSync(generatedPath, 'utf8').replaceAll(
@@ -716,7 +722,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
       ),
     );
 
-    const result = await runCli(['architecture', '--staged'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--from-index'], {
+      cwd: context.directory,
+    });
 
     expect(result.exitCode).toBe(0);
     const restored = readFileSync(generatedPath, 'utf8');
@@ -726,7 +734,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
     expect(restored).toContain('IMPORTANT WORKTREE PROSE.');
     expect(stagedFiles(context.directory)).not.toContain(DOC_RELATIVE);
 
-    const repeated = await runCli(['architecture', '--staged'], { cwd: context.directory });
+    const repeated = await runCli(['project', 'architecture', '--from-index'], {
+      cwd: context.directory,
+    });
 
     expect(repeated.exitCode).toBe(0);
     const repeatedDocument = readFileSync(generatedPath, 'utf8');
@@ -743,7 +753,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
     const foreign = '# Human Architecture\n\nDO NOT DELETE THIS TEXT\n';
     writeFileSync(generatedPath, foreign);
 
-    const result = await runCli(['architecture', '--staged'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--from-index'], {
+      cwd: context.directory,
+    });
 
     expect(result.exitCode).toBe(1);
     expect(`${result.stdout}\n${result.stderr}`).toContain('not owned by Safeword');
@@ -764,7 +776,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
     rmSync(nodePath.join(context.directory, 'src', 'billing'), { recursive: true });
     expect(shapeFingerprint(context.directory)).not.toBe(stagedTreeFingerprint);
 
-    const result = await runCli(['architecture', '--stage'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--from-index', '--stage-output'], {
+      cwd: context.directory,
+    });
 
     expect(result.exitCode).toBe(0);
     const stagedDocument = git(context.directory, 'show', `:${DOC_RELATIVE}`);
@@ -772,8 +786,8 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
   });
 
   it.each([
-    ['--stage', 0],
-    ['--staged', 1],
+    [['--from-index', '--stage-output'], 0],
+    [['--from-index'], 1],
   ])(
     'refuses submodule gitlinks without orphaning the worktree in %s mode',
     async (mode, expectedExitCode) => {
@@ -804,14 +818,16 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
           submodule,
           'packages/shared',
         );
-        await runCli(['architecture'], { cwd: context.directory });
+        await runCli(['project', 'architecture'], { cwd: context.directory });
         git(context.directory, 'add', '-A');
         git(context.directory, 'commit', '-m', 'record submodule architecture');
         const documentPath = resolveGeneratedArchitecturePath(context.directory);
         const before = readFileSync(documentPath, 'utf8');
         expect(before).toContain('shared');
 
-        const result = await runCli(['architecture', mode], { cwd: context.directory });
+        const result = await runCli(['project', 'architecture', ...mode], {
+          cwd: context.directory,
+        });
 
         expect(result.exitCode).toBe(expectedExitCode);
         expect(`${result.stdout}\n${result.stderr}`).toContain('submodule gitlinks');
@@ -833,7 +849,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
       );
       git(context.directory, 'add', '--', '.safeword/config.json');
 
-      const result = await runCli(['architecture', '--stage'], { cwd: context.directory });
+      const result = await runCli(['project', 'architecture', '--from-index', '--stage-output'], {
+        cwd: context.directory,
+      });
 
       expect(result.exitCode).toBe(0);
       expect(existsSync(nodePath.join(externalRoot, 'architecture.generated.md'))).toBe(false);
@@ -847,8 +865,8 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
   });
 
   it.each([
-    ['--stage', 0],
-    ['--staged', 1],
+    [['--from-index', '--stage-output'], 0],
+    [['--from-index'], 1],
   ])(
     'does not follow a tracked projectRoot symlink outside the repo in %s mode',
     async (mode, expectedExitCode) => {
@@ -864,7 +882,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
         );
         git(context.directory, 'add', '--', '.safeword/config.json', 'linked-root');
 
-        const result = await runCli(['architecture', mode], { cwd: context.directory });
+        const result = await runCli(['project', 'architecture', ...mode], {
+          cwd: context.directory,
+        });
 
         expect(result.exitCode).toBe(expectedExitCode);
         expect(readdirSync(externalRoot)).toEqual([]);
@@ -922,7 +942,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
       rmSync(packageBDocument);
       symlinkSync(externalDocument, packageBDocument);
 
-      const result = await runCli(['architecture', '--stage'], { cwd: context.directory });
+      const result = await runCli(['project', 'architecture', '--from-index', '--stage-output'], {
+        cwd: context.directory,
+      });
 
       expect(result.exitCode).toBe(0);
       expect(`${result.stdout}\n${result.stderr}`).toContain('physically escapes');
@@ -977,7 +999,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
       git(context.directory, 'add', '--', nodePath.relative(context.directory, modulePath));
     }
 
-    const result = await runCli(['architecture', '--stage'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--from-index', '--stage-output'], {
+      cwd: context.directory,
+    });
 
     expect(result.exitCode).toBe(0);
     expect(`${result.stdout}\n${result.stderr}`).toContain('not owned by Safeword');
@@ -1019,7 +1043,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
       git(context.directory, 'add', '--', nodePath.relative(context.directory, modulePath));
     }
 
-    const result = await runCli(['architecture', '--stage'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--from-index', '--stage-output'], {
+      cwd: context.directory,
+    });
     const output = `${result.stdout}\n${result.stderr}`;
 
     expect(result.exitCode).toBe(0);
@@ -1075,7 +1101,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
 
     blockWrites(nodePath.join(packageB, 'architecture.generated.md'));
 
-    const result = await runCli(['architecture', '--stage'], { cwd: context.directory });
+    const result = await runCli(['project', 'architecture', '--from-index', '--stage-output'], {
+      cwd: context.directory,
+    });
 
     expect(result.exitCode).toBe(0);
     expect(`${result.stdout}\n${result.stderr}`).toContain('nothing was auto-staged');
@@ -1085,8 +1113,8 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
   });
 
   it.each([
-    ['--stage', 0],
-    ['--staged', 1],
+    [['--from-index', '--stage-output'], 0],
+    [['--from-index'], 1],
   ])(
     'does not follow an unstaged worktree destination symlink in %s mode',
     async (mode, expectedExitCode) => {
@@ -1094,7 +1122,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
       try {
         symlinkSync(externalRoot, nodePath.join(context.directory, '.project'), 'dir');
 
-        const result = await runCli(['architecture', mode], { cwd: context.directory });
+        const result = await runCli(['project', 'architecture', ...mode], {
+          cwd: context.directory,
+        });
 
         expect(result.exitCode).toBe(expectedExitCode);
         expect(readdirSync(externalRoot)).toEqual([]);
@@ -1105,8 +1135,8 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
   );
 
   it.each([
-    ['--stage', 0],
-    ['--staged', 1],
+    [['--from-index', '--stage-output'], 0],
+    [['--from-index'], 1],
   ])(
     'does not overwrite an unstaged generated-document symlink in %s mode',
     async (mode, expectedExitCode) => {
@@ -1118,7 +1148,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
           resolveGeneratedArchitecturePath(context.directory),
         );
 
-        const result = await runCli(['architecture', mode], { cwd: context.directory });
+        const result = await runCli(['project', 'architecture', ...mode], {
+          cwd: context.directory,
+        });
 
         expect(result.exitCode).toBe(expectedExitCode);
         expect(readdirSync(externalRoot)).toEqual([]);
@@ -1129,8 +1161,8 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
   );
 
   it.each([
-    ['--stage', 0],
-    ['--staged', 1],
+    [['--from-index', '--stage-output'], 0],
+    [['--from-index'], 1],
   ])(
     'does not heal through a tracked workspace symlink in %s mode',
     async (mode, expectedExitCode) => {
@@ -1153,7 +1185,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
         symlinkSync(externalRoot, nodePath.join(context.directory, 'packages', 'escape'), 'dir');
         git(context.directory, 'add', '--', 'package.json', 'packages/escape');
 
-        const result = await runCli(['architecture', mode], { cwd: context.directory });
+        const result = await runCli(['project', 'architecture', ...mode], {
+          cwd: context.directory,
+        });
 
         expect(result.exitCode).toBe(expectedExitCode);
         expect(existsSync(nodePath.join(externalRoot, 'architecture.generated.md'))).toBe(false);
@@ -1164,8 +1198,8 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
   );
 
   it.each([
-    ['--stage', 0],
-    ['--staged', 1],
+    [['--from-index', '--stage-output'], 0],
+    [['--from-index'], 1],
   ])(
     'does not overwrite an external inode through a worktree hard link in %s mode',
     async (mode, expectedExitCode) => {
@@ -1178,7 +1212,9 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
         const generatedPath = resolveGeneratedArchitecturePath(context.directory);
         linkSync(externalDocument, generatedPath);
 
-        const result = await runCli(['architecture', mode], { cwd: context.directory });
+        const result = await runCli(['project', 'architecture', ...mode], {
+          cwd: context.directory,
+        });
 
         expect(result.exitCode).toBe(expectedExitCode);
         expect(readFileSync(externalDocument, 'utf8')).toBe(sentinel);
@@ -1190,10 +1226,10 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
   );
 
   it.each([
-    ['--stage', 0],
-    ['--staged', 1],
+    [['--from-index', '--stage-output'], 0],
+    [['--from-index'], 1],
   ])('reports a missing Git executable in %s mode', async (mode, expectedExitCode) => {
-    const result = await runCli(['architecture', mode], {
+    const result = await runCli(['project', 'architecture', ...mode], {
       cwd: context.directory,
       env: { PATH: '' },
     });
@@ -1204,29 +1240,35 @@ describe('architecture --stage — commit-time auto-fix (FPV0E4 Slice 2)', () =>
 });
 
 describe('architecture staged-tree modes outside Git', () => {
-  it.each(['--stage', '--staged'])('falls back to worktree generation for %s', async mode => {
-    const directory = createTemporaryDirectory();
-    try {
-      mkdirSync(nodePath.join(directory, 'src', 'auth'), { recursive: true });
-      writeFileSync(
-        nodePath.join(directory, 'src', 'auth', 'index.ts'),
-        'export const auth = true;\n',
-      );
-      writeFileSync(nodePath.join(directory, 'package.json'), JSON.stringify({ name: 'fixture' }));
+  it.each([[['--from-index', '--stage-output']], [['--from-index']]])(
+    'falls back to worktree generation for %j',
+    async mode => {
+      const directory = createTemporaryDirectory();
+      try {
+        mkdirSync(nodePath.join(directory, 'src', 'auth'), { recursive: true });
+        writeFileSync(
+          nodePath.join(directory, 'src', 'auth', 'index.ts'),
+          'export const auth = true;\n',
+        );
+        writeFileSync(
+          nodePath.join(directory, 'package.json'),
+          JSON.stringify({ name: 'fixture' }),
+        );
 
-      const result = await runCli(['architecture', mode], { cwd: directory });
+        const result = await runCli(['project', 'architecture', ...mode], { cwd: directory });
 
-      expect(result.exitCode).toBe(0);
-      expect(`${result.stdout}\n${result.stderr}`).toContain(
-        'No Git worktree found; generated from the worktree instead',
-      );
-      expect(readFileSync(resolveGeneratedArchitecturePath(directory), 'utf8')).toContain(
-        '### auth',
-      );
-    } finally {
-      removeTemporaryDirectory(directory);
-    }
-  });
+        expect(result.exitCode).toBe(0);
+        expect(`${result.stdout}\n${result.stderr}`).toContain(
+          'No Git worktree found; generated from the worktree instead',
+        );
+        expect(readFileSync(resolveGeneratedArchitecturePath(directory), 'utf8')).toContain(
+          '### auth',
+        );
+      } finally {
+        removeTemporaryDirectory(directory);
+      }
+    },
+  );
 
   it('reports the non-Git --stage fallback without claiming successful staging', async () => {
     const directory = createTemporaryDirectory();
@@ -1238,7 +1280,10 @@ describe('architecture staged-tree modes outside Git', () => {
       );
       writeFileSync(nodePath.join(directory, 'package.json'), JSON.stringify({ name: 'fixture' }));
 
-      const result = await runCli(['architecture', '--stage', '--json'], { cwd: directory });
+      const result = await runCli(
+        ['project', 'architecture', '--from-index', '--stage-output', '--json'],
+        { cwd: directory },
+      );
 
       expect(result.exitCode).toBe(0);
       const envelope = JSON.parse(result.stdout) as {

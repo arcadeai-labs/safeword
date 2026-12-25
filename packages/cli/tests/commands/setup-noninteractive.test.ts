@@ -31,7 +31,7 @@ describe('Test Suite 6: Non-Interactive Setup', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       // No git init - setup runs non-interactively by default
 
-      const result = await runCli(['setup'], {
+      const result = await runCli(['install'], {
         cwd: temporaryDirectory,
         timeout: TIMEOUT_BUN_INSTALL,
       });
@@ -50,7 +50,7 @@ describe('Test Suite 6: Non-Interactive Setup', () => {
       // No git init
 
       // Force non-TTY by setting environment
-      const result = await runCli(['setup'], {
+      const result = await runCli(['install'], {
         cwd: temporaryDirectory,
         timeout: TIMEOUT_BUN_INSTALL,
         env: {
@@ -70,7 +70,7 @@ describe('Test Suite 6: Non-Interactive Setup', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       // No git init
 
-      const result = await runCli(['setup'], {
+      const result = await runCli(['install'], {
         cwd: temporaryDirectory,
       });
 

@@ -84,28 +84,22 @@ afterEach(() => {
 });
 
 describe('project architecture --check --from-index', () => {
-  it.each([
-    { name: '--check --from-index', flags: ['--check', '--from-index'] },
-    { name: '--check --staged (deprecated)', flags: ['--check', '--staged'] },
-  ])(
-    'reports staged drift without writing documents or touching the index: $name',
-    async ({ flags }) => {
-      const staged = addWorktreePackage(context.directory, 'billing');
-      git(context.directory, 'add', '--', staged);
-      const before = fingerprintEffects(context.directory);
+  it('reports staged drift without writing documents or touching the index', async () => {
+    const staged = addWorktreePackage(context.directory, 'billing');
+    git(context.directory, 'add', '--', staged);
+    const before = fingerprintEffects(context.directory);
 
-      const result = await runCli(['project', 'architecture', ...flags, '--json'], {
-        cwd: context.directory,
-      });
+    const result = await runCli(['project', 'architecture', '--check', '--from-index', '--json'], {
+      cwd: context.directory,
+    });
 
-      // Effects first: this is the assertion the dispatch-ordering bug tripped.
-      expect(fingerprintEffects(context.directory)).toStrictEqual(before);
-      expect(JSON.parse(result.stdout)).toMatchObject({
-        state: 'action_required',
-        findings: expect.arrayContaining([expect.objectContaining({ code: 'ARCHITECTURE_DRIFT' })]),
-      });
-    },
-  );
+    // Effects first: this is the assertion the dispatch-ordering bug tripped.
+    expect(fingerprintEffects(context.directory)).toStrictEqual(before);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      state: 'action_required',
+      findings: expect.arrayContaining([expect.objectContaining({ code: 'ARCHITECTURE_DRIFT' })]),
+    });
+  });
 
   it('reads the index rather than the worktree, so unstaged drift reports fresh', async () => {
     // Present only in the worktree: the index is still fresh, the worktree is not.
@@ -132,7 +126,6 @@ describe('project architecture --check --from-index', () => {
       flags: ['--check', '--from-index', '--stage-output'],
     },
     { name: '--check --stage-output', flags: ['--check', '--stage-output'] },
-    { name: '--check --stage (deprecated)', flags: ['--check', '--stage'] },
   ])('refuses to combine a read-only check with staged output: $name', async ({ flags }) => {
     const staged = addWorktreePackage(context.directory, 'billing');
     git(context.directory, 'add', '--', staged);

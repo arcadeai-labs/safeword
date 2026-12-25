@@ -1,12 +1,9 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import nodePath from 'node:path';
-
 import { describe, expect, it } from 'vitest';
 
 import { commandCatalog, findCommandDefinition } from '../../src/cli-protocol/catalog.js';
 import { configureCliOutput, createCliProgram } from '../../src/cli-protocol/program.js';
 import { createResult } from '../../src/cli-protocol/result.js';
-import { createTemporaryDirectory, runCli, runCliWithoutInstall } from '../helpers.js';
+import { createTemporaryDirectory, runCli } from '../helpers.js';
 
 function visibleCommands(help: string): string[] {
   const section = help.split('\nCommands:\n', 2)[1]?.split('\n\n', 1)[0] ?? '';
@@ -99,11 +96,12 @@ describe('canonical help and compatibility aliases', () => {
       ).toBe(false);
     }
     expect(result.stdout).toContain('Compatibility routes (retained indefinitely):');
+    expect(result.stdout).toContain('bare safeword -> status');
     expect(result.stdout).toContain(
       'claude install -> install --agents=claude (also reconciles the project)',
     );
     expect(result.stdout).toContain(
-      'project architecture --stage -> project architecture --from-index --stage-output',
+      'codex install -> install --agents=codex (also reconciles the project)',
     );
   });
 
@@ -167,15 +165,14 @@ describe('canonical help and compatibility aliases', () => {
   });
 
   it.each([
-    ['check', 'status'],
-    ['diff', 'plan'],
-    ['reset', 'uninstall --agents=none'],
-    ['retro', 'retro run'],
-  ])('runs %s as a JSON-compatible alias for %s', async (legacy, replacement) => {
+    ['claude', 'install', 'install --agents=claude (also reconciles the project)'],
+    ['codex', 'install', 'install --agents=codex (also reconciles the project)'],
+  ])('runs %s %s as a JSON-compatible retained route for %s', async (family, leaf, replacement) => {
     const directory = createTemporaryDirectory();
-    const result = await runCli([legacy, '--json', '--no-input', '--offline', '--cwd', directory], {
-      cwd: directory,
-    });
+    const result = await runCli(
+      [family, leaf, '--json', '--no-input', '--offline', '--cwd', directory],
+      { cwd: directory },
+    );
 
     const envelope = JSON.parse(result.stdout) as {
       findings: { code: string; metadata: { replacement: string } }[];
@@ -185,119 +182,6 @@ describe('canonical help and compatibility aliases', () => {
         code: 'CLI_ALIAS_DEPRECATED',
         metadata: expect.objectContaining({ replacement }),
       }),
-    );
-  });
-
-  it('routes bare retro to retro run before the handler validates its transcript', async () => {
-    const directory = createTemporaryDirectory();
-    const result = await runCli(['retro'], {
-      cwd: directory,
-      env: { SAFEWORD_NO_UPDATE_CHECK: '1' },
-    });
-
-    expect(result.stderr).toContain('`retro` is deprecated; use `retro run`.');
-    expect(result.stderr).toContain('retro run requires --transcript <path>.');
-    expect(result.stderr).not.toContain('Usage:');
-  });
-
-  it('routes retro when root options precede the retained spelling', async () => {
-    const directory = createTemporaryDirectory();
-    const result = await runCli(
-      ['--json', '--cwd', directory, 'retro', '--transcript', 'missing.jsonl'],
-      { cwd: directory, env: { SAFEWORD_NO_UPDATE_CHECK: '1' } },
-    );
-    const envelope = JSON.parse(result.stdout) as {
-      findings: { code: string; metadata?: Record<string, unknown> }[];
-    };
-
-    expect(envelope.findings).toContainEqual(
-      expect.objectContaining({
-        code: 'CLI_ALIAS_DEPRECATED',
-        metadata: expect.objectContaining({ replacement: 'retro run' }),
-      }),
-    );
-  });
-
-  it('routes a short help option to retro run help', async () => {
-    const directory = createTemporaryDirectory();
-    const result = await runCli(['retro', '-h'], { cwd: directory });
-
-    expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain('Usage: safeword retro run');
-    expect(result.stdout).toContain('--transcript <path>');
-  });
-
-  it('routes retro after the real short verbose root option', async () => {
-    const directory = createTemporaryDirectory();
-    const result = await runCli(['-v', 'retro', '-h'], { cwd: directory });
-
-    expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain('Usage: safeword retro run');
-  });
-
-  it('reports setup --yes as explicit redundant compatibility', async () => {
-    const directory = createTemporaryDirectory();
-    const result = await runCliWithoutInstall(
-      ['setup', '--yes', '--json', '--no-input', '--offline', '--cwd', directory],
-      { cwd: directory },
-    );
-    const envelope = JSON.parse(result.stdout) as {
-      findings: { code: string; metadata?: Record<string, unknown> }[];
-    };
-
-    expect(envelope.findings).toContainEqual(
-      expect.objectContaining({
-        code: 'CLI_OPTION_REDUNDANT',
-        metadata: expect.objectContaining({ option: '--yes', replacement: 'install' }),
-      }),
-    );
-  });
-
-  it('retains the diff -v argument spelling', async () => {
-    const directory = createTemporaryDirectory();
-    const result = await runCli(['diff', '-v', '--json', '--no-input', '--offline'], {
-      cwd: directory,
-    });
-
-    expect(result.stderr).toBe('');
-    const envelope = JSON.parse(result.stdout) as {
-      state: string;
-      findings: { code: string }[];
-    };
-    expect(envelope.state).toBe('action_required');
-    expect(envelope.findings.map(finding => finding.code)).toContain('LIFECYCLE_EFFECTS_PLANNED');
-  });
-
-  it('accepts reset -y safely without applying an unbound destructive plan', async () => {
-    const directory = createTemporaryDirectory();
-    const safewordDirectory = nodePath.join(directory, '.safeword');
-    mkdirSync(safewordDirectory);
-    writeFileSync(nodePath.join(safewordDirectory, 'version'), '0.69.0\n');
-
-    const result = await runCli(['reset', '-y', '--json', '--no-input', '--cwd', directory], {
-      cwd: directory,
-    });
-
-    expect(result.exitCode).toBe(2);
-    expect(existsSync(safewordDirectory)).toBe(true);
-    const envelope = JSON.parse(result.stdout) as {
-      state: string;
-      changed: boolean;
-      findings: { code: string }[];
-      data: { plan: { id: string; requires_confirmation: boolean } };
-    };
-    expect(envelope).toMatchObject({
-      state: 'action_required',
-      changed: false,
-      data: {
-        plan: {
-          id: expect.stringMatching(/^[a-f\d]{64}$/),
-          requires_confirmation: true,
-        },
-      },
-    });
-    expect(envelope.findings.map(finding => finding.code)).toEqual(
-      expect.arrayContaining(['CONFIRMATION_REQUIRED', 'CLI_ALIAS_DEPRECATED']),
     );
   });
 });

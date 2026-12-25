@@ -69,7 +69,7 @@ describe('setup-installed JTBD hook persona compatibility', () => {
   it('executes the copied hook with canonical and former collision references', async () => {
     createTypeScriptPackageJson(projectRoot);
     initGitRepo(projectRoot);
-    const setup = await runCli(['setup', '--yes', '--no-modify'], {
+    const setup = await runCli(['install', '--no-modify'], {
       cwd: projectRoot,
       env: { ...SKIP_INSTALL_ENV, SAFEWORD_SKIP_SKILLS: '1' },
     });

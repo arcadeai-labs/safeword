@@ -103,12 +103,12 @@ function generatePhaseContracts(distribution: string): void {
   }
 }
 
-function reconciliationResult(distribution: string, project: string, mode: 'install' | 'upgrade') {
+function reconciliationResult(distribution: string, project: string, _mode: 'install' | 'upgrade') {
   return spawnSync(
     'bun',
     [
       nodePath.join(distribution, 'src/cli.ts'),
-      mode,
+      'install',
       '--agents=cursor',
       '--no-input',
       '--no-modify',

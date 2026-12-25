@@ -41,7 +41,7 @@ function makeModule(world: ArchitectureWorld, name: string): void {
 }
 
 function runArchitecture(world: ArchitectureWorld): void {
-  const result = spawnSync('bun', [CLI_PATH, 'architecture'], {
+  const result = spawnSync('bun', [CLI_PATH, 'project', 'architecture'], {
     cwd: dir(world),
     encoding: 'utf8',
     timeout: 30_000,
@@ -226,7 +226,7 @@ Then(
 );
 
 Given('a project with the installed architecture guide', function (this: ArchitectureWorld) {
-  const result = spawnSync('bun', [CLI_PATH, 'setup', '--yes', '--agents', 'cursor'], {
+  const result = spawnSync('bun', [CLI_PATH, 'install', '--agents', 'cursor'], {
     cwd: dir(this),
     encoding: 'utf8',
     env: { ...process.env, SAFEWORD_SKIP_INSTALL: '1', SAFEWORD_SKIP_SKILLS: '1' },

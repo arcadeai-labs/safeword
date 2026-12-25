@@ -35,10 +35,10 @@ Feature: Prevent public CLI contracts from drifting again
       When createCliProgram assembles the production CLI
       Then every catalogued route is registered and no argv normalization parsing handler process output or exit mutation occurs
 
-    Scenario: runCli applies rewrites and parses through the factory program
-      Given a direct or chained catalogued argv compatibility rewrite with options and delimiter values
+    Scenario: runCli remains the Commander-free entry boundary and parses through the factory program
+      Given the executable CLI entry point delegates process argv to runCli
       When runCli receives that argv
-      Then it resolves to one canonical invocation preserves the remaining argv and parses through createCliProgram
+      Then it parses through createCliProgram without embedding Commander wiring in the entry point
 
     @rejection
     Scenario Outline: Runtime registration drift is rejected
@@ -61,14 +61,9 @@ Feature: Prevent public CLI contracts from drifting again
   Rule: cli-contract-drift.SWM1.R3 — Retained aliases preserve supported behavior and reject options their handlers do not consume
 
     Scenario: Supported retained-alias behavior remains invocable
-      Given a retained alias with consumed local options supported global options and a value after the option delimiter
+      Given a retained alias with consumed local options and supported global options
       When the alias is invoked through the shipped CLI
-      Then it returns its exact declared machine contract and preserves the delimited value
-
-    Scenario: An intentional redundant option remains explicit compatibility
-      Given a retained alias catalogues a redundant legacy option and replacement
-      When the alias is invoked with that option
-      Then the machine result identifies the redundant option without changing the handler outcome
+      Then it returns its exact declared machine contract and compatibility metadata
 
     @rejection
     Scenario: Removing or renaming a retained alias is rejected

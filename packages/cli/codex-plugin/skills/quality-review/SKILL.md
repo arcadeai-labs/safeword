@@ -6,7 +6,7 @@ description: Deep review of any work-product — code, docs, specs, plans,
   security, or pressure-testing correctness and elegance before something ships.
   Complements the automatic quality hook with ecosystem verification. NOT for
   divergent ideation (brainstorm), weighing still-open options (figure-it-out),
-  your own spec's framing (self-review), or scenario review (review-spec).
+  or scenario review (review-spec).
 ---
 
 # Quality Reviewing

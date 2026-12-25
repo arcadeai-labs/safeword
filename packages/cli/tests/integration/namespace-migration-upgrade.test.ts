@@ -66,7 +66,7 @@ describe('upgrade --migrate-namespace (9MMWS7)', () => {
       // Legacy install missing its glossary — the same run must move AND scaffold.
       rmSync(nodePath.join(cwd, '.safeword-project', 'glossary.md'), { force: true });
 
-      const result = await runCli(['upgrade', '--migrate-namespace'], { cwd });
+      const result = await runCli(['install', '--migrate-namespace'], { cwd });
 
       expect(result.exitCode).toBe(0);
       expect(existsSync(nodePath.join(cwd, '.project', 'glossary.md'))).toBe(true);
@@ -83,7 +83,7 @@ describe('upgrade --migrate-namespace (9MMWS7)', () => {
     async () => {
       const legacyBefore = listTree(nodePath.join(cwd, '.safeword-project'));
 
-      const result = await runCli(['upgrade', '--no-migrate-namespace'], { cwd });
+      const result = await runCli(['install', '--no-migrate-namespace'], { cwd });
 
       expect(result.exitCode).toBe(0);
       expect(`${result.stdout}${result.stderr}`).toContain(
@@ -102,7 +102,7 @@ describe('upgrade --migrate-namespace (9MMWS7)', () => {
   it(
     'TB1.AC2.non_interactive_migrates_and_notifies',
     async () => {
-      const result = await runCli(['upgrade'], { cwd });
+      const result = await runCli(['install'], { cwd });
 
       expect(result.exitCode).toBe(0);
       expect(`${result.stdout}${result.stderr}`).toContain('Project namespace moved to .project');
@@ -118,7 +118,7 @@ describe('upgrade --migrate-namespace (9MMWS7)', () => {
       writeFileSync(nodePath.join(cwd, '.project'), 'a file, not a directory');
       const legacyBefore = listTree(nodePath.join(cwd, '.safeword-project'));
 
-      const result = await runCli(['upgrade', '--migrate-namespace'], { cwd });
+      const result = await runCli(['install', '--migrate-namespace'], { cwd });
 
       expect(result.exitCode).toBe(2);
       expect(`${result.stdout}${result.stderr}`).toMatch(
@@ -139,7 +139,7 @@ describe('upgrade --migrate-namespace (9MMWS7)', () => {
       writeFileSync(nodePath.join(cwd, '.project', 'user-file.md'), 'pre-existing\n');
       writeFileSync(nodePath.join(cwd, '.project', 'personas.md'), 'current personas\n');
 
-      const result = await runCli(['upgrade'], { cwd });
+      const result = await runCli(['install'], { cwd });
 
       expect(result.exitCode).toBe(0);
       expect(`${result.stdout}${result.stderr}`).toMatch(
@@ -190,7 +190,7 @@ describe('upgrade --migrate-namespace (9MMWS7)', () => {
         nodePath.join(cwd, '.safeword', 'namespace-migration-conflicts-v1'),
       );
 
-      const result = await runCli(['upgrade'], { cwd });
+      const result = await runCli(['install'], { cwd });
 
       expect(result.exitCode).not.toBe(0);
       expect(`${result.stdout}${result.stderr}`).toMatch(/conflicts with a (file|directory)/u);
@@ -208,10 +208,10 @@ describe('upgrade --migrate-namespace (9MMWS7)', () => {
     'TB1.AC2.current_install_gets_no_offer',
     async () => {
       // Convert the seed to a .project-only install first.
-      const result0 = await runCli(['upgrade', '--migrate-namespace'], { cwd });
+      const result0 = await runCli(['install', '--migrate-namespace'], { cwd });
       expect(result0.exitCode).toBe(0);
 
-      const result = await runCli(['upgrade'], { cwd });
+      const result = await runCli(['install'], { cwd });
 
       expect(result.exitCode).toBe(0);
       expect(`${result.stdout}${result.stderr}`).not.toContain('--migrate-namespace');
@@ -240,7 +240,7 @@ describe('check both-dirs advisory (9MMWS7)', () => {
       // leftover. Advisory fires zero-exit; the resolver reads .project/.
       execSync(`cp -R .safeword-project .project-tmp && mv .project-tmp .project`, { cwd });
 
-      const result = await runCli(['check', '--offline'], { cwd });
+      const result = await runCli(['status', '--offline'], { cwd });
 
       expect(result.exitCode).toBe(0);
       expect(`${result.stdout}${result.stderr}`).toMatch(
@@ -253,7 +253,7 @@ describe('check both-dirs advisory (9MMWS7)', () => {
   it(
     'TB1.AC4.check_silent_on_single_root — legacy only',
     async () => {
-      const result = await runCli(['check', '--offline'], { cwd });
+      const result = await runCli(['status', '--offline'], { cwd });
 
       expect(result.exitCode).toBe(0);
       expect(`${result.stdout}${result.stderr}`).not.toMatch(/migrate-namespace/);
@@ -264,10 +264,10 @@ describe('check both-dirs advisory (9MMWS7)', () => {
   it(
     'TB1.AC4.check_silent_on_single_root — project only',
     async () => {
-      const result0 = await runCli(['upgrade', '--migrate-namespace'], { cwd });
+      const result0 = await runCli(['install', '--migrate-namespace'], { cwd });
       expect(result0.exitCode).toBe(0);
 
-      const result = await runCli(['check', '--offline'], { cwd });
+      const result = await runCli(['status', '--offline'], { cwd });
 
       expect(result.exitCode).toBe(0);
       expect(`${result.stdout}${result.stderr}`).not.toMatch(/migrate-namespace/);
@@ -297,7 +297,7 @@ describe('upgrade stale tooling-config warning (JYWZG1)', () => {
   it(
     'TB1.AC1.upgrade_output_names_stale_file + shows_old_new_mapping',
     async () => {
-      const result = await runCli(['upgrade', '--migrate-namespace'], { cwd });
+      const result = await runCli(['install', '--migrate-namespace'], { cwd });
 
       expect(result.exitCode).toBe(2);
       const out = `${result.stdout}${result.stderr}`;
@@ -313,7 +313,7 @@ describe('upgrade stale tooling-config warning (JYWZG1)', () => {
     async () => {
       const before = readFileSync(nodePath.join(cwd, 'tsconfig.json'), 'utf8');
 
-      const result = await runCli(['upgrade', '--migrate-namespace'], { cwd });
+      const result = await runCli(['install', '--migrate-namespace'], { cwd });
 
       expect(result.exitCode).toBe(2);
       expect(readFileSync(nodePath.join(cwd, 'tsconfig.json'), 'utf8')).toBe(before);
@@ -324,7 +324,7 @@ describe('upgrade stale tooling-config warning (JYWZG1)', () => {
   it(
     'TB1.AC4.warning_fires_when_move_succeeds',
     async () => {
-      const result = await runCli(['upgrade', '--migrate-namespace'], { cwd });
+      const result = await runCli(['install', '--migrate-namespace'], { cwd });
 
       expect(result.exitCode).toBe(2);
       expect(existsSync(nodePath.join(cwd, '.project'))).toBe(true);
@@ -336,7 +336,7 @@ describe('upgrade stale tooling-config warning (JYWZG1)', () => {
   it(
     'TB1.AC4.silent_when_no_move — declined',
     async () => {
-      const result = await runCli(['upgrade', '--no-migrate-namespace'], { cwd });
+      const result = await runCli(['install', '--no-migrate-namespace'], { cwd });
 
       expect(result.exitCode).toBe(0);
       expect(`${result.stdout}${result.stderr}`).not.toContain(WARNING_PHRASE);
@@ -349,7 +349,7 @@ describe('upgrade stale tooling-config warning (JYWZG1)', () => {
     async () => {
       mkdirSync(nodePath.join(cwd, '.project'));
 
-      const result = await runCli(['upgrade'], { cwd });
+      const result = await runCli(['install'], { cwd });
 
       expect(result.exitCode).toBe(2);
       expect(`${result.stdout}${result.stderr}`).toContain(WARNING_PHRASE);
