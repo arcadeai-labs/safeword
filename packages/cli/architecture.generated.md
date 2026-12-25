@@ -312,7 +312,7 @@ Builds dynamic configuration and legacy-cleanup content consumed by reconciliati
 
 `src/test-execution`
 
-No description yet — awaiting prose.
+Resolves Safeword's local versus remote-preferred test-execution choice, including private worktree configuration and its fail-closed validation.
 
 ### test-plan
 
