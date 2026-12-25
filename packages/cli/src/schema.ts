@@ -253,7 +253,6 @@ const CURSOR_SHARED_SKILL_FILES = [
   'spike/SKILL.md',
   'tdd-review/SKILL.md',
   'testing/SKILL.md',
-  'ticket-system/SKILL.md',
   'verify/SKILL.md',
 ] as const;
 
@@ -767,6 +766,9 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.claude/skills/self-review/SKILL.md',
     '.safeword/skills/self-review/SKILL.md',
     '.cursor/commands/self-review.md',
+    '.claude/skills/ticket-system/SKILL.md',
+    '.safeword/skills/ticket-system/SKILL.md',
+    '.cursor/rules/safeword-ticket-system.mdc',
     // Legacy Codex assets are intentionally absent. Generic maintenance must
     // preserve them until explicit, proof-gated migration finalization.
   ],
@@ -812,6 +814,8 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.claude/skills/safeword-bdd-orchestrating',
     '.claude/skills/self-review',
     '.safeword/skills/self-review',
+    '.claude/skills/ticket-system',
+    '.safeword/skills/ticket-system',
     // Legacy Codex skill directories remain until explicit migration finalization.
   ],
 
@@ -1273,9 +1277,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     },
     '.claude/skills/bdd/VERIFY.md': {
       template: 'skills/bdd/VERIFY.md',
-    },
-    '.claude/skills/ticket-system/SKILL.md': {
-      template: 'skills/ticket-system/SKILL.md',
     },
     // Claude skills — Cursor-side action commands (manual-only on Cursor).
     // Claude invocation is configured independently: `disable-model-invocation`

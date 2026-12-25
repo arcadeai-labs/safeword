@@ -3622,7 +3622,6 @@ var init_historical_catalogue_generated = __esm(() => {
         ".claude/skills/spike/SKILL.md": "905aab56037ad5a258bafa91cb2ebf05cff1acffbc9e1fd6f7a1f27230672f37",
         ".claude/skills/tdd-review/SKILL.md": "ae59212a4d368359c3144bde65bb18caaa02fb15590ca72398f15ad507679c70",
         ".claude/skills/testing/SKILL.md": "fe43d03ffe4e39393def44e60a2b88a5f3c70faa878e5e3323f2a22f18470686",
-        ".claude/skills/ticket-system/SKILL.md": "56d45450b1690caf21b4eda49b890f2202938e1626541ffcbdcfb29e0d3dd5d5",
         ".claude/skills/verify/SKILL.md": "eaa6c055838725af83513e786e5df696ce0d71870e6de295e9632e10fa048dfb"
       },
       hook_files: {
@@ -15842,14 +15841,6 @@ var init_cursor_wrappers = __esm(() => {
       skill: "testing"
     },
     {
-      name: "safeword-ticket-system",
-      alwaysApply: false,
-      description: "Ticket system and work logs for context anchoring during complex work. Use when creating tickets, managing work logs, referencing ticket IDs, or when work needs context anchoring (multi-step tasks, debugging, investigation).",
-      globs: [".project/tickets/**", ".safeword-project/tickets/**", ".safeword/logs/**"],
-      referencePath: ".safeword/skills/ticket-system/SKILL.md",
-      skill: "ticket-system"
-    },
-    {
       name: "safeword-retro-filer",
       alwaysApply: false,
       description: "Files Safeword's sanitized spooled retrospective drafts to its upstream tracker. Use only when a trusted Safeword Stop continuation or authenticated closeout cleanup guard output names a spool path. Do not use for ordinary retros, project issues, or user-authored drafts.",
@@ -16302,7 +16293,6 @@ var init_schema = __esm(() => {
     "spike/SKILL.md",
     "tdd-review/SKILL.md",
     "testing/SKILL.md",
-    "ticket-system/SKILL.md",
     "verify/SKILL.md"
   ];
   CURSOR_SHARED_SKILL_OWNED_FILES = Object.fromEntries(CURSOR_SHARED_SKILL_FILES.map((path) => [
@@ -16488,7 +16478,10 @@ ${NAMESPACE_GITIGNORE_PATTERNS}
       ".safeword/hooks/lib/retrospective-annotation.ts",
       ".claude/skills/self-review/SKILL.md",
       ".safeword/skills/self-review/SKILL.md",
-      ".cursor/commands/self-review.md"
+      ".cursor/commands/self-review.md",
+      ".claude/skills/ticket-system/SKILL.md",
+      ".safeword/skills/ticket-system/SKILL.md",
+      ".cursor/rules/safeword-ticket-system.mdc"
     ],
     deprecatedPackages: [
       "@eslint/js",
@@ -16524,7 +16517,9 @@ ${NAMESPACE_GITIGNORE_PATTERNS}
       ".claude/skills/safeword-refactoring",
       ".claude/skills/safeword-bdd-orchestrating",
       ".claude/skills/self-review",
-      ".safeword/skills/self-review"
+      ".safeword/skills/self-review",
+      ".claude/skills/ticket-system",
+      ".safeword/skills/ticket-system"
     ],
     ownedFiles: {
       "cucumber.mjs": bddLaneFile("cucumber/cucumber.mjs"),
@@ -16933,9 +16928,6 @@ ${NAMESPACE_GITIGNORE_PATTERNS}
       },
       ".claude/skills/bdd/VERIFY.md": {
         template: "skills/bdd/VERIFY.md"
-      },
-      ".claude/skills/ticket-system/SKILL.md": {
-        template: "skills/ticket-system/SKILL.md"
       },
       ".claude/skills/lint/SKILL.md": { template: "skills/lint/SKILL.md" },
       ".claude/skills/verify/SKILL.md": { template: "skills/verify/SKILL.md" },
