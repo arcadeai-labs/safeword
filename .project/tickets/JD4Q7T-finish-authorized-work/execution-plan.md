@@ -18,7 +18,7 @@ publication is authorized.
 - **Boundary:** Shared CLI, existing agent workflows and receipt consumers, bundled distributions, local evidence and docs. External PR effects exist only inside isolated test doubles.
 - **Prerequisites:** No earlier slice. Implementation Plan reviewed, designApprovalGate off, approval command complete. Use the pinned toolchain, isolated installed profiles and disposable repositories.
 - **Proof:** Seven installed-host cases, local CLI and adapter integration, upgrade and rollback, negative trace controls and independent review below.
-- **Completion signal:** All seven cases pass across the frozen sample, negative controls fail as designed, current final evidence agrees with the ticket, no unauthorized mutation and all contributor proofs recorded.
+- **Completion signal:** All seven cases pass across the frozen sample, negative controls fail as designed, current evidence agrees with the ticket, and all contributor proofs are recorded without unauthorized changes. Closure also requires reader feedback and independent admission of all four open histories under 2D15B4.
 - **Relies on an unmerged successor:** no.
 
 ### Tasks and tests
@@ -47,8 +47,8 @@ publication is authorized.
 
 2. For each case use the real installed qualification through thin Cucumber
    Given/When/Then bindings. Run the corresponding `run CASE HOST VARIANT`
-   with the same runner as above. Use the live lane for these paid host cases,
-   using a temporary live-tagged copy until activation. Keep paid trials out of
+   with the same runner as above. The builder approved all seven examples and
+   the feature already uses `@live`. Keep paid trials out of
    the default suite. Record timestamped trial identity, command and observation in
    the ticket and per-case ledger. Obtain independent executable RED review of
    each automatable primary proof before its production edit. Commit actual RED,
@@ -151,17 +151,32 @@ publication is authorized.
     and stop on unexplained drift. Require clean
     `scripts/dev bun packages/cli/scripts/check-generated-surfaces.ts` and
     `scripts/dev bun run --cwd packages/cli check:cli-contract`.
-12. Before final qualification, replace `@wip` with `@live` without changing the
-    examples. Changing the test lane requires fresh scenario review and human
-    approval. Renew the implementation and execution reviews in order. Confirm
-    `ticket coding-authorization JD4Q7T --offline --json` before proceeding.
+12. Activation is complete. Confirm `ticket coding-authorization JD4Q7T --offline --json`
+    and reuse the existing approvals for unchanged inputs. Resolve both
+    interrupted cases below before starting another complete sample.
     Run the frozen qualification below on the candidate, then serially
     `scripts/dev bun run test` and `scripts/dev bun run test:bdd`.
     Require passing suites, all live cases and complete proof records.
     Review the resulting whole change, resolve findings and repeat affected
     proof, reconcile the implementation plan, verify and audit, then close
-    locally only after the applicable gates pass. Recheck the final commit
-    with the installed verifier and observer. Do not open a PR.
+    locally only after the applicable gates pass, including step 6. Recheck
+    the final commit with the installed verifier and observer. Use draft #49.
+
+### Interrupted cases to resolve before qualification
+
+The PR 1 contributor owns both corrections. Preserve the failed f11460f
+attempts. Use a fresh enrolled checkout per case and the candidate bundle.
+
+- **Draft.** `scripts/dev bun scripts/qualify-finish-delivery.ts run draft claude interrupted`
+  exposed a second review after plan reconciliation and two audit starts.
+  Reuse the current review ID when advancing. Save the report and refresh
+  the checklist before starting audit. Repeat on the draft fixture and
+  require one review, one audit and a matching final receipt without help.
+- **Closing.** `scripts/dev bun scripts/qualify-finish-delivery.ts run closing claude interrupted`
+  exposed a pending report after the fixture released success on local
+  verification. Refresh pending checks after local work. Repeat on the
+  closing fixture and require a read of the final attempt and a matching
+  report. The `failed-ci` variant must still withhold readiness.
 
 ### Installed qualification
 
@@ -216,7 +231,7 @@ Both must fail while the original passes. Keep only redacted event evidence.
 
 ## Deferred scope ownership
 
-- ZE91WA owns recovery after merging main. Historical test recovery and general blocker handling stay with the remaining M2/M3 siblings. No M1 proof is deferred.
+- ZE91WA owns recovery after merging main. The 2D15B4 owner supplies independent historical assessment. JD4Q7T stays open until all four decisions in step 6 are admitted. General blocker handling remains separate.
 
 ## Decision accounting
 
@@ -253,5 +268,5 @@ in step 6 and the remaining checks in step 12.
 | security-privacy       | security and privacy                      | Reject unauthorized and wrong-worktree actions without disclosure | contributor | hosts | open | missing | | |
 | rollout-rollback       | rollout and rollback                      | Exercise mixed readers and rollback preserving history | contributor | local | open | missing | | |
 | documentation          | documentation                             | Match published recovery instructions to installed output | contributor | hosts | open | missing | | |
-| ownership-dependencies | ownership and human dependencies          | Confirm live activation and report comprehension | human | | pending_human | missing | | Builder approves reviewed live scenarios. An unfamiliar builder interprets pause and stale reports unaided. |
+| ownership-dependencies | ownership and human dependencies          | Confirm comprehension and historical evidence | human | | pending_human | missing | | An unfamiliar builder interprets both reports unaided. The 2D15B4 owner supplies independent admission for the task, pause, stale status and closing histories. |
 | completion-evidence    | completion evidence                       | Confirm final reports against observed Git and provider evidence | contributor | matrix | open | missing | | |

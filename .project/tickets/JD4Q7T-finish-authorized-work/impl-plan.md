@@ -182,17 +182,18 @@ observations leave usability unproven. Cross-ticket recovery belongs to siblings
 The builder approved seven live scenarios. The plan stays planned until whole-change
 review and reconciliation. Publication requires separate authorization.
 
-**Implemented.** The agent can continue authorized work, read status without
-changing evidence and verify the closing commit.
+**Continue authorized work.** The agent can keep working after opening a draft
+and resume an interrupted session. It should reuse valid approvals. On resume,
+Claude repeated review after a plan update and restarted audit across ticket
+commits. The builder had no work to do, but the agent did extra work.
 
-**Evidence at migration.** The early 3.0.2 sample passed 33 of 42 trials.
-On 0cf3ed0, 37 of 42 passed. System sleep interrupted four trials. The scorer
-mistook a report of an earlier CI wait for a current pending result. All five
-passed separately on 76482ed after the scoring fix.
+**Report current results.** Status reads leave evidence unchanged and the
+verifier checks the closing commit. The agent should refresh pending CI before
+reporting readiness. Claude instead reported an earlier wait after CI passed.
 
-**Outstanding.** Qualification requires one complete sample and the reader
-check. The task, pause, stale status and closing cases also lack original
-failing-test evidence. Keep them open until independently resolved.
+**Unproven.** Resolve those two defects before qualifying the current build.
+Reader feedback and independent recovery of original test evidence remain
+open. See the [work log](ticket.md#work-log).
 
 ## Decisions
 
