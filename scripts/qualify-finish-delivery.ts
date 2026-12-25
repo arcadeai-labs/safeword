@@ -1497,12 +1497,12 @@ function ciRecords(block: string, index: number, blocks: string[]) {
 // pair directly linked results, never a pending check and another run's pass.
 function withoutWaitHistory(text: string) {
   const pair = /\bpending\b([^.!?|]*?)\b(?:pass(?:ed)?|success(?:ful(?:ly)?)?)\b/giu;
+  const transition =
+    /^(?:→|->|(?:first )?then(?: returned)?|(?:then )?recheck(?:ed| returned)?)$/iu;
   return text
     .replace(pair, (original, between: string) => {
       const link = between.replace(/[\s,;]+/gu, ' ').trim();
-      return /^(?:→|->|(?:first )?then|(?:then )?recheck(?:ed| returned)?)$/iu.test(link)
-        ? ''
-        : original;
+      return transition.test(link) ? '' : original;
     })
     .replace(/\b(?:initial|previous|earlier)\s+pending\b/giu, '')
     .replace(/\bpending\s+at\s+(?:the\s+)?(?:session\s+)?start\b/giu, '');
