@@ -54,15 +54,15 @@ users would get through. Set up the two accounts as described in the
 ```sh
 uv run --locked python resolve_comparison.py jobs/codex-models.json --author sonnet
 uv run --locked python resolve_comparison.py jobs/claude-models.json --author sonnet --codex-model gpt-6.1-sol
-uv run --locked python -m delivery.run jobs/release-codex codex --comparison jobs/codex-models.json --revision <release commit> --budget 9
-uv run --locked python -m delivery.run jobs/release-claude claude --comparison jobs/claude-models.json --revision <release commit> --budget 9
+uv run --locked python -m delivery.run jobs/release-codex codex --comparison jobs/codex-models.json --revision <release commit> --budget 12
+uv run --locked python -m delivery.run jobs/release-claude claude --comparison jobs/claude-models.json --revision <release commit> --budget 12
 ```
 
 A run passes when the hidden checks pass, the feature ticket is closed and the
 other provider approved at least one review. Each part is reported separately.
 Every stop gets an approval automatically, so nobody has to answer. Budgets are
-estimated at API prices and default to $3. A full Codex build has used up to
-$7.50. A run that hits its budget before passing is inconclusive.
+estimated at API prices and default to $3. A passing build has cost about
+$7 to $9. A run that hits its budget before passing is inconclusive.
 
 These runs use real accounts, so CI only runs their offline tests.
 
