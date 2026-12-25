@@ -15,7 +15,7 @@
 
 import { createHash } from 'node:crypto';
 
-import { SETTINGS_HOOKS } from '../templates/config.js';
+import { EDIT_TOOLS, SETTINGS_HOOKS } from '../templates/config.js';
 
 const PROJECT_HOOK_ROOT = '"$CLAUDE_PROJECT_DIR"/.safeword/hooks';
 const PLUGIN_HOOK_ROOT = '"${CLAUDE_PLUGIN_ROOT}"/runtime/hooks';
@@ -83,8 +83,10 @@ export function pluginEventGroups(): string {
 
 function pluginHookEntries(event: string, entries: unknown): unknown {
   if (EVENT_GROUP_EVENTS.has(event)) {
+    const matcher = event === 'PostToolUse' ? `${EDIT_TOOLS}|Bash` : undefined;
     return [
       {
+        ...(matcher !== undefined && { matcher }),
         hooks: [
           {
             type: 'command',

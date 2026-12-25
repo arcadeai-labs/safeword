@@ -17,7 +17,6 @@ export const TESTING_CORE_LAYOUT = {
   templates: [
     'skills/testing/SKILL.md',
     'skills/quality-review/SKILL.md',
-    'skills/tdd-review/SKILL.md',
     'skills/debug/SKILL.md',
     'skills/refactor/SKILL.md',
     'skills/bdd/TDD.md',
@@ -50,9 +49,6 @@ export const PROJECT_GUIDE_FILES: Readonly<Record<string, { readonly template: s
   },
   '.safeword/guides/interface-contract-guide.md': {
     template: 'guides/interface-contract-guide.md',
-  },
-  '.safeword/guides/design-doc-guide.md': {
-    template: 'guides/design-doc-guide.md',
   },
   '.safeword/guides/learning-extraction.md': {
     template: 'guides/learning-extraction.md',

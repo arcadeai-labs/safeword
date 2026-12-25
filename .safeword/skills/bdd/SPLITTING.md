@@ -1,6 +1,6 @@
 ---
 description: |-
-  USE WHEN BDD thresholds exceeded (2+ stories, >15 scenarios, >20 tasks). Split protocol and examples.
+  USE WHEN BDD thresholds exceeded (2+ JTBDs, >5-7 Rules, >15 scenarios, >20 tasks). Split protocol and examples.
 ---
 
 # Decomposition Checkpoints & Splitting
@@ -9,24 +9,25 @@ Splitting is **suggested, not mandatory** — user decides.
 
 ## When to Split
 
-| Checkpoint              | Trigger                          | Action                     |
-| ----------------------- | -------------------------------- | -------------------------- |
-| **Entry**               | 2+ user stories OR vague scope   | Split into epic + features |
-| **plan-implementation** | >20 tasks OR 5+ major components | Split by component/layer   |
-| **implement**           | >10 tests per slice              | Break into smaller slices  |
-| **TDD Loop**            | >5 unit tests for single E2E     | Break E2E into steps       |
+| Checkpoint              | Trigger                                    | Action                      |
+| ----------------------- | ------------------------------------------ | --------------------------- |
+| **Entry**               | 2+ independent JTBDs OR vague scope        | Split into epic + features  |
+| **define-behavior**     | >5-7 Rules in one feature OR >15 scenarios | Split along Rule boundaries |
+| **plan-implementation** | >20 tasks OR 5+ major components           | Split by component/layer    |
+| **implement**           | >10 tests per slice                        | Break into smaller slices   |
+| **TDD Loop**            | >5 unit tests for single E2E               | Break E2E into steps        |
 
 ## Entry Checkpoint Reasoning
 
 ```text
-STEP 1: Count distinct user stories
-- 1 story → feature
-- 2 parallel stories → suggest 2 features
-- 2 coupled stories (shared state) → 1 feature with 2 journeys
-- 3+ stories OR can't enumerate → epic
+STEP 1: Count distinct Jobs To Be Done (JTBDs)
+- 1 JTBD (<= 5-7 Rules) → feature
+- 2 independent JTBDs → suggest 2 features
+- 2 coupled JTBDs (shared state) → 1 feature with 2 journeys (or split Rules at define-behavior)
+- 3+ JTBDs OR can't enumerate → epic
 
 STEP 2: Assess depth
-- 6+ sequential steps, state machines → likely epic
+- >5-7 Rules, 6+ sequential steps, or multi-actor state machines → likely epic + child features
 ```
 
 ## Split Protocol

@@ -10,11 +10,6 @@ const bddTddCopies = [
   nodePath.join(repoRoot, '.claude/skills/bdd/TDD.md'),
 ];
 
-const tddReviewCopies = [
-  nodePath.join(repoRoot, 'packages/cli/templates/skills/tdd-review/SKILL.md'),
-  nodePath.join(repoRoot, '.claude/skills/tdd-review/SKILL.md'),
-];
-
 function expectSectionBetween(content: string, start: string, end: string): string {
   const startIndex = content.indexOf(start);
   const endIndex = content.indexOf(end, startIndex + start.length);
@@ -60,29 +55,22 @@ describe('scenario proof fidelity documentation (issue #1698)', () => {
     expect(content).toContain('@live');
   });
 
-  it.each(tddReviewCopies)('%s checks scenario fidelity at RED and REFACTOR', path => {
-    const content = readFileSync(path, 'utf8');
-    const redReview = expectSectionBetween(content, '## After RED', '## After GREEN');
-    const refactorReview = expectSectionBetween(
-      content,
-      '## After REFACTOR',
-      '### Concrete example',
-    );
+  it.each(bddTddCopies)(
+    '%s adversarially checks the actual RED proof boundary and scenario close',
+    path => {
+      const content = readFileSync(path, 'utf8');
+      const stepChecks = expectSectionBetween(
+        content,
+        '### Step self-checks (RED / GREEN / REFACTOR)',
+        '### Trusted executable RED review',
+      );
+      const prose = stepChecks.replaceAll(/\s+/gu, ' ');
 
-    for (const review of [redReview, refactorReview]) {
-      expect(review).toContain('Scenario fidelity?');
-      expect(review).toContain('actor-facing entry point');
-      expect(review).toContain('actor-visible result');
-    }
-  });
-
-  it.each(tddReviewCopies)('%s adversarially checks the actual RED proof boundary', path => {
-    const content = readFileSync(path, 'utf8');
-    const redReview = expectSectionBetween(content, '## After RED', '## After GREEN');
-    const prose = redReview.replaceAll(/\s+/gu, ' ');
-
-    expect(prose).toContain('Could this test pass while the user-facing claim remains broken?');
-    expect(prose).toContain('same-process test cannot prove caller-exit survival');
-    expect(prose).toContain('injected fake cannot prove real CLI wiring');
-  });
+      expect(prose).toContain('could this test pass while the user-facing claim remains broken?');
+      expect(prose).toContain('same-process test cannot prove caller-exit survival');
+      expect(prose).toContain('injected fake cannot prove real CLI wiring');
+      expect(prose).toContain('actor-facing entry point');
+      expect(prose).toContain('actor-visible result');
+    },
+  );
 });
