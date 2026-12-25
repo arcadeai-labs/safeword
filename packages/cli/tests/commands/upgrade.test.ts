@@ -295,9 +295,9 @@ if (args.includes(\`safeword@\${version}\`)) {
     });
   });
 
-  describe('Test 9.6: Canonical setup convergence through the upgrade alias', () => {
-    it('should configure an unconfigured project and report deprecation', async () => {
-      // No Safeword installation yet. Declare the tools so this alias check stays offline.
+  describe('Test 9.6: Canonical setup convergence through install', () => {
+    it('should configure an unconfigured project without deprecation warnings', async () => {
+      // No Safeword installation yet. Declare the tools so this check stays offline.
       createTypeScriptProjectReadyForSetup(temporaryDirectory);
       expect(fileExists(temporaryDirectory, '.safeword')).toBe(false);
 
@@ -306,7 +306,7 @@ if (args.includes(\`safeword@\${version}\`)) {
       expect(result.exitCode).toBe(0);
       expect(readTestFile(temporaryDirectory, '.safeword/version').trim()).toBe(VERSION);
       expect(fileExists(temporaryDirectory, '.safeword/SAFEWORD.md')).toBe(true);
-      expect(result.stdout).toContain('deprecated');
+      expect(result.stdout).not.toContain('deprecated');
     });
   });
 

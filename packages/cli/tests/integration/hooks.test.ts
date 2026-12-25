@@ -1500,7 +1500,8 @@ describe('E2E: Stop Hook', () => {
 
         expect(result.exitCode).toBe(0);
         expect(output.decision).toBe('block');
-        expect(output.reason).toContain('no recognized verdict');
+        expect(output.reason).toContain('terminal-handoff/v1 correction.');
+        expect(output.reason).toContain('**Next:**');
         expect(output.reason).not.toContain('Apply SAFEWORD.md');
         expect(output.reason).not.toContain('Phase: implement');
       } finally {
