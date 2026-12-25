@@ -80,7 +80,7 @@ import {
 } from './lib/project-directory.ts';
 import { reviewKindForPhase } from './lib/review-receipt.ts';
 import { verifiedStamps } from './lib/verify-stamp-claims.ts';
-import { evaluateTicketWrite } from './lib/phase-provenance.ts';
+import { evaluateTicketWrite, movesBack } from './lib/phase-provenance.ts';
 import { claudeScenarioEvent } from './lib/scenario-handoff.ts';
 import {
   evaluateCodingAuthorization,
@@ -1180,17 +1180,21 @@ if (isCanonicalTicketEdit) {
   const context = canonicalTicketEditContext();
   const exitedPhase = detectPhaseAdvance(context.priorContent, context.proposedContent);
   const feature = frontmatterFromContent(context.priorContent).type === 'feature';
-  const nextPhase = frontmatterFromContent(context.proposedContent).phase;
+  const nextPhase = frontmatterScalar(frontmatterFromContent(context.proposedContent), 'phase');
   const enteringReview =
     feature && exitedPhase === 'define-behavior' && nextPhase === 'scenario-gate';
-  const reopeningDraft =
-    feature && exitedPhase === 'scenario-gate' && nextPhase === 'define-behavior';
+  // A feature goes forward again one reviewed phase at a time, so going back skips nothing.
+  const goingBack =
+    feature &&
+    exitedPhase !== undefined &&
+    nextPhase !== undefined &&
+    movesBack(exitedPhase, nextPhase);
   // Either historical phase selection buys the same independent scenario review.
   const leavingReview = feature && exitedPhase === 'scenario-gate';
   if (
     exitedPhase !== undefined &&
     !enteringReview &&
-    !reopeningDraft &&
+    !goingBack &&
     (reviewGateAppliesTo(exitedPhase) || (leavingReview && reviewGateAppliesTo('define-behavior')))
   ) {
     const ticketFolder = nodePath.basename(nodePath.dirname(editedFile));

@@ -93,6 +93,10 @@ function setupReviewProject(
   if (supportingEvidence) {
     mkdirSync(join(root, 'src'));
     mkdirSync(join(root, 'tests'));
+    mkdirSync(join(root, 'docs'));
+    writeFileSync(join(root, 'src/scores.sql'), 'SELECT 1;\n');
+    writeFileSync(join(root, 'docs/rules.md'), 'Show the result once.\n');
+    writeFileSync(join(root, 'features/related.feature'), 'Feature: Related behavior\n');
     writeFileSync(join(root, 'src/scorer.ts'), 'original scorer\n');
     writeFileSync(join(root, 'tests/scorer.test.ts'), 'original test\n');
   }
@@ -149,7 +153,14 @@ function setupReviewProject(
         ? [feature]
         : [feature, ledger, ...(contextStyle === 'target' ? [ticket] : [])];
     const contexts = [ticket.replace('ticket.md', 'spec.md')];
-    if (supportingEvidence) contexts.push('src/scorer.ts', 'tests/scorer.test.ts');
+    if (supportingEvidence)
+      contexts.push(
+        'src/scorer.ts',
+        'src/scores.sql',
+        'tests/scorer.test.ts',
+        'docs/rules.md',
+        'features/related.feature',
+      );
     if (contextStyle !== 'target')
       contexts.push(ticketContext[contextStyle as keyof typeof ticketContext]);
     return { targets, context: contexts };
@@ -252,6 +263,11 @@ it('permits repair of signed test evidence only when the accepted behavior is un
   const act = (action: HandoffAction, text = '') =>
     scenarioHandoff(root, session('first'), action, text);
   const id = await review('scenario-gate');
+  const scorer = join(root, 'src/scorer.ts');
+  const reviewedScorer = readFileSync(scorer, 'utf8');
+  writeFileSync(scorer, 'changed before the scenarios were accepted\n');
+  expect(reviewJobStatus(root, id).data).toMatchObject({ status: 'stale' });
+  writeFileSync(scorer, reviewedScorer);
   expect(scenarioEvidenceRepairFiles(root, id)).toEqual([]);
   expect(act('stop', act('prepare').question).status).toBe('presented');
   expect(act('reply', 'yes').status).toBe('accepted');
@@ -259,7 +275,11 @@ it('permits repair of signed test evidence only when the accepted behavior is un
   writeFileSync(ticketFile, readFileSync(ticketFile, 'utf8').replace('scenario-gate', 'implement'));
   expect(reviewJobStatus(root, id).data).toMatchObject({ status: 'approved' });
   expect(scenarioEvidenceRepairFiles(root, id)).toEqual([]);
-  writeFileSync(join(root, 'src/scorer.ts'), 'updated scorer\n');
+  writeFileSync(scorer, 'updated scorer\n');
+  writeFileSync(join(root, 'src/scores.sql'), 'SELECT 2;\n');
+  expect(reviewJobStatus(root, id).data).toMatchObject({ status: 'approved' });
+  // A newer review that asks for changes withholds the approval; only the repair remains.
+  await review('scenario-gate', 'request_changes');
   const repairFiles = [join('tests', 'scorer.test.ts')];
   expect(scenarioEvidenceRepairFiles(root, id)).toEqual(repairFiles);
   // Exercise different packet and signed filesystem separators even on a POSIX runner.
@@ -282,13 +302,14 @@ it('permits repair of signed test evidence only when the accepted behavior is un
   expect(admittedRepair).toEqual({ kind: 'not_admitted', repairFiles });
   writeFileSync(join(root, 'tests/scorer.test.ts'), 'repaired test\n');
   expect(scenarioEvidenceRepairFiles(root, id)).toEqual(repairFiles);
-  expect(reviewJobStatus(root, id).data).toMatchObject({ status: 'stale' });
+  expect(reviewJobStatus(root, id).data).toMatchObject({ status: 'superseded' });
   expect(scenarioEvidenceRepairFiles(root, '00000000-0000-4000-8000-000000000000')).toEqual([]);
   const implementing = readFileSync(ticketFile, 'utf8');
   writeFileSync(
     ticketFile,
     implementing.replace('scope: preserve approved behavior', 'scope: expand behavior'),
   );
+  expect(reviewJobStatus(root, id).data).toMatchObject({ status: 'stale' });
   expect(scenarioEvidenceRepairFiles(root, id)).toEqual([]);
   writeFileSync(ticketFile, implementing);
   rmSync(join(root, 'tests/scorer.test.ts'));
@@ -301,15 +322,25 @@ it('permits repair of signed test evidence only when the accepted behavior is un
     feature,
     `${original}  Scenario: Changed requirement\n    Then another result is shown\n`,
   );
+  expect(reviewJobStatus(root, id).data).toMatchObject({ status: 'stale' });
   expect(scenarioEvidenceRepairFiles(root, id)).toEqual([]);
   writeFileSync(feature, original);
   const spec = join(root, ticket.replace('ticket.md', 'spec.md'));
   const originalSpec = readFileSync(spec, 'utf8');
   writeFileSync(spec, '# Changed scope\n');
+  expect(reviewJobStatus(root, id).data).toMatchObject({ status: 'stale' });
   expect(scenarioEvidenceRepairFiles(root, id)).toEqual([]);
   writeFileSync(spec, originalSpec);
+  for (const attached of ['docs/rules.md', 'features/related.feature']) {
+    const document = join(root, attached);
+    const reviewed = readFileSync(document, 'utf8');
+    appendFileSync(document, 'Show the result twice.\n');
+    expect(reviewJobStatus(root, id).data, attached).toMatchObject({ status: 'stale' });
+    writeFileSync(document, reviewed);
+  }
   const ledger = join(root, ticket.replace('ticket.md', 'test-definitions.md'));
   appendFileSync(ledger, '\nNew scenario requirement\n');
+  expect(reviewJobStatus(root, id).data).toMatchObject({ status: 'stale' });
   expect(scenarioEvidenceRepairFiles(root, id)).toEqual([]);
 });
 

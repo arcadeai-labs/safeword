@@ -3590,8 +3590,8 @@ var init_historical_catalogue_generated = __esm(() => {
         ".claude/skills/audit/SKILL.md": "379473dba1ec5a9322adcc4f46a827811b1caa90991cd7b6a14c32234515332c",
         ".claude/skills/bdd/DISCOVERY.md": "27681dc600d4eec5f08f1b747edb6348709a0e661eb74f0ff8c6d01ce86395e5",
         ".claude/skills/bdd/DONE.md": "e9f22430341cf225eaf58ef6335720c5033cb8f6779425d5740adc0ff80a5f60",
-        ".claude/skills/bdd/PLAN_EXECUTION.md": "e3dd61d5a872a13e41bfd7392c365808c695e3a680e7a813ad00499e167a6b47",
-        ".claude/skills/bdd/PLAN_IMPLEMENTATION.md": "5fabd508f3f426d4932de4f7c3dfff0615e53b9f6444cad09d791012761afcf9",
+        ".claude/skills/bdd/PLAN_EXECUTION.md": "b32e1b0778773165d0a66bd49d0a57ffc7653c8707381d89090268b3dc56853d",
+        ".claude/skills/bdd/PLAN_IMPLEMENTATION.md": "da25a09d6caa34f1e1f7ff3e33c64c5c4a59797145a0c6346b5efec46193f62b",
         ".claude/skills/bdd/SCENARIO_GATE.md": "777dafcc0757688a60c275c4bf02eb02f21f0913e5442e3e0ce4d49d1cafd61c",
         ".claude/skills/bdd/SCENARIOS.md": "048ad94ed959db1d2b4509c8f73e5ad6be8e00960447f88539128a248399d578",
         ".claude/skills/bdd/SKILL.md": "7bafd711b1c4652b5c7ac89daa44f1b3dc76d49bc47092538d42ba1d8d2792ca",
@@ -3614,7 +3614,7 @@ var init_historical_catalogue_generated = __esm(() => {
         ".claude/skills/refactor/SKILL.md": "a51a858fb13b50cbc86789edbde8a39e364b5cdd7d5d3b025d555d90b221760e",
         ".claude/skills/retro-filer/SKILL.md": "096580bed96c794684ae91a686e61be308be6c54086d2839b41be8d2b49029ce",
         ".claude/skills/retro/SKILL.md": "b6e4e298157182a4b89f1bf523e58af7059a31222050fb832bdab7cb9152a5a5",
-        ".claude/skills/review-spec/REVIEW.md": "9b40be49b41b79bfbf4bd066e3906a50b57f465996e47c99d929ffb1b6cb53b0",
+        ".claude/skills/review-spec/REVIEW.md": "c80b77055052220bcee09fa93f1ed3934b6cc87a59410f8c29b722eb70047128",
         ".claude/skills/review-spec/SKILL.md": "2836d12a9d80cb2ace5960d531c691069f1f1906fa8cdf74e537a1b98b37c06c",
         ".claude/skills/spike/SKILL.md": "905aab56037ad5a258bafa91cb2ebf05cff1acffbc9e1fd6f7a1f27230672f37",
         ".claude/skills/tdd-review/SKILL.md": "bc13647833462b4daeea8d6fbad34e13dc3a95031a77957ae6587ee28066b96e",
@@ -3632,7 +3632,7 @@ var init_historical_catalogue_generated = __esm(() => {
         ".safeword/hooks/pre-tool-config-guard.ts": "6cf974642f71ee8091f19a8d8c68246f4a2dcdba86c7f5966ea22f992c43636a",
         ".safeword/hooks/pre-tool-dependency-readiness.ts": "83d1369a1db26474ce498565e1f67711834137276234ca697de3be0f1abbafff",
         ".safeword/hooks/pre-tool-git-bare-fix.sh": "0c75b7be01af1312cbbe86cf5964fb23520c8b9ef90f49075dd74e27ba58d414",
-        ".safeword/hooks/pre-tool-quality.ts": "39ac8a05ba0372752fda2dd7f6ce9d7757b0aaa2d79199a855d5547b1208a62c",
+        ".safeword/hooks/pre-tool-quality.ts": "a8c3ca249ea1b5eec817e90a74f238e9f6c59be3d8e4814c2d6bb4e18620b711",
         ".safeword/hooks/pre-tool-stale-main.ts": "6a7c2d75a9955f661f620ee20f4210bec09fa206625d84363cd0376fc56fdf5d",
         ".safeword/hooks/prompt-questions.ts": "bd4f0962a009b2f8a168a0830e2e4afff84aa605fc274c31468790fc2326ba85",
         ".safeword/hooks/prompt-retro-nudge.ts": "78353d6f47adb0ed9969e83b40429d5792a98789dff67ec0bc4d5a024b1da457",
@@ -38389,11 +38389,11 @@ var init_contracts_generated = __esm(() => {
     },
     "plan-implementation": {
       relativePath: "templates/skills/bdd/PLAN_IMPLEMENTATION.md",
-      sha256: "5fabd508f3f426d4932de4f7c3dfff0615e53b9f6444cad09d791012761afcf9"
+      sha256: "da25a09d6caa34f1e1f7ff3e33c64c5c4a59797145a0c6346b5efec46193f62b"
     },
     "plan-execution": {
       relativePath: "templates/skills/bdd/PLAN_EXECUTION.md",
-      sha256: "e3dd61d5a872a13e41bfd7392c365808c695e3a680e7a813ad00499e167a6b47"
+      sha256: "b32e1b0778773165d0a66bd49d0a57ffc7653c8707381d89090268b3dc56853d"
     }
   };
 });
@@ -38423,7 +38423,7 @@ function readPlanningAuthor(root, phase, identity, verifyWholeCopy = true) {
   return bytes.toString("utf8");
 }
 function packagedPlanningAuthor(phase, verifyWholeCopy = true) {
-  const copies = typeof { "product-plan": { relativePath: "skills/bdd/references/DISCOVERY.md", sha256: "e720dc98aff1b513f93cc248bbe93ee4606cd1100a1de94b968ff106b5b521d7" }, "plan-implementation": { relativePath: "skills/bdd/references/PLAN_IMPLEMENTATION.md", sha256: "915a028399e688459f8420ddd14d1f67d5cce64bb005f79bfbc3535da736db92" }, "plan-execution": { relativePath: "skills/bdd/references/PLAN_EXECUTION.md", sha256: "f560e934243caa98866aefc7d28599afd3b391adaf16316578a260e35db0eeee" } } === "object" ? { "product-plan": { relativePath: "skills/bdd/references/DISCOVERY.md", sha256: "e720dc98aff1b513f93cc248bbe93ee4606cd1100a1de94b968ff106b5b521d7" }, "plan-implementation": { relativePath: "skills/bdd/references/PLAN_IMPLEMENTATION.md", sha256: "915a028399e688459f8420ddd14d1f67d5cce64bb005f79bfbc3535da736db92" }, "plan-execution": { relativePath: "skills/bdd/references/PLAN_EXECUTION.md", sha256: "f560e934243caa98866aefc7d28599afd3b391adaf16316578a260e35db0eeee" } } : PLANNING_AUTHOR_COPIES;
+  const copies = typeof { "product-plan": { relativePath: "skills/bdd/references/DISCOVERY.md", sha256: "e720dc98aff1b513f93cc248bbe93ee4606cd1100a1de94b968ff106b5b521d7" }, "plan-implementation": { relativePath: "skills/bdd/references/PLAN_IMPLEMENTATION.md", sha256: "1a39b283115a57a5006cf64dd4bf50dfc8751d716990b8343467ec2be426cf84" }, "plan-execution": { relativePath: "skills/bdd/references/PLAN_EXECUTION.md", sha256: "a62308bd8035d1ee7da2d130331bf46214c733b485c639f2610c3b4d2f723fb3" } } === "object" ? { "product-plan": { relativePath: "skills/bdd/references/DISCOVERY.md", sha256: "e720dc98aff1b513f93cc248bbe93ee4606cd1100a1de94b968ff106b5b521d7" }, "plan-implementation": { relativePath: "skills/bdd/references/PLAN_IMPLEMENTATION.md", sha256: "1a39b283115a57a5006cf64dd4bf50dfc8751d716990b8343467ec2be426cf84" }, "plan-execution": { relativePath: "skills/bdd/references/PLAN_EXECUTION.md", sha256: "a62308bd8035d1ee7da2d130331bf46214c733b485c639f2610c3b4d2f723fb3" } } : PLANNING_AUTHOR_COPIES;
   return readPlanningAuthor(packageRoot(), phase, copies[phase], verifyWholeCopy);
 }
 function assertActivePlanningAuthorCopy(cwd, phase) {
@@ -68756,6 +68756,7 @@ var init_runtime = __esm(() => {
 var exports_coordinator = {};
 __export(exports_coordinator, {
   hostContinuationCompletion: () => hostContinuationCompletion,
+  isPlanningReview: () => isPlanningReview2,
   runReview: () => runReview,
   terminalSafeReviewerText: () => terminalSafeReviewerText
 });
@@ -70548,6 +70549,26 @@ function representationDomain(packet) {
 function fileFingerprint(file, content, domain) {
   return domain === "" ? `${file.path}\x00${content}` : JSON.stringify({ path: file.path, content, representation: file.representation });
 }
+function reviewHashes(kind) {
+  const all = createHash29("sha256");
+  const plan = createHash29("sha256");
+  const add = (part, planPart = part) => {
+    all.update(part);
+    plan.update(planPart);
+  };
+  return {
+    add,
+    addFile: (section, path, part) => {
+      const isBackgroundCode = section === "context" && !DOCUMENT.test(path);
+      add(part, isBackgroundCode ? path : part);
+      add("\x00");
+    },
+    digest: () => ({
+      fingerprint: all.digest("hex"),
+      planFingerprint: isPlanningReview2(kind) ? plan.digest("hex") : undefined
+    })
+  };
+}
 function packetWithTicketPreimage(cwd, packet, preimage) {
   if (preimage === undefined)
     return packet;
@@ -70580,16 +70601,19 @@ function scenarioRows(packet) {
   const ledger = scenarioLedger(packet);
   return ledger && recordedRows(ledger.content);
 }
+function isBuilding(cwd, reviewed) {
+  const ticket = nodePath68.resolve(cwd, nodePath68.dirname(reviewed), "ticket.md");
+  if (!existsSync28(ticket))
+    return false;
+  const { phase } = parseTicketMetadata(readFileSync44(ticket, "utf8")).metadata;
+  return ["implement", "verify", "done"].includes(String(phase));
+}
 function beforeScenarioProgress(packet, progress) {
   if (progress?.reviewedLedger === undefined)
     return packet;
   const { cwd, reviewedLedger: content } = progress;
   const ledger = scenarioLedger(packet);
-  if (!ledger)
-    return packet;
-  const ticket = nodePath68.resolve(cwd, nodePath68.dirname(ledger.path), "ticket.md");
-  const { phase } = parseTicketMetadata(readFileSync44(ticket, "utf8")).metadata;
-  if (phase !== "implement" && phase !== "verify" && phase !== "done")
+  if (!ledger || !isBuilding(cwd, ledger.path))
     return packet;
   return {
     ...packet,
@@ -70607,15 +70631,15 @@ function reviewIdentity(cwd, kind, targets, context, options) {
     const packet = beforeScenarioProgress(packetWithTicketPreimage(cwd, prepared.packet, options.ticketPreimage), options.beforeProgress);
     const planningIdentity = createPlanningReviewIdentity(packet);
     const projectedContext = planningFingerprintContext(packet, planningIdentity);
-    const hash = createHash29("sha256");
+    const hashes = reviewHashes(kind);
     const domain = representationDomain(prepared.packet);
-    hash.update(domain);
-    hash.update(`kind\x00${kind}\x00`);
-    hash.update(planningIdentityFingerprint(planningIdentity));
+    hashes.add(domain);
+    hashes.add(`kind\x00${kind}\x00`);
+    hashes.add(planningIdentityFingerprint(planningIdentity));
     if (execution !== undefined)
-      hash.update(`execution\x00${JSON.stringify(execution)}\x00`);
+      hashes.add(`execution\x00${JSON.stringify(execution)}\x00`);
     if (ledger.missing)
-      hash.update("ledger\x00missing\x00");
+      hashes.add("ledger\x00missing\x00");
     const executionPlanTarget = kind === "plan-execution" ? prepared.packet.logical_files.find((file) => hasExecutionPlanDeliveryChecklist(file.content)) : undefined;
     const executionPlanFingerprint = executionPlanTarget === undefined ? undefined : executionPlanReviewIdentity(executionPlanTarget.content, cwd);
     let testRows = scenarioRows(packet);
@@ -70623,7 +70647,7 @@ function reviewIdentity(cwd, kind, targets, context, options) {
       ["targets", packet.logical_files],
       ["context", packet.context_files ?? []]
     ]) {
-      hash.update(`${section}\x00${files.length}\x00`);
+      hashes.add(`${section}\x00${files.length}\x00`);
       for (const file of files) {
         const scenario = executableRedScenarioForFile(cwd, file.path, execution);
         const content = reviewFingerprintContent(section, file.path, file.content, {
@@ -70635,12 +70659,11 @@ function reviewIdentity(cwd, kind, targets, context, options) {
         });
         if (scenario)
           testRows = recordedRows(content);
-        hash.update(fileFingerprint(file, content, domain));
-        hash.update("\x00");
+        hashes.addFile(section, file.path, fileFingerprint(file, content, domain));
       }
     }
     return {
-      fingerprint: hash.digest("hex"),
+      ...hashes.digest(),
       excludedTargets: prepared.excludedTargets,
       reviewIdentity: planningIdentity,
       deliveryPlan: deliveryPlanContext(cwd, execution, packet),
@@ -70798,7 +70821,7 @@ function hasMatchingPlanningIdentity(candidate) {
   return isPlanningReviewIdentity(identity) && identity.review_kind === candidate.kind && JSON.stringify(identity.targets.map((target) => target.path)) === JSON.stringify(candidate.targets);
 }
 function hasValidProgress(candidate) {
-  return isOptional(candidate.open_delivery_cells, isStringArray) && isOptional(candidate.recorded_test_rows, (rows) => Array.isArray(rows) && rows.every((row) => Number.isSafeInteger(row)));
+  return isOptional(candidate.plan_fingerprint, (value) => typeof value === "string") && isOptional(candidate.open_delivery_cells, isStringArray) && isOptional(candidate.recorded_test_rows, (rows) => Array.isArray(rows) && rows.every((row) => Number.isSafeInteger(row)));
 }
 function hasReviewJobIdentity(candidate) {
   const hasStrings = ["id", "source_fingerprint", "started_at", "updated_at"].every((key) => typeof candidate[key] === "string");
@@ -71128,7 +71151,7 @@ function repairTicketMatches(cwd, record, accepted) {
 }
 function supportingSources(root, record) {
   const canonical = (file) => nodePath68.relative(root, realpathSync12.native(nodePath68.resolve(root, file)));
-  const sources = new Set((record.context ?? []).map((file) => canonical(file)).filter((file) => /\.(?:[cm]?[jt]sx?|py|go|rs)$/u.test(file)));
+  const sources = new Set((record.context ?? []).map((file) => canonical(file)).filter((file) => !DOCUMENT.test(file)));
   for (const target of record.targets)
     sources.delete(canonical(target));
   const dependencies = record.review_identity?.dependencies ?? [];
@@ -71212,9 +71235,14 @@ function acceptedScenarioResult(cwd, record) {
     planningContractUse: "currency",
     ticketPreimage
   });
-  if (accepted.fingerprint !== record.source_fingerprint)
+  if (!matchesReview(cwd, record, accepted))
     return;
   return withReviewProvenance(cwd, record, record.result, accepted.excludedTargets);
+}
+function matchesReview(cwd, record, current) {
+  if (current.fingerprint === record.source_fingerprint)
+    return true;
+  return record.plan_fingerprint !== undefined && record.plan_fingerprint === current.planFingerprint && record.targets.some((target) => isBuilding(cwd, target));
 }
 function scenarioProgressIdentity(cwd, record, identity, current) {
   const recorded = record.recorded_test_rows;
@@ -71223,7 +71251,7 @@ function scenarioProgressIdentity(cwd, record, identity, current) {
   const ledgers = reviewedLedgerCandidates(cwd, current.ledger.content, false, recorded);
   for (const reviewedLedger of ledgers) {
     const before = identity({ cwd, keepRed: false, reviewedLedger });
-    if (before.fingerprint === record.source_fingerprint)
+    if (matchesReview(cwd, record, before))
       return before;
   }
   return current;
@@ -71235,7 +71263,7 @@ function currentReviewIdentity(cwd, record, planningContractUse) {
     beforeProgress
   });
   const current = identity();
-  if (current.fingerprint === record.source_fingerprint)
+  if (matchesReview(cwd, record, current))
     return current;
   if (record.kind === "scenario-gate" && planningContractUse === "currency")
     return scenarioProgressIdentity(cwd, record, identity, current);
@@ -71277,7 +71305,7 @@ function terminalResult(cwd, record) {
   }
   try {
     const current = currentReviewIdentity(cwd, record, "currency");
-    if (current.fingerprint !== record.source_fingerprint) {
+    if (!matchesReview(cwd, record, current)) {
       const accepted = acceptedScenarioResult(cwd, record);
       if (accepted !== undefined)
         return supersededResult(cwd, record) ?? accepted;
@@ -71570,6 +71598,7 @@ async function startReviewJob(input) {
   const context = input.context ?? [];
   const {
     fingerprint: sourceFingerprint,
+    planFingerprint,
     reviewIdentity: planningIdentity,
     deliveryPlan,
     testRows
@@ -71593,6 +71622,7 @@ async function startReviewJob(input) {
       context,
       execution: input.execution,
       source_fingerprint: sourceFingerprint,
+      ...planFingerprint && { plan_fingerprint: planFingerprint },
       ...testRows && { recorded_test_rows: testRows },
       ...deliveryPlan && { open_delivery_cells: openDeliveryCells(deliveryPlan.content) },
       ...planningIdentity !== undefined && { review_identity: planningIdentity },
@@ -72200,7 +72230,7 @@ function inspectReviewWorker(pid, id) {
     return processExists(pid) ? "unavailable" : "mismatch";
   return /\breview run\b/u.test(inspected.stdout) && inspected.stdout.includes(`--worker-job-id ${id}`) ? "match" : "mismatch";
 }
-var COURTESY_WAIT_MS = 75000, POLL_INTERVAL_MS = 100, WORKER_INSPECTION_INTERVAL_MS = 1000, JOB_LOCK_WAIT_MS = 2000, PHASE_EXIT_KINDS;
+var COURTESY_WAIT_MS = 75000, POLL_INTERVAL_MS = 100, WORKER_INSPECTION_INTERVAL_MS = 1000, JOB_LOCK_WAIT_MS = 2000, DOCUMENT, PHASE_EXIT_KINDS;
 var init_job = __esm(() => {
   init_project_directory();
   init_review_ledger();
@@ -72220,6 +72250,7 @@ var init_job = __esm(() => {
   init_planning_context_identity();
   init_planning_role_context();
   init_runtime();
+  DOCUMENT = /\.(?:mdx?|feature|txt|rst|adoc)$/iu;
   PHASE_EXIT_KINDS = new Set([
     "quality-review",
     "scenario-gate",

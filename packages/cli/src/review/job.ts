@@ -43,7 +43,7 @@ import {
   type ReviewPacketFile,
   type SupportedReviewAuthor,
 } from './contract.js';
-import { hostContinuationCompletion } from './coordinator.js';
+import { hostContinuationCompletion, isPlanningReview } from './coordinator.js';
 import { validateExecutionPlanOutput } from './execution-plan-output.js';
 import { intakeReceipt, needsIndependentIntakeReview } from './intake-receipt.js';
 import {
@@ -79,6 +79,8 @@ interface ReviewJobRecord {
   readonly context?: readonly string[];
   readonly execution?: RedExecutionRequest;
   readonly source_fingerprint: string;
+  /** What a planning review judged, apart from the project code it was given as background. */
+  readonly plan_fingerprint?: string;
   readonly open_delivery_cells?: readonly string[];
   readonly recorded_test_rows?: readonly number[];
   readonly review_identity?: PlanningReviewIdentity;
@@ -263,6 +265,32 @@ function fileFingerprint(file: ReviewPacketFile, content: string, domain: string
     : JSON.stringify({ path: file.path, content, representation: file.representation });
 }
 
+// Documents, including scenarios, state what was agreed. Any other attached file is code the work
+// may change.
+const DOCUMENT = /\.(?:mdx?|feature|txt|rst|adoc)$/iu;
+
+/** Hash everything a review read and, for planning reviews, what it judged without that code. */
+function reviewHashes(kind: ReviewKind) {
+  const all = createHash('sha256');
+  const plan = createHash('sha256');
+  const add = (part: string, planPart = part) => {
+    all.update(part);
+    plan.update(planPart);
+  };
+  return {
+    add,
+    addFile: (section: 'targets' | 'context', path: string, part: string) => {
+      const isBackgroundCode = section === 'context' && !DOCUMENT.test(path);
+      add(part, isBackgroundCode ? path : part);
+      add('\0');
+    },
+    digest: () => ({
+      fingerprint: all.digest('hex'),
+      planFingerprint: isPlanningReview(kind) ? plan.digest('hex') : undefined,
+    }),
+  };
+}
+
 interface TicketPreimage {
   readonly path: string;
   readonly content: string;
@@ -307,6 +335,14 @@ function scenarioRows(packet: ReviewPacket) {
   return ledger && recordedRows(ledger.content);
 }
 
+/** Whether the ticket beside a reviewed file has reached the phases that build and close it. */
+function isBuilding(cwd: string, reviewed: string): boolean {
+  const ticket = nodePath.resolve(cwd, nodePath.dirname(reviewed), 'ticket.md');
+  if (!existsSync(ticket)) return false;
+  const { phase } = parseTicketMetadata(readFileSync(ticket, 'utf8')).metadata;
+  return ['implement', 'verify', 'done'].includes(String(phase));
+}
+
 // Manual handoffs have no signed owner decision to supply the original rows.
 // Once implementation starts, try the same progress projection against the
 // signed review. Dispatch and the scenario decision still use the saved bytes.
@@ -314,10 +350,7 @@ function beforeScenarioProgress(packet: ReviewPacket, progress?: ProgressPoint):
   if (progress?.reviewedLedger === undefined) return packet;
   const { cwd, reviewedLedger: content } = progress;
   const ledger = scenarioLedger(packet);
-  if (!ledger) return packet;
-  const ticket = nodePath.resolve(cwd, nodePath.dirname(ledger.path), 'ticket.md');
-  const { phase } = parseTicketMetadata(readFileSync(ticket, 'utf8')).metadata;
-  if (phase !== 'implement' && phase !== 'verify' && phase !== 'done') return packet;
+  if (!ledger || !isBuilding(cwd, ledger.path)) return packet;
   return {
     ...packet,
     logical_files: packet.logical_files.map(file =>
@@ -339,6 +372,7 @@ function reviewIdentity(
   },
 ): {
   fingerprint: string;
+  planFingerprint?: string;
   excludedTargets: readonly string[];
   reviewIdentity?: PlanningReviewIdentity;
   deliveryPlan?: ReviewPacketFile;
@@ -361,13 +395,13 @@ function reviewIdentity(
     );
     const planningIdentity = createPlanningReviewIdentity(packet);
     const projectedContext = planningFingerprintContext(packet, planningIdentity);
-    const hash = createHash('sha256');
+    const hashes = reviewHashes(kind);
     const domain = representationDomain(prepared.packet);
-    hash.update(domain);
-    hash.update(`kind\0${kind}\0`);
-    hash.update(planningIdentityFingerprint(planningIdentity));
-    if (execution !== undefined) hash.update(`execution\0${JSON.stringify(execution)}\0`);
-    if (ledger.missing) hash.update('ledger\0missing\0');
+    hashes.add(domain);
+    hashes.add(`kind\0${kind}\0`);
+    hashes.add(planningIdentityFingerprint(planningIdentity));
+    if (execution !== undefined) hashes.add(`execution\0${JSON.stringify(execution)}\0`);
+    if (ledger.missing) hashes.add('ledger\0missing\0');
     const executionPlanTarget =
       kind === 'plan-execution'
         ? prepared.packet.logical_files.find(file =>
@@ -383,7 +417,7 @@ function reviewIdentity(
       ['targets', packet.logical_files],
       ['context', packet.context_files ?? []],
     ] as const) {
-      hash.update(`${section}\0${files.length}\0`);
+      hashes.add(`${section}\0${files.length}\0`);
       for (const file of files) {
         const scenario = executableRedScenarioForFile(cwd, file.path, execution);
         const content = reviewFingerprintContent(section, file.path, file.content, {
@@ -394,12 +428,11 @@ function reviewIdentity(
           progress: options.beforeProgress,
         });
         if (scenario) testRows = recordedRows(content);
-        hash.update(fileFingerprint(file, content, domain));
-        hash.update('\0');
+        hashes.addFile(section, file.path, fileFingerprint(file, content, domain));
       }
     }
     return {
-      fingerprint: hash.digest('hex'),
+      ...hashes.digest(),
       excludedTargets: prepared.excludedTargets,
       reviewIdentity: planningIdentity,
       deliveryPlan: deliveryPlanContext(cwd, execution, packet),
@@ -635,6 +668,7 @@ function hasMatchingPlanningIdentity(candidate: Record<string, unknown>): boolea
 
 function hasValidProgress(candidate: Record<string, unknown>): boolean {
   return (
+    isOptional(candidate.plan_fingerprint, value => typeof value === 'string') &&
     isOptional(candidate.open_delivery_cells, isStringArray) &&
     isOptional(
       candidate.recorded_test_rows,
@@ -1161,9 +1195,7 @@ function supportingSources(root: string, record: ReviewJobRecord) {
   const canonical = (file: string) =>
     nodePath.relative(root, realpathSync.native(nodePath.resolve(root, file)));
   const sources = new Set(
-    (record.context ?? [])
-      .map(file => canonical(file))
-      .filter(file => /\.(?:[cm]?[jt]sx?|py|go|rs)$/u.test(file)),
+    (record.context ?? []).map(file => canonical(file)).filter(file => !DOCUMENT.test(file)),
   );
   for (const target of record.targets) sources.delete(canonical(target));
   const dependencies = record.review_identity?.dependencies ?? [];
@@ -1257,11 +1289,24 @@ function acceptedScenarioResult(cwd: string, record: ReviewJobRecord): CliResult
     planningContractUse: 'currency',
     ticketPreimage,
   });
-  if (accepted.fingerprint !== record.source_fingerprint) return;
+  if (!matchesReview(cwd, record, accepted)) return;
   return withReviewProvenance(cwd, record, record.result, accepted.excludedTargets);
 }
 
 type Identity = ReturnType<typeof reviewIdentity>;
+
+/**
+ * Whether what the review judged is unchanged. Building a feature changes the code its planning
+ * reviews read as background, so from `implement` on, that code no longer counts.
+ */
+function matchesReview(cwd: string, record: ReviewJobRecord, current: Identity): boolean {
+  if (current.fingerprint === record.source_fingerprint) return true;
+  return (
+    record.plan_fingerprint !== undefined &&
+    record.plan_fingerprint === current.planFingerprint &&
+    record.targets.some(target => isBuilding(cwd, target))
+  );
+}
 
 function scenarioProgressIdentity(
   cwd: string,
@@ -1274,7 +1319,7 @@ function scenarioProgressIdentity(
   const ledgers = reviewedLedgerCandidates(cwd, current.ledger.content, false, recorded);
   for (const reviewedLedger of ledgers) {
     const before = identity({ cwd, keepRed: false, reviewedLedger });
-    if (before.fingerprint === record.source_fingerprint) return before;
+    if (matchesReview(cwd, record, before)) return before;
   }
   return current;
 }
@@ -1291,7 +1336,7 @@ function currentReviewIdentity(
       beforeProgress,
     });
   const current = identity();
-  if (current.fingerprint === record.source_fingerprint) return current;
+  if (matchesReview(cwd, record, current)) return current;
   if (record.kind === 'scenario-gate' && planningContractUse === 'currency')
     return scenarioProgressIdentity(cwd, record, identity, current);
   return executableProgressIdentity(cwd, record, identity, current);
@@ -1336,7 +1381,7 @@ function terminalResult(cwd: string, record: ReviewJobRecord): CliResult {
   }
   try {
     const current = currentReviewIdentity(cwd, record, 'currency');
-    if (current.fingerprint !== record.source_fingerprint) {
+    if (!matchesReview(cwd, record, current)) {
       const accepted = acceptedScenarioResult(cwd, record);
       if (accepted !== undefined) return supersededResult(cwd, record) ?? accepted;
       return staleResult(
@@ -1773,6 +1818,7 @@ export async function startReviewJob(input: {
   const context = input.context ?? [];
   const {
     fingerprint: sourceFingerprint,
+    planFingerprint,
     reviewIdentity: planningIdentity,
     deliveryPlan,
     testRows,
@@ -1797,6 +1843,7 @@ export async function startReviewJob(input: {
       context,
       execution: input.execution,
       source_fingerprint: sourceFingerprint,
+      ...(planFingerprint && { plan_fingerprint: planFingerprint }),
       ...(testRows && { recorded_test_rows: testRows }),
       ...(deliveryPlan && { open_delivery_cells: openDeliveryCells(deliveryPlan.content) }),
       ...(planningIdentity !== undefined && { review_identity: planningIdentity }),

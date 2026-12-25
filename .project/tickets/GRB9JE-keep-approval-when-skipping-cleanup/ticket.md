@@ -11,11 +11,10 @@ scope:
   - Adding the final `cross-scenario` cleanup section, and completing it with a commit or `skip: <reason>`, keeps them approved too. That includes the section as `test-definitions-feature.md` writes it, with a `---` divider above the heading and a sentence above the row.
   - Recorded progress keeps counting in the `verify` and `done` phases, where the edit check still runs.
   - The guide's warning about `RED skip:` no longer says every skip has this effect.
-  - The scenario and plan review guides say, in one line, not to attach project code the feature will change.
 out_of_scope:
   - "`RED skip:` and `GREEN skip:`. They still count as changes, because a skipped test is weaker evidence than the reviewer saw."
   - What a reviewer checks, and any other edit to the scenarios or checklist.
-  - The rule that changing an attached file cancels the approval. It is deliberate and has a test.
+  - The rule that changing an attached file cancels the approval. recover-from-late-scenario-gaps (AK1FRZ) changes it for project code and removes the guide warning this ticket had added.
 done_when:
   - A test shows the real hook allows the next code edit after `REFACTOR skip:`, and it fails without the fix.
   - Tests show skipped RED or GREEN, empty reasons, unknown commits and extra text still count as changes.

@@ -46,8 +46,6 @@ Source checkouts do not guarantee a bare `safeword` on `PATH`:
 SAFEWORD_REVIEW_PROGRESS=1 bun "${CODEX_HOME:-$HOME/.codex}/plugins/cache/safeword/safeword/3.0.4/runtime/cli.js" review run scenario-gate feature-file test-definitions-file --context ticket-spec ticket-file [parent-spec] [dimensions-file] principles-file personas-file surfaces-file --agent-handoff --json
 ```
 
-Leave out project code this feature will change. Editing it later cancels the approval.
-
 **The dispatch is authorized; skipping it is not your call.** The coordinator
 runs through a local CLI the user installed and signed in to (`claude`, `codex`,
 or `opencode`), under their own credentials, on this machine; that local process
