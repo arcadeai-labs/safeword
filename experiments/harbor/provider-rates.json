@@ -41,6 +41,17 @@
       "input_multiplier": 2,
       "output_multiplier": 1.5
     },
+    "gpt-6.1-sol": {
+      "input": 2,
+      "output": 10,
+      "cached": 0.1,
+      "write_short": 2.5,
+      "write_long": 5,
+      "above": 272000,
+      "input_multiplier": 2,
+      "output_multiplier": 1.5,
+      "verified_on": "2026-12-23"
+    },
     "gpt-6-luna": {
       "input": 0.1,
       "output": 0.5,

@@ -166,6 +166,7 @@ def main() -> None:
     parser.add_argument(
         "--codex-family", default=os.getenv("SAFEWORD_EVAL_CODEX_FAMILY") or "sol"
     )
+    parser.add_argument("--codex-model", help="use this model, not the newest one")
     args = parser.parse_args()
     pricing = json.loads(args.rates.read_text())
     claude = {
@@ -177,7 +178,9 @@ def main() -> None:
         "claude": claude[args.claude_reviewer]["model"],
     }
     if os.environ.get("SAFEWORD_EVAL_CODEX_REVIEW_AUTH"):
-        models["codex"] = latest_codex(codex_catalog(), args.codex_family)
+        models["codex"] = args.codex_model or latest_codex(
+            codex_catalog(), args.codex_family
+        )
     missing = set(models.values()) - pricing["models"].keys()
     if missing:
         raise RuntimeError(

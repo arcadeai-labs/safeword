@@ -1,10 +1,12 @@
 import json
+import os
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from model_spend import codex_cost, model_spend
-from resolve_comparison import latest_codex
+from resolve_comparison import latest_codex, main
 
 
 class ComparisonModelsTests(unittest.TestCase):
@@ -18,6 +20,29 @@ class ComparisonModelsTests(unittest.TestCase):
         self.assertEqual(latest_codex(catalog, "sol"), "gpt-6.10-sol")
         with self.assertRaises(ValueError):
             latest_codex(catalog, "terra")
+
+    def test_a_release_check_can_use_the_codex_reviewer_safeword_ships(self) -> None:
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / "models.json"
+            arguments = ["resolve", str(output), "--codex-model", "gpt-6.1-sol"]
+            with (
+                patch.dict(
+                    os.environ, {"SAFEWORD_EVAL_CODEX_REVIEW_AUTH": "auth.json"}
+                ),
+                patch("sys.argv", arguments),
+                patch(
+                    "resolve_comparison.resolve_claude",
+                    return_value={"model": "claude-opus-5-5", "preflight_cost_usd": 0},
+                ),
+                patch(
+                    "resolve_comparison.codex_catalog",
+                    return_value=[{"model": "gpt-6.2-sol"}],
+                ),
+                patch("subprocess.check_output", return_value="1.2.3"),
+            ):
+                main()
+            models = json.loads(output.read_text())["models"]
+        self.assertEqual(models["codex"], "gpt-6.1-sol")
 
 
 class ModelSpendTests(unittest.TestCase):
