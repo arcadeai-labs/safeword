@@ -74,8 +74,6 @@ const EXEMPT_HOOKS: Record<string, string> = {
   'run-review.ts':
     'manual review launcher; route fallthrough and real source/plugin wiring are covered by tests/review/surface-parity.test.ts',
   'stop-reentry.ts': 'stop hook, fires at session end — not assertable in a tool-based live run',
-  'stop-self-report.ts':
-    'stop hook, fires at session end — not assertable in a tool-based live run; covered deterministically by tests/integration/stop-self-report.test.ts',
   'stop-retro.ts':
     'stop hook, fires each turn-end while the session is alive — not assertable in a tool-based live run; covered deterministically by tests/integration/stop-retro.test.ts',
   'stop-retro-filing.ts':

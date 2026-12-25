@@ -22,7 +22,6 @@ import nodePath from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { recordSignal } from '../../templates/hooks/lib/self-report.js';
 import { createTemporaryDirectory, removeTemporaryDirectory, TIMEOUT_QUICK } from '../helpers';
 
 const HOOKS = nodePath.resolve(import.meta.dirname, '../../templates/hooks');
@@ -141,20 +140,6 @@ describe('session-level hooks follow the session pointer (#5467)', () => {
 
     expect(result.status).toBe(0);
     expect(existsSync(stale)).toBe(false);
-  });
-
-  it('stop-self-report surfaces the edited repository signals', () => {
-    recordSignal(
-      repoB,
-      sessionId,
-      { source: 'post-tool-quality', errorClass: 'TypeError' },
-      '1.0.0',
-    );
-
-    const result = runHook('stop-self-report.ts', launch, { session_id: sessionId, cwd: launch });
-
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain('TypeError@post-tool-quality');
   });
 
   it("session-architecture-heal refreshes the edited repository's architecture", () => {

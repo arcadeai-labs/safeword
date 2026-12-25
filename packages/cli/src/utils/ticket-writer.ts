@@ -276,7 +276,7 @@ ${motivation}
 
 ## Work Log
 
-<!-- Progress history, not part of the accepted contract: record scope and decisions above. -->
+<!-- Progress history, not part of the accepted contract: record scope, Out of Scope, Done When, decisions, and inline task Tests above; log failed attempts and bug root causes below so retries do not loop. -->
 
 - ${now} Started: Created ticket ${id}
 `;

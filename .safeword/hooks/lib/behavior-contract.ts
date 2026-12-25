@@ -112,7 +112,6 @@ export const SHARED_BEHAVIOR_BINDINGS: SharedBehaviorBinding[] = [
       ],
       ['quality.stop', 'hooks/stop-quality.ts', 'stop', 'reject_action', claudeHook],
       ['session.reentry-capture', 'hooks/stop-reentry.ts', 'stop', 'observe', claudeHook],
-      ['diagnostics.self-report', 'hooks/stop-self-report.ts', 'stop', 'observe', claudeHook],
       [
         'retrospective.filing',
         'hooks/stop-retro-filing.ts',

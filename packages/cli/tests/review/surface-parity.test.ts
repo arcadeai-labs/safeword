@@ -1045,12 +1045,10 @@ exit ${status}`,
     expect(generated).toContain('/runtime/hooks/run-review.ts');
   });
 
-  it.each([
-    'skills/audit/SKILL.md',
-    'skills/verify/SKILL.md',
-    'skills/tdd-review/SKILL.md',
-    'skills/refactor/SKILL.md',
-  ])('%s stays outside the class-1 coordinator', relativePath => {
-    expect(containsReviewLaunch(readTemplate(relativePath)), relativePath).toBe(false);
-  });
+  it.each(['skills/audit/SKILL.md', 'skills/verify/SKILL.md', 'skills/refactor/SKILL.md'])(
+    '%s stays outside the class-1 coordinator',
+    relativePath => {
+      expect(containsReviewLaunch(readTemplate(relativePath)), relativePath).toBe(false);
+    },
+  );
 });

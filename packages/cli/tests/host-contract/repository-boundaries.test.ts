@@ -132,7 +132,7 @@ const retiredCursorWorkflowPurpose = {
       'claude-native': {
         SessionStart: 1,
         UserPromptSubmit: 1,
-        Stop: 5,
+        Stop: 4,
         PreToolUse: 9,
         PostToolUse: 1,
         SessionEnd: 1,

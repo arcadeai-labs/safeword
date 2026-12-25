@@ -101,12 +101,6 @@ export const CURSOR_RULE_WRAPPERS: readonly CursorRuleWrapper[] = [
     skill: 'refactor',
   },
   {
-    name: 'safeword-tdd-review',
-    alwaysApply: false,
-    referencePath: '.safeword/skills/tdd-review/SKILL.md',
-    skill: 'tdd-review',
-  },
-  {
     name: 'safeword-testing',
     alwaysApply: false,
     referencePath: '.safeword/skills/testing/SKILL.md',
