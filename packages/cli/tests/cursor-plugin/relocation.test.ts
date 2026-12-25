@@ -13,6 +13,11 @@ import nodePath from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import intended from '../fixtures/host-contract/intended-current-registrations.json' with { type: 'json' };
+
+const expectedIds = Object.entries(intended.cursor).flatMap(([event, hooks]) =>
+  hooks.map((_, index) => `${event}:${index}`),
+);
 const cliRoot = nodePath.resolve(import.meta.dirname, '../..');
 const root = mkdtempSync(nodePath.join(tmpdir(), 'cursor-plugin-relocation-'));
 const project = nodePath.join(root, 'project');
@@ -55,6 +60,7 @@ beforeAll(() => {
       hooks.map((hook, index) => [`${event}:${index}`, hook.command]),
     ),
   );
+  expect(new Set(Object.keys(fixture.commands))).toEqual(new Set(expectedIds));
   fixture.command = fixture.commands['beforeShellExecution:0'] ?? '';
   expect(fixture.command).not.toBe('');
 }, 120_000);
@@ -91,16 +97,7 @@ describe('native Cursor package resource closure', () => {
   it.each(['', '{invalid'])('preserves the shared shell adapter malformed-input policy %#', raw => {
     expect(invoke('', raw).permission).toBe('allow');
   });
-  it.each([
-    'sessionStart:0',
-    'sessionStart:1',
-    'preToolUse:0',
-    'beforeShellExecution:0',
-    'afterFileEdit:0',
-    'postToolUse:0',
-    'postToolUse:1',
-    'stop:0',
-  ])('runs the packaged %s handler after relocation', id => {
+  it.each(expectedIds)('runs the packaged %s handler after relocation', id => {
     const hookCommand = fixture.commands[id];
     expect(hookCommand).toBeDefined();
     const file = nodePath.join(project, 'note.txt');
