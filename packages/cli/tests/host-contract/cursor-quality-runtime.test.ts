@@ -216,8 +216,11 @@ it.each(['project', 'native'] as const)(
       });
       expect(invoke(false)).toMatchObject({ permission: 'allow' });
     }
-    const invokePost = (matcher: string, file: string) => {
-      const hook = manifest.hooks.postToolUse?.find(row => row.matcher === matcher);
+    const invokePost = (file: string) => {
+      const hooks = manifest.hooks.postToolUse;
+      assert.ok(hooks);
+      expect(hooks.map(row => row.matcher)).toEqual(['Write|Shell']);
+      const [hook] = hooks;
       assert.ok(hook);
       const result = spawnSync('sh', ['-c', hook.command], {
         cwd: project,
@@ -265,17 +268,8 @@ it.each(['project', 'native'] as const)(
       existsSync(nodePath.join(project, '.safeword/SAFEWORD.md')),
       'CURSOR_FIXTURE_MISSING_ENROLLMENT_MARKER',
     ).toBe(true);
-    invokePost('Write|Shell', ticket);
+    invokePost(ticket);
     expect(bindings()).toHaveLength(1);
-    const skill = nodePath.join(project, '.agents/skills/golang-pro');
-    mkdirSync(skill, { recursive: true });
-    writeFileSync(
-      nodePath.join(skill, 'SKILL.md'),
-      '---\nname: golang-pro\ndescription: Build Go code.\n---\n',
-    );
-    const nudge = invokePost('Write', nodePath.join(project, 'sample.go'));
-    expect(nudge.additional_context).toContain('golang-pro');
-    expect(invokePost('Write', nodePath.join(project, 'sample.go'))).toEqual({});
     const stops = manifest.hooks.stop;
     assert.ok(stops);
     const stop = stops[0];

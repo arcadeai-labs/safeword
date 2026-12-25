@@ -113,13 +113,6 @@ export const CURSOR_RULE_WRAPPERS: readonly CursorRuleWrapper[] = [
     skill: 'testing',
   },
   {
-    name: 'safeword-ticket-system',
-    alwaysApply: false,
-    globs: ['.project/tickets/**', '.safeword-project/tickets/**', '.safeword/logs/**'],
-    referencePath: '.safeword/skills/ticket-system/SKILL.md',
-    skill: 'ticket-system',
-  },
-  {
     name: 'safeword-retro-filer',
     alwaysApply: false,
     referencePath: '.safeword/skills/retro-filer/SKILL.md',

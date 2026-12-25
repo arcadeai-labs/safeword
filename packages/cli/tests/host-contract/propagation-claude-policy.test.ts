@@ -115,7 +115,7 @@ if(preAction) {
  // Keep the normal formatter and cumulative Stop prerequisites in this
  // substituted host lifecycle; neither may be bypassed by the ordinary Given.
  const hooks=JSON.parse(readFileSync(plugin+'/hooks/hooks.json','utf8'));
- for(const [event,owner] of [...(denied?[]:[['PostToolUse','/post-tool-lint.ts']]),['PostToolUse','/post-tool-quality.ts'],['Stop','/stop-quality.ts']]) {
+ for(const [event,owner] of [['PostToolUse',' PostToolUse --event-group'],['Stop','/stop-quality.ts']]) {
   const binding=hooks.hooks[event].flatMap(row=>row.hooks).find(row=>row.command.includes(owner));
   if(!binding)throw new Error('source lifecycle binding missing: '+owner);
   const result=spawnSync('sh',['-c',binding.command],{

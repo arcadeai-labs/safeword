@@ -1,8 +1,8 @@
 /**
- * Regression tests for the ticket-system skill prompt (ticket 158, slice 6).
+ * Regression tests for standing ticket-creation guidance in SAFEWORD.md (ticket 158, slice 6).
  *
- * Asserts that the find-max-and-increment guidance is gone and the new
- * local-first `safeword ticket new` resolver instruction is in place. Also walks every shipped
+ * Asserts that the find-max-and-increment guidance is gone and the
+ * local-first `safeword ticket new` resolver instruction is in place in SAFEWORD.md. Also walks every shipped
  * template under packages/cli/templates/ to guard against the same pattern
  * resurfacing elsewhere.
  *
@@ -15,19 +15,17 @@ import nodePath from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const REPO_ROOT = nodePath.resolve(import.meta.dirname, '..', '..', '..', '..');
-const TICKET_SKILL_PATH = nodePath.join(
+const TICKET_GUIDANCE_PATH = nodePath.join(
   REPO_ROOT,
   'packages',
   'cli',
   'templates',
-  'skills',
-  'ticket-system',
-  'SKILL.md',
+  'SAFEWORD.md',
 );
 const TEMPLATES_ROOT = nodePath.join(REPO_ROOT, 'packages', 'cli', 'templates');
 
-function readSkill(): string {
-  return readFileSync(TICKET_SKILL_PATH, 'utf8');
+function readGuidance(): string {
+  return readFileSync(TICKET_GUIDANCE_PATH, 'utf8');
 }
 
 function walkMarkdown(directory: string): string[] {
@@ -43,36 +41,36 @@ function walkMarkdown(directory: string): string[] {
   return found;
 }
 
-describe('ticket-system SKILL.md (template)', () => {
+describe('standing ticket guidance in SAFEWORD.md (template)', () => {
   it('does not contain the substring "highest" (find-max-and-increment regression)', () => {
-    expect(readSkill().toLowerCase()).not.toContain('highest');
+    expect(readGuidance().toLowerCase()).not.toContain('highest');
   });
 
   it('does not contain the substring "increment" (find-max-and-increment regression)', () => {
-    expect(readSkill().toLowerCase()).not.toContain('increment');
+    expect(readGuidance().toLowerCase()).not.toContain('increment');
   });
 
   it('documents the local-first resolver for `safeword ticket new`', () => {
-    const skill = readSkill();
-    expect(skill).toContain('if [ -x node_modules/.bin/safeword ]; then');
-    expect(skill).toContain('SW="node_modules/.bin/safeword"');
-    expect(skill).toContain('elif [ -f packages/cli/src/cli.ts ]; then');
-    expect(skill).toContain('SW="bun packages/cli/src/cli.ts"');
-    expect(skill).toContain('else SW="bunx safeword"; fi');
-    expect(skill).toContain('$SW ticket new <slug>');
-    expect(skill).not.toContain('`safeword ticket new');
+    const guidance = readGuidance();
+    expect(guidance).toContain('if [ -x node_modules/.bin/safeword ]; then');
+    expect(guidance).toContain('SW="node_modules/.bin/safeword"');
+    expect(guidance).toContain('elif [ -f packages/cli/src/cli.ts ]; then');
+    expect(guidance).toContain('SW="bun packages/cli/src/cli.ts"');
+    expect(guidance).toContain('else SW="bunx safeword"; fi');
+    expect(guidance).toContain('$SW ticket new <slug>');
+    expect(guidance).not.toContain('`safeword ticket new');
   });
 
   it('documents the current ticket folder shape created by the CLI', () => {
-    const skill = readSkill();
-    expect(skill).toContain('<namespace-root>/tickets/{ID}-{slug}/');
-    expect(skill).toContain('7K9M3P-login-bug/');
+    const guidance = readGuidance();
+    expect(guidance).toContain('<namespace-root>/tickets/{ID}-{slug}/');
+    expect(guidance).toContain('7K9M3P-login-bug/');
   });
 
   it('does not describe ID-only folders as the new ticket format', () => {
-    const skill = readSkill();
-    expect(skill).not.toContain('folder name is the ID alone');
-    expect(skill).not.toContain('New format: folder = Crockford ID');
+    const guidance = readGuidance();
+    expect(guidance).not.toContain('folder name is the ID alone');
+    expect(guidance).not.toContain('New format: folder = Crockford ID');
   });
 });
 
