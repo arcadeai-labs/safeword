@@ -33,8 +33,8 @@ safeword tracker connect linear --team ENG
 `tracker connect` writes the `ticketBridge` block to `.safeword/config.json`. GitHub's live connection also
 verifies auth and seeds an empty sidecar. For Linear, the command records the provider/team identity
 before attempting live verification. Because live Linear verification is not wired yet, it then
-reports `Not connected` and exits 1; the printed Arcade OAuth handoff does not enable live sync in
-this release. The saved config is sufficient for the portable path, and `--plan` can start without a
+reports `Not connected` and exits 1; it prints the `ticket new --issue` and `--plan` / `--apply-results`
+routes instead. The saved config is sufficient for the portable path, and `--plan` can start without a
 sidecar. Credentials stay outside config and are never written to logs.
 
 After a successful connection, `tracker connect` offers (default no) to keep coding agents from
@@ -148,11 +148,11 @@ safeword tracker connect linear --team ENG
 ```
 
 The command writes the Linear provider and team to `.safeword/config.json`, then reports
-`Not connected` and exits 1 because live Linear verification still needs the Arcade integration.
+`Not connected` and exits 1 because Safeword cannot connect Linear yet.
 
-That exit is expected for the portable path; the required config has already landed. The printed
-Arcade OAuth step does not enable live Linear sync in this release. Run `connect linear` once
-outside `set -e` automation, confirm the saved provider and team, then run only the planning step in
+That exit is expected for the portable path; the required config has already landed. The command
+prints the routes that work today: `ticket new --issue` and `--plan` / `--apply-results`. Run
+`connect linear` once outside `set -e` automation, confirm the saved provider and team, then run only the planning step in
 automation.
 
 Now generate the provider-neutral plan; this does not construct a Linear client:

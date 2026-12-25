@@ -278,13 +278,11 @@ export function evaluatePrReadiness(
 ): PrReadinessVerdict {
   const state = readSessionState(projectDirectory, sessionId);
   const receipt = readReceipt(projectDirectory);
-  // A receipt left by another checkout's delivery names a ticket this branch never had;
-  // only trust it to pick the ticket when that ticket exists here.
-  const receiptTicketId =
-    receipt && getTicketInfo(projectDirectory, receipt.ticket_id).folder
-      ? receipt.ticket_id
-      : undefined;
-  const ticketId = state?.activeTicket ?? state?.recentCompletedTicket ?? receiptTicketId;
+  // Session state and receipts can name another checkout's ticket. Only a ticket that
+  // exists here can be this change's delivery ticket.
+  const ticketId = [state?.activeTicket, state?.recentCompletedTicket, receipt?.ticket_id].find(
+    id => id && getTicketInfo(projectDirectory, id).folder,
+  );
   if (!ticketId) {
     return {
       ok: false,

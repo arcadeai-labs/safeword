@@ -27,7 +27,7 @@ import {
   receiptGateVerdict,
   type StampClaim,
 } from './review-receipt.js';
-import type { ReviewStamp } from './review-ledger.js';
+import type { GateVerdict, ReviewStamp } from './review-ledger.js';
 import { resolveNamespaceRoot } from './namespace-root.js';
 import { closestDefaultMergeBase } from './closest-base-ref.js';
 
@@ -140,10 +140,7 @@ function baseExemptFiles(projectDirectory: string, base: string, files: string[]
  * Current branch plus staged, unstaged, and untracked work, relative to the
  * project directory, less what the merge base marks generated or vendored.
  */
-function currentWorkFiles(projectDirectory: string): string[] {
-  const base = closestDefaultMergeBase(projectDirectory);
-  if (base.state !== 'found') return [];
-
+function currentWorkFiles(projectDirectory: string, base: string): string[] {
   const paths = new Set<string>();
   const diff = (...range: string[]): string | undefined =>
     runGit(projectDirectory, ['diff', '--no-renames', '--relative', '--name-only', '-z', ...range]);
@@ -152,14 +149,14 @@ function currentWorkFiles(projectDirectory: string): string[] {
   // keeps both sides of a rename, so moving an authored file into a generated
   // folder still requires review of its removal.
   if (
-    !addPaths(paths, diff(`${base.sha}...HEAD`)) ||
+    !addPaths(paths, diff(`${base}...HEAD`)) ||
     !addPaths(paths, diff('--cached')) ||
     !addPaths(paths, diff()) ||
     !addPaths(paths, runGit(projectDirectory, ['ls-files', '--others', '--exclude-standard', '-z']))
   )
     return [];
   const files = [...paths];
-  const exempt = baseExemptFiles(projectDirectory, base.sha, files);
+  const exempt = baseExemptFiles(projectDirectory, base, files);
   return files.filter(file => !exempt.has(file));
 }
 
@@ -167,7 +164,7 @@ function currentWorkFiles(projectDirectory: string): string[] {
 export function reviewClaimContext(
   projectDirectory: string,
   ticketDirectory: string,
-): Pick<StampClaim, 'intakeArtifact' | 'implementationFiles' | 'scenarioArtifact'> {
+): Pick<StampClaim, 'intakeArtifact' | 'implementationFiles' | 'missingBase' | 'scenarioArtifact'> {
   const ledgerPath = nodePath.join(ticketDirectory, 'test-definitions.md');
   const scenarioArtifact = (() => {
     if (!existsSync(ledgerPath)) return undefined;
@@ -187,50 +184,90 @@ export function reviewClaimContext(
       return ledgerPath;
     }
   })();
+  const base = closestDefaultMergeBase(projectDirectory);
   return {
     intakeArtifact: existsSync(nodePath.join(ticketDirectory, 'spec.md')) ? 'spec.md' : 'ticket.md',
-    implementationFiles: currentWorkFiles(projectDirectory),
+    ...(base.state === 'found'
+      ? { implementationFiles: currentWorkFiles(projectDirectory, base.sha) }
+      : { missingBase: true }),
     ...(scenarioArtifact !== undefined && { scenarioArtifact }),
   };
 }
 
+type ClaimContext = ReturnType<typeof reviewClaimContext>;
+
+/** Whether the cited review witnesses a stamp's claim; claiming no verdict needs no witness. */
+function stampVerdict(
+  stamp: ReviewStamp,
+  projectDirectory: string,
+  claimContext: (ticketDirectory: string) => ClaimContext,
+  readReceipt: ReturnType<typeof createReviewReceiptReader>,
+): GateVerdict {
+  if (stamp.skipReason !== undefined || !claimsCoordinatorVerdict(stamp.independence))
+    return { ok: true };
+  if (stamp.reviewId === undefined) return { ok: false, reason: 'its stamp cites no review' };
+
+  const ticketDirectory = nodePath.join(
+    resolveNamespaceRoot(projectDirectory),
+    'tickets',
+    stamp.scope.slice(0, stamp.scope.indexOf(':')),
+  );
+  const claim = claimFromScope(stamp.scope, {
+    projectDirectory,
+    ticketDirectory,
+    ...claimContext(ticketDirectory),
+    independence: stamp.independence,
+    authorAgent: stamp.author,
+    reviewerAgent: stamp.reviewer,
+  });
+  if (claim === undefined) return { ok: false, reason: 'its stamp has an unreadable scope' };
+
+  const receipt = readReceipt(stamp.reviewId);
+  if (receipt === undefined)
+    return {
+      ok: false,
+      reason: `review ${stamp.reviewId} could not be read, because the lookup timed out or this checkout has no record of it. Retry; if that fails, run a new review here`,
+      namesNextStep: true,
+    };
+  return receiptGateVerdict(claim, receipt);
+}
+
 /**
- * The stamps that may be trusted, dropping any whose coordinator claim the
- * cited review does not actually witness. Stamps claiming no coordinator
- * verdict pass through untouched — they assert nothing needing a witness.
+ * Split a scope's stamps into those that may be trusted and the reason the newest
+ * was refused, if it was. A stamp is refused when the cited review does not witness
+ * its coordinator claim.
  */
-export function verifiedStamps(
+export function checkStamps(
   stamps: readonly ReviewStamp[],
   projectDirectory: string,
   scope: string,
   readReceipt = createReviewReceiptReader(projectDirectory),
-): ReviewStamp[] {
-  let claimContext: ReturnType<typeof reviewClaimContext> | undefined;
+): { verified: ReviewStamp[]; newestRejection?: string; rejectionNamesNextStep: boolean } {
+  let cached: ClaimContext | undefined;
+  const claimContext = (ticketDirectory: string): ClaimContext =>
+    (cached ??= reviewClaimContext(projectDirectory, ticketDirectory));
   // Spend the budget newest-first, then restore ledger order for callers.
-  const verified = stamps
+  const checked = stamps
     .filter(stamp => stamp.scope === scope)
     .reverse()
-    .filter(stamp => {
-      if (stamp.skipReason !== undefined || !claimsCoordinatorVerdict(stamp.independence))
-        return true;
-      if (stamp.reviewId === undefined) return false;
+    .map(stamp => ({
+      stamp,
+      verdict: stampVerdict(stamp, projectDirectory, claimContext, readReceipt),
+    }));
+  const verified = checked
+    .filter(({ verdict }) => verdict.ok)
+    .map(({ stamp }) => stamp)
+    .reverse();
+  const newest = checked[0]?.verdict;
+  if (newest?.ok !== false) return { verified, rejectionNamesNextStep: false };
+  return {
+    verified,
+    newestRejection: newest.reason,
+    rejectionNamesNextStep: newest.namesNextStep === true,
+  };
+}
 
-      const ticketDirectory = nodePath.join(
-        resolveNamespaceRoot(projectDirectory),
-        'tickets',
-        stamp.scope.slice(0, stamp.scope.indexOf(':')),
-      );
-      const claim = claimFromScope(stamp.scope, {
-        projectDirectory,
-        ticketDirectory,
-        ...(claimContext ??= reviewClaimContext(projectDirectory, ticketDirectory)),
-        independence: stamp.independence,
-        authorAgent: stamp.author,
-        reviewerAgent: stamp.reviewer,
-      });
-      if (claim === undefined) return false;
-
-      return receiptGateVerdict(claim, readReceipt(stamp.reviewId)).ok;
-    });
-  return verified.reverse();
+/** The stamps that may be trusted, in ledger order. */
+export function verifiedStamps(...parameters: Parameters<typeof checkStamps>): ReviewStamp[] {
+  return checkStamps(...parameters).verified;
 }

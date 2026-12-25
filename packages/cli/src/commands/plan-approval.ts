@@ -32,6 +32,9 @@ import { planningContractCopyFailure } from '../utils/planning-contract-copy-fai
 import { resolveTicketDirectory } from '../utils/product-plan-contract.js';
 import { parseTicketMetadata } from '../utils/ticket-metadata.js';
 
+const RECORD_PLAN_REVIEW =
+  'safeword project runtime write-review-stamp -- --review-id <review_id> --independence <independence> --author-agent <author_agent> --reviewer-agent <actual_reviewer> --phase plan-implementation';
+
 const EXECUTION_DISCOVERY_HEADING = '### Execution discovery requiring fresh planning review';
 
 type ApprovalStatus = 'approved' | 'declined' | 'not-required' | 'pending';
@@ -126,7 +129,7 @@ function currentReview(
     ok: false,
     reason:
       latestReviewRejection(context) ??
-      'The current Implementation Plan has no current authenticated Implementation Plan review receipt.',
+      `The Implementation Plan has no current recorded independent review. Run \`safeword review run plan-implementation\` on impl-plan.md, record it with \`${RECORD_PLAN_REVIEW}\`, then approve again.`,
   };
 }
 
@@ -411,7 +414,7 @@ function result(
         ? [
             {
               kind: 'human',
-              instruction: `Run safeword ticket approve-plan ${context.ticketId} in an interactive terminal.`,
+              instruction: `If impl-plan.md has no current recorded review, run \`safeword review run plan-implementation\` on it, then record it with \`${RECORD_PLAN_REVIEW}\`. Then run \`safeword ticket approve-plan ${context.ticketId}\` in an interactive terminal.`,
               mutates: false,
               requiresHuman: true,
             },

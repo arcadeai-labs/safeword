@@ -15,6 +15,10 @@ const QUALITY_REVIEW_FOCUS =
 const BLOCKING_FINDING_CHECK =
   'Before returning an error, trace one counterexample through the current packet. Cite the accepted obligation or existing behavior, the input or operation that breaks it, and the closest existing check. Explain exactly why that check would still pass or where the implementation yields the wrong result. Close a missing-coverage objection when the existing check catches the failure. An implementation that fails its contract still needs repair even when a test exposes it. If the example needs a new policy, unsupported input, or preferred implementation, omit the request unless the accepted contract requires it. A repair note or test case introduced by review can supply proof; it cannot by itself establish that a new input or policy is required. Inspect the rest of the revision for independent in-scope failures even when a previous objection is resolved. Report distinct failures together.';
 
+// General review serves several phases, so the ticket's own phase bounds the evidence owed.
+const PHASE_EVIDENCE_CHECK =
+  'When a supplied ticket.md records the phase of this work, use it only to decide which evidence is due now. At intake, judge the proposed ticket, not proof that the work is done. At implement, judge the change and its tests; do not require verification records, full-suite results or public CI results, which the verify phase collects. At verify, an unsupported or false claim is an error. A done_when item openly recorded as pending is an error only if it could already have been checked; an item that can run only after the pull request is Ready, or after merge, may stay pending. The phase never excuses a defect in the work itself or a claim that contradicts the packet.';
+
 const SCENARIO_PROOF_CHECK =
   'When reviewing scenarios, grade the proposed test suite as a whole. For each candidate failure, run the faulty behavior mentally through BOTH the Gherkin examples AND the named lower-level checks in dimensions.md, assuming those planned checks will be implemented as specified. A named input matrix covers its declared partitions even if there is no matching Examples row or progress-ledger entry. Drop any finding that would merely duplicate those checks. Keep a blocker if the fault survives both layers: identify the missing observation (such as what the next caller sees after a failed operation), or the missing starting state. Do not prescribe a storage mechanism or define behavior for an excluded case.';
 
@@ -74,7 +78,7 @@ function promptContract(
       ? composeReviewRubric(PRODUCT_PLAN_REVIEW_RUBRIC)
       : reviewRubric(kind),
     ...(kind === 'quality-review' && planningPhase === undefined
-      ? [BLOCKING_FINDING_CHECK, SCENARIO_PROOF_CHECK]
+      ? [BLOCKING_FINDING_CHECK, SCENARIO_PROOF_CHECK, PHASE_EVIDENCE_CHECK]
       : []),
     `Keep schema_version and dispatch_id unchanged; set reviewer_agent to exactly "${reviewer}".`,
     'Use verdict approve only when no finding has severity error; otherwise use request_changes. Include summary and findings.',

@@ -35,7 +35,7 @@ export class PlanningContextError extends ReviewPacketError {
       data: 'the active data architecture guide',
     };
     const setting = settings[contextRole] ?? `paths.${contextRole}`;
-    let message = `Required planning ${contextRole} at ${contextPath} are unavailable. Restore that source or correct ${setting}, then rerun the planning review.`;
+    let message = `Safeword could not use the required planning ${contextRole} at ${contextPath}: it is missing, unreadable or has invalid content. Fix it or correct ${setting}, then rerun the planning review.`;
     if (typeof declaration === 'string') {
       message = `The reviewed plan at ${contextPath} needs one parseable ${declaration} declaration. Add the plan decision or a justified skip, then rerun the planning review.`;
     } else if (declaration) {

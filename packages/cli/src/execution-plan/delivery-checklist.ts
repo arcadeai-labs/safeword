@@ -944,7 +944,7 @@ function replaceExactPlanSnapshot(
   } catch {
     return updateFailure(
       'delivery_update_pending',
-      'Another Delivery Checklist update is in progress.',
+      `Another Delivery Checklist update is in progress. Retry shortly. If none is running, delete ${lockPath}.`,
     );
   }
   const temporary = `${input.path}.${randomUUID()}.tmp`;
@@ -953,7 +953,7 @@ function replaceExactPlanSnapshot(
     if (readFileSync(input.path, 'utf8') !== input.expectedContent) {
       return updateFailure(
         'execution_plan_changed',
-        'execution-plan.md changed while proof was being recorded; retry with the retained receipt.',
+        'execution-plan.md changed while proof was being recorded. Run the same record-delivery-proof command again; it reruns the proof.',
       );
     }
     writeFileSync(temporary, updated);

@@ -2505,7 +2505,7 @@ command = 'bun "$(git rev-parse --show-toplevel)/.safeword/hooks/codex/pre-tool-
     const recovered = await runCodexCommand(fixture, ['codex', 'recover', '--yes']);
 
     expect(recovered.exitCode).toBe(1);
-    expect(`${recovered.stdout}\n${recovered.stderr}`).toContain('recovery conflict');
+    expect(`${recovered.stdout}\n${recovered.stderr}`).toContain('Codex recovery stopped');
     expect(readFileSync(fixture.configPath, 'utf8')).toBe('# teammate edit after finalization\n');
     expect(existsSync(nodePath.join(fixture.directory, '.safeword/codex-migration-backup'))).toBe(
       true,

@@ -799,7 +799,7 @@ function readTransactionBytes(path: string): Buffer {
 
 function record(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new Error('Claude cleanup transaction is malformed.');
+    throw new Error('Expected a JSON object.');
   }
   return value as Record<string, unknown>;
 }
@@ -965,11 +965,22 @@ function hasValidTransactionEntries(value: Record<string, unknown>): boolean {
 }
 
 function parseTransaction(cwd: string): CleanupTransaction {
-  const bytes = readTransactionBytes(transactionPath(cwd));
-  const parsed = JSON.parse(bytes.toString('utf8')) as unknown;
+  const path = transactionPath(cwd);
+  const bytes = readTransactionBytes(path);
+  try {
+    return validatedTransaction(JSON.parse(bytes.toString('utf8')));
+  } catch (error) {
+    throw new Error(
+      `Claude cleanup record ${path} is malformed, so recovery cannot use it. Keep a copy, move it aside, then run \`safeword claude status\`.`,
+      { cause: error },
+    );
+  }
+}
+
+function validatedTransaction(parsed: unknown): CleanupTransaction {
   const value = record(parsed);
   if (!hasValidTransactionHeader(value) || !hasValidTransactionEntries(value)) {
-    throw new Error('Claude cleanup transaction is malformed.');
+    throw new Error('Claude cleanup header or entries are malformed.');
   }
   const entryValues = value.entries as unknown[];
   const entries = entryValues.map(entry => validateCleanupEntry(entry));
@@ -1067,7 +1078,9 @@ function pendingRecoveryEntries(
       pending.push({ entry, expectedSha256: current });
       continue;
     }
-    throw new Error(`Claude recovery conflict at ${entry.path}`);
+    throw new Error(
+      `Claude recovery conflict: ${entry.path} was edited after cleanup was planned. Save your edits, restore the file (for example from Git), then run \`safeword claude recover\`.`,
+    );
   }
   return pending;
 }
@@ -1122,7 +1135,12 @@ export function recoverClaudeCleanup(cwd: string): CliResult {
       state: 'failed',
       errors: [{ code: 'CLAUDE_RECOVERY_CONFLICT', message: String(error), retryable: true }],
       nextActions: [
-        { command: 'resolve the reported recovery conflict', mutates: false, requiresHuman: true },
+        {
+          command:
+            'fix the problem reported above, then run `safeword claude recover`; for a "recovery conflict", first restore the named file to its content from before cleanup (for example from Git)',
+          mutates: false,
+          requiresHuman: true,
+        },
       ],
       data: { command: 'claude recover', classification: 'recovery-required' },
     });

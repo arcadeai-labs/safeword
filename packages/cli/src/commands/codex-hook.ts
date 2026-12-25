@@ -1007,7 +1007,7 @@ async function runUserPromptSubmit(projectDirectory: string): Promise<void> {
     });
     if (handoff.status === 'unbound') {
       process.stderr.write(
-        'This reply has no matching current scenario request in this session.\n',
+        "Your reply doesn't match a current scenario approval request in this session. Run `safeword review status <review-id>` again, then reply with the new approval line.\n",
       );
       process.exitCode = 2;
       return;

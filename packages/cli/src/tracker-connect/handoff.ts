@@ -19,8 +19,7 @@ export function handoffSteps(provider: Provider, target: ConnectTarget): string[
     ];
   }
   return [
-    'Authorize safeword in Arcade (OAuth) and approve in your browser:',
-    '  https://api.arcade.dev/oauth/authorize',
-    'Arcade holds the Linear token; safeword stores only the Arcade key.',
+    'Safeword cannot connect Linear yet, so there is nothing to authorize.',
+    'To link an existing Linear issue, run `safeword ticket new <slug> --issue <key>`.',
   ];
 }

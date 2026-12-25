@@ -96,7 +96,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/pre-tool-git-bare-fix.sh':
         '0c75b7be01af1312cbbe86cf5964fb23520c8b9ef90f49075dd74e27ba58d414',
       '.safeword/hooks/pre-tool-quality.ts':
-        '3f52fad6ad8070cf9da03f72a4548327407bf7c2dd2803271f0bd0c0027fc90c',
+        '72a82ec340bf4f1b92d294b5f15eaa40829473c2f0131ec0b3d3c0dd9371cf22',
       '.safeword/hooks/pre-tool-stale-main.ts':
         '6a7c2d75a9955f661f620ee20f4210bec09fa206625d84363cd0376fc56fdf5d',
       '.safeword/hooks/prompt-questions.ts':
@@ -106,7 +106,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/prompt-timestamp.ts':
         'd7939e98528717fed556adf65dcb9fd3c24fac530ba76be2db9c5faebbac27f3',
       '.safeword/hooks/scenario-handoff.ts':
-        '78e5f41d9e4d69802968b56c623cb4154e662ab532d8102c577538d2f6d0b719',
+        'f6f4f76fee6fd0f46234ab5c973b2359d10078e9075d205ef6a8c50266cdf093',
       '.safeword/hooks/session-architecture-heal.ts':
         'df1a80f23728a6a084ae728b83e23dd831fd4236da6e670ddeb5473bc3da6355',
       '.safeword/hooks/session-auto-upgrade.ts':

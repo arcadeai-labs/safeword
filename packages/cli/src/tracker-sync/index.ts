@@ -114,8 +114,8 @@ function loadSidecarOrRefuse(
   const loaded = loadTrackerMap(dependencies.sidecarPath);
   if (loaded.ok) return { ok: true, map: loaded.map };
   dependencies.log(
-    `Tracker-map sidecar is ${loaded.reason}. Refusing to recreate issues blindly — ` +
-      'pass --reset-tracker-map to rebuild it.',
+    `The tracker map is ${loaded.reason}, so sync stopped to avoid duplicate issues. Restore the tracker map file. ` +
+      'Run `safeword tracker sync --reset-tracker-map` only if every ticket should be created as a new issue.',
   );
   return { ok: false, exitCode: 1 };
 }
@@ -180,7 +180,7 @@ export async function syncTracker(
   // AC1 — none (or anything unsupported) is a friendly no-op.
   const provider = supportedProvider(config.provider);
   if (provider === undefined) {
-    log('No tracker configured; run `safeword install` to add one.');
+    log('No tracker configured; run `safeword tracker connect github` to add one.');
     return { exitCode: 0 };
   }
 

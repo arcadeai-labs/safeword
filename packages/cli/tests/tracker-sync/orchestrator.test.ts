@@ -99,7 +99,7 @@ describe('sync-tracker orchestrator', () => {
   it('is a friendly no-op when provider is none', async () => {
     const result = await syncTracker(makeDependencies({ config: { provider: 'none' } }));
     expect(result.exitCode).toBe(0);
-    expect(messages.join('\n')).toMatch(/safeword install/);
+    expect(messages.join('\n')).toMatch(/safeword tracker connect github/);
     expect(writers.github.creates).toHaveLength(0);
   });
 
@@ -193,6 +193,7 @@ describe('sync-tracker orchestrator', () => {
     writeFileSync(sidecarPath, '{ not json');
     const result = await syncTracker(makeDependencies());
     expect(result.exitCode).not.toBe(0);
+    expect(messages.join('\n')).toMatch(/only if every ticket should be created as a new issue/);
     expect(messages.join('\n')).toMatch(/--reset-tracker-map/);
     expect(writers.github.creates).toHaveLength(0);
   });

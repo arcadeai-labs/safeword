@@ -100,7 +100,7 @@ describe('native planning captures the registered data guide', () => {
     }
     writeFileSync(guide, '');
     expect(() => prepareReviewPacket(root, 'plan-implementation', [target])).toThrow(
-      'Required planning data',
+      'required planning data',
     );
   });
 
@@ -125,13 +125,13 @@ describe('native planning captures the registered data guide', () => {
     rmSync(guide);
     symlinkSync(outside, guide);
     expect(() => prepareReviewPacket(root, 'plan-implementation', [target])).toThrow(
-      'Required planning data',
+      'required planning data',
     );
     const projectGuide = nodePath.join(root, PLANNING_DATA_GUIDE_PATH);
     mkdirSync(nodePath.dirname(projectGuide), { recursive: true });
     symlinkSync(outside, projectGuide);
     expect(() => prepareReviewPacket(root, 'plan-implementation', [target])).toThrow(
-      'Required planning data',
+      'required planning data',
     );
   });
 });

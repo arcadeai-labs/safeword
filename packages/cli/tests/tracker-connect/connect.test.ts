@@ -83,11 +83,12 @@ describe('connectTracker', () => {
     expect(logs.join('\n')).toMatch(/App|PAT/);
   });
 
-  it('writes linear provider + team and prints the Arcade handoff', async () => {
+  it('writes linear provider + team and says Linear cannot connect yet', async () => {
     await connectTracker(makeDependencies({ provider: 'linear', target: { team: 'ENG' } }));
     expect((readConfig().ticketBridge as { provider: string }).provider).toBe('linear');
     expect((readConfig().ticketBridge as { target: { team: string } }).target.team).toBe('ENG');
-    expect(logs.join('\n')).toMatch(/Arcade/i);
+    expect(logs.join('\n')).toContain('cannot connect Linear yet');
+    expect(logs.join('\n')).toContain('--issue <key>');
   });
 
   it('re-connecting a different provider leaves no stale provider', async () => {
