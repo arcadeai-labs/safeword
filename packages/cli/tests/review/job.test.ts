@@ -1867,6 +1867,8 @@ describe('durable review jobs', () => {
     const refactored = passed.replace('- [ ] REFACTOR', () => `- [x] REFACTOR ${green}`);
     writeFileSync(ledger, refactored);
     expect(reviewJobStatus(cwd, afterGreenId).data).toMatchObject({ status: 'approved' });
+    writeFileSync(ledger, passed.replace('[ ] REFACTOR', '[x] REFACTOR skip: no cleanup needed'));
+    expect(reviewJobStatus(cwd, afterGreenId).data).toMatchObject({ status: 'approved' });
     writeFileSync(
       ledger,
       refactored.replace(`GREEN ${green}`, () => `GREEN ${sha}`),

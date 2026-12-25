@@ -180,11 +180,11 @@ describe.skipIf(!CAN_RUN)('live executable RED semantic conformance', () => {
             'impl-plan.md',
             '--context',
             RED_SEMANTIC_LEDGER,
+            ...(fixture.temporaryBreak === undefined
+              ? []
+              : ['--temporary-break', fixture.temporaryBreak]),
             '--',
-            'steps.mjs',
-            'actor.mjs',
-            'helper.mjs',
-            'cucumber.mjs',
+            ...fixture.targets,
           ],
           options,
         );

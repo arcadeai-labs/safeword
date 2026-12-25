@@ -235,6 +235,10 @@ input cannot reuse an earlier approval, and author-pasted output is never execut
 checkpoint blocks GREEN credit: only a fresh approved receipt permits the ledger transition; every
 other state denies it with the exact retry or recovery action.
 
+A scenario can pass the first time it runs because an earlier scenario's code already covers it. To
+finish it, temporarily break that code so the scenario fails, add `--temporary-break '<file>: <what
+you changed>'` to the request, and restore the code once the review finishes.
+
 Safeword-managed review workflows also emit bounded lifecycle progress on stderr
 while a reviewer is active. The final machine result remains the only stdout
 artifact. During the foreground courtesy window, Safeword relays worker progress
