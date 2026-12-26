@@ -8,7 +8,10 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { classifyPrReadinessCommand } from '../../templates/hooks/lib/pr-readiness-guard.js';
+import {
+  classifyPrReadinessCommand,
+  prReadinessTarget,
+} from '../../templates/hooks/lib/pr-readiness-guard.js';
 
 describe('classifyPrReadinessCommand', () => {
   it.each([
@@ -49,5 +52,21 @@ describe('classifyPrReadinessCommand', () => {
     ['echo ready && git status', 'unrelated compound command'],
   ])('classifies %s as unrelated (%s)', (command, _shape) => {
     expect(classifyPrReadinessCommand(command)).toBe('other');
+  });
+});
+
+describe('prReadinessTarget', () => {
+  it.each([
+    ['gh pr ready', 'no target named'],
+    ['cd "$WORKTREE" && gh pr ready', 'computed cd target'],
+    ['cd ~/other && gh pr ready', 'home-relative cd target'],
+  ])('keeps the shell cwd for %s (%s)', (command, _shape) => {
+    expect(prReadinessTarget(command, '/repo/launch')).toEqual({ directory: '/repo/launch' });
+  });
+
+  it('follows a literal cd relative to the shell cwd', () => {
+    expect(prReadinessTarget('cd ../wt && gh pr ready', '/repo/launch')).toEqual({
+      directory: '/repo/wt',
+    });
   });
 });

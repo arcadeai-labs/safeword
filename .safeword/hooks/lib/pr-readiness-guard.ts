@@ -96,6 +96,114 @@ export function classifyPrReadinessCommand(command: string): PrReadinessCommand 
   return classification;
 }
 
+/** The pull request a `gh pr ready` names, with any repository option to look it up by. */
+function readySelector(words: string[]): { selector?: string; repository: string[] } {
+  const repository: string[] = [];
+  const positionals: string[] = [];
+  for (let index = 1; index < words.length; index += 1) {
+    const word = words[index] ?? '';
+    if (word === '--repo' || word === '-R') {
+      repository.push(word, words[index + 1] ?? '');
+      index += 1;
+    } else if (word.startsWith('--repo=') || /^-R.+/u.test(word)) {
+      repository.push(word);
+    } else if (!word.startsWith('-')) {
+      positionals.push(word);
+    }
+  }
+  // positionals: ['pr', 'ready', <selector>?]
+  return { selector: positionals[2], repository };
+}
+
+function run(
+  command: string,
+  arguments_: string[],
+  directory: string,
+  environment: NodeJS.ProcessEnv,
+): string | undefined {
+  try {
+    return execFileSync(command, arguments_, {
+      cwd: directory,
+      env: environment,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 10_000,
+    }).trim();
+  } catch {
+    return undefined;
+  }
+}
+
+/** The local worktree that has `branch` checked out, among `directory`'s repository's worktrees. */
+function worktreeForBranch(
+  directory: string,
+  branch: string,
+  environment: NodeJS.ProcessEnv,
+): string | undefined {
+  const listing = run('git', ['worktree', 'list', '--porcelain'], directory, environment);
+  let worktree: string | undefined;
+  for (const line of listing?.split('\n') ?? []) {
+    if (line.startsWith('worktree ')) worktree = line.slice('worktree '.length);
+    if (line === `branch refs/heads/${branch}`) return worktree;
+  }
+  return undefined;
+}
+
+/**
+ * Where a `gh pr ready` command's evidence lives: `directory` is the checkout to
+ * evaluate; `missingBranch` names a PR head branch no local worktree has checked out.
+ */
+export interface PrReadinessTarget {
+  directory?: string;
+  missingBranch?: string;
+}
+
+/**
+ * The checkout a `gh pr ready` command targets: the local worktree holding the
+ * PR's head branch, else the directory a leading literal `cd` moves to, else `cwd`.
+ * The PR is looked up through `gh pr view`. A directory already at the PR's head commit counts
+ * even with no branch checked out, as in Codex worktrees. When a number or URL cannot be looked
+ * up, the directory the command runs in stands.
+ */
+export function prReadinessTarget(
+  command: string,
+  cwd: string,
+  environment: NodeJS.ProcessEnv = process.env,
+): PrReadinessTarget {
+  let directory = cwd;
+  for (const segment of splitShellSegments(command)) {
+    const words = commandWords(segment);
+    if (words[0] === 'cd') {
+      const target = words[1];
+      // A computed or home-relative target is not knowable here; keep the shell cwd.
+      if (words.length !== 2 || target === undefined || /^[~-]|[$`]/u.test(target))
+        return { directory: cwd };
+      directory = nodePath.resolve(directory, target);
+      continue;
+    }
+    if (classifyArguments(words) !== 'ready') continue;
+    const { selector, repository } = readySelector(words);
+    if (selector === undefined) return { directory };
+    const isNumberOrUrl = /^\d+$|\/pull\/\d+/u.test(selector);
+    const namedBranch = isNumberOrUrl ? undefined : selector.replace(/^[^:]+:/u, '');
+    const fields = ['--json', 'headRefName,headRefOid', '--jq', '.headRefName + " " + .headRefOid'];
+    const pullRequest = run(
+      'gh',
+      ['pr', 'view', selector, ...repository, ...fields],
+      directory,
+      environment,
+    );
+    const [branch = namedBranch, head] = pullRequest?.split(' ') ?? [];
+    if (!branch) return { directory };
+    const worktree = worktreeForBranch(directory, branch, environment);
+    if (worktree !== undefined) return { directory: worktree };
+    const isAtHead =
+      head !== undefined && run('git', ['rev-parse', 'HEAD'], directory, environment) === head;
+    return isAtHead ? { directory } : { missingBranch: branch };
+  }
+  return { directory: cwd };
+}
+
 export interface PrReadinessVerdict {
   ok: boolean;
   reason?: string;
