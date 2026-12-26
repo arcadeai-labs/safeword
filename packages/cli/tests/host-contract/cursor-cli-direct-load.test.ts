@@ -142,6 +142,12 @@ it('Grok startup reports a minor release without upgrading, staging or committin
       additionalContext: expect.stringContaining('v1.1.0 available'),
     },
   });
+  expect(
+    deliver('SessionStart', project, undefined, 0, {
+      plugin: nodePath.join(root, 'plugin'),
+      session: 'second',
+    }).contexts.join(' '),
+  ).not.toContain('v1.1.0 available');
   expect(git('rev-parse', 'HEAD')).toBe(head);
   expect(git('status', '--porcelain')).toBe('');
 });

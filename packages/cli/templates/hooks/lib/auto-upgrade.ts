@@ -151,6 +151,19 @@ export function toCodexSessionStartResponse({
   return { exitCode: 0, stdout: `${JSON.stringify(output)}\n` };
 }
 
+// Share one notice across projects and simultaneous sessions, independently
+// of registry refreshes. An unwritable cache must not block startup.
+function claimUpdateNotice(cacheRoot: string, version: string): boolean {
+  const notices = nodePath.join(cacheRoot, 'safeword', 'notices');
+  try {
+    mkdirSync(notices, { recursive: true });
+    writeFileSync(nodePath.join(notices, version), '', { flag: 'wx' });
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== 'EEXIST';
+  }
+}
+
 // Retain the installed hook's entry point, but never change the project at startup.
 export async function runAutoUpgrade({
   projectDir,
@@ -205,6 +218,9 @@ export async function runAutoUpgrade({
     if (age.state === 'unknown' || age.state === 'cooling') {
       return { kind: 'skipped', reason: `release age ${age.state}` };
     }
+  }
+  if (!claimUpdateNotice(cacheRoot, latest)) {
+    return { kind: 'skipped', reason: 'release already announced' };
   }
   return {
     kind: 'notify',
