@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { realpathSync } from 'node:fs';
 import nodePath from 'node:path';
 import process from 'node:process';
 
@@ -21,7 +23,22 @@ export function resolveSafeIntegerEnvironmentVariable(name, fallback, minimum, a
   return isValid ? Math.max(parsed, minimum) : fallback;
 }
 
-/** Machine-wide default lock path shared by every checkout. */
-export function defaultLockDirectory(temporaryRoot) {
-  return nodePath.join(temporaryRoot, 'safeword-test-locks', 'safeword-package-test.lock');
+/**
+ * Default lock path for one checkout. Only runs in the same checkout share a `dist/` build and
+ * package snapshot, so other checkouts and worktrees get their own lock (#9870). Point every
+ * checkout at one SAFEWORD_TEST_LOCK_DIR to serialize them machine-wide instead.
+ *
+ * The native realpath also returns the on-disk letter case; the JS one keeps the caller's casing,
+ * which would split one checkout across two locks on case-insensitive volumes.
+ */
+export function defaultLockDirectory(temporaryRoot, checkoutRoot) {
+  const checkoutKey = createHash('sha256')
+    .update(realpathSync.native(checkoutRoot))
+    .digest('hex')
+    .slice(0, 16);
+  return nodePath.join(
+    temporaryRoot,
+    'safeword-test-locks',
+    `safeword-package-test-${checkoutKey}.lock`,
+  );
 }
