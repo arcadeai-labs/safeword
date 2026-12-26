@@ -14,7 +14,11 @@ type LockFile = {
   startedAt: number;
 };
 
-function resolveGitCommonDirectory({ projectDir }: { projectDir: string }): string | undefined {
+export function resolveGitCommonDirectory({
+  projectDir,
+}: {
+  projectDir: string;
+}): string | undefined {
   try {
     const output = execFileSync('git', ['rev-parse', '--git-common-dir'], {
       cwd: projectDir,
