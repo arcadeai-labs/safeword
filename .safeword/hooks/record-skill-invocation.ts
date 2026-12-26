@@ -95,16 +95,24 @@ function recordAudit(root: string, session: string, log: string, verdict?: Audit
   if (!inputs && !verdict) return '';
   if (!inputs) throw new Error('Resume the feature ticket before completing its audit.');
   const { scope, path } = inputs;
+  const entries = existsSync(log) ? readFileSync(log, 'utf8').split(/\r?\n/u) : [];
+  let start;
+  try {
+    start = latestAudit(entries, scope.ticket);
+  } catch (error) {
+    // A damaged entry cannot authorize a verdict or prevent a fresh start.
+    if (!(error instanceof SyntaxError)) throw error;
+  }
+  const inProgress =
+    start?.session === session &&
+    !start.scope.verdict &&
+    start.scope.base === scope.base &&
+    start.scope.head === scope.head &&
+    start.scope.report === scope.report;
+  // Claude can expand the inline command and then run its fallback.
+  if (!verdict && inProgress) return;
   if (verdict) {
-    const entries = existsSync(log) ? readFileSync(log, 'utf8').split(/\r?\n/u) : [];
-    const start = latestAudit(entries, scope.ticket);
-    if (
-      start?.session !== session ||
-      start.scope.verdict ||
-      start.scope.base !== scope.base ||
-      start.scope.head !== scope.head ||
-      start.scope.report !== scope.report
-    )
+    if (!inProgress)
       throw new Error(
         'No matching audit is in progress. Run /audit on the current commit and verification report.',
       );
@@ -118,7 +126,7 @@ export function recordSkillInvocation(
   projectDirectory: string,
   skillName: string,
   sessionId?: string,
-): boolean {
+): 'recorded' | 'in-progress' | 'missing-identity' {
   if (!SKILL_NAME_PATTERN.test(skillName)) {
     throw new Error(`Invalid skill name "${skillName}"`);
   }
@@ -132,7 +140,7 @@ export function recordSkillInvocation(
   });
   if (proofSessionKey === undefined) {
     // Runtimes without a compatible run identity cannot produce gate proof.
-    return false;
+    return 'missing-identity';
   }
 
   const namespaceRoot = resolveNamespaceRoot(projectDirectory);
@@ -144,12 +152,13 @@ export function recordSkillInvocation(
     skillName === 'audit' || verdict
       ? recordAudit(projectDirectory, proofSessionKey, log, verdict)
       : '';
+  if (scope === undefined) return 'in-progress';
   appendFileSync(
     log,
     `${new Date().toISOString()} ${proofSessionKey} ${skillName}${scope}\n`,
     'utf8',
   );
-  return true;
+  return 'recorded';
 }
 
 if (import.meta.main) {
