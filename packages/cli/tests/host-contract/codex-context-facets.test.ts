@@ -26,7 +26,6 @@ const intended = [
     'hooks/prompt-retro-nudge.ts',
     'UserPromptSubmit',
   ],
-  ['codex.prompt-context', 'prompt.timestamp', 'hooks/prompt-timestamp.ts', 'UserPromptSubmit'],
 ] as const;
 
 function selected(current: RegistrationReport) {
@@ -34,10 +33,10 @@ function selected(current: RegistrationReport) {
     intended.some(([id]) => id === row.composition_id),
   );
 }
-it('relates six independently intended Codex context facets without whole-adopting them', () => {
+it('relates five independently intended Codex context facets without whole-adopting them', () => {
   const current = registrationFixture('all').report(),
     rows = selected(current);
-  expect(rows, 'CODEX_CONTEXT_FACETS_MISSING').toHaveLength(6);
+  expect(rows, 'CODEX_CONTEXT_FACETS_MISSING').toHaveLength(5);
   expect(
     rows.map(row => [
       row.composition_id,
@@ -93,7 +92,7 @@ it.each([
     }),
   );
   writeFileSync(path, original);
-  expect(selected(report())).toHaveLength(6);
+  expect(selected(report())).toHaveLength(5);
 });
 
 it.each([
@@ -115,12 +114,6 @@ it.each([
     'runClaudeHookAsCodex(claudeHookPath, input)',
     'feedback.language-skill',
   ],
-  [
-    'src/commands/codex-hook.ts',
-    "'prompt-timestamp.ts',",
-    "'prompt-questions.ts',",
-    'prompt.timestamp',
-  ],
 ] as const)(
   'rejects actual relay/owner bypass %s for %s and repairs',
   (relative, before, after, behavior) => {
@@ -141,7 +134,7 @@ it.each([
     );
     expect(selected(current).some(row => row.behavior_id === behavior)).toBe(false);
     writeFileSync(path, original);
-    expect(selected(report())).toHaveLength(6);
+    expect(selected(report())).toHaveLength(5);
   },
 );
 it.each([
@@ -167,5 +160,5 @@ it.each([
     expect.objectContaining({ code: 'HOST_CONTRACT_FACET_SOURCE_MISSING' }),
   );
   writeFileSync(path, original);
-  expect(selected(report())).toHaveLength(6);
+  expect(selected(report())).toHaveLength(5);
 });

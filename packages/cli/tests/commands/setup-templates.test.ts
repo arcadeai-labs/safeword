@@ -68,21 +68,6 @@ describe('Legacy project template bundling', () => {
     expect(mdFiles.length).toBeGreaterThan(0);
   });
 
-  it('should install review prompts to .safeword/prompts/', () => {
-    createTypeScriptPackageJson(temporaryDirectory);
-    initGitRepo(temporaryDirectory);
-
-    prepareLegacyProject(temporaryDirectory);
-
-    expect(fileExists(temporaryDirectory, '.safeword/prompts')).toBe(true);
-
-    const promptsDirectory = nodePath.join(temporaryDirectory, '.safeword/prompts');
-    const mdFiles = readdirSync(promptsDirectory).filter(f => f.endsWith('.md'));
-
-    // Should have 2 review prompts
-    expect(mdFiles.length).toBeGreaterThan(0);
-  });
-
   it('should converge a re-run and preserve user content', () => {
     createTypeScriptPackageJson(temporaryDirectory);
     initGitRepo(temporaryDirectory);

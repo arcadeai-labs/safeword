@@ -79,7 +79,6 @@ describe('convergent setup', () => {
     });
 
     expect(result.state).toBe('failed');
-    expect(readProjectConfig(directory).architectureDocEnforcement).toBe(false);
   });
 
   it('creates a local public-retro project identity on first setup', async () => {

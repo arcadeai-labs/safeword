@@ -1575,12 +1575,9 @@ describe('Reconcile - Reconciliation Engine', () => {
       };
       // User's customization survives reconcile/upgrade...
       expect(result.mcpServers.context7).toEqual(customContext7);
-      // Missing defaults are still injected.
-      expect(result.mcpServers.playwright).toBeDefined();
-      expect(result.mcpServers.openalex).toEqual({
-        type: 'http',
-        url: 'https://mcp.openalex.org/mcp',
-      });
+      // Playwright is gated on projectType.playwright; openalex is retired.
+      expect(result.mcpServers.playwright).toBeUndefined();
+      expect(result.mcpServers.openalex).toBeUndefined();
     });
 
     it('should preserve unrelated user MCP servers on upgrade (#255)', async () => {
@@ -1601,10 +1598,10 @@ describe('Reconcile - Reconciliation Engine', () => {
       };
       expect(result.mcpServers.acme).toEqual(customServer);
       expect(result.mcpServers.context7).toBeDefined();
-      expect(result.mcpServers.playwright).toBeDefined();
+      expect(result.mcpServers.playwright).toBeUndefined();
     });
 
-    it('should seed default MCP servers when none are present (#255)', async () => {
+    it('should seed context7 only by default and add playwright when detected (#255)', async () => {
       const { reconcile } = await import('../src/reconcile.js');
       const { SAFEWORD_SCHEMA } = await import('../src/schema.js');
       const { MCP_SERVERS } = await import('../src/utils/install.js');
@@ -1617,7 +1614,15 @@ describe('Reconcile - Reconciliation Engine', () => {
       const result = JSON.parse(
         readFileSync(nodePath.join(temporaryDirectory, '.mcp.json'), 'utf8'),
       ) as { mcpServers: Record<string, unknown> };
-      expect(result.mcpServers).toEqual(MCP_SERVERS);
+      expect(result.mcpServers).toEqual({ context7: MCP_SERVERS.context7 });
+
+      const playwrightContext = createContext();
+      playwrightContext.projectType.playwright = true;
+      await reconcile(SAFEWORD_SCHEMA, 'upgrade', playwrightContext);
+      const withPlaywright = JSON.parse(
+        readFileSync(nodePath.join(temporaryDirectory, '.mcp.json'), 'utf8'),
+      ) as { mcpServers: Record<string, unknown> };
+      expect(withPlaywright.mcpServers).toEqual(MCP_SERVERS);
     });
 
     it('should not rewrite .mcp.json when servers are already correct (#255)', async () => {
@@ -1634,8 +1639,6 @@ describe('Reconcile - Reconciliation Engine', () => {
           mcpServers: {
             acme: { command: 'bunx', args: ['@acme/custom-mcp@latest'] },
             context7: { url: 'https://mcp.context7.com/mcp' },
-            playwright: { command: 'bunx', args: ['@playwright/mcp@latest'] },
-            openalex: { type: 'http', url: 'https://mcp.openalex.org/mcp' },
           },
         },
         undefined,

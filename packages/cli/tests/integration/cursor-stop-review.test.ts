@@ -34,10 +34,6 @@ const TEMPLATE_CURSOR_STOP = nodePath.join(
 const CONVERSATION_ID = 'conv-quiet-implement';
 const MARKER_FILE = `/tmp/safeword-cursor-edited-cursor-${CONVERSATION_ID}`;
 
-function generatedArchitectureDocument(fingerprint: string): string {
-  return `---\ngenerator: safeword-architecture\nfingerprint: ${fingerprint}\n---\n\n# Architecture\n`;
-}
-
 function moveArchitectureFingerprint(cwd: string): void {
   const baseBranch = execSync('git branch --show-current', { cwd, encoding: 'utf8' }).trim();
   execSync('git checkout -q -b feature-architecture-drift', { cwd, stdio: 'pipe' });
@@ -45,11 +41,7 @@ function moveArchitectureFingerprint(cwd: string): void {
     cwd,
     stdio: 'pipe',
   });
-  writeTestFile(
-    cwd,
-    '.safeword-project/architecture.generated.md',
-    generatedArchitectureDocument('moved-fp'),
-  );
+  writeTestFile(cwd, 'src/new-module/index.ts', 'export const added = 1;\n');
 }
 
 function buildProject(phase: string, options: { architectureDrift?: boolean } = {}): string {
@@ -58,11 +50,7 @@ function buildProject(phase: string, options: { architectureDrift?: boolean } = 
   initGitRepo(cwd);
   writeTestFile(cwd, '.safeword/SAFEWORD.md', '# Safeword\n');
   writeTestFile(cwd, 'ARCHITECTURE.md', '# Architecture\n\nHuman narrative.\n');
-  writeTestFile(
-    cwd,
-    '.safeword-project/architecture.generated.md',
-    generatedArchitectureDocument('base-fp'),
-  );
+  writeTestFile(cwd, 'src/existing/index.ts', 'export const base = 1;\n');
   writeTestFile(
     cwd,
     '.safeword-project/tickets/JENFZX-demo/ticket.md',

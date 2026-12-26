@@ -25,7 +25,6 @@ const defaultLane = filesFor(
 // Measured at load ~6 (ticket 96WAFM): these five hook suites alone took ~120 s of the lane's
 // ~190 s of work and pushed `test:done` past the Stop hook's 60 s cap.
 const MEASURED_HEAVY_SUITES = [
-  'tests/hooks/pre-tool-architecture-stage.test.ts',
   'tests/hooks/lint-go-context.test.ts',
   'tests/hooks/resolve-verify-ticket.test.ts',
   'tests/hooks/lint-config-fallback.test.ts',

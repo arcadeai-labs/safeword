@@ -176,10 +176,9 @@ describe('Test Suite 2: Setup - Core Files', () => {
 
       const config = readSafewordConfig(temporaryDirectory);
       expect(config.installedPacks).toContain('python');
-      expect(config.architectureDocEnforcement).toBe(false);
     });
 
-    it('defaults architecture-doc enforcement off and records packs in a partial config', async () => {
+    it('records packs in a partial config', async () => {
       createTypeScriptProjectReadyForSetup(temporaryDirectory);
       writeTestFile(temporaryDirectory, 'pyproject.toml', `[project]\nname = "test"\n`);
       writeTestFile(temporaryDirectory, '.safeword/config.json', JSON.stringify({}));
@@ -191,11 +190,10 @@ describe('Test Suite 2: Setup - Core Files', () => {
       });
 
       const config = readSafewordConfig(temporaryDirectory);
-      expect(config.architectureDocEnforcement).toBe(false);
       expect(config.installedPacks).toContain('python');
     });
 
-    it('preserves the legacy default for an already-installed project', async () => {
+    it('records detected packs for an already-installed project', async () => {
       createTypeScriptProjectReadyForSetup(temporaryDirectory);
       writeTestFile(
         temporaryDirectory,
@@ -213,10 +211,9 @@ describe('Test Suite 2: Setup - Core Files', () => {
       const config = readSafewordConfig(temporaryDirectory);
       expect(result.exitCode).toBe(0);
       expect(config.installedPacks).toContain('typescript');
-      expect(config.architectureDocEnforcement).toBeUndefined();
     });
 
-    it('preserves the legacy default when an installed project has no config', async () => {
+    it('creates config when an installed project has no config', async () => {
       createTypeScriptProjectReadyForSetup(temporaryDirectory);
       writeTestFile(temporaryDirectory, '.safeword/version', '0.82.0\n');
       initGitRepo(temporaryDirectory);
@@ -229,7 +226,6 @@ describe('Test Suite 2: Setup - Core Files', () => {
       const config = readSafewordConfig(temporaryDirectory);
       expect(result.exitCode).toBe(0);
       expect(config.installedPacks).toContain('typescript');
-      expect(config.architectureDocEnforcement).toBeUndefined();
     });
   });
 });

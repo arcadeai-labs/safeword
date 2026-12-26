@@ -1,6 +1,6 @@
 # Safeword Architecture
 
-Safeword targets Claude Code, Grok Build, Codex, and OpenCode. The [Grok Build decision](.project/architecture-decisions/shared-host-contracts.md#grok-build-local-delivery) covers the planned local Cursor replacement. The [generated package map](.project/architecture.generated.md) tracks workspace dependencies. The [CLI module map](packages/cli/architecture.generated.md) describes what each module does.
+Safeword targets Claude Code, Grok Build, Codex, and OpenCode. The [Grok Build decision](.project/architecture-decisions/shared-host-contracts.md#grok-build-local-delivery) covers the planned local Cursor replacement.
 
 ## Table of Contents
 
@@ -28,9 +28,9 @@ The CLI owns project configuration. Retrospective collection, transfer, and rela
 
 ### [Retro relay boundary](.project/architecture/monorepo-structure.md#retro-relay-boundary)
 
-## Generated State and Human Decisions
+## Human Architecture Decisions
 
-Generated indexes describe the source tree. Maintainers own this overview and the linked decision records, including which decisions replaced earlier ones.
+Maintainers own this overview and the linked decision records, including system boundaries, architectural invariants, and which decisions replaced earlier ones.
 
 [Who maintains each record](.project/architecture/generated-state-and-human-decisions.md)
 

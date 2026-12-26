@@ -240,13 +240,13 @@ describe('audit documentation source guidance', () => {
   });
 
   it.each(AUDIT_SURFACES)(
-    '%s leaves generated inventory out of narrative requirements',
+    '%s keeps directory-census inventory out of narrative requirements',
     relativePath => {
       const content = readAuditSurface(relativePath);
 
-      expect(content).toContain('generated document owns the structural inventory');
-      expect(content).toContain('Drifted layer→dir (error)');
-      expect(content).toContain('[E007] Drifted layer→dir');
+      expect(content).toContain('Coarse map & invariants, not a directory census:');
+      expect(content).toContain('Architecture broken path:');
+      expect(content).toContain('Structural unit changes:');
       expect(content).not.toContain('Missing (error)');
       expect(content).not.toContain('[E006] Structural gap');
       expect(content).not.toContain('Drifted layer→dir (warn)');

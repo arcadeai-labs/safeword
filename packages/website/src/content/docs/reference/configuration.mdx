@@ -346,15 +346,14 @@ All keys live in `.safeword/config.json`. Review policy defaults to `prefer`,
 including when the file is absent, unreadable or malformed. Individual settings
 apply their documented validation and defaults.
 
-| Key                                       | Default                   | Effect                                                                                                                                                                                              |
-| ----------------------------------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `autoUpgrade`                             | `true`                    | Session start applies patch and minor Safeword upgrades and only notifies about majors. `false`, the `SAFEWORD_NO_AUTO_UPGRADE` environment variable, or `CI` disables it.                          |
-| `architectureDocEnforcement`              | `false` on fresh installs | When `true` (or absent on older installs), the commit hook restages a stale generated architecture doc and `safeword project architecture --check` fails on drift. Explicit generation always runs. |
-| `testExecution`                           | `local`                   | `local` or `remote-preferred` for `safeword project test`; a git-ignored `.safeword/config.local.json` can set a personal preference, and `--execution` overrides both.                             |
-| `remoteTest.setupCommand`                 | —                         | Setup command for the managed remote-test workflow (`safeword project test-execution remote setup`).                                                                                                |
-| `selfReport.capture` / `surface` / `file` | `true` / `true` / `false` | Capture sanitized Safeword failures and surface them at Stop. Set `file: true` to also post them and retro findings as public GitHub issues on `arcadeai-labs/safeword` from your GitHub account.   |
-| `publicRetrospectiveCollection`           | `true`                    | Send sanitized retro findings to Safeword's collector. Toggle with `safeword project public-retros off\|on`.                                                                                        |
-| `projectUUID`                             | generated at install      | Random project identifier sent with public retros; contains no account or machine identity.                                                                                                         |
+| Key                                       | Default                   | Effect                                                                                                                                                                                            |
+| ----------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `autoUpgrade`                             | `true`                    | Session start applies patch and minor Safeword upgrades and only notifies about majors. `false`, the `SAFEWORD_NO_AUTO_UPGRADE` environment variable, or `CI` disables it.                        |
+| `testExecution`                           | `local`                   | `local` or `remote-preferred` for `safeword project test`; a git-ignored `.safeword/config.local.json` can set a personal preference, and `--execution` overrides both.                           |
+| `remoteTest.setupCommand`                 | —                         | Setup command for the managed remote-test workflow (`safeword project test-execution remote setup`).                                                                                              |
+| `selfReport.capture` / `surface` / `file` | `true` / `true` / `false` | Capture sanitized Safeword failures and surface them at Stop. Set `file: true` to also post them and retro findings as public GitHub issues on `arcadeai-labs/safeword` from your GitHub account. |
+| `publicRetrospectiveCollection`           | `true`                    | Send sanitized retro findings to Safeword's collector. Toggle with `safeword project public-retros off\|on`.                                                                                      |
+| `projectUUID`                             | generated at install      | Random project identifier sent with public retros; contains no account or machine identity.                                                                                                       |
 
 ## Customizing Without Losing Upgrades
 
@@ -403,7 +402,7 @@ The `paths` object also supports per-file overrides — `principles`, `personas`
 
 Persona headers may carry an explicit short code, for example `## Platform Operator (PO)`. Automatic codes use **3–4 letters** (`Platform Operator` → `PLO`); explicit overrides may use **2–4 letters**. Carry the resolved code unchanged through JTBD ids and Gherkin lineage (`oauth-flow.PO1.R1`). Safeword still accepts existing explicit 5–6 character codes and resolves former derived aliases, so upgrading does not require renaming historical specs or scenarios.
 
-Two directory keys, `features` and `steps`, point the BDD acceptance lane at relocated (or host-owned) directories. Unlike the per-file overrides they **augment** the defaults rather than replace them: `safeword project codify`, `safeword project lint-gherkin`, and the `safeword doctor` spec gate read the configured `features` directory _in addition to_ root `features/` and the workspace-package conventions, and the scaffolded `cucumber.mjs` runner reads both keys (`steps` matters only to the runner, for relocated TypeScript step definitions). Set them when your acceptance suite lives elsewhere (e.g. `tests/behaviors` + `tests/steps`), including when install detected an existing cucumber harness and skipped the starter lane:
+Two directory keys, `features` and `steps`, point the BDD acceptance lane at relocated (or host-owned) directories. Unlike the per-file overrides they **augment** the defaults rather than replace them: `safeword project lint-gherkin` and the `safeword doctor` spec gate read the configured `features` directory _in addition to_ root `features/` and the workspace-package conventions, and the scaffolded `cucumber.mjs` runner reads both keys (`steps` matters only to the runner, for relocated TypeScript step definitions). Set them when your acceptance suite lives elsewhere (e.g. `tests/behaviors` + `tests/steps`), including when install detected an existing cucumber harness and skipped the starter lane:
 
 ```json
 {
@@ -450,7 +449,7 @@ For adopted host harnesses with a house style, `bdd.conventions` points at a con
 }
 ```
 
-When set, `safeword project codify` prints a pointer to the doc alongside its output, and the installed BDD skill prose directs agents to read and follow it over safeword's defaults. Safeword never parses or validates the doc — it lives next to the harness and is maintained by whoever maintains the harness, so it cannot drift the way conventions transcribed into skill prose do.
+When set, the installed BDD skill prose directs agents to read and follow it over safeword's defaults. Safeword never parses or validates the doc — it lives next to the harness and is maintained by whoever maintains the harness, so it cannot drift the way conventions transcribed into skill prose do.
 
 `surfaces.md` is optional project knowledge for BDD. Use it for recurring product, agent, runtime, protocol, client, or deployment contexts where behavior must keep working, such as Claude Code, OpenAI Codex, Cursor, web, mobile, MCP, cloud service, or self-hosted deployments. Keep one-off contexts in a feature spec's `## Surfaces` section unless they recur across tickets, are ambiguous enough to drift, or are important enough that missing them would leave a context untested. When a spec lists affected surfaces, saved `.feature` scenarios should cover them with `@surface.<slug>` tags or explicit `skip:` reasons.
 

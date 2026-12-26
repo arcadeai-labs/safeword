@@ -993,12 +993,7 @@ async function runPostToolUse(projectDirectory: string): Promise<void> {
 
 async function runUserPromptSubmit(projectDirectory: string): Promise<void> {
   const rawInput = await readStdin();
-  const timestamp = runPackagedHook(
-    'prompt-timestamp.ts',
-    rawInput,
-    projectDirectory,
-  ).stdout.trim();
-  const contexts = timestamp ? [timestamp] : [];
+  const contexts: string[] = [];
   if (hasSafewordProjectMarker(projectDirectory)) {
     const input = parseCodexHookInput(rawInput);
     const handoff = await codexScenarioEvent(projectDirectory, {

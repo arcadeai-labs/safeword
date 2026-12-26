@@ -4,7 +4,7 @@ How to write Claude Skills that are discoverable, effective, and production-read
 
 **Source:** [Claude Code Skills Documentation](https://code.claude.com/docs/en/skills)
 
-**Related:** [LLM Writing Guide](../../.safeword/guides/llm-writing-guide.md) for general principles
+**Related:** [Context Files Guide](../../.safeword/guides/context-files-guide.md) for LLM writing principles
 
 ---
 

@@ -33,10 +33,10 @@ it('joins four Codex composed outer registrations without upgrading their facets
     rows.map((row: { composition_id: string; event: string }) => [row.composition_id, row.event]),
     'COMPOSED_OUTER_ACCOUNTING_MISSING',
   ).toEqual(intended);
-  expect(current.data.handler_facets).toHaveLength(19);
+  expect(current.data.handler_facets).toHaveLength(18);
   expect(current.data).toMatchObject({ inventory_complete: true, admission_eligible: false });
   expect(rows.map((row: { facet_behaviors: string[] }) => row.facet_behaviors.length)).toEqual([
-    1, 3, 2, 3,
+    1, 3, 1, 3,
   ]);
   for (const row of rows)
     expect(

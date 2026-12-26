@@ -472,13 +472,10 @@ export const SETTINGS_HOOKS = {
     hook(`bun ${HOOKS_DIR}/session-safeword-context.ts --agent=claude`),
     hook(`bun ${HOOKS_DIR}/session-version.ts`),
     hook(`bun ${HOOKS_DIR}/session-lint-check.ts`),
-    hook(`bun ${HOOKS_DIR}/session-architecture-heal.ts`),
-    hook(`bun ${HOOKS_DIR}/session-start-reentry.ts`),
     matchedHook('compact', `bun ${HOOKS_DIR}/session-compact-context.ts`),
   ],
   UserPromptSubmit: [
     hook(`bun ${HOOKS_DIR}/scenario-handoff.ts`),
-    hook(`bun ${HOOKS_DIR}/prompt-timestamp.ts`),
     hook(`bun ${HOOKS_DIR}/prompt-questions.ts`),
     // Cloud-retro filing nudge (BNGK9W): when the async Stop hook spooled unfiled
     // drafts (REST 401 in cloud), surface one factual line so the agent files them.
@@ -486,7 +483,6 @@ export const SETTINGS_HOOKS = {
   ],
   Stop: [
     hook(`bun ${HOOKS_DIR}/stop-quality.ts`, COMPLETION_HOOK_TIMEOUT_SECONDS),
-    hook(`bun ${HOOKS_DIR}/stop-reentry.ts`),
     // Retro filing gate (#628/GH628F): when earlier async extraction left unfiled
     // drafts spooled (REST 401 in cloud), block the stop ONCE (attempt-capped) with
     // the sanctioned continuation that dispatches the safeword-retro-filer subagent.
@@ -509,14 +505,6 @@ export const SETTINGS_HOOKS = {
     // core.bare=true race (anthropics/claude-code#58345). `if` filters at the
     // config level so non-git Bash calls incur zero hook-process spawn.
     matchedHookWithIf('Bash', 'Bash(git *)', `bash ${HOOKS_DIR}/pre-tool-git-bare-fix.sh`),
-    // Commit-time auto-fix: regenerate + stage a stale architecture doc into the
-    // in-flight commit (ticket FPV0E4). `if` scopes the spawn to `git commit`, so
-    // other Bash calls incur zero overhead; the hook re-checks the command too.
-    matchedHookWithIf(
-      'Bash',
-      'Bash(git commit*)',
-      `bun ${HOOKS_DIR}/pre-tool-architecture-stage.ts`,
-    ),
     // Warn (never block) before a checkout/switch to a branch behind its upstream,
     // so "catch up to main" doesn't silently serve stale content (#366). `if`
     // scopes the spawn to checkout/switch; the hook re-parses the target.
