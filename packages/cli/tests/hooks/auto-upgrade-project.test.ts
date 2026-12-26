@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -79,6 +79,26 @@ describe('auto-upgrade project (#5467)', () => {
     await expect(check(worktree)).resolves.toMatchObject({ kind: 'skipped' });
     options.env.XDG_CACHE_HOME = nodePath.join(root, 'another-user');
     await expect(check(launch)).resolves.toMatchObject({ kind: 'notify' });
+  });
+
+  it('reads the version from package.json when the project keeps no version file', async () => {
+    rmSync(nodePath.join(worktree, '.safeword/version'));
+    writeFileSync(
+      nodePath.join(worktree, 'package.json'),
+      '{"devDependencies":{"safeword":"^1.0.0"}}\n',
+    );
+    const now = Date.now();
+    const check = (latestVersion: string) =>
+      runAutoUpgrade({
+        projectDir: worktree,
+        env: { XDG_CACHE_HOME: nodePath.join(root, latestVersion) },
+        now: () => now,
+        fetchLatestFromNpm: () =>
+          Promise.resolve({ latestVersion, publishedAt: now - 30 * DAY_MS, checkedAt: now }),
+      });
+
+    expect(await check('1.1.0')).toMatchObject({ kind: 'notify' });
+    expect(await check('1.0.0')).toMatchObject({ reason: 'latest is not newer' });
   });
 
   it('respects project and environment opt-outs before checking for updates', async () => {

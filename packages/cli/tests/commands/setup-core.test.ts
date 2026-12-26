@@ -61,9 +61,9 @@ describe('Test Suite 2: Setup - Core Files', () => {
       // Core structure
       expect(fileExists(temporaryDirectory, '.safeword')).toBe(true);
       expect(fileExists(temporaryDirectory, '.safeword/enrolled')).toBe(true);
-      // No selected host reads a project handbook copy; native plugins ship their own.
+      // No selected host reads a project handbook or version; native plugins ship their own.
       expect(fileExists(temporaryDirectory, '.safeword/SAFEWORD.md')).toBe(false);
-      expect(fileExists(temporaryDirectory, '.safeword/version')).toBe(true);
+      expect(fileExists(temporaryDirectory, '.safeword/version')).toBe(false);
 
       // Subdirectories
       expect(fileExists(temporaryDirectory, '.safeword/guides')).toBe(false);
@@ -72,18 +72,6 @@ describe('Test Suite 2: Setup - Core Files', () => {
       expect(fileExists(temporaryDirectory, '.agents/skills/safeword-plugin-setup/SKILL.md')).toBe(
         false,
       );
-    });
-
-    it('should write CLI version to .safeword/version', async () => {
-      createTypeScriptProjectReadyForSetup(temporaryDirectory);
-      initGitRepo(temporaryDirectory);
-
-      await runCli(['install', '--agents', 'none'], { cwd: temporaryDirectory });
-
-      const version = readTestFile(temporaryDirectory, '.safeword/version').trim();
-      // Should be semver format.
-
-      expect(version).toMatch(/^\d{1,4}\.\d{1,4}\.\d{1,4}[-+\w.]{0,80}$/);
     });
   });
 

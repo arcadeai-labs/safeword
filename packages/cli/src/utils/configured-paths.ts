@@ -68,6 +68,8 @@ const CONFIG_SUBPATH = ['.safeword', 'config.json'];
 export const SAFEWORD_ENROLLMENT_MARKER = '.safeword/enrolled';
 /** Project copy of the handbook, read only by project-delivered hosts. */
 export const PROJECT_HANDBOOK_PATH = '.safeword/SAFEWORD.md';
+/** Safeword version for hooks copied into the project; host plugins carry their own. */
+export const PROJECT_VERSION_PATH = '.safeword/version';
 /**
  * Pre-marker enrollment evidence. Older installs only carry the project
  * handbook copy; plugin-mode upgrades replace it with the dedicated marker.
