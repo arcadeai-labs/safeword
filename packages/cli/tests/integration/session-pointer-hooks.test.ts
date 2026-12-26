@@ -19,9 +19,6 @@ import { createTemporaryDirectory, removeTemporaryDirectory, TIMEOUT_QUICK } fro
 const HOOKS = nodePath.resolve(import.meta.dirname, '../../templates/hooks');
 const DOGFOOD_HOOKS = nodePath.resolve(import.meta.dirname, '../../../../.safeword/hooks');
 const DOGFOOD_AUTO_UPGRADE = nodePath.join(DOGFOOD_HOOKS, 'session-auto-upgrade.ts');
-/** Installed hook files written at install time, with no template counterpart. */
-const INSTALL_GENERATED = new Set(['lib/owned-paths.ts']);
-
 /**
  * Every hook file the installed entrypoint loads through relative imports,
  * as paths relative to the hooks directory.
@@ -138,24 +135,27 @@ describe('session-level hooks follow the session pointer (#5467)', () => {
     // A fresh update cache naming a major release makes the hook report it
     // without any network access.
     writeFileSync(nodePath.join(repoB, '.safeword', 'version'), '1.0.0\n');
+    const cacheHome = nodePath.join(root, 'cache');
+    mkdirSync(nodePath.join(cacheHome, 'safeword'), { recursive: true });
     writeFileSync(
-      nodePath.join(repoB, '.safeword', '.update-cache.json'),
+      nodePath.join(cacheHome, 'safeword', 'update.json'),
       JSON.stringify({ latestVersion: '99.0.0', checkedAt: Date.now() }),
     );
     // A real session: not under CI (auto-upgrade stays off in CI), not opted
     // out, and not a native-plugin run.
-    const environment: NodeJS.ProcessEnv = { ...process.env, CLAUDE_PROJECT_DIR: launch };
+    const environment: NodeJS.ProcessEnv = {
+      ...process.env,
+      CLAUDE_PROJECT_DIR: launch,
+      XDG_CACHE_HOME: cacheHome,
+    };
     delete environment.SAFEWORD_PLUGIN_CLI;
     delete environment.CI;
     delete environment.SAFEWORD_NO_AUTO_UPGRADE;
 
-    // The installed copy runs, because the hook imports a file generated at
-    // install. Every other file it loads must be byte-identical to the
-    // shipped template, so this proves the template's behavior.
+    // Check the installed hook and all of its relative imports against the templates.
     const closure = installedImportClosure('session-auto-upgrade.ts');
     expect(closure).toContain('lib/project-directory.ts');
     for (const relative of closure) {
-      if (INSTALL_GENERATED.has(relative)) continue;
       expect(readFileSync(nodePath.join(DOGFOOD_HOOKS, relative), 'utf8'), relative).toBe(
         readFileSync(nodePath.join(HOOKS, relative), 'utf8'),
       );

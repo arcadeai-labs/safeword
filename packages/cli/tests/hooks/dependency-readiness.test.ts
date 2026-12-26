@@ -800,6 +800,35 @@ describe('dependency readiness hook support', () => {
     expect(getDependencyReadiness(projectDirectory).status).toBe('ready');
   });
 
+  it('keeps conflicting reinstall records stale across read-only A → B → A startups until recovery', () => {
+    writeBunProject();
+    markSafewordProject();
+    mkdirSync(path.join(projectDirectory, 'node_modules'));
+    const inputsA = getDependencyReadiness(projectDirectory);
+    writeInstallMarker(projectDirectory, inputsA);
+    const sentinelA = reinstallSentinel(inputsA.fingerprint);
+    writeFileSync(sentinelA, '');
+    writeTestFile(projectDirectory, 'bun.lock', '# lockfile B');
+    const inputsB = getDependencyReadiness(projectDirectory, { readOnly: true });
+    const sentinelB = reinstallSentinel(inputsB.fingerprint);
+    writeFileSync(sentinelB, '');
+    writeTestFile(projectDirectory, 'bun.lock', '# lockfile');
+
+    const startup = runHook(SESSION_HOOK);
+    expect(startup.status).toBe(0);
+    expect(JSON.parse(startup.stdout).hookSpecificOutput.additionalContext).toContain('bun ci');
+    expect(existsSync(sentinelA)).toBe(true);
+    expect(existsSync(sentinelB)).toBe(true);
+    expect(readTestFile(projectDirectory, 'node_modules/.safeword-deps-fingerprint')).toBe(
+      inputsA.fingerprint,
+    );
+
+    expect(getDependencyReadiness(projectDirectory).status).toBe('stale');
+    expect(getDependencyReadiness(projectDirectory).status).toBe('stale');
+    writeFileSync(sentinelA, '');
+    expect(getDependencyReadiness(projectDirectory).status).toBe('ready');
+  });
+
   it('does not let a leftover sentinel vouch for inputs after an A → B → A change', () => {
     writeBunProject();
     mkdirSync(path.join(projectDirectory, 'node_modules'));
@@ -888,9 +917,7 @@ describe('dependency readiness hook support', () => {
   });
 
   it('bootstraps a missing install artifact even when auto-install is off (JNVP4W)', () => {
-    // Host trust gates run before project SessionStart hooks. Once trusted, a
-    // fresh worktree installs unconditionally so it cannot bypass the husky
-    // guard chain merely because node_modules was absent.
+    // Explicit setup always prepares a fresh worktree so its commit guards can run.
     expect(shouldBootstrapDependencies('missing', false)).toBe(true);
     expect(shouldBootstrapDependencies('missing', true)).toBe(true);
   });
@@ -1021,44 +1048,21 @@ describe('dependency readiness hook support', () => {
     });
   });
 
-  it('session hook bootstraps a missing worktree and degrades cleanly on failure', () => {
-    writeBunProject();
-    markSafewordProject();
-
-    const result = runHook(SESSION_HOOK);
-
-    expect(result.status).toBe(0);
-    const output = JSON.parse(result.stdout);
-    expect(output.hookSpecificOutput.hookEventName).toBe('SessionStart');
-    expect(output.hookSpecificOutput.additionalContext).toContain('bun ci');
-
-    const state = JSON.parse(readTestFile(projectDirectory, '.project/dependency-readiness.json'));
-    expect(state.status).toBe('failed');
-    expect(state.installCommand).toBe('bun ci');
-  });
-
-  it('session hook bootstraps missing dependencies when auto-install is enabled', () => {
+  it('reports missing dependencies without installing at startup even with autoInstall enabled', () => {
     writeMinimalBunProject();
     markSafewordProject();
     writeGeneratedBunLock();
-    writeJson('.safeword/config.json', {
-      dependencyBootstrap: {
-        autoInstall: true,
-      },
-    });
+    writeJson('.safeword/config.json', { dependencyBootstrap: { autoInstall: true } });
 
     const result = runHook(SESSION_HOOK);
 
     expect(result.status).toBe(0);
-    const output = JSON.parse(result.stdout);
-    expect(output.hookSpecificOutput.additionalContext).toContain('dependencies bootstrapped');
-    expect(existsSync(path.join(projectDirectory, 'node_modules'))).toBe(true);
-
-    const state = JSON.parse(readTestFile(projectDirectory, '.project/dependency-readiness.json'));
-    expect(state).toMatchObject({
-      status: 'ready',
-      installCommand: 'bun ci',
+    expect(JSON.parse(result.stdout).hookSpecificOutput).toMatchObject({
+      hookEventName: 'SessionStart',
+      additionalContext: expect.stringContaining('bun ci'),
     });
+    expect(existsSync(path.join(projectDirectory, 'node_modules'))).toBe(false);
+    expect(readDependencyReadinessState(projectDirectory)).toBeUndefined();
   });
 
   it('host-neutral bootstrap prepares a fresh worktree without Claude hook output', () => {
@@ -1283,26 +1287,20 @@ describe('dependency readiness hook support', () => {
     expect(result.stdout).not.toContain('hookSpecificOutput');
   });
 
-  it('session hook reports an attempted install that fails', () => {
+  it('reports stale dependencies without reinstalling even with autoInstall enabled', () => {
     writeBunProject();
     markSafewordProject();
-    writeJson('.safeword/config.json', {
-      dependencyBootstrap: {
-        autoInstall: true,
-      },
-    });
+    writeJson('.safeword/config.json', { dependencyBootstrap: { autoInstall: true } });
+    const marker = 'node_modules/.safeword-deps-fingerprint';
+    mkdirSync(path.join(projectDirectory, 'node_modules'));
+    writeTestFile(projectDirectory, marker, 'old-fingerprint');
 
     const result = runHook(SESSION_HOOK);
 
     expect(result.status).toBe(0);
-    const output = JSON.parse(result.stdout);
-    expect(output.hookSpecificOutput.additionalContext).toContain('dependency bootstrap failed');
-
-    const state = JSON.parse(readTestFile(projectDirectory, '.project/dependency-readiness.json'));
-    expect(state).toMatchObject({
-      status: 'failed',
-      installCommand: 'bun ci',
-    });
+    expect(JSON.parse(result.stdout).hookSpecificOutput.additionalContext).toContain('bun ci');
+    expect(readTestFile(projectDirectory, marker)).toBe('old-fingerprint');
+    expect(readDependencyReadinessState(projectDirectory)).toBeUndefined();
   });
 
   it('pre-tool hook blocks dependency-backed Bash commands when dependencies are missing', () => {
@@ -1548,18 +1546,20 @@ describe('dependency readiness hook support', () => {
     expect(result.stdout.trim()).toBe('');
   });
 
-  it('session hook stamps the install marker when dependencies are ready', () => {
+  it('leaves ready dependencies and reinstall evidence untouched at startup', () => {
     writeBunProject();
     markSafewordProject();
     mkdirSync(path.join(projectDirectory, 'node_modules'));
+    const sentinel = reinstallSentinel(getDependencyReadiness(projectDirectory).fingerprint);
+    writeFileSync(sentinel, '');
 
     const result = runHook(SESSION_HOOK);
 
     expect(result.status).toBe(0);
-    const plan = detectDependencyPlan(projectDirectory);
-    if (plan === undefined) throw new Error('expected Bun dependency plan');
-    expect(readTestFile(projectDirectory, 'node_modules/.safeword-deps-fingerprint')).toBe(
-      dependencyInputFingerprint(projectDirectory, plan),
+    expect(result.stdout).toBe('');
+    expect(existsSync(sentinel)).toBe(true);
+    expect(existsSync(path.join(projectDirectory, 'node_modules/.safeword-deps-fingerprint'))).toBe(
+      false,
     );
   });
 
@@ -1630,7 +1630,7 @@ describe('dependency readiness hook support', () => {
       ).toEqual({ action: 'none' });
     });
 
-    it('the SessionStart hook activates the committed guard on a fresh worktree', () => {
+    it('reports an inactive committed guard at startup and wires it only on explicit setup', () => {
       // Fresh clone: committed .husky/pre-commit present, but git never ran husky's
       // prepare, so core.hooksPath is unset and the guard chain is silently inactive.
       expect(spawnSync('git', ['init'], { cwd: projectDirectory }).status).toBe(0);
@@ -1647,6 +1647,13 @@ describe('dependency readiness hook support', () => {
       const result = runHook(SESSION_HOOK);
       expect(result.status).toBe(0);
 
+      expect(JSON.parse(result.stdout).hookSpecificOutput.additionalContext).toContain(
+        '.husky/pre-commit',
+      );
+      expect(
+        spawnSync('git', ['config', '--get', 'core.hooksPath'], { cwd: projectDirectory }).status,
+      ).toBe(1);
+      expect(runHook(DEPENDENCY_BOOTSTRAP_HOOK).status).toBe(0);
       expect(
         spawnSync('git', ['config', '--get', 'core.hooksPath'], {
           cwd: projectDirectory,
@@ -1958,7 +1965,7 @@ describe('dependency readiness in a git worktree nested under the launch checkou
     expect(readTestFile(launchDirectory, MARKER)).toBe('old-fingerprint');
   });
   it('checks the worktree a session starts in, not the launch checkout (#5467)', () => {
-    writeEnrolledBunProject(launchDirectory, 'stale');
+    writeEnrolledBunProject(launchDirectory, 'current');
     writeEnrolledBunProject(worktreeDirectory, 'stale');
 
     const result = runHook(SESSION_HOOK, {
@@ -1968,7 +1975,8 @@ describe('dependency readiness in a git worktree nested under the launch checkou
     });
 
     expect(result.status).toBe(0);
-    expect(readDependencyReadinessState(worktreeDirectory)).toBeDefined();
+    expect(JSON.parse(result.stdout).hookSpecificOutput.additionalContext).toContain('bun ci');
+    expect(readDependencyReadinessState(worktreeDirectory)).toBeUndefined();
     expect(readDependencyReadinessState(launchDirectory)).toBeUndefined();
   });
 });
