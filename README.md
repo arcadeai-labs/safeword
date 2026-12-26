@@ -106,23 +106,12 @@ Cleanup never installs, enables, reloads, or changes plugin trust. Automatic
 migration is bounded, never blocks a successful prompt, and resumes from a
 durable transaction after interruption or a competing developer process.
 
-**Codex startup.** Installing commits project-level `SessionStart` hooks. One
-enrolls each developer's Codex profile in the released `stable` channel; the
-other prepares missing project dependencies in trusted fresh worktrees so the
-repository's checks are available before work begins.
+**Codex startup.** Each developer runs `safeword install` in the project to set up
+their profile. Review changed hooks in Codex Settings > Hooks or `/hooks`, fully
+restart Codex, then resume the task. Run `safeword codex status` to check protection.
+Opening a checkout does not install plugins or project dependencies.
 
-The running Codex app cannot load a newly installed plugin into a task that has
-already started — and starting a new task alone isn't enough either, since the
-app itself keeps the old plugin catalogue loaded. The bootstrap therefore
-prints a loud startup warning until you fully restart Codex and resume the
-task, which records native proof for that same task. It never intercepts or blocks
-edits or commands. If Safeword observes that the app restarted but receives no
-current lifecycle hook proof, status stops repeating the restart instruction
-and reports that protection is unavailable in that Codex surface. If the
-already-open task previously observed an older
-Safeword runtime, bootstrap reports that narrower fact instead of calling the
-task wholly unverified; the retained history never proves the installed update
-and never authorizes cleanup. On the first ordinary upgrade of an unmodified
+On the first ordinary upgrade of an unmodified
 legacy installation, Safeword installs the native plugin first, then backs up
 and removes the recognized legacy assets automatically. Ambiguous or edited
 legacy content is preserved and reported instead.
@@ -132,8 +121,7 @@ legacy content is preserved and reported instead.
 - `.safeword/enrolled` - Marks the project as enrolled; Safeword hooks run only in enrolled projects
 - `.safeword/config.json` - Project configuration and detected language packs
 - `.mcp.json` - Context7, Playwright, and OpenAlex MCP servers
-- `.safeword/enrolled` and `.safeword/config.json` record enrollment and agent selection.
-- `.codex/config.toml` contains the Codex startup check when Codex is selected.
+- `.project/` - Tickets, learnings, and shared project documents by default
 
 Commit the project configuration. Each developer keeps plugin files in their own user profile.
 
@@ -143,7 +131,7 @@ Commit the project configuration. Each developer keeps plugin files in their own
 
 **Stack-agnostic** — Safeword is a process layer, not a framework opinion. It works alongside any stack — Next, Elysia, Astro, Django, Gin, whatever you use. Your application code and runtime dependencies are never touched.
 
-**Your agent config stays yours.** Claude keeps its native update preferences. Codex install merges only the marked SessionStart bootstrap into `.codex/config.toml`. Safeword leaves your `AGENTS.md` and `CLAUDE.md` instructions alone.
+**Your agent config stays yours.** Claude keeps its native update preferences. Setup for Codex removes the exact pair of startup hooks from older Safeword installs and preserves your own settings. Safeword leaves your `AGENTS.md` and `CLAUDE.md` instructions alone.
 
 **Dev-only tools** — Safeword installs ESLint, Prettier, supporting plugins, `jiti` for TypeScript config loading, plus the Gherkin acceptance lane (cucumber-js + tsx, and `typescript` when the project doesn't already have it), as `devDependencies` — in every project. A pure Go/Python/Rust repo gets a minimal `private: true` package.json created to host them (the lane's step definitions are TypeScript and test your app from the outside). These are development tools — they never ship with your application or affect your runtime.
 
@@ -376,11 +364,8 @@ inside each agent's plugin.
 **Hooks**: TypeScript and shell automation organized by lifecycle and host. Session hooks load standing context, heal generated architecture, check dependencies, and manage resumable state. Pre/post-tool hooks guard owned configuration, enforce ticket phases, lint edits, record evidence, and protect Git/process boundaries. Stop hooks run verification, review, retro, and re-entry flows. See each installed plugin’s manifest for its hooks.
 
 Codex hooks live in the Safeword plugin and run through the CLI bundled with
-that exact plugin version, without a package-manager lookup at hook time. Install and verify
-the profile-scoped plugin immediately with `safeword install --agents=codex`; install also
-creates project-level SessionStart hooks for enrollment and dependency
-preparation, never an edit or shell-command interception hook. Startup remains
-advisory, while repository-owned composed commands require readiness. The plugin does not
+that exact plugin version, without a package-manager lookup at hook time. Run
+`safeword install` in the project to set up the selected profile plugins. The plugin does not
 implicitly enroll repositories: until `safeword install` creates
 `.safeword/enrolled` (older installs: `.safeword/SAFEWORD.md`), project gates fail open and hooks do not create
 `.project/` or other project state. Codex visibly skips
@@ -626,7 +611,7 @@ ls .project/learnings/
 
 ## Syncing Across Machines
 
-Commit the Safeword project configuration your team uses, including the marked `.codex/config.toml` SessionStart bootstrap. It enrolls each Codex profile independently without committing profile state or a repository workflow tree.
+Commit the shared project configuration. Each developer runs `safeword install` in their checkout to install the selected plugins in their own profile.
 
 ---
 
@@ -797,7 +782,7 @@ For JS/TS projects: ESLint, Prettier, supporting plugins, and `jiti` for TypeScr
 No. Safeword detects a non-Prettier formatter (`biome.json`, `dprint.json`, `.oxfmtrc.*`, `deno.json`) and skips installing Prettier. Post-edit checks preserve unfinished source across supported languages and formats. Biome and Biome-based Ultracite projects use their project-local JS/TS checker; other JS/TS projects use ESLint. Run formatting and automatic fixes explicitly or through your commit tooling.
 
 **Do teammates need to install safeword separately?**
-No. Commit the Safeword project configuration your team uses, including the Claude declaration and Codex SessionStart hooks. Claude keeps each user's payload cache locally. Codex enrolls every teammate's separate profile automatically and prepares missing dependencies in trusted fresh worktrees; startup warnings remain advisory. The linting devDependencies also install with the normal package-manager workflow.
+Yes. Commit the shared project configuration. Each teammate runs `bunx safeword@latest install` in their checkout. Use your normal package manager to install dependencies in fresh worktrees.
 
 **Will it interfere with my development workflow?**
 No. Safeword's hooks and stricter linting rules only fire during AI agent sessions. They don't run when you code normally, and Safeword never installs git hooks or modifies your commit hooks. It also adds `lint`, `lint:gherkin`, `format`, `format:check`, and `test:bdd` scripts to `package.json` that you can optionally use in CI or precommit hooks.

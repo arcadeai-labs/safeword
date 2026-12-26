@@ -648,8 +648,7 @@ command = 'echo "keep this user hook"'
 
     expect(result.exitCode, result.stderr).toBe(0);
     const finalized = readFileSync(configPath, 'utf8');
-    expect(finalized).toContain(original.trim());
-    expect(finalized).toContain('bunx --bun safeword@latest codex bootstrap');
+    expect(finalized).toBe(original);
     expect(existsSync(nodePath.join(directory, '.codex/config.toml.safeword.bak'))).toBe(false);
   });
 

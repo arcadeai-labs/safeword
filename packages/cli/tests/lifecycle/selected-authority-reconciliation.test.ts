@@ -128,6 +128,8 @@ describe('selected authority lifecycle reconciliation', () => {
       legacyPath,
       readFileSync(new URL('../../templates/skills/debug/SKILL.md', import.meta.url)),
     );
+    mkdirSync(nodePath.join(cwd, '.codex'), { recursive: true });
+    writeFileSync(nodePath.join(cwd, '.codex/config.toml'), 'model = "user-choice"\n');
     const preserved = ['.safeword/enrolled', '.safeword/config.json', '.codex/config.toml'];
     const before = new Map(preserved.map(path => [path, projectBytes(cwd, path)]));
 
@@ -287,6 +289,8 @@ describe('selected authority lifecycle reconciliation', () => {
     const cwd = project();
     profileState.codex = true;
     await installSelected(cwd);
+    mkdirSync(nodePath.join(cwd, '.codex'), { recursive: true });
+    writeFileSync(nodePath.join(cwd, '.codex/config.toml'), 'model = "user-choice"\n');
     const preserved = ['.safeword/enrolled', '.safeword/config.json', '.codex/config.toml'];
     const grokConfig = nodePath.join(process.env.GROK_HOME ?? '', 'config.toml');
     const beforeGrok = readFileSync(grokConfig);

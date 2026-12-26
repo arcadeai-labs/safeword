@@ -394,7 +394,7 @@ Safeword manages two types of files:
 
 ### safeword install --agents=codex
 
-Install the Safeword plugin into the active Codex profile and verify Codex reports it enabled from the verified `stable` channel. This explicit command is useful for immediate enrollment; ordinary install also commits a project SessionStart bootstrap that performs the same profile-only enrollment for each collaborator. Review changed hooks in Desktop Settings > Hooks (or `/hooks` in the terminal TUI), fully restart Codex, then resume this task to load one coherent skills-and-hooks catalogue.
+Install the Safeword plugin into the active Codex profile and verify Codex reports it enabled from the verified `stable` channel. This selects Codex alone for the project. To keep an existing selection, run `safeword install` without `--agents`. Each collaborator runs setup in their checkout. Review changed hooks in Desktop Settings > Hooks (or `/hooks` in the terminal TUI), fully restart Codex, then resume this task to load one coherent skills-and-hooks catalogue.
 
 ```bash
 bunx safeword@latest install --agents=codex
@@ -477,8 +477,7 @@ bunx safeword@latest codex migrate
 
 This explicit flow remains available for diagnosis and recovery. Ordinary
 install or upgrade now handles a fully recognized, unmodified legacy installation
-automatically: it installs the profile plugin first, creates the SessionStart
-bootstrap, then transactionally backs up and removes the recognized legacy
+automatically: it installs the profile plugin first, then transactionally backs up and removes the recognized legacy
 assets. If installation fails, the complete legacy installation remains.
 
 Once status reports `compatibility`, preview or explicitly confirm
@@ -510,12 +509,9 @@ Recovery first returns an exact plan and copyable `--yes --plan <plan-id>`
 command. It refuses to overwrite files edited after finalization and names the
 conflicting path. Resolve that edit before retrying.
 
-These commands require Bun. Normal `install` creates or merges one marked
-`[[hooks.SessionStart]]` bootstrap in `.codex/config.toml`; it installs no
-PreToolUse or command-interception hook. At task start the bootstrap exits
-successfully and is silent only when exact profile, project, version, and task
-proof exists. Otherwise it emits a prominent warning, explains that work may
-continue without Safeword protection, and gives one recovery action. Plugin
+These commands require Bun. With Codex selected, `install` removes the exact
+pair of project startup hooks written by older versions of Safeword.
+It leaves custom settings in `.codex/config.toml` in place. Plugin
 hooks run the cached bundled CLI with
 `bun --no-env-file --cwd "${PLUGIN_ROOT}" "${PLUGIN_ROOT}/runtime/cli.js"`.
 The host payload identifies the project directory. These hooks never install
