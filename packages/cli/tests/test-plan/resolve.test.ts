@@ -11,6 +11,7 @@ import {
   type PlanKind,
   resolveTestPlan,
 } from '../../src/test-plan/resolve';
+import { isCargoInstalled } from '../helpers';
 
 const temporaryDirectories: string[] = [];
 
@@ -263,8 +264,8 @@ describe('resolveTestPlan — the command reflects the detected runner', () => {
   });
 
   // `cargo test --doc` exits 101 ("no library targets found") when nothing has a
-  // library, so a pure-binary project would fail every plan.
-  it.each([
+  // library, so a pure-binary project would fail every plan. Cargo itself says which.
+  it.skipIf(!isCargoInstalled()).each([
     ['a binary crate', { 'Cargo.toml': '[package]\nname="x"\n', 'src/main.rs': '' }],
     [
       'a workspace of binary crates',
@@ -305,8 +306,22 @@ describe('resolveTestPlan — the command reflects the detected runner', () => {
       },
     ],
     [
+      'a workspace that excludes its only library',
+      {
+        'Cargo.toml': '[workspace]\nmembers = ["app", "vendor/*"]\nexclude = ["vendor/libx"]\n',
+        'app/Cargo.toml': '[package]\nname="app"\n',
+        'app/src/main.rs': '',
+        'vendor/libx/Cargo.toml': '[package]\nname="libx"\n',
+        'vendor/libx/src/lib.rs': '',
+      },
+    ],
+    [
       'a crate that turns library discovery off',
-      { 'Cargo.toml': '[package]\nname="x"\nautolib = false\n', 'src/lib.rs': '' },
+      {
+        'Cargo.toml': '[package]\nname="x"\nautolib = false\n',
+        'src/lib.rs': '',
+        'src/main.rs': '',
+      },
     ],
   ])('rust skips doc tests for %s, which has no library target', (_label, files) => {
     const plan = resolveTestPlan(makeRepo(files), {
@@ -315,7 +330,7 @@ describe('resolveTestPlan — the command reflects the detected runner', () => {
     expect(entryFor(plan, 'rust')?.command).toBe(NEXTEST);
   });
 
-  // The search for crates skips folders such as `vendor/`, but Cargo still tests a
+  // Safeword's own search skips folders such as `vendor/`, but Cargo still tests a
   // member there, so dropping doc tests would hide a broken one.
   it.each([
     ['lists as a member', '["app", "vendor/libx"]', ''],
@@ -335,6 +350,12 @@ describe('resolveTestPlan — the command reflects the detected runner', () => {
       expect(entryFor(plan, 'rust')?.command).toBe(NEXTEST_WITH_DOCS);
     },
   );
+
+  it('rust keeps doc tests when Cargo cannot read the project', () => {
+    const root = makeRepo({ 'Cargo.toml': '[package]\nname="x"\nbroken\n', 'src/main.rs': '' });
+    const plan = resolveTestPlan(root, { isToolAvailable: onlyTools('cargo', 'cargo-nextest') });
+    expect(entryFor(plan, 'rust')?.command).toBe(NEXTEST_WITH_DOCS);
+  });
 
   it('rust keeps doc tests for a library declared at a custom path', () => {
     const root = makeRepo({
