@@ -800,6 +800,35 @@ describe('dependency readiness hook support', () => {
     expect(getDependencyReadiness(projectDirectory).status).toBe('ready');
   });
 
+  it('keeps conflicting reinstall records stale across read-only A → B → A startups until recovery', () => {
+    writeBunProject();
+    markSafewordProject();
+    mkdirSync(path.join(projectDirectory, 'node_modules'));
+    const inputsA = getDependencyReadiness(projectDirectory);
+    writeInstallMarker(projectDirectory, inputsA);
+    const sentinelA = reinstallSentinel(inputsA.fingerprint);
+    writeFileSync(sentinelA, '');
+    writeTestFile(projectDirectory, 'bun.lock', '# lockfile B');
+    const inputsB = getDependencyReadiness(projectDirectory, { readOnly: true });
+    const sentinelB = reinstallSentinel(inputsB.fingerprint);
+    writeFileSync(sentinelB, '');
+    writeTestFile(projectDirectory, 'bun.lock', '# lockfile');
+
+    const startup = runHook(SESSION_HOOK);
+    expect(startup.status).toBe(0);
+    expect(JSON.parse(startup.stdout).hookSpecificOutput.additionalContext).toContain('bun ci');
+    expect(existsSync(sentinelA)).toBe(true);
+    expect(existsSync(sentinelB)).toBe(true);
+    expect(readTestFile(projectDirectory, 'node_modules/.safeword-deps-fingerprint')).toBe(
+      inputsA.fingerprint,
+    );
+
+    expect(getDependencyReadiness(projectDirectory).status).toBe('stale');
+    expect(getDependencyReadiness(projectDirectory).status).toBe('stale');
+    writeFileSync(sentinelA, '');
+    expect(getDependencyReadiness(projectDirectory).status).toBe('ready');
+  });
+
   it('does not let a leftover sentinel vouch for inputs after an A → B → A change', () => {
     writeBunProject();
     mkdirSync(path.join(projectDirectory, 'node_modules'));

@@ -11,7 +11,6 @@ import {
   utimesSync,
   writeFileSync,
   type Dirent,
-  type Stats,
 } from 'node:fs';
 import nodePath from 'node:path';
 
@@ -379,12 +378,7 @@ export function getDependencyReadiness(
     };
   }
 
-  // Startup may observe a successful reinstall, but only a guard or explicit
-  // bootstrap should consume the sentinel and stamp the install marker.
-  const sentinelAccepted = readOnly
-    ? existsSync(nodePath.join(artifactPath, reinstallSentinelFilename(fingerprint)))
-    : settleReinstallSentinels(projectDirectory, plan, fingerprint);
-  const marker = readInstallMarker(projectDirectory, plan);
+  const marker = resolveInstallMarker(projectDirectory, plan, fingerprint, readOnly);
   const failedStateSuperseded =
     previousState?.status === 'failed' &&
     previousState.reason === 'install_artifact_stale' &&
@@ -392,7 +386,7 @@ export function getDependencyReadiness(
 
   // A matching marker is proof that a later install completed successfully.
   // Let that proof supersede durable failure state left by an earlier attempt.
-  if (sentinelAccepted || marker === fingerprint) {
+  if (marker === fingerprint) {
     return {
       status: 'ready',
       reason: 'install_artifact_current',
@@ -761,40 +755,37 @@ function clearReinstallSentinels(projectDirectory: string, plan: DependencyPlan)
  * `rm -f <marker> && touch <artifact>`, which host command policies reject
  * (#5188, #5647).
  *
- * Every readiness check settles all sentinels at once, so none outlives the
- * tree state it vouched for (a later checkout, a failed bootstrap, an A → B → A
- * change): a matching sentinel becomes the content marker, which clears the
- * rest; otherwise all are discarded. Discarding restores the artifact's mtime so
- * the removal cannot satisfy the marker-less mtime fallback. A bootstrap checks
- * readiness before it installs, so no sentinel survives into its attempt.
+ * Startup observes the same evidence as a guard without consuming it. Across
+ * branch changes multiple sentinels may survive. Only a single matching one
+ * proves which inputs were installed. A guard records a mismatch before clearing
+ * conflicts so an older marker or a fresh directory mtime cannot revive them.
  */
-function settleReinstallSentinels(
+function resolveInstallMarker(
   projectDirectory: string,
   plan: DependencyPlan,
   fingerprint: string,
-): boolean {
+  readOnly: boolean,
+): string | undefined {
   const artifactPath = nodePath.join(projectDirectory, plan.installArtifact);
   const sentinels = listReinstallSentinels(artifactPath);
-  if (sentinels.length === 0) return false;
+  if (sentinels.length === 0) return readInstallMarker(projectDirectory, plan);
 
-  if (sentinels.includes(reinstallSentinelFilename(fingerprint))) {
+  const matches = sentinels.length === 1 && sentinels[0] === reinstallSentinelFilename(fingerprint);
+  const marker = matches ? fingerprint : 'stale';
+  if (readOnly) return marker;
+  if (matches) {
     stampInstallMarker(projectDirectory, plan, fingerprint);
-    return true;
+    return fingerprint;
   }
 
-  let artifactStat: Stats | undefined;
   try {
-    artifactStat = statSync(artifactPath);
+    const previous = statSync(artifactPath);
+    stampInstallMarker(projectDirectory, plan, marker);
+    utimesSync(artifactPath, previous.atime, previous.mtime);
   } catch {
-    return false;
+    // A failed write leaves the conflicting evidence in place for the next check.
   }
-  removeReinstallSentinels(artifactPath, sentinels);
-  try {
-    utimesSync(artifactPath, artifactStat.atime, artifactStat.mtime);
-  } catch {
-    // Best-effort: a failed restore can only make the mtime fallback newer.
-  }
-  return false;
+  return marker;
 }
 
 function listReinstallSentinels(artifactPath: string): string[] {
