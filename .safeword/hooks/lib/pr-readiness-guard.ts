@@ -8,7 +8,12 @@ import { atomicWriteFile } from './jsonl-spool.js';
 import { resolveNamespaceRoot } from './namespace-root.js';
 import { ensureTransientStateIgnore } from './project-state.js';
 import { readSessionState } from './quality-state.js';
-import { commandWords, splitShellSegments } from './shell-segments.js';
+import {
+  commandWords,
+  parseShellCommandList,
+  type ShellControlOperator,
+  splitShellSegments,
+} from './shell-segments.js';
 
 /** Classification for local pull-request readiness mutations. */
 export type PrReadinessCommand = 'ready' | 'draft' | 'other';
@@ -86,10 +91,15 @@ function classifyArguments(words: string[]): PrReadinessCommand {
   return hasDraftFlag(arguments_) ? 'draft' : 'ready';
 }
 
+/** A segment's words without the parentheses of a `( … )` group around it. */
+function ungroupedWords(segment: string): string[] {
+  return commandWords(segment.replaceAll(/^\(+|\)+$/gu, ''));
+}
+
 export function classifyPrReadinessCommand(command: string): PrReadinessCommand {
   let classification: PrReadinessCommand = 'other';
   for (const segment of splitShellSegments(command)) {
-    const segmentClassification = classifyArguments(commandWords(segment));
+    const segmentClassification = classifyArguments(ungroupedWords(segment));
     if (segmentClassification === 'ready') return 'ready';
     if (segmentClassification === 'draft') classification = 'draft';
   }
@@ -111,8 +121,8 @@ function readySelector(words: string[]): { selector?: string; repository: string
       positionals.push(word);
     }
   }
-  // positionals: ['pr', 'ready', <selector>?]
-  return { selector: positionals[2], repository };
+  // positionals: ['pr', 'ready', <selector>?]. Creating a pull request names none.
+  return { selector: positionals[1] === 'ready' ? positionals[2] : undefined, repository };
 }
 
 function run(
@@ -150,58 +160,76 @@ function worktreeForBranch(
 }
 
 /**
- * Where a `gh pr ready` command's evidence lives: `directory` is the checkout to
+ * Where the evidence for marking one pull request Ready lives: `directory` is the checkout to
  * evaluate; `missingBranch` names a PR head branch no local worktree has checked out.
  */
-export interface PrReadinessTarget {
-  directory?: string;
-  missingBranch?: string;
+export type PrReadinessTarget = { directory: string } | { missingBranch: string };
+
+/**
+ * The checkout one `gh pr ready` targets when run in `directory`: the local worktree holding
+ * the PR's head branch, else `directory`. The PR is looked up through `gh pr view`. A directory
+ * already at the PR's head commit counts even with no branch checked out, as in Codex
+ * worktrees. When a number or URL cannot be looked up, `directory` stands.
+ */
+function readyTarget(
+  words: string[],
+  directory: string,
+  environment: NodeJS.ProcessEnv,
+): PrReadinessTarget {
+  const { selector, repository } = readySelector(words);
+  if (selector === undefined) return { directory };
+  const isNumberOrUrl = /^\d+$|\/pull\/\d+/u.test(selector);
+  const namedBranch = isNumberOrUrl ? undefined : selector.replace(/^[^:]+:/u, '');
+  const fields = ['--json', 'headRefName,headRefOid', '--jq', '.headRefName + " " + .headRefOid'];
+  const pullRequest = run(
+    'gh',
+    ['pr', 'view', selector, ...repository, ...fields],
+    directory,
+    environment,
+  );
+  const [branch = namedBranch, head] = pullRequest?.split(' ') ?? [];
+  if (!branch) return { directory };
+  const worktree = worktreeForBranch(directory, branch, environment);
+  if (worktree !== undefined) return { directory: worktree };
+  const isAtHead =
+    head !== undefined && run('git', ['rev-parse', 'HEAD'], directory, environment) === head;
+  return isAtHead ? { directory } : { missingBranch: branch };
 }
 
 /**
- * The checkout a `gh pr ready` command targets: the local worktree holding the
- * PR's head branch, else the directory a leading literal `cd` moves to, else `cwd`.
- * The PR is looked up through `gh pr view`. A directory already at the PR's head commit counts
- * even with no branch checked out, as in Codex worktrees. When a number or URL cannot be looked
- * up, the directory the command runs in stands.
+ * The checkout behind each pull request a command makes Ready, following literal `cd`s as if
+ * every step succeeds. A pipeline, background job or `( … )` group runs in its own shell, so a
+ * `cd` there doesn't move this one.
  */
-export function prReadinessTarget(
+export function prReadinessTargets(
   command: string,
   cwd: string,
   environment: NodeJS.ProcessEnv = process.env,
-): PrReadinessTarget {
+): PrReadinessTarget[] {
+  const targets: PrReadinessTarget[] = [];
   let directory = cwd;
-  for (const segment of splitShellSegments(command)) {
-    const words = commandWords(segment);
-    if (words[0] === 'cd') {
+  let listDirectory = cwd;
+  let operatorBefore: ShellControlOperator = ';';
+  const groups: { directory: string; listDirectory: string }[] = [];
+  for (const { command: segment, operatorAfter = ';' } of parseShellCommandList(command)) {
+    if (segment.startsWith('(')) groups.push({ directory, listDirectory });
+    const closedGroup = segment.endsWith(')') ? groups.pop() : undefined;
+    const words = ungroupedWords(segment);
+    const isPiped = [operatorBefore, operatorAfter].some(operator => /^\|&?$/u.test(operator));
+    if (words[0] === 'cd' && !isPiped && operatorBefore !== '||') {
       const target = words[1];
-      // A computed or home-relative target is not knowable here; keep the shell cwd.
-      if (words.length !== 2 || target === undefined || /^[~-]|[$`]/u.test(target))
-        return { directory: cwd };
-      directory = nodePath.resolve(directory, target);
-      continue;
+      // A computed or home-relative target is not knowable here; fall back to the shell cwd.
+      const isLiteral = words.length === 2 && target !== undefined && !/^[~-]|[$`]/u.test(target);
+      directory = isLiteral ? nodePath.resolve(directory, target) : cwd;
+    } else if (classifyArguments(words) === 'ready') {
+      targets.push(readyTarget(words, directory, environment));
     }
-    if (classifyArguments(words) !== 'ready') continue;
-    const { selector, repository } = readySelector(words);
-    if (selector === undefined) return { directory };
-    const isNumberOrUrl = /^\d+$|\/pull\/\d+/u.test(selector);
-    const namedBranch = isNumberOrUrl ? undefined : selector.replace(/^[^:]+:/u, '');
-    const fields = ['--json', 'headRefName,headRefOid', '--jq', '.headRefName + " " + .headRefOid'];
-    const pullRequest = run(
-      'gh',
-      ['pr', 'view', selector, ...repository, ...fields],
-      directory,
-      environment,
-    );
-    const [branch = namedBranch, head] = pullRequest?.split(' ') ?? [];
-    if (!branch) return { directory };
-    const worktree = worktreeForBranch(directory, branch, environment);
-    if (worktree !== undefined) return { directory: worktree };
-    const isAtHead =
-      head !== undefined && run('git', ['rev-parse', 'HEAD'], directory, environment) === head;
-    return isAtHead ? { directory } : { missingBranch: branch };
+    if (closedGroup) ({ directory, listDirectory } = closedGroup);
+    if (operatorAfter === '&') directory = listDirectory;
+    if (operatorAfter === ';') listDirectory = directory;
+    operatorBefore = operatorAfter;
   }
-  return { directory: cwd };
+  return targets;
 }
 
 export interface PrReadinessVerdict {

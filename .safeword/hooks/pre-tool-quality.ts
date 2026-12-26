@@ -43,7 +43,8 @@ import { classifyAnnotation, isValidSha, isValidSkipReason } from './lib/parse-a
 import {
   classifyPrReadinessCommand,
   evaluatePrReadiness,
-  prReadinessTarget,
+  type PrReadinessVerdict,
+  prReadinessTargets,
 } from './lib/pr-readiness-guard.ts';
 import {
   detectPhaseAdvance,
@@ -607,28 +608,29 @@ if (tool === 'Bash') {
     hasSafewordProjectMarker(projectDirectory) &&
     classifyPrReadinessCommand(command) === 'ready'
   ) {
-    // Judge the checkout the command targets — the PR's worktree — not the shell's.
-    const target = prReadinessTarget(
+    // Judge each checkout the command targets — the PR's worktree — not the shell's.
+    const targets = prReadinessTargets(
       command,
       nodePath.resolve(launchProjectDirectory, input.cwd ?? '.'),
     );
-    const readinessDirectory =
-      target.directory === undefined
-        ? projectDirectory
-        : resolveProjectDirectory({
-            launchDirectory: launchProjectDirectory,
-            cwd: target.directory,
-          });
-    const readiness =
-      target.missingBranch !== undefined
-        ? {
-            ok: false,
-            reason: `No local worktree has the pull request's branch ${target.missingBranch} checked out, so its delivery evidence cannot be checked. Check out and verify that branch, then retry.`,
-          }
-        : hasSafewordProjectMarker(readinessDirectory)
-          ? evaluatePrReadiness(readinessDirectory, input.session_id)
-          : { ok: true };
-    if (!readiness.ok) {
+    for (const target of targets) {
+      const readinessDirectory =
+        'directory' in target
+          ? resolveProjectDirectory({
+              launchDirectory: launchProjectDirectory,
+              cwd: target.directory,
+            })
+          : projectDirectory;
+      let readiness: PrReadinessVerdict = { ok: true };
+      if ('missingBranch' in target) {
+        readiness = {
+          ok: false,
+          reason: `No local worktree has the pull request's branch ${target.missingBranch} checked out, so its delivery evidence cannot be checked. Check out and verify that branch, then retry.`,
+        };
+      } else if (hasSafewordProjectMarker(readinessDirectory)) {
+        readiness = evaluatePrReadiness(readinessDirectory, input.session_id);
+      }
+      if (readiness.ok) continue;
       const checkoutContext =
         process.env.SAFEWORD_AGENT_RUNTIME === 'codex'
           ? [

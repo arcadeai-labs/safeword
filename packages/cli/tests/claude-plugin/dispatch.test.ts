@@ -479,6 +479,32 @@ describe('Claude plugin dispatcher', () => {
     },
   );
 
+  it('Claude startup reports missing tools and inactive hooks without installing or configuring them', () => {
+    const project = enrolledProject('safeword-plugin-setup-');
+    const pluginData = temporary('safeword-plugin-setup-data-');
+    expect(spawnSync('git', ['init'], { cwd: project }).status).toBe(0);
+    const config = nodePath.join(project, '.git/config');
+    const before = readFileSync(config, 'utf8');
+    mkdirSync(nodePath.join(project, '.husky'));
+    writeFileSync(nodePath.join(project, '.husky/pre-commit'), '#!/bin/sh\nexit 1\n');
+    writeFileSync(
+      nodePath.join(project, 'package.json'),
+      JSON.stringify({ name: 'fixture', packageManager: 'bun@1.3.12' }),
+    );
+    writeFileSync(nodePath.join(project, 'bun.lock'), '');
+    const result = dispatchEvent(project, pluginData, undefined, 'session-setup', {
+      event: 'SessionStart',
+      hookInput: { source: 'startup' },
+    });
+    expect(result.status, result.stderr).toBe(0);
+    const context = JSON.parse(result.stdout).hookSpecificOutput.additionalContext;
+    expect(context).toContain('bun ci');
+    expect(context).toContain('.husky/pre-commit');
+    expect(readFileSync(config, 'utf8')).toBe(before);
+    expect(existsSync(nodePath.join(project, 'node_modules'))).toBe(false);
+    expect(existsSync(nodePath.join(project, '.project/dependency-readiness.json'))).toBe(false);
+  });
+
   it.each([undefined, '0.83.1'])(
     'reports the running plugin version with project version %s',
     projectVersion => {

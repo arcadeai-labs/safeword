@@ -1,16 +1,16 @@
 # Verify: Ready check looks at the pull request's own checkout (D2LB0X)
 
-Checked on 2026-12-26 on public `main` at `0d286e2369` plus this change.
+Checked on 2026-12-26 on public `main` at `2861cb94c2` plus this change.
 
 ## Verify Checklist
 
-**Test Suite:** ⚠️ 11,919 of 11,920 tests pass in one full run (14 skipped). `isolated-grader-transport.test.ts` missed a two-second time limit on a busy Mac. Run alone, all 18 tests in that file pass. This change doesn't touch it.
-**Gherkin:** ✅ Acceptance lane passes, 551 of 551 scenarios
+**Test Suite:** ✓ 11414/11414 tests pass (14 skipped) in one full run
+**Gherkin:** ✅ Acceptance lane passes, 540 of 540 scenarios
 **Build:** ✅ Success
 **Lint:** ✅ Clean
-**Typecheck:** ❌ 9 errors in three Python test helpers, already on `main`. TypeScript is clean.
+**Typecheck:** ✅ TypeScript is clean. ⚠️ The local Python check reports 9 missing annotations in three test helpers that are already on `main`. This change does not touch them, and CI does not run that check
 **Scenarios:** ⏭️ Skipped — task with inline tests
-**Refactor:** ✅ No change warranted — one lookup function beside its only caller
+**Refactor:** ✅ No change warranted — the lookup sits beside its only caller, and one helper reads `( … )` for both the check and the lookup
 **PR Scope:** ✅ Diff matches the ticket's scope
 **Dep Drift:** ✅ Clean, no dependency changes
 **Parent Epic:** N/A

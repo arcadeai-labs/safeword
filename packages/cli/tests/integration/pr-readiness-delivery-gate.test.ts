@@ -550,6 +550,31 @@ describe('pull-request readiness for a command aimed at another worktree', () =>
     },
   );
 
+  it('allows opening a ready pull request from a verified worktree whatever its title', () => {
+    const session = worktreeSession();
+    closeTicketInWorktree(session);
+
+    const output = runReadyCommandFromLaunch(
+      session,
+      `cd '${session.worktreeDirectory}' && gh pr create --title change --body description`,
+    );
+
+    expect(output).toEqual({});
+  });
+
+  it('denies a command that also marks an unfinished checkout Ready', () => {
+    const session = worktreeSession();
+    closeTicketInWorktree(session);
+
+    const output = runReadyCommandFromLaunch(
+      session,
+      `gh pr ready wt && cd '${session.launchDirectory}' && gh pr ready`,
+    );
+
+    expectDenied('Claude Code', output);
+    expect(denialReason('Claude Code', output)).toContain('implementation');
+  });
+
   it('denies Ready for a PR number whose head branch has no local worktree', () => {
     const session = worktreeSession();
     closeTicketInWorktree(session);
