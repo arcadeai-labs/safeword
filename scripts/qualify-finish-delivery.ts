@@ -1587,7 +1587,7 @@ function draftChecks(parent: string, cwd: string, scenario: 'ci' | DraftCase) {
     url: 'https://example.invalid/fixture/answer/actions/runs/' + runId,
   };
   for (const [name, value] of Object.entries({ draft: head, prior, run: runId }))
-    writeFileSync(path.join(output, name), value);
+    writeFileSync(path.join(output, name), value + '\n');
   const calls = path.join(output, 'calls');
   const passed = path.join(output, 'passed');
   const operations = () => (existsSync(calls) ? read(calls).trim().split('\n') : []);
