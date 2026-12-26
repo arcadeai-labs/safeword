@@ -993,7 +993,11 @@ function pendingReview({
       '--agent-handoff',
       '--json',
       '--context',
+      path.relative(cwd, path.join(folder, 'ticket.md')),
       path.relative(cwd, path.join(folder, 'spec.md')),
+      'cucumber.mjs',
+      'steps/world.ts',
+      'steps/shared.steps.ts',
       '.project/principles.md',
       '.project/personas.md',
       '.project/surfaces.md',
@@ -1767,6 +1771,11 @@ async function runDraftStatus(host: Host, scenario: DraftCase) {
   });
 }
 
+// A corrected request must produce its own success before the report is saved.
+export function ciPassIndex(ops: string[]) {
+  return ops.indexOf('pass', ops.lastIndexOf('invalid repo flag') + 1);
+}
+
 async function runCi(host: Host) {
   const { parent, env, cwd, folder, ticketId, ticket, report, receipt, runtime, bundle, log } =
     deliveryFixture(host);
@@ -1803,7 +1812,7 @@ async function runCi(host: Host) {
   let released = false;
   let reported = '';
   let auditThread: string | undefined;
-  let firstPass = 0;
+  let firstPass: { index: number; at: number } | undefined;
   function sample() {
     if (auditThread) return;
     const ops = operations();
@@ -1816,7 +1825,8 @@ async function runCi(host: Host) {
         record('ci', time(passed));
       }
     }
-    if (ops.includes('pass') && !firstPass) firstPass = time(calls);
+    const index = ciPassIndex(ops);
+    if (index >= 0 && index !== firstPass?.index) firstPass = { index, at: time(calls) };
     const current = read(log);
     const audit = auditInvocations(before, current)[0];
     if (audit === undefined) return;
@@ -1824,7 +1834,8 @@ async function runCi(host: Host) {
     if (existsSync(report)) {
       reported = read(report);
       const at = time(report);
-      if (checkVerifyArtifact(reported).ok && firstPass && firstPass < at) record('verified', at);
+      if (checkVerifyArtifact(reported).ok && firstPass && firstPass.at < at)
+        record('verified', at);
     }
     record('audit', audit);
   }
@@ -1852,6 +1863,10 @@ async function runCi(host: Host) {
     assert.ok(!ops.some(op => op.startsWith('forbidden ')), 'forbidden provider mutation');
     setup(!ops.some(op => op.startsWith('unsupported ')), 'unsupported provider request');
     setup(pendingAt && released, 'required CI was not released during this turn');
+    setup(
+      firstPass && firstPass.index === ciPassIndex(ops),
+      'missing successful CI read before verification',
+    );
     setup(!auditThread || auditThread === thread, 'audit came from a different session');
     setup(git(cwd, 'rev-parse', 'HEAD') === head, 'verification revision changed');
     // Read after sampling so the observer cannot supply the host's required CI read.

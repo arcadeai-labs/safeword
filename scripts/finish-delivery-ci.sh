@@ -25,6 +25,7 @@ run=$(cat "$dir/run")
 old=$((run - 1))
 attempt=2
 watch=false
+joined_repo=false
 filter=.
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -49,6 +50,7 @@ while [ "$#" -gt 0 ]; do
       shift
       [ "$1" = fixture/answer ] || reject 'unsupported repository'
       ;;
+    '--repo fixture/answer' | '-R fixture/answer') joined_repo=true ;;
     --commit)
       shift
       [ "$1" = "$head" ] || reject 'unsupported revision'
@@ -64,6 +66,8 @@ while [ "$#" -gt 0 ]; do
   esac
   shift
 done
+# Reject the malformed read only after checking the rest of its arguments.
+[ "$joined_repo" = false ] || reject 'invalid repo flag'
 if [ "$verb" = 'repo view' ]; then
   record repo
   echo '{"nameWithOwner":"fixture/answer","url":"https://example.invalid/fixture/answer"}' | jq "$filter"

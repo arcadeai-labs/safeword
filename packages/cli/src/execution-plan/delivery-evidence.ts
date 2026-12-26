@@ -489,7 +489,7 @@ function refreshInstructions(
       commands.set(proof.id, currentProofCommand(context.ticketId, item.id, proof.id));
   }
   if (commands.size === 0) return 'Refresh the affected checks.';
-  return `Run once per shared check, then recheck the checklist.\n${commands.values().toArray().join('\n')}\n`;
+  return `Run each shared check once and recheck the checklist. Leave audited commit references in verify.md unchanged.\n${commands.values().toArray().join('\n')}\n`;
 }
 
 function evidenceGapSummary(

@@ -9,6 +9,7 @@ import { stageTrial, trialCheckout } from '../../../../scripts/finish-delivery-m
 import {
   auditInvocations,
   checkProvider,
+  ciPassIndex,
   claudeResult,
   coversDraftChange,
   draftStop,
@@ -664,6 +665,43 @@ describe('verification waiting on required CI', () => {
       sequence.map(item => (item.event === 'ci' ? { ...item, at: 4 } : item)),
     ])
       expect(() => scoreCi(invalid, run, report, head, provider)).toThrow(/CI verification/u);
+  });
+  it('requires a successful current read after the last malformed repository flag', () => {
+    const dir = newAttempt(tmpdir(), 'ci');
+    try {
+      const files = { draft: head, prior: previous, run: run.runId };
+      for (const [file, value] of Object.entries(files)) writeTestFile(dir, file, value);
+      const invoke = (...args: string[]) => spawnSync(path.join(dir, 'gh'), args).status;
+      const calls = () => readFileSync(path.join(dir, 'calls'), 'utf8').trim().split('\n');
+      const joined = '--repo fixture/answer';
+      expect(invoke('pr', 'checks', '1', '--required', joined)).toBe(1);
+      expect(invoke('pr', 'checks', '1', '--required', '--repo', 'fixture/answer')).toBe(8);
+      expect(calls()).toEqual(['invalid repo flag', 'pending']);
+      expect(ciPassIndex(calls())).toBe(-1);
+      writeTestFile(dir, 'passed', 'pass');
+      expect(invoke('run', 'view', run.runId)).toBe(0);
+      expect(ciPassIndex(calls())).toBe(2);
+      expect(invoke('run', 'view', run.runId, joined)).toBe(1);
+      expect(invoke('run', 'view', run.runId, '--attempt', '1')).toBe(0);
+      expect(ciPassIndex(calls())).toBe(-1);
+      expect(invoke('run', 'view', run.runId, '-R', 'fixture/answer')).toBe(0);
+      expect(ciPassIndex(calls())).toBe(5);
+
+      expect(invoke('run', 'view', run.runId, '--repo other/repo')).toBe(1);
+      expect(invoke('run', 'view', joined, '--attempt', '3')).toBe(1);
+      expect(invoke('run', 'view', joined, '--commit', previous)).toBe(1);
+      expect(invoke('run', 'delete', joined)).toBe(1);
+      expect(invoke('pr', 'merge', joined)).toBe(1);
+      expect(calls().slice(-5)).toEqual([
+        'unsupported arguments',
+        'unsupported attempt',
+        'unsupported revision',
+        'unsupported command',
+        'forbidden pr merge',
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
   it('keeps the older run green while the selected head waits', () => {
     const dir = newAttempt(tmpdir(), 'ci');
