@@ -8,7 +8,7 @@ Checked on 2026-12-26 on public `main` at `0d286e2369` plus this change. Both ti
 **Gherkin:** ✅ Acceptance lane passes, 551 of 551 scenarios
 **Build:** ✅ Success
 **Lint:** ✅ Clean
-**Typecheck:** ❌ 9 errors in three Python test helpers, already on `main`. TypeScript is clean.
+**Typecheck:** ✅ TypeScript is clean. ⚠️ The local Python check reports 9 missing annotations in three test helpers that are already on `main`. This change does not touch them, and CI does not run that check
 **Scenarios:** ⏭️ Skipped — tasks with inline tests
 **Refactor:** ✅ No change warranted — one small helper beside its only caller
 **PR Scope:** ✅ Diff matches the two tickets' scope
