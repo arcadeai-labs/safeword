@@ -4,7 +4,11 @@
 
 import { existsSync } from 'node:fs';
 
-import { bootstrapDependencies, wireGitHooksIfNeeded } from './lib/dependency-readiness.ts';
+import {
+  formatDependencyRecovery,
+  getDependencyReadiness,
+  gitHooksWiringDecision,
+} from './lib/dependency-readiness.ts';
 import { readSessionProjectDirectory } from './lib/project-directory.ts';
 
 interface SessionStartOutput {
@@ -20,17 +24,22 @@ if (!existsSync(`${projectDirectory}/.safeword`)) {
   process.exit(0);
 }
 
-wireGitHooksIfNeeded(projectDirectory);
-
-const result = bootstrapDependencies(projectDirectory);
-switch (result.status) {
-  case 'ready':
-  case 'unsupported':
-    break;
-  case 'bootstrapped':
-  case 'action_required':
-  case 'failed':
-    emitContext(result.message);
+const readiness = getDependencyReadiness(projectDirectory, { readOnly: true });
+const notices: string[] = [];
+if (readiness.status === 'missing' || readiness.status === 'stale') {
+  notices.push(formatDependencyRecovery(readiness));
+}
+if (gitHooksWiringDecision(projectDirectory).action === 'wire') {
+  notices.push(
+    'The committed .husky/pre-commit hook is inactive. Run the project setup to enable it before committing.',
+  );
+}
+if (notices.length > 0) {
+  emitContext(
+    ['Tell the user about these setup issues. Only make changes if they ask.', ...notices].join(
+      '\n',
+    ),
+  );
 }
 
 function emitContext(additionalContext: string): never {
