@@ -10,30 +10,6 @@ import { regularCodexConfigMetadata } from './legacy-config.js';
 const BEGIN_MARKER = '# --- safeword codex bootstrap: begin ---';
 const END_MARKER = '# --- safeword codex bootstrap: end ---';
 const BOOTSTRAP_COMMAND = 'bunx --bun safeword@latest codex bootstrap';
-const DEPENDENCY_BOOTSTRAP_COMMAND =
-  'SAFEWORD_PROJECT_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)" && { [ ! -f "$SAFEWORD_PROJECT_ROOT/.safeword/hooks/dependency-bootstrap.ts" ] || bun "$SAFEWORD_PROJECT_ROOT/.safeword/hooks/dependency-bootstrap.ts" "$SAFEWORD_PROJECT_ROOT"; }';
-
-// Match only the exact pair shipped by the old project installer.
-const BOOTSTRAP_BLOCK = `${BEGIN_MARKER}
-[[hooks.SessionStart]]
-matcher = ""
-
-[[hooks.SessionStart.hooks]]
-type = "command"
-command = "${BOOTSTRAP_COMMAND}"
-timeout = 120
-statusMessage = "Checking Safeword for this project"
-
-[[hooks.SessionStart]]
-matcher = ""
-
-[[hooks.SessionStart.hooks]]
-type = "command"
-command = '${DEPENDENCY_BOOTSTRAP_COMMAND}'
-timeout = 120
-statusMessage = "Preparing safeword dependencies"
-${END_MARKER}
-`;
 
 function managedBlockRange(content: string): { begin: number; afterEnd: number } | undefined {
   const begin = content.indexOf(BEGIN_MARKER);
@@ -60,22 +36,12 @@ function managedBlockRange(content: string): { begin: number; afterEnd: number }
   return { begin, afterEnd };
 }
 
+// The markers own everything between them, so blocks from any release go, edited or not.
 export function withoutCodexProjectBootstrap(content: string): string {
   const range = managedBlockRange(content);
   if (!range) return content;
-  const { begin, afterEnd } = range;
-  const block = content.slice(begin, afterEnd);
-  const suffix = content.slice(afterEnd);
-  if (
-    (begin > 0 && content[begin - 1] !== '\n') ||
-    (suffix !== '' && !/^\r?\n/u.test(suffix)) ||
-    block.replaceAll('\r\n', '\n') !== BOOTSTRAP_BLOCK.trimEnd()
-  ) {
-    throw new Error(
-      'Safeword Codex startup hooks were modified. Review .codex/config.toml before removing them.',
-    );
-  }
-  const cleaned = content.slice(0, begin) + suffix.replace(/^\r?\n/u, '');
+  const cleaned =
+    content.slice(0, range.begin) + content.slice(range.afterEnd).replace(/^\r?\n/u, '');
   parse(content);
   parse(cleaned);
   return cleaned;

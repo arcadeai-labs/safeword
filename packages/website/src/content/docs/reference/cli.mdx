@@ -509,8 +509,8 @@ Recovery first returns an exact plan and copyable `--yes --plan <plan-id>`
 command. It refuses to overwrite files edited after finalization and names the
 conflicting path. Resolve that edit before retrying.
 
-These commands require Bun. With Codex selected, `install` removes the exact
-pair of project startup hooks written by older versions of Safeword.
+These commands require Bun. With Codex selected, `install` removes the marked
+block of project startup hooks written by older versions of Safeword.
 It leaves custom settings in `.codex/config.toml` in place. Plugin
 hooks run the cached bundled CLI with
 `bun --no-env-file --cwd "${PLUGIN_ROOT}" "${PLUGIN_ROOT}/runtime/cli.js"`.

@@ -1,0 +1,10 @@
+# --- safeword codex bootstrap: begin ---
+[[hooks.SessionStart]]
+matcher = ""
+
+[[hooks.SessionStart.hooks]]
+type = "command"
+command = "bunx --bun safeword@latest codex bootstrap"
+timeout = 120
+statusMessage = "Checking Safeword for this project"
+# --- safeword codex bootstrap: end ---

@@ -131,7 +131,7 @@ Commit the project configuration. Each developer keeps plugin files in their own
 
 **Stack-agnostic** — Safeword is a process layer, not a framework opinion. It works alongside any stack — Next, Elysia, Astro, Django, Gin, whatever you use. Your application code and runtime dependencies are never touched.
 
-**Your agent config stays yours.** Claude keeps its native update preferences. Setup for Codex removes the exact pair of startup hooks from older Safeword installs and preserves your own settings. Safeword leaves your `AGENTS.md` and `CLAUDE.md` instructions alone.
+**Your agent config stays yours.** Claude keeps its native update preferences. Setup for Codex removes the marked block of startup hooks that older Safeword installs added and preserves your own settings. Safeword leaves your `AGENTS.md` and `CLAUDE.md` instructions alone.
 
 **Dev-only tools** — Safeword installs ESLint, Prettier, supporting plugins, `jiti` for TypeScript config loading, plus the Gherkin acceptance lane (cucumber-js + tsx, and `typescript` when the project doesn't already have it), as `devDependencies` — in every project. A pure Go/Python/Rust repo gets a minimal `private: true` package.json created to host them (the lane's step definitions are TypeScript and test your app from the outside). These are development tools — they never ship with your application or affect your runtime.
 

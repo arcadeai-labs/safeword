@@ -44,15 +44,18 @@ it('preserves an existing Codex configuration when only project setup is selecte
   );
 });
 
-it.each(['', 'model = "user-choice"\n'])(
-  'previews and removes only the old Codex hooks alongside %j',
-  async prefix => {
+it.each([
+  { prefix: '', startup: 'legacy-codex-startup.toml' },
+  { prefix: 'model = "user-choice"\n', startup: 'legacy-codex-startup.toml' },
+  { prefix: 'model = "user-choice"\n', startup: 'legacy-codex-startup-0.77.toml' },
+])(
+  'previews and removes only the old Codex hooks in $startup alongside $prefix',
+  async ({ prefix, startup }) => {
     const cwd = createTemporaryDirectory();
     mkdirSync(path.join(cwd, '.codex'));
     const config = path.join(cwd, '.codex/config.toml');
     const original =
-      prefix +
-      readFileSync(new URL('../fixtures/legacy-codex-startup.toml', import.meta.url), 'utf8');
+      prefix + readFileSync(new URL(`../fixtures/${startup}`, import.meta.url), 'utf8');
     writeFileSync(config, original);
     const runtime = installFakeCodexRuntime(createTemporaryDirectory(), {
       pluginEnabled: true,
