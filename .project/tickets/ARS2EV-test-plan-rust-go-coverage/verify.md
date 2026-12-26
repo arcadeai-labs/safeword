@@ -4,13 +4,13 @@ Checked on 2026-12-26 on public `main` at `0d286e2369` plus this change. Both ti
 
 ## Verify Checklist
 
-**Test Suite:** ✓ 11915/11915 tests pass (14 skipped) in one run
+**Test Suite:** ✓ 11915/11915 tests pass (14 skipped) in one run, before the last fix below. After it, all 177 test-plan tests pass, and CI runs the full suite on the final commit
 **Gherkin:** ✅ Acceptance lane passes, 551 of 551 scenarios
 **Build:** ✅ Success
 **Lint:** ✅ Clean
 **Typecheck:** ✅ TypeScript is clean. ⚠️ The local Python check reports 9 missing annotations in three test helpers that are already on `main`. This change does not touch them, and CI does not run that check
 **Scenarios:** ⏭️ Skipped — tasks with inline tests
-**Refactor:** ✅ No change warranted — one small helper beside its only caller
+**Refactor:** ✅ No change warranted — small helpers beside their only caller
 **PR Scope:** ✅ Diff matches the two tickets' scope
 **Dep Drift:** ✅ Clean, no dependency changes
 **Parent Epic:** N/A
@@ -33,3 +33,14 @@ The plan each version produced was run with cargo 1.98.1, nextest and Go 1.25.14
 | Go workspace, tests                                        | 0                       | 0                       |
 | Go workspace, security scan                                | 1, "no go.mod file"     | 0, both modules scanned |
 | Single Go module, tests and scan                           | 0                       | 0                       |
+| App workspace, broken doc test in `vendor/`, listed as a member | 101 | 101 |
+| Same, listed as `vendor/*` | 101 | 101 |
+| Same, reached only by a path dependency | 101 | 101 |
+| App workspace, passing doc test in `vendor/` | 0 | 0 |
+| Workspace of apps listing `.` and `./cli` | 101 | 0 |
+| App using a `vendor/` library, no workspace | 101 | 0 |
+| Workspace of apps, some of them in `vendor/` | 101 | 0 |
+
+## Last fix
+
+Cursor Bugbot found that a library in a folder Safeword's search skips, such as `vendor/`, lost its documentation tests when every other crate was an app. `main` runs them. Codex then found that the first fix failed a workspace whose vendored crates are all apps. Safeword now looks for crates where the workspace points, and four new tests cover both. The last seven rows above were run after the fix.

@@ -275,6 +275,36 @@ describe('resolveTestPlan — the command reflects the detected runner', () => {
       },
     ],
     [
+      'a workspace that lists its own binary root',
+      {
+        'Cargo.toml': '[workspace]\nmembers = [".", "./cli"]\n[package]\nname="x"\n',
+        'src/main.rs': '',
+        'cli/Cargo.toml': '[package]\nname="cli"\n',
+        'cli/src/main.rs': '',
+      },
+    ],
+    [
+      'a binary crate using a vendored library outside any workspace',
+      {
+        'Cargo.toml': '[package]\nname="x"\n[dependencies]\nlibx = { path = "vendor/libx" }\n',
+        'src/main.rs': '',
+        'vendor/libx/Cargo.toml': '[package]\nname="libx"\n',
+        'vendor/libx/src/lib.rs': '',
+      },
+    ],
+    [
+      'a workspace of binary crates that includes vendored ones',
+      {
+        'Cargo.toml': '[workspace]\nmembers = ["app", "vendor/one", "vendor/more/*"]\n',
+        'app/Cargo.toml': '[package]\nname="app"\n',
+        'app/src/main.rs': '',
+        'vendor/one/Cargo.toml': '[package]\nname="one"\n',
+        'vendor/one/src/main.rs': '',
+        'vendor/more/two/Cargo.toml': '[package]\nname="two"\n',
+        'vendor/more/two/src/main.rs': '',
+      },
+    ],
+    [
       'a crate that turns library discovery off',
       { 'Cargo.toml': '[package]\nname="x"\nautolib = false\n', 'src/lib.rs': '' },
     ],
@@ -284,6 +314,27 @@ describe('resolveTestPlan — the command reflects the detected runner', () => {
     });
     expect(entryFor(plan, 'rust')?.command).toBe(NEXTEST);
   });
+
+  // The search for crates skips folders such as `vendor/`, but Cargo still tests a
+  // member there, so dropping doc tests would hide a broken one.
+  it.each([
+    ['lists as a member', '["app", "vendor/libx"]', ''],
+    ['lists by pattern', '["app", "vendor/*"]', ''],
+    ['reaches by path', '["app"]', '[dependencies]\nlibx = { path = "../vendor/libx" }\n'],
+  ])(
+    'rust keeps doc tests for a vendored library the workspace %s',
+    (_label, members, dependencies) => {
+      const root = makeRepo({
+        'Cargo.toml': `[workspace]\nmembers = ${members}\n`,
+        'app/Cargo.toml': `[package]\nname="app"\n${dependencies}`,
+        'app/src/main.rs': '',
+        'vendor/libx/Cargo.toml': '[package]\nname="libx"\n',
+        'vendor/libx/src/lib.rs': '',
+      });
+      const plan = resolveTestPlan(root, { isToolAvailable: onlyTools('cargo', 'cargo-nextest') });
+      expect(entryFor(plan, 'rust')?.command).toBe(NEXTEST_WITH_DOCS);
+    },
+  );
 
   it('rust keeps doc tests for a library declared at a custom path', () => {
     const root = makeRepo({

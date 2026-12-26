@@ -812,6 +812,10 @@ function resolveGo(
   return entry('go', cwd, command, 'go', isAvailable('go'));
 }
 
+function readCargoManifest(crate: string): Record<string, unknown> {
+  return parse(readFileSync(nodePath.join(crate, 'Cargo.toml'), 'utf8'));
+}
+
 /**
  * Whether a crate has a library target, the only kind `cargo test --doc` can run.
  * Mirrors Cargo's discovery: an explicit `[lib]` table, or `src/lib.rs` unless
@@ -819,16 +823,42 @@ function resolveGo(
  */
 function cargoCrateHasLibrary(directory: string): boolean {
   try {
-    const manifest = parse(readFileSync(nodePath.join(directory, 'Cargo.toml'), 'utf8')) as {
-      package?: { autolib?: unknown };
-      lib?: unknown;
-    };
-    if (!manifest.package) return false;
+    const manifest = readCargoManifest(directory);
+    if (!objectRecord(manifest.package)) return false;
     if (manifest.lib !== undefined) return true;
     return manifest.package.autolib !== false && existsSync(nodePath.join(directory, 'src/lib.rs'));
   } catch {
     return true;
   }
+}
+
+/** The crates a workspace `members` entry names, even in a folder the crate search skips. */
+function cargoMemberCrates(workspaceDirectory: string, member: string): string[] {
+  const pattern = nodePath.posix.normalize(member);
+  const segments = pattern.split('/');
+  const firstGlob = segments.findIndex(segment => /[*?[]/u.test(segment));
+  const fixed = firstGlob === -1 ? segments : segments.slice(0, firstGlob);
+  return findAllInTree(nodePath.join(workspaceDirectory, ...fixed), 'Cargo.toml').filter(crate =>
+    matchesWorkspacePattern(nodePath.relative(workspaceDirectory, crate), pattern),
+  );
+}
+
+/**
+ * Whether the Cargo project at `directory` has a library for `cargo test --doc` to run.
+ * The search behind `crates` skips folders such as `vendor/`, but Cargo tests members
+ * there too, so when no library was found this also looks where the workspace points.
+ */
+function cargoProjectHasLibrary(directory: string, crates: readonly string[]): boolean {
+  const owned = crates.filter(crate => crate === directory || cargoWorkspaceOwns(directory, crate));
+  if (owned.some(crate => cargoCrateHasLibrary(crate))) return true;
+  const { workspace } = readCargoManifest(directory);
+  if (!objectRecord(workspace)) return false;
+  const members = Array.isArray(workspace.members) ? workspace.members : [];
+  const listed = members.flatMap(member => cargoMemberCrates(directory, String(member)));
+  const reached = owned
+    .flatMap(crate => cargoPathDependencyDirectories(readCargoManifest(crate), crate))
+    .filter(crate => cargoWorkspaceOwns(directory, crate));
+  return [...listed, ...reached].some(crate => cargoCrateHasLibrary(crate));
 }
 
 function resolveRust(
@@ -1003,11 +1033,7 @@ export function resolveTestPlan(root: string, options: ResolveOptions = {}): Pla
       directManifestIndex(directory),
       kind,
       isAvailable,
-      cargoDirectories.some(
-        crate =>
-          (crate === directory || cargoWorkspaceOwns(directory, crate)) &&
-          cargoCrateHasLibrary(crate),
-      ),
+      cargoProjectHasLibrary(directory, cargoDirectories),
     ),
   );
   const sql = directoriesWithAnyManifest(root, SQL_PROJECT_MARKERS, ignored).map(directory =>
