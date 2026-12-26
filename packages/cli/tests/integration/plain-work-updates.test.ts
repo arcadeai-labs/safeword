@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
@@ -56,13 +56,6 @@ it.each([
     expect(run(script).output).toBe(silent);
   },
 );
-
-it('saves a plain next step for resume without requiring a verdict or Markdown', () => {
-  const { cwd } = run('stop-reentry.ts');
-  expect(readFileSync(nodePath.join(cwd, '.project/re-entry.md'), 'utf8')).toContain(
-    'Next: check the staging deployment.',
-  );
-});
 
 it.each(['merge', 'unmerge'] as const)('%s removes only the old Safeword session hook', action => {
   const command =

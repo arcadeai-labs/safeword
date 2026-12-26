@@ -1333,7 +1333,7 @@ esac
     expect(readFileSync(log, 'utf8').trim().split('\n')).toEqual(['check -- second.ts']);
   });
 
-  it('preserves legacy timestamp and retro-nudge prompt context through the plugin dispatcher', () => {
+  it('preserves retro-nudge prompt context through the plugin dispatcher', () => {
     const projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-codex-hook-'));
     directories.push(projectDirectory);
     const sessionId = 'prompt-parity-session';
@@ -1362,7 +1362,6 @@ esac
       hookSpecificOutput?: { additionalContext?: unknown; hookEventName?: unknown };
     };
     expect(firstOutput.hookSpecificOutput?.hookEventName).toBe('UserPromptSubmit');
-    expect(String(firstOutput.hookSpecificOutput?.additionalContext)).toContain('Current time:');
     expect(String(firstOutput.hookSpecificOutput?.additionalContext)).toContain(
       "Safeword's retro spooled 1 unfiled finding",
     );
@@ -1372,10 +1371,7 @@ esac
     const secondOutput = JSON.parse(second.stdout) as {
       hookSpecificOutput?: { additionalContext?: unknown };
     };
-    expect(String(secondOutput.hookSpecificOutput?.additionalContext)).toContain('Current time:');
-    expect(String(secondOutput.hookSpecificOutput?.additionalContext)).not.toContain(
-      "Safeword's retro spooled",
-    );
+    expect(String(secondOutput.hookSpecificOutput?.additionalContext)).toBe('');
   });
 
   it('propagates an exit-code denial from the packaged PreToolUse adapter', () => {

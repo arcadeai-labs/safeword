@@ -245,7 +245,7 @@ See @README for project overview and @package.json for available npm commands.
 
 ## Coding Standards
 
-@.safeword/guides/llm-writing-guide.md
+@docs/conventions.md
 
 ## Git Workflow
 
@@ -426,9 +426,12 @@ context.
 
 ## Writing for LLM Comprehension
 
-**Critical:** These files are instructions consumed by LLMs.
+These files are instructions consumed by LLMs — optimize for literal parsing over prose polish:
 
-**See:** `@.safeword/guides/llm-writing-guide.md` for core principles and quality checklist.
+- **MECE declarative tables over ordered scans:** When 3+ mutually exclusive cases exist, use a declarative "first matching row applies" table (`| If… | Action |`) rather than a prose step-scan, and define explicit tie-breakers (e.g., _"choose the fastest test type that catches the bug"_).
+- **Explicit terms, concrete examples, and edge cases:** Define ambiguous domain terms (`"Browser" → real Playwright browser, not jsdom`), pair rules with compact good/bad examples, and list boundary exceptions directly beneath the rule.
+- **No contradictions or visual metaphors:** Grep related sections when editing so definitions don't fork; avoid visual metaphors (pyramids, icebergs), undefined jargon, bare percentages, and burying critical rules mid-document.
+- **Convert prescription into principle (de-prescription):** Modern frontier models follow instructions literally, so shouted `CRITICAL/MUST` emphasis and rigid step-by-step micromanagement degrade output. State the **intent, measurable done-condition, and allowed side effects**, keep capability nudges as conditional _"when X, reach for Y"_ triggers, and graduate hard invariants out of prose into hooks or lint.
 
 ---
 

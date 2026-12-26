@@ -95,12 +95,6 @@ Feature: Detect existing cucumber harness, configurable feature/step paths
   Rule: Configured paths augment discovery for safeword's readers
 
     @bdd-lane-collision-detection-and-paths.TB2.AC1
-    Scenario: Codify finds a ticket's feature source in a configured directory
-      Given a ticket "DEMO" with a feature source stored under configured "paths.features" directory "tests/behaviors"
-      When I run "codify DEMO"
-      Then the output contains the scenario stubs from that feature source
-
-    @bdd-lane-collision-detection-and-paths.TB2.AC1
     Scenario: Lint-gherkin lints configured and default directories together
       Given a project with a feature file containing one lint violation in "features"
       And a feature file with a different lint violation under configured "paths.features" directory "tests/behaviors"

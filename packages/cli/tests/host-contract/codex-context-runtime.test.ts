@@ -101,20 +101,6 @@ it('preserves emitted Codex startup, prompt, lint and quality-state context in a
     expect(startup()).toContain(resourceHandbook);
     writeFileSync(dispatcher, dispatcherBytes);
 
-    // Substitute only the clock at the copied canonical owner, not its result.
-    const timestamp = nodePath.join(plugin, 'templates/hooks/prompt-timestamp.ts');
-    const timestampBytes = readFileSync(timestamp, 'utf8');
-    writeFileSync(
-      timestamp,
-      timestampBytes.replace('new Date()', () => "new Date('2026-01-02T03:04:05.000Z')"),
-    );
-    const timestampContext = JSON.parse(invoke('UserPromptSubmit')).hookSpecificOutput
-      .additionalContext;
-    expect(timestampContext, 'CODEX_CANONICAL_TIMESTAMP_BYPASSED').toContain(
-      '(2026-01-02T03:04:05.000Z) | Local: 03:04 AM UTC',
-    );
-    expect(timestampContext).toContain('Current time: Friday, January 2, 2026');
-    writeFileSync(timestamp, timestampBytes);
     writeGateConfig(project, { selfReport: { file: true } });
     spoolDrafts(project, 'context-session', [retroDraft('retro:aaaaaaaaaaaa')]);
     const prompt = () =>

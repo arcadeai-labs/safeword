@@ -225,7 +225,7 @@ describe('SETTINGS_HOOKS', () => {
 
   it('registers the scenario handoff on Bash alongside the existing pre-tool checks', () => {
     const preToolHooks = SETTINGS_HOOKS.PreToolUse;
-    expect(preToolHooks).toHaveLength(9);
+    expect(preToolHooks).toHaveLength(8);
     expect(preToolHooks).toContainEqual({
       matcher: 'Bash',
       hooks: [{ type: 'command', command: expect.stringMatching(/\/scenario-handoff\.ts$/u) }],
@@ -241,7 +241,6 @@ describe('SETTINGS_HOOKS', () => {
     expect(commands.some((c: string) => c.includes('pre-tool-quality'))).toBe(true);
     expect(commands.some((c: string) => c.includes('pre-tool-config-guard'))).toBe(true);
     expect(commands.some((c: string) => c.includes('pre-tool-git-bare-fix'))).toBe(true);
-    expect(commands.some((c: string) => c.includes('pre-tool-architecture-stage'))).toBe(true);
     expect(commands.some((c: string) => c.includes('pre-tool-stale-main'))).toBe(true);
   });
 
@@ -283,20 +282,6 @@ describe('SETTINGS_HOOKS', () => {
     expect(staleHooks.every((h: HookEntry) => (h as { matcher?: string }).matcher === 'Bash')).toBe(
       true,
     );
-  });
-
-  it('architecture-stage hook uses Bash matcher with a git-commit if-filter to scope the spawn', () => {
-    const stageHook = SETTINGS_HOOKS.PreToolUse.find((h: HookEntry) =>
-      h.hooks.some(
-        (hook: HookCommand) =>
-          hook.type === 'command' && hook.command.includes('pre-tool-architecture-stage'),
-      ),
-    );
-    expect(stageHook).toBeDefined();
-    expect(stageHook?.matcher).toBe('Bash');
-    const command = stageHook?.hooks.find((h: HookCommand) => h.type === 'command') as
-      { if?: string; command: string } | undefined;
-    expect(command?.if).toBe('Bash(git commit*)');
   });
 
   it('git-bare-race hook uses Bash matcher with if-filter to avoid spawning on non-git Bash calls', () => {

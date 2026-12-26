@@ -93,7 +93,6 @@ export const SHARED_BEHAVIOR_BINDINGS: SharedBehaviorBinding[] = [
         'observe',
         claudeHook,
       ],
-      ['prompt.timestamp', 'hooks/prompt-timestamp.ts', 'prompt_submit', 'observe'],
       [
         'prompt.work-reminders',
         'hooks/prompt-questions.ts',
@@ -111,7 +110,6 @@ export const SHARED_BEHAVIOR_BINDINGS: SharedBehaviorBinding[] = [
         { hosts: ['antigravity'], reason: 'Portable Stop may request one follow-up.' },
       ],
       ['quality.stop', 'hooks/stop-quality.ts', 'stop', 'reject_action', claudeHook],
-      ['session.reentry-capture', 'hooks/stop-reentry.ts', 'stop', 'observe', claudeHook],
       [
         'retrospective.filing',
         'hooks/stop-retro-filing.ts',
@@ -135,8 +133,6 @@ export const SHARED_BEHAVIOR_BINDINGS: SharedBehaviorBinding[] = [
       ['session.standing-context', 'hooks/session-safeword-context.ts', projectStartup],
       ['session.version-advice', 'hooks/session-version.ts', claudeHook],
       ['session.lint-advice', 'hooks/session-lint-check.ts', claudeHook],
-      ['session.architecture-heal', 'hooks/session-architecture-heal.ts', claudeHook],
-      ['session.reentry-context', 'hooks/session-start-reentry.ts', claudeHook],
       ['session.compact-context', 'hooks/session-compact-context.ts', claudeHook],
     ] as const
   ).map(([id, owner, scope]) => ({
@@ -157,7 +153,6 @@ export const SHARED_BEHAVIOR_BINDINGS: SharedBehaviorBinding[] = [
       ],
       // Approval requests are not unconditional denial or bounded continuation.
       ['config.approval-request', 'hooks/pre-tool-config-guard.ts', 'observe', claudeHook],
-      ['architecture.stage', 'hooks/pre-tool-architecture-stage.ts', 'observe', claudeHook],
       ['git.stale-branch-warning', 'hooks/pre-tool-stale-main.ts', 'observe', claudeHook],
     ] as const
   ).map(([id, owner, guarantee, scope]) => ({

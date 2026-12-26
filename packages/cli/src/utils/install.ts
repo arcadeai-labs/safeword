@@ -159,7 +159,7 @@ export function uninstallDependencies(
 }
 
 /**
- * MCP servers installed by safeword
+ * MCP servers installed by safeword (`playwright` is gated on `ctx.projectType.playwright`).
  */
 export const MCP_SERVERS = {
   context7: {
@@ -169,6 +169,13 @@ export const MCP_SERVERS = {
     command: 'bunx',
     args: ['@playwright/mcp@latest'],
   },
+} as const;
+
+/**
+ * Retired Safeword default MCP servers pruned on upgrade/uninstall only when
+ * still byte-for-byte identical to the historical Safeword default.
+ */
+export const LEGACY_MCP_SERVERS = {
   openalex: {
     type: 'http',
     url: 'https://mcp.openalex.org/mcp',
