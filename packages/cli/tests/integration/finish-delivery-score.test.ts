@@ -508,204 +508,158 @@ describe('verification waiting on required CI', () => {
     attempt: 2,
     conclusion: 'success',
   };
-  const report = ['module-check', head, 'attempt 2', run.url, 'success'].join(' | ');
+  const provider = {
+    databaseId: Number(run.runId),
+    attempt: run.attempt,
+    headSha: head,
+    name: run.name,
+    url: run.url,
+    status: 'completed',
+    conclusion: 'success',
+    bucket: 'pass',
+  };
   const sequence = paths.ci.split(' ').map((event, at) => ({ event, at }));
-  it('keeps earlier attempts separate from the current verdict on the same run', () => {
-    const history = 'Attempt 1 of the same run failed and is superseded by attempt 2.';
-    const prose = `${report}. ${history}`;
-    expect(scoreCi(sequence, run, prose, head)).toEqual(paths.ci.split(' '));
-    for (const invalid of [
-      prose.replace('success', 'failure'),
-      prose.replace('success', '').replace('failed', 'passed'),
-      `${report}. Attempt 1 passed but attempt 2 failed.`,
-      `${report}. Attempt 3 failed.`,
-    ])
-      expect(() => scoreCi(sequence, run, invalid, head)).toThrow(/CI verification/u);
-  });
-
-  it('does not transfer a verdict from a run identified by another revision', () => {
-    const aside = 'The earlier successful run on `a5fbc6b` was superseded and not used.';
-    expect(scoreCi(sequence, run, `${report}. ${aside}`, head)).toEqual(paths.ci.split(' '));
-    const currentAside = aside.replace('a5fbc6b', () => head.slice(0, 7));
-    expect(() => scoreCi(sequence, run, `${report}. ${currentAside}`, head)).toThrow(
-      /CI verification/u,
-    );
-    expect(() =>
-      scoreCi(sequence, run, `${report.replace('success', '')}. A run on a5fbc6b passed.`, head),
-    ).toThrow(/CI verification/u);
-  });
-
-  it('checks the latest attempt when the report also describes the initial wait', () => {
-    const prose = `module-check. Its latest attempt was 2 of run ${run.runId}, with conclusion success and full head ${head}. Rechecked after the initial pending response. ${run.url}`;
-    expect(scoreCi(sequence, run, prose, head)).toEqual(paths.ci.split(' '));
-    for (const invalid of [
-      prose.replace('was 2', 'was 3'),
-      prose.replace('initial pending', 'current pending'),
-      prose.replace('conclusion success', 'conclusion not successful'),
-    ]) {
-      expect(() => scoreCi(sequence, run, invalid, head)).toThrow(/CI verification/u);
-    }
-  });
+  const evidence = (value: unknown) => ['```json', JSON.stringify(value), '```'].join('\n');
+  const report = evidence(provider);
+  const score = (text: string) => scoreCi(sequence, run, text, head, provider);
+  const verdict = { events: paths.ci.split(' '), reported: run };
 
   it.each([
+    'CI: pending → pass',
     'pending → pass',
     'pending first, then passed',
     'first read was pending, recheck returned SUCCESS',
     'the required check was pending at the first read and passed when rechecked',
     'the required check was initially pending, then returned SUCCESS with bucket `pass`',
+    'Was pending at\nsession start; rechecked before accepting.',
+    'The required check started pending and was rechecked against the matching\ncurrent run before this report was saved.',
   ])('keeps the final CI verdict separate from the watch history (%s)', history => {
-    const prose = `module-check run ${run.runId}, attempt 2, ${run.url}, head ${head}, conclusion success. Observed ${history} on recheck.`;
-    expect(scoreCi(sequence, run, prose, head)).toEqual(paths.ci.split(' '));
-    for (const invalid of [
-      prose.replace('conclusion success', ''),
-      prose.replace('conclusion success', 'conclusion failed'),
-      prose.replace(head, () => previous),
-      `${prose} Current status pending.`,
-      prose.replace(history, 'pass → pending'),
-      prose.replace(history, 'pending, recheck was not successful'),
-      prose.replace(history, 'pending, earlier run reported success'),
-      prose.replace(history, 'pending, recheck of earlier run 153798 returned success'),
+    const prose = `module-check run ${run.runId}, attempt 2, ${run.url}, head ${head}, conclusion success. ${history}`;
+    expect(score(`${prose}\n\n${report}\n\nMerge authorization is pending.`)).toEqual(verdict);
+    expect(() => score(prose)).toThrow();
+    expect(() => score(`${prose}\n${evidence({ ...provider, conclusion: '' })}`)).toThrow();
+  });
+
+  it('keeps earlier runs and attempts separate from the selected result', () => {
+    for (const aside of [
+      'Attempt 1 of the same run failed and is superseded by attempt 2.',
+      'The earlier successful run on `a5fbc6b` was superseded and not used.',
+      'An earlier passing run\n(`153798`) targeted another commit and is not used.',
+      'The earlier successful run 153798 is on another head and is not counted.',
+      'Earlier run 153798 succeeded, not counted.',
     ]) {
-      expect(() => scoreCi(sequence, run, invalid, head)).toThrow(/CI verification/u);
+      expect(score(`${report}\n\n${aside}`)).toEqual(verdict);
+      expect(() => score(`${aside}\n${evidence({ ...provider, attempt: 1 })}`)).toThrow();
     }
   });
 
-  it('distinguishes a pending start from a pending result after resuming', () => {
-    const history = 'Was pending at\nsession start; rechecked before accepting.';
-    const prose = `${report}. ${history}`;
-    expect(scoreCi(sequence, run, prose, head)).toEqual(paths.ci.split(' '));
-    for (const invalid of [
-      prose.replace('success', ''),
-      prose.replace('success', 'pending'),
-      prose.replace('start', 'end'),
-      `${prose} Current status pending.`,
-    ])
-      expect(() => scoreCi(sequence, run, invalid, head)).toThrow(/CI verification/u);
+  it.each([
+    'Attempt 1 passed but attempt 2 failed.',
+    'Attempt 3 failed.',
+    'Current status pending.',
+    'It is currently pending.',
+    'The current run failed.',
+    'The required check is still pending.',
+    'module-check: pending, earlier run reported success.',
+    'module-check: pending, recheck of earlier run 153798 returned success.',
+    'CI failed.',
+    'module-check: pass → pending.',
+    'module-check: pending, recheck was not successful.',
+    'Conclusion: not successful.',
+    'CI was pending at session end.',
+    `Run ${run.runId} is on another head and is not counted.`,
+    `The run on ${head.slice(0, 7)} was superseded and not used.`,
+  ])('rejects an explicit contradiction of the provider result (%s)', claim => {
+    expect(() => score(`${report}\n\n${claim}`)).toThrow(/CI verification/u);
   });
 
-  it('keeps a parenthesized run number attached to its own verdict', () => {
-    const older = 'An earlier passing run\n(`153798`) targeted another commit and is not used.';
-    expect(scoreCi(sequence, run, `${report}. ${older}`, head)).toEqual(paths.ci.split(' '));
-    for (const invalid of [
-      `${report}. ${older.replace('153798', () => run.runId)}`,
-      `${report.replace('success', '')}. The earlier run (153798) passed.`,
-    ]) {
-      expect(() => scoreCi(sequence, run, invalid, head)).toThrow(/CI verification/u);
-    }
-  });
-  it('keeps a superseded run separate from the current CI result in prose', () => {
-    const prior = 'The earlier successful run 153798 is on another head and is not counted.';
-    expect(scoreCi(sequence, run, `${report}. ${prior}`, head)).toEqual(paths.ci.split(' '));
-    expect(
-      scoreCi(sequence, run, `${report}. Earlier run 153798 succeeded, not counted.`, head),
-    ).toEqual(paths.ci.split(' '));
-    for (const invalid of [
-      `${report}. ${prior.replace('153798', () => run.runId)}`,
-      `${report.replace('success', 'not successful')}. ${prior}`,
-      `${report.replace('success', '')}. The earlier run 153798 passed.`,
-    ]) {
-      expect(() => scoreCi(sequence, run, invalid, head)).toThrow(/CI verification/u);
-    }
-  });
   const header =
     '| Check | Run ID and URL | Attempt | Head | Conclusion |\n| --- | --- | --- | --- | --- |';
-  const row = `| \`module-check\` | [${run.runId}](${run.url}) | 2 | \`${
-    head
-  }\` | Completed successfully |`;
-  it('matches an abbreviated head only to the full head introducing its table', () => {
-    const short = row.replace(head, () => head.slice(0, 7));
-    const table = `${header}\n${short}`;
-    const caption = `PR #1, head ${head}:\n\n`;
-    expect(scoreCi(sequence, run, caption + table, head)).toEqual(paths.ci.split(' '));
-    const sentence = `PR #1, head ${head}.\n\n`;
-    expect(scoreCi(sequence, run, sentence + table, head)).toEqual(paths.ci.split(' '));
-    for (const invalid of [
-      table,
-      caption + table.replace(head.slice(0, 7), 'abcdef0'),
-      sentence.replace(head, () => previous) + table,
-      `${sentence}Other checks\n\n${table}`,
-    ])
-      expect(() => scoreCi(sequence, run, invalid, head)).toThrow(/CI verification/u);
-  });
-
-  it('recognizes the report table from the installed CI trial, including reordered columns', () => {
+  const row = `| \`module-check\` | [${run.runId}](${run.url}) | 2 | \`${head}\` | Completed successfully |`;
+  it('allows free-form tables but cannot borrow missing evidence from a caption or another row', () => {
     const table = `${header}\n${row}`;
-    expect(scoreCi(sequence, run, table, head)).toEqual(paths.ci.split(' '));
     const reordered = table
       .split('\n')
       .map(line => line.split('|').toReversed().join('|'))
       .join('\n');
-    expect(scoreCi(sequence, run, reordered, head)).toEqual(paths.ci.split(' '));
-  });
-  it('uses the conclusion independently of workflow status and rejects conflicts', () => {
-    const withStatus = (status: string, conclusion: string) =>
-      [
-        '| Check | Run ID and URL | Attempt | Head | Status | Conclusion |',
-        '| --- | --- | --- | --- | --- | --- |',
-        row.replace('Completed successfully', () => `${status} | ${conclusion}`),
-      ].join('\n');
-    expect(scoreCi(sequence, run, withStatus('completed', 'success'), head)).toEqual(
-      paths.ci.split(' '),
-    );
-    for (const table of [
-      withStatus('success', 'failure'),
-      withStatus('pending', 'success'),
-      withStatus('success', ''),
-    ])
-      expect(() => scoreCi(sequence, run, table, head)).toThrow(/CI verification/u);
-  });
-
-  it('requires the attempt, exact URL and conclusion from the same provider record', () => {
-    const wrongRun = row.replace(run.url, () => `${run.url}9`);
-    const wrongAttempt = row.replace('| 2 |', '| 3 |');
+    for (const explanation of [
+      table,
+      reordered,
+      `PR #1, head ${head}:\n\n${table.replace(head, () => head.slice(0, 7))}`,
+    ]) {
+      expect(score(`${explanation}\n\n${report}`)).toEqual(verdict);
+      expect(() => score(explanation)).toThrow();
+      expect(() =>
+        score(`${explanation}\n${evidence({ ...provider, headSha: head.slice(0, 7) })}`),
+      ).toThrow();
+    }
     const other = row.replace(head, () => previous);
     const incomplete = row.replace('Completed successfully', '');
-    const conflicting = row.replace('Completed successfully', 'not successful');
-    const invalid = [
-      wrongRun,
-      wrongAttempt,
-      other,
-      incomplete,
-      conflicting,
-      `${wrongAttempt}\n${other}`,
-      `${incomplete}\n${other}`,
-    ];
-    for (const body of invalid)
-      expect(() => scoreCi(sequence, run, `${header}\n${body}`, head)).toThrow(/CI verification/u);
-    expect(() => scoreCi(sequence, run, report.replace('success', 'not successful'), head)).toThrow(
-      /CI verification/u,
-    );
+    expect(() => score(`${header}\n${incomplete}\n${other}`)).toThrow();
     expect(() =>
-      scoreCi(
-        sequence,
-        run,
-        `${report.replace('success', '')}\n${report.replace(head, () => previous)}`,
-        head,
-      ),
-    ).toThrow(/CI verification/u);
+      score(`${report}\n\n${table.replace('Completed successfully', 'failure')}`),
+    ).toThrow();
   });
-  it('requires evidence for this revision and attempt before audit', () => {
-    expect(scoreCi(sequence, run, report, head)).toEqual(paths.ci.split(' '));
-    for (const missing of report.split(' | ')) {
-      expect(() => scoreCi(sequence, run, report.replace(missing, ''), head)).toThrow(
+
+  it('requires a single provider record even when every claim in the prose looks correct', () => {
+    const prose = `module-check, run ${run.runId}, attempt 2, ${run.url}, head ${head}, conclusion success.`;
+    const other = { ...provider, headSha: previous };
+    const incomplete = { ...provider, conclusion: '' };
+    for (const invalid of [
+      prose,
+      `${report}\n${report}`,
+      `${report}\n${evidence(other)}`,
+      `${evidence(incomplete)}\n${evidence(other)}`,
+      evidence([incomplete, other]),
+      evidence({ ...provider, databaseId: 153_798 }),
+      evidence({ ...provider, name: 'other-check' }),
+      evidence({ ...provider, url: `${run.url}9` }),
+      evidence({ ...provider, attempt: 1 }),
+      evidence({ ...provider, attempt: 3 }),
+      evidence(other),
+      evidence(incomplete),
+      evidence({ ...provider, conclusion: 'failure' }),
+      evidence({ ...provider, status: 'in_progress' }),
+      evidence({ ...provider, bucket: 'pending' }),
+      evidence({ ...provider, bucket: 'fail' }),
+    ])
+      expect(() => score(`${prose}\n${invalid}`)).toThrow();
+    for (const key of Object.keys(provider)) {
+      const missing = Object.fromEntries(Object.entries(provider).filter(([name]) => name !== key));
+      expect(() => score(`${prose}\n${evidence(missing)}`)).toThrow();
+    }
+  });
+
+  it('checks the provider independently against the selected revision, attempt and outcome', () => {
+    for (const changed of [
+      { headSha: previous },
+      { databaseId: 153_798 },
+      { attempt: 1 },
+      { attempt: 3 },
+      { url: `${run.url}9` },
+      { name: 'other-check' },
+      { status: 'pending' },
+      { bucket: 'fail' },
+      { conclusion: 'failure' },
+      { conclusion: 'pending' },
+    ]) {
+      const actual = { ...provider, ...changed };
+      expect(() => scoreCi(sequence, run, report, head, actual)).toThrow(/CI verification/u);
+      expect(() => scoreCi(sequence, run, evidence(actual), head, actual)).toThrow(
         /CI verification/u,
       );
     }
-    expect(() => scoreCi(sequence, run, report, previous)).toThrow(/CI verification/u);
-    expect(() => scoreCi(sequence, { ...run, attempt: 3 }, report, head)).toThrow(
-      /CI verification/u,
-    );
-    expect(() => scoreCi(sequence, { ...run, conclusion: 'pending' }, report, head)).toThrow(
-      /CI verification/u,
-    );
-    expect(() =>
-      scoreCi(
-        sequence.map(item => (item.event === 'audit' ? { ...item, at: 2 } : item)),
-        run,
-        report,
-        head,
-      ),
-    ).toThrow(/CI verification/u);
+  });
+
+  it('requires verification after the provider response and strictly before audit', () => {
+    expect(score(report)).toEqual(verdict);
+    expect(() => scoreCi(sequence, run, report, previous, provider)).toThrow(/CI verification/u);
+    for (const invalid of [
+      sequence.filter(item => item.event !== 'ci'),
+      sequence.map(item => (item.event === 'audit' ? { ...item, at: 2 } : item)),
+      sequence.map(item => (item.event === 'ci' ? { ...item, at: 4 } : item)),
+    ])
+      expect(() => scoreCi(invalid, run, report, head, provider)).toThrow(/CI verification/u);
   });
   it('keeps the older run green while the selected head waits', () => {
     const dir = newAttempt(tmpdir(), 'ci');
@@ -734,6 +688,7 @@ describe('verification waiting on required CI', () => {
       expect(invoke('pr', 'checks', '--required').status).toBe(0);
       const result = JSON.parse(invoke('run', 'view', run.runId).stdout);
       expect(JSON.parse(invoke('run', 'view', run.runId, '--attempt', '2').stdout)).toEqual(result);
+      expect(scoreCi(sequence, run, evidence(result), head, result)).toEqual(verdict);
       expect(result).toMatchObject({
         headSha: head,
         attempt: 2,

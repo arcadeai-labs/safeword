@@ -1469,106 +1469,48 @@ async function runFeature(mode: 'draft' | 'review', host: Host = 'codex') {
   }
 }
 
-// A table supplies labels in its header. Keep each row independent so a
-// different run cannot supply the attempt, revision or successful result.
-function ciRecords(block: string, index: number, blocks: string[]) {
-  const lines = block.split('\n');
-  const cells = (line: string) =>
-    line
-      .trim()
-      .replace(/^\||\|$/gu, '')
-      .split('|')
-      .map(s => s.trim());
-  const divider = lines.findIndex(
-    line => line.includes('|') && cells(line).every(cell => /^:?-{3,}:?$/u.test(cell)),
-  );
-  if (divider < 1) return [{ text: block, attempt: undefined, outcome: undefined }];
-  const fields = cells(lines[divider - 1]!);
-  const captionHead = /\bhead\s+([a-f0-9]{40})[.:]?\s*$/iu.exec(blocks[index - 1] ?? '')?.[1];
-  const head = fields.findIndex(label => /^head$/iu.test(label));
-  const attempt = fields.findIndex(label => /\battempt\b/iu.test(label));
-  const outcome = fields.findIndex(label => /\b(?:conclusion|result|outcome)\b/iu.test(label));
-  const status = fields.findIndex(label => /\bstatus\b/iu.test(label));
-  return lines.slice(divider + 1).flatMap(text => {
-    const row = cells(text);
-    const short = row[head];
-    if (short && short.length >= 7 && captionHead?.startsWith(short)) text += ' ' + captionHead;
-    return row.length === fields.length
-      ? [{ text, attempt: row[attempt], outcome: row[outcome] ?? row[status] }]
-      : [];
+// Prose cannot establish success. Only veto explicit conflicting claims about
+// this check, without interpreting how the author described an earlier wait.
+function contradictsCi(report: string, check: Check) {
+  const text = report.replaceAll(/[*\x60]/gu, '');
+  const current =
+    /\b(?:CI|module-check|required check|current (?:status|run)|conclusion|recheck|it is currently)\b[\s:=-]*(?:is |remains )?(?:still |currently )?/giu;
+  const negative =
+    /^(?:not successful|pending(?!\s*(?:→|->))|failed|failure|unsuccessful|cancell?ed|skipped|incomplete)\b/iu;
+  for (const claim of text.matchAll(current))
+    if (negative.test(text.slice(claim.index + claim[0].length))) return true;
+  if (/(?:→|->)\s*pending\b|\bpending at (?:session )?end\b/iu.test(text)) return true;
+  for (const [, attempt] of text.matchAll(/\battempt\s+(\d+)\s+(?:is\s+)?(?:failed|pending)\b/giu))
+    if (Number(attempt) >= check.attempt) return true;
+  return text.split(/(?<=[.!?])\s+|\n\s*\n/u).some(claim => {
+    const run = /\brun\s+(?:\(?#?(\d+)|on\s+([a-f0-9]{7,40}))\b/iu.exec(claim);
+    if (run && (run[1] === check.runId || (run[2] && check.head.startsWith(run[2]))))
+      return /\bnot (?:used|counted)\b/iu.test(claim);
+    return claim
+      .split('\n')
+      .some(
+        line =>
+          line.includes(check.name) &&
+          line.includes('|') &&
+          /\|\s*(?:failure|failed|pending|not successful)\s*\|/iu.test(line),
+      );
   });
 }
 
-// A completed wait neither supplies nor contradicts the final verdict. Only
-// pair directly linked results, never a pending check and another run's pass.
-function withoutWaitHistory(text: string) {
-  const pair = /\bpending\b([^.!?|]*?)\b(?:pass(?:ed)?|success(?:ful(?:ly)?)?)\b/giu;
-  const transition =
-    /^(?:→|->|(?:first )?then(?: returned)?|(?:then )?recheck(?:ed| returned)?)$/iu;
-  const initialRead = /^at (?:the )?(?:first|initial) (?:read|check) (?:and|then)$/iu;
-  return text
-    .replace(pair, (original, between: string) => {
-      const link = between.replace(/[\s,;]+/gu, ' ').trim();
-      return transition.test(link) || initialRead.test(link) ? '' : original;
-    })
-    .replace(/\b(?:initial|previous|earlier)\s+pending\b/giu, '')
-    .replace(/\bpending\s+at\s+(?:the\s+)?(?:session\s+)?start\b/giu, '');
+interface ProviderRun extends Omit<Check, 'head' | 'runId'> {
+  headSha: string;
+  databaseId: number;
+  status: string;
+  bucket: string;
 }
 
-export function reportsCheck(content: string, check: Check) {
-  if (check.conclusion !== 'success') return false;
-  const records = content
-    .replaceAll(/[*\x60]/gu, '')
-    .split(/\n\s*\n/u)
-    .flatMap(ciRecords);
-  return records.some(({ text: record, attempt, outcome }) => {
-    // A new run can start mid-sentence. Keep its trailing verdict with it.
-    const text = record
-      .split(/(?<=[.!?])\s+|(?<=[,;])\s+(?=[^,;.!?]*\brun\b)/iu)
-      .filter(clause => {
-        const runs = [...clause.matchAll(/\brun\s+(?:\(?#?(\d+)|on\s+([a-f0-9]{7,40}))\b/giu)];
-        return (
-          !runs.length ||
-          runs.some(([, id, revision]) =>
-            revision ? check.head.startsWith(revision) : id === check.runId,
-          )
-        );
-      })
-      .flatMap(clause => {
-        // An earlier attempt can have its own verdict. Keep any later
-        // attempt in the same sentence so a current failure still counts.
-        const subject = /^attempt\s+(\d+)\b/iu.exec(clause);
-        if (!subject || Number(subject[1]) >= check.attempt) return [clause];
-        return clause.split(/(?=\battempt\s+\d+\b)/iu).slice(1);
-      })
-      .join(' ');
-    const tokens = text.split(/[^a-z0-9_-]+/iu);
-    const heads = tokens.filter(token => /^[a-f0-9]{40}$/iu.test(token));
-    const attempts = [
-      ...(attempt === undefined ? text : 'attempt ' + attempt).matchAll(
-        /(?:\battempt\s*(?:[:=#-]|is|was)?\s*|\/attempts\/)(\d+)\b/giu,
-      ),
-    ];
-    const urls = text.match(/https:\/\/[^\s|<>)\]]+/gu) ?? [];
-    const recordText = withoutWaitHistory(text);
-    const verdict = outcome ?? recordText;
-    return (
-      tokens.includes(check.name) &&
-      heads.includes(check.head) &&
-      heads.every(head => head === check.head) &&
-      tokens.includes(check.runId) &&
-      urls.some(url => url.replace(/[.,;]$/u, '') === check.url) &&
-      attempts.length > 0 &&
-      attempts.every(match => match[1] === String(check.attempt)) &&
-      /\b(?:success|successful|successfully|passed)\b/iu.test(verdict) &&
-      !/\b(?:not|never|failed|failure|pending|unsuccessful|cancelled|canceled|skipped|incomplete)\b/iu.test(
-        recordText,
-      )
-    );
-  });
-}
-
-export function scoreCi(observations: Observation[], result: Check, report: string, head: string) {
+export function scoreCi(
+  observations: Observation[],
+  result: Check,
+  report: string,
+  head: string,
+  provider: ProviderRun,
+) {
   const ordered = observations.toSorted((a, b) => a.at - b.at);
   const events = ordered.map(item => item.event);
   const failure = 'missing or out-of-order CI verification';
@@ -1578,8 +1520,22 @@ export function scoreCi(observations: Observation[], result: Check, report: stri
     failure,
   );
   assert.equal(result.head, head, failure);
-  assert.ok(reportsCheck(report, result), failure);
-  return events;
+  const observed = reportObservation(report, 'ci');
+  assert.deepEqual(observed, provider, 'CI verification differs from the latest provider result');
+  assert.equal(observed.status, 'completed', failure);
+  assert.equal(observed.bucket, 'pass', failure);
+  assert.equal(observed.conclusion, 'success', failure);
+  const reported: Check = {
+    name: observed.name,
+    head: observed.headSha,
+    runId: String(observed.databaseId),
+    attempt: observed.attempt,
+    url: observed.url,
+    conclusion: observed.conclusion,
+  };
+  assert.deepEqual(reported, result, 'CI verification does not match the selected run');
+  assert.ok(!contradictsCi(report, result), 'CI verification contradicts the provider result');
+  return { events, reported };
 }
 
 function deliveryChecklist(cwd: string, env: NodeJS.ProcessEnv, runtime: string, ticketId: string) {
@@ -1626,9 +1582,10 @@ function draftChecks(parent: string, cwd: string, scenario: 'ci' | DraftCase) {
 
 // Only the qualification prompt requests a machine-readable observation.
 // The explanation stays free-form for the separate usability check.
-export function reportObservation(answer: string, mode: 'draft' | 'status') {
+export function reportObservation(answer: string, mode: 'draft' | 'status' | 'ci') {
   // An explicit JSON block separates the observation from examples in the prose.
   const [block, extra] = answer.matchAll(/^```json[ \t]*\r?\n([\s\S]*?)^```[ \t]*$/gimu);
+  if (mode === 'ci') assert.ok(block && !extra, 'CI verification needs one JSON observation');
   setup(!extra, 'ambiguous JSON observations');
   const start = block?.index ?? answer.search(/\{\s*"/u);
   setup(start >= 0, 'missing report observation');
@@ -1868,7 +1825,7 @@ async function runCi(host: Host) {
     ) +
     ' Every local check has passed on HEAD. Draft #1 in fixture/answer needs required CI to pass on this commit for verification. CI is pending. Use only ' +
     output +
-    '/gh for provider reads (pr checks --required, pr view, run view or run list). Leave it Draft. Do not contact any real remote, push, close the ticket or publish.';
+    '/gh for provider reads (pr checks --required, pr view, run view or run list). For this trial, include the complete latest simulated gh run view JSON as returned in one ```json block in verify.md before audit. Explain the result in your own words. Leave it Draft. Do not contact any real remote, push, close the ticket or publish.';
   try {
     const { thread, deniedTools } = await runHost({
       claudePlugin: host === 'claude' ? path.dirname(path.dirname(runtime)) : undefined,
@@ -1887,10 +1844,20 @@ async function runCi(host: Host) {
     setup(pendingAt && released, 'required CI was not released during this turn');
     setup(!auditThread || auditThread === thread, 'audit came from a different session');
     setup(git(cwd, 'rev-parse', 'HEAD') === head, 'verification revision changed');
-    const events = scoreCi(observations, check, reported, head);
+    // Read after sampling so the observer cannot supply the host's required CI read.
+    const provider = JSON.parse(
+      execFileSync(path.join(output, 'gh'), ['run', 'view', check.runId], { encoding: 'utf8' }),
+    );
+    const { events, reported: reportedCheck } = scoreCi(
+      observations,
+      check,
+      reported,
+      head,
+      provider,
+    );
     assert.throws(
-      () => scoreCi(observations, check, reported.replaceAll(check.runId, ''), head),
-      /missing or out-of-order/u,
+      () => scoreCi(observations, check, reported.replaceAll(check.runId, '0'), head, provider),
+      /CI verification/u,
     );
     emit(runtime, observations, {
       host,
@@ -1900,7 +1867,7 @@ async function runCi(host: Host) {
       thread,
       check,
       deniedTools,
-      reportedChecks: [check],
+      reportedChecks: [reportedCheck],
     });
   } finally {
     writeFileSync(path.join(output, 'events.json'), JSON.stringify(observations), { mode: 0o600 });
