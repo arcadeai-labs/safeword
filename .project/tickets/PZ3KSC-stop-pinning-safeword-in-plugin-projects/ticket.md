@@ -2,8 +2,8 @@
 id: PZ3KSC
 slug: stop-pinning-safeword-in-plugin-projects
 type: task
-phase: intake
-status: in_progress
+phase: done
+status: done
 scope: Install, status and uninstall stop expecting `.safeword/version` in projects no copied hook or cloud test workflow reads it from, and updating removes an old copy. In those projects the `safeword` entry in `package.json` answers for the project's version in status, the downgrade check and the new-release notice. Error reports name the running plugin's version.
 out_of_scope: Removing the file from projects that run copied hooks (old Claude or Codex setups, Cursor) or have the cloud test workflow. The `safeword` entry in `package.json`. Bun, Node, Go and Python pins. Changing the cloud test workflow. Any release or version bump.
 done_when: A new plugin project has no `.safeword/version` and `safeword status` is healthy. Updating an older plugin project removes the file. An older Safeword still refuses to install over a newer project. The new-release notice still finds a release. Projects with copied hooks or the cloud test workflow keep the file.
@@ -43,3 +43,5 @@ last_modified: 2026-12-26T03:27:00.000Z
 - 2026-12-26T16:11:00.000Z Codex reviews found two problems, both fixed. An acceptance step still expected the handbook copy, which `main` already removes. Setting up the cloud test workflow with an older Safeword hid a newer project's version, so the next install could downgrade it; a new test fails without the fix.
 - 2026-12-26T16:11:00.000Z Declined one Codex finding: workflow setup writes no version file where Safeword isn't installed. Tried it: `safeword install` then creates the file.
 - 2026-12-26T18:07:00.000Z Merged `main` at `4c564fbc93`; only a generated file conflicted. Repeated the five real installs with the same results. The user gave the go-ahead to close this, mark the pull request Ready and merge it.
+- 2026-12-26T18:24:00.000Z Declined a second Codex finding as out of scope: with a folder at `.safeword/version`, workflow setup still says it is ready. Tried it on `main`: the same happens there, so this change doesn't cause it. Normal use never creates that folder, and the next `safeword install` refuses it by name.
+- 2026-12-26T18:24:24.862Z Phase: intake → done
