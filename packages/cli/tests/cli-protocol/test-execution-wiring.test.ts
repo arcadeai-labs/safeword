@@ -1,9 +1,17 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import nodePath from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { VERSION } from '../../src/version.js';
 import { createTemporaryDirectory, runCli } from '../helpers.js';
 
 // eslint-disable-next-line unicorn/no-null -- JSON output deliberately represents no action with null.
@@ -492,6 +500,46 @@ describe('test execution CLI wiring', () => {
     expect(readFileSync(nodePath.join(safewordDirectory, 'config.json'), 'utf8')).toBe(
       projectConfig,
     );
+    expect(existsSync(nodePath.join(safewordDirectory, 'version'))).toBe(false);
+  });
+
+  it('gives an enrolled plugin project the version file its new workflow reads', async () => {
+    const directory = createTemporaryDirectory();
+    const versionPath = nodePath.join(directory, '.safeword', 'version');
+    mkdirSync(nodePath.dirname(versionPath), { recursive: true });
+    writeFileSync(nodePath.join(directory, '.safeword', 'enrolled'), '');
+    const setup = async () => {
+      const run = await runCli(
+        [
+          'project',
+          'test-execution',
+          'remote',
+          'setup',
+          '--json',
+          '--no-input',
+          '--offline',
+          '--cwd',
+          directory,
+        ],
+        { cwd: directory },
+      );
+      return JSON.parse(run.stdout) as unknown;
+    };
+
+    const first = await setup();
+    const repeated = await setup();
+
+    expect(first).toMatchObject({
+      state: 'changed',
+      effects: {
+        files: [
+          { kind: 'create', target: '.github/workflows/safeword-remote-tests.yml' },
+          { kind: 'create', target: '.safeword/version' },
+        ],
+      },
+    });
+    expect(readFileSync(versionPath, 'utf8')).toBe(VERSION);
+    expect(repeated).toMatchObject({ state: 'healthy' });
   });
 
   it('upgrades every released workflow through the packaged setup command', async () => {

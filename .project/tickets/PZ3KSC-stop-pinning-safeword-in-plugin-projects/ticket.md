@@ -20,6 +20,7 @@ last_modified: 2026-12-26T03:27:00.000Z
 ## Decisions
 
 - **Same rule as the handbook copy.** `projectLifecycleSchema` already retires `.safeword/SAFEWORD.md` where no copied hook reads it. The version file follows that rule, plus one more reader: the cloud test workflow.
+- **Setting up the cloud test workflow creates the file.** The workflow stops if the file is missing, so `project test-execution remote setup` writes it for a project that has none, and reports it.
 - **`package.json` replaces the file.** Without a replacement, an older Safeword could silently downgrade a project, and the Grok Build updater would read version 0.0.0 and stop updating.
 - **Major release.** Safeword 3.x reports the missing file as drift. It also reads a missing file as version 0.0.0, so running its `install` over an updated project puts the project back on 3.x. We can't change released versions, so teammates should move together.
 
@@ -28,6 +29,7 @@ last_modified: 2026-12-26T03:27:00.000Z
 - `packages/cli/tests/lifecycle/project-version-retirement.test.ts`
 - `packages/cli/tests/hooks/auto-upgrade-project.test.ts`
 - `packages/cli/tests/hooks/self-report.test.ts`
+- `packages/cli/tests/cli-protocol/test-execution-wiring.test.ts`
 
 ## Work Log
 
@@ -35,3 +37,5 @@ last_modified: 2026-12-26T03:27:00.000Z
 
 - 2026-12-26T03:26:43.416Z Started: Created ticket PZ3KSC
 - 2026-12-26T03:27:00.000Z Tried a fresh project without the file: linting works, and `safeword status` fails only because the file is missing. Without the `package.json` entry, linting breaks.
+- 2026-12-26T04:11:17Z First full run: two lint hook tests failed because their shared helper ran hooks as if copied into a project that has none. The helper now runs them the way the plugin does. One scenario planted a folder at `.safeword/version` to break a project; it now uses `.safeword/enrolled`. Install still refuses such a folder and leaves it alone.
+- 2026-12-26T04:11:17Z Found while checking who reads the file: adding the cloud test workflow to a plugin project left it without the file. Fixed, with a test that fails without the fix.

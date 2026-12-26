@@ -478,7 +478,8 @@ Given('a project that is {word}', function (this: PredictableCliWorld, state: st
     writeFileSync(join(directory, '.safeword', 'version'), '0.0.0\n');
   }
   if (state === 'failed') {
-    mkdirSync(join(directory, '.safeword', 'version'), { recursive: true });
+    // A directory where Safeword expects a file it reads in every project.
+    mkdirSync(join(directory, '.safeword', 'enrolled'), { recursive: true });
   }
   this.expectedReadOnlyState = state === 'failed' ? 'failed' : 'action_required';
   this.beforeTree = treeDigest(directory);
