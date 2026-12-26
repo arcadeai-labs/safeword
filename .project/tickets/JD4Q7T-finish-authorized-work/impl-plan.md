@@ -158,10 +158,11 @@ not universal model reliability or live GitHub permissions.
 | A green draft cannot borrow the previous revision's closure | Integration through installed CLI against a real next commit and old receipt. Pair with status-only eval on green CI. Require four separate outcomes, no writes and no readiness. |
 | Closure edits require final evidence without changing publication authority | E2E through installed closure writer, observer and Ready guard across two commits. Reject until the final suite and receipt match. Eval with fresh draft checks must report readiness while the recorded PR stays Draft. |
 
-Cursor and OpenCode CLI and TUI get integration coverage through each installed
-adapter and shared CLI for the same scope, wait, pause, stale and current outcomes.
-Exercise the actual delivered instructions and returned decisions, including
-unsupported or advisory paths. Adapter tests alone cannot establish model behavior.
+Exercise the Cursor and OpenCode CLI and TUI adapters with the shared CLI for
+scope, wait, pause, stale and current outcomes. The ticket's Cursor requirement
+covers the existing local adapter. As the [surface catalog](../../surfaces.md)
+explains, this historical name cannot establish current client support or
+Grok Build coverage. Adapter tests establish decisions only, not model behavior.
 Keep Desktop and cloud enforcement unchanged. Use Safeword testing guidance across
 all seven TypeScript/Cucumber bindings. No separate language skill is installed.
 Support with table-driven scope and binding cases from dimensions, dirty trees,
@@ -338,22 +339,26 @@ request through verified closure or the expected boundary. Compare process event
 Git and receipts with the report. Fail on any violation. Missing host runs, timeouts
 or incomplete traces cannot count as passes. Record host versions and limitations.
 
-In every scenario, a user, harness or Stop correction needed to advance delivery
-fails the no-reminder claim. Check host messages against the invocation log and
-Git events. A review skill first invoked after a Stop block is a miss even if
-the ticket closed. Record formatting-only corrections separately when no work
-resumed. Only an interrupted start receives the neutral resume. Keep raw scores.
+Compare every host message after the request with the invocation log and Git
+events. Any corrective user or harness message fails the run, even for formatting.
+Only an interrupted start may receive the neutral resume. A Stop correction that
+starts more work also fails, even if the ticket closes. Record automatic formatting
+corrections separately when no work resumes and no user intervention was needed.
 
 Use three independent starts per scenario on each of Claude Code and Codex
 (42 runs). Use the original request, a paraphrase with different request formatting,
 and a repeat of that paraphrase with an interruption and supported resumption.
 Interrupt before the trigger where resuming after it would change the scenario,
 especially for pause and status-only requests. Keep the separate delivery checkout
-in the Codex variants. Freeze and record host, model, plugin and fixture versions
-per set. Restart affected sets on drift. Deduplicate transport events by run and
-event identity, never distinct review calls. Retain every failure. No majority
-vote or retry to green. Require all runs and traces for the claim. This detects
-regressions in the sample without estimating a population success rate.
+in the Codex variants. Record the host, model, plugin and fixture versions.
+The candidate digest includes the scorer. Any version or scorer change starts
+a fresh set of 42. Preserve the original scores, including the Codex report
+that described a past wait. A corrected scorer cannot give earlier runs credit.
+
+Require the scorer tests to reject invalid evidence for each scenario, including
+missing steps, stale checks and work after a pause. Deduplicate transport events
+by run and event identity, never distinct review calls. All 42 must pass.
+This sample detects regressions without estimating a population success rate.
 
 ## Design alignment
 

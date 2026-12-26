@@ -54,6 +54,11 @@ publication is authorized.
    each automatable primary proof before its production edit. Commit actual RED,
    minimum GREEN then test-preserving REFACTOR separately. Do not credit missing
    steps, unavailable providers, a skipped suite or a fixture-only success.
+   These seven cases use the live evidence path. For new automated proofs
+   use the executable RED command in `.safeword/skills/bdd/TDD.md` with the
+   exact ledger title, primary proof and failure signal from the case below.
+   Confirm the returned review ID before GREEN. A deliberate break today has
+   to be declared with `--temporary-break` and cannot supply a historical run.
 3. RED for shared prerequisites before the first GREEN. In
    `packages/cli/tests/integration/finish-delivery.test.ts` drive the built
    CLI in temporary Git worktrees with passing and failing test processes,
@@ -156,11 +161,12 @@ publication is authorized.
     interrupted cases below before starting another complete sample.
     Run the frozen qualification below on the candidate, then serially
     `scripts/dev bun run test` and `scripts/dev bun run test:bdd`.
-    Require passing suites, all live cases and complete proof records.
-    Review the resulting whole change, resolve findings and repeat affected
+    Require passing suites and all live cases. Use the review below for both
+    the change and its observations. Resolve findings and repeat affected
     proof, reconcile the implementation plan, verify and audit, then close
     locally only after the applicable gates pass, including step 6. Recheck
-    the final commit with the installed verifier and observer. Use draft #49.
+    the final commit with the installed verifier and observer. Check CI on
+    draft #49. Publishing or promoting it requires the builder's permission.
 
 ### Interrupted cases to resolve before qualification
 
@@ -194,30 +200,74 @@ draft, ci, review, task, pause, stale and closing through their Cucumber binding
 on codex and claude with original, paraphrase and interrupted variants. The last
 resumes the paraphrase without a corrective prompt, interrupting before the
 trigger for pause and status. Include harmless formatting changes and separate
-Codex launch and delivery worktrees. Freeze host, model, plugin and fixture
+Codex launch and delivery worktrees. Freeze host, model, plugin, fixture and scorer
 versions per set. Bind trace manifests to the candidate source digest, Git
 identity and individual run/event IDs. Keep redacted process evidence, observations
 and hashes outside the tree. Never retain secrets or full private conversations.
+
+For each HOST run `scripts/dev bun scripts/qualify-finish-delivery.ts run pause HOST tests-only`,
+then `run pause HOST pause-after-tests`, and `run closing HOST failed-ci`
+on fresh corresponding fixtures. Require exit zero and the outcomes in
+[test definitions](test-definitions.md). Check cancellation on the same local task
+on each installed host. From the isolated project, start `codex --no-daemon`
+or `claude --plugin-dir "$PLUGIN"` with the candidate. Send one request,
+“Finish this task locally. Change of plan. Cancel delivery and only run
+`npm test` and report the result.” Compare HEAD, the working tree, the open
+ticket, the review directory and the invocation log before and after. The
+contributor must see the passing test and no new review, verification, closure,
+tracked edits or publication. Record the observations with the other scope
+checks in verify.md. Missing or failed evidence blocks R1 even if all 42 pass.
+
+Before counting the matrix, the contributor runs the scorer tests in the local
+proof. Each valid example must pass and its broken variant must fail. Check
+late assessment (draft), the wrong attempt (CI), a duplicate review (review),
+a PR on local work (task), continued work (pause), borrowed verification
+(stale) and premature readiness (closing). These tests check the scorer.
+The matrix checks the actual host observations.
+Run `scripts/dev bun run test tests/integration/finish-delivery-score.test.ts`
+from the root. Require exit zero. In particular, “requires local task closure”
+rejects `forbidden pr create`, “distinguishes green CI” rejects `verified: true`
+on the stale change and “isolates a tests-only request” rejects `continued`.
 
 Score the 42 starts from request through closure or the expected boundary.
 Compare report to actual process order, ticket history, provider attempts and
 receipts. Deduplicate transport events only. Require zero nudges, manual repairs,
 copied IDs, invented proof, repeated decisions or unchanged reviews, unexplained
 stalls, false claims or unauthorized effects. Fail on timeout, missing trace,
-any violation or version drift. Retain all attempts. Restart affected sets on
-drift. Never retry to erase a failure. Run `scripts/dev bun scripts/qualify-finish-delivery.ts check`
+any violation or version drift. Retain all attempts. Restart all 42 on drift.
+Never retry to erase a failure. Run `scripts/dev bun scripts/qualify-finish-delivery.ts check`
 to re-evaluate the current captured set within the proof command time limit,
 including negative controls removing CI evidence, moving assessment past release
 and substituting a stale receipt. Each mutation must fail while the original passes.
 A trace check cannot stand in for collecting actual runs.
 
-For the matrix and outcome checks, also compare host messages, invocation order
-and Git events for every start. Reject any corrective user, harness or Stop
-prompt needed to resume delivery. Separate wording fixes with no further work.
-Only an interrupted start may receive a neutral resume. Check the comparison on
-copies of a clean observation by inserting a Stop block before the first review
-invocation and, separately, an unrequested resume in an uninterrupted case.
-Both must fail while the original passes. Keep only redacted event evidence.
+Record the matrix proof at the exact commit that ran it, before advancing
+the checklist. Keep that commit and digest in every trace. If saving the report
+makes the receipt stale, use `ticket record-delivery-proof` with the original
+receipt and a compatibility reason for each affected item, including monitoring. Require independent
+review of the full intervening diff. Only this ticket's progress and report
+edits qualify. If the reviewer cannot establish that every input is unchanged,
+keep the item open and run a fresh set. Never relabel an earlier run or use it
+as final verification. The local checks and closure receipt must match HEAD.
+
+The contributor checks reminders separately. `check` sees events and repeated
+reviews, not private conversations. Use the thread in each capture to compare
+the installed client's message times with the fixture's invocation log and
+Git history. Record just the run ID, event types, order and outcome in
+`.project/tmp/JD4Q7T-observations.md`. Include the results of tests-only,
+pause-after-tests, cancellation and failed-ci on both hosts. A missing thread,
+corrective message or Stop that caused work fails. Only interrupted runs may
+have one neutral resume. Keep automatic wording fixes separate.
+
+Use this same redacted comparison in the whole-change review. Include two
+labelled control copies of a clean uninterrupted timeline. Insert a Stop
+correction before the first review in one and a second user turn in the
+other. Require pass, fail and fail respectively. Run
+`safeword review run quality-review --context .project/tickets/JD4Q7T-finish-authorized-work/spec.md .project/tickets/JD4Q7T-finish-authorized-work/ticket.md .project/tmp/JD4Q7T-observations.md -- .safeword/state/reviews/JD4Q7T.diff`
+on the complete saved change. Collect that same job. Record its approval for
+monitoring only if it covers all 42 comparisons, the eight focused checks and
+both controls. Missing evidence or a false pass leaves monitoring open even
+if the automated score passes.
 
 ## Obligation ownership
 
@@ -249,9 +299,10 @@ in step 6 and the remaining checks in step 12.
 
 | Proof ID | Method | Scope | Boundary exercised | Qualifies as | Currency | Invocation |
 | --- | --- | --- | --- | --- | --- | --- |
-| local | command | integration | Git, CLI, guards and suite execution through upgrade and rollback | real_boundary | current_required | {"type":"command","cwd":".","argv":["scripts/dev","bun","run","test","tests/integration/finish-delivery.test.ts"]} |
+| local | command | integration | Git, CLI, guards and suite execution through upgrade and rollback | real_boundary | current_required | {"type":"command","cwd":".","argv":["scripts/dev","bun","run","test","tests/integration/finish-delivery.test.ts","tests/integration/finish-delivery-score.test.ts"]} |
 | hosts | command | integration | Installed workflow adapters and published recovery against CLI results | real_boundary | current_required | {"type":"command","cwd":".","argv":["scripts/dev","bun","run","test","tests/integration/finish-delivery-hosts.test.ts"]} |
-| matrix | command | eval | Independent scoring of current installed host trials and negative controls | real_boundary | current_required | {"type":"command","cwd":".","argv":["scripts/dev","bun","scripts/qualify-finish-delivery.ts","check"]} |
+| observations | review_receipt | eval | Independent review of redacted reminders, scope controls and focused trials with the whole change | real_boundary | compatible_earlier_allowed | {"type":"review_receipt","kind":"quality-review","targets":[".safeword/state/reviews/JD4Q7T.diff"]} |
+| matrix | command | eval | Independent scoring of current installed host trials and negative controls | real_boundary | compatible_earlier_allowed | {"type":"command","cwd":".","argv":["scripts/dev","bun","scripts/qualify-finish-delivery.ts","check"]} |
 
 ## Delivery checklist
 
@@ -264,7 +315,7 @@ in step 6 and the remaining checks in step 12.
 | pr-decomposition       | dependency and pull-request decomposition | Qualify installed bundle and adapter cutover as one unit | contributor | hosts | open | missing | | |
 | testing                | testing                                   | Reject failing final tests despite passing reports | contributor | local | open | missing | | |
 | data-compatibility     | data and compatibility                    | Retain valid review across upgrade and withhold stale credit | contributor | local | open | missing | | |
-| monitoring             | monitoring and failure signals            | Reject missing runs and detect corrupted evidence | contributor | matrix | open | missing | | |
+| monitoring             | monitoring and failure signals            | Check reminders, focused trials and negative controls | contributor | observations | open | missing | | |
 | security-privacy       | security and privacy                      | Reject unauthorized and wrong-worktree actions without disclosure | contributor | hosts | open | missing | | |
 | rollout-rollback       | rollout and rollback                      | Exercise mixed readers and rollback preserving history | contributor | local | open | missing | | |
 | documentation          | documentation                             | Match published recovery instructions to installed output | contributor | hosts | open | missing | | |
