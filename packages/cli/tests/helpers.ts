@@ -1146,7 +1146,7 @@ export function assertLintHookSucceeded(result: SpawnSyncReturns<string>): strin
 /**
  * Check if cargo is installed
  */
-function isCargoInstalled(): boolean {
+export function isCargoInstalled(): boolean {
   return isCommandAvailable('cargo');
 }
 
