@@ -42,15 +42,11 @@ const EXEMPT_HOOKS: Record<string, string> = {
   'session-compact-context.ts': SESSION_STARTUP,
   'session-auto-upgrade.ts': SESSION_STARTUP,
   'session-cleanup-quality.ts': SESSION_STARTUP,
-  'session-start-reentry.ts': SESSION_STARTUP,
-  'session-architecture-heal.ts':
-    'session hook; shells to `safeword project architecture` whose selfHeal is covered by tests/utils/architecture-document.test.ts and tests/commands/architecture.test.ts',
   'session-dependency-readiness.ts':
     'session hook; deterministic temp-project coverage in tests/hooks/dependency-readiness.test.ts',
   'dependency-bootstrap.ts':
     'manual executable adapter; exercised through its real Bun process boundary by tests/hooks/dependency-readiness.test.ts',
   // Prompt hooks fire at prompt-submit, not on tool calls.
-  'prompt-timestamp.ts': PROMPT_TURN,
   'prompt-questions.ts': PROMPT_TURN,
   'prompt-retro-nudge.ts':
     'prompt hook, fires on user turn — not assertable in a tool-based live run; covered deterministically by tests/integration/prompt-retro-nudge.test.ts',
@@ -73,7 +69,6 @@ const EXEMPT_HOOKS: Record<string, string> = {
     'manual helper for skill/command invocation proof; covered by tests/hooks/record-skill-invocation.test.ts',
   'run-review.ts':
     'manual review launcher; route fallthrough and real source/plugin wiring are covered by tests/review/surface-parity.test.ts',
-  'stop-reentry.ts': 'stop hook, fires at session end — not assertable in a tool-based live run',
   'stop-retro.ts':
     'stop hook, fires each turn-end while the session is alive — not assertable in a tool-based live run; covered deterministically by tests/integration/stop-retro.test.ts',
   'stop-retro-filing.ts':
@@ -91,8 +86,6 @@ const EXEMPT_HOOKS: Record<string, string> = {
     'PreToolUse dependency guard; deterministic temp-project coverage in tests/hooks/dependency-readiness.test.ts',
   'post-tool-dependency-readiness.ts':
     'PostToolUse install-stamp hook, no deny path; deterministic temp-project coverage in tests/hooks/dependency-readiness.test.ts',
-  'pre-tool-architecture-stage.ts':
-    'PreToolUse git-commit hook; shells to `safeword architecture --from-index --stage-output` whose regenerate-and-stage behavior is covered by tests/commands/architecture-stage.test.ts',
   'pre-tool-stale-main.ts':
     'warn-only PreToolUse checkout/switch hook, no deny path; deterministic coverage in tests/hooks/branch-staleness.test.ts',
   'stop-quality.ts':

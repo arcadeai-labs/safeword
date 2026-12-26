@@ -21,8 +21,8 @@ const canonicalSkill = readFileSync(
 describe('scenario rubric generation', () => {
   // #9806 measured the complete prompt on both agents, including the rubric separator.
   it.each([
-    ['codex', 'b4f366ff7f3ccc936b76e881b80354ea9a78b7ab04e328888cc02de72c0e0692'],
-    ['claude', '2bde1ea09528ae06433211cde50c1c9a27ce09aa5cb7ecb593e043586006323a'],
+    ['codex', 'd2f04340b32d7f287e4d2ab36da3731f032fea2908343b1707072be65ff470e9'],
+    ['claude', 'c40d6bafb5e22a908c168939bf07051d609f9cddc471a06e30af15a12e52759b'],
   ])('preserves the evaluated %s specialist instructions', (agent, digest) => {
     expect(
       createHash('sha256').update(reviewerPromptInstructions('scenario-gate', agent)).digest('hex'),
@@ -35,14 +35,10 @@ describe('scenario rubric generation', () => {
 
   it('checks the real action and all binding evidence within the accepted scope', () => {
     expect(SCENARIO_REVIEW_RUBRIC).toContain('Assess the entire current revision afresh');
-    expect(SCENARIO_REVIEW_RUBRIC).toContain('A preloaded state alone cannot exercise the action');
-    expect(SCENARIO_REVIEW_RUBRIC).toContain(
-      'A concrete named test in the ledger or dimensions runs in addition',
-    );
-    expect(SCENARIO_REVIEW_RUBRIC).toContain(
-      'Check each obligation even if another one already blocks',
-    );
-    expect(SCENARIO_REVIEW_RUBRIC).toContain('Do not invent later actions without a promise');
+    expect(SCENARIO_REVIEW_RUBRIC).toContain('Independent obligation isolation:');
+    expect(SCENARIO_REVIEW_RUBRIC).toContain('Boundary and removed-limit discrimination:');
+    expect(SCENARIO_REVIEW_RUBRIC).toContain('Real action and persisted state:');
+    expect(SCENARIO_REVIEW_RUBRIC).toContain('Inspect all Rules even if you find one gap early');
   });
 
   it.each([

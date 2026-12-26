@@ -85,7 +85,7 @@ Feature: Codex plugin hook parity
       Then the upgrade notice is absent from SessionStart additionalContext
       And the command exits successfully
 
-  Rule: UserPromptSubmit preserves timestamp and queued prompt context
+  Rule: UserPromptSubmit preserves queued prompt context and stays quiet when idle
 
     @codex-plugin-hook-parity.TB1.R5 @surface.openai-codex @surface.safeword-cli
     Scenario: Packaged UserPromptSubmit emits queued Safeword prompt context
@@ -95,10 +95,10 @@ Feature: Codex plugin hook parity
       And the queued context remains project-owned data, not plugin implementation
 
     @codex-plugin-hook-parity.TB1.R5 @surface.openai-codex @surface.safeword-cli
-    Scenario: Packaged UserPromptSubmit emits a current timestamp with no queued prompt context
+    Scenario: Packaged UserPromptSubmit emits empty context with no queued prompt context
       Given no queued Safeword prompt context for a Codex project
       When the packaged Codex UserPromptSubmit command runs
-      Then it emits Codex UserPromptSubmit additionalContext containing the current timestamp
+      Then it emits empty Codex UserPromptSubmit additionalContext
 
   Rule: Parity evidence is layered before live smoke
 

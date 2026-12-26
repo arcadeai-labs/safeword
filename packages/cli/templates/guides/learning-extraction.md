@@ -2,7 +2,7 @@
 
 Extract reusable knowledge from debugging sessions and implementation discoveries. Ensures insights compound across sessions. When in doubt, extract more rather than less — you can archive later — and capture it while the context is fresh rather than deferring.
 
-**LLM Instruction Design:** Learnings are documentation that LLMs read and follow. Apply best practices from `@.safeword/guides/llm-writing-guide.md` when writing learning files (concrete examples, explicit definitions, MECE principles).
+**LLM Instruction Design:** Learnings are documentation that LLMs read and follow. Apply best practices from `@.safeword/guides/context-files-guide.md` (`Writing for LLM Comprehension`: concrete examples, explicit definitions, MECE tables).
 
 ---
 

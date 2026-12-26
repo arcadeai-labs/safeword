@@ -8,15 +8,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  utimesSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
@@ -140,35 +132,6 @@ describe('session-level hooks follow the session pointer (#5467)', () => {
 
     expect(result.status).toBe(0);
     expect(existsSync(stale)).toBe(false);
-  });
-
-  it("session-architecture-heal refreshes the edited repository's architecture", () => {
-    // The hook runs the project's own source CLI (a packages/cli named
-    // safeword) from the project directory; a stub CLI in B records where.
-    const log = nodePath.join(root, 'architecture-runs.log');
-    mkdirSync(nodePath.join(repoB, 'packages/cli/src'), { recursive: true });
-    writeFileSync(nodePath.join(repoB, 'packages/cli/package.json'), '{"name":"safeword"}\n');
-    writeFileSync(
-      nodePath.join(repoB, 'packages/cli/src/cli.ts'),
-      `import { appendFileSync } from 'node:fs';\nappendFileSync(${JSON.stringify(log)}, JSON.stringify({ cwd: process.cwd(), args: process.argv.slice(2), project: process.env.CLAUDE_PROJECT_DIR }));\n`,
-    );
-
-    const result = runHook('session-architecture-heal.ts', launch, {
-      session_id: sessionId,
-      hook_event_name: 'SessionStart',
-      cwd: launch,
-    });
-
-    expect(result.status).toBe(0);
-    // The CLI still prefers CLAUDE_PROJECT_DIR, so the child must be told B.
-    const run = JSON.parse(readFileSync(log, 'utf8')) as {
-      cwd: string;
-      args: string[];
-      project: string;
-    };
-    expect(run.cwd).toBe(realpathSync(repoB));
-    expect(run.args).toEqual(['project', 'architecture']);
-    expect(realpathSync(run.project)).toBe(realpathSync(repoB));
   });
 
   it('session-auto-upgrade checks the edited repository for upgrades', () => {

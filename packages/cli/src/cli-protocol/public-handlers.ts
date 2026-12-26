@@ -3,7 +3,6 @@ import nodePath from 'node:path';
 
 import { projectInstallAgents } from '../packs/config.js';
 import { type AgentSelectionError, parseAgentSelection } from './agent-selection.js';
-import { architectureHandler } from './architecture-handlers.js';
 import {
   codexBootstrapHandler,
   codexCleanGuidanceHandler,
@@ -336,12 +335,6 @@ async function syncTicketsHandler(invocation: CommandInvocation): Promise<CliRes
   });
 }
 
-async function codifyHandler(invocation: CommandInvocation): Promise<CliResult> {
-  const { codifyResult } = await import('../commands/codify.js');
-  const ticket = invocation.operands[0];
-  return codifyResult(invocation.cwd, typeof ticket === 'string' ? ticket : '', invocation.options);
-}
-
 async function testPlanHandler(invocation: CommandInvocation): Promise<CliResult> {
   const { observeTestPlan } = await import('../commands/test-plan.js');
   const rawKind = invocation.operands[0];
@@ -586,10 +579,8 @@ const HANDLERS: Readonly<Record<string, CommandHandler>> = {
   doctor: doctorHandler,
   uninstall: uninstallHandler,
   'project sync-config': syncConfigHandler,
-  'project architecture': architectureHandler,
   'project sync-learnings': syncLearningsHandler,
   'project sync-tickets': syncTicketsHandler,
-  'project codify': codifyHandler,
   'project test-plan': testPlanHandler,
   'project namespace-root': namespaceRootHandler,
   'project audit-scope': auditScopeHandler,

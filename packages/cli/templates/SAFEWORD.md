@@ -148,7 +148,7 @@ Training data drifts. Memory of "how X worked" is not authority — the current 
 2. Read the docs for _that_ version. Use whichever source is wired up: Context7, the official docs site, the project README at the pinned ref, MDN, `node_modules/<pkg>/README.md`.
 3. If no source is reachable or the version is ambiguous, ask before guessing.
 
-**Adding a dependency** (a package not yet in the project) — there's no installed version to read, and the version you recall is stale by definition. Use the live `Current time:` line injected by `prompt-timestamp.ts` when the host provides one; otherwise use the current system date from the session. Then verify the current version for that date before pinning. Prefer the package manager's resolver command (`bun add <pkg>`, `npm install <pkg>`, `uv add`, `cargo add`, `go get <module>@latest`, etc.) or a registry command such as `npm view <pkg> version`, `pip index versions`, `go list -m -versions`, or crates.io. Pin what the registry reports today, never a number from memory.
+**Adding a dependency** (a package not yet in the project) — there's no installed version to read, and the version you recall is stale by definition. Use the current system date from the session (or `date -u +%Y-%m-%d` when unavailable), then verify the current version for that date before pinning. Prefer the package manager's resolver command (`bun add <pkg>`, `npm install <pkg>`, `uv add`, `cargo add`, `go get <module>@latest`, etc.) or a registry command such as `npm view <pkg> version`, `pip index versions`, `go list -m -versions`, or crates.io. Pin what the registry reports today, never a number from memory.
 
 **Design choices** (algorithm, architecture, security, performance, concurrency, accessibility, ML/stats) — call `/figure-it-out`. Its core rule: no recommendation without current evidence. It enumerates research domains, fetches live docs, and weighs options before committing.
 
@@ -160,23 +160,17 @@ Blog posts, tweets, marketing, and "I remember reading…" don't count for any t
 
 Read the matching guide when its trigger fires. For a feature ledger, go directly to **Test Definitions** in the planning guide. For proof scope, use **Planning and review** in the testing guide.
 
-| Trigger                                                             | Guide                                                 |
-| ------------------------------------------------------------------- | ----------------------------------------------------- |
-| Starting a feature/task OR writing specs/test-definitions           | `./.safeword/guides/planning-guide.md`                |
-| Choosing proof scope during planning, doing TDD, or a test failing  | `./.safeword/guides/testing-guide.md`                 |
-| Deciding when a check runs (smoke, live, or release)                | `./.safeword/guides/verification-lanes-guide.md`      |
-| Building or evaluating an AI/LLM feature                            | `./.safeword/guides/llm-evals-guide.md`               |
-| Changing a skill prompt and proving it improved                     | `./.safeword/guides/skill-eval-optimization-guide.md` |
-| Making a significant structural/shared-contract decision or ADR     | `./.safeword/guides/architecture-guide.md`            |
-| Understanding the generated `architecture.generated.md` doc         | `./.safeword/guides/architecture-guide.md`            |
-| Changing data contracts, ownership, lifecycle, or cross-system flow | `./.safeword/guides/data-architecture-guide.md`       |
-| Changing an interface or access rule                                | `./.safeword/guides/interface-contract-guide.md`      |
-| Planning live transition, material failure, or reversal             | `./.safeword/guides/release-recovery-guide.md`        |
-| Designing measurement for a Product promise or decision signal      | `./.safeword/guides/measurement-design-guide.md`      |
-| Writing learnings or agent config (CLAUDE.md, .cursor/rules)        | `./.safeword/guides/llm-writing-guide.md`             |
-| Updating CLAUDE.md, SAFEWORD.md, or any context file                | `./.safeword/guides/context-files-guide.md`           |
-| Hit the same bug repeatedly or discovered an undocumented gotcha    | `./.safeword/guides/learning-extraction.md`           |
-| Process hanging, port in use, or zombie process suspected           | `./.safeword/guides/zombie-process-cleanup.md`        |
+| Trigger                                                             | Guide                                            |
+| ------------------------------------------------------------------- | ------------------------------------------------ |
+| Starting a feature/task OR writing specs/test-definitions           | `./.safeword/guides/planning-guide.md`           |
+| Choosing proof scope during planning, doing TDD, or a test failing  | `./.safeword/guides/testing-guide.md`            |
+| Deciding when a check runs (smoke, live, or release)                | `./.safeword/guides/verification-lanes-guide.md` |
+| Building or evaluating an AI/LLM feature                            | `./.safeword/guides/llm-evals-guide.md`          |
+| Making a significant structural/shared-contract decision or ADR     | `./.safeword/guides/architecture-guide.md`       |
+| Changing data contracts, ownership, lifecycle, or cross-system flow | `./.safeword/guides/data-architecture-guide.md`  |
+| Writing or updating CLAUDE.md, AGENTS.md, rules, or learnings       | `./.safeword/guides/context-files-guide.md`      |
+| Hit the same bug repeatedly or discovered an undocumented gotcha    | `./.safeword/guides/learning-extraction.md`      |
+| Process hanging, port in use, or zombie process suspected           | `./.safeword/guides/zombie-process-cleanup.md`   |
 
 ---
 
@@ -188,7 +182,7 @@ Read the matching guide when its trigger fires. For a feature ledger, go directl
 
 **Reviewer-as-customer pull requests.** Keep speculative work on a branch. Open a pull request only when the user asks, and as a Draft only for concrete CI, AI review, or a narrow human sanity check. Before writing a PR body, responding to review, or promoting a PR to Ready, run `/pr-readiness`: its seven current-head gates and reviewer-oriented description contract are the single source of truth. Missing evidence keeps the PR Draft. Mark a pull request Ready for review only when the user explicitly asks for that exact change; a request to push, publish, or open a pull request does not authorize Ready.
 
-**Worktree entry (all hosts).** At session start and after moving roots or creating a worktree, run `pwd && git rev-parse --show-toplevel && git branch --show-current && git rev-parse --short HEAD` before evidence gathering or edits. Do not guess a package directory or probe a speculative path. Work from the reported repository root; use `<namespace-root>/architecture.generated.md` to find monorepo packages when present, otherwise inspect the root once. If the path, repo root, branch, or commit is wrong, stop and fix the workspace before touching files.
+**Worktree entry (all hosts).** At session start and after moving roots or creating a worktree, run `pwd && git rev-parse --show-toplevel && git branch --show-current && git rev-parse --short HEAD` before evidence gathering or edits. Do not guess a package directory or probe a speculative path. Work from the reported repository root; inspect `ARCHITECTURE.md` or the root workspace manifests once to find monorepo packages. If the path, repo root, branch, or commit is wrong, stop and fix the workspace before touching files.
 
 **Learnings.** Project-specific lessons live in `<namespace-root>/learnings/`. Before non-trivial work, scan `INDEX.md` or grep for your topic. When you solve something non-obvious, add `<slug>.md` with a `Covers:` line; `safeword project sync-learnings` regenerates the index.
 

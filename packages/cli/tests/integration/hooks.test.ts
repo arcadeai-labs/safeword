@@ -639,23 +639,6 @@ describe('E2E: SessionStart Hooks', () => {
 });
 
 describe('E2E: UserPromptSubmit Hooks', () => {
-  describe('prompt-timestamp.ts', () => {
-    it('outputs current timestamp in expected format', () => {
-      const output = execSync('bun .safeword/hooks/prompt-timestamp.ts', {
-        cwd: shared.projectDirectory,
-        encoding: 'utf8',
-      });
-
-      expect(output).toContain('Current time:');
-      // Check for natural language date (e.g., "Wednesday, April 15, 2026")
-      expect(output).toMatch(/day, \w+ \d{1,2}, \d{4}/);
-      // Check for ISO format (with milliseconds)
-      expect(output).toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/);
-      // Check for local time
-      expect(output).toMatch(/Local: \d{2}:\d{2}/);
-    });
-  });
-
   describe('prompt-questions.ts', () => {
     it('outputs question guidance for prompts', () => {
       const result = runPromptQuestionsHook(

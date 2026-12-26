@@ -110,12 +110,9 @@ function isWriteTarget(node: ts.Expression): boolean {
 
 const LEGITIMATE: Record<string, string> = {
   'src/utils/git.ts': 'gitToplevel() serves git operations, not project choice',
-  'src/commands/architecture.ts': 'git context for staging architecture documents',
   'src/codex-plugin/inventory.ts': 'Codex hook launcher locates hook scripts in the git tree',
   'src/codex-plugin/project-bootstrap.ts':
     'dependency bootstrap runs in the git tree it is invoked in',
-  'templates/hooks/pre-tool-architecture-stage.ts':
-    'git toplevel of the commit target, after the shell cwd is resolved',
   'templates/hooks/lib/self-report.ts':
     'detectAgent checks whether the variable is set, to name the host',
   'src/commands/project-pr-ready.ts':
@@ -125,8 +122,6 @@ const LEGITIMATE: Record<string, string> = {
     "the self-contained ESLint preset runs inside the user's project and reads its .safeword/config.json for a relocated BDD lane",
   'src/utils/project-detector.ts':
     'stops the installed-compiler lookup at the repository root of an already-chosen project',
-  'templates/hooks/lib/re-entry.ts':
-    're-entry hooks keep their own git-root anchor: they follow the host cwd into a worktree and work in unenrolled repositories by design',
 };
 
 const PENDING: Record<string, string> = {

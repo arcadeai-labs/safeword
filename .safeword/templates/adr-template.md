@@ -13,7 +13,7 @@ routine choices stay in the ticket's impl-plan Decisions table.
 Placement: resolved from `paths.architecture` in .safeword/config.json — a
 file receives this as an appended entry; a directory receives it as its own
 file named YYYYMMDD-{slug}.md (date-prefixed — merge-safe across parallel
-sessions). Never write records into architecture.generated.md.
+sessions).
 
 Change discipline: supersede, never edit. A changed decision gets a NEW
 record; mark this one "superseded by {ref}" and link both directions.

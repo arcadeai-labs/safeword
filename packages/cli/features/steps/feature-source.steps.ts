@@ -25,21 +25,6 @@ const HEALTH_CHECK_DEVELOPMENT_DEPS = {
   tsx: '^4.0.0',
 };
 
-const DEMO_DEFINITIONS = [
-  '# Demo',
-  '',
-  '## Rule: demo',
-  '',
-  '### Scenario: demo.TB1.AC1.one',
-  '',
-  'Given a',
-  'When b',
-  'Then c',
-  '',
-  '- [ ] RED',
-  '',
-].join('\n');
-
 /** A fresh, isolated temp project directory for one scenario. */
 function freshTemporaryDirectory(): string {
   return mkdtempSync(nodePath.join(tmpdir(), 'safeword-bdd-'));
@@ -51,18 +36,6 @@ function writeFeatureFile(world: SafewordWorld, content: string): void {
   mkdirSync(featuresDirectory, { recursive: true });
   writeFileSync(nodePath.join(featuresDirectory, 'demo.feature'), content);
 }
-
-Given('a ticket {string} with one scenario', function (this: SafewordWorld, id: string) {
-  this.temporaryDirectory = freshTemporaryDirectory();
-  const ticketDirectory = nodePath.join(
-    this.temporaryDirectory,
-    '.safeword-project',
-    'tickets',
-    id,
-  );
-  mkdirSync(ticketDirectory, { recursive: true });
-  writeFileSync(nodePath.join(ticketDirectory, 'test-definitions.md'), DEMO_DEFINITIONS);
-});
 
 Given('a ticket {string} with two acceptance criteria', function (this: SafewordWorld, id: string) {
   this.temporaryDirectory = freshTemporaryDirectory();
@@ -123,76 +96,6 @@ Given(
         '      Given a',
         '      When b',
         '      Then c',
-        '',
-      ].join('\n'),
-    );
-  },
-);
-
-Given(
-  'a ticket {string} with a feature source containing two scenarios',
-  function (this: SafewordWorld, id: string) {
-    this.temporaryDirectory = freshTemporaryDirectory();
-    const ticketDirectory = nodePath.join(
-      this.temporaryDirectory,
-      '.safeword-project',
-      'tickets',
-      `${id}-demo`,
-    );
-    mkdirSync(ticketDirectory, { recursive: true });
-    writeFileSync(nodePath.join(ticketDirectory, 'ticket.md'), '# demo');
-    writeFeatureFile(
-      this,
-      [
-        'Feature: Demo feature source',
-        '',
-        '  Rule: source rule',
-        '',
-        '    @demo.SM1.AC1',
-        '    Scenario: demo.SM1.AC1.feature_source_one',
-        '      Given a feature file',
-        '      When codify runs',
-        '      Then a Vitest test is emitted',
-        '',
-        '    @demo.SM1.AC1',
-        '    Scenario: demo.SM1.AC1.feature_source_two',
-        '      Given a second scenario',
-        '      When codify runs',
-        '      Then another Vitest test is emitted',
-        '',
-      ].join('\n'),
-    );
-  },
-);
-
-Given(
-  'a ticket {string} with a Scenario Outline feature source',
-  function (this: SafewordWorld, id: string) {
-    this.temporaryDirectory = freshTemporaryDirectory();
-    const ticketDirectory = nodePath.join(
-      this.temporaryDirectory,
-      '.safeword-project',
-      'tickets',
-      `${id}-demo`,
-    );
-    mkdirSync(ticketDirectory, { recursive: true });
-    writeFileSync(nodePath.join(ticketDirectory, 'ticket.md'), '# demo');
-    writeFeatureFile(
-      this,
-      [
-        'Feature: Demo feature source',
-        '',
-        '  Rule: source rule',
-        '',
-        '    @demo.SM1.AC1',
-        '    Scenario Outline: demo.SM1.AC1.outline_source',
-        '      Given a <source> feature file',
-        '      Then codify emits <result>',
-        '',
-        '      Examples: source rows',
-        '        | source | result       |',
-        '        | valid  | a test stub  |',
-        '        | tagged | coverage tag |',
         '',
       ].join('\n'),
     );
@@ -299,9 +202,13 @@ async function runCli(argumentLine: string, cwd: string): Promise<CliResult> {
   };
 }
 
-When('I run {string}', async function (this: SafewordWorld, argumentLine: string) {
-  this.result = await runCli(argumentLine, this.temporaryDirectory);
-});
+When(
+  'I run {string}',
+  { timeout: 30_000 },
+  async function (this: SafewordWorld, argumentLine: string) {
+    this.result = await runCli(argumentLine, this.temporaryDirectory);
+  },
+);
 
 Then('the output contains {string}', function (this: SafewordWorld, text: string) {
   const combined = `${this.result.stdout}${this.result.stderr}`;

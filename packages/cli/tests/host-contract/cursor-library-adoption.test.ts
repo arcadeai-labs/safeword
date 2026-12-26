@@ -122,7 +122,7 @@ it.each([
   ['matcher', "Object.assign(CURSOR_HOOKS.afterFileEdit[0],{matcher:'Read'});"],
   ['condition', "Object.assign(CURSOR_HOOKS.afterFileEdit[0],{if:'never'});"],
   ['execution', 'Object.assign(CURSOR_HOOKS.afterFileEdit[0],{async:true});'],
-  ['command', "CURSOR_HOOKS.afterFileEdit[0].command='bun ./.safeword/hooks/prompt-timestamp.ts';"],
+  ['command', "CURSOR_HOOKS.afterFileEdit[0].command='bun ./.safeword/hooks/prompt-questions.ts';"],
 ])('rejects lint %s registration drift and repairs both deliveries', (_kind, mutation) => {
   const { root, report } = registrationFixture('source');
   const path = nodePath.join(root, 'packages/cli/src/templates/config.ts');
