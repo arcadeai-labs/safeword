@@ -49,3 +49,4 @@ The exit code alone cannot settle it. Exit 2 can also mean the command stopped b
 - 2026-12-26T01:01Z Repeated the trial with the built Grok plugin. With both hosts (exit 2), only Claude (exit 1) and only Codex (exit 1), the project ends on 3.0.4, committed, with no failure recorded.
 - 2026-12-26T01:02Z Codex (gpt-6.1-sol, a different agent) approved the fix, the test and this ticket with no findings (review `bf1dfd74-8d95-403d-863a-f3b66d967bf2`).
 - 2026-12-26T01:02:22.227Z Phase: intake → implement
+- 2026-12-26T02:30Z Full run: 551 scenarios pass and 9 tests failed. Eight of them pass on rerun with the fix committed. The ninth builds a path too long for macOS and fails the same way on `main`. Details in `verify.md`.
