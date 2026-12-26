@@ -800,6 +800,29 @@ describe('dependency readiness hook support', () => {
     expect(getDependencyReadiness(projectDirectory).status).toBe('ready');
   });
 
+  it('one successful startup repair supersedes older installs before any guard consumes them', () => {
+    writeMinimalBunProject();
+    markSafewordProject();
+    writeGeneratedBunLock();
+    mkdirSync(path.join(projectDirectory, 'node_modules'), { recursive: true });
+    const inputs = getDependencyReadiness(projectDirectory);
+    writeFileSync(reinstallSentinel(inputs.fingerprint), '');
+    writeFileSync(reinstallSentinel('0'.repeat(64)), '');
+
+    const startup = runHook(SESSION_HOOK);
+    const context = JSON.parse(startup.stdout).hookSpecificOutput.additionalContext as string;
+    const command = context.split('\n').at(-1)?.trim() ?? '';
+    expect(command).toMatch(/^bun ci && /);
+    const run = spawnSync('sh', ['-c', command], { cwd: projectDirectory, encoding: 'utf8' });
+    expect(run.status, run.stderr).toBe(0);
+    expect(runHook(SESSION_HOOK).stdout).toBe('');
+    expect(getDependencyReadiness(projectDirectory).status).toBe('ready');
+    expect(getDependencyReadiness(projectDirectory).status).toBe('ready');
+
+    writeTestFile(projectDirectory, 'bun.lock', '# unrelated inputs');
+    expect(getDependencyReadiness(projectDirectory).status).toBe('stale');
+  });
+
   it('keeps conflicting reinstall records stale across read-only A → B → A startups until recovery', () => {
     writeBunProject();
     markSafewordProject();

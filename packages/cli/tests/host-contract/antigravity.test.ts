@@ -81,6 +81,31 @@ it('installs an opt-in profile plugin with public workflows, internal helpers an
     'Stop',
     'UserPromptSubmit',
   ]);
+  const cacheHome = nodePath.join(context.environment.HOME, 'cache');
+  mkdirSync(nodePath.join(cacheHome, 'safeword'), { recursive: true });
+  writeFileSync(
+    nodePath.join(cacheHome, 'safeword/update.json'),
+    JSON.stringify({ latestVersion: '99.0.0', checkedAt: Date.now() }),
+  );
+  writeFileSync(nodePath.join(cwd, '.safeword/version'), '1.0.0');
+  const contexts = manifest.hooks.SessionStart.map((hook: { command: string; args: string[] }) => {
+    const startup = spawnSync(hook.command, hook.args, {
+      cwd: plugin,
+      env: {
+        ...context.environment,
+        CI: '',
+        SAFEWORD_NO_AUTO_UPGRADE: '',
+        XDG_CACHE_HOME: cacheHome,
+      },
+      encoding: 'utf8',
+      input: JSON.stringify({ hook_event_name: 'SessionStart', cwd, session_id: 'startup' }),
+    });
+    expect(startup.status, startup.stderr).toBe(0);
+    return startup.stdout;
+  }).join(' ');
+  expect(contexts).toContain('SAFEWORD.md');
+  expect(contexts).not.toContain('99.0.0');
+  expect(readdirSync(nodePath.join(cacheHome, 'safeword'))).toEqual(['update.json']);
   const entries = JSON.parse(read('catalogue.json'));
   const expected = { skills: [] as string[], internal: [] as string[] };
   const canonical = nodePath.resolve(import.meta.dirname, '../../templates/skills');

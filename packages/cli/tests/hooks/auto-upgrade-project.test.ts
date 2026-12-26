@@ -51,6 +51,36 @@ describe('auto-upgrade project (#5467)', () => {
     }
   });
 
+  it('announces each eligible release once per user across projects, even after cache refresh', async () => {
+    writeFileSync(nodePath.join(launch, '.safeword/version'), '1.0.0');
+    let now = Date.now();
+    let latestVersion = '1.0.1';
+    const options = {
+      env: { XDG_CACHE_HOME: nodePath.join(root, 'cache') },
+      now: () => now,
+      fetchLatestFromNpm: () =>
+        Promise.resolve({ latestVersion, checkedAt: now, publishedAt: now - 2 * DAY_MS }),
+    };
+    const check = (projectDirectory: string) =>
+      runAutoUpgrade({ ...options, projectDir: projectDirectory });
+    const concurrent = await Promise.all([check(launch), check(worktree)]);
+    expect(concurrent.map(result => result.kind).toSorted((a, b) => a.localeCompare(b))).toEqual([
+      'notify',
+      'skipped',
+    ]);
+    now += DAY_MS;
+    await expect(check(launch)).resolves.toMatchObject({
+      kind: 'skipped',
+      reason: 'release already announced',
+    });
+    latestVersion = '1.0.2';
+    now += DAY_MS;
+    await expect(check(worktree)).resolves.toMatchObject({ kind: 'notify' });
+    await expect(check(worktree)).resolves.toMatchObject({ kind: 'skipped' });
+    options.env.XDG_CACHE_HOME = nodePath.join(root, 'another-user');
+    await expect(check(launch)).resolves.toMatchObject({ kind: 'notify' });
+  });
+
   it('respects project and environment opt-outs before checking for updates', async () => {
     const fetchLatestFromNpm = vi.fn(() => Promise.resolve(undefined));
     const options = { projectDir: worktree, fetchLatestFromNpm };
