@@ -1,3 +1,4 @@
+import nodePath from 'node:path';
 import process from 'node:process';
 
 /** Keep focused feedback prompt; callers can explicitly opt into a longer wait. */
@@ -18,4 +19,9 @@ export function resolveSafeIntegerEnvironmentVariable(name, fallback, minimum, a
   const parsed = Number(raw);
   const isValid = Number.isSafeInteger(parsed) && (allowZero ? parsed >= 0 : parsed > 0);
   return isValid ? Math.max(parsed, minimum) : fallback;
+}
+
+/** Machine-wide default lock path shared by every checkout. */
+export function defaultLockDirectory(temporaryRoot) {
+  return nodePath.join(temporaryRoot, 'safeword-test-locks', 'safeword-package-test.lock');
 }

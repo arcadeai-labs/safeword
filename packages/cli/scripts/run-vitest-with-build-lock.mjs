@@ -22,6 +22,7 @@ import nodePath from 'node:path';
 import process from 'node:process';
 
 import {
+  defaultLockDirectory,
   defaultMaximumLockWaitMilliseconds,
   lockBusyExitCode,
   resolveSafeIntegerEnvironmentVariable,
@@ -68,20 +69,18 @@ const childEnvironment = {
     ? `${inheritedPath}${nodePath.delimiter}${localBinDirectory}`
     : localBinDirectory,
 };
-const lockParent = nodePath.join(tmpdir(), 'safeword-test-locks');
-const lockName = 'safeword-package-test';
 const defaultLockStatusIntervalMilliseconds = 30_000;
 const initialLockStatusDelayMilliseconds = 1000;
+const checkoutRoot = nodePath.resolve(cliRoot, '..', '..');
 const usesCustomLockDirectory = Boolean(process.env.SAFEWORD_TEST_LOCK_DIR);
 const lockDirectory = process.env.SAFEWORD_TEST_LOCK_DIR
   ? nodePath.resolve(process.env.SAFEWORD_TEST_LOCK_DIR)
-  : nodePath.join(lockParent, `${lockName}.lock`);
+  : defaultLockDirectory(tmpdir(), checkoutRoot);
 const ownerPath = nodePath.join(lockDirectory, 'owner.json');
 const transitionDirectory = `${lockDirectory}.transition`;
 const transitionOwnerPath = nodePath.join(transitionDirectory, 'owner.json');
 const transitionRecoveryDirectory = nodePath.join(transitionDirectory, 'recovery');
 const transitionRecoveryOwnerPath = nodePath.join(transitionRecoveryDirectory, 'owner.json');
-const checkoutRoot = nodePath.resolve(cliRoot, '..', '..');
 const minimumLockStatusIntervalMilliseconds = 50;
 const maximumTransitionWaitMilliseconds = 30_000;
 const lockOwnerKind = 'safeword-package-test-lock';
