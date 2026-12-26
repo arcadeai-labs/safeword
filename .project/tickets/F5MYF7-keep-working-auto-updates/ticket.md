@@ -2,7 +2,7 @@
 id: F5MYF7
 slug: keep-working-auto-updates
 type: task
-phase: intake
+phase: implement
 status: in_progress
 created: 2026-12-26T00:13:53.626Z
 last_modified: 2026-12-26T00:13:53.626Z
@@ -44,3 +44,8 @@ The exit code alone cannot settle it. Exit 2 can also mean the command stopped b
 - 2026-12-26T00:26Z A scratch copy of the fix ends on 3.0.4 and commits, through the Grok dispatcher with both hosts, only Claude and only Codex, and through an old project's Claude hook. The unfixed control goes back to 3.0.3 in both.
 - 2026-12-26T00:29Z Found, not fixed here: the update commit includes `package.json` but not the lockfile, which is left modified. `npm ci` then fails in a clean clone, and the modified file stops the next automatic update. Updates that exit 0 already do this.
 - 2026-12-26T00:29Z Found, not fixed here: updating a 3.0.3 project set up for Cursor alone selects Claude and Codex, and removes `.safeword/SAFEWORD.md` while its old Cursor hooks stay.
+- 2026-12-26T00:55Z The new test failed as expected: both "keep" cases were undone, and both "undo" cases passed. Committed in 162dfb0e5a.
+- 2026-12-26T00:58Z With the fix, 43 updater tests pass. The generated-copy check only refreshed the template checksum in the lifecycle fixtures, and neither release snapshot changed.
+- 2026-12-26T01:01Z Repeated the trial with the built Grok plugin. With both hosts (exit 2), only Claude (exit 1) and only Codex (exit 1), the project ends on 3.0.4, committed, with no failure recorded.
+- 2026-12-26T01:02Z Codex (gpt-6.1-sol, a different agent) approved the fix, the test and this ticket with no findings (review `bf1dfd74-8d95-403d-863a-f3b66d967bf2`).
+- 2026-12-26T01:02:22.227Z Phase: intake → implement

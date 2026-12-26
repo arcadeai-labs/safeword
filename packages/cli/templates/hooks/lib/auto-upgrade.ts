@@ -272,6 +272,29 @@ export function rollbackSafewordManagedFiles({
   return filesToRollback;
 }
 
+/** The parts of the `safeword install --json` result that the updater reads. */
+interface InstallReport {
+  data?: { surfaces?: { name: string; state?: string }[] };
+  next_actions?: { command?: string; instruction?: string }[];
+}
+
+/**
+ * Next steps from an install that exited non-zero after updating the project.
+ * The exit code cannot tell: it is also non-zero when only an agent plugin needs
+ * a reload or its host is not installed. Rethrows when the project was not updated.
+ */
+function nextStepsAfterProjectUpdate(installError: unknown): string[] {
+  let report: InstallReport;
+  try {
+    report = JSON.parse((installError as { stdout: string }).stdout) as InstallReport;
+  } catch {
+    throw installError;
+  }
+  const project = report.data?.surfaces?.find(surface => surface.name === 'project');
+  if (project?.state === undefined || project.state === 'failed') throw installError;
+  return (report.next_actions ?? []).flatMap(action => action.command ?? action.instruction ?? []);
+}
+
 export async function runAutoUpgrade({
   projectDir,
   filterSafewordFiles,
@@ -363,15 +386,20 @@ export async function runAutoUpgrade({
     return { kind: 'skipped', reason: 'unsafe git state' };
   }
 
+  let nextSteps: string[] = [];
   try {
     // The CLI still picks its project from CLAUDE_PROJECT_DIR when set, which
     // stays at the launch checkout in a worktree session: point it at the
     // project this hook resolved, or the upgrade lands in the wrong checkout.
-    execFileSync('bunx', [`safeword@${latest}`, 'install'], {
-      ...execOptions,
-      stdio: 'pipe',
-      env: projectEnvironment(projectDir, env),
-    });
+    try {
+      execFileSync('bunx', [`safeword@${latest}`, 'install', '--json'], {
+        ...execOptions,
+        stdio: 'pipe',
+        env: projectEnvironment(projectDir, env),
+      });
+    } catch (installError) {
+      nextSteps = nextStepsAfterProjectUpdate(installError);
+    }
 
     const changedFiles = listChangedFiles(execSync, execOptions);
     const untrackedFiles = listUntrackedFiles(execSync, execOptions);
@@ -422,5 +450,6 @@ export async function runAutoUpgrade({
     // The upgrade already succeeded; failure-state cleanup is best effort.
   }
 
-  return noticeOutcome('applied', `Auto-upgraded v${currentVersion} → v${latest}`);
+  const next = nextSteps.length > 0 ? `. Next: ${nextSteps.join('; ')}` : '';
+  return noticeOutcome('applied', `Auto-upgraded v${currentVersion} → v${latest}${next}`);
 }
