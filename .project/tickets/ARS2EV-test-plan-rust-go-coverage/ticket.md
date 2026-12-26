@@ -2,11 +2,11 @@
 id: ARS2EV
 slug: test-plan-rust-go-coverage
 type: task
-phase: implement
+phase: done
 scope: Rust nextest plans run doc tests across the whole workspace; when a repository with a root go.work has a Go lane, its deps plan scans every module the workspace selects.
 out_of_scope: Other resolver lanes, govulncheck version pin, cargo-deny scope, and whether a Go lane exists at all — a lane still requires an unignored in-repository go.mod, so a go.work that uses only modules outside the repository gets none.
 done_when: Fixture tests for a restricted default-members Rust workspace and a go.work-only Go root fail before the fix and pass after it.
-status: in_progress
+status: done
 created: 2026-12-22T15:27:12.584Z
 last_modified: 2026-12-22T15:27:12.584Z
 ---
@@ -34,3 +34,5 @@ last_modified: 2026-12-22T15:27:12.584Z
 - 2026-12-22T16:05:00.000Z Codex review fc435717 asked for a Go lane when go.work uses only modules outside the repository. Declined: a lane requires an unignored in-repository go.mod by design; scope now states it. When an in-repo module exists, `go list -m` already includes external `use` entries in the scan.
 - 2026-12-22T16:05:00.000Z Codex review 28d63c9d found xargs parsing quotes: a module under /Users/O'Brien failed with "unterminated quote". Reproduced; RED 043f4cabb, GREEN: null-delimited transport (`tr '\n' '\0' | xargs -0 -I{}`). Real-CLI matrix now 13 fixtures including apostrophe paths, all correct.
 - 2026-12-26T02:52:00.000Z Reapplied to public `main` at `0d286e2369` in one change with CCP8R8. The commits named above are in the private archive. `main` still passes a workspace whose non-default member has a broken doc test, and still can't scan a go.work project ("no go.mod file"). This change catches the first (101) and scans every module in the second.
+- 2026-12-26T15:56:47.786Z Phase: implement → verify
+- 2026-12-26T16:02:36.967Z Phase: verify → done

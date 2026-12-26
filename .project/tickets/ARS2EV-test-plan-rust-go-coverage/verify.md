@@ -4,7 +4,7 @@ Checked on 2026-12-26 on public `main` at `0d286e2369` plus this change. Both ti
 
 ## Verify Checklist
 
-**Test Suite:** ✓ 11915/11915 tests pass (14 skipped), in one run
+**Test Suite:** ✓ 11915/11915 tests pass (14 skipped) in one run
 **Gherkin:** ✅ Acceptance lane passes, 551 of 551 scenarios
 **Build:** ✅ Success
 **Lint:** ✅ Clean
