@@ -94,13 +94,11 @@ describe('Test Suite 8: Health Check', () => {
     );
   }
 
-  it('shows the installed CLI and project versions within the time limit', async () => {
-    const projectVersion = readTestFile(temporaryDirectory, '.safeword/version').trim();
+  it('shows the installed CLI version within the time limit', async () => {
     const result = await runCli(['status'], { cwd: temporaryDirectory, timeout: TIMEOUT_QUICK });
 
     expect(result.exitCode, result.stderr).toBe(0);
     expect(result.stdout).toContain(`Safeword CLI v${VERSION}`);
-    expect(result.stdout).toContain(`project config v${projectVersion}`);
   });
 
   describe('Test 8.3: Shows update available', () => {

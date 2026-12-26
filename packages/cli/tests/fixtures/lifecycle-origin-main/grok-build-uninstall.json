@@ -1,6 +1,6 @@
 {
   "integration": "grok-build",
   "operation": "uninstall",
-  "result_sha256": "426cbb53b0a24c3a522eab365ff9f5ff49b28bb2c27ab4d8dfc6c1d43bb1c0e9",
-  "tree_sha256": "ae47920bc05dcb596befd1cd2f3641168bf306cae0cede94a8901d6e685cd2e8"
+  "result_sha256": "b6ecb302492e9c444c6251beb9ac1e9be4aeec53c7c705b0786875d38b7ce796",
+  "tree_sha256": "c888aabb5ef79d12c618f15532d4a26cfbd9de2126dc863fba14cec82e179e17"
 }

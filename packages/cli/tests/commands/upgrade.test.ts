@@ -163,8 +163,8 @@ if (args.includes(\`safeword@\${version}\`)) {
       const result = await runCli(['install'], { cwd: temporaryDirectory });
 
       expect(result.exitCode, result.stderr).toBe(0);
-      expect(result.stdout.toLowerCase()).toMatch(/upgrad|update|version|file/i);
-      expect(readTestFile(temporaryDirectory, '.safeword/version').trim()).toBe(VERSION);
+      expect(result.stdout).toContain('Changed: yes');
+      expect(fileExists(temporaryDirectory, '.safeword/version')).toBe(false);
       expect(fileExists(temporaryDirectory, '.safeword.backup')).toBe(false);
       expect(fileExists(temporaryDirectory, '.safeword/enrolled')).toBe(true);
       expect(fileExists(temporaryDirectory, '.safeword/SAFEWORD.md')).toBe(false);
@@ -269,14 +269,12 @@ if (args.includes(\`safeword@\${version}\`)) {
 
       const file = '.safeword/AGENTS.md';
       const original = readTestFile(temporaryDirectory, file);
-      expect(readTestFile(temporaryDirectory, '.safeword/version').trim()).toBe(VERSION);
       writeTestFile(temporaryDirectory, file, '# Corrupted\n');
 
       const result = await runCli(['install'], { cwd: temporaryDirectory });
 
       expect(result.exitCode, result.stderr).toBe(0);
       expect(readTestFile(temporaryDirectory, file)).toBe(original);
-      expect(readTestFile(temporaryDirectory, '.safeword/version').trim()).toBe(VERSION);
     });
   });
 
@@ -305,7 +303,7 @@ if (args.includes(\`safeword@\${version}\`)) {
       const result = await runCli(['install'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
-      expect(readTestFile(temporaryDirectory, '.safeword/version').trim()).toBe(VERSION);
+      expect(fileExists(temporaryDirectory, '.safeword/version')).toBe(false);
       expect(fileExists(temporaryDirectory, '.safeword/enrolled')).toBe(true);
       expect(fileExists(temporaryDirectory, '.safeword/SAFEWORD.md')).toBe(false);
       expect(result.stdout).not.toContain('deprecated');

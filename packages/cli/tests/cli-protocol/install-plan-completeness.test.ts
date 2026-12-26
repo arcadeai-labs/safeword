@@ -120,7 +120,7 @@ function expectEffectsInclude(
 }
 
 describe('install plan completeness', () => {
-  it('previews fresh-install defaults for an existing config without a version marker', async () => {
+  it('previews fresh-install defaults for an existing config without an enrollment marker', async () => {
     const directory = temporaryDirectory();
     const installed = await runCliWithoutInstall(
       [
@@ -139,7 +139,7 @@ describe('install plan completeness', () => {
     const config = readJson(directory, '.safeword/config.json') as Record<string, unknown>;
     delete config.architectureDocEnforcement;
     writeJson(directory, '.safeword/config.json', config);
-    rmSync(nodePath.join(directory, '.safeword/version'));
+    rmSync(nodePath.join(directory, '.safeword/enrolled'));
 
     const { envelope } = await planProject(directory);
 

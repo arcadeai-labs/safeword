@@ -26,14 +26,17 @@ describe('auto-upgrade project (#5467)', () => {
     worktree = nodePath.join(root, 'worktree');
     mkdirSync(nodePath.join(launch, '.safeword'), { recursive: true });
     mkdirSync(nodePath.join(worktree, '.safeword'), { recursive: true });
-    writeFileSync(nodePath.join(worktree, '.safeword', 'version'), '1.0.0\n');
   });
 
   afterEach(() => {
     removeTemporaryDirectory(root);
   });
 
-  it("runs the upgrade with the resolved worktree as the CLI's project", async () => {
+  it.each([
+    ['its version file', '.safeword/version', '1.0.0\n'],
+    ['package.json', 'package.json', '{"devDependencies":{"safeword":"^1.0.0"}}\n'],
+  ])('upgrades the resolved worktree from the version in %s', async (_source, path, content) => {
+    writeFileSync(nodePath.join(worktree, path), content);
     const now = Date.now();
     writeFileSync(
       nodePath.join(worktree, '.safeword', '.update-cache.json'),

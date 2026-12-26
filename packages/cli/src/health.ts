@@ -17,6 +17,7 @@ import {
   detectUnanchoredPhaseState,
   type PhaseAnchorScope,
 } from '../templates/hooks/lib/phase-provenance.js';
+import { packageSafewordVersion } from '../templates/hooks/lib/safeword-cli.js';
 import { schemaForClaudeDelivery } from './claude-plugin/delivery-schema.js';
 import { hasImportLinterScaffoldTarget } from './packs/python/files.js';
 import { getPythonToolDependencyGaps } from './packs/python/setup.js';
@@ -35,6 +36,7 @@ import { listArchitectureRecords } from './utils/architecture-records.js';
 import {
   type ConfiguredPathKey,
   defaultConfiguredPath,
+  PROJECT_VERSION_PATH,
   readConfiguredDocumentationSources,
   readConfiguredPath,
   resolveConfiguredPath,
@@ -967,9 +969,9 @@ export async function checkHealth(
     };
   }
 
-  // Read project version
-  const versionPath = nodePath.join(safewordDirectory, 'version');
-  const projectVersion = readFileSafe(versionPath)?.trim() ?? undefined;
+  // Plugin projects keep no version file; their package.json entry answers instead.
+  const versionPath = nodePath.join(cwd, PROJECT_VERSION_PATH);
+  const projectVersion = readFileSafe(versionPath)?.trim() ?? packageSafewordVersion(cwd);
 
   // Use reconcile with dryRun to detect issues
   const ctx = createProjectContext(cwd);

@@ -2,5 +2,5 @@
   "integration": "claude",
   "operation": "check",
   "result_sha256": "e69933ffab768b4aad021b369ee688a3d315fbccd8bfcc97a6deb740e5c478cc",
-  "tree_sha256": "297aefa9f21a5b04ad00dcacd29efd4e42152b9b9ad2f9896a1a06fdb114bb88"
+  "tree_sha256": "4340729add108c2ab62c03268eeeb43cff1da46af253d87edd83ae41ece56b97"
 }

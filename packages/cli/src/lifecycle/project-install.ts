@@ -15,6 +15,7 @@ import {
 } from 'node:fs';
 import nodePath from 'node:path';
 
+import { packageSafewordVersion } from '../../templates/hooks/lib/safeword-cli.js';
 import { schemaForClaudeDelivery } from '../claude-plugin/delivery-schema.js';
 import { CLAUDE_PLUGIN_ID } from '../claude-plugin/inventory.js';
 import { diffFileSnapshots } from '../cli-protocol/file-effects.js';
@@ -92,6 +93,7 @@ import {
 } from '../retro/public-config.js';
 import type { SafewordSchema } from '../schema.js';
 import { PLANNING_CONTRACT_TEMPLATE_PATHS } from '../schema.js';
+import { PROJECT_VERSION_PATH, SAFEWORD_ENROLLMENT_MARKER } from '../utils/configured-paths.js';
 import { createProjectContext } from '../utils/context.js';
 import {
   type DependencyInstallResult,
@@ -272,7 +274,9 @@ function configNeedsCompatibilityUpdate(
 
 function shouldApplyFreshInstallDefaults(cwd: string): boolean {
   return (
-    !existsSync(nodePath.join(cwd, '.safeword/version')) && freshInstallDefaultsNeedUpdate(cwd)
+    [SAFEWORD_ENROLLMENT_MARKER, PROJECT_VERSION_PATH].every(
+      marker => !existsSync(nodePath.join(cwd, marker)),
+    ) && freshInstallDefaultsNeedUpdate(cwd)
   );
 }
 
@@ -1013,7 +1017,11 @@ function readProjectVersionMarker(
 ): ProjectVersionMarker {
   const metadata = lstatSync(projectVersionPath, { throwIfNoEntry: false });
   if (metadata === undefined) {
-    return { kind: 'version', value: '0.0.0', replaceEntry: false };
+    return {
+      kind: 'version',
+      value: packageSafewordVersion(cwd) ?? '0.0.0',
+      replaceEntry: false,
+    };
   }
   if (metadata.isFile() && metadata.nlink === 1) {
     const version = readProjectVersionFile(projectVersionPath, false);
@@ -1649,12 +1657,13 @@ async function applySetup(cwd: string, input: ApplySetupInput): Promise<CliResul
   const operation = configured ? 'upgrade' : 'install';
   const setupSchema = input.schema ?? schemaForClaudeDelivery(cwd);
   const result = await reconcile(setupSchema, operation, context);
+  const reconciled = effectsForReconciliation(result, operation);
   const completedEffects: CompletedSetupEffects = {
-    files: [...preliminaryFileEffects, ...effectsForReconciliation(result, operation).files],
+    files: [...preliminaryFileEffects, ...reconciled.files],
     packages: [],
     configuration: [],
     network: [],
-    destructive: [],
+    destructive: [...reconciled.destructive],
     recovery: [],
   };
 

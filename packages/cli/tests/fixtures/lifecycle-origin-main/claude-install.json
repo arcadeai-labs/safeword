@@ -1,6 +1,6 @@
 {
   "integration": "claude",
   "operation": "install",
-  "result_sha256": "1e8ce4bc689329b2e18948582b9c892e473ea170c7d87a3e6d847600f4141121",
-  "tree_sha256": "297aefa9f21a5b04ad00dcacd29efd4e42152b9b9ad2f9896a1a06fdb114bb88"
+  "result_sha256": "0453fe307738e3750329b856e15833bc9ffef64974b3c3d068603b72e0793219",
+  "tree_sha256": "4340729add108c2ab62c03268eeeb43cff1da46af253d87edd83ae41ece56b97"
 }
