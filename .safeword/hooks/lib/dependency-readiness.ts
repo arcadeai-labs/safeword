@@ -45,6 +45,7 @@ export interface DependencyReadiness {
   installCommand?: string;
   fingerprint?: string;
   plan?: DependencyPlan;
+  recoveryGeneration?: number;
 }
 
 export interface DependencyBootstrapConfig {
@@ -378,7 +379,9 @@ export function getDependencyReadiness(
     };
   }
 
-  const marker = resolveInstallMarker(projectDirectory, plan, fingerprint, readOnly);
+  const pending = latestReinstalls(artifactPath);
+  const marker = resolveInstallMarker(projectDirectory, plan, fingerprint, readOnly, pending);
+  const recoveryGeneration = readOnly && pending.names.length ? pending.generation + 1 : undefined;
   const failedStateSuperseded =
     previousState?.status === 'failed' &&
     previousState.reason === 'install_artifact_stale' &&
@@ -410,6 +413,7 @@ export function getDependencyReadiness(
       status: previousState.reason === 'install_artifact_missing' ? 'missing' : 'stale',
       reason: previousState.reason,
       installCommand,
+      recoveryGeneration,
       fingerprint,
       plan,
     };
@@ -431,6 +435,7 @@ export function getDependencyReadiness(
       status: 'stale',
       reason: 'install_artifact_stale',
       installCommand,
+      recoveryGeneration,
       fingerprint,
       plan,
     };
@@ -755,22 +760,36 @@ function clearReinstallSentinels(projectDirectory: string, plan: DependencyPlan)
  * `rm -f <marker> && touch <artifact>`, which host command policies reject
  * (#5188, #5647).
  *
- * Startup observes the same evidence as a guard without consuming it. Across
- * branch changes multiple sentinels may survive. Only a single matching one
- * proves which inputs were installed. A guard records a mismatch before clearing
- * conflicts so an older marker or a fresh directory mtime cannot revive them.
+ * Startup cannot consume old records. Its suggested repair therefore uses
+ * the next generation when some survive. Only an unambiguous latest install
+ * counts. The next guard folds it into the marker and removes the records.
  */
+function latestReinstalls(artifactPath: string) {
+  let generation = 0;
+  const names: string[] = [];
+  for (const name of listReinstallSentinels(artifactPath)) {
+    const current = Number(/\.(\d+)$/.exec(name)?.[1] ?? 0);
+    if (current > generation) {
+      generation = current;
+      names.length = 0;
+    }
+    if (current === generation) names.push(name);
+  }
+  return { generation, names };
+}
+
 function resolveInstallMarker(
   projectDirectory: string,
   plan: DependencyPlan,
   fingerprint: string,
   readOnly: boolean,
+  { generation, names }: ReturnType<typeof latestReinstalls>,
 ): string | undefined {
   const artifactPath = nodePath.join(projectDirectory, plan.installArtifact);
-  const sentinels = listReinstallSentinels(artifactPath);
-  if (sentinels.length === 0) return readInstallMarker(projectDirectory, plan);
+  if (names.length === 0) return readInstallMarker(projectDirectory, plan);
 
-  const matches = sentinels.length === 1 && sentinels[0] === reinstallSentinelFilename(fingerprint);
+  const matches =
+    names.length === 1 && names[0] === reinstallSentinelFilename(fingerprint, generation);
   const marker = matches ? fingerprint : 'stale';
   if (readOnly) return marker;
   if (matches) {
@@ -802,8 +821,8 @@ function removeReinstallSentinels(artifactPath: string, sentinels: string[]): vo
   }
 }
 
-function reinstallSentinelFilename(fingerprint: string): string {
-  return `${REINSTALL_SENTINEL_PREFIX}${fingerprint.slice(0, REINSTALL_SENTINEL_FINGERPRINT_LENGTH)}`;
+function reinstallSentinelFilename(fingerprint: string, generation = 0): string {
+  return `${REINSTALL_SENTINEL_PREFIX}${fingerprint.slice(0, REINSTALL_SENTINEL_FINGERPRINT_LENGTH)}${generation ? `.${generation}` : ''}`;
 }
 
 function getDependencyReadinessIgnoringInstallState(projectDirectory: string): DependencyReadiness {
@@ -883,7 +902,7 @@ function dependencyRecoveryCommand(readiness: DependencyReadiness): string {
   // touch a sentinel naming these inputs after the install succeeds. This also
   // works on hosts with no PostToolUse stamping (Codex) or an older hook loaded.
   if (status !== 'stale' || plan === undefined || fingerprint === undefined) return installCommand;
-  return `${installCommand} && touch ${plan.installArtifact}/${reinstallSentinelFilename(fingerprint)}`;
+  return `${installCommand} && touch ${plan.installArtifact}/${reinstallSentinelFilename(fingerprint, readiness.recoveryGeneration)}`;
 }
 
 export function formatDependencyRecovery(readiness: DependencyReadiness): string {
