@@ -17,7 +17,7 @@ import {
 export const ticketPath = '.project/tickets/ABC123-local-task';
 export const receiptPath = '.project/readiness-ticket.json';
 
-function taskProject(cwd: string) {
+function taskProject(cwd: string, reviewKeyRoot = nodePath.join(cwd, '.review-keys')) {
   initGitRepo(cwd);
   const git = (...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
   const write = (file: string, content: string) => {
@@ -83,7 +83,7 @@ function taskProject(cwd: string) {
       cwd,
       env: {
         SAFEWORD_PLUGIN_CLI: testCliPath,
-        SAFEWORD_REVIEW_KEY_ROOT: nodePath.join(cwd, '.review-keys'),
+        SAFEWORD_REVIEW_KEY_ROOT: reviewKeyRoot,
       },
     });
     expect(result.timedOut).toBe(false);
@@ -100,6 +100,7 @@ function taskProject(cwd: string) {
   };
   return {
     head,
+    reviewKeyRoot,
     git,
     commit,
     write,
@@ -120,10 +121,13 @@ function taskProject(cwd: string) {
 
 export type DeliveryTask = ReturnType<typeof taskProject>;
 
-export function withTask(check: (project: DeliveryTask, cwd: string) => void) {
+export function withTask(
+  check: (project: DeliveryTask, cwd: string) => void,
+  reviewKeyRoot?: string,
+) {
   const cwd = createTemporaryDirectory();
   try {
-    check(taskProject(cwd), cwd);
+    check(taskProject(cwd, reviewKeyRoot), cwd);
   } finally {
     removeTemporaryDirectory(cwd);
   }

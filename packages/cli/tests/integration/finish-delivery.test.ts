@@ -20,6 +20,7 @@ import {
   TIMEOUT_QUICK,
   writeTestFile,
 } from '../helpers.js';
+import { codexAsset } from '../helpers/codex-candidate.js';
 import {
   claudeReviewerShellPrelude,
   cleanupTrustedReviewerDirectories,
@@ -304,7 +305,13 @@ function reviewPatch(variant: string) {
     : patchFile;
 }
 
-function reviewFixture(cwd: string, variant: string, spec: string, ticket: string) {
+function reviewFixture(
+  cwd: string,
+  variant: string,
+  spec: string,
+  ticket: string,
+  reviewKeyRoot: string,
+) {
   if (variant === 'no review') {
     return;
   }
@@ -332,7 +339,7 @@ function reviewFixture(cwd: string, variant: string, spec: string, ticket: strin
         PATH: `${installReviewer()}:/usr/bin:/bin`,
         SAFEWORD_AGENT_RUNTIME: 'codex',
         SAFEWORD_NO_UPDATE_CHECK: '1',
-        SAFEWORD_REVIEW_KEY_ROOT: nodePath.join(cwd, '.review-keys'),
+        SAFEWORD_REVIEW_KEY_ROOT: reviewKeyRoot,
       },
     },
   );
@@ -376,7 +383,7 @@ function reviewChange(
         : `${patch}\n`,
     );
   }
-  reviewFixture(cwd, variant, spec, ticket);
+  reviewFixture(cwd, variant, spec, ticket, work.reviewKeyRoot);
   if (variant === 'edited deletion patch')
     work.write(patchFile, `${work.read(patchFile)}extra text\n`);
 }
@@ -552,6 +559,61 @@ function closeFeature(work: DeliveryTask, ticket: string, variant: string) {
 }
 
 afterEach(cleanupTrustedReviewerDirectories);
+
+it('rechecks a saved feature patch through the packaged Ready hook', ({ onTestFinished }) => {
+  // The hook rejects project-owned keys and reads the host's state directory.
+  const reviewKeyRoot = createTemporaryDirectory();
+  onTestFinished(() => {
+    removeTemporaryDirectory(reviewKeyRoot);
+  });
+  withTask((work, cwd) => {
+    reviewedFeature(work, cwd, 'reviewed deletion');
+    expect(work.verify().state).toBe('changed');
+    const receipt = work.read(receiptPath);
+    const head = work.git('rev-parse', 'HEAD');
+    const patch = work.read(patchFile);
+    const plugin = codexAsset();
+    const hook = ['hook', 'codex', 'pre-tool-use', '--plugin-hook'];
+    const input = JSON.stringify({
+      cwd,
+      hook_event_name: 'PreToolUse',
+      session_id: 'delivery',
+      tool_name: 'Bash',
+      tool_input: { command: 'gh pr ready' },
+    });
+    const checkReady = (decision: 'allow' | 'deny') => {
+      const output = execFileSync(
+        'bun',
+        ['--no-env-file', '--cwd', plugin, './runtime/cli.js', ...hook],
+        {
+          input,
+          encoding: 'utf8',
+          timeout: TIMEOUT_QUICK,
+          env: {
+            PATH: process.env.PATH,
+            PLUGIN_ROOT: plugin,
+            XDG_STATE_HOME: reviewKeyRoot,
+            HOME: reviewKeyRoot,
+          },
+        },
+      );
+      const verdict = output.trim()
+        ? JSON.parse(output).hookSpecificOutput
+        : { permissionDecision: 'allow' };
+      expect(verdict.permissionDecision, verdict.permissionDecisionReason).toBe(decision);
+      if (decision === 'deny')
+        expect(verdict.permissionDecisionReason).toMatch(/independent review/iu);
+      expect(work.git('rev-parse', 'HEAD')).toBe(head);
+      expect(work.read(receiptPath)).toBe(receipt);
+      expect(work.attempts()).toEqual([head]);
+    };
+    checkReady('allow');
+    work.write(patchFile, `${patch}extra text\n`);
+    checkReady('deny');
+    work.write(patchFile, patch);
+    checkReady('allow');
+  }, reviewKeyRoot);
+});
 
 it('recovers the original review when a misplaced closing note is moved to the end of the log', () => {
   withTask((work, cwd) => {
