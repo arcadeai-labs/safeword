@@ -28,7 +28,6 @@ last_modified: 2026-12-26T03:27:00.000Z
 
 - `packages/cli/tests/lifecycle/project-version-retirement.test.ts`
 - `packages/cli/tests/hooks/auto-upgrade-project.test.ts`
-- `packages/cli/tests/hooks/self-report.test.ts`
 - `packages/cli/tests/cli-protocol/test-execution-wiring.test.ts`
 
 ## Work Log
@@ -43,3 +42,4 @@ last_modified: 2026-12-26T03:27:00.000Z
 - 2026-12-26T16:11:00.000Z Merged `main` at `2861cb94c2`, which stopped automatic installs. The updater now only announces releases, so the scope says "new-release notice".
 - 2026-12-26T16:11:00.000Z Codex reviews found two problems, both fixed. An acceptance step still expected the handbook copy, which `main` already removes. Setting up the cloud test workflow with an older Safeword hid a newer project's version, so the next install could downgrade it; a new test fails without the fix.
 - 2026-12-26T16:11:00.000Z Declined one Codex finding: workflow setup writes no version file where Safeword isn't installed. Tried it: `safeword install` then creates the file.
+- 2026-12-26T18:07:00.000Z Merged `main` at `4c564fbc93`; only a generated file conflicted. Repeated the five real installs with the same results. The user gave the go-ahead to close this, mark the pull request Ready and merge it.

@@ -1,14 +1,14 @@
 # Verify: no version file in plugin projects (PZ3KSC)
 
-Checked on 2026-12-26 on public `main` at `03e8b92e2a` plus this change.
+Checked on 2026-12-26 on public `main` at `4c564fbc93` plus this change. The full run also included the code of the open Rust and Go fix ([pull request 69](https://github.com/arcadeai-labs/safeword/pull/69)), which shares no code with this one.
 
 ## Verify Checklist
 
-**Test Suite:** ✓ 11412/11412 tests pass (14 skipped)
+**Test Suite:** ✓ 11443/11443 tests pass (14 skipped)
 **Gherkin:** ✅ Acceptance lane passes, 540 of 540 scenarios
 **Build:** ✅ Success
 **Lint:** ✅ Clean
-**Typecheck:** ❌ 9 errors in three Python test helpers, already on `main`. TypeScript is clean.
+**Typecheck:** ✅ TypeScript is clean. ⚠️ The local Python check reports 9 missing annotations in three test helpers that are already on `main`. This change does not touch them, and CI does not run that check
 **Scenarios:** ⏭️ Skipped — task with inline tests
 **Refactor:** ✅ No change warranted — the version file joins the existing rule for the handbook copy
 **PR Scope:** ✅ Diff matches the ticket's scope
@@ -21,7 +21,7 @@ Checked on 2026-12-26 on public `main` at `03e8b92e2a` plus this change.
 
 ## Tests against each coding tool
 
-1,869 of 1,877 passed in one run on a Mac (2 skipped). Of the eight failures:
+Run once, before `main` at `2861cb94c2` was merged in: 1,869 of 1,877 passed on a Mac (2 skipped). Of the eight failures:
 
 - Five in `headless-qualification.test.ts` repeat on `main` without this change.
 - Two in `propagation-cursor-cli-policy.test.ts` pass when rerun.
@@ -31,7 +31,7 @@ CI runs this group on Linux.
 
 ## Real installs
 
-Each ran `safeword install --agents=none` in a throwaway project with a throwaway home folder.
+Each ran `safeword install --agents=none` in a throwaway project with a throwaway home folder. Repeated from scratch on the final code.
 
 | Project                                       | Result                                                               |
 | --------------------------------------------- | -------------------------------------------------------------------- |
