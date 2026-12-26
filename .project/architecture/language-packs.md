@@ -10,4 +10,4 @@ The [registry](../../packages/cli/src/packs/registry.ts) selects packs. Packs co
 
 ## Config Schema
 
-Project configuration tracks installed packs. Reconciliation writes the installed version to `.safeword/version`.
+Project configuration tracks installed packs. Projects that run copied hooks also record the installed version in `.safeword/version`.

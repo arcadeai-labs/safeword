@@ -9,8 +9,10 @@
 
 **Consequences.** Plugin hosts (Claude Code, Codex) keep running their own bundled copy. Hosts without a plugin run exactly the installed version, and the first `bunx` run may need the network. No hook runs `@latest`; a hook with no resolvable CLI skips its action, and trust checks fail closed. Auto-upgrade still deliberately runs the newest version.
 
+**Where the project's version lives.** Only hooks copied into a project and an installed cloud test workflow read `.safeword/version`, so install writes it only for them and removes it elsewhere. Setting up that workflow writes it too. Without the file, the `safeword` entry in `package.json` answers for the project in status, the downgrade check and auto-upgrade. Plugin hooks never read either; error reports name the running plugin's version.
+
 **Alternatives.** Drop the plugin bundles and always use `bunx`: rejected because plugins then depend on npm at hook time and could drift from their own version. Add `bunx` only to the GREEN guard: rejected because the other copies would keep drifting.
 
 **Reassess when.** Cursor ships a plugin with a bundled runtime, or a host exposes the plugin's own runtime path to project-delivered hooks.
 
-**Implementation.** Ticket `8VG20K`; `hooks/lib/safeword-cli.ts`, its unit and contract tests, and the GREEN guard, retrospective gate, review runner, architecture, learnings, retro, lint, and test-runner call sites.
+**Implementation.** Tickets `8VG20K` and `PZ3KSC`; `hooks/lib/safeword-cli.ts`, its unit and contract tests, and the GREEN guard, retrospective gate, review runner, architecture, learnings, retro, lint, and test-runner call sites.

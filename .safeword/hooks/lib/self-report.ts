@@ -20,6 +20,7 @@ import nodePath from 'node:path';
 
 import { appendJsonlRecords, readJsonlRecords, tryAppendJsonlRecords } from './jsonl-spool.js';
 import { resolveLaunchDirectory } from './project-directory.ts';
+import { pinnedSafewordVersion, runningPluginVersion } from './safeword-cli.ts';
 
 /** The agent harness safeword is running under. */
 export type AgentId = 'claude' | 'cursor' | 'codex' | 'unknown';
@@ -265,16 +266,9 @@ export function recordSignal(
   }
 }
 
-/** Best-effort read of the installed safeword version (`.safeword/version`). */
+/** The Safeword version that ran: the plugin's own, else the one copied hooks came from. */
 function readInstalledVersion(projectDirectory: string): string {
-  try {
-    return (
-      readFileSync(nodePath.join(projectDirectory, '.safeword', 'version'), 'utf8').trim() ||
-      'unknown'
-    );
-  } catch {
-    return 'unknown';
-  }
+  return runningPluginVersion() ?? pinnedSafewordVersion(projectDirectory) ?? 'unknown';
 }
 
 /**

@@ -1,6 +1,6 @@
 {
   "integration": "claude",
   "operation": "uninstall",
-  "result_sha256": "c77bab6dab19b19e96f61bb788b183dd598021330256c02fe372be97202d4053",
-  "tree_sha256": "54cfaa581597393bbb64fe778ce1f112f777d2d5639fdb301379f2d12a70f0ad"
+  "result_sha256": "c6f1211f4c6cb68745f70a08e595edd65ae19f22ab8a4fb0014da4ed357017c2",
+  "tree_sha256": "5904572cd866be707e75ad327156d9ce4d3d37bd168bee41a3587dc0a1def3ea"
 }

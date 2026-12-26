@@ -5,6 +5,7 @@ import nodePath from 'node:path';
 import { isDogfoodRepo } from './dogfood.js';
 import { releaseAgeStatus, type UpdateCache } from './update-cache.js';
 import { bumpType, upgradeDecision } from './version.js';
+import { packageSafewordVersion } from './safeword-cli.js';
 
 export const CHECK_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 3000;
@@ -175,7 +176,7 @@ export async function runAutoUpgrade({
   const versionPath = `${safewordDir}/version`;
   const currentVersion = existsSync(versionPath)
     ? readFileSync(versionPath, 'utf8').trim()
-    : '0.0.0';
+    : (packageSafewordVersion(projectDir) ?? '0.0.0');
 
   const cacheRoot =
     env.XDG_CACHE_HOME && nodePath.isAbsolute(env.XDG_CACHE_HOME)

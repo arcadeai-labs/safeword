@@ -385,7 +385,10 @@ async function observeProjectStatus(
     const findings = [
       {
         code: 'SAFEWORD_VERSION',
-        message: `Safeword CLI v${health.cliVersion}; project config v${health.projectVersion ?? 'unknown'}.`,
+        message:
+          health.projectVersion === undefined
+            ? `Safeword CLI v${health.cliVersion}.`
+            : `Safeword CLI v${health.cliVersion}; project config v${health.projectVersion}.`,
         severity: 'info' as const,
       },
       ...blockingFindings,

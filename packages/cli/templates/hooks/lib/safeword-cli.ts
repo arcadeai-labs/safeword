@@ -44,6 +44,33 @@ export function pinnedSafewordVersion(projectDirectory: string): string | undefi
   }
 }
 
+/** A package.json's contents, or an empty record when it is missing or malformed. */
+function readManifest(path: string): Record<string, unknown> {
+  try {
+    const manifest: unknown = JSON.parse(readFileSync(path, 'utf8'));
+    return typeof manifest === 'object' && manifest !== null
+      ? (manifest as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * The Safeword version the project's `package.json` entry names. It answers for
+ * projects without `.safeword/version`, which only copied hooks need.
+ */
+export function packageSafewordVersion(projectDirectory: string): string | undefined {
+  const manifest = readManifest(nodePath.join(projectDirectory, 'package.json'));
+  for (const field of ['devDependencies', 'dependencies', 'optionalDependencies']) {
+    const spec = (manifest[field] as Record<string, unknown> | undefined)?.safeword;
+    if (typeof spec !== 'string') continue;
+    const version = spec.replace(/^[~^]/u, '');
+    return SEMVER.test(version) ? version : undefined;
+  }
+  return undefined;
+}
+
 /** Whether `path` lies in the project, judged by its nearest existing ancestor's real path. */
 function isInside(projectDirectory: string, path: string): boolean {
   let existing = nodePath.resolve(path);
@@ -101,6 +128,18 @@ export function configuredPluginCli(
     (root ? nodePath.join(root, 'runtime', 'cli.js') : undefined) ||
     bundledPluginCli(import.meta.dirname)
   );
+}
+
+/** The version of the running plugin, from the package its CLI ships in. */
+export function runningPluginVersion(
+  environment: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+  const cli = configuredPluginCli(environment);
+  if (cli === undefined) return undefined;
+  const { version } = readManifest(
+    nodePath.join(nodePath.dirname(nodePath.dirname(cli)), 'package.json'),
+  );
+  return typeof version === 'string' ? version : undefined;
 }
 
 /** The running plugin's CLI, when it exists. */
@@ -325,16 +364,6 @@ export function askTrustedSafeword<T>(
   }
   const tried = candidates.map(cli => [cli.command, ...cli.args].join(' ')).join(', ');
   return { kind: 'unanswered', tried };
-}
-
-/** A package.json's name and version, or an empty record when it is missing or malformed. */
-function readManifest(path: string): { name?: unknown; version?: unknown } {
-  try {
-    const manifest: unknown = JSON.parse(readFileSync(path, 'utf8'));
-    return typeof manifest === 'object' && manifest !== null ? manifest : {};
-  } catch {
-    return {};
-  }
 }
 
 /** This repo's own CLI source, only when the checkout really is the safeword package. */
