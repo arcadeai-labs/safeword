@@ -1,11 +1,11 @@
 # Verify: no version file in plugin projects (PZ3KSC)
 
-Checked on 2026-12-26 on public `main` at `0d286e2369` plus this change.
+Checked on 2026-12-26 on public `main` at `03e8b92e2a` plus this change.
 
 ## Verify Checklist
 
-**Test Suite:** ✓ 11924/11924 tests pass (14 skipped)
-**Gherkin:** ✅ Acceptance lane passes, 551 of 551 scenarios
+**Test Suite:** ✓ 11412/11412 tests pass (14 skipped)
+**Gherkin:** ✅ Acceptance lane passes, 540 of 540 scenarios
 **Build:** ✅ Success
 **Lint:** ✅ Clean
 **Typecheck:** ❌ 9 errors in three Python test helpers, already on `main`. TypeScript is clean.
@@ -21,7 +21,13 @@ Checked on 2026-12-26 on public `main` at `0d286e2369` plus this change.
 
 ## Tests against each coding tool
 
-1,869 of 1,878 passed in one run on a Mac (2 skipped). Rerun alone, seven of the nine failures repeat on `main` without this change, and the other two pass. CI runs this group on Linux.
+1,869 of 1,877 passed in one run on a Mac (2 skipped). Of the eight failures:
+
+- Five in `headless-qualification.test.ts` repeat on `main` without this change.
+- Two in `propagation-cursor-cli-policy.test.ts` pass when rerun.
+- `propagation-opencode-policy.test.ts` ran over its 120-second limit twice. Alone it passes, in 99 seconds with this change and 91 on `main`.
+
+CI runs this group on Linux.
 
 ## Real installs
 
