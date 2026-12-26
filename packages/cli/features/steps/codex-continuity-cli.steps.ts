@@ -1132,7 +1132,7 @@ Then(
 Given(
   'a repository backup whose finalized output was edited afterward',
   function (this: ContinuityCliWorld) {
-    initializeFinalizationFixture(this);
+    initializeFinalizationFixture(this, true);
     const finalized = runPlannedFinalization(this);
     assert.equal(finalized.exitCode, 0);
     const path = nodePath.join(requireProject(this), '.codex/config.toml');
