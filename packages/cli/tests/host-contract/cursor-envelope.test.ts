@@ -53,7 +53,7 @@ it('accounts both exact Cursor Stop compositions without closing the facet/lane 
       ),
     ).toBe(false);
   }
-  expect(report.data.handler_facets).toHaveLength(19);
+  expect(report.data.handler_facets).toHaveLength(18);
   expect(
     report.findings.filter((finding: { severity: string }) => finding.severity === 'error'),
   ).toEqual([]);

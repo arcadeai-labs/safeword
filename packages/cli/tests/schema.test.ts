@@ -104,7 +104,6 @@ describe('Schema - Single Source of Truth', () => {
         '.safeword/scripts',
         '.safeword/guides',
         '.safeword/templates',
-        '.safeword/prompts',
         '.cursor',
         '.cursor/rules',
         '.cursor/commands',
@@ -119,6 +118,9 @@ describe('Schema - Single Source of Truth', () => {
       const { SAFEWORD_SCHEMA } = await import('../src/schema.js');
       const deprecated = [
         '.safeword/planning',
+        '.safeword/prompts',
+        '.safeword/statusline',
+        '.safeword/logs',
         '.safeword/planning/specs',
         '.safeword/planning/test-definitions',
         '.safeword/planning/design',
@@ -185,9 +187,9 @@ describe('Schema - Single Source of Truth', () => {
   });
 
   describe('preservedDirs', () => {
-    it('should preserve user content directories', async () => {
+    it('should preserve runtime data directories', async () => {
       const { SAFEWORD_SCHEMA } = await import('../src/schema.js');
-      expect(SAFEWORD_SCHEMA.preservedDirs).toContain('.safeword/logs');
+      expect(SAFEWORD_SCHEMA.preservedDirs).toContain('.safeword/retro-drafts');
     });
 
     it('should NOT include old .safeword/tickets paths', async () => {

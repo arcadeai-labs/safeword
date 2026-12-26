@@ -75,31 +75,6 @@ const MISPLACED_OFFLOAD_FEATURE = UNCLASSIFIED_OFFLOAD_FEATURE.replace(
   '',
 ).replace('    Scenario:', '    @offload-tests.TBU1.R1\n    Scenario:');
 
-describe('codify finds a feature source in a configured directory (TB2.AC1)', () => {
-  let directory: string;
-
-  beforeAll(() => {
-    directory = createTemporaryDirectory();
-    writeSafewordPathsConfig(directory);
-    writeTestFile(directory, '.project/tickets/DEMO01-demo/ticket.md', '# demo');
-    writeTestFile(directory, 'tests/behaviors/demo.feature', FEATURE_SOURCE);
-  });
-
-  afterAll(() => {
-    removeTemporaryDirectory(directory);
-  });
-
-  it(
-    'bdd-lane-collision-detection-and-paths.TB2.AC1.codify_reads_the_configured_directory',
-    async () => {
-      const result = await runCli(['project', 'codify', 'DEMO01'], { cwd: directory });
-      expect(result.exitCode, result.stderr).toBe(0);
-      expect(result.stdout).toContain('configured location scenario');
-    },
-    TIMEOUT_QUICK,
-  );
-});
-
 describe('lint-gherkin lints configured and default directories together (TB2.AC1)', () => {
   let directory: string;
 

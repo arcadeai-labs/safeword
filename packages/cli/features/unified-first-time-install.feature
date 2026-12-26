@@ -214,25 +214,6 @@ Feature: One coherent Safeword command model
       When the user runs uninstall without input
       Then the plan is reported without applying any removal
 
-  @unified-first-time-install.TBU2.R4
-  Rule: unified-first-time-install.TBU2.R4 — Canonical architecture options distinguish index input from output staging
-
-    Scenario Outline: Canonical architecture flags independently select input and staging
-      Given architecture documents can be generated from worktree or index state
-      When the user runs architecture with "<flags>"
-      Then generation reads "<input>" state and leaves output "<output>"
-      Examples:
-        | flags                       | input    | output   |
-        |                             | worktree | unstaged |
-        | --from-index                | index    | unstaged |
-        | --from-index --stage-output | index    | staged   |
-
-    @rejection
-    Scenario: Stage output without a reproducible input is rejected
-      Given architecture output cannot be tied to a reproducible source state
-      When the user requests staged output
-      Then staging is refused and the required input selection is named
-
   @unified-first-time-install.TBU2.R5
   Rule: unified-first-time-install.TBU2.R5 — Global JSON is the sole canonical machine-output contract
 

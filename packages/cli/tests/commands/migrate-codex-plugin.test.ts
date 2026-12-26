@@ -370,7 +370,6 @@ describe('migrate codex-plugin command', () => {
     const legacyRuntimeHookPath = nodePath.join(legacyHooksDirectory, 'pre-tool-quality.ts');
     const sharedRuntimeHookPaths = [
       nodePath.join(directory, '.safeword/hooks/session-safeword-context.ts'),
-      nodePath.join(directory, '.safeword/hooks/prompt-timestamp.ts'),
       nodePath.join(directory, '.safeword/hooks/prompt-retro-nudge.ts'),
     ];
     const userHookPath = nodePath.join(legacyHooksDirectory, 'custom.ts');

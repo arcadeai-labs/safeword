@@ -50,7 +50,7 @@ import { AGENTS_MD_LINK, CLAUDE_MD_IMPORT_BLOCK } from './templates/content.js';
 import { SAFEWORD_ENROLLMENT_MARKER_CONTENT } from './utils/configured-paths.js';
 import { getTemplatesDirectory, readFile, readFileSafe } from './utils/fs.js';
 import { filterOutEquivalentSafewordHooks, filterOutSafewordHooks } from './utils/hooks.js';
-import { MCP_SERVERS } from './utils/install.js';
+import { LEGACY_MCP_SERVERS, MCP_SERVERS } from './utils/install.js';
 import { assignOrPrune } from './utils/json-merge.js';
 import { VERSION } from './version.js';
 
@@ -213,17 +213,39 @@ export interface SafewordSchema {
 // Shared JSON Merge Definitions
 // ============================================================================
 
+const LEGACY_JSCPD_TEMPLATE_CONTENT = [
+  '{',
+  '  "ignore": [".claude/**", ".cursor/**", ".safeword/**", "**/*.stories.*", "**/*.story.*"],',
+  '  "minLines": 10,',
+  '  "reporters": ["console"]',
+  '}',
+  '',
+].join('\n');
+
 /**
  * MCP servers JSON merge - shared between .mcp.json and .cursor/mcp.json
  */
 const MCP_JSON_MERGE: JsonMergeDefinition = {
-  keys: Object.keys(MCP_SERVERS).map(name => `mcpServers.${name}`),
+  keys: ['mcpServers.context7'],
+  conditionalKeys: {
+    playwright: ['mcpServers.playwright'],
+  },
   removeFileIfEmpty: true,
-  merge: existing => {
-    const mcpServers = { ...(existing.mcpServers as Record<string, unknown>) };
+  merge: (existing, ctx) => {
+    let mcpServers = { ...(existing.mcpServers as Record<string, unknown>) };
     // Preserve custom transports and key order on upgrade (#255).
-    for (const [name, server] of Object.entries(MCP_SERVERS)) {
-      mcpServers[name] ??= server;
+    mcpServers.context7 ??= MCP_SERVERS.context7;
+    if (ctx.projectType.playwright) {
+      mcpServers.playwright ??= MCP_SERVERS.playwright;
+    } else if (JSON.stringify(mcpServers.playwright) === JSON.stringify(MCP_SERVERS.playwright)) {
+      mcpServers = Object.fromEntries(
+        Object.entries(mcpServers).filter(([key]) => key !== 'playwright'),
+      );
+    }
+    for (const [name, server] of Object.entries(LEGACY_MCP_SERVERS)) {
+      if (JSON.stringify(mcpServers[name]) === JSON.stringify(server)) {
+        mcpServers = Object.fromEntries(Object.entries(mcpServers).filter(([key]) => key !== name));
+      }
     }
     return { ...existing, mcpServers };
   },
@@ -234,7 +256,10 @@ const MCP_JSON_MERGE: JsonMergeDefinition = {
     // Delete only definitions that are still byte-for-byte Safeword defaults.
     // Add-if-missing cannot prove ownership of a key that a customer later edits,
     // so ambiguous/customized entries must survive uninstall.
-    for (const [name, server] of Object.entries(MCP_SERVERS)) {
+    for (const [name, server] of [
+      ...Object.entries(MCP_SERVERS),
+      ...Object.entries(LEGACY_MCP_SERVERS),
+    ]) {
       if (JSON.stringify(mcpServers[name]) === JSON.stringify(server)) {
         mcpServers = Object.fromEntries(Object.entries(mcpServers).filter(([key]) => key !== name));
       }
@@ -691,9 +716,7 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/lib',
     '.safeword/guides',
     '.safeword/templates',
-    '.safeword/prompts',
     '.safeword/scripts',
-    '.safeword/statusline',
     ...CURSOR_SHARED_SKILL_DIRS,
     '.cursor',
     '.cursor/rules',
@@ -719,7 +742,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
 
   // Runtime data directories removed on reset only when empty.
   preservedDirs: [
-    '.safeword/logs',
     // Runtime cloud-filing spool (BNGK9W) — per-session drafts + nudge markers the
     // retro writes at runtime; user/runtime data the schema does not own.
     '.safeword/retro-drafts',
@@ -833,6 +855,17 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/templates/work-log-template.md',
     '.safeword/boundary-audit.jsonl',
     '.safeword/tracker-map.json',
+    '.safeword/AGENTS.md',
+    '.safeword/prompts/architecture.md',
+    '.safeword/statusline/reentry.ts',
+    '.safeword/guides/llm-writing-guide.md',
+    '.safeword/guides/skill-eval-optimization-guide.md',
+    '.safeword/hooks/lib/re-entry.ts',
+    '.safeword/hooks/stop-reentry.ts',
+    '.safeword/hooks/session-start-reentry.ts',
+    '.safeword/hooks/session-architecture-heal.ts',
+    '.safeword/hooks/pre-tool-architecture-stage.ts',
+    '.safeword/hooks/lib/architecture-staged-scope.ts',
     // Legacy Codex assets are intentionally absent. Generic maintenance must
     // preserve them until explicit, proof-gated migration finalization.
   ],
@@ -882,6 +915,9 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/skills/ticket-system',
     '.claude/skills/tdd-review',
     '.safeword/skills/tdd-review',
+    '.safeword/logs',
+    '.safeword/prompts',
+    '.safeword/statusline',
     // Legacy Codex skill directories remain until explicit migration finalization.
   ],
 
@@ -895,7 +931,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     // Note: knip.json is in typescriptManagedFiles (with context-aware ignoreDependencies)
 
     // Core files
-    '.safeword/AGENTS.md': { template: 'AGENTS.md' },
     // Project handbook copy for project-delivered hosts (Cursor, legacy Claude/Codex
     // hooks). Plugin-only projects drop it: see projectLifecycleSchema.
     '.safeword/SAFEWORD.md': { template: 'SAFEWORD.md' },
@@ -947,9 +982,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/lib/architecture-document-nudge.ts': {
       template: 'hooks/lib/architecture-document-nudge.ts',
     },
-    '.safeword/hooks/lib/architecture-staged-scope.ts': {
-      template: 'hooks/lib/architecture-staged-scope.ts',
-    },
     '.safeword/hooks/lib/branch-staleness.ts': { template: 'hooks/lib/branch-staleness.ts' },
     '.safeword/hooks/lib/blocked-on-gate.ts': { template: 'hooks/lib/blocked-on-gate.ts' },
     '.safeword/hooks/lib/closeout-binding.ts': { template: 'hooks/lib/closeout-binding.ts' },
@@ -961,7 +993,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
       template: 'hooks/lib/cursor-state.ts',
     },
     '.safeword/hooks/lib/git-operation.ts': { template: 'hooks/lib/git-operation.ts' },
-    '.safeword/hooks/lib/re-entry.ts': { template: 'hooks/lib/re-entry.ts' },
     '.safeword/hooks/lib/hierarchy.ts': { template: 'hooks/lib/hierarchy.ts' },
     '.safeword/hooks/lib/lint.ts': { template: 'hooks/lib/lint.ts' },
     '.safeword/hooks/lib/host-toolchain.ts': { template: 'hooks/lib/host-toolchain.ts' },
@@ -1080,14 +1111,8 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/session-lint-check.ts': {
       template: 'hooks/session-lint-check.ts',
     },
-    '.safeword/hooks/session-architecture-heal.ts': {
-      template: 'hooks/session-architecture-heal.ts',
-    },
     '.safeword/hooks/session-compact-context.ts': {
       template: 'hooks/session-compact-context.ts',
-    },
-    '.safeword/hooks/prompt-timestamp.ts': {
-      template: 'hooks/prompt-timestamp.ts',
     },
     '.safeword/hooks/prompt-questions.ts': {
       template: 'hooks/prompt-questions.ts',
@@ -1106,9 +1131,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     },
     '.safeword/hooks/pre-tool-quality.ts': {
       template: 'hooks/pre-tool-quality.ts',
-    },
-    '.safeword/hooks/pre-tool-architecture-stage.ts': {
-      template: 'hooks/pre-tool-architecture-stage.ts',
     },
     '.safeword/hooks/pre-tool-stale-main.ts': {
       template: 'hooks/pre-tool-stale-main.ts',
@@ -1135,17 +1157,10 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
       template: 'hooks/session-cleanup-quality.ts',
     },
     '.safeword/hooks/stop-quality.ts': { template: 'hooks/stop-quality.ts' },
-    '.safeword/hooks/stop-reentry.ts': { template: 'hooks/stop-reentry.ts' },
     '.safeword/hooks/stop-retro-filing.ts': { template: 'hooks/stop-retro-filing.ts' },
     '.safeword/hooks/stop-retro.ts': { template: 'hooks/stop-retro.ts' },
     '.safeword/hooks/scenario-handoff.ts': { template: 'hooks/scenario-handoff.ts' },
     '.safeword/hooks/lib/scenario-handoff.ts': { template: 'hooks/lib/scenario-handoff.ts' },
-    '.safeword/hooks/session-start-reentry.ts': {
-      template: 'hooks/session-start-reentry.ts',
-    },
-    '.safeword/statusline/reentry.ts': {
-      template: 'statusline/reentry.ts',
-    },
     '.safeword/hooks/post-tool-sync-learnings.ts': {
       template: 'hooks/post-tool-sync-learnings.ts',
     },
@@ -1196,11 +1211,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     },
     '.safeword/templates/child-spec-template.md': {
       template: 'child-spec-template.md',
-    },
-
-    // Prompts
-    '.safeword/prompts/architecture.md': {
-      template: 'prompts/architecture.md',
     },
 
     // Scripts
@@ -1341,9 +1351,13 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
 
   // Files created if missing, updated only if content matches current template
   managedFiles: {
-    // Project-root audit config is scaffolded when absent, then customer-owned.
-    // Full uninstall removes it only while it still matches Safeword's template.
-    '.jscpd.json': { template: '.jscpd.json' },
+    // Retired root jscpd scaffold: audit.sh owns the default ignore list directly,
+    // while any customer-customized .jscpd.json survives upgrade and uninstall.
+    '.jscpd.json': {
+      generator: (): undefined => undefined,
+      removeIfUnmodified: (): string => LEGACY_JSCPD_TEMPLATE_CONTENT,
+      removeWhenGeneratorOmitted: true,
+    },
 
     // Explicit remote-test setup owns publication; ordinary reconciliation
     // catalogues these bytes without installing them.

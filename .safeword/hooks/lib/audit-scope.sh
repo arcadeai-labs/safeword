@@ -12,6 +12,7 @@ audit_scope_initialize() {
   AUDIT_BASE_SHA=""
   AUDIT_CHANGED_FILES=""
   AUDIT_REFERENCE_ONLY_FILES=""
+  AUDIT_STRUCTURAL_UNIT_CHANGES=""
 
   if [ "$AUDIT_SCOPE_REQUEST" != "repository" ]; then
     if [ -n "$requested_base_ref" ]; then
@@ -50,7 +51,46 @@ audit_scope_initialize() {
       git -C "$project_dir" ls-files --others --exclude-standard
     } | LC_ALL=C sort -u)"
     AUDIT_REFERENCE_ONLY_FILES="$(git -C "$project_dir" diff --relative --name-only --diff-filter=DT "$AUDIT_BASE_SHA" | LC_ALL=C sort -u)"
+    AUDIT_STRUCTURAL_UNIT_CHANGES="$(audit_compute_structural_unit_changes "$project_dir" "$AUDIT_BASE_SHA")"
   fi
+}
+
+audit_extract_structural_units() {
+  awk -F'/' '
+    NF >= 3 && ($1 == "packages" || $1 == "apps" || $1 == "services" || $1 == "crates") {
+      if ($3 == "package.json" || $3 == "Cargo.toml" || $3 == "pyproject.toml" || $3 == "go.mod" || $3 == "src" || $3 == "cmd" || $3 == "internal" || $3 == "pkg") {
+        print $1 "/" $2
+      }
+      if (NF >= 4 && ($3 == "src" || $3 == "cmd" || $3 == "internal" || $3 == "pkg")) {
+        seg = $4; sub(/\..*$/, "", seg)
+        if (seg != "") print $1 "/" $2 "/" $3 "/" seg
+      }
+      next
+    }
+    NF >= 2 && ($1 == "src" || $1 == "cmd" || $1 == "internal" || $1 == "pkg") {
+      seg = $2; sub(/\..*$/, "", seg)
+      if (seg != "") print $1 "/" seg
+    }
+  ' | LC_ALL=C sort -u
+}
+
+audit_compute_structural_unit_changes() {
+  local project_dir="$1"
+  local base_sha="$2"
+  [ -n "$base_sha" ] || return 0
+  local base_units current_units deleted_files
+  base_units="$(git -C "$project_dir" ls-tree -r --name-only "$base_sha" 2> /dev/null | audit_extract_structural_units)"
+  deleted_files="$(git -C "$project_dir" ls-files --deleted 2> /dev/null | LC_ALL=C sort -u)"
+  current_units="$(
+    git -C "$project_dir" ls-files --cached --others --exclude-standard 2> /dev/null \
+      | LC_ALL=C sort -u \
+      | (if [ -n "$deleted_files" ]; then grep -vxF "$deleted_files" || true; else cat; fi) \
+      | audit_extract_structural_units
+  )"
+  {
+    comm -13 <(printf '%s\n' "$base_units" | sed '/^$/d') <(printf '%s\n' "$current_units" | sed '/^$/d') | sed 's/^/+ /'
+    comm -23 <(printf '%s\n' "$base_units" | sed '/^$/d') <(printf '%s\n' "$current_units" | sed '/^$/d') | sed 's/^/- /'
+  }
 }
 
 audit_scope_print() {
@@ -72,6 +112,10 @@ audit_scope_print() {
   if [ -n "$AUDIT_REFERENCE_ONLY_FILES" ]; then
     echo "Reference review scope:"
     printf '%s\n' "$AUDIT_REFERENCE_ONLY_FILES" | sed 's/^/  - /'
+  fi
+  if [ -n "$AUDIT_STRUCTURAL_UNIT_CHANGES" ]; then
+    echo "Structural unit changes:"
+    printf '%s\n' "$AUDIT_STRUCTURAL_UNIT_CHANGES" | sed 's/^/  /'
   fi
 }
 

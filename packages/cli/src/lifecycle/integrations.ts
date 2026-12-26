@@ -517,7 +517,6 @@ const claude = defineIntegrationAdapter({
             'observe',
             'synchronous',
           ],
-          ['prompt.timestamp', 'UserPromptSubmit', 'prompt_submit', 'observe', 'synchronous'],
           ['prompt.work-reminders', 'UserPromptSubmit', 'prompt_submit', 'observe', 'synchronous'],
           [
             'retrospective.filing-nudge',
@@ -527,7 +526,6 @@ const claude = defineIntegrationAdapter({
             'synchronous',
           ],
           ['quality.stop', 'Stop', 'stop', 'reject_action', 'synchronous'],
-          ['session.reentry-capture', 'Stop', 'stop', 'observe', 'synchronous'],
           ['retrospective.filing', 'Stop', 'stop', 'bounded_continuation', 'synchronous'],
           ['retrospective.extract', 'Stop', 'stop', 'observe', 'background'],
         ] as const
@@ -570,8 +568,6 @@ const claude = defineIntegrationAdapter({
           ['session.standing-context', 'bun', ' --agent=claude', undefined],
           ['session.version-advice', 'bun', '', undefined],
           ['session.lint-advice', 'bun', '', undefined],
-          ['session.architecture-heal', 'bun', '', undefined],
-          ['session.reentry-context', 'bun', '', undefined],
           ['session.compact-context', 'bun', '', 'compact'],
         ] as const
       ).map(([behavior, interpreter, suffix, matcher]) => ({
@@ -598,7 +594,6 @@ const claude = defineIntegrationAdapter({
         [
           ['dependencies.pre-tool', 'Bash', undefined, 'reject_action'],
           ['config.approval-request', EDIT_TOOLS, undefined, 'observe'],
-          ['architecture.stage', 'Bash', 'Bash(git commit*)', 'observe'],
           ['git.stale-branch-warning', 'Bash', 'Bash(git checkout*)', 'observe'],
           ['git.stale-branch-warning', 'Bash', 'Bash(git switch*)', 'observe'],
         ] as const
@@ -795,7 +790,6 @@ const codex = defineIntegrationAdapter({
       facets: [
         primaryBehavior,
         ...(id === 'codex.post-context' ? ['feedback.quality', 'feedback.language-skill'] : []),
-        ...(id === 'codex.prompt-context' ? ['prompt.timestamp'] : []),
       ].map(behavior => ({
         behavior,
         disposition: 'implementation' as const,

@@ -192,13 +192,11 @@ Test Quality:
   - **Dependency drift:**
     - **Drift (error):** Documented tech contradicts the code's actual dependencies (e.g., doc says "Redux" but `package.json` has "zustand"; doc says "Flask" but `pyproject.toml` has "fastapi")
     - **Gap (error):** Major dependencies not documented
-  - **Structural drift** — reconcile ARCHITECTURE.md's STRUCTURAL claims against `architecture.generated.md`, the deterministic, always-fresh module/package map (kept current by the architecture hooks). Read the generated doc as ground truth — NOT `package.json`:
-    - Read the namespace-root `architecture.generated.md` (resolve the namespace root the same way as other audit checks; default `.project/`). Its `### <name>` headings under `## Modules` (single-repo) or `## Packages` (monorepo) ARE the project's real top-level units. This machine list is the source of structural truth, so the verdict is deterministic-by-reading, not guessed.
-    - **Orphaned (error):** ARCHITECTURE.md documents a module/layer — including a layer→directory mapping in its "Layers & Boundaries" table — that no longer appears in the generated map (renamed or removed).
-    - **Drifted layer→dir (error):** A "Layers & Boundaries" `directory` entry that matches no module path in the generated map.
-    - **Inventory omissions are not findings:** The generated document owns the structural inventory. Never require the human narrative or decision records to mention every generated module/package; those documents own the architectural "why," not a duplicate package-by-package list.
-    - **Report only — never auto-overwrite prose.** Cite the generated-doc evidence and propose narrative edits for the user to review; the human "why" is human-owned, and only a person can judge whether a paragraph is still true. The deterministic structural facts come from reading the generated doc; the narrative judgment stays with the human/agent.
-  - A monorepo `## Coverage gaps` advisory in the generated doc (a present-but-unparseable workspace manager, #558) is itself a coverage limitation — note it so the structural reconciliation isn't mistaken for complete.
+  - **Structural & path drift** — verify `ARCHITECTURE.md` (and linked records under `paths.architecture`) directly against the live repository and the printed `audit-scope` / `audit.sh` facts:
+    - **Broken / orphaned references (`E003` / `E007`, error):** Check every relative Markdown link and concrete module/directory path claimed in `ARCHITECTURE.md` (including any `Architecture broken path:` line emitted by `audit.sh` and any "Layers & Boundaries" directory mapping) against the filesystem. Flag renamed or removed modules/paths.
+    - **Structural diff trigger:** When `audit-scope` prints `Structural unit changes:` (`+ ...` or `- ...` top-level packages or modules), verify whether those added/removed units alter `ARCHITECTURE.md`'s high-level system boundaries, package map, or architectural invariants.
+    - **Coarse map & invariants, not a directory census:** `ARCHITECTURE.md` owns coarse-grained system boundaries, major dependencies, and explicit architectural invariants ("X must never depend on Y"), not a 1:1 listing of every internal `src/*` folder. Never flag omitted internal helper folders that don't change a documented boundary.
+    - **Report only — never auto-overwrite prose.** Cite the filesystem / `git diff` evidence and propose narrative edits for the user to review; architectural "why" and boundary prose remain human-owned.
 
 **README.md:**
 
@@ -256,10 +254,10 @@ Report findings by severity with codes:
 
 - [E001] Dead ref: `CLAUDE.md` references missing file `src/foo.ts`
 - [E002] Drift: `ARCHITECTURE.md` documents Redux, code uses Zustand
-- [E003] Structural drift: `ARCHITECTURE.md` documents module `legacy-sync` — absent from `architecture.generated.md` (orphaned; renamed or removed)
+- [E003] Structural drift: `ARCHITECTURE.md` documents module `src/legacy-sync` — path no longer exists on disk (orphaned; renamed or removed)
 - [E004] Documentation drift: Codex Stop hook behavior changed, but `README.md` or docs still describe only PreToolUse coverage
 - [E005] Dependency gap: `@tanstack/query` is a major dependency but is not documented in ARCHITECTURE.md
-- [E007] Drifted layer→dir: `ARCHITECTURE.md` maps `domain` → `src/core/` but no such module path is in `architecture.generated.md`
+- [E007] Drifted layer→dir: `ARCHITECTURE.md` maps `domain` → `src/core/` but `src/core/` does not exist in the repository
 - [E008] Surface drift: `@surface.safeword-cli` is referenced in `features/` but has no matching entry in `surfaces.md`
 - [E009] Persona drift: persona code `DEV` is named in a spec `**Persona:**` line but has no matching entry in `personas.md`
 - [E010] Broken principle trace: `Delight the user` points to `verify.md#persona-walkthrough`, but that evidence record does not exist
@@ -325,6 +323,6 @@ Errors: N | Warnings: N | Passed: N
 **Next:** [imperative — which fix to start, which package to upgrade, which file to update].
 ```
 
-Close with the `**Next:**` line even on a clean pass — name the immediate move (commit, mark ticket done, open a follow-up for warnings) so the reader isn't left guessing which finding to start with (the stop hook reads it for the re-entry brief).
+Close with the `**Next:**` line even on a clean pass — name the immediate move (commit, mark ticket done, open a follow-up for warnings) so the reader isn't left guessing which finding to start with.
 
 **Voice:** plainspoken and concise — write to be scanned.

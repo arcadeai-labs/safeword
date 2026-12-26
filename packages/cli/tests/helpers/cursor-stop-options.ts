@@ -107,13 +107,8 @@ export function characterizeCursorStopOptions(
   );
   expect(invoke()).toEqual({});
   expect(readFileSync(ticket, 'utf8')).toContain('status: in_progress');
-  const generated = nodePath.join(project, '.project/architecture.generated.md');
-  const shape = (fingerprint: string) =>
-    `---\ngenerator: safeword-architecture\nfingerprint: ${fingerprint}\n---\n`;
+  const addedModule = nodePath.join(project, 'src/added-module');
   writeFileSync(nodePath.join(project, 'ARCHITECTURE.md'), '# Owned synthetic architecture\n');
-  // A new map relative to an absent baseline is a real documented drift case.
-  // Keep generated-file ignore policy intact rather than forcing it into Git.
-  rmSync(generated, { force: true });
   for (const args of [
     ['add', 'ARCHITECTURE.md'],
     [
@@ -134,10 +129,11 @@ export function characterizeCursorStopOptions(
   }
   const ownMarker = cursorEditedMarkerPath({ conversation_id: 'cursor-feedback' });
   try {
-    writeFileSync(generated, shape('after'));
+    mkdirSync(addedModule, { recursive: true });
+    writeFileSync(nodePath.join(addedModule, 'index.ts'), 'export const added = true;\n');
     writeFileSync(ownMarker, '');
     expect(invoke().followup_message).toContain('ARCHITECTURE.md');
-    rmSync(generated, { force: true });
+    rmSync(addedModule, { recursive: true, force: true });
     writeFileSync(ownMarker, '');
     expect(invoke()).toEqual({});
   } finally {
