@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import nodePath from 'node:path';
 import process from 'node:process';
 
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 
 import { updateTicketStatus } from '../../templates/hooks/lib/hierarchy.js';
 import { evaluatePrReadiness } from '../../templates/hooks/lib/pr-readiness-guard.js';
@@ -388,8 +388,10 @@ function reviewChange(
     work.write(patchFile, `${work.read(patchFile)}extra text\n`);
 }
 
-function prepareHistory(work: DeliveryTask, ticket: string, variant: string) {
+function prepareHistory(work: DeliveryTask, ticket: string, variant: string, intake: string) {
   const { write, read } = work;
+  if (intake === 'spec.md' && variant !== 'patch adds spec')
+    write(`${ticketPath}/spec.md`, '# Return the answer\n');
   if (variant === 'automatic close')
     write(
       ticket,
@@ -407,10 +409,9 @@ function prepareHistory(work: DeliveryTask, ticket: string, variant: string) {
   write(ticket, [...log, '- Previous record', '## Decisions', '- Keep scope\n'].join('\n\n'));
 }
 
-function reviewedFeature(work: DeliveryTask, cwd: string, variant: string) {
+function reviewedFeature(work: DeliveryTask, cwd: string, variant: string, intake = 'spec.md') {
   const { read, write, commit } = work;
   const ticket = `${ticketPath}/ticket.md`;
-  const spec = `${ticketPath}/spec.md`;
   const report = `${ticketPath}/verify.md`;
   write(
     ticket,
@@ -419,7 +420,6 @@ function reviewedFeature(work: DeliveryTask, cwd: string, variant: string) {
       .replace('status: done', 'status: in_progress')
       .replace('phase: done', 'phase: verify'),
   );
-  if (variant !== 'patch adds spec') write(spec, '# Return the answer\n');
   write(
     `${ticketPath}/test-definitions.md`,
     '### Scenario: answer\n\n- [x] RED\n- [x] GREEN\n- [x] REFACTOR\n',
@@ -428,7 +428,7 @@ function reviewedFeature(work: DeliveryTask, cwd: string, variant: string) {
     '.safeword/config.json',
     JSON.stringify({ crossAgentReviewRoutes: { codex: [{ reviewer: 'claude', model: 'opus' }] } }),
   );
-  prepareHistory(work, ticket, variant);
+  prepareHistory(work, ticket, variant, intake);
   prepareAnchors(work, ticket, variant);
   write('obsolete.cjs', 'module.exports = null;\n');
   const original = commit('plan feature');
@@ -437,7 +437,7 @@ function reviewedFeature(work: DeliveryTask, cwd: string, variant: string) {
   const base = variant === 'short base' ? commit('unreviewed earlier work') : original;
   if (['reviewed ticket', 'reconciled ticket', 'changed decision'].includes(variant))
     write(ticket, `${read(ticket)}\n## Work Log\n\n- Verified behavior\n`);
-  reviewChange(work, cwd, variant, spec, ticket);
+  reviewChange(work, cwd, variant, `${ticketPath}/${intake}`, ticket);
   reconcileReview(work, ticket, variant);
   const inspected = work.git('rev-parse', 'HEAD');
   const timestamp = new Date().toISOString();
@@ -560,14 +560,31 @@ function closeFeature(work: DeliveryTask, ticket: string, variant: string) {
 
 afterEach(cleanupTrustedReviewerDirectories);
 
-it('rechecks a saved feature patch through the packaged Ready hook', ({ onTestFinished }) => {
+it('does not accept a ticket review in place of a deleted spec', () => {
+  withTask((work, cwd) => {
+    const spec = `${ticketPath}/spec.md`;
+    work.write(spec, '# Return the answer\n');
+    work.commit('plan with a spec');
+    work.git('rm', spec);
+    reviewedFeature(work, cwd, 'reviewed deletion', 'ticket.md');
+    expect(work.verify()).toMatchObject({
+      state: 'action_required',
+      data: { gap: expect.stringContaining('spec.md') },
+    });
+    expect(work.attempts()).toEqual([]);
+  });
+});
+
+const featureIntakes = ['spec.md', 'ticket.md'];
+
+it.each(featureIntakes)('rechecks the saved patch for %s in the packaged Ready hook', intake => {
   // The hook rejects project-owned keys and reads the host's state directory.
   const reviewKeyRoot = createTemporaryDirectory();
   onTestFinished(() => {
     removeTemporaryDirectory(reviewKeyRoot);
   });
   withTask((work, cwd) => {
-    reviewedFeature(work, cwd, 'reviewed deletion');
+    reviewedFeature(work, cwd, 'reviewed deletion', intake);
     expect(work.verify().state).toBe('changed');
     const receipt = work.read(receiptPath);
     const head = work.git('rev-parse', 'HEAD');
@@ -786,9 +803,9 @@ function objections(cwd: string) {
   return objectTo;
 }
 
-it('withdraws a saved diff approval after an objection to an included source file', () => {
+it.each(featureIntakes)('withdraws %s patch approval after a source file objection', intake => {
   withTask((work, cwd) => {
-    reviewedFeature(work, cwd, 'reviewed deletion');
+    reviewedFeature(work, cwd, 'reviewed deletion', intake);
     expect(work.verify().state).toBe('changed');
     expect(work.ready()).toBe(true);
     const objection = objections(cwd)('answer.cjs');

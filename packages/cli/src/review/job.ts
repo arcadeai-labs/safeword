@@ -53,9 +53,9 @@ import {
   canRecoverPatchReview,
   closedTaskContext,
   type DeliveryRevision,
+  reviewedIntake,
   reviewedRevisions,
   revisionsBeforeProofRefresh,
-  ticketSpec,
 } from './delivery-revisions.js';
 import { validateExecutionPlanOutput } from './execution-plan-output.js';
 import { intakeReceipt, needsIndependentIntakeReview } from './intake-receipt.js';
@@ -1573,9 +1573,9 @@ function approvedTargets(cwd: string, approval: ReviewJobRecord) {
   if (!isDeliveryReview(approval) || approval.targets.every(path => !path.endsWith('.diff')))
     return reviewed;
   const targets = reviewPaths(cwd, [...reviewed]);
-  const spec = ticketSpec(cwd, targets, reviewPaths(cwd, approval.context));
-  if (!spec) return reviewed;
-  for (const revision of reviewedRevisions(cwd, spec, 'HEAD')) {
+  const intake = reviewedIntake(cwd, targets, reviewPaths(cwd, approval.context));
+  if (!intake) return reviewed;
+  for (const revision of reviewedRevisions(cwd, intake, 'HEAD')) {
     if (!revision.matchesPatch(targets)) continue;
     for (const file of revision.paths) reviewed.add(nodePath.resolve(cwd, file));
     break;
@@ -2675,13 +2675,13 @@ function reviewPaths(cwd: string, paths: readonly string[] = []) {
   );
 }
 
-function scopedReviews(cwd: string, spec: string) {
+function scopedReviews(cwd: string, intake: string) {
   return reviewJobs(cwd).flatMap(job => {
     if (!isDeliveryReview(job)) return [];
     const targets = reviewPaths(cwd, effectiveReviewTargets(cwd, job));
     const context = reviewPaths(cwd, job.context);
-    // The packet forbids submitting a changed spec again as context.
-    return targets.has(spec) || context.has(spec) || addedPatchSpec(cwd, targets) === spec
+    // The packet forbids submitting a changed intake again as context.
+    return targets.has(intake) || context.has(intake) || addedPatchSpec(cwd, targets) === intake
       ? [{ job, targets, context }]
       : [];
   });
@@ -2747,9 +2747,9 @@ function resolvedObjections(matches: Set<ReviewJobRecord>) {
 
 function currentPatchApproval(cwd: string, record: ReviewJobRecord) {
   const targets = reviewPaths(cwd, record.targets);
-  const spec = ticketSpec(cwd, targets, reviewPaths(cwd, record.context));
-  return spec && canRecoverPatchReview(cwd, spec, targets)
-    ? deliveryReview(cwd, spec, reviewedRevisions(cwd, spec, 'HEAD')).approval
+  const intake = reviewedIntake(cwd, targets, reviewPaths(cwd, record.context));
+  return intake && canRecoverPatchReview(cwd, intake, targets)
+    ? deliveryReview(cwd, intake, reviewedRevisions(cwd, intake, 'HEAD')).approval
     : undefined;
 }
 
@@ -2773,9 +2773,9 @@ function deliveryObjections(cwd: string, current: ReviewJobRecord): PriorReview[
   if (!isDeliveryReview(current)) return [];
   const targets = reviewPaths(cwd, current.targets);
   const context = reviewPaths(cwd, current.context);
-  const spec = ticketSpec(cwd, targets, context);
-  if (!spec) return [];
-  const jobs = scopedReviews(cwd, spec).filter(
+  const intake = reviewedIntake(cwd, targets, context);
+  if (!intake) return [];
+  const jobs = scopedReviews(cwd, intake).filter(
     ({ job, targets: previous, context: evidence }) =>
       job.state === 'completed' &&
       targets.size === previous.size &&
@@ -2784,7 +2784,7 @@ function deliveryObjections(cwd: string, current: ReviewJobRecord): PriorReview[
         [...evidence].every(path => context.has(path))),
   );
   if (jobs.every(({ job }) => !requestsChanges(plainRecord(job.result?.data)))) return [];
-  const matches = matchingDeliveryReviews(cwd, jobs, reviewedRevisions(cwd, spec, 'HEAD'));
+  const matches = matchingDeliveryReviews(cwd, jobs, reviewedRevisions(cwd, intake, 'HEAD'));
   const resolved = resolvedObjections(matches);
   return [...matches].flatMap(job => {
     const data = plainRecord(job.result?.data);
@@ -2811,10 +2811,10 @@ function currentDeliveryApproval(cwd: string, approval: ReviewJobRecord) {
 /** Resolve current whole-change reviews without dispatching another reviewer. */
 export function deliveryReview(
   cwd: string,
-  spec: string,
+  intake: string,
   revisions: Iterable<DeliveryRevision>,
 ): { approval: ReviewJobRecord; gap?: never } | { gap: string; approval?: never } {
-  const matches = matchingDeliveryReviews(cwd, scopedReviews(cwd, spec), revisions);
+  const matches = matchingDeliveryReviews(cwd, scopedReviews(cwd, intake), revisions);
   const pending = [...matches].find(job => isActiveReviewJob(job) && !isActiveJobPastDeadline(job));
   if (pending) return collectReview(pending.id);
   const approvals: ReviewJobRecord[] = [];
@@ -2831,7 +2831,7 @@ export function deliveryReview(
   const approval = approvals.toSorted(newestFirst)[0];
   if (approval) return currentDeliveryApproval(cwd, approval);
   return {
-    gap: 'Request one independent review of every changed file. Include the ticket spec as a target if changed, otherwise as context.',
+    gap: `Request one independent review of every changed file. Include ${nodePath.basename(intake)} as a target if changed, otherwise as context.`,
   };
 }
 

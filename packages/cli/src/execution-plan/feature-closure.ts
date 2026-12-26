@@ -13,7 +13,11 @@ import {
   latestAudit,
   SKILL_INVOCATIONS_LOG,
 } from '../../templates/hooks/lib/skill-invocation-log.js';
-import { closurePreimages, reviewedRevisions } from '../review/delivery-revisions.js';
+import {
+  closurePreimages,
+  featureReviewIntake,
+  reviewedRevisions,
+} from '../review/delivery-revisions.js';
 import { deliveryReview } from '../review/job.js';
 
 interface Audit {
@@ -104,8 +108,11 @@ export function featureEvidenceGap(
       return `The change to ${gap} came after the audit. For a closing note, restore the original entries and append the note at the end of the work log. For other changes, review and audit the update.`;
     if (gap)
       return `The change to ${gap} came after the audit. Review and audit the updated change.`;
-    const spec = `${folder}/spec.md`;
-    return deliveryReview(root, spec, reviewedRevisions(root, spec, head, base)).gap;
+    const artifact = featureReviewIntake(directory);
+    if (!artifact)
+      return 'This feature is missing spec.md. Restore it from Git or fetch the full history to confirm the feature never had one.';
+    const intake = `${folder}/${artifact}`;
+    return deliveryReview(root, intake, reviewedRevisions(root, intake, head, base)).gap;
   } catch {
     return 'Confirm the audited base and commit belong to this delivery history and recheck the changed files.';
   }

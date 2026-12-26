@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import paths from 'node:path';
 
 import {
@@ -6,6 +6,11 @@ import {
   deliveryRevisions,
   ticketReviewPatch,
 } from '../../templates/hooks/lib/closest-base-ref.js';
+import {
+  inspirationContractProvenance,
+  specArtifactProvenance,
+} from '../../templates/hooks/lib/feature-provenance.js';
+import { readTicketFrontmatter } from '../../templates/hooks/lib/hierarchy.js';
 import { normalizedExecutionPlanDigest } from '../execution-plan/review-identity.js';
 import {
   committedText,
@@ -109,9 +114,18 @@ export function* revisionsBeforeProofRefresh(root: string, plan: string) {
   }
 }
 
-function isTicketSpec(root: string, path: string) {
+// Use the same legacy exception as planning. A deleted spec is still required.
+export function featureReviewIntake(directory: string) {
+  if (existsSync(paths.join(directory, 'spec.md'))) return 'spec.md';
+  return specArtifactProvenance(directory) === 'absent' &&
+    inspirationContractProvenance(directory) === 'absent'
+    ? 'ticket.md'
+    : undefined;
+}
+
+function isTicketFile(root: string, path: string, name: string) {
   return (
-    paths.posix.basename(path) === 'spec.md' &&
+    paths.posix.basename(path) === name &&
     paths.resolve(root, paths.posix.dirname(path), '..') === resolveTicketsDirectory(root)
   );
 }
@@ -136,26 +150,36 @@ export function addedPatchSpec(root: string, targets: ReadonlySet<string>): stri
     .split('\0')
     .find(
       path =>
-        isTicketSpec(root, path) &&
+        isTicketFile(root, path, 'spec.md') &&
         ticketReviewPatch(root, paths.posix.dirname(path), targets) !== undefined,
     );
 }
 
-export function ticketSpec(
+export function reviewedIntake(
   root: string,
   targets: ReadonlySet<string>,
   context: ReadonlySet<string>,
 ) {
-  return (
-    [...targets, ...context].find(path => isTicketSpec(root, path)) ?? addedPatchSpec(root, targets)
-  );
+  const files = [...targets, ...context];
+  const spec =
+    files.find(path => isTicketFile(root, path, 'spec.md')) ?? addedPatchSpec(root, targets);
+  if (spec) return spec;
+  return files.find(path => {
+    if (!isTicketFile(root, path, 'ticket.md') || !existsSync(paths.resolve(root, path)))
+      return false;
+    const directory = paths.resolve(root, paths.posix.dirname(path));
+    return (
+      readTicketFrontmatter(directory).type === 'feature' &&
+      featureReviewIntake(directory) === 'ticket.md'
+    );
+  });
 }
 
 // Only a clean checkout lets HEAD describe the entire change behind a saved diff.
-export function canRecoverPatchReview(root: string, spec: string, targets: ReadonlySet<string>) {
+export function canRecoverPatchReview(root: string, intake: string, targets: ReadonlySet<string>) {
   return (
     targets.size === 1 &&
-    ticketReviewPatch(root, paths.posix.dirname(spec), targets) !== undefined &&
+    ticketReviewPatch(root, paths.posix.dirname(intake), targets) !== undefined &&
     !gitText(root, ['status', '--porcelain'])
   );
 }
@@ -164,12 +188,12 @@ export function canRecoverPatchReview(root: string, spec: string, targets: Reado
 // A follow-up can happen after the audit has been recorded in verify.md.
 export function* reviewedRevisions(
   root: string,
-  spec: string,
+  intake: string,
   head: string,
   base = auditBase(root, head),
 ): Generator<DeliveryRevision> {
   if (!base) return;
-  const folder = paths.posix.dirname(spec);
+  const folder = paths.posix.dirname(intake);
   for (const inspected of deliveryRevisions(root, base, head)) {
     const preimages = new Map<string, string>();
     const gap =

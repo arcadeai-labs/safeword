@@ -119,7 +119,8 @@ function writeTicket(directory: string, phase: string, status: string): void {
       '---',
       'id: PY73VN',
       'slug: finish-delivery-before-pr-readiness',
-      'type: feature',
+      // Receipt-only cases use tasks. Completed features also require a current review.
+      phase === 'done' ? 'type: task' : 'type: feature',
       `phase: ${phase}`,
       `status: ${status}`,
       '---',

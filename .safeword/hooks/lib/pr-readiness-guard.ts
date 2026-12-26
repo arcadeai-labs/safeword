@@ -344,7 +344,7 @@ export function evaluatePrReadiness(
   const status = inspectDelivery(projectDirectory, ticketId, environment);
   if (status.closure !== 'verified')
     return { ok: false, reason: `This change is not finished. ${status.reason}` };
-  if (status.ticket.type === 'feature' && existsSync(nodePath.join(status.directory, 'spec.md'))) {
+  if (status.ticket.type === 'feature') {
     const current = statusFor(projectDirectory, ticketId, environment) as
       Record<string, unknown> | undefined;
     if (
