@@ -237,12 +237,61 @@ describe('resolveTestPlan — the command reflects the detected runner', () => {
     ]);
   });
 
+  const NEXTEST = 'cargo nextest run --workspace --no-tests=warn';
+  const NEXTEST_WITH_DOCS = `${NEXTEST} && cargo test --doc --workspace`;
+
   it('rust uses nextest when it is installed', () => {
-    const root = makeRepo({ 'Cargo.toml': '[package]\nname="x"\n' });
+    const root = makeRepo({ 'Cargo.toml': '[package]\nname="x"\n', 'src/lib.rs': '' });
     const plan = resolveTestPlan(root, { isToolAvailable: onlyTools('cargo', 'cargo-nextest') });
-    expect(entryFor(plan, 'rust')?.command).toBe(
-      'cargo nextest run --workspace && cargo test --doc',
-    );
+    expect(entryFor(plan, 'rust')?.command).toBe(NEXTEST_WITH_DOCS);
+  });
+
+  it('rust doc tests cover members outside a restricted default-members list', () => {
+    const root = makeRepo({
+      'Cargo.toml': '[workspace]\nmembers = ["a", "b"]\ndefault-members = ["a"]\n',
+      'a/Cargo.toml': '[package]\nname="a"\n',
+      'b/Cargo.toml': '[package]\nname="b"\n',
+      'b/src/lib.rs': '',
+    });
+    const plan = resolveTestPlan(root, { isToolAvailable: onlyTools('cargo', 'cargo-nextest') });
+    const rust = plan.filter(item => item.language === 'rust');
+    // Cargo deduplication leaves one lane for the workspace, so its doc-test half
+    // must select every member, not just the default ones.
+    expect(rust.map(item => [nodePath.relative(root, item.cwd), item.command])).toEqual([
+      ['', NEXTEST_WITH_DOCS],
+    ]);
+  });
+
+  // `cargo test --doc` exits 101 ("no library targets found") when nothing has a
+  // library, so a pure-binary project would fail every plan.
+  it.each([
+    ['a binary crate', { 'Cargo.toml': '[package]\nname="x"\n', 'src/main.rs': '' }],
+    [
+      'a workspace of binary crates',
+      {
+        'Cargo.toml': '[workspace]\nmembers = ["cli"]\n',
+        'cli/Cargo.toml': '[package]\nname="cli"\n',
+        'cli/src/main.rs': '',
+      },
+    ],
+    [
+      'a crate that turns library discovery off',
+      { 'Cargo.toml': '[package]\nname="x"\nautolib = false\n', 'src/lib.rs': '' },
+    ],
+  ])('rust skips doc tests for %s, which has no library target', (_label, files) => {
+    const plan = resolveTestPlan(makeRepo(files), {
+      isToolAvailable: onlyTools('cargo', 'cargo-nextest'),
+    });
+    expect(entryFor(plan, 'rust')?.command).toBe(NEXTEST);
+  });
+
+  it('rust keeps doc tests for a library declared at a custom path', () => {
+    const root = makeRepo({
+      'Cargo.toml': '[package]\nname="x"\n[lib]\npath="lib/x.rs"\n',
+      'lib/x.rs': '',
+    });
+    const plan = resolveTestPlan(root, { isToolAvailable: onlyTools('cargo', 'cargo-nextest') });
+    expect(entryFor(plan, 'rust')?.command).toBe(NEXTEST_WITH_DOCS);
   });
 
   it('rust falls back to cargo test --workspace without nextest', () => {
@@ -251,10 +300,19 @@ describe('resolveTestPlan — the command reflects the detected runner', () => {
     expect(entryFor(plan, 'rust')?.command).toBe('cargo test --workspace');
   });
 
-  it('a go workspace expands its modules in the emitted command', () => {
+  it('a go workspace runs every module in one null-delimited invocation', () => {
+    // Word-splitting `$(go list ... | xargs)` broke module paths containing spaces,
+    // and a failed `go list` left a bare `go test` that checked only the root.
     const root = makeRepo({ 'go.mod': 'module x\n', 'go.work': 'go 1.22\n' });
-    const plan = resolveTestPlan(root, { isToolAvailable: allTools });
-    expect(entryFor(plan, 'go')?.command).toBe("go test $(go list -f '{{.Dir}}/...' -m | xargs)");
+    const expected = (verb: string) =>
+      String.raw`dirs=$(go list -f '{{.Dir}}/...' -m) && [ -n "$dirs" ] && printf '%s\n' "$dirs" | tr '\n' '\0' | xargs -0 go ` +
+      verb;
+    expect(entryFor(resolveTestPlan(root, { isToolAvailable: allTools }), 'go')?.command).toBe(
+      expected('test'),
+    );
+    expect(
+      entryFor(resolveTestPlan(root, { kind: 'build', isToolAvailable: allTools }), 'go')?.command,
+    ).toBe(expected('build'));
   });
 
   it('a pnpm JS repo runs its test script through pnpm', () => {
@@ -854,6 +912,44 @@ describe('resolveTestPlan — deps plan (kind: deps, supply-chain gate)', () => 
     expect(entryFor(plan, 'go')?.command).toBe(
       'go run golang.org/x/vuln/cmd/govulncheck@v1.6.0 ./...',
     );
+  });
+
+  it('scans every go.work module for vulnerabilities from a root without go.mod', () => {
+    // govulncheck v1.6.0 refuses a directory without go.mod ("no go.mod file"), so
+    // neither `./...` nor an expanded pattern list works from a go.work-only root.
+    // Scan each selected module from its own directory; an empty selection fails, and
+    // null delimiters stop xargs reading quotes in paths such as /Users/O'Brien.
+    const root = makeRepo({
+      'go.work': 'go 1.22\nuse (\n\t./services/api\n\t./services/worker\n)\n',
+      'services/api/go.mod': 'module example.com/api\n',
+      'services/worker/go.mod': 'module example.com/worker\n',
+    });
+    const plan = resolveTestPlan(root, { kind: 'deps', isToolAvailable: allTools });
+    expect(
+      plan
+        .filter(item => item.language === 'go')
+        .map(item => [nodePath.relative(root, item.cwd), item.command]),
+    ).toEqual([
+      [
+        '',
+        String.raw`dirs=$(go list -f '{{.Dir}}' -m) && [ -n "$dirs" ] && printf '%s\n' "$dirs" | tr '\n' '\0' | xargs -0 -I{} go run golang.org/x/vuln/cmd/govulncheck@v1.6.0 -C {} ./...`,
+      ],
+    ]);
+  });
+
+  it('scans non-root go.work modules too when the root has its own go.mod', () => {
+    // `./...` from this root scans only the root module, so a vulnerable `svc`
+    // module passed the gate unseen.
+    const root = makeRepo({
+      'go.mod': 'module example.com/root\n',
+      'go.work': 'go 1.22\nuse (\n\t.\n\t./svc\n)\n',
+      'svc/go.mod': 'module example.com/svc\n',
+    });
+    const plan = resolveTestPlan(root, { kind: 'deps', isToolAvailable: allTools });
+    const go = plan.filter(item => item.language === 'go');
+    expect(go.map(item => item.cwd)).toEqual([root]);
+    expect(go[0]?.command).toContain("go list -f '{{.Dir}}' -m");
+    expect(go[0]?.command).toContain('govulncheck@v1.6.0 -C {} ./...');
   });
 
   it('uses uv audit for uv-locked Python projects', () => {
