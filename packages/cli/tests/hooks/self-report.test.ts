@@ -12,7 +12,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   buildRecord,
@@ -555,22 +555,6 @@ describe('self-report capture (QYYC5Y)', () => {
   });
 
   describe('captureGateEscalation (Slice 1b)', () => {
-    it('names the running plugin version, which a plugin project does not record', () => {
-      const plugin = nodePath.join(projectDirectory, 'plugin');
-      mkdirSync(nodePath.join(plugin, 'runtime'), { recursive: true });
-      writeFileSync(nodePath.join(plugin, 'package.json'), '{"name":"safeword","version":"7.7.7"}');
-      vi.stubEnv('SAFEWORD_PLUGIN_CLI', nodePath.join(plugin, 'runtime', 'cli.js'));
-      try {
-        captureGateEscalation(projectDirectory, 's', 'loc');
-      } finally {
-        vi.unstubAllEnvs();
-      }
-
-      expect(readReports(projectDirectory).map(record => record.safewordVersion)).toEqual([
-        '7.7.7',
-      ]);
-    });
-
     it('records a GateEscalation signal for the gate pattern', () => {
       captureGateEscalation(projectDirectory, 's', 'done-gate-tests-failed');
       const records = readReports(projectDirectory);

@@ -10,9 +10,11 @@ import nodePath from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { writeClaudePluginMode } from '../../src/claude-plugin/migration-state.js';
+import { setupManagedRemoteWorkflow } from '../../src/commands/test-execution.js';
 import { checkHealth } from '../../src/health.js';
 import { convergeSetup } from '../../src/lifecycle/project-install.js';
 import { projectLifecycleSchema } from '../../src/lifecycle/schema.js';
+import { captureGateEscalation, readReports } from '../../templates/hooks/lib/self-report.js';
 import { createTemporaryDirectory, removeTemporaryDirectory } from '../helpers.js';
 import { useIsolatedClaudePluginState } from '../helpers/claude-plugin-state.js';
 
@@ -125,9 +127,23 @@ describe('a plugin project without a version file', () => {
     },
   );
 
-  it('still refuses an install from an older Safeword', async () => {
+  it('names the running plugin version in its self-reports', () => {
+    const cwd = project();
+    const plugin = project({ 'package.json': '{"name":"safeword","version":"7.7.7"}' });
+    vi.stubEnv('SAFEWORD_PLUGIN_CLI', nodePath.join(plugin, 'runtime', 'cli.js'));
+
+    captureGateEscalation(cwd, 'session', 'location');
+
+    expect(readReports(cwd).map(report => report.safewordVersion)).toEqual(['7.7.7']);
+  });
+
+  it.each([
+    ['', () => {}],
+    [' after it adds the cloud test workflow', setupManagedRemoteWorkflow],
+  ])('still refuses an install from an older Safeword%s', async (_when, prepare) => {
     const manifest = withSafeword('^999.0.0');
     const cwd = project({ '.safeword/enrolled': '', 'package.json': manifest });
+    prepare(cwd);
 
     const result = await install(cwd, ['claude']);
 

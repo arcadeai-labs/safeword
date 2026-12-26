@@ -571,8 +571,11 @@ describe('packagedNamespaceRootLabel', () => {
       JSON.stringify({ paths: { projectRoot: 'knowledge' } }),
     );
     writeFileSync(nodePath.join(safewordDirectory, 'version'), '1.0.0\n');
+    const cache = mkdtempSync(nodePath.join(tmpdir(), 'safeword-codex-update-'));
+    directories.push(cache);
+    mkdirSync(nodePath.join(cache, 'safeword'));
     writeFileSync(
-      nodePath.join(safewordDirectory, '.update-cache.json'),
+      nodePath.join(cache, 'safeword/update.json'),
       JSON.stringify({
         latestVersion: '1.0.1',
         publishedAt: Date.now() - 24 * 60 * 60 * 1000,
@@ -600,6 +603,7 @@ describe('packagedNamespaceRootLabel', () => {
       {
         CI: '',
         SAFEWORD_NO_AUTO_UPGRADE: '',
+        XDG_CACHE_HOME: cache,
         PATH: `${binDirectory}:${process.env.PATH ?? ''}`,
       },
     );

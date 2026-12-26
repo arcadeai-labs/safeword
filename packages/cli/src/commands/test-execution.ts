@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
+import { packageSafewordVersion } from '../../templates/hooks/lib/safeword-cli.js';
 import { type CliResult, createResult, type Finding } from '../cli-protocol/result.js';
 import {
   readPersonalExecutionPreference,
@@ -29,6 +30,7 @@ import {
 import { type PlanEntry, type PlanKind, resolveTestPlan } from '../test-plan/resolve.js';
 import { hasSafewordProjectMarker, PROJECT_VERSION_PATH } from '../utils/configured-paths.js';
 import { getTemplatesDirectory } from '../utils/fs.js';
+import { compareVersions } from '../utils/version.js';
 import { VERSION } from '../version.js';
 
 const REMOTE_EXECUTION_AVAILABLE = false;
@@ -550,7 +552,10 @@ function lifecycleFailure(command: string, workflow: RemoteWorkflowLifecycleResu
 function writeMissingProjectVersion(cwd: string): boolean {
   const path = nodePath.join(cwd, PROJECT_VERSION_PATH);
   if (!hasSafewordProjectMarker(cwd) || existsSync(path)) return false;
-  writeFileSync(path, VERSION, { flag: 'wx' });
+  // A project already on a newer Safeword keeps that version, so this one still can't downgrade it.
+  const named = packageSafewordVersion(cwd);
+  const isNewer = named !== undefined && compareVersions(VERSION, named) < 0;
+  writeFileSync(path, isNewer ? named : VERSION, { flag: 'wx' });
   return true;
 }
 

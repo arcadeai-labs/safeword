@@ -2195,7 +2195,9 @@ Then(
   'project-owned assets remain reconciled while Cursor stays unselected',
   function (this: NativeClaudePluginWorld) {
     assert.ok(this.lifecycle);
-    assert.ok(existsSync(nodePath.join(this.lifecycle.project, '.safeword/SAFEWORD.md')));
+    assert.ok(existsSync(nodePath.join(this.lifecycle.project, '.safeword/enrolled')));
+    assert.equal(existsSync(nodePath.join(this.lifecycle.project, '.safeword/version')), false);
+    assert.equal(existsSync(nodePath.join(this.lifecycle.project, '.safeword/SAFEWORD.md')), false);
     // A Claude-only project never reads .safeword/hooks|skills|scripts — native
     // Claude uses its own packaged copies instead (ticket 0VG5AC).
     assert.equal(existsSync(nodePath.join(this.lifecycle.project, '.safeword/skills')), false);
