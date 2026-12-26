@@ -22,7 +22,6 @@ interface SafewordConfig {
    * project's (full uninstall keeps it, lint treats the app by its own stack).
    */
   ownedPackages?: Record<string, string>;
-  architectureDocEnforcement?: boolean;
   autoUpgrade?: boolean;
   /** SQL pack options — `fix: true` opts in to edit-time `sqlfluff fix` (#638). */
   sql?: { fix?: boolean };
@@ -96,18 +95,6 @@ export function getInstalledPacks(cwd: string): string[] {
  */
 export function isPackInstalled(cwd: string, packId: string): boolean {
   return getInstalledPacks(cwd).includes(packId);
-}
-
-/** Preserve legacy installs while making the first setup explicitly local-only. */
-export function applyFreshInstallDefaults(cwd: string): void {
-  if (!freshInstallDefaultsNeedUpdate(cwd)) return;
-  const config = readConfig(cwd) ?? { installedPacks: [] };
-  config.architectureDocEnforcement = false;
-  writeConfig(cwd, config);
-}
-
-export function freshInstallDefaultsNeedUpdate(cwd: string): boolean {
-  return readConfig(cwd)?.architectureDocEnforcement === undefined;
 }
 
 /**

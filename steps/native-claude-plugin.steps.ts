@@ -677,10 +677,10 @@ Given(
     if (damage === 'a mismatched hook manifest') {
       appendFileSync(nodePath.join(plugin, 'hooks', 'hooks.json'), ' ');
     } else if (damage === 'a missing hook entrypoint') {
-      rmSync(nodePath.join(plugin, 'runtime', 'hooks', 'prompt-timestamp.ts'));
+      rmSync(nodePath.join(plugin, 'runtime', 'hooks', 'prompt-questions.ts'));
     } else {
       appendFileSync(
-        nodePath.join(plugin, 'runtime', 'hooks', 'prompt-timestamp.ts'),
+        nodePath.join(plugin, 'runtime', 'hooks', 'prompt-questions.ts'),
         '\n// damaged\n',
       );
     }

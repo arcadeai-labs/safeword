@@ -228,7 +228,7 @@ mode is silent. Follow the `$safeword:testing` skill's upstream-workaround tripw
 - [ ] Existing tests still pass
 - [ ] Issue actually resolved (not just test passing)
 
-Close the fix report with a `**Next:**` line — imperative: the commit message to use, the ticket to mark done, or a follow-up issue for related debt the investigation surfaced (the stop hook reads it for the re-entry brief).
+Close the fix report with a `**Next:**` line — imperative: the commit message to use, the ticket to mark done, or a follow-up issue for related debt the investigation surfaced.
 
 Examples:
 

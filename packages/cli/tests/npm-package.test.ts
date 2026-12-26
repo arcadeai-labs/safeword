@@ -179,15 +179,7 @@ describe('NPM Package Structure', () => {
     const templatesPath = nodePath.join(testCliRoot, 'templates');
     expect(existsSync(templatesPath)).toBe(true);
 
-    const required = [
-      'SAFEWORD.md',
-      'guides',
-      'doc-templates',
-      'hooks',
-      'prompts',
-      'skills',
-      'commands',
-    ];
+    const required = ['SAFEWORD.md', 'guides', 'doc-templates', 'hooks', 'skills', 'commands'];
     for (const item of required) {
       expect(existsSync(nodePath.join(templatesPath, item))).toBe(true);
     }
@@ -205,7 +197,6 @@ describe('NPM Package Structure', () => {
     expect(files).toContain('session-lint-check.ts');
 
     // Prompt hooks
-    expect(files).toContain('prompt-timestamp.ts');
     expect(files).toContain('prompt-questions.ts');
 
     // Stop hook

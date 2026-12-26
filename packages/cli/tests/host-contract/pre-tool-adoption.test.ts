@@ -15,7 +15,6 @@ const intended = [
     undefined,
     'observe',
   ],
-  ['architecture.stage', 'pre-tool-architecture-stage.ts', 'Bash', 'Bash(git commit*)', 'observe'],
   ['git.stale-branch-warning', 'pre-tool-stale-main.ts', 'Bash', 'Bash(git checkout*)', 'observe'],
   ['git.stale-branch-warning', 'pre-tool-stale-main.ts', 'Bash', 'Bash(git switch*)', 'observe'],
 ] as const;
@@ -26,7 +25,7 @@ function selected(current: RegistrationReport) {
 }
 it('adopts each intended pre-tool selection in both Claude deliveries', () => {
   const current = registrationFixture('all').report();
-  expect(selected(current), 'PRE_TOOL_SHARED_FAMILY_ADOPTION_MISSING').toHaveLength(10);
+  expect(selected(current), 'PRE_TOOL_SHARED_FAMILY_ADOPTION_MISSING').toHaveLength(8);
   for (const [id, owner, matcher, condition, guarantee] of intended)
     for (const family of ['legacy', 'claude-native']) {
       const matching = selected(current).filter(row => {
@@ -100,16 +99,16 @@ it.each([
     'background',
     'HOST_CONTRACT_BINDING_ADOPTION_MISSING',
     'settings',
-    "for (const group of SETTINGS_HOOKS.PreToolUse) for (const hook of group.hooks) if (hook.command.includes('/pre-tool-architecture-stage.ts')) hook.async = true;",
-    'architecture.stage',
+    "for (const group of SETTINGS_HOOKS.PreToolUse) for (const hook of group.hooks) if (hook.command.includes('/pre-tool-config-guard.ts')) hook.async = true;",
+    'config.approval-request',
     2,
   ],
   [
     'rewake',
     'HOST_CONTRACT_BINDING_ADOPTION_MISSING',
     'settings',
-    "for (const group of SETTINGS_HOOKS.PreToolUse) for (const hook of group.hooks) if (hook.command.includes('/pre-tool-architecture-stage.ts')) hook.asyncRewake = true;",
-    'architecture.stage',
+    "for (const group of SETTINGS_HOOKS.PreToolUse) for (const hook of group.hooks) if (hook.command.includes('/pre-tool-config-guard.ts')) hook.asyncRewake = true;",
+    'config.approval-request',
     2,
   ],
   [
@@ -179,7 +178,7 @@ it('reports actual registrations orphaned by removing the explicit family routes
     path,
     `${original}
 const routes = PRODUCTION_INTEGRATIONS.find(row => row.id === 'claude')!.behaviorRoutes! as BehaviorRoute[];
-for (let index = routes.length - 1; index >= 0; index--) if (routes[index]?.behavior === 'architecture.stage') routes.splice(index, 1);
+for (let index = routes.length - 1; index >= 0; index--) if (routes[index]?.behavior === 'config.approval-request') routes.splice(index, 1);
 `,
   );
   const changed = report();
@@ -189,11 +188,13 @@ for (let index = routes.length - 1; index >= 0; index--) if (routes[index]?.beha
       metadata: expect.objectContaining({
         host: 'claude',
         event: 'PreToolUse',
-        handler_path: 'hooks/pre-tool-architecture-stage.ts',
+        handler_path: 'hooks/pre-tool-config-guard.ts',
       }),
     }),
   );
-  expect(selected(changed).filter(row => row.behavior_id === 'architecture.stage')).toEqual([]);
+  expect(selected(changed).filter(row => row.behavior_id === 'config.approval-request')).toEqual(
+    [],
+  );
   writeFileSync(path, original);
-  expect(selected(report())).toHaveLength(10);
+  expect(selected(report())).toHaveLength(8);
 });

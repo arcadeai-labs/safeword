@@ -16,19 +16,14 @@ Use the following sequence for a significant implementation decision.
 3. **Survey the existing patterns** in the area you're about to touch — now, not before. Surveying earlier anchors the design to the status quo and quietly shrinks it to match.
 4. **Reconcile.** Conform to the existing pattern by default — deviate only when the ideal is a real improvement, not taste. When your ideal diverges from what exists, record the call: to deviate, name a concrete defect of the existing pattern the ideal fixes, the call-site count you're splitting, a one-line pre-mortem ("assume this was wrong — what broke?"), and the follow-up ticket to uplevel the rest. Reversible and local → a few lines in the ticket; irreversible or cross-cutting (data model, public API) → promote to an ADR.
 
-## Read state and decisions separately
+## Keep decisions focused on boundaries and invariants
 
-`<namespace-root>/architecture.generated.md` describes what the codebase is
-now. Its monorepo root index is fully machine-owned. Headings, code references, fingerprints,
-dependency edges, and status markers are regenerated. In a package leaf, module
-purpose prose is human-owned and preserved only while that module remains present;
-refresh prose marked stale when responsibility changes. Do not put design
-decisions in generated structure.
-
-The configured `paths.architecture` record explains why durable choices were
-made. It may be a file or a directory of records. Read applicable records
-before finalizing the plan; do not assume `ARCHITECTURE.md` or one file per
-decision is universal.
+The configured `paths.architecture` record (or root `ARCHITECTURE.md`) explains
+system boundaries, major dependencies, architectural invariants ("X must never
+depend on Y"), and why durable choices were made — not a folder-by-folder
+directory census. It may be a file or a directory of records. Read applicable
+records before finalizing the plan; do not assume `ARCHITECTURE.md` or one file
+per decision is universal.
 
 ## Decide significance by consequence
 
@@ -78,8 +73,8 @@ except `README.md`; use the heading to cite an additional nested record.
 ## Compare the ideal with the existing system
 
 Frame hard constraints and derive candidate approaches before surveying local
-patterns. Then inspect relevant code, generated architecture state, tests, and
-prior decisions. Reuse a sound pattern. If a different approach fixes a
+patterns. Then inspect relevant code, tests, and prior architecture decisions.
+Reuse a sound pattern. If a different approach fixes a
 concrete defect, name that defect, the affected call sites, and the cost of
 having two patterns. A deviation is an explicit plan decision, not an
 unexplained exception.

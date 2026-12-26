@@ -78,7 +78,6 @@ interface UnifiedInstallWorld extends SafewordWorld {
   legacyGuidancePath?: string;
   recoveryCommand?: string;
   unrelatedProfileBefore?: string;
-  architectureDocument?: string;
   retiredFixtureRoots?: string[];
 }
 
@@ -1227,7 +1226,6 @@ Then('each specialized operation retains its own behavior and effect policy', ()
     'codex clean-guidance': 'destructive',
     'codex recover': 'destructive',
     'project sync-config': 'mutate',
-    'project architecture': 'mutate',
     'project sync-learnings': 'mutate',
     'project sync-tickets': 'mutate',
   };
@@ -1442,119 +1440,6 @@ Then(
       readFileSync(requiredValue(this.unrelatedProfilePath, 'unrelated profile content'), 'utf8'),
       this.unrelatedProfileBefore,
     );
-  },
-);
-
-/**
- * Build a git project whose worktree and index describe different module
- * graphs, so an architecture run that reads the wrong input produces
- * observably different content.
- */
-function createDivergentArchitectureFixture(world: UnifiedInstallWorld): void {
-  initializeHosts(world);
-  const project = requiredValue(world.projectRoot, 'project root');
-  const git = (...args: string[]): void => {
-    const completed = spawnSync('git', args, { cwd: project, encoding: 'utf8' });
-    assert.equal(completed.status, 0, completed.stderr);
-  };
-  mkdirSync(nodePath.join(project, '.safeword'), { recursive: true });
-  writeFileSync(
-    nodePath.join(project, '.safeword/config.json'),
-    JSON.stringify({ architectureDocEnforcement: true }),
-  );
-  const writeModule = (name: string): void => {
-    const directory = nodePath.join(project, 'src', name);
-    mkdirSync(directory, { recursive: true });
-    writeFileSync(nodePath.join(directory, 'index.ts'), `export const ${name} = true;\n`);
-  };
-  writeModule('auth');
-  git('config', 'user.email', 'fixture@example.com');
-  git('config', 'user.name', 'Fixture');
-  git('add', '-A');
-  git('commit', '-m', 'initial architecture');
-  // Staged-only module: present in the index, absent from HEAD.
-  writeModule('billing');
-  git('add', '--', 'src/billing/index.ts');
-  rmSync(nodePath.join(project, 'src/billing'), { recursive: true });
-  // Worktree-only module: never staged.
-  writeModule('shipping');
-  world.architectureDocument = nodePath.join(project, '.project/architecture.generated.md');
-}
-
-function stagedArchitecturePaths(world: UnifiedInstallWorld): string[] {
-  const completed = spawnSync('git', ['diff', '--cached', '--name-only'], {
-    cwd: requiredValue(world.projectRoot, 'project root'),
-    encoding: 'utf8',
-  });
-  return completed.stdout.split('\n').filter(line => line.length > 0);
-}
-
-function readArchitectureDocument(world: UnifiedInstallWorld): string {
-  const path = requiredValue(world.architectureDocument, 'architecture document');
-  return existsSync(path) ? readFileSync(path, 'utf8') : '';
-}
-
-Given(
-  'architecture documents can be generated from worktree or index state',
-  function (this: UnifiedInstallWorld) {
-    createDivergentArchitectureFixture(this);
-  },
-);
-
-When(
-  'the user runs architecture with {string}',
-  function (this: UnifiedInstallWorld, flags: string) {
-    runRawCommand(this, [
-      'project',
-      'architecture',
-      ...flags.split(' ').filter(flag => flag.length > 0),
-    ]);
-  },
-);
-
-Then(
-  'generation reads {string} state and leaves output {string}',
-  function (this: UnifiedInstallWorld, input: string, output: string) {
-    assert.equal(this.result.exitCode, 0, this.result.stderr || this.result.stdout);
-    const document = readArchitectureDocument(this);
-    // `shipping` exists only in the worktree; `billing` only in the index.
-    assert.equal(
-      document.includes('shipping'),
-      input === 'worktree',
-      `reading ${input} state produced: ${document}`,
-    );
-    assert.equal(
-      document.includes('billing'),
-      input === 'index',
-      `reading ${input} state produced: ${document}`,
-    );
-    assert.equal(
-      stagedArchitecturePaths(this).includes('.project/architecture.generated.md'),
-      output === 'staged',
-    );
-  },
-);
-
-Given(
-  'architecture output cannot be tied to a reproducible source state',
-  function (this: UnifiedInstallWorld) {
-    initializeHosts(this);
-  },
-);
-
-When('the user requests staged output', function (this: UnifiedInstallWorld) {
-  runRawCommand(this, ['project', 'architecture', '--stage-output']);
-});
-
-Then(
-  'staging is refused and the required input selection is named',
-  function (this: UnifiedInstallWorld) {
-    assert.equal(this.result.exitCode, 1);
-    const envelope = JSON.parse(this.result.stdout) as {
-      errors?: { code?: string; message?: string }[];
-    };
-    assert.equal(envelope.errors?.[0]?.code, 'ARCHITECTURE_INPUT_REQUIRED');
-    assert.match(envelope.errors?.[0]?.message ?? '', /--stage-output requires --from-index/iu);
   },
 );
 

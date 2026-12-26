@@ -271,31 +271,8 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
   command('project sync-config', 'Regenerate dependency-cruiser configuration', 'mutate', {
     commandOptions: [{ flags: '--check', description: 'Report drift without writing' }],
   }),
-  command('project architecture', 'Refresh generated architecture state', 'mutate', {
-    commandOptions: [
-      { flags: '--check', description: 'Report drift without writing' },
-      { flags: '--from-index', description: 'Generate from the staged Git index' },
-      { flags: '--stage-output', description: 'Stage generated architecture documents' },
-    ],
-  }),
   command('project sync-learnings', 'Refresh the project learning index', 'mutate'),
   command('project sync-tickets', 'Refresh project ticket indexes', 'mutate'),
-  command('project codify', 'Generate a test skeleton from ticket behavior', 'mutate', {
-    syntax: 'codify <ticket>',
-    commandOptions: [
-      {
-        flags: '--format <format>',
-        description: 'Output format: vitest or gherkin',
-        defaultValue: 'vitest',
-      },
-      { flags: '--red', description: 'Emit failing test bodies' },
-      { flags: '--out <path>', description: 'Write to a new file' },
-    ],
-    fixture: {
-      argv: ['project', 'codify', 'fixture'],
-      environment: MACHINE_ENVIRONMENT,
-    },
-  }),
   command('project test-plan', 'Describe repository test commands', 'observe', {
     syntax: 'test-plan [dir]',
     commandOptions: [

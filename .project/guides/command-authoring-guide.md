@@ -9,7 +9,7 @@ How to write slash commands for Claude Code and Cursor that are discoverable, fo
 - [Claude Code Slash Commands](https://code.claude.com/docs/en/slash-commands)
 - [Cursor Commands](https://cursor.com/docs/agent/chat/commands)
 
-**Related:** [LLM Writing Guide](../../.safeword/guides/llm-writing-guide.md) for general principles
+**Related:** [Context Files Guide](../../.safeword/guides/context-files-guide.md) for LLM writing principles
 
 ---
 

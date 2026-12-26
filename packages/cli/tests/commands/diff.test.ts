@@ -163,7 +163,7 @@ describe('Test Suite 10: Diff', () => {
     copyConfiguredProject(temporaryDirectory);
 
     // Create a modification
-    writeTestFile(temporaryDirectory, '.safeword/AGENTS.md', '# Modified\n');
+    writeTestFile(temporaryDirectory, '.safeword/eslint.config.mjs', '// Modified\n');
 
     const result = await runCli(['plan', '--verbose'], {
       cwd: temporaryDirectory,

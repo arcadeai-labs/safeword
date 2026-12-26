@@ -6,7 +6,7 @@ phase: intake
 status: in_progress
 scope: Install, status and uninstall stop expecting `.safeword/version` in projects no copied hook or cloud test workflow reads it from, and updating removes an old copy. In those projects the `safeword` entry in `package.json` answers for the project's version in status, the downgrade check and the automatic updater. Error reports name the running plugin's version.
 out_of_scope: Removing the file from projects that run copied hooks (old Claude or Codex setups, Cursor) or have the cloud test workflow. The `safeword` entry in `package.json`. Bun, Node, Go and Python pins. Changing the cloud test workflow. Any release or version bump.
-done_when: A new plugin project has no `.safeword/version` and `safeword status` is healthy. Updating an older plugin project removes the file. An older Safeword still refuses to install over a newer project. Repeat installs do not reset defaults. The updater still finds an update. Projects with copied hooks or the cloud test workflow keep the file.
+done_when: A new plugin project has no `.safeword/version` and `safeword status` is healthy. Updating an older plugin project removes the file. An older Safeword still refuses to install over a newer project. The updater still finds an update. Projects with copied hooks or the cloud test workflow keep the file.
 created: 2026-12-26T03:26:43.416Z
 last_modified: 2026-12-26T03:27:00.000Z
 ---
@@ -39,3 +39,4 @@ last_modified: 2026-12-26T03:27:00.000Z
 - 2026-12-26T03:27:00.000Z Tried a fresh project without the file: linting works, and `safeword status` fails only because the file is missing. Without the `package.json` entry, linting breaks.
 - 2026-12-26T04:11:17Z First full run: two lint hook tests failed because their shared helper ran hooks as if copied into a project that has none. The helper now runs them the way the plugin does. One scenario planted a folder at `.safeword/version` to break a project; it now uses `.safeword/enrolled`. Install still refuses such a folder and leaves it alone.
 - 2026-12-26T04:11:17Z Found while checking who reads the file: adding the cloud test workflow to a plugin project left it without the file. Fixed, with a test that fails without the fix.
+- 2026-12-26T10:16:22Z Merged `main` at `03e8b92e2a`. It dropped the defaults written only on a first install, so the check that kept a repeat install from resetting them, its test and its Done When line are gone too.

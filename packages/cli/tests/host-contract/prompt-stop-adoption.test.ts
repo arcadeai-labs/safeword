@@ -7,14 +7,6 @@ import { registrationFixture, type RegistrationReport } from './registration-fix
 
 const intended = [
   [
-    'prompt.timestamp',
-    'prompt-timestamp.ts',
-    'UserPromptSubmit',
-    'prompt_submit',
-    'observe',
-    'synchronous',
-  ],
-  [
     'prompt.work-reminders',
     'prompt-questions.ts',
     'UserPromptSubmit',
@@ -31,7 +23,6 @@ const intended = [
     'synchronous',
   ],
   ['quality.stop', 'stop-quality.ts', 'Stop', 'stop', 'reject_action', 'synchronous'],
-  ['session.reentry-capture', 'stop-reentry.ts', 'Stop', 'stop', 'observe', 'synchronous'],
   [
     'retrospective.filing',
     'stop-retro-filing.ts',
@@ -54,7 +45,7 @@ function claudeRows(current: RegistrationReport, id?: string) {
 
 it('adopts each intended prompt and Stop owner with its actual execution and guarantee', () => {
   const current = registrationFixture('all').report();
-  expect(claudeRows(current), 'PROMPT_STOP_SHARED_FAMILY_ADOPTION_MISSING').toHaveLength(14);
+  expect(claudeRows(current), 'PROMPT_STOP_SHARED_FAMILY_ADOPTION_MISSING').toHaveLength(10);
   const shared = current.data.behavior_adoptions.filter(
     row => row.host !== 'claude' && intended.some(([key]) => key === row.behavior_id),
   );
@@ -66,7 +57,6 @@ it('adopts each intended prompt and Stop owner with its actual execution and gua
     guarantees: ['observe'],
   };
   expect(shared.toSorted((a, b) => a.behavior_id.localeCompare(b.behavior_id))).toMatchObject([
-    { ...portablePrompt, behavior_id: 'prompt.timestamp', owner: 'hooks/prompt-timestamp.ts' },
     {
       ...portablePrompt,
       behavior_id: 'retrospective.filing-nudge',
@@ -107,8 +97,8 @@ it.each([
   ],
   [
     'matcher',
-    'prompt.timestamp',
-    "for (const group of SETTINGS_HOOKS.UserPromptSubmit) if (group.hooks.some(hook => hook.command.includes('/prompt-timestamp.ts'))) Object.assign(group, {matcher:'never'});",
+    'prompt.work-reminders',
+    "for (const group of SETTINGS_HOOKS.UserPromptSubmit) if (group.hooks.some(hook => hook.command.includes('/prompt-questions.ts'))) Object.assign(group, {matcher:'never'});",
   ],
   [
     'condition',

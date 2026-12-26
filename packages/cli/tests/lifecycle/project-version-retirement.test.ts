@@ -13,7 +13,6 @@ import { writeClaudePluginMode } from '../../src/claude-plugin/migration-state.j
 import { checkHealth } from '../../src/health.js';
 import { convergeSetup } from '../../src/lifecycle/project-install.js';
 import { projectLifecycleSchema } from '../../src/lifecycle/schema.js';
-import { VERSION } from '../../src/version.js';
 import { createTemporaryDirectory, removeTemporaryDirectory } from '../helpers.js';
 import { useIsolatedClaudePluginState } from '../helpers/claude-plugin-state.js';
 
@@ -136,20 +135,5 @@ describe('a plugin project without a version file', () => {
       expect.objectContaining({ code: 'CLI_DOWNGRADE_REFUSED' }),
     );
     expect(readFileSync(nodePath.join(cwd, 'package.json'), 'utf8')).toBe(manifest);
-  });
-
-  it('does not mistake a repeat install for a new project', async () => {
-    const cwd = project({
-      '.safeword/enrolled': '',
-      '.safeword/config.json': '{"installedPacks":[]}\n',
-      'package.json': withSafeword(`^${VERSION}`),
-    });
-
-    await install(cwd, ['claude']);
-
-    const config = JSON.parse(
-      readFileSync(nodePath.join(cwd, '.safeword/config.json'), 'utf8'),
-    ) as Record<string, unknown>;
-    expect(config).not.toHaveProperty('architectureDocEnforcement');
   });
 });

@@ -60,8 +60,6 @@ import {
 } from '../commands/sync-config.js';
 import { checkHealth, type HealthStatus } from '../health.js';
 import {
-  applyFreshInstallDefaults,
-  freshInstallDefaultsNeedUpdate,
   installAgentsNeedUpdate,
   recordOwnedPackages,
   rememberProjectInstallAgents,
@@ -93,7 +91,6 @@ import {
 } from '../retro/public-config.js';
 import type { SafewordSchema } from '../schema.js';
 import { PLANNING_CONTRACT_TEMPLATE_PATHS } from '../schema.js';
-import { PROJECT_VERSION_PATH, SAFEWORD_ENROLLMENT_MARKER } from '../utils/configured-paths.js';
 import { createProjectContext } from '../utils/context.js';
 import {
   type DependencyInstallResult,
@@ -258,7 +255,6 @@ function configNeedsCompatibilityUpdate(
 ): boolean {
   try {
     if (installAgentsNeedUpdate(cwd, installAgents)) return true;
-    if (shouldApplyFreshInstallDefaults(cwd)) return true;
     if (publicRetroConfigNeedsUpdate(cwd)) return true;
     // Creating the manifest can introduce a language pack during reconciliation.
     if (packageJsonMissing) return true;
@@ -270,21 +266,6 @@ function configNeedsCompatibilityUpdate(
   } catch {
     return false;
   }
-}
-
-function shouldApplyFreshInstallDefaults(cwd: string): boolean {
-  return (
-    [SAFEWORD_ENROLLMENT_MARKER, PROJECT_VERSION_PATH].every(
-      marker => !existsSync(nodePath.join(cwd, marker)),
-    ) && freshInstallDefaultsNeedUpdate(cwd)
-  );
-}
-
-function applyPendingFreshInstallDefaults(cwd: string): Effect[] {
-  const target = '.safeword/config.json';
-  const before = snapshotFiles(cwd, [target]);
-  if (shouldApplyFreshInstallDefaults(cwd)) applyFreshInstallDefaults(cwd);
-  return diffFileSnapshots(before, snapshotFiles(cwd, [target]));
 }
 
 function plannedCodexBootstrapEffect(cwd: string): Effect[] {
@@ -785,7 +766,6 @@ async function convergeSetupValidated(
     ? [{ kind: 'update', target: '.safeword/version' }]
     : [];
   let namespaceMigration: NamespaceConvergence = { effects: [], findings: [] };
-  let freshDefaultEffects: Effect[] = [];
   let packageJsonCreated = false;
 
   try {
@@ -820,7 +800,6 @@ async function convergeSetupValidated(
         ...diffFileSnapshots(namespaceBefore, snapshotFiles(cwd, namespaceTargets)),
       ]),
     };
-    freshDefaultEffects = applyPendingFreshInstallDefaults(cwd);
     packageJsonCreated = ensurePackageJson(cwd, packageJsonWasMissing);
     options.progress?.start(
       configured ? 'Reconciling the Safeword upgrade…' : 'Setting up Safeword…',
@@ -833,7 +812,7 @@ async function convergeSetupValidated(
       packageJsonCreated,
       noModify: options.noModify === true,
       namespaceMigration,
-      preliminaryFileEffects: [...versionMarkerEffects, ...freshDefaultEffects],
+      preliminaryFileEffects: versionMarkerEffects,
       adapters,
       schema: options.schema,
     });
@@ -841,7 +820,6 @@ async function convergeSetupValidated(
     return setupFailure(setupError, {
       files: [
         ...versionMarkerEffects,
-        ...freshDefaultEffects,
         ...(packageJsonCreated ? [{ kind: 'create', target: 'package.json' }] : []),
         ...namespaceMigration.effects,
       ],

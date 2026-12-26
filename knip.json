@@ -24,7 +24,6 @@
     "golangci-lint",
     "mypy",
     "rustfmt",
-    "architecture",
     "setup",
     "check",
     "lint-gherkin",

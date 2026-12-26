@@ -159,7 +159,7 @@ it('follows the real delegate after native index movement rather than a foreign 
   const original = readFileSync(path, 'utf8');
   writeFileSync(
     path,
-    `${original}\nCURSOR_HOOKS.postToolUse.unshift({command:'bun ./.safeword/hooks/prompt-timestamp.ts',matcher:'Write|Shell'});\n`,
+    `${original}\nCURSOR_HOOKS.postToolUse.unshift({command:'bun ./.safeword/hooks/prompt-questions.ts',matcher:'Write|Shell'});\n`,
   );
   const current = report(root);
   const native = selected(current, 'feedback.quality').find(
