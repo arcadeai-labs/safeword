@@ -573,9 +573,8 @@ command = 'npx --yes safeword hook codex pre-tool-use'
     const result = await runMigration(fixture, { cleanupLegacyHooks: true });
 
     expect(result.exitCode, result.stderr).toBe(0);
-    expect(readFileSync(fixture.configPath, 'utf8')).not.toContain(
-      'safeword hook codex pre-tool-use',
-    );
+    expect(existsSync(fixture.configPath)).toBe(false);
+    expect(readBackedUpFile(fixture, '.codex/config.toml')).toBe(original);
   });
 
   it('fails closed when semantic legacy hooks cannot be mapped to source ranges', async () => {
@@ -648,8 +647,7 @@ command = 'echo "keep this user hook"'
 
     expect(result.exitCode, result.stderr).toBe(0);
     const finalized = readFileSync(configPath, 'utf8');
-    expect(finalized).toContain(original.trim());
-    expect(finalized).toContain('bunx --bun safeword@latest codex bootstrap');
+    expect(finalized).toBe(original);
     expect(existsSync(nodePath.join(directory, '.codex/config.toml.safeword.bak'))).toBe(false);
   });
 

@@ -1,54 +1,46 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
-import { codexProjectBootstrapContent } from '../../src/codex-plugin/project-bootstrap.js';
+import { withoutCodexProjectBootstrap } from '../../src/codex-plugin/project-bootstrap.js';
 
-describe('Codex project bootstrap configuration', () => {
-  it('preserves user configuration and adds only a SessionStart advisory bootstrap', () => {
-    const original = '[mcp_servers.github]\ncommand = "gh-mcp"\n';
+const legacy = readFileSync(
+  new URL('../fixtures/legacy-codex-startup.toml', import.meta.url),
+  'utf8',
+);
 
-    const result = codexProjectBootstrapContent(original);
-
-    expect(result).toContain(original.trim());
-    expect(result).toContain('[[hooks.SessionStart]]');
-    expect(result).toContain('bunx --bun safeword@latest codex bootstrap');
-    expect(result).toContain('.safeword/hooks/dependency-bootstrap.ts');
-    expect(result).not.toContain('PreToolUse');
-    expect(result).not.toContain('permissionDecision');
+describe('retired Codex project startup hooks', () => {
+  it('removes only the shipped pair and preserves user hooks and formatting', () => {
+    const before =
+      '[[hooks.SessionStart]]\n[[hooks.SessionStart.hooks]]\ncommand = "echo keep"\n\n';
+    const after = '[mcp_servers.github]\ncommand = "gh-mcp"\n';
+    for (const ending of ['\n', '\r\n']) {
+      const original = (before + legacy + after).replaceAll('\n', () => ending);
+      const cleaned = withoutCodexProjectBootstrap(original);
+      expect(cleaned).toBe((before + after).replaceAll('\n', () => ending));
+      expect(withoutCodexProjectBootstrap(cleaned)).toBe(cleaned);
+    }
+    expect(withoutCodexProjectBootstrap(legacy.trimEnd())).toBe('');
   });
 
-  it('replaces its exact managed block without duplicating it', () => {
-    const once = codexProjectBootstrapContent('');
-    const twice = codexProjectBootstrapContent(once);
-
-    expect(twice).toBe(once);
-    expect(twice.match(/command = "bunx --bun safeword@latest codex bootstrap"/gu)).toHaveLength(1);
-    expect(twice.match(/statusMessage = "Preparing safeword dependencies"/gu)).toHaveLength(1);
+  it('never deletes user edits inside the marked block', () => {
+    const edited = legacy.replace('timeout = 120', 'timeout = 30');
+    expect(() => withoutCodexProjectBootstrap(edited)).toThrow('modified');
   });
 
   it('refuses malformed markers and unrecognized bootstrap ownership', () => {
     expect(() =>
-      codexProjectBootstrapContent('# --- safeword codex bootstrap: begin ---\n'),
+      withoutCodexProjectBootstrap('# --- safeword codex bootstrap: begin ---\n'),
     ).toThrow('malformed Safeword bootstrap markers');
     expect(() =>
-      codexProjectBootstrapContent(
+      withoutCodexProjectBootstrap(
         '[[hooks.SessionStart.hooks]]\ncommand = "bunx --bun safeword@latest codex bootstrap"\n',
       ),
     ).toThrow('unrecognized Safeword bootstrap command');
     expect(() =>
-      codexProjectBootstrapContent(
+      withoutCodexProjectBootstrap(
         "[[hooks.SessionStart.hooks]]\ncommand = 'bun .safeword/hooks/dependency-bootstrap.ts'\n",
       ),
     ).toThrow('unrecognized Safeword bootstrap command');
-  });
-
-  it('preserves user-owned blank-line formatting outside its managed block', () => {
-    const original =
-      '[mcp_servers.one]\ncommand = "one"\n\n\n\n[mcp_servers.two]\ncommand = "two"\n';
-    const installed = codexProjectBootstrapContent(original);
-
-    expect(installed).toContain(
-      '[mcp_servers.one]\ncommand = "one"\n\n\n\n[mcp_servers.two]\ncommand = "two"',
-    );
-    expect(codexProjectBootstrapContent(installed)).toBe(installed);
   });
 });

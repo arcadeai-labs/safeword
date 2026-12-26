@@ -50,7 +50,7 @@ You use your agent the same way you always have. Type a prompt, get code. But no
 
     **Install enrolls each repository.** Installing a profile plugin does not enroll every repository you open. Until `safeword install` creates `.safeword/enrolled`, project gates fail open and plugin hooks do not create `.project/` or other project state.
 
-    **Native gates run through the plugin.** Project SessionStart hooks enroll each developer's profile and prepare missing dependencies in trusted fresh worktrees; `safeword install --agents=codex` is available when you want to enroll immediately. Review changed hooks in Desktop Settings > Hooks (or `/hooks` in the terminal TUI), fully restart Codex, then resume this task to load one coherent skills-and-hooks catalogue. Startup warnings remain advisory. Native plugin hooks use the CLI bundled with the installed plugin version, so hook dispatch does not depend on Bunx package resolution.
+    **Native gates run through the plugin.** Each developer runs `safeword install` in the project to install the selected plugins in their own profile. Review changed hooks in Desktop Settings > Hooks (or `/hooks` in the terminal TUI), fully restart Codex, then resume this task to load one coherent skills-and-hooks catalogue. Native plugin hooks use the CLI bundled with the installed plugin version, so hook dispatch does not depend on Bunx package resolution.
 
     **Stop completion and nudges run through Codex continuations.** The packaged `safeword hook codex stop` entrypoint checks shared evidence for the session-bound, in-progress done-phase ticket and marks it done only when that evidence passes. It otherwise continues the turn with exact remediation or advisory text such as an ARCHITECTURE.md drift nudge; it never stages, commits, or opens a PR.
 
@@ -80,9 +80,9 @@ Open your project and ask your agent to build something real:
   <TabItem label="Codex">
     Watch what happens:
 
-    1. Install commits project SessionStart hooks for enrollment and dependency preparation
-    2. On each teammate's first task, it enrolls that teammate's Codex profile in the stable plugin channel
-    3. If the current task cannot load the plugin yet, it warns loudly and asks you to review changed hooks, fully restart Codex, then resume this task; it does not block edits or commands
+    1. Safeword creates the project folders and records the selected agents
+    2. Each teammate runs `safeword install` in their checkout to install the selected plugins in their profile
+    3. Review changed hooks, fully restart Codex, then resume the task
     4. After the restart, your agent follows scoped plugin skills such as `safeword:bdd`; if lifecycle proof is still absent, status reports the unsupported surface without repeating the restart step
     5. Native plugin hooks provide the normal Safeword workflow gates
     6. A recognized legacy installation is backed up and removed automatically only after native installation succeeds
@@ -98,11 +98,11 @@ Safeword added a few folders to your project:
 | -------------------------- | ---------------------------------------------------------------------------- |
 | `.safeword/`               | `enrolled` and `config.json` — project enrollment and configuration          |
 | Safeword Claude plugin     | Skills, hooks, agents, guides and templates in your profile                  |
-| Safeword Codex plugin      | Project bootstrap plus profile-scoped workflow skills and hooks              |
+| Safeword Codex plugin      | Profile-scoped workflow skills and hooks                                     |
 | Safeword OpenCode delivery | Profile plugin, commands, agents, and skills (only with `--agents=opencode`) |
 | `.safeword/config.json`    | Selected agents and other project settings                                   |
 
-Each developer installs the Claude plugin in their own profile. Codex install commits advisory SessionStart hooks for profile enrollment and dependency preparation, and each collaborator's first task enrolls only that collaborator's profile. Until a later task records exact native proof, startup warns that work is unprotected but permits it to continue. Each repository is enrolled with `safeword install`, which creates the project namespace before plugin hooks write project state.
+Project setup creates `.safeword/` and, by default, `.project/` for tickets and learnings. Commit the shared files. Opening a checkout in Codex does not install plugins or dependencies.
 
 For JS/TS projects, safeword also adds ESLint and Prettier as **devDependencies** in your `package.json`. These are development-only code quality tools — they don't ship with your application.
 

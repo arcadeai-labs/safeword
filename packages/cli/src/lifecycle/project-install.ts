@@ -48,10 +48,7 @@ import {
   automaticLegacyCodexMigrationNeeded,
   legacyCodexHandoffPending,
 } from '../codex-plugin/operations.js';
-import {
-  installCodexProjectBootstrap,
-  preparedCodexProjectBootstrap,
-} from '../codex-plugin/project-bootstrap.js';
+import { projectBootstrapCleanup } from '../codex-plugin/project-bootstrap.js';
 import {
   buildArchitecture,
   hasArchitectureDetected,
@@ -269,11 +266,9 @@ function configNeedsCompatibilityUpdate(
 }
 
 function plannedCodexBootstrapEffect(cwd: string): Effect[] {
-  const target = '.codex/config.toml';
-  const path = nodePath.join(cwd, target);
-  const original = existsSync(path) ? readFileSync(path, 'utf8') : '';
   try {
-    return preparedCodexProjectBootstrap(cwd) === original ? [] : [plannedFileEffect(cwd, target)];
+    const cleanup = projectBootstrapCleanup(cwd);
+    return cleanup ? [{ kind: cleanup.kind, target: CODEX_MIGRATION_SCHEMA.paths.config }] : [];
   } catch {
     // Apply will fail before mutating an unsafe or malformed config. There is
     // no file effect to promise in that state.
@@ -1335,10 +1330,7 @@ function setupResult(input: SetupResultInput): CliResult {
     ...namespaceMigration.findings,
     ...pythonFindings(pythonSetup),
   ];
-  // A failed automatic Codex handoff is intentionally advisory: the legacy
-  // project integration remains active and the SessionStart bootstrap retries
-  // enrollment for the next SessionStart/developer. Keep the warning loud without
-  // turning an otherwise successful setup into a blocking exit status.
+  // Legacy protection remains active while a profile handoff is deferred.
   const actionRequired = findings.some(
     finding => finding.severity !== 'info' && finding.code !== 'CODEX_PLUGIN_HANDOFF_DEFERRED',
   );
@@ -1361,7 +1353,7 @@ function setupResult(input: SetupResultInput): CliResult {
           {
             code: 'SETUP_CODEX_PLUGIN_HANDOFF',
             message:
-              'Codex bootstrap is enrolled for this project; each developer profile is checked automatically at task start.',
+              'Each developer runs safeword install in this project to set up their Codex profile.',
             severity: 'info' as const,
           },
         ]),
@@ -1617,7 +1609,7 @@ function applyProjectCodexSetup(
 ): Finding[] {
   if (!input.codexSelected) return [];
   observeFileStage(cwd, [CODEX_MIGRATION_SCHEMA.paths.config], completedEffects, () =>
-    installCodexProjectBootstrap(cwd),
+    projectBootstrapCleanup(cwd)?.apply(),
   );
   return migrateLegacyCodexDuringSetup(cwd, completedEffects, input.offline);
 }

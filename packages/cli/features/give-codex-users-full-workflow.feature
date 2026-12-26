@@ -25,7 +25,7 @@ Feature: Give Codex users the full Safeword workflow
     Scenario: Fresh Codex installation keeps workflow material out of the project
       Given an empty project has no Safeword workflow material
       When the builder installs Safeword for Codex
-      Then the project bootstrap will enroll each Codex profile automatically
+      Then the project is enrolled without a Codex startup configuration
       And no Codex or Cursor workflow tree is written into the project
 
     @rejection

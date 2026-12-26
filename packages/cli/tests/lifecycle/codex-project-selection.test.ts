@@ -5,13 +5,14 @@ import path from 'node:path';
 import { expect, it } from 'vitest';
 
 import { createTemporaryDirectory, runCliWithoutInstall, testCliPath } from '../helpers.js';
+import { installFakeCodexRuntime } from '../helpers/fake-codex-runtime.js';
 
 it.each([
-  { selection: [], bootstrap: true },
-  { selection: ['--agents=codex'], bootstrap: true },
-  { selection: ['--agents=opencode'], bootstrap: false },
-  { selection: ['--agents=none'], bootstrap: false },
-])('plans project startup hooks according to $selection', ({ selection, bootstrap }) => {
+  { selection: [] },
+  { selection: ['--agents=codex'] },
+  { selection: ['--agents=opencode'] },
+  { selection: ['--agents=none'] },
+])('omits project startup hooks for $selection', ({ selection }) => {
   const cwd = createTemporaryDirectory();
   const preview = spawnSync(
     process.execPath,
@@ -22,7 +23,7 @@ it.each([
   const report = JSON.parse(preview.stdout);
   expect(report).toMatchObject({ ok: true, state: 'action_required', errors: [] });
   const files = report.data.plan.effects.files as { target: string }[];
-  expect(files.some(effect => effect.target === '.codex/config.toml')).toBe(bootstrap);
+  expect(files.some(effect => effect.target === '.codex/config.toml')).toBe(false);
   expect(existsSync(path.join(cwd, '.codex/config.toml'))).toBe(false);
 });
 
@@ -42,3 +43,44 @@ it('preserves an existing Codex configuration when only project setup is selecte
     expect.objectContaining({ code: 'SETUP_CODEX_PLUGIN_HANDOFF' }),
   );
 });
+
+it.each(['', 'model = "user-choice"\n'])(
+  'previews and removes only the old Codex hooks alongside %j',
+  async prefix => {
+    const cwd = createTemporaryDirectory();
+    mkdirSync(path.join(cwd, '.codex'));
+    const config = path.join(cwd, '.codex/config.toml');
+    const original =
+      prefix +
+      readFileSync(new URL('../fixtures/legacy-codex-startup.toml', import.meta.url), 'utf8');
+    writeFileSync(config, original);
+    const runtime = installFakeCodexRuntime(createTemporaryDirectory(), {
+      pluginEnabled: true,
+      pluginInitiallyInstalled: true,
+    });
+    const env = {
+      CODEX_HOME: runtime.codexHome,
+      SAFEWORD_CODEX_LOG: runtime.logPath,
+      PATH: runtime.bin + path.delimiter + (process.env.PATH ?? ''),
+    };
+    const args = ['install', '--agents=codex', '--no-input', '--json'];
+    const preview = await runCliWithoutInstall(['plan', ...args], { cwd, env });
+    const effect = { kind: prefix ? 'update' : 'delete', target: '.codex/config.toml' };
+    expect(JSON.parse(preview.stdout).data.plan.effects.files).toContainEqual(effect);
+    expect(readFileSync(config, 'utf8')).toBe(original);
+    const result = await runCliWithoutInstall(args, { cwd, env });
+    expect([0, 2], result.stderr).toContain(result.exitCode);
+    const installed = JSON.parse(result.stdout);
+    expect(installed.effects.files).toContainEqual(effect);
+    if (prefix) expect(readFileSync(config, 'utf8')).toBe(prefix);
+    else expect(existsSync(config)).toBe(false);
+    for (const entry of [
+      '.project/tickets',
+      '.project/learnings',
+      '.safeword/enrolled',
+      '.safeword/config.json',
+    ]) {
+      expect(existsSync(path.join(cwd, entry)), entry).toBe(true);
+    }
+  },
+);

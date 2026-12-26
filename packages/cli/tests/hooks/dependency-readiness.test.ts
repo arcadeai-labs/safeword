@@ -94,34 +94,15 @@ it('keeps the dogfood dependency bootstrap identical to its source template', ()
   expect(plugin).toBe(template);
 });
 
-it('wires the dogfood Codex SessionStart to the managed dependency bootstrap', () => {
+it('keeps native Codex hooks enabled without project startup commands', () => {
   const config = parse(readFileSync(path.join(REPOSITORY_ROOT, '.codex/config.toml'), 'utf8')) as {
     features?: { hooks?: boolean };
     hooks?: { SessionStart?: { hooks?: { command?: string }[] }[] };
   };
   const commands =
     config.hooks?.SessionStart?.flatMap(entry => entry.hooks ?? []).map(hook => hook.command) ?? [];
-  const command = commands.find(candidate => candidate?.includes('dependency-bootstrap.ts'));
-
   expect(config.features?.hooks).toBe(true);
-  expect(command).toBeDefined();
-  expect(existsSync(path.join(REPOSITORY_ROOT, '.safeword/hooks/dependency-bootstrap.ts'))).toBe(
-    true,
-  );
-  const wiredProject = createTemporaryDirectory();
-  try {
-    expect(spawnSync('git', ['init', '--quiet'], { cwd: wiredProject }).status).toBe(0);
-    mkdirSync(path.join(wiredProject, '.safeword/hooks'), { recursive: true });
-    writeFileSync(
-      path.join(wiredProject, '.safeword/hooks/dependency-bootstrap.ts'),
-      "import { writeFileSync } from 'node:fs'; writeFileSync(`${process.argv[2]}/.wiring-proof`, 'ok');\n",
-    );
-
-    expect(spawnSync('sh', ['-c', command ?? 'false'], { cwd: wiredProject }).status).toBe(0);
-    expect(readFileSync(path.join(wiredProject, '.wiring-proof'), 'utf8')).toBe('ok');
-  } finally {
-    removeTemporaryDirectory(wiredProject);
-  }
+  expect(commands).toEqual([]);
 });
 
 it('guards the repository-owned Safeword command with strict dependency readiness', () => {

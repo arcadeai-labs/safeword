@@ -717,9 +717,11 @@ fs.writeFileSync('package-lock.json', JSON.stringify({ lockfileVersion: 3 }) + '
       PATH: runtime.bin + nodePath.delimiter + (process.env.PATH ?? ''),
     };
     const { envelope: planEnvelope } = await planProject(directory, 'codex', [], environment);
+    expect(planEnvelope.data.plan.effects.files).not.toContainEqual(
+      expect.objectContaining({ target: '.codex/config.toml' }),
+    );
     expectEffectsInclude(planEnvelope, 'files', [
       { kind: 'update', target: '.safeword/config.json' },
-      { kind: 'create', target: '.codex/config.toml' },
       { kind: 'create', target: '.safeword/depcruise-config.cjs' },
       { kind: 'create', target: '.dependency-cruiser.cjs' },
       { kind: 'update', target: 'packages/app/package.json' },
@@ -802,9 +804,11 @@ esac
 
     const { envelope } = await planProject(directory, 'claude,codex,grok-build', [], environment);
 
+    expect(envelope.data.plan.effects.files).not.toContainEqual(
+      expect.objectContaining({ target: '.codex/config.toml' }),
+    );
     expectEffectsInclude(envelope, 'files', [
       { kind: 'update', target: '.safeword/config.json' },
-      { kind: 'create', target: '.codex/config.toml' },
       { kind: 'update', target: 'packages/app/package.json' },
     ]);
 

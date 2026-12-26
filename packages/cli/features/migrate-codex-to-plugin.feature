@@ -7,13 +7,13 @@ Feature: Move Codex users to the Safeword plugin
     Scenario: Upgrade retains legacy hooks until explicit migration
       Given a Safeword project has legacy Codex hooks
       When the builder upgrades Safeword
-      Then the legacy Codex hooks remain and the enrollment bootstrap is added
+      Then the legacy Codex hooks remain unchanged
 
     @rejection
-    Scenario: Fresh setup creates only the non-blocking enrollment bootstrap
+    Scenario: Fresh setup leaves Codex project configuration absent
       Given a project has no Codex configuration
       When the builder sets up Safeword
-      Then the project has only the Safeword Codex enrollment bootstrap
+      Then the project has no Safeword Codex hook configuration
 
   @surface.safeword-cli @migrate-codex-to-plugin.TB1.R2
   Rule: migrate-codex-to-plugin.TB1.R2 - Explicit migration verifies the profile plugin and preserves Safeword-owned project hooks until the reviewed handoff cleanup
