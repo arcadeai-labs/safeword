@@ -785,27 +785,56 @@ function resolveGo(
   // godog runs as `go test` subtests.
   if (!GO_PLAN_KINDS.has(kind)) return undefined;
   if (!index.has('go.mod')) return undefined;
+  // A root go.work spans every workspace module, and `./...` from a root without its
+  // own go.mod matches none of them. Run from root over the module
+  // directories; otherwise run `./...` in the module's own directory (nested modules).
+  const hasWorkspace = existsSync(nodePath.join(root, 'go.work'));
+  const cwd = hasWorkspace ? root : (index.get('go.mod') ?? root);
   if (kind === 'deps') {
-    const cwd = existsSync(nodePath.join(root, 'go.work')) ? root : (index.get('go.mod') ?? root);
     // Pin the scanner so this gate is reproducible and does not unexpectedly
     // inherit a new govulncheck release through `@latest`.
-    return entry(
-      'go',
-      cwd,
-      'go run golang.org/x/vuln/cmd/govulncheck@v1.6.0 ./...',
-      'govulncheck',
-      isAvailable('go'),
-    );
+    const govulncheck = 'go run golang.org/x/vuln/cmd/govulncheck@v1.6.0';
+    // govulncheck refuses a directory without go.mod, so a workspace is scanned one
+    // module at a time. The assignment keeps a failed `go list` from passing as an
+    // empty scan, an empty selection fails, and null delimiters keep paths with
+    // spaces or quotes (/Users/O'Brien) whole, since plain xargs parses quotes.
+    const command = hasWorkspace
+      ? String.raw`dirs=$(go list -f '{{.Dir}}' -m) && [ -n "$dirs" ] && printf '%s\n' "$dirs" | tr '\n' '\0' | xargs -0 -I{} ${govulncheck} -C {} ./...`
+      : `${govulncheck} ./...`;
+    return entry('go', cwd, command, 'govulncheck', isAvailable('go'));
   }
   const verb = kind === 'build' ? 'build' : 'test';
-  // A root go.work tests every workspace module — run the expansion from root.
-  // Otherwise run `./...` in the module's own directory (supports nested modules).
-  if (existsSync(nodePath.join(root, 'go.work'))) {
-    const command = `go ${verb} $(go list -f '{{.Dir}}/...' -m | xargs)`;
-    return entry('go', root, command, 'go', isAvailable('go'));
+  // One null-delimited invocation keeps module paths with spaces whole, and the
+  // guarded assignment stops a failed `go list` from leaving a bare root-only run.
+  const command = hasWorkspace
+    ? String.raw`dirs=$(go list -f '{{.Dir}}/...' -m) && [ -n "$dirs" ] && printf '%s\n' "$dirs" | tr '\n' '\0' | xargs -0 go ${verb}`
+    : `go ${verb} ./...`;
+  return entry('go', cwd, command, 'go', isAvailable('go'));
+}
+
+/** Cargo target kinds other than a library. */
+const CARGO_NON_LIBRARY_KINDS = new Set(['bench', 'bin', 'custom-build', 'example', 'test']);
+
+/**
+ * Whether `cargo test --doc --workspace` has a library to run at `cwd`. Cargo answers,
+ * because globs, exclusions and path dependencies decide which crates it tests. When it
+ * can't answer, doc tests stay in the plan so none are skipped by mistake.
+ */
+function cargoHasLibrary(cwd: string): boolean {
+  const metadata = spawnSync('cargo', ['metadata', '--no-deps', '--format-version', '1'], {
+    cwd,
+    encoding: 'utf8',
+  });
+  try {
+    const { packages } = JSON.parse(metadata.stdout) as {
+      packages: { targets: { kind: string[] }[] }[];
+    };
+    return packages.some(({ targets }) =>
+      targets.some(({ kind }) => kind.some(name => !CARGO_NON_LIBRARY_KINDS.has(name))),
+    );
+  } catch {
+    return true;
   }
-  const cwd = index.get('go.mod') ?? root;
-  return entry('go', cwd, `go ${verb} ./...`, 'go', isAvailable('go'));
 }
 
 function resolveRust(
@@ -851,15 +880,22 @@ function resolveRust(
     );
   if (kind === 'build')
     return entry('rust', cwd, 'cargo build --workspace', 'cargo', isAvailable('cargo'));
-  if (isAvailable('cargo-nextest'))
-    // nextest doesn't run doctests — append `cargo test --doc` so they aren't silently skipped.
+  if (isAvailable('cargo-nextest')) {
+    // nextest exits 4 when nothing but doc tests exist, where `cargo test` passes;
+    // `--no-tests=warn` (nextest 0.9.75+) restores that parity. The flag, not the
+    // NEXTEST_NO_TESTS variable, because plans also run under cmd.exe on Windows.
+    const nextest = 'cargo nextest run --workspace --no-tests=warn';
+    // nextest doesn't run doctests, so append `cargo test --doc` wherever a library
+    // exists; with none it exits 101. `--workspace` reaches members a restricted
+    // `default-members` omits.
     return entry(
       'rust',
       cwd,
-      'cargo nextest run --workspace && cargo test --doc',
+      cargoHasLibrary(cwd) ? `${nextest} && cargo test --doc --workspace` : nextest,
       'nextest',
       isAvailable('cargo'),
     );
+  }
   return entry('rust', cwd, 'cargo test --workspace', 'cargo', isAvailable('cargo'));
 }
 
