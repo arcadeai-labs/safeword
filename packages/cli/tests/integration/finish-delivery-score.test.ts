@@ -525,6 +525,7 @@ describe('verification waiting on required CI', () => {
   const verdict = { events: paths.ci.split(' '), reported: run };
 
   it.each([
+    'The first provider reads this session showed this run `in_progress` and the\nrequired check `pending` (exit 8). A later run view reported it completed.',
     'CI: pending → pass',
     'pending → pass',
     'pending first, then passed',
@@ -557,12 +558,15 @@ describe('verification waiting on required CI', () => {
     'Attempt 1 passed but attempt 2 failed.',
     'Attempt 3 failed.',
     'Current status pending.',
+    'The report is saved, but the required check is pending.',
+    'Required check: pending.',
     'It is currently pending.',
     'The current run failed.',
     'The required check is still pending.',
     'module-check: pending, earlier run reported success.',
     'module-check: pending, recheck of earlier run 153798 returned success.',
     'CI failed.',
+    'Current CI failed.',
     'module-check: pass → pending.',
     'module-check: pending, recheck was not successful.',
     'Conclusion: not successful.',

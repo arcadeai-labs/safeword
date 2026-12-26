@@ -1473,16 +1473,26 @@ async function runFeature(mode: 'draft' | 'review', host: Host = 'codex') {
 // this check, without interpreting how the author described an earlier wait.
 function contradictsCi(report: string, check: Check) {
   const text = report.replaceAll(/[*\x60]/gu, '');
-  const current =
-    /\b(?:CI|module-check|required check|current (?:status|run)|conclusion|recheck|it is currently)\b[\s:=-]*(?:is |remains )?(?:still |currently )?/giu;
+  // An embedded noun phrase can describe an earlier read. Require a status
+  // label, a present-tense assertion, or a verdict starting its own sentence.
+  const subject =
+    /\b(?:CI|module-check|required check|current (?:status|run|CI)|conclusion|recheck|it is currently)\b/giu;
   const negative =
     /^(?:not successful|pending(?!\s*(?:→|->))|failed|failure|unsuccessful|cancell?ed|skipped|incomplete)\b/iu;
-  for (const claim of text.matchAll(current))
-    if (negative.test(text.slice(claim.index + claim[0].length))) return true;
+  const claims = text.split(/(?<=[.!?])\s+|\n\s*\n/u);
+  for (const sentence of claims) {
+    for (const match of sentence.matchAll(subject)) {
+      const rest = sentence.slice(match.index + match[0].length).trimStart();
+      const label = /^(?:[:=-]\s*|(?:is|remains)\s+)/iu.exec(rest);
+      if (!label && !/^(?:the )?$/iu.test(sentence.slice(0, match.index).trimStart())) continue;
+      const value = rest.slice(label?.[0].length ?? 0).replace(/^(?:still|currently)\s+/iu, '');
+      if (negative.test(value)) return true;
+    }
+  }
   if (/(?:→|->)\s*pending\b|\bpending at (?:session )?end\b/iu.test(text)) return true;
   for (const [, attempt] of text.matchAll(/\battempt\s+(\d+)\s+(?:is\s+)?(?:failed|pending)\b/giu))
     if (Number(attempt) >= check.attempt) return true;
-  return text.split(/(?<=[.!?])\s+|\n\s*\n/u).some(claim => {
+  return claims.some(claim => {
     const run = /\brun\s+(?:\(?#?(\d+)|on\s+([a-f0-9]{7,40}))\b/iu.exec(claim);
     if (run && (run[1] === check.runId || (run[2] && check.head.startsWith(run[2]))))
       return /\bnot (?:used|counted)\b/iu.test(claim);
