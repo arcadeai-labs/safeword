@@ -352,7 +352,10 @@ export function dependencyInputFingerprint(projectDirectory: string, plan: Depen
   return hash.digest('hex');
 }
 
-export function getDependencyReadiness(projectDirectory: string): DependencyReadiness {
+export function getDependencyReadiness(
+  projectDirectory: string,
+  { readOnly = false }: { readOnly?: boolean } = {},
+): DependencyReadiness {
   const plan = detectDependencyPlan(projectDirectory);
   if (plan === undefined) {
     return {
@@ -376,8 +379,11 @@ export function getDependencyReadiness(projectDirectory: string): DependencyRead
     };
   }
 
-  // Settle sentinels before reading the marker: an accepted one becomes it.
-  const sentinelAccepted = settleReinstallSentinels(projectDirectory, plan, fingerprint);
+  // Startup may observe a successful reinstall, but only a guard or explicit
+  // bootstrap should consume the sentinel and stamp the install marker.
+  const sentinelAccepted = readOnly
+    ? existsSync(nodePath.join(artifactPath, reinstallSentinelFilename(fingerprint)))
+    : settleReinstallSentinels(projectDirectory, plan, fingerprint);
   const marker = readInstallMarker(projectDirectory, plan);
   const failedStateSuperseded =
     previousState?.status === 'failed' &&
@@ -454,16 +460,7 @@ export function readDependencyBootstrapConfig(projectDirectory: string): Depende
   };
 }
 
-/**
- * Whether a trusted project's SessionStart should auto-install dependencies for this readiness
- * status. A `missing` install artifact (no `node_modules` — e.g. a fresh git
- * worktree) is bootstrapped UNCONDITIONALLY: the worktree is unusable and a
- * commit would bypass the husky guard chain (lint-staged can't resolve its
- * tools), so install regardless of the `autoInstall` opt-in. The opt-in still
- * governs the softer `stale` re-install (deps present but inputs changed).
- * Claude and Codex both load repo-owned SessionStart hooks only after the user
- * trusts the project, so this never installs from an untrusted checkout. (JNVP4W)
- */
+/** Explicit bootstrap installs missing dependencies and respects the opt-in for stale ones. */
 export function shouldBootstrapDependencies(
   status: DependencyReadinessStatus,
   autoInstall: boolean,
@@ -475,8 +472,7 @@ export function shouldBootstrapDependencies(
 
 /**
  * Reconcile dependency readiness without assuming a host hook protocol.
- * Host adapters decide how to surface the typed result: Claude emits
- * SessionStart JSON, while Codex/local setup uses plain output and exit status.
+ * Only explicit setup should call this. Session start uses read-only readiness.
  */
 export function bootstrapDependencies(projectDirectory: string): DependencyBootstrapResult {
   let readiness = getDependencyReadiness(projectDirectory);
@@ -1483,16 +1479,20 @@ export function readGitHooksPath(cwd: string): string {
   return result.status === 0 ? result.stdout.trim() : '';
 }
 
-export function wireGitHooksIfNeeded(cwd: string): void {
+export function gitHooksWiringDecision(cwd: string): GitHooksWiringDecision {
   const committedHookExists = existsSync(nodePath.join(cwd, COMMITTED_HOOKS_DIR, 'pre-commit'));
   const currentHooksPath = readGitHooksPath(cwd);
   const currentHooksPathActive =
     currentHooksPath !== '' && existsSync(nodePath.resolve(cwd, currentHooksPath, 'pre-commit'));
-  const decision = decideGitHooksWiring({
+  return decideGitHooksWiring({
     committedHookExists,
     currentHooksPath,
     currentHooksPathActive,
   });
+}
+
+export function wireGitHooksIfNeeded(cwd: string): void {
+  const decision = gitHooksWiringDecision(cwd);
   if (decision.action !== 'wire' || decision.hooksPath === undefined) return;
   spawnSync('git', ['config', 'core.hooksPath', decision.hooksPath], { cwd, stdio: 'ignore' });
 }
