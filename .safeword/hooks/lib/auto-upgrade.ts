@@ -1,7 +1,16 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
 import nodePath from 'node:path';
 
+import { resolveGitCommonDirectory } from './auto-upgrade-lock.js';
 import { isDogfoodRepo } from './dogfood.js';
 import { releaseAgeStatus, type UpdateCache } from './update-cache.js';
 import { bumpType, upgradeDecision } from './version.js';
@@ -151,13 +160,15 @@ export function toCodexSessionStartResponse({
   return { exitCode: 0, stdout: `${JSON.stringify(output)}\n` };
 }
 
-// Share one notice across projects and simultaneous sessions, independently
-// of registry refreshes. An unwritable cache must not block startup.
-function claimUpdateNotice(cacheRoot: string, version: string): boolean {
+// Each project updates separately, so each gets one notice per release. Its worktrees
+// and simultaneous sessions share it. An unwritable cache must not block startup.
+function claimUpdateNotice(cacheRoot: string, projectDir: string, version: string): boolean {
   const notices = nodePath.join(cacheRoot, 'safeword', 'notices');
   try {
+    const project = realpathSync(resolveGitCommonDirectory({ projectDir }) ?? projectDir);
+    const projectKey = createHash('sha256').update(project).digest('hex').slice(0, 16);
     mkdirSync(notices, { recursive: true });
-    writeFileSync(nodePath.join(notices, version), '', { flag: 'wx' });
+    writeFileSync(nodePath.join(notices, `${version}-${projectKey}`), '', { flag: 'wx' });
     return true;
   } catch (error) {
     return (error as NodeJS.ErrnoException).code !== 'EEXIST';
@@ -219,7 +230,7 @@ export async function runAutoUpgrade({
       return { kind: 'skipped', reason: `release age ${age.state}` };
     }
   }
-  if (!claimUpdateNotice(cacheRoot, latest)) {
+  if (!claimUpdateNotice(cacheRoot, projectDir, latest)) {
     return { kind: 'skipped', reason: 'release already announced' };
   }
   return {

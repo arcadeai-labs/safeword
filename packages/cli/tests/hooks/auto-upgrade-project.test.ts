@@ -1,10 +1,11 @@
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { runAutoUpgrade } from '../../templates/hooks/lib/auto-upgrade.js';
-import { createTemporaryDirectory, removeTemporaryDirectory } from '../helpers';
+import { createTemporaryDirectory, initGitRepo, removeTemporaryDirectory } from '../helpers';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -51,7 +52,7 @@ describe('auto-upgrade project (#5467)', () => {
     }
   });
 
-  it('announces each eligible release once per user across projects, even after cache refresh', async () => {
+  it('announces each eligible release once per project, even after cache refresh', async () => {
     writeFileSync(nodePath.join(launch, '.safeword/version'), '1.0.0');
     let now = Date.now();
     let latestVersion = '1.0.1';
@@ -63,22 +64,53 @@ describe('auto-upgrade project (#5467)', () => {
     };
     const check = (projectDirectory: string) =>
       runAutoUpgrade({ ...options, projectDir: projectDirectory });
-    const concurrent = await Promise.all([check(launch), check(worktree)]);
+    const concurrent = await Promise.all([check(launch), check(launch)]);
     expect(concurrent.map(result => result.kind).toSorted((a, b) => a.localeCompare(b))).toEqual([
       'notify',
       'skipped',
     ]);
+    await expect(check(worktree)).resolves.toMatchObject({ kind: 'notify' });
     now += DAY_MS;
-    await expect(check(launch)).resolves.toMatchObject({
-      kind: 'skipped',
-      reason: 'release already announced',
-    });
+    for (const project of [launch, worktree]) {
+      await expect(check(project)).resolves.toMatchObject({
+        kind: 'skipped',
+        reason: 'release already announced',
+      });
+    }
     latestVersion = '1.0.2';
     now += DAY_MS;
     await expect(check(worktree)).resolves.toMatchObject({ kind: 'notify' });
     await expect(check(worktree)).resolves.toMatchObject({ kind: 'skipped' });
     options.env.XDG_CACHE_HOME = nodePath.join(root, 'another-user');
     await expect(check(launch)).resolves.toMatchObject({ kind: 'notify' });
+  });
+
+  it('shares one release notice between a repository and its Git worktrees', async () => {
+    initGitRepo(launch);
+    writeFileSync(nodePath.join(launch, '.safeword/version'), '1.0.0');
+    const linked = nodePath.join(root, 'linked');
+    for (const args of [
+      ['add', '.'],
+      ['commit', '-m', 'initial'],
+      ['worktree', 'add', linked],
+    ]) {
+      execFileSync('git', args, { cwd: launch, stdio: 'pipe' });
+    }
+    const now = Date.now();
+    const check = (projectDirectory: string) =>
+      runAutoUpgrade({
+        projectDir: projectDirectory,
+        env: { XDG_CACHE_HOME: nodePath.join(root, 'cache') },
+        now: () => now,
+        fetchLatestFromNpm: () =>
+          Promise.resolve({
+            latestVersion: '1.0.1',
+            checkedAt: now,
+            publishedAt: now - 2 * DAY_MS,
+          }),
+      });
+    await expect(check(linked)).resolves.toMatchObject({ kind: 'notify' });
+    await expect(check(launch)).resolves.toMatchObject({ reason: 'release already announced' });
   });
 
   it('reads the version from package.json when the project keeps no version file', async () => {
