@@ -11,26 +11,18 @@ const expectNoHardcodedStableYear = (content: string): void => {
   expect(content).not.toContain('latest stable version 2025');
 };
 
-const expectPromptTimestampSearch = (content: string): void => {
-  expect(content).toContain('Current time:');
-  expect(content).toContain('current prompt timestamp');
-  expectNoHardcodedStableYear(content);
-};
-
 describe('dependency freshness instructions', () => {
   it.each([
     ['canonical SAFEWORD template', 'packages/cli/templates/SAFEWORD.md'],
     ['dogfood SAFEWORD copy', '.safeword/SAFEWORD.md'],
-  ])('%s uses the prompt timestamp when available with a current-date fallback', (_label, path) => {
+  ])('%s uses the current session date rather than a hardcoded year', (_label, path) => {
     const content = readRepoFile(path);
 
     expect(content).toContain('Adding a dependency');
-    expect(content).toContain('Current time:');
-    expect(content).toContain('prompt-timestamp.ts');
-    expect(content).toContain('when the host provides one');
     expect(content).toContain('current system date');
     expect(content).toContain('verify the current version for that date');
     expect(content).toContain('Pin what the registry reports today');
+    expectNoHardcodedStableYear(content);
   });
 
   it.each([
@@ -40,10 +32,11 @@ describe('dependency freshness instructions', () => {
       'Codex plugin quality-review skill',
       'packages/cli/codex-plugin/skills/quality-review/SKILL.md',
     ],
-  ])('%s uses the prompt timestamp instead of a hardcoded year', (_label, path) => {
+  ])('%s uses the host-provided date rather than a hardcoded year', (_label, path) => {
     const content = readRepoFile(path);
 
-    expectPromptTimestampSearch(content);
+    expect(content).toContain('host-provided current date');
+    expectNoHardcodedStableYear(content);
   });
 
   it.each([
@@ -55,9 +48,6 @@ describe('dependency freshness instructions', () => {
   ])('%s is a thin @reference, inheriting the skill freshness instruction', (_label, path) => {
     const content = readRepoFile(path);
 
-    // Migrated to the @reference pattern (ticket 151): the rule is a thin pointer,
-    // so the prompt-timestamp instruction lives in the quality-review skill it
-    // references (asserted above), not duplicated in the rule.
     expect(content).toContain('@.safeword/skills/quality-review/SKILL.md');
   });
 

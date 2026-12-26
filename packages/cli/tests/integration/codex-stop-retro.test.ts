@@ -129,18 +129,10 @@ function readRecord(path: string): {
   };
 }
 
-function generatedArchitectureDocument(fingerprint: string): string {
-  return `---\ngenerator: safeword-architecture\nfingerprint: ${fingerprint}\n---\n\n# Architecture\n`;
-}
-
 function enableArchitectureAdvisory(directory: string): void {
   initGitRepo(directory);
   writeTestFile(directory, 'ARCHITECTURE.md', '# Architecture\n\nHuman narrative.\n');
-  writeTestFile(
-    directory,
-    '.project/architecture.generated.md',
-    generatedArchitectureDocument('base-fingerprint'),
-  );
+  writeTestFile(directory, 'src/existing/index.ts', 'export const base = 1;\n');
   execSync('git add . && git commit -qm base', { cwd: directory, stdio: 'pipe' });
   const baseBranch = execSync('git branch --show-current', {
     cwd: directory,
@@ -151,11 +143,7 @@ function enableArchitectureAdvisory(directory: string): void {
     cwd: directory,
     stdio: 'pipe',
   });
-  writeTestFile(
-    directory,
-    '.project/architecture.generated.md',
-    generatedArchitectureDocument('moved-fingerprint'),
-  );
+  writeTestFile(directory, 'src/added/index.ts', 'export const added = 1;\n');
 }
 
 function runHook(directory: string, input: unknown, env: Record<string, string | undefined> = {}) {

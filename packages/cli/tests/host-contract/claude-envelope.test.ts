@@ -54,7 +54,7 @@ it('accounts exact Claude envelopes without inheriting their child guarantees', 
     ['claude.setup-envelope', 'Setup'],
   ]);
   expect(current.data.handler_envelopes?.map(row => row.child_indices.length)).toEqual([
-    8, 4, 7, 0,
+    6, 3, 7, 0,
   ]);
   expect(
     current.data.handler_envelopes?.[1]?.child_indices.map(
@@ -62,7 +62,6 @@ it('accounts exact Claude envelopes without inheriting their child guarantees', 
     ),
   ).toEqual([
     'bun "${CLAUDE_PLUGIN_ROOT}"/runtime/hooks/scenario-handoff.ts',
-    'bun "${CLAUDE_PLUGIN_ROOT}"/runtime/hooks/prompt-timestamp.ts',
     'bun "${CLAUDE_PLUGIN_ROOT}"/runtime/hooks/prompt-questions.ts',
     'bun "${CLAUDE_PLUGIN_ROOT}"/runtime/hooks/prompt-retro-nudge.ts',
   ]);

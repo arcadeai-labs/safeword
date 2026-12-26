@@ -113,12 +113,6 @@ it.each(['legacy', 'native'] as const)(
         file_path: nodePath.join(project, 'sample.ts'),
       }),
     ).toBe('');
-    // No repository is an honest quiet best-effort outcome, not successful staging/warning proof.
-    expect(
-      invoke('pre-tool-architecture-stage.ts', 'Bash', 'Bash(git commit*)', {
-        command: 'git commit -m synthetic',
-      }),
-    ).toBe('');
     for (const operation of ['checkout', 'switch'])
       expect(
         invoke('pre-tool-stale-main.ts', 'Bash', `Bash(git ${operation}*)`, {

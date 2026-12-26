@@ -53,9 +53,6 @@ export const PROJECT_GUIDE_FILES: Readonly<Record<string, { readonly template: s
   '.safeword/guides/learning-extraction.md': {
     template: 'guides/learning-extraction.md',
   },
-  '.safeword/guides/llm-writing-guide.md': {
-    template: 'guides/llm-writing-guide.md',
-  },
   '.safeword/guides/llm-evals-guide.md': {
     template: 'guides/llm-evals-guide.md',
   },
@@ -67,9 +64,6 @@ export const PROJECT_GUIDE_FILES: Readonly<Record<string, { readonly template: s
   },
   '.safeword/guides/measurement-design-guide.md': {
     template: 'guides/measurement-design-guide.md',
-  },
-  '.safeword/guides/skill-eval-optimization-guide.md': {
-    template: 'guides/skill-eval-optimization-guide.md',
   },
   '.safeword/guides/testing-guide.md': {
     template: 'guides/testing-guide.md',

@@ -21,15 +21,6 @@ const intended = [
   ],
   ['session.version-advice', 'session-version.ts', 'synchronous', undefined, 'bun', ''],
   ['session.lint-advice', 'session-lint-check.ts', 'synchronous', undefined, 'bun', ''],
-  [
-    'session.architecture-heal',
-    'session-architecture-heal.ts',
-    'synchronous',
-    undefined,
-    'bun',
-    '',
-  ],
-  ['session.reentry-context', 'session-start-reentry.ts', 'synchronous', undefined, 'bun', ''],
   ['session.compact-context', 'session-compact-context.ts', 'synchronous', 'compact', 'bun', ''],
 ] as const;
 function rows(current: RegistrationReport, id?: string) {
@@ -43,7 +34,7 @@ function rows(current: RegistrationReport, id?: string) {
 }
 it('adopts actual SessionStart owners with exact delivery, transport, arguments and selection', () => {
   const current = registrationFixture('all').report();
-  expect(rows(current), 'SESSION_START_SHARED_FAMILY_ADOPTION_MISSING').toHaveLength(17);
+  expect(rows(current), 'SESSION_START_SHARED_FAMILY_ADOPTION_MISSING').toHaveLength(13);
   for (const [id, owner, execution, matcher, interpreter, suffix] of intended) {
     const adopted = rows(current, id);
     const families =

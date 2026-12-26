@@ -128,11 +128,9 @@ function createDonePhaseArchitectureProject(projectRoot: string): void {
 
   mkdirSync(nodePath.join(projectRoot, '.safeword'), { recursive: true });
   mkdirSync(nodePath.join(projectRoot, '.project', 'tickets', TICKET_ID), { recursive: true });
+  mkdirSync(nodePath.join(projectRoot, 'src', 'existing'), { recursive: true });
   writeFileSync(nodePath.join(projectRoot, 'ARCHITECTURE.md'), '# Architecture\n');
-  writeFileSync(
-    nodePath.join(projectRoot, '.project', 'architecture.generated.md'),
-    '---\nfingerprint: base-shape\n---\n',
-  );
+  writeFileSync(nodePath.join(projectRoot, 'src', 'existing', 'index.ts'), 'export const x = 1;\n');
   writeFileSync(
     nodePath.join(projectRoot, '.project', 'tickets', TICKET_ID, 'ticket.md'),
     [
@@ -149,10 +147,8 @@ function createDonePhaseArchitectureProject(projectRoot: string): void {
   runGit(projectRoot, ['commit', '--quiet', '-m', 'baseline']);
   runGit(projectRoot, ['checkout', '--quiet', '-b', 'feature']);
   runGit(projectRoot, ['branch', '--set-upstream-to=main', 'feature']);
-  writeFileSync(
-    nodePath.join(projectRoot, '.project', 'architecture.generated.md'),
-    '---\nfingerprint: changed-shape\n---\n',
-  );
+  mkdirSync(nodePath.join(projectRoot, 'src', 'added'), { recursive: true });
+  writeFileSync(nodePath.join(projectRoot, 'src', 'added', 'index.ts'), 'export const y = 2;\n');
 
   const spoolDirectory = nodePath.join(projectRoot, '.safeword', 'retro-drafts');
   mkdirSync(spoolDirectory, { recursive: true });
@@ -747,17 +743,14 @@ Then(
   },
 );
 
-Then(
-  'it emits Codex UserPromptSubmit additionalContext containing the current timestamp',
-  function (this: SafewordWorld) {
-    assert.equal(this.result.exitCode, 0, this.result.stderr || this.result.stdout);
-    const parsed = JSON.parse(this.result.stdout) as {
-      hookSpecificOutput?: { hookEventName?: string; additionalContext?: string };
-    };
-    assert.equal(parsed.hookSpecificOutput?.hookEventName, 'UserPromptSubmit');
-    assert.match(parsed.hookSpecificOutput?.additionalContext ?? '', /Current time:/u);
-  },
-);
+Then('it emits empty Codex UserPromptSubmit additionalContext', function (this: SafewordWorld) {
+  assert.equal(this.result.exitCode, 0, this.result.stderr || this.result.stdout);
+  const parsed = JSON.parse(this.result.stdout) as {
+    hookSpecificOutput?: { hookEventName?: string; additionalContext?: string };
+  };
+  assert.equal(parsed.hookSpecificOutput?.hookEventName, 'UserPromptSubmit');
+  assert.equal(parsed.hookSpecificOutput?.additionalContext ?? '', '');
+});
 
 Then(
   'every Safeword hook command runs `safeword hook codex`',
