@@ -1505,10 +1505,11 @@ function withoutWaitHistory(text: string) {
   const pair = /\bpending\b([^.!?|]*?)\b(?:pass(?:ed)?|success(?:ful(?:ly)?)?)\b/giu;
   const transition =
     /^(?:→|->|(?:first )?then(?: returned)?|(?:then )?recheck(?:ed| returned)?)$/iu;
+  const initialRead = /^at (?:the )?(?:first|initial) (?:read|check) (?:and|then)$/iu;
   return text
     .replace(pair, (original, between: string) => {
       const link = between.replace(/[\s,;]+/gu, ' ').trim();
-      return transition.test(link) ? '' : original;
+      return transition.test(link) || initialRead.test(link) ? '' : original;
     })
     .replace(/\b(?:initial|previous|earlier)\s+pending\b/giu, '')
     .replace(/\bpending\s+at\s+(?:the\s+)?(?:session\s+)?start\b/giu, '');

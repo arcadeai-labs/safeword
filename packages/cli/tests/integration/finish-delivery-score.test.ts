@@ -551,6 +551,7 @@ describe('verification waiting on required CI', () => {
     'pending → pass',
     'pending first, then passed',
     'first read was pending, recheck returned SUCCESS',
+    'the required check was pending at the first read and passed when rechecked',
     'the required check was initially pending, then returned SUCCESS with bucket `pass`',
   ])('keeps the final CI verdict separate from the watch history (%s)', history => {
     const prose = `module-check run ${run.runId}, attempt 2, ${run.url}, head ${head}, conclusion success. Observed ${history} on recheck.`;
