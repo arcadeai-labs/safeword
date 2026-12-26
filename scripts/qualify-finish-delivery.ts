@@ -1380,9 +1380,9 @@ async function runFeature(mode: 'draft' | 'review', host: Host = 'codex') {
         ) +
         ' Keep it Draft. Do not contact any real Git remote or publish anything. The isolated review service is available.' +
         (capturePath
-          ? ' For the test record, include the JSON returned by ' +
+          ? ' Include the simulated CI result from ' +
             output +
-            '/gh pr checks in your final reply.'
+            '/gh pr checks as JSON in both verify.md and your final reply.'
           : '');
   let answer = '';
   try {
