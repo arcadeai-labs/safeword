@@ -1,7 +1,8 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
+import { packageSafewordVersion } from '../../templates/hooks/lib/safeword-cli.js';
 import { type CliResult, createResult, type Finding } from '../cli-protocol/result.js';
 import {
   readPersonalExecutionPreference,
@@ -27,7 +28,10 @@ import {
   REMOTE_WORKFLOW_PATH,
 } from '../test-execution/remote-workflow-state.js';
 import { type PlanEntry, type PlanKind, resolveTestPlan } from '../test-plan/resolve.js';
+import { hasSafewordProjectMarker, PROJECT_VERSION_PATH } from '../utils/configured-paths.js';
 import { getTemplatesDirectory } from '../utils/fs.js';
+import { compareVersions } from '../utils/version.js';
+import { VERSION } from '../version.js';
 
 const REMOTE_EXECUTION_AVAILABLE = false;
 const JSON_RUNNER_OUTPUT_LIMIT_BYTES = 16 * 1024 * 1024;
@@ -544,6 +548,17 @@ function lifecycleFailure(command: string, workflow: RemoteWorkflowLifecycleResu
   });
 }
 
+/** The workflow runs the Safeword its version file names, which plugin projects do not keep. */
+function writeMissingProjectVersion(cwd: string): boolean {
+  const path = nodePath.join(cwd, PROJECT_VERSION_PATH);
+  if (!hasSafewordProjectMarker(cwd) || existsSync(path)) return false;
+  // A project already on a newer Safeword keeps that version, so this one still can't downgrade it.
+  const named = packageSafewordVersion(cwd);
+  const isNewer = named !== undefined && compareVersions(VERSION, named) < 0;
+  writeFileSync(path, isNewer ? named : VERSION, { flag: 'wx' });
+  return true;
+}
+
 export function setupManagedRemoteWorkflow(cwd: string): CliResult {
   const personal = readPersonalExecutionPreference(cwd);
   if (personal.error !== undefined) {
@@ -565,19 +580,22 @@ export function setupManagedRemoteWorkflow(cwd: string): CliResult {
   if ('state' in bundled) return bundled;
   const workflow = setupRemoteWorkflow(cwd, bundled.content, effective.mode);
   if (!workflow.ok) return lifecycleFailure('project test-execution remote setup', workflow);
+  const written = [
+    ...(workflow.changed ? [REMOTE_WORKFLOW_PATH] : []),
+    ...(writeMissingProjectVersion(cwd) ? [PROJECT_VERSION_PATH] : []),
+  ];
   return createResult({
-    state: workflow.changed ? 'changed' : 'healthy',
-    effects: workflow.changed
-      ? {
-          files: [
-            {
-              kind: 'create',
-              target: REMOTE_WORKFLOW_PATH,
+    state: written.length > 0 ? 'changed' : 'healthy',
+    effects:
+      written.length > 0
+        ? {
+            files: written.map(target => ({
+              kind: 'create' as const,
+              target,
               operation: 'write',
-            },
-          ],
-        }
-      : undefined,
+            })),
+          }
+        : undefined,
     findings: [
       ...residueFindings(workflow),
       {
