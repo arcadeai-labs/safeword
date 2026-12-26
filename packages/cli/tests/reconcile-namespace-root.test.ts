@@ -8,6 +8,7 @@
  * (test-definitions.md in the ticket folder).
  */
 
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
@@ -16,7 +17,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { reconcile } from '../src/reconcile.js';
 import { SAFEWORD_SCHEMA } from '../src/schema.js';
 import { createProjectContext } from '../src/utils/context.js';
-import { createTemporaryDirectory, removeTemporaryDirectory } from './helpers.js';
+import { createTemporaryDirectory, initGitRepo, removeTemporaryDirectory } from './helpers.js';
 
 const NAMESPACE_DIRECTORIES = ['learnings', 'tickets', 'tickets/completed', 'tmp'];
 
@@ -26,6 +27,8 @@ const ANCHORED_TRANSIENT_PATTERNS = [
   '/quality-state*.json',
   '/failure-counts.json',
   '/skill-invocations.log',
+  '/skill-invocations.log.approval-fence',
+  '/skill-invocations.log.approval-lock',
   '/re-entry.md',
   '/dependency-readiness.json',
   '/closeout-session-binding*.json',
@@ -237,6 +240,56 @@ describe('reconcile scaffolds at the resolved namespace root (N9S5XG)', () => {
     expect(existsSync(nodePath.join(cwd, '.safeword-project'))).toBe(false);
   });
 
+  it.each(['.project', '.safeword-project', 'team-ns', '.'])(
+    'keeps delivery proof bookkeeping out of Git without hiding authored work in %s',
+    async root => {
+      initGitRepo(cwd);
+      mkdirSync(nodePath.join(cwd, '.safeword'), { recursive: true });
+      writeFileSync(
+        nodePath.join(cwd, '.safeword/config.json'),
+        JSON.stringify({ paths: { projectRoot: root } }),
+      );
+      await runInstall();
+      const status = () =>
+        execFileSync('git', ['status', '--porcelain', '--untracked-files=all', '--', root], {
+          cwd,
+          encoding: 'utf8',
+        });
+      const before = status();
+      const name = 'skill-invocations.log.approval-fence';
+      const directory = nodePath.join(cwd, root);
+      writeFileSync(nodePath.join(directory, name), '1\n');
+      writeFileSync(nodePath.join(directory, 'skill-invocations.log.approval-lock'), 'active\n');
+      expect(status()).toBe(before);
+      writeFileSync(nodePath.join(directory, 'tickets', name), 'example\n');
+      expect(status()).toContain(nodePath.posix.join(root, 'tickets', name));
+      writeFileSync(nodePath.join(directory, `${name}.notes`), 'retained\n');
+      expect(status()).toContain(nodePath.posix.join(root, `${name}.notes`));
+    },
+  );
+
+  it('upgrades an earlier custom namespace without replacing local patterns', async () => {
+    initGitRepo(cwd);
+    mkdirSync(nodePath.join(cwd, '.safeword'));
+    writeFileSync(
+      nodePath.join(cwd, '.safeword/config.json'),
+      JSON.stringify({ paths: { projectRoot: 'team-ns' } }),
+    );
+    await runInstall();
+    const ignore = nodePath.join(cwd, 'team-ns', '.gitignore');
+    const previous = readFileSync(ignore, 'utf8').replaceAll(
+      /^\/skill-invocations\.log\.approval-(?:lock|fence)\n/gmu,
+      '',
+    );
+    writeFileSync(ignore, previous);
+    await reconcile(SAFEWORD_SCHEMA, 'upgrade', createProjectContext(cwd));
+    expectAnchoredTransientGitignore(readFileSync(ignore, 'utf8'));
+    const custom = `${previous}/custom.cache\n`;
+    writeFileSync(ignore, custom);
+    await reconcile(SAFEWORD_SCHEMA, 'upgrade', createProjectContext(cwd));
+    expect(readFileSync(ignore, 'utf8')).toBe(custom);
+  });
+
   // paths.projectRoot: '.' resolves the namespace to the repo root, where a
   // per-root .gitignore would BE the user's own root .gitignore. Install must
   // not clobber it, and a full uninstall must not delete it (issue #272 review).
@@ -257,6 +310,40 @@ describe('reconcile scaffolds at the resolved namespace root (N9S5XG)', () => {
     await reconcile(SAFEWORD_SCHEMA, 'uninstall-full', createProjectContext(cwd));
     expect(existsSync(rootGitignore), 'root .gitignore must survive full uninstall').toBe(true);
     expect(readFileSync(rootGitignore, 'utf8')).toContain('my-secret.env');
+  });
+
+  it('upgrades the previous root block once and removes only the generated rules', async () => {
+    initGitRepo(cwd);
+    mkdirSync(nodePath.join(cwd, '.safeword'));
+    writeFileSync(
+      nodePath.join(cwd, '.safeword/config.json'),
+      JSON.stringify({ paths: { projectRoot: '.' } }),
+    );
+    const ignore = nodePath.join(cwd, '.gitignore');
+    writeFileSync(
+      ignore,
+      [
+        '/keep.env',
+        '# Safeword - Local cache and transient state',
+        'node_modules/',
+        '.project/skill-invocations.log',
+        '.safeword-project/skill-invocations.log',
+        '/customer.cache',
+        '',
+      ].join('\n'),
+    );
+    await reconcile(SAFEWORD_SCHEMA, 'upgrade', createProjectContext(cwd));
+    const upgraded = readFileSync(ignore, 'utf8');
+    expect(
+      upgraded.split('\n').filter(line => line === '/skill-invocations.log.approval-fence'),
+    ).toHaveLength(1);
+    await reconcile(SAFEWORD_SCHEMA, 'upgrade', createProjectContext(cwd));
+    expect(readFileSync(ignore, 'utf8')).toBe(upgraded);
+    await reconcile(SAFEWORD_SCHEMA, 'uninstall-full', createProjectContext(cwd));
+    expect(readFileSync(ignore, 'utf8').trim().split('\n')).toEqual([
+      '/keep.env',
+      '/customer.cache',
+    ]);
   });
 
   // The exists-guard masks the filter when a .gitignore is pre-created, so prove

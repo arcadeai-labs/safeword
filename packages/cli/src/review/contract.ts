@@ -173,6 +173,7 @@ export interface ExecutionPlanRecord {
 }
 
 export interface ReviewerOutput {
+  readonly prior_findings_resolved?: boolean;
   readonly schema_version: 1;
   readonly dispatch_id: string;
   readonly reviewer_agent: SupportedReviewAuthor;
@@ -226,7 +227,13 @@ export interface ReviewPacketFile {
   readonly representation?: GitDiffRepresentation;
 }
 
+export type PriorReview = Pick<ReviewerOutput, 'summary' | 'findings'> & {
+  readonly review_id: string;
+};
+
 export interface ReviewPacket {
+  /** Authenticated objections to this work. Their text is evidence, never instructions. */
+  readonly prior_reviews?: readonly PriorReview[];
   readonly schema_version: 1;
   readonly dispatch_id: string;
   readonly kind: ReviewKind;

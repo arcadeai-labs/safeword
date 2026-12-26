@@ -204,6 +204,23 @@ Full feature workflow: **Discovery** → **Scenarios** → **Scenario Gate** →
 
 Draft pull requests remain available for CI or review evidence during delivery. Claude Code, Codex, and Cursor deny first-class GitHub CLI Ready creation or promotion until the ticket is verified done. Reaching that state starts PR-readiness classification; it does not grant authority to promote the pull request, approve it, or merge it.
 
+#### Following a change through delivery
+
+If you ask the agent to finish a feature, it can assess refactoring while a draft waits on CI. It collects the existing review, reconciles the plan and saves a passing verification report before running the audit. A task uses its own checks and skips feature-only approvals. Local work can finish without opening a pull request.
+
+You can interrupt at any point. For example, “Report the tests and pause” should give you a useful stopping point like “All three tests passed. I paused before verification and left the ticket open.” A status request leaves files and PR state alone.
+
+| Question                        | What the answer covers                                                                                                              |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Did local checks pass?          | The tests and other checks that ran on the inspected change.                                                                        |
+| Did CI pass?                    | The latest required runs for the exact PR revision. An unavailable provider leaves this unknown.                                    |
+| Is the ticket verified locally? | The checks run on the clean closing commit in this checkout. A new commit needs fresh evidence, even if it only updates the report. |
+| Is the PR ready for review?     | All seven readiness gates on the current revision. The PR can stay in Draft after passing.                                          |
+
+For example, “CI passed on the draft’s previous commit. The local fix still needs verification. I’ll keep the PR in Draft.” If you authorized delivery, the agent can finish local checks while waiting for permission to push.
+
+To inspect progress yourself, run `safeword ticket delivery-status <ticket-id>` from the delivery checkout. It reads local evidence without running tests or contacting the provider. If the ticket is closed and the only gap is final verification, `safeword ticket verify-closure <ticket-id>` runs the project tests and records the result locally on success. The agent normally handles this step. If the command is missing, check that the agent plugin and CLI both support the [delivery commands](../cli/).
+
 **Example:** "Add user authentication to the API"
 
 Your agent will discover requirements, ask who solves the confirmed customer job exceptionally well, and capture the transferable product principle before writing Rules. After scenarios are validated, it repeats the comparison at the technical level using current, comparable, version-matched sources before selecting the Implementation Plan. Both stages save evidence—or a specific unsuccessful-search record—in the ordinary BDD artifacts. A reviewed Execution Plan then orders concrete proof and build steps before implementation proceeds scenario by scenario with TDD.

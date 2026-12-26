@@ -298,6 +298,7 @@ const TRUSTED_ENVIRONMENT = new Set([
     'PATH',
     'SystemRoot',
     'NODE_ENV',
+    'SAFEWORD_AUDIT_BASE_REF',
     // `bun x safeword@<version>` needs the host's registry and proxy settings.
     'BUN_CONFIG_REGISTRY',
     'NPM_CONFIG_REGISTRY',
@@ -343,17 +344,20 @@ export function askTrustedSafeword<T>(
   projectDirectory: string,
   question: readonly string[],
   interpret: (run: { status: number | null; stdout: string }) => T | undefined,
+  environment: NodeJS.ProcessEnv = process.env,
 ): TrustedAnswer<T> {
-  if (projectWritablePluginCli(projectDirectory) !== undefined) return { kind: 'refused' };
-  const candidates = trustedSafewordClis(projectDirectory);
+  if (projectWritablePluginCli(projectDirectory, environment) !== undefined)
+    return { kind: 'refused' };
+  const candidates = trustedSafewordClis(projectDirectory, environment);
   if (candidates.length === 0) return { kind: 'missing' };
   for (const cli of candidates) {
+    if (cli.downloads && question.includes('--offline')) cli.args.splice(1, 0, '--no-install');
     const run = spawnSync(
       cli.command,
       [...cli.args, '--json', '--no-input', '--cwd', projectDirectory, ...question],
       {
         cwd: cli.cwd,
-        env: trustedEnvironment(projectDirectory),
+        env: trustedEnvironment(projectDirectory, environment),
         encoding: 'utf8',
         // A first `bun x` run may download the pinned package.
         timeout: cli.downloads === true ? 30_000 : 5000,

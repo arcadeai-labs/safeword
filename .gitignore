@@ -82,6 +82,8 @@ node_modules/
 .project/codex-run-identity.json
 .project/failure-counts.json
 .project/skill-invocations.log
+.project/skill-invocations.log.approval-fence
+.project/skill-invocations.log.approval-lock
 .project/re-entry.md
 .project/dependency-readiness.json
 .project/readiness-ticket.json
@@ -93,6 +95,8 @@ node_modules/
 .safeword-project/codex-run-identity.json
 .safeword-project/failure-counts.json
 .safeword-project/skill-invocations.log
+.safeword-project/skill-invocations.log.approval-fence
+.safeword-project/skill-invocations.log.approval-lock
 .safeword-project/re-entry.md
 .safeword-project/dependency-readiness.json
 .safeword-project/readiness-ticket.json

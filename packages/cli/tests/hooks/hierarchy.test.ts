@@ -158,6 +158,19 @@ describe('resolveTicketDirectory', () => {
 });
 
 describe('updateTicketStatus', () => {
+  it('leaves a verified closing commit clean when Stop repeats the same transition', () => {
+    const directory = createTicket(directories.tickets, '013a-bdd', {
+      id: "'013a'",
+      status: 'done',
+      phase: 'done',
+      last_modified: '2026-01-01T00:00:00Z',
+    });
+    const ticket = nodePath.join(directory, 'ticket.md');
+    const before = readFileSync(ticket, 'utf8');
+    updateTicketStatus(directory, 'done', 'done');
+    expect(readFileSync(ticket, 'utf8')).toBe(before);
+  });
+
   it('updates status, phase, and last_modified', () => {
     const ticketDirectory = createTicket(directories.tickets, '013a-bdd', {
       id: "'013a'",

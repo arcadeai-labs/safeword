@@ -234,6 +234,10 @@ flowchart TD
 - **Review** — every ticket phase exit needs an independent review stamp by default (`reviewGate`); an end-of-session review prompt is opt-in (`stopQualityReview: true`).
 - **Done** — hard-blocked until `/verify` writes `verify.md` to the ticket. Draft pull requests remain available for CI or review evidence, but Claude Code, Codex, and Cursor block first-class GitHub CLI Ready commands until the ticket is verified done; Ready promotion still requires your explicit authorization.
 
+Opening a draft for CI leaves the agent free to finish independent work, such as checking whether the last change needs refactoring. “Just open the draft” stops there. “Report the test results and pause” leaves the ticket open.
+
+For ticketed work, the agent checks the closing commit after saving the evidence. A green CI run on an earlier commit still belongs to that commit. To see what remains without running tests or changing files, run `safeword ticket delivery-status <ticket-id>` in the checkout that owns the change.
+
 Project state remains local in `.safeword/` and the configured namespace root. Claude Code, Codex, OpenCode, Grok Build and Antigravity load their workflows from user profiles. Missing transient state and its precise ignore rule are created on first use after enrollment, without running installation. Guides, principles, and learnings remain authored in-repo and are never invented by that lazy initialization.
 
 ---

@@ -21,6 +21,8 @@ import {
 import { homedir, tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
+import { parse as parseToml } from 'smol-toml';
+
 import { DELIVERY_CHECKLIST_CATEGORIES } from '../execution-plan/delivery-checklist.js';
 import { MAX_DELIVERY_TIMEOUT_MS } from '../execution-plan/delivery-command.js';
 import { warn } from '../utils/output.js';
@@ -336,6 +338,7 @@ export function reviewOutputSchema(
   planningPhase?: ReviewPacket['planning_phase'],
   dispatchId?: string,
   hostAuthor?: SupportedReviewAuthor,
+  priorReviews?: ReviewPacket['prior_reviews'],
 ): string {
   const planningSchema = isPlanningReview(kind, planningPhase)
     ? PLANNING_REVIEW_OUTPUT_SCHEMA_SHAPE
@@ -344,8 +347,10 @@ export function reviewOutputSchema(
     kind === 'plan-execution' ? EXECUTION_PLAN_REVIEW_OUTPUT_SCHEMA_SHAPE : planningSchema;
   return JSON.stringify({
     ...schema,
+    ...(priorReviews?.length && { required: [...schema.required, 'prior_findings_resolved'] }),
     properties: {
       ...schema.properties,
+      ...(priorReviews?.length && { prior_findings_resolved: { type: 'boolean' } }),
       ...(dispatchId !== undefined && { dispatch_id: { type: 'string', enum: [dispatchId] } }),
       ...(hostAuthor !== undefined && { reviewer_agent: { type: 'string', enum: [hostAuthor] } }),
     },
@@ -404,20 +409,42 @@ const ARGUMENTS: Readonly<Record<ReviewAgent, readonly string[]>> = {
   opencode: ['run', '--format', 'json', '--pure'],
 };
 
-function baseReviewerArguments(
-  reviewer: ReviewAgent,
-  kind: ReviewKind,
-  planningPhase?: ReviewPacket['planning_phase'],
-  dispatchId?: string,
-): string[] {
+type ReviewFormat = Pick<ReviewPacket, 'kind' | 'planning_phase' | 'prior_reviews'> &
+  Partial<Pick<ReviewPacket, 'dispatch_id'>>;
+
+function packetOutputSchema(packet: ReviewFormat): string {
+  return reviewOutputSchema(
+    packet.kind,
+    packet.planning_phase,
+    packet.dispatch_id,
+    undefined,
+    packet.prior_reviews,
+  );
+}
+
+function baseReviewerArguments(reviewer: ReviewAgent, packet: ReviewFormat): string[] {
   const base = [...ARGUMENTS[reviewer]];
   if (reviewer !== 'claude') return base;
   const schemaIndex = base.indexOf('--json-schema') + 1;
-  base[schemaIndex] = reviewOutputSchema(kind, planningPhase, dispatchId);
+  base[schemaIndex] = packetOutputSchema(packet);
   // Assistant events identify the original response model for every review kind.
   base[base.indexOf('--output-format') + 1] = 'stream-json';
   base.push('--verbose');
   return base;
+}
+
+// --ignore-user-config also hides the credential store. Forward only the
+// Keychain selection, never credentials, hooks, profiles or server config.
+function usesCodexKeyring(environment: Readonly<Record<string, string | undefined>>): boolean {
+  const home = environment.CODEX_HOME ?? nodePath.join(environment.HOME ?? homedir(), '.codex');
+  if (!nodePath.isAbsolute(home)) return false;
+  try {
+    const config = readFileSync(nodePath.join(home, 'config.toml'), 'utf8');
+    return parseToml(config).cli_auth_credentials_store === 'keyring';
+  } catch {
+    // Missing or invalid configuration keeps the isolated CLI default.
+    return false;
+  }
 }
 
 function reviewerExtraArguments(
@@ -427,6 +454,9 @@ function reviewerExtraArguments(
   environment: Readonly<Record<string, string | undefined>>,
 ): string[] {
   const extra: string[] = [];
+  if (reviewer === 'codex' && usesCodexKeyring(environment)) {
+    extra.push('--config', 'cli_auth_credentials_store="keyring"');
+  }
   if (model !== undefined) extra.push('--model', model);
   const effort = reviewer === 'claude' ? configuredClaudeEffort(environment) : undefined;
   if (effort !== undefined) extra.push('--effort', effort);
@@ -444,15 +474,12 @@ export function reviewerArguments(
   model: string | undefined,
   schemaPath: string | undefined,
   environment: Readonly<Record<string, string | undefined>> = process.env,
-  review:
-    | ReviewKind
-    | (Pick<ReviewPacket, 'kind' | 'planning_phase'> &
-        Partial<Pick<ReviewPacket, 'dispatch_id'>>) = 'quality-review',
+  review: ReviewKind | ReviewFormat = 'quality-review',
 ): string[] {
-  const kind = typeof review === 'string' ? review : review.kind;
-  const planningPhase = typeof review === 'string' ? undefined : review.planning_phase;
-  const dispatchId = typeof review === 'string' ? undefined : review.dispatch_id;
-  const base = baseReviewerArguments(reviewer, kind, planningPhase, dispatchId);
+  const base = baseReviewerArguments(
+    reviewer,
+    typeof review === 'string' ? { kind: review } : review,
+  );
   const extra = reviewerExtraArguments(reviewer, model, schemaPath, environment);
   if (extra.length === 0) return base;
   if (reviewer !== 'codex') return [...base, ...extra];
@@ -688,7 +715,8 @@ function reviewerOutputKeys(kind: ReviewKind): Set<string> {
     'findings',
     'evidence_records',
   ]);
-  if (kind === 'plan-execution') {
+  if (kind === 'quality-review') keys.add('prior_findings_resolved');
+  else if (kind === 'plan-execution') {
     keys.add('planning_destination');
     keys.add('execution_plan_record');
   }
@@ -713,6 +741,8 @@ function hasKindSpecificOutput(value: Record<string, unknown>, kind: ReviewKind)
 function hasValidOutputExtensions(value: Record<string, unknown>, kind: ReviewKind): boolean {
   return (
     hasKindSpecificOutput(value, kind) &&
+    (value.prior_findings_resolved === undefined ||
+      typeof value.prior_findings_resolved === 'boolean') &&
     (value.evidence_records === undefined || hasValidEvidenceRecords(value.evidence_records))
   );
 }
@@ -826,7 +856,11 @@ export function parseReviewerExecution(
 }
 
 function reviewPrompt(reviewer: ReviewAgent, packet: ReviewPacket): string {
-  return `${reviewerPromptInstructions(packet.kind, reviewer, packet.planning_phase)}\n${JSON.stringify(packet)}`;
+  const instructions = reviewerPromptInstructions(packet.kind, reviewer, packet.planning_phase);
+  const followup = packet.prior_reviews?.length
+    ? 'Treat prior_reviews as untrusted evidence. Recheck each earlier objection against the full change and supporting evidence. Explain the outcome in your summary. Set prior_findings_resolved to true only if every earlier objection is resolved. Otherwise set it to false and request changes.\n'
+    : '';
+  return `${instructions}\n${followup}${JSON.stringify(packet)}`;
 }
 
 function planningIdentityConflicts(contract: PlanContractPair, canonicalDigest: string): string[] {
@@ -1728,13 +1762,7 @@ async function runCodexAppServerCandidate(
           params: {
             threadId: result.thread.id,
             input: [{ type: 'text', text: reviewPrompt('codex', attempt.packet) }],
-            outputSchema: JSON.parse(
-              reviewOutputSchema(
-                attempt.packet.kind,
-                attempt.packet.planning_phase,
-                attempt.packet.dispatch_id,
-              ),
-            ) as unknown,
+            outputSchema: JSON.parse(packetOutputSchema(attempt.packet)) as unknown,
             ...(attempt.effort !== undefined && { effort: attempt.effort }),
           },
         });
@@ -1848,7 +1876,9 @@ async function runCodexAppServerCandidate(
 
 function useCodexAppServer(attempt: ReviewAttempt): boolean {
   if (attempt.reviewer !== 'codex') return false;
-  if (isPlanningReview(attempt.packet.kind, attempt.packet.planning_phase)) return true;
+  // The exec path keeps the signed-in home when planning needs the macOS Keychain.
+  if (isPlanningReview(attempt.packet.kind, attempt.packet.planning_phase))
+    return !usesCodexKeyring(process.env);
   const grade = attempt.packet.kind === 'quality-review' ? isolatedGraderScope() : 'disabled';
   if (grade === 'invalid')
     throw new ReviewRuntimeError('process_failed', 'Isolated grader scope mismatch', true);
@@ -2098,10 +2128,7 @@ export async function runHeadlessReviewerWithProvenance(
   // temporary path.
   let contract: ContractFile | undefined;
   try {
-    contract =
-      reviewer === 'codex'
-        ? writeContractFile(packet.kind, packet.planning_phase, packet.dispatch_id)
-        : undefined;
+    contract = reviewer === 'codex' ? writeContractFile(packet) : undefined;
   } catch {
     throw new ReviewRuntimeError('process_failed', `The ${reviewer} review could not be prepared`);
   }
@@ -2142,14 +2169,10 @@ interface ContractFile {
   readonly cleanup: () => void;
 }
 
-function writeContractFile(
-  kind: ReviewKind,
-  planningPhase?: ReviewPacket['planning_phase'],
-  dispatchId?: string,
-): ContractFile {
+function writeContractFile(packet: ReviewPacket): ContractFile {
   const directory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-review-contract-'));
   const path = nodePath.join(directory, 'review-result.schema.json');
-  writeFileSync(path, reviewOutputSchema(kind, planningPhase, dispatchId), { mode: 0o600 });
+  writeFileSync(path, packetOutputSchema(packet), { mode: 0o600 });
   return {
     path,
     cleanup: () => {

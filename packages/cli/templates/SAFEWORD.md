@@ -123,7 +123,17 @@ Never ask the user to test what you can test yourself. Run the relevant tests af
 
 ### 4. Done
 
-Run `/verify` (it writes `verify.md`) and, for features, `/audit`. The done gate re-runs the tests, reusing an earlier pass when no code has changed since, and blocks until they pass and the evidence is real — see Enforcement.
+At the last passing test, after opening a Draft, when CI or a review returns, and before handing back work, check the latest request. Status only means read-only. Respect pauses, cancellations and narrow endpoints such as “just open a draft”. Report the result and remaining work briefly. Passing checks never expand permission.
+
+Keep ticketless patches on their usual checks. For ticketed work, confirm the repository, branch, worktree and ticket, even when the chat started elsewhere. If an authorized change clearly needs a missing ticket, create it at its actual starting phase. Never reconstruct approvals from prose.
+
+Run the installed Safeword CLI's `ticket delivery-status <ticket-id> --json` in the delivery worktree. For status only, explain the first gap and who acts next. Otherwise reuse valid evidence, follow the user's order and continue independent authorized work while waiting.
+
+- **Existing review** — for a ticket with multiple test loops, invoke `/quality-review` once this session to collect the existing whole-change review before reconciling the plan. Use `review status <review-id>` with the ID from the session or ticket’s `<namespace-root>/skill-invocations.log`. Without an ID, use `review status --json`. Match the approved work to this ticket’s change.
+- **Feature** — record the last refactor assessment without waiting for CI. Keep `impl-plan.md` planned until whole-change review passes. Bind and run every example. When behavior is unchanged, fill coverage gaps in tests and preserve approved examples. **Before checklist proof**, record any cross-scenario assessment and fix formatting, lint and type errors across the diff from the merge base, including earlier commits. Resolve plan reviews flagged by `ticket delivery-checklist <ticket-id> --json` on the commit to review. Target the complete saved Git diff in `/quality-review`, including project records, with unchanged test loaders as context. Follow BDD’s VERIFY instructions. Record the implement phase stamp before editing the plan or ticket. If the plan matches, change only its status to implemented. Preserve the original starting point as history. Record outcomes in `verify.md`.
+- **Feature verification** — set `phase: verify`. Even when CI is green, finish `/verify` and save `verify.md` before loading `/audit`.
+- **Task** — run applicable checks and `/verify`. Save `verify.md` before marking the ticket done. Both edits can share one commit. Skip feature-only gates.
+- **Close** — follow BDD's DONE instructions. On the clean closing commit, `ticket verify-closure <ticket-id> --json` runs final checks and records local proof. Report local closure, CI and PR readiness separately.
 
 ---
 

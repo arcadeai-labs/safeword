@@ -967,13 +967,19 @@ function replaceExactPlanSnapshot(
   }
 }
 
-/** Replace only one checklist row's mutable progress cells from an exact plan snapshot. */
+/** Publish the progress cells for one proof run against one exact plan snapshot. */
 export function updateDeliveryChecklistFile(
   input: DeliveryChecklistUpdateInput,
+  siblings: readonly Pick<DeliveryChecklistUpdateInput, 'itemId' | 'receiptId'>[] = [],
 ): DeliveryChecklistUpdateResult {
-  const validation = validateChecklistUpdate(input);
-  if (!validation.ok) return validation;
-  const updated = updatedChecklistContent(input);
-  if (!updated.ok) return updated;
-  return replaceExactPlanSnapshot(input, updated.content);
+  let content = input.expectedContent;
+  for (const { itemId, receiptId } of [input, ...siblings]) {
+    const row = { ...input, itemId, receiptId, expectedContent: content };
+    const validation = validateChecklistUpdate(row);
+    if (!validation.ok) return validation;
+    const updated = updatedChecklistContent(row);
+    if (!updated.ok) return updated;
+    content = updated.content;
+  }
+  return replaceExactPlanSnapshot(input, content);
 }

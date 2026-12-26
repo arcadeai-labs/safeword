@@ -209,8 +209,8 @@ function resolvePlanCommands(
   cwd: string,
   kind: 'test' | 'bdd',
   environment: NodeJS.ProcessEnv,
+  cli: [string, ...string[]] | undefined,
 ): TestPlanResolution {
-  const cli = safewordCliCommand(cwd);
   if (cli === undefined) {
     return {
       ok: false,
@@ -285,10 +285,14 @@ function resolvePlanCommands(
 }
 
 /** Resolved unit/native and acceptance suites, both owned by test-plan. */
-function getTestCommands(cwd: string, environment: NodeJS.ProcessEnv): TestPlanResolution {
-  const tests = resolvePlanCommands(cwd, 'test', environment);
+function getTestCommands(
+  cwd: string,
+  environment: NodeJS.ProcessEnv,
+  cli: [string, ...string[]] | undefined,
+): TestPlanResolution {
+  const tests = resolvePlanCommands(cwd, 'test', environment, cli);
   if (!tests.ok) return tests;
-  const acceptance = resolvePlanCommands(cwd, 'bdd', environment);
+  const acceptance = resolvePlanCommands(cwd, 'bdd', environment, cli);
   if (!acceptance.ok) return acceptance;
   return { ok: true, commands: [...tests.commands, ...acceptance.commands] };
 }
@@ -472,7 +476,11 @@ function passFingerprint(cwd: string, commands: TestCommand[]): PassFingerprint 
 
   const contents = workingTreeDigest(cwd, pathspec, forced);
   if (contents === undefined) return undefined;
-  const planned = commands.map(({ command, cwd: directory, kind }) => [command, directory, kind]);
+  const planned = commands.map(({ command, cwd: directory, kind }) => [
+    command,
+    realpathOrSelf(directory),
+    kind,
+  ]);
   const key = createHash('sha256').update(JSON.stringify({ contents, planned })).digest('hex');
   return { recordPath, key };
 }
@@ -584,9 +592,13 @@ function recordPass(fingerprint: PassFingerprint): void {
  * - Uses execSync for synchronous execution with a configured timeout.
  * - Returns skipped=true if no runnable command was found (caller should not block).
  */
-export function runTests(cwd: string): TestResult {
+export function runTests(
+  cwd: string,
+  cli: [string, ...string[]] | undefined = safewordCliCommand(cwd),
+  requireExecutedTests = false,
+): TestResult {
   const toolchain = pinnedToolchainEnvironment(cwd);
-  const resolution = getTestCommands(cwd, toolchain.environment);
+  const resolution = getTestCommands(cwd, toolchain.environment, cli);
   if (!resolution.ok) {
     return {
       passed: false,
@@ -605,12 +617,17 @@ export function runTests(cwd: string): TestResult {
     ? passFingerprint(cwd, commands)
     : undefined;
   const earlierPass = fingerprint === undefined ? undefined : recordedPass(fingerprint);
-  if (earlierPass !== undefined) {
-    return {
-      passed: true,
-      output: `Tests already passed at ${earlierPass} on this unchanged tree; skipped the re-run.`,
-      skipped: false,
-    };
+  if (fingerprint && earlierPass !== undefined) {
+    if (!requireExecutedTests) {
+      return {
+        passed: true,
+        output: `Tests already passed at ${earlierPass} on this unchanged tree; skipped the re-run.`,
+        skipped: false,
+      };
+    }
+    // Closure must test this commit. Retire the old pass before starting so only
+    // a successful run can leave a result for the next routine check.
+    rmSync(fingerprint.recordPath, { force: true });
   }
 
   const outputs: string[] = [];

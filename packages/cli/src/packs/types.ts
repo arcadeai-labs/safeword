@@ -199,10 +199,9 @@ export interface ManagedFileDefinition extends FileDefinition {
    * they stay on whichever release first wrote them, so a customer who installed
    * at 0.79.0 keeps reviewing with 0.79.0 forever, however often they upgrade.
    *
-   * Only an untouched scaffold is rewritten — the same `removeIfUnmodified`
-   * comparison that authorizes removal, so a customized file is left alone.
-   * Requires `removeIfUnmodified` for that reason: without a definition of
-   * "unmodified" this could overwrite the customer's own edits.
+   * Only an untouched scaffold is rewritten. Compare to the rendered file or
+   * the explicit `removeIfUnmodified` scaffold when supplied. Refresh alone
+   * never opts the file into removal during a regular reset.
    */
   refreshWhileUnmodified?: boolean;
 }

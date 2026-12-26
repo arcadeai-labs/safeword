@@ -1,11 +1,16 @@
 import { existsSync, readFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
+import { validateAnchor } from '../../templates/hooks/lib/phase-provenance.js';
 import { PLANNING_DATA_GUIDE_PATH } from '../schema.js';
 import { listArchitectureRecords } from '../utils/architecture-records.js';
 import { resolveConfiguredPath } from '../utils/configured-paths.js';
-import { collectExecutableFeatureFiles, featureSourceFileName } from '../utils/feature-source.js';
-import { parseTicketMetadata } from '../utils/ticket-metadata.js';
+import {
+  collectExecutableFeatureFiles,
+  createPhaseAnchorScope,
+  featureSourceFileName,
+} from '../utils/feature-source.js';
+import { parseTicketMetadata, ticketAnchor } from '../utils/ticket-metadata.js';
 import type { ReviewKind, ReviewPacket } from './contract.js';
 import { citedArchitectureRecords } from './planning-architecture-citations.js';
 import {
@@ -73,28 +78,42 @@ function sectionSkip(plan: CapturedFile, role: 'architecture' | 'data'): string 
   }
 }
 
+function scenarioLink(cwd: string, directory: string, anchors: unknown): string | undefined {
+  if (anchors === undefined) return;
+  const invalid = () =>
+    new PlanningContextError('scenarios', `${directory}/ticket.md:phase_anchors`);
+  if (!Array.isArray(anchors) || anchors.length === 0) throw invalid();
+  const links = anchors.map((entry: unknown) => {
+    const link = ticketAnchor(entry);
+    if (!link) throw invalid();
+    return link;
+  });
+  const source = links.findLast(link => link.phase === 'scenario-gate');
+  if (source) return source.path;
+  // The first recorded link can be added during verification. Only valid,
+  // ticket-owned progress links may leave the implicit source in effect.
+  const scope = createPhaseAnchorScope(cwd, directory);
+  for (const { phase, path } of links) {
+    const meta = { phase_anchors: [`${phase}: ${path}`] };
+    if (validateAnchor(meta, phase, scope).kind !== 'anchored') throw invalid();
+  }
+  return undefined;
+}
+
 export function scenarioSource(
   cwd: string,
   ticket: Record<string, unknown>,
   directory: string,
 ): string {
-  const anchors = ticket.phase_anchors;
-  if (anchors === undefined) {
+  const source = scenarioLink(cwd, directory, ticket.phase_anchors);
+  if (source === undefined) {
     const name = featureSourceFileName(cwd, nodePath.basename(directory));
     const matches = collectExecutableFeatureFiles(cwd, name);
-    if (matches.length !== 1 || matches[0] === undefined)
+    if (matches.length !== 1 || !matches[0])
       throw new PlanningContextError('scenarios', `features/${name}`);
     return nodePath.relative(cwd, matches[0]);
   }
-  if (!Array.isArray(anchors))
-    throw new PlanningContextError('scenarios', `${directory}/ticket.md:phase_anchors`);
-  const matches = anchors.flatMap((value: unknown) => {
-    if (value === null || typeof value !== 'object' || Array.isArray(value)) return [];
-    const entry = value as Record<string, unknown>;
-    return typeof entry['scenario-gate'] === 'string' ? [entry['scenario-gate']] : [];
-  });
-  const source = matches.at(-1);
-  if (source === undefined || source.trim() === '' || nodePath.extname(source) !== '.feature')
+  if (nodePath.extname(source) !== '.feature')
     throw new PlanningContextError('scenarios', `${directory}/ticket.md:phase_anchors`);
   const normalized = nodePath.relative(cwd, nodePath.resolve(cwd, source));
   if (normalized.startsWith(`..${nodePath.sep}`) || normalized === '..')

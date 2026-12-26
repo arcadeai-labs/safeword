@@ -41,6 +41,8 @@ export interface StampClaim {
   readonly intakeArtifact?: 'spec.md' | 'ticket.md';
   /** Repo-relative files changed by the current branch/worktree. */
   readonly implementationFiles?: readonly string[];
+  /** Compare a targeted saved patch with the actual change only at implementation exit. */
+  readonly coversImplementationDiff?: (targets: readonly string[]) => boolean;
   /** No default branch shares history with HEAD, so Git cannot say what changed. */
   readonly missingBase?: boolean;
   /** Scenario source declared by this ticket, which may live outside its folder. */
@@ -211,7 +213,10 @@ function coversPhase(
     // a reviewed file is the implementation this phase produced.
     const changed = implementationChanges(claim, excludedTargets);
     if (changed.length === 0) return false;
-    return uncoveredFiles(changed, targets, claim.projectDirectory).length === 0;
+    return (
+      uncoveredFiles(changed, targets, claim.projectDirectory).length === 0 ||
+      claim.coversImplementationDiff?.(targets) === true
+    );
   }
   return false;
 }
@@ -259,6 +264,16 @@ function uncoveredSuffix(
   return missing.length === 0 ? '' : `; not reviewed: ${missing.join(', ')}`;
 }
 
+// Stale or missing reviews can lack provenance. Explain the actual failure first.
+export function reviewApprovalGap(receipt: ReviewReceipt): string | undefined {
+  if (receipt.status === 'approved') return;
+  if (receipt.status === 'superseded')
+    return `review ${receipt.reviewId} no longer counts. Check the newer review ${receipt.supersededBy ?? 'of the same files'}. If it is running, wait for it. Otherwise address its findings before requesting another review`;
+  return receipt.status === 'stale'
+    ? `review ${receipt.reviewId} is stale because its sources or context files changed`
+    : `review ${receipt.reviewId} did not approve (status: ${receipt.status ?? 'unknown'})`;
+}
+
 /**
  * Whether a stamp may be written. Rejections name what to do next, because the
  * agent reading them is mid-workflow and the alternative to a clear instruction
@@ -277,15 +292,11 @@ export function receiptGateVerdict(claim: StampClaim, receipt?: ReviewReceipt): 
         'pass --review-id <review_id from the coordinator result>',
     };
 
-  if (receipt.status !== 'approved')
+  const gap = reviewApprovalGap(receipt);
+  if (gap)
     return {
       ok: false,
-      reason:
-        receipt.status === 'stale'
-          ? `review ${receipt.reviewId} is stale — its sources, which include its context files, changed after the review; rerun it against the current sources`
-          : receipt.status === 'superseded'
-            ? `review ${receipt.reviewId} no longer counts — newer review ${receipt.supersededBy ?? 'of the same files'} has not approved; wait for it, or address its findings and run a new review`
-            : `review ${receipt.reviewId} did not approve (status: ${receipt.status ?? 'unknown'})`,
+      reason: gap,
       ...(receipt.status === 'superseded' && { namesNextStep: true }),
     };
 

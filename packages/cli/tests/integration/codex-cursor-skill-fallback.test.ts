@@ -19,11 +19,12 @@
  * only unit-tested, with nothing exercising it against the actual done-gate
  * under a non-Claude environment.
  */
-import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import nodePath from 'node:path';
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   createTemporaryDirectory,
@@ -124,12 +125,35 @@ function bindCursorSession(projectDirectory: string, skill: string, conversation
 
 describe('Codex/Cursor skill-invocation fallback → done-gate E2E (#295)', () => {
   let projectDirectory: string;
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: projectDirectory });
+
+  // Each feature audit needs its own commit and an unambiguous base.
+  function commitFeature(id: string) {
+    git('branch', '-f', 'main', 'HEAD');
+    writeFeatureTicketAtDone(projectDirectory, id);
+    git('add', '.project/tickets');
+    git('commit', '-qm', `Verify feature ${id}`);
+  }
 
   beforeAll(() => {
     projectDirectory = createTemporaryDirectory();
     createTypeScriptPackageJson(projectDirectory);
     initGitRepo(projectDirectory);
     prepareLegacyProject(projectDirectory, INSTALL_DEPENDENCIES_ENV);
+    git('add', '.');
+    git('commit', '-qm', 'Set up the project');
+    git('branch', '-M', 'main');
+    git('switch', '-qc', 'feature');
+  });
+
+  afterEach(() => {
+    // The stop hook updates the ticket and the harness writes a transcript.
+    // Neither belongs in the next session's audit.
+    const transcript = nodePath.join(projectDirectory, 'transcript.jsonl');
+    if (existsSync(transcript)) {
+      rmSync(transcript);
+      git('restore', '--', '.project/tickets');
+    }
   });
 
   afterAll(() => {
@@ -172,7 +196,7 @@ describe('Codex/Cursor skill-invocation fallback → done-gate E2E (#295)', () =
   }
 
   it('feature done PASSES when verify+audit are recorded via the Codex PreToolUse bridge', () => {
-    writeFeatureTicketAtDone(projectDirectory, '950');
+    commitFeature('950');
     const sessionId = 'codex-session-950';
 
     // Each skill: the PreToolUse hook binds session_id, then the fallback runs
@@ -217,13 +241,13 @@ describe('Codex/Cursor skill-invocation fallback → done-gate E2E (#295)', () =
   });
 
   it('feature done PASSES when Cursor binds the documented absolute helper command', () => {
-    writeFeatureTicketAtDone(projectDirectory, '953');
+    commitFeature('953');
     const conversationId = 'cursor-session-953';
 
     for (const skill of ['verify', 'audit'] as const) {
       bindCursorSession(projectDirectory, skill, conversationId);
       const fallback = runFallback(projectDirectory, skill, '');
-      expect(fallback.exitCode).toBe(0);
+      expect(fallback.exitCode, fallback.output).toBe(0);
       expect(fallback.output).toContain(`${skill} ✓`);
     }
 
@@ -234,7 +258,7 @@ describe('Codex/Cursor skill-invocation fallback → done-gate E2E (#295)', () =
   });
 
   it('feature done PASSES the skill gate when verify+audit are recorded via the fallback (non-Claude runtime)', () => {
-    writeFeatureTicketAtDone(projectDirectory, '951');
+    commitFeature('951');
     const sessionId = 'codex-session-951';
     runFallback(projectDirectory, 'verify', sessionId);
     runFallback(projectDirectory, 'audit', sessionId);
@@ -251,7 +275,7 @@ describe('Codex/Cursor skill-invocation fallback → done-gate E2E (#295)', () =
   });
 
   it('feature done FAILS CLOSED with a clear, CLAUDE_SESSION_ID-free message when the fallback cannot bind a session', () => {
-    writeFeatureTicketAtDone(projectDirectory, '952');
+    commitFeature('952');
     // True no-binding: fallback runs but records nothing.
     runFallback(projectDirectory, 'verify', '');
     runFallback(projectDirectory, 'audit', '');

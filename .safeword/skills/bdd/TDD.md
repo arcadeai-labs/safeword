@@ -120,6 +120,7 @@ Pick first unchecked scenario from test-definitions. Cycle through RED (failing 
 
 After an approved RED, continue directly into implementation without asking whether to proceed.
 After GREEN, continue through refactor and then start the next incomplete scenario without asking whether to proceed.
+On the last GREEN or returning from Draft creation, check the latest scope and the delivery checkout's ledger first. While CI is pending, assess the open REFACTOR row now. Record the tested commit or a specific reason to skip. Finish relevant docs, acceptance wiring, formatting and local checks before requesting review.
 When a required dependency is already authorized by the manifest but missing locally, restore it and rerun the failed check without asking whether to continue.
 
 A genuine boundary retains the blocked step and gives its exact recovery action before the evidence:
@@ -374,11 +375,18 @@ Assess: duplication, unclear naming, excessive length? If yes, refactor (small c
 After the final scenario, continue in order through whole-ticket review, plan reconciliation, verification, audit, and recorded ticket closure without asking whether to proceed.
 After recorded ticket closure, continue into PR-readiness classification without invoking GitHub CLI Ready promotion, and request the builder's explicit authorization for that state change.
 
-All scenarios green → before reconciling the plan, do one pass over the **whole ticket** (not a single loop). Skip it only when the ticket has a single RGR loop — there's nothing to cross.
+For multiple loops, assess shared code and record the cross-scenario row **before collecting checklist proof**. The ledger is a plan review input. Use the refactor commit or `skip: <reason>`. A single loop needs no row.
 
-1. **Quality-review the whole diff.** Run `/quality-review` across everything the ticket changed — the review's findings are the refactor ledger. The done-gate requires a logged `/quality-review` invocation for ≥2-loop tickets (see the skill's invocation-log block).
+Finish the acceptance bindings, remove completed scenarios' `@wip` tags and check the examples and docs. Update changed decisions and keep the plan marked planned until reconciliation. Format and lint **all** changed files, including tests. Run the project’s type check on the new bindings. Fix failures, rerun affected checks, record available checklist evidence and commit when authorized. If there is a checklist, run `ticket delivery-checklist <ticket-id> --json` on that commit and resolve any required plan review before submitting the diff.
+
+1. **Quality-review the whole diff.** Run `/quality-review` once for an independent review of every changed path from the audit merge base to HEAD, including project records. Pass the ticket's `spec.md` once, as a target when changed or as `--context` otherwise. For deletions or many files, pass the spec as context and target the complete `git diff --no-ext-diff --binary <base> HEAD --` saved as `.safeword/state/reviews/<ticket-id>.diff`. Keep the file for closure. Log the invocation for multi-loop tickets.
+
+   Keep review inputs unchanged until the verdict, including plan evidence. Collect the same job with `review status <review-id>`. Do independent work, wait in-session with bounded backoff and check for cancellation. Recheck scope on return. On an unavailable service, expired wait or repeated identical failure, give the remaining dependency, owner and recovery once.
+
+   Use that approval for the implement phase stamp and for closure. An approved complete diff already covers the files in it. If the plan still matches, change only its status before advancing to verify. Use Edit or Write (Codex: apply_patch) for ticket changes, including work-log entries. Shell redirection is blocked.
+
 2. **Refactor the findings.** Work the cross-scenario cleanups `/quality-review` surfaced — shared fixtures, duplicated logic, naming drift that only shows up across loops. One change → test → commit, per the `/refactor` skill. Only real wins; don't gold-plate.
-3. **Record the row.** Mark the `## Feature-level cross-scenario refactor` row with the refactor commit `<sha>`, or `skip: <reason>` when no cross-loop cleanup was warranted. The done-gate hard-blocks a ≥2-loop ticket whose row is missing or carries an empty `skip:`.
+3. Update the cross-scenario row only if the review changed the outcome.
 
 Quiet implement mode means the RED/GREEN/REFACTOR reviews stayed internal. At implement exit, summarize scenarios completed, review/refactor work performed, `/quality-review` findings handled, test evidence, commits recorded, and any deferred risks.
 
@@ -391,9 +399,13 @@ All scenarios complete → reconcile `impl-plan.md` against what actually shippe
 1. **Walk the Decisions table** — for each row ask "did we actually do this, or did we change our mind?" Update changed rows: new choice, new rationale, the abandoned choice moves into Alternatives considered.
 2. **Walk Design alignment** — for applicable project principles and architecture claims, ask "did the implementation honor each stated consequence, and does its proof pass?" Move anything that deviated into **Known deviations** with the reason.
 3. **Refresh Assessment triggers** — add triggers the implementation surfaced (e.g., "works at current scale, degrades past 10x").
-4. **Flip the status line** to `**Status:** implemented`. The phase hook stamps the transition with real time (Claude Code — on other harnesses add a short transition entry yourself); log the reconciliation outcome ({N} decisions updated, {M} deviations recorded) as a narrative work-log entry.
+4. **Flip the status line** to `**Status:** implemented`. In the same ticket edit that sets `phase: verify`, note changed decisions and deviations in the work log. Claude Code already timestamps the transition.
 
 _Worked example:_ the plan said "Decisions: parse with the shared markdown utility"; during implementation a local scan proved smaller, so the choice changed mid-implementation — the row now reads choice "local content-or-skip scan", with the shared utility recorded under Alternatives considered and the reason it lost. That update (not a rewrite of history — the alternatives column preserves it) is what reconciliation produces.
+
+When the plan still matches, change only its status. Keep the original starting point intact.
+
+Compare with the reviewed commit before verification. Reuse approval for status, valid new phase anchors, appended progress and checklist evidence. If code, tests, documentation, decisions or proof requirements changed, finish the corrections and regression checks together, then review the corrected change before verification.
 
 Reconciled → first satisfy the independent design-review gate below when it is
 enabled; then set `phase: verify` and continue directly into the verify phase:

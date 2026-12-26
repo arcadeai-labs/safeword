@@ -526,7 +526,7 @@ export function detectUnanchoredPhaseTransition(
  * honest hand-editor must be distinguishable from a forger by remediation,
  * not accusation.
  */
-function validateAnchor(
+export function validateAnchor(
   meta: Record<string, string | string[]>,
   phase: string,
   scope: PhaseAnchorScope,

@@ -4,6 +4,7 @@ import {
   FeatureParseError,
   findFeatureLineageIssues,
   findGherkinLintIssues,
+  onlyRemovedWip,
   parseFeatureAcReferences,
   parseFeatureRuleReferences,
   parseFeatureScenarios,
@@ -27,6 +28,25 @@ const FEATURE = [
   '      When check runs',
   '      Then coverage is reported',
 ].join('\n');
+
+it('recognizes only @wip tags, including inline tags on Rules and Scenarios', () => {
+  const current = [
+    'Feature: Tags',
+    '  @demo',
+    '  Rule: Show tags',
+    '    @example',
+    '    Scenario: A tag in data',
+    '      Given the text',
+    '        """',
+    '        @wip',
+    '        """',
+    '',
+  ].join('\r\n');
+  const reviewed = current.replace('@demo', '@demo @wip').replace('@example', '@wip @example');
+  expect(onlyRemovedWip(reviewed, current)).toBe(true);
+  expect(onlyRemovedWip(reviewed, current.replace('        @wip\r\n', ''))).toBe(false);
+  expect(onlyRemovedWip(reviewed, current.replace('@demo', '@live'))).toBe(false);
+});
 
 describe('parseFeatureScenarios', () => {
   it('feature-files-as-source.SM1.AC2.parses_rule_scenario_steps_and_tags', () => {

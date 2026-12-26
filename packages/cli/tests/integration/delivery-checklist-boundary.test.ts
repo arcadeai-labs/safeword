@@ -1,6 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import nodePath from 'node:path';
 
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -49,12 +56,19 @@ function planWithApplicableItems(...items: number[]): string {
     .join('\n');
 }
 
-async function acceptProject(plan: string, designApprovalGate: boolean, cleanup: string[]) {
+async function acceptProject(
+  plan: string,
+  designApprovalGate: boolean,
+  cleanup: string[],
+  approach?: string,
+) {
   const root = featureFixture(designApprovalGate, 'implement', plan);
   cleanup.push(root);
+  if (approach)
+    writeFileSync(nodePath.join(root, '.project/tickets/ABC123-feature/impl-plan.md'), approach);
   await admitThroughInstalledCli(root, undefined, designApprovalGate);
   writeFileSync(nodePath.join(root, '.gitignore'), '.safeword/state/\n.review-keys/\n');
-  git(root, 'init', '--quiet');
+  git(root, 'init', '--quiet', '--initial-branch=main');
   git(root, 'config', 'user.name', 'Delivery Proof Test');
   git(root, 'config', 'user.email', 'proof@example.com');
   git(root, 'config', 'commit.gpgsign', 'false');
@@ -63,8 +77,8 @@ async function acceptProject(plan: string, designApprovalGate: boolean, cleanup:
   return root;
 }
 
-async function fixture(plan: string, designApprovalGate = false) {
-  return projectCommands(await acceptProject(plan, designApprovalGate, roots));
+async function fixture(plan: string, designApprovalGate = false, approach?: string) {
+  return projectCommands(await acceptProject(plan, designApprovalGate, roots, approach));
 }
 
 function projectCommands(root: string) {
@@ -304,6 +318,276 @@ describe('Delivery Checklist installed command boundary', () => {
     for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
   });
 
+  it('advances past contributor evidence without sending local work to merge approval', async () => {
+    const { root, planPath, invoke } = await fixture(planWithApplicableItems(4));
+    const folder = nodePath.dirname(planPath);
+    writeFileSync(nodePath.join(root, '.safeword/enrolled'), '');
+    writeFileSync(
+      nodePath.join(folder, 'ticket.md'),
+      '---\nid: ABC123\ntype: feature\nphase: implement\nstatus: in_progress\n---\n',
+    );
+    writeFileSync(
+      nodePath.join(folder, 'test-definitions.md'),
+      '### Scenario: answer\n- [x] RED\n- [x] GREEN\n- [x] REFACTOR\n',
+    );
+    git(root, 'add', '.');
+    git(root, 'commit', '-qm', 'finish scenarios');
+    const status = async () => {
+      const { output } = await invoke('ticket', 'delivery-status', 'ABC123');
+      return output;
+    };
+    const missing = await status();
+    const proof = await invoke('ticket', 'record-delivery-proof', 'ABC123', 'item-4', 'proof');
+    expect(proof.exitCode, JSON.stringify(proof.output)).toBe(0);
+    git(root, 'add', '.');
+    git(root, 'commit', '-qm', 'save proof');
+    const complete = await status();
+    expect(complete.data.gap).toMatch(/whole-change review/iu);
+    expect(complete.next_actions).toEqual([]);
+    expect(missing.data.gap).toMatch(/deliver testing/iu);
+    expect(await status()).toEqual(complete);
+    expect(git(root, 'status', '--porcelain')).toBe('');
+  });
+
+  it('requires recorded contributor proof for closure and accepts the proof-only commit', async () => {
+    const { root, planPath, invoke, invokeWithEnvironment } = await fixture(
+      withHumanDependency(planWithApplicableItems(4)),
+    );
+    const folder = nodePath.dirname(planPath);
+    const ledger = nodePath.join(root, '.project/skill-invocations.log');
+    const receipt = nodePath.join(root, '.project/readiness-ticket.json');
+    const commit = (message: string) => {
+      git(root, 'add', '.');
+      git(root, 'commit', '--quiet', '-m', message);
+      return git(root, 'rev-parse', 'HEAD');
+    };
+    const verify = () =>
+      invokeWithEnvironment({ PATH: process.env.PATH ?? '' }, 'ticket', 'verify-closure', 'ABC123');
+    appendFileSync(
+      nodePath.join(root, '.gitignore'),
+      '.project/readiness-ticket.json\n.project/skill-invocations.log*\n.project/dependency-readiness.json\n',
+    );
+    git(root, 'rm', '--cached', '.project/skill-invocations.log');
+    writeFileSync(
+      nodePath.join(folder, 'ticket.md'),
+      '---\nid: ABC123\ntype: feature\nphase: verify\nstatus: in_progress\n---\n',
+    );
+    writeFileSync(
+      nodePath.join(folder, 'test-definitions.md'),
+      '### Scenario: answer\n- [x] RED\n- [x] GREEN\n- [x] REFACTOR\n',
+    );
+    writeFileSync(nodePath.join(root, '.safeword/enrolled'), '');
+    mkdirSync(nodePath.join(root, 'node_modules'));
+    writeFileSync(
+      nodePath.join(root, 'package.json'),
+      JSON.stringify({ scripts: { test: 'node answer.cjs' } }),
+    );
+    const base = commit('prepare delivery');
+    git(root, 'update-ref', 'refs/remotes/origin/main', base);
+    writeFileSync(
+      nodePath.join(root, 'answer.cjs'),
+      `const fs = require('node:fs');
+const log = '.project/skill-invocations.log';
+if (fs.existsSync(log + '.previous')) fs.copyFileSync(log + '.previous', log);
+module.exports = 42;
+`,
+    );
+    const head = commit('deliver feature');
+    const review = await invoke(
+      'review',
+      'run',
+      'quality-review',
+      'answer.cjs',
+      '--context',
+      nodePath.relative(root, nodePath.join(folder, 'spec.md')),
+    );
+    expect(review.output.data.status).toBe('approved');
+    const timestamp = new Date().toISOString();
+    appendFileSync(ledger, `${timestamp} test verify\n${timestamp} test audit\n`);
+    const audit = { ticket: 'ABC123', base, head, session: 'test', timestamp, verdict: 'pass' };
+    writeFileSync(
+      nodePath.join(folder, 'ticket.md'),
+      '---\nid: ABC123\ntype: feature\nphase: done\nstatus: done\n---\n',
+    );
+    writeFileSync(
+      nodePath.join(folder, 'verify.md'),
+      `**PR Scope:** ✅ Passed\n**Delivery Checklist:** ✅ Complete\nSafeword audit: ${JSON.stringify(audit)}\n`,
+    );
+    commit('close with an unproven claim');
+    const missing = await verify();
+    expect(missing.output, JSON.stringify(missing.output)).toMatchObject({
+      state: 'action_required',
+      data: { gap: expect.stringMatching(/deliver testing/iu) },
+    });
+    expect(existsSync(receipt)).toBe(false);
+    const beforeProof = readFileSync(ledger);
+    const proof = await invoke('ticket', 'record-delivery-proof', 'ABC123', 'item-4', 'proof');
+    expect(proof.exitCode, JSON.stringify(proof.output)).toBe(0);
+    const final = commit('record the checklist evidence');
+    const closed = await verify();
+    expect(closed.output, JSON.stringify(closed.output)).toMatchObject({
+      state: 'changed',
+      data: { closure: 'verified', head_sha: final },
+    });
+    expect(JSON.parse(readFileSync(receipt, 'utf8')).head_sha).toBe(final);
+    const checklist = await invoke('ticket', 'delivery-checklist', 'ABC123');
+    expect(checklist.output.data.readiness_state).toBe('ready_for_human_review');
+
+    // Simulate a concurrent log restore during project tests. Git still sees a clean tree.
+    writeFileSync(`${ledger}.previous`, beforeProof);
+    const recheck = await verify();
+    expect(readFileSync(ledger)).toEqual(beforeProof);
+    expect(recheck.output).toMatchObject({
+      state: 'action_required',
+      data: { gap: expect.stringMatching(/deliver testing/iu) },
+    });
+    expect(existsSync(receipt)).toBe(false);
+  });
+
+  it('rejects reuse of a supporting receipt as the required proof before requesting review', async () => {
+    const plan = planWithApplicableItems(4)
+      .replace('current_required', 'compatible_earlier_allowed')
+      .replace(/^\| proof .*$/mu, row =>
+        [
+          row,
+          row
+            .replace('| proof |', '| supporting |')
+            .replace('real_boundary', 'partial_or_structural'),
+        ].join('\n'),
+      );
+    const created = await fixture(plan);
+    const { invoke, planPath } = created;
+    const record = ['ticket', 'record-delivery-proof', 'ABC123', 'item-4'];
+    const partial = await invoke(...record, 'supporting');
+    expect(partial.exitCode, JSON.stringify(partial.output)).toBe(0);
+    const receipt = partial.output.data.receipt_id;
+    await makeEarlierProof(created, receipt, 'not_requested');
+    const original = readFileSync(planPath, 'utf8');
+    const request = [
+      ...record,
+      'proof',
+      '--receipt',
+      receipt,
+      '--compatible-reason',
+      'Only documentation changed.',
+    ];
+    for (const flags of [[], ['--confirm-egress']]) {
+      const reuse = await invoke(...request, ...flags);
+      expect(reuse.output).toMatchObject({
+        state: 'action_required',
+        findings: [expect.objectContaining({ code: 'proof_receipt_mismatch' })],
+      });
+    }
+    expect(readFileSync(planPath, 'utf8')).toBe(original);
+  });
+
+  it('explains one shared evidence gap once and preserves each affected item', async () => {
+    const { invoke, root } = projectCommands(restoreAcceptedProject());
+    for (const id of ['item-1', 'item-2']) {
+      const recorded = await invoke('ticket', 'record-delivery-proof', 'ABC123', id, 'proof');
+      expect(recorded.exitCode).toBe(0);
+    }
+    const inspect = () => invoke('ticket', 'delivery-checklist', 'ABC123');
+    writeFileSync(nodePath.join(root, 'answer.js'), 'export default 42;\n');
+    const dirty = await inspect();
+    expect(dirty.output.findings[0].message).toMatch(/uncommitted/iu);
+    git(root, 'add', '.');
+    git(root, 'commit', '--quiet', '-m', 'change the implementation');
+    const { output } = await inspect();
+    expect(output.findings[0].message.match(/earlier revision/giu)).toHaveLength(1);
+    expect(output.findings[0].message).toContain('2 items');
+    expect(output.data.contributor_evidence.slice(0, 2)).toEqual([
+      expect.objectContaining({
+        item_id: 'item-1',
+        satisfied: false,
+        limitations: ['earlier_revision'],
+      }),
+      expect.objectContaining({
+        item_id: 'item-2',
+        satisfied: false,
+        limitations: ['earlier_revision'],
+      }),
+    ]);
+  });
+
+  it('retains execution approval through reconciliation and rejects a changed decision', async () => {
+    const initial = '# Implementation Plan\n\n**Status:** planned\n\nKeep the numeric export.\n';
+    const { invoke, planPath } = await fixture(executionPlan(), false, initial);
+    const plan = nodePath.join(nodePath.dirname(planPath), 'impl-plan.md');
+    const inspect = () => invoke('ticket', 'delivery-checklist', 'ABC123');
+    const { output: before } = await inspect();
+    expect(before.data).toHaveProperty('readiness_state');
+    const reconciled = initial.replace('planned', 'implemented');
+    writeFileSync(plan, reconciled);
+    const after = await inspect();
+    expect(after.output.data).toEqual(before.data);
+    writeFileSync(plan, reconciled.replace('numeric', 'text'));
+    const changed = await inspect();
+    expect(changed.output.findings).toMatchObject([{ code: 'review_required' }]);
+  });
+
+  it('keeps a later execution plan objection visible even when the plan is unchanged', async () => {
+    const { invoke, invokeWithEnvironment } = projectCommands(restoreAcceptedProject());
+    const review = await invokeWithEnvironment(
+      {
+        SAFEWORD_REVIEW_FAKE_VERDICT: 'request_changes',
+        SAFEWORD_REVIEW_FAKE_FINDING: 'The documentation check is required.',
+      },
+      'review',
+      'run',
+      'plan-execution',
+      '.project/tickets/ABC123-feature/execution-plan.md',
+      '--context',
+      '.project/tickets/ABC123-feature/impl-plan.md',
+      '--context',
+      'features/feature.feature',
+    );
+    expect(review.output.data.status).toBe('changes_requested');
+    const inspect = () => invoke('ticket', 'delivery-checklist', 'ABC123');
+    const blocked = await inspect();
+    expect(blocked.exitCode).toBe(2);
+    expect(blocked.output.recovery).toMatchObject([
+      {
+        command: expect.stringContaining(`review status ${review.output.data.review_id}`),
+        requires_human: false,
+      },
+    ]);
+  });
+
+  it('returns the existing review findings until the author corrects the plan', async () => {
+    const { planPath, invoke, invokeWithEnvironment } = projectCommands(restoreAcceptedProject());
+    const plan = readFileSync(planPath, 'utf8');
+    writeFileSync(planPath, `${plan}\nSkip the documentation check.\n`);
+    const review = await invokeWithEnvironment(
+      {
+        SAFEWORD_REVIEW_FAKE_VERDICT: 'request_changes',
+        SAFEWORD_REVIEW_FAKE_FINDING: 'The documentation check is required.',
+      },
+      'review',
+      'run',
+      'plan-execution',
+      '.project/tickets/ABC123-feature/execution-plan.md',
+      '--context',
+      '.project/tickets/ABC123-feature/impl-plan.md',
+      '--context',
+      'features/feature.feature',
+    );
+    expect(review.output.data.status).toBe('changes_requested');
+    const inspect = () => invoke('ticket', 'delivery-checklist', 'ABC123');
+    const blocked = await inspect();
+    expect(blocked.exitCode).toBe(2);
+    expect(blocked.output.recovery).toMatchObject([
+      {
+        command: expect.stringContaining(`review status ${review.output.data.review_id}`),
+        requires_human: false,
+      },
+    ]);
+
+    writeFileSync(planPath, `${plan}\nCheck the documented examples.\n`);
+    const corrected = await inspect();
+    expect(corrected.output.recovery[0].command).toContain('review run plan-execution');
+  });
+
   it('preserves command operands from Markdown through a recorded native proof', async () => {
     const operands = [
       '--test',
@@ -485,6 +769,85 @@ describe('Delivery Checklist installed command boundary', () => {
     expect(recording.output.recovery).toEqual(result.output.recovery);
     expect(readFileSync(planPath, 'utf8')).toBe(invalidPlan);
     expect(readFileSync(ledgerPath, 'utf8')).toBe(ledger);
+  });
+
+  it('refreshes a shared command once per revision and catches a broken README', async () => {
+    const script = [
+      "const fs = require('node:fs')",
+      "fs.appendFileSync('.safeword/state/count', 'x')",
+      "if (fs.readFileSync('README.md', 'utf8').trim() !== 'Result: 42') process.exit(1)",
+    ].join('; ');
+    const plan = withHumanDependency(executionPlan()).replace(
+      '"--version"',
+      () => `"-e",${JSON.stringify(script)}`,
+    );
+    const { root, planPath, invoke } = await fixture(plan);
+    const report = nodePath.join(nodePath.dirname(planPath), 'verify.md');
+    const readme = nodePath.join(root, 'README.md');
+    const count = () => readFileSync(nodePath.join(root, '.safeword/state/count'), 'utf8');
+    const commit = () => {
+      git(root, 'add', '.');
+      git(root, 'commit', '--quiet', '-m', 'advance fixture');
+    };
+    const record = (item: string) =>
+      invoke('ticket', 'record-delivery-proof', 'ABC123', item, 'proof');
+    const openItems = async () => {
+      const { output } = await invoke('ticket', 'delivery-checklist', 'ABC123');
+      return output.data.open_contributor_items;
+    };
+    mkdirSync(nodePath.join(root, '.safeword/state'), { recursive: true });
+    writeFileSync(readme, 'Result: 42\n');
+    commit();
+    for (const id of ['item-4', 'item-9']) {
+      const result = await record(id);
+      expect(result.exitCode, JSON.stringify(result.output)).toBe(0);
+    }
+    expect(count()).toBe('x');
+    const ticket = nodePath.join(nodePath.dirname(planPath), 'ticket.md');
+    writeFileSync(
+      ticket,
+      readFileSync(ticket, 'utf8').replace('phase: implement', 'phase: verify'),
+    );
+    commit();
+    expect(await openItems()).not.toContain('item-4');
+    writeFileSync(report, '# Verification\n');
+    commit();
+    expect(await openItems()).toEqual(expect.arrayContaining(['item-4', 'item-9']));
+    const stale = await invoke('ticket', 'delivery-checklist', 'ABC123');
+    const instruction = stale.output.findings[0].message;
+    expect(instruction.match(/record-delivery-proof/gu)).toHaveLength(1);
+    expect(instruction).toContain('item-4');
+    const refresh = await record('item-4');
+    expect(refresh.exitCode).toBe(0);
+    expect(refresh.output.data.also_refreshed).toEqual([
+      { item_id: 'item-9', receipt_id: expect.any(String) },
+    ]);
+    expect(refresh.output.data.also_refreshed[0].receipt_id).not.toBe(
+      refresh.output.data.receipt_id,
+    );
+    expect(await openItems()).toEqual([
+      'item-1',
+      'item-2',
+      'item-3',
+      'item-5',
+      'item-6',
+      'item-7',
+      'item-8',
+      'item-10',
+    ]);
+    const receipts = readFileSync(planPath, 'utf8')
+      .matchAll(/receipt:([^ ]+)/gu)
+      .map(match => match[1]);
+    expect(new Set(receipts).size).toBe(2);
+    expect(count()).toBe('xx');
+    writeFileSync(readme, 'Result:42\n');
+    commit();
+    const previous = readFileSync(planPath, 'utf8');
+    const failed = await record('item-9');
+    expect(failed.exitCode).toBe(2);
+    expect(count()).toBe('xxx');
+    expect(readFileSync(planPath, 'utf8')).toBe(previous);
+    expect(await openItems()).toEqual(expect.arrayContaining(['item-4', 'item-9']));
   });
 
   it('names monitoring and documentation after recording testing through the installed CLI', async () => {

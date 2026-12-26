@@ -14,7 +14,11 @@ export type PhaseReviewAdmission =
   | { readonly kind: 'admitted'; readonly provenance: ReviewProvenance }
   | { readonly kind: 'rejected'; readonly message: string }
   | { readonly kind: 'unearned_assurance'; readonly message: string }
-  | { readonly kind: 'not_admitted'; readonly repairFiles?: readonly string[] };
+  | {
+      readonly kind: 'not_admitted';
+      readonly retry?: string;
+      readonly repairFiles?: readonly string[];
+    };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -62,13 +66,24 @@ function reviewCandidate(
   return { data, output: data.reviewer_output };
 }
 
-function isCurrentReceipt(cwd: string, reviewId: string): boolean {
-  const current = reviewJobStatus(cwd, reviewId);
-  return (
-    isRecord(current.data) &&
-    current.data.command === 'review run' &&
-    ['approved', 'changes_requested'].includes(String(current.data.status))
-  );
+function receiptGap(
+  cwd: string,
+  id: string,
+  kind: ReviewKind,
+): Extract<PhaseReviewAdmission, { kind: 'not_admitted' }> | undefined {
+  const { data, nextActions } = reviewJobStatus(cwd, id);
+  if (!isRecord(data)) return { kind: 'not_admitted' };
+  if (
+    data.command === 'review run' &&
+    ['approved', 'changes_requested'].includes(String(data.status))
+  )
+    return;
+
+  // Rebuilding a stale review from ticket defaults drops its supporting tests.
+  const retry = nextActions[0];
+  if (kind === 'scenario-gate' && data.status === 'stale' && retry && 'command' in retry)
+    return { kind: 'not_admitted', retry: retry.command };
+  return { kind: 'not_admitted' };
 }
 
 function assuranceMatches(
@@ -160,20 +175,20 @@ function candidateAdmission(
   reviewId: string,
 ): PhaseReviewAdmission {
   const { data, output } = candidate;
-  const current = isCurrentReceipt(input.cwd, reviewId);
-  if (!current && input.kind !== 'scenario-gate') return { kind: 'not_admitted' };
-  if (current && output.verdict === 'request_changes') {
+  const gap = receiptGap(input.cwd, reviewId, input.kind);
+  if (gap && input.kind !== 'scenario-gate') return gap;
+  if (!gap && output.verdict === 'request_changes') {
     return { kind: 'rejected', message: rejectionMessage(output, input.label) };
   }
   if (output.verdict !== 'approve' || data.status !== 'approved') {
     return { kind: 'not_admitted' };
   }
   const assurance = assuranceAdmission(candidate, stamp, input.label);
-  if (current) return assurance;
-  if (assurance.kind !== 'admitted') return { kind: 'not_admitted' };
+  if (!gap) return assurance;
+  if (assurance.kind !== 'admitted') return gap;
   // A stale approval can identify test evidence, but never admits the phase.
   return {
-    kind: 'not_admitted',
+    ...gap,
     repairFiles: scenarioEvidenceRepairFiles(input.cwd, reviewId),
   };
 }

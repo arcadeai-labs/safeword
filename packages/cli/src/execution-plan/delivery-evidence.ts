@@ -4,21 +4,6 @@ import nodePath from 'node:path';
 
 import { shellQuote } from '../cli-protocol/replay-command.js';
 import { type CliResult, createResult } from '../cli-protocol/result.js';
-import { admittedExecutionPlanReview } from '../execution-plan/delivery-admission.js';
-import {
-  createExecutionPlanDeliveryDefinition,
-  type DeliveryChecklistItem,
-  type DeliveryProofSpecification,
-  normalizedExecutionPlanDigest,
-  parseDeliveryPlanContract,
-  updateDeliveryChecklistFile,
-} from '../execution-plan/delivery-checklist.js';
-import { createDeliveryCompatibilityRequest } from '../execution-plan/delivery-compatibility.js';
-import {
-  captureDeliveryProofSubject,
-  currentDeliveryProofSubject,
-  executeDeliveryCommandProof,
-} from '../execution-plan/delivery-proof.js';
 import {
   appendDeliveryCompatibility,
   appendDeliveryProof,
@@ -29,10 +14,30 @@ import {
 } from '../review/approval-ledger.js';
 import { retryCommand } from '../review/command.js';
 import type { ExecutionPlanDeliveryDefinition, ExecutionPlanRecord } from '../review/contract.js';
-import { currentDeliveryQualityReview, startReviewJob } from '../review/job.js';
+import {
+  currentDeliveryQualityReview,
+  executionPlanReviewRecovery,
+  startReviewJob,
+} from '../review/job.js';
 import { resolveNamespaceRoot } from '../utils/configured-paths.js';
 import { readFrontmatterScalar } from '../utils/frontmatter.js';
 import { resolveTicketDirectory } from '../utils/product-plan-contract.js';
+import { admittedExecutionPlanReview } from './delivery-admission.js';
+import {
+  createExecutionPlanDeliveryDefinition,
+  type DeliveryChecklistItem,
+  type DeliveryProofSpecification,
+  normalizedExecutionPlanDigest,
+  parseDeliveryPlanContract,
+  updateDeliveryChecklistFile,
+} from './delivery-checklist.js';
+import { createDeliveryCompatibilityRequest } from './delivery-compatibility.js';
+import {
+  captureDeliveryProofSubject,
+  currentDeliveryProofSubject,
+  executeDeliveryCommandProof,
+} from './delivery-proof.js';
+import { hasExecutionPlanDeliveryChecklist } from './review-identity.js';
 
 type ReadinessState =
   | 'contributor_work_incomplete'
@@ -92,6 +97,7 @@ function designApprovalEnabled(cwd: string): boolean | undefined {
 
 function loadExecutionPlan(
   cwd: string,
+  ticketId: string,
   planPath: string,
   command: string,
 ):
@@ -102,6 +108,31 @@ function loadExecutionPlan(
     }
   | { readonly ok: false; readonly result: CliResult } {
   const relativePlanPath = nodePath.relative(cwd, planPath);
+  const ticketPath = nodePath.join(nodePath.dirname(planPath), 'ticket.md');
+  const hasTicket = existsSync(ticketPath);
+  if (hasTicket && readFrontmatterScalar(readFileSync(ticketPath, 'utf8'), 'type') !== 'feature') {
+    const id = /^[A-Z0-9]+$/iu.test(ticketId) ? ticketId : shellQuote(ticketId);
+    return {
+      ok: false,
+      result: findingResult(
+        command,
+        'checklist_not_applicable',
+        'Only features need a delivery checklist. Check the remaining work on this ticket.',
+        `safeword ticket delivery-status ${id}`,
+      ),
+    };
+  }
+  if (!hasTicket || !existsSync(planPath)) {
+    return {
+      ok: false,
+      result: findingResult(
+        command,
+        'missing_execution_plan',
+        `Ticket ${ticketId} has no execution-plan.md.`,
+        `safeword review run plan-execution ${relativePlanPath}`,
+      ),
+    };
+  }
   let plan: string;
   try {
     plan = readFileSync(planPath, 'utf8');
@@ -146,31 +177,8 @@ function loadDeliveryContext(
       ),
     };
   }
-  const ticketPath = nodePath.join(ticketDirectory, 'ticket.md');
   const planPath = nodePath.join(ticketDirectory, 'execution-plan.md');
-  if (!existsSync(ticketPath) || !existsSync(planPath)) {
-    return {
-      ok: false,
-      result: findingResult(
-        command,
-        'missing_execution_plan',
-        `Ticket ${ticketId} has no execution-plan.md.`,
-        `safeword review run plan-execution ${nodePath.relative(cwd, planPath)}`,
-      ),
-    };
-  }
-  if (readFrontmatterScalar(readFileSync(ticketPath, 'utf8'), 'type') !== 'feature') {
-    return {
-      ok: false,
-      result: findingResult(
-        command,
-        'missing_execution_plan',
-        'Delivery Checklists are feature Execution Plan artifacts.',
-        'Use the task or patch workflow for this ticket.',
-      ),
-    };
-  }
-  const loadedPlan = loadExecutionPlan(cwd, planPath, command);
+  const loadedPlan = loadExecutionPlan(cwd, ticketId, planPath, command);
   if (!loadedPlan.ok) return loadedPlan;
   const { plan, parsed } = loadedPlan;
   const designApprovalGate = designApprovalEnabled(cwd);
@@ -221,15 +229,7 @@ function loadDeliveryContext(
     digest,
   });
   if (admittedReview === undefined) {
-    return {
-      ok: false,
-      result: findingResult(
-        command,
-        'review_required',
-        'The current Execution Plan has no admitted plan-execution review.',
-        `safeword review run plan-execution ${nodePath.relative(cwd, planPath)}`,
-      ),
-    };
+    return { ok: false, result: missingPlanReview(cwd, planPath, command) };
   }
   return {
     ok: true,
@@ -249,6 +249,14 @@ function loadDeliveryContext(
       executionPlanRecord: admittedReview.record,
     },
   };
+}
+
+function missingPlanReview(cwd: string, planPath: string, command: string): CliResult {
+  const recovery = executionPlanReviewRecovery(cwd, planPath) ?? {
+    message: 'The current Execution Plan has no admitted plan-execution review.',
+    command: `safeword review run plan-execution ${nodePath.relative(cwd, planPath)}`,
+  };
+  return findingResult(command, 'review_required', recovery.message, recovery.command);
 }
 
 /** Whether the ticket's current Execution Plan has a valid admitted checklist. */
@@ -468,25 +476,77 @@ function readiness(context: DeliveryContext): {
   };
 }
 
+function refreshInstructions(
+  context: DeliveryContext,
+  stale: readonly ContributorEvidence[],
+): string {
+  const commands = new Map<string, string>();
+  for (const entry of stale) {
+    const item = context.items.find(row => row.id === entry.item_id);
+    if (item?.disposition !== 'complete' || commands.has(item.requiredProof)) continue;
+    const proof = context.specifications.find(candidate => candidate.id === item.requiredProof);
+    if (proof?.method === 'command')
+      commands.set(proof.id, currentProofCommand(context.ticketId, item.id, proof.id));
+  }
+  if (commands.size === 0) return 'Refresh the affected checks.';
+  return `Run once per shared check, then recheck the checklist.\n${commands.values().toArray().join('\n')}\n`;
+}
+
 function evidenceGapSummary(
   context: DeliveryContext,
   evidence: readonly ContributorEvidence[],
 ): string {
-  const gaps = evidence.flatMap(item => {
+  const open = evidence.filter(item => !item.satisfied);
+  const stale = open.filter(item => item.limitations.includes('earlier_revision'));
+  const gaps = new Set<string>();
+  if (stale.length > 0) {
+    const subject = captureDeliveryProofSubject({
+      projectRoot: context.cwd,
+      executionPlanPath: context.planPath,
+      reviewLedgerPath: context.ledgerPath,
+    });
+    if (!subject.ok) {
+      return subject.code === 'proof_subject_dirty'
+        ? 'Review uncommitted changes before refreshing the delivery checks.'
+        : subject.message;
+    }
+    gaps.add(
+      `Evidence for ${stale.length} ${stale.length === 1 ? 'item' : 'items'} covers an earlier revision. ${refreshInstructions(context, stale)}`,
+    );
+  }
+  for (const item of open) {
+    if (!item.limitations.includes('partial_or_structural')) continue;
     const checklistItem = context.items.find(candidate => candidate.id === item.item_id);
     const requiredBoundary = context.specifications.find(
       candidate => candidate.id === checklistItem?.requiredProof,
     )?.boundary;
-    const labels = item.limitations
-      .filter(limitation => limitation !== 'missing')
-      .map(limitation =>
-        limitation === 'partial_or_structural'
-          ? `partial or structural proof (missing real boundary: ${requiredBoundary})`
-          : 'earlier revision',
-      );
-    return labels.length === 0 ? [] : [`${item.item_id}: ${labels.join(', ')}`];
-  });
-  return gaps.length === 0 ? '' : ` Evidence gaps: ${gaps.join('; ')}.`;
+    gaps.add(`The proof is partial or structural. Check ${requiredBoundary}.`);
+  }
+  return [...gaps].join(' ');
+}
+
+export function hasDeliveryChecklist(directory: string): boolean {
+  const plan = nodePath.join(directory, 'execution-plan.md');
+  return existsSync(plan) && hasExecutionPlanDeliveryChecklist(readFileSync(plan, 'utf8'));
+}
+
+/** Only contributor obligations gate local closure. Human decisions stay separate. */
+export function contributorClosureGap(
+  cwd: string,
+  ticketId: string,
+  directory: string,
+): string | undefined {
+  if (!hasDeliveryChecklist(directory)) return;
+  const loaded = loadDeliveryContext(cwd, ticketId, 'ticket verify-closure');
+  if (!loaded.ok) {
+    const reason = loaded.result.findings[0]?.message ?? loaded.result.errors[0]?.message;
+    return `Cannot verify the delivery checklist. ${reason ?? 'Check the execution plan.'}`;
+  }
+  const projected = readiness(loaded.context);
+  const next = projected.openContributorItems[0];
+  if (!next) return;
+  const gaps = evidenceGapSummary(loaded.context, projected.contributorEvidence);
+  return `${gaps} Record delivery evidence for “${next.obligation}” before closing.`.trim();
 }
 
 export function observeDeliveryChecklist(cwd: string, ticketId: string): CliResult {
@@ -504,7 +564,7 @@ export function observeDeliveryChecklist(cwd: string, ticketId: string): CliResu
         message:
           next === undefined
             ? 'The Delivery Checklist is complete; merge authorization remains pending.'
-            : `Next obligation: ${next.obligation}${gaps}`,
+            : `${gaps} Next obligation: ${next.obligation}`.trim(),
         severity: 'warning',
       },
     ],
@@ -586,7 +646,7 @@ function proofFailure(
     'ticket record-delivery-proof',
     code,
     message,
-    `safeword ticket record-delivery-proof ${ticketId} ${itemId} ${proofId}`,
+    currentProofCommand(ticketId, itemId, proofId),
   );
 }
 
@@ -725,12 +785,17 @@ function ledgerWriteFailure(): CliResult {
   });
 }
 
+interface ItemReceipt {
+  itemId: string;
+  receiptId: string;
+}
+
 function successfulProofResult(
   context: DeliveryContext,
-  itemId: string,
+  { itemId, receiptId: receipt }: ItemReceipt,
   proofId: string,
-  receipt: string,
   revision: string,
+  siblings: readonly ItemReceipt[] = [],
 ): CliResult {
   const refreshed = parseDeliveryPlanContract(readFileSync(context.planPath, 'utf8'));
   const recordedItem = refreshed.ok
@@ -754,6 +819,12 @@ function successfulProofResult(
       item_id: itemId,
       proof_id: proofId,
       receipt_id: receipt,
+      ...(siblings.length > 0 && {
+        also_refreshed: siblings.map(link => ({
+          item_id: link.itemId,
+          receipt_id: link.receiptId,
+        })),
+      }),
       producing_revision: revision,
       evidence_class:
         recordedItem?.evidenceClass ?? recordedEvidenceClass(context, itemId, proofId),
@@ -798,29 +869,41 @@ function appendProofReceipt(
   });
 }
 
-function updatePlanWithReceipt(
+function recordProofRun(
   context: DeliveryContext,
-  itemId: string,
-  proofId: string,
-  receiptIdentifier: string,
+  items: readonly DeliveryChecklistItem[],
+  proof: DeliveryProofSpecification,
   revision: string,
-): CliResult | undefined {
-  const updated = updateDeliveryChecklistFile({
-    path: context.planPath,
-    expectedContent: context.plan,
-    itemId,
-    proofId,
-    receiptId: receiptIdentifier,
-    revision,
-    evidenceClass: recordedEvidenceClass(context, itemId, proofId),
-  });
-  if (updated.ok) return undefined;
+  evidence: RetainedProofEvidence,
+): CliResult {
+  const receipts = [];
+  for (const { id: itemId } of items) {
+    const appended = appendProofReceipt(context, itemId, proof, revision, evidence);
+    if (appended.status === 'pending' || appended.receiptId === undefined)
+      return ledgerWriteFailure();
+    receipts.push({ itemId, receiptId: appended.receiptId });
+  }
+  const [first, ...siblings] = receipts;
+  if (!first) return ledgerWriteFailure();
+  const { itemId } = first;
+  const updated = updateDeliveryChecklistFile(
+    {
+      path: context.planPath,
+      expectedContent: context.plan,
+      ...first,
+      proofId: proof.id,
+      revision,
+      evidenceClass: recordedEvidenceClass(context, itemId, proof.id),
+    },
+    siblings,
+  );
+  if (updated.ok) return successfulProofResult(context, first, proof.id, revision, siblings);
   return proofFailure(
     updated.code === 'execution_plan_changed' ? 'checklist_write_conflict' : updated.code,
-    `${updated.message} Receipt ${receiptIdentifier} remains available.`,
+    `${updated.message} Receipt ${first.receiptId} remains available.`,
     context.ticketId,
     itemId,
-    proofId,
+    proof.id,
   );
 }
 
@@ -834,6 +917,42 @@ function recordedEvidenceClass(
   return item?.requiredProof === proofId && proof?.qualifiesAs === 'real_boundary'
     ? 'current_revision_real_boundary'
     : 'partial_or_structural';
+}
+
+// A refresh can replace stale receipts from the same reviewed command. It
+// cannot make a new claim for a sibling that never proved its obligation.
+function staleSiblings(
+  context: DeliveryContext,
+  selected: DeliveryChecklistItem,
+  proof: DeliveryProofSpecification,
+) {
+  if (
+    proof.method !== 'command' ||
+    proof.qualifiesAs !== 'real_boundary' ||
+    selected.disposition !== 'complete'
+  )
+    return [];
+  const digest = sha256(JSON.stringify(proof.invocation));
+  const stale = context.items
+    .filter(item => item.requiredProof === proof.id)
+    .filter(item => {
+      if (
+        item.owner !== 'contributor' ||
+        item.disposition !== 'complete' ||
+        item.evidenceClass !== 'current_revision_real_boundary'
+      )
+        return false;
+      const previous = receiptMatchesItem(context, item, receiptId(item));
+      return (
+        previous?.method === 'command' &&
+        provesRequirement(item, previous) &&
+        previous.invocationDigest === digest &&
+        previous.boundary === proof.boundary &&
+        previous.scope === proof.scope &&
+        !contributorEvidence(context, item).satisfied
+      );
+    });
+  return stale.includes(selected) ? stale.filter(item => item !== selected) : [];
 }
 
 export async function recordDeliveryProof(
@@ -854,6 +973,7 @@ export async function recordDeliveryProof(
     reviewLedgerPath: context.ledgerPath,
   });
   if (!subject.ok) return proofFailure(subject.code, subject.message, ticketId, itemId, proofId);
+  const siblings = staleSiblings(context, selected.item, selected.proof);
   const evidence = await runRetainedProof(context, selected.proof, selected.item, subject.revision);
   if ('schemaVersion' in evidence) return evidence;
 
@@ -871,19 +991,13 @@ export async function recordDeliveryProof(
       proofId,
     );
   }
-  const appended = appendProofReceipt(context, itemId, selected.proof, subject.revision, evidence);
-  if (appended.status === 'pending' || appended.receiptId === undefined) {
-    return ledgerWriteFailure();
-  }
-  const updateFailureResult = updatePlanWithReceipt(
+  return recordProofRun(
     context,
-    itemId,
-    proofId,
-    appended.receiptId,
+    [selected.item, ...siblings],
+    selected.proof,
     subject.revision,
+    evidence,
   );
-  if (updateFailureResult !== undefined) return updateFailureResult;
-  return successfulProofResult(context, itemId, proofId, appended.receiptId, subject.revision);
 }
 
 function compatibilityConfirmationResult(input: {
@@ -893,17 +1007,7 @@ function compatibilityConfirmationResult(input: {
   readonly receipt: string;
   readonly reason: string;
 }): CliResult {
-  const command = [
-    'safeword ticket record-delivery-proof',
-    shellQuote(input.ticketId),
-    shellQuote(input.itemId),
-    shellQuote(input.proofId),
-    '--receipt',
-    shellQuote(input.receipt),
-    '--compatible-reason',
-    shellQuote(input.reason),
-    '--confirm-egress',
-  ].join(' ');
+  const command = compatibilityRetryCommand(input);
   const message =
     'The complete contribution diff will leave this machine for the configured external reviewer. Confirm egress to continue.';
   return createResult({
@@ -1122,9 +1226,8 @@ function acceptedCompatibilityResult(input: {
   }
   const result = successfulProofResult(
     context,
-    selected.item.id,
+    { itemId: selected.item.id, receiptId: retained.id },
     selected.proof.id,
-    retained.id,
     retained.producingRevision,
   );
   return {
@@ -1163,13 +1266,13 @@ export async function reuseEarlierDeliveryProof(input: {
     );
   }
   const retained = receiptMatchesItem(context, selected.item, receipt);
-  if (retained === undefined) {
+  if (retained?.proofId !== proofId || !provesRequirement(selected.item, retained)) {
     return proofFailure(
       'proof_receipt_mismatch',
-      `Receipt ${receipt} does not prove item ${itemId} with proof ${proofId}.`,
+      `Receipt ${receipt} does not establish the required proof for ${itemId}. Run ${selected.item.requiredProof} on the current revision.`,
       ticketId,
       itemId,
-      proofId,
+      selected.item.requiredProof,
     );
   }
   const currency = currentDeliveryProofSubject({

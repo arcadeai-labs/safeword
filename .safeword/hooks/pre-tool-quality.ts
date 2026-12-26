@@ -1233,14 +1233,16 @@ if (isCanonicalTicketEdit) {
       rejectionNamesNextStep,
     } = checkStamps(recordedReviewStamps(), projectDirectory, scope);
     if (!gatePhaseAdvance(scope, stamps).ok) {
+      const reviewStep =
+        exitedPhase === 'verify'
+          ? 'Check an existing approval with safeword review status <review-id>. If needed, run safeword review run quality-review on verify.md alone with the code and tests as --context. Record current approval with safeword project runtime write-review-stamp -- --phase verify --review-id <review_id>.'
+          : `Run safeword review run ${reviewKindForPhase(exitedPhase)} on ${leavingReview ? 'the saved feature and test-definitions.md ledger with the scenario context' : 'the phase output'}, then record it with \`safeword project runtime write-review-stamp -- --review-id <review_id> --independence <independence> --author-agent <author_agent> --reviewer-agent <actual_reviewer> --phase ${exitedPhase}\`, taking the values from the review result.`;
       deny(
         newestRejection === undefined
-          ? `Phase "${exitedPhase}" has no independent review stamp — advancing is blocked until a fork review of the phase is logged.`
+          ? `Phase "${exitedPhase}" has no independent review stamp covering the current work.`
           : `Phase "${exitedPhase}" has no independent review stamp that still counts: ${newestRejection}.`,
         [
-          rejectionNamesNextStep
-            ? undefined
-            : `Run safeword review run ${reviewKindForPhase(exitedPhase)} on ${leavingReview ? 'the saved feature and test-definitions.md ledger with the scenario context' : 'the phase output'}, then record it with \`safeword project runtime write-review-stamp -- --review-id <review_id> --independence <independence> --author-agent <author_agent> --reviewer-agent <actual_reviewer> --phase ${exitedPhase}\`, taking the values from the review result.`,
+          rejectionNamesNextStep ? undefined : reviewStep,
           `Stamps were read from ${reviewStampLog()}.`,
         ]
           .filter(Boolean)

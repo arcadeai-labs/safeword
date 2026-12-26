@@ -3,6 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-09-18
 **Ticket:** `PY73VN`
+**Proposed partial supersession:** [Verified final revision](verified-final-revision.md) replaces automatic receipt issuance.
 
 - **What:** Before a supported local agent runs `gh pr ready` or a
   ready-by-default `gh pr create` (including its documented `gh pr new` alias),

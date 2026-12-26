@@ -353,7 +353,7 @@ export class CursorNativeCatalogueActor extends CursorNativeWindowActor {
     const extension = nodePath.join(this.runDirectory, 'extension');
     if (!this.projectDelivery)
       return {
-        packageRoot: extension,
+        installation: extension,
         binding: { extension },
         origin: undefined,
         actionArguments: [
@@ -365,7 +365,10 @@ export class CursorNativeCatalogueActor extends CursorNativeWindowActor {
     const action = this.projectVerificationBinding('beforeShellExecution');
     const stop = this.projectVerificationBinding('stop');
     return {
-      packageRoot: nodePath.join(this.workspace, '.safeword'),
+      installation: {
+        projectHooks: nodePath.join(this.workspace, '.safeword'),
+        cli: nodePath.join(this.projectSource, 'src/cli.ts'),
+      },
       binding: { projectBindings: { beforeShellExecution: action.args, stop: stop.args } },
       origin: action.program,
       actionArguments: action.args,
@@ -706,7 +709,7 @@ export class CursorNativeCatalogueActor extends CursorNativeWindowActor {
     const transport = this.verificationTransport();
     const fixture = await preparePropagationReadiness(
       this.workspace,
-      transport.packageRoot,
+      transport.installation,
       evidence,
       validSetupEvidence,
       this.runDirectory,

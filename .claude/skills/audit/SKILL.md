@@ -14,7 +14,13 @@ Run a diff-scoped code audit. Execute checks and report results by severity.
 
 ## Invocation log
 
-This skill is required before marking a feature ticket done. The line below appends a current-run entry to `skill-invocations.log` under the project namespace root (`.project/`, or legacy `.safeword-project/` where that exists) so the done-gate hook can verify /audit was actually invoked. Claude Code expands the `!` line automatically and passes `${CLAUDE_SESSION_ID}` when available. The helper also resolves Claude remote-container ids from the runtime environment, and on Cursor and Codex the pre-shell hook (beforeShellExecution / PreToolUse) bridges the session id to the helper — so on all three runtimes the fallback runs without hand-picking an id. Hand-writing audit results cannot produce this feature-gate proof.
+For feature delivery, first confirm /verify has finished and saved the passing
+ticket report. Keep the inspected commit fixed through the audit. If verification
+is incomplete, return to it and run a fresh audit afterwards.
+
+Start this audit once. As soon as `[skill-invocation-log] audit ✓` appears, go straight to **Scope**. If the base is unclear, use the known PR base as `SAFEWORD_AUDIT_BASE_REF` throughout. Ask only if the intended branch is genuinely unknown.
+
+Claude Code expands the `!` line automatically and passes `${CLAUDE_SESSION_ID}` when available. The helper also resolves Claude remote-container ids from the runtime environment, and on Cursor and Codex the pre-shell hook (beforeShellExecution / PreToolUse) bridges the session id to the helper.
 
 !`PROJECT_DIR="$(top=$(git rev-parse --show-toplevel 2> /dev/null); if [ -f "$top/.safeword/SAFEWORD.md" ]; then echo "$top"; else echo "${CLAUDE_PROJECT_DIR:-${top:-$PWD}}"; fi)" && bun "$PROJECT_DIR/.safeword/hooks/record-skill-invocation.ts" "$PROJECT_DIR" audit "${CLAUDE_SESSION_ID:-}" || echo "[skill-invocation-log] FAILED - no current-run proof logged"`
 
@@ -28,14 +34,18 @@ PROJECT_DIR="$(
 bun "$PROJECT_DIR/.safeword/hooks/record-skill-invocation.ts" "$PROJECT_DIR" audit "${CLAUDE_SESSION_ID:-}"
 ```
 
-**If the automatic line or fallback prints `[skill-invocation-log] FAILED`, prints `no run identity`, or still does not print `audit ✓`**: a feature ticket can't be marked done without this proof — don't hand-write audit results as a substitute. Report the failure to the user (most likely cause: inline shell execution was denied, the runtime did not expose a usable run identity, or Bun could not run the installed helper) and ask them to resolve it before re-invoking /audit.
+If the fallback still gives `no run identity`, `[skill-invocation-log] FAILED` or no `audit ✓`, a feature ticket can't be marked done without this proof. Report the exact error and what would resolve it. Handwritten results cannot replace the log.
 
 For task, patch, or no-ticket work, this proof isn't required — note it's missing and continue.
 
 ## Scope
 
-Default to the current working tree's change from `origin/main`, falling back to
-local `main`. The shared scope helper prints its exact merge-base SHA and changed
+The invocation captures the feature, inspected commits and verification report.
+Leave that evidence unchanged until the checks finish. Record the outcome in
+**Summary** below. Repeat the audit if the evidence or scope changes.
+
+Use the remote default branch, falling back to an unambiguous `main` or
+`master`. The shared scope helper prints its exact merge-base SHA and changed
 files. Treat that printed list as the audit boundary for every review below.
 
 - Review changed source, tests, agent configuration, documentation, and learning
@@ -48,8 +58,8 @@ files. Treat that printed list as the audit boundary for every review below.
   findings are noise for a feature diff.
 
 Run a **repository audit** only when the user explicitly asks for a full,
-repository-wide, or baseline audit, or when neither `origin/main` nor `main`
-exists. In that mode retain the prior whole-project checks and report the mode
+repository-wide, or baseline audit, or for standalone work without a default
+branch. In that mode retain the prior whole-project checks and report the mode
 prominently. Do not silently widen a Git-aware diff audit.
 
 Run once from the project root. For an explicit full audit set
@@ -288,6 +298,22 @@ Report findings by severity with codes:
 ---
 
 ### Summary
+
+For a feature, run this once from the same project after completing the checks.
+Use `audit-passed` for a pass including warnings, or substitute `audit-failed`
+for a failure. An interrupted audit has no result.
+
+```bash
+PROJECT_DIR="$(
+  top=$(git rev-parse --show-toplevel 2> /dev/null)
+  if [ -f "$top/.safeword/SAFEWORD.md" ]; then echo "$top"; else echo "${CLAUDE_PROJECT_DIR:-${top:-$PWD}}"; fi
+)"
+bun "$PROJECT_DIR/.safeword/hooks/record-skill-invocation.ts" "$PROJECT_DIR" audit-passed "${CLAUDE_SESSION_ID:-}"
+```
+
+The helper records the verdict and appends it to `verify.md`. Add findings in
+your own words below it. Name the inspected commit and merge base once.
+If recording fails, resolve the reported cause before closing.
 
 ```
 Errors: N | Warnings: N | Passed: N
