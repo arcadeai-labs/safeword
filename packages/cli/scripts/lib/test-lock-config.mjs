@@ -25,7 +25,7 @@ export function resolveSafeIntegerEnvironmentVariable(name, fallback, minimum, a
 
 /**
  * Default lock path for one checkout. Only runs in the same checkout share a `dist/` build and
- * package snapshot, so other checkouts and worktrees get their own lock (#9870). Point every
+ * package snapshot, so other checkouts and worktrees get their own lock (#28). Point every
  * checkout at one SAFEWORD_TEST_LOCK_DIR to serialize them machine-wide instead.
  *
  * The native realpath also returns the on-disk letter case; the JS one keeps the caller's casing,

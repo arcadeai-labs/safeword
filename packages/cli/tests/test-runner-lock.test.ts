@@ -861,7 +861,7 @@ describe('package test runner lock (379)', () => {
     };
   }
 
-  // #9870: one session's run must not make a session in another worktree wait and give up.
+  // #28: one session's run must not make a session in another worktree wait and give up.
   it('runs default package test locks in different checkout roots in parallel', async () => {
     const temporaryDirectory = makeTemporaryDirectory();
     const { binaryDirectory, logPath } = await createFakeTestBinaries(temporaryDirectory, 400);
