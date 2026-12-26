@@ -51,19 +51,27 @@ def ensure_auth_image() -> str:
     return tag
 
 
-def login(output: Path) -> None:
+def login(output: Path, *, no_browser: bool = False) -> None:
     image = ensure_auth_image()
     output.parent.mkdir(parents=True, exist_ok=True)
+    use_host_browser = not no_browser and sys.platform == "darwin"
     with TemporaryDirectory(prefix="harbor-agy-login-") as temp:
         stage = Path(temp)
         stage.chmod(0o700)
         wrapper = stage / "run-agy.sh"
         wrapper.write_text(run_agy_script())
         wrapper.chmod(0o755)
-        tty_flags = ["-it"] if sys.stdin.isatty() and sys.stdout.isatty() else ["-i"]
+        url_file = stage / "login-url.txt"
+        login_cmd = (
+            "DISPLAY=:0 /work/run-agy.sh login"
+            if use_host_browser
+            else "/work/run-agy.sh login --no-browser"
+        )
         inner = (
             "set -euo pipefail\n"
-            "/work/run-agy.sh login --no-browser\n"
+            'printf \'#!/bin/sh\\nprintf "%%s\\\\n" "$1" > /work/login-url.txt\\n\' > /usr/local/bin/xdg-open\n'
+            "chmod 755 /usr/local/bin/xdg-open\n"
+            f"{login_cmd}\n"
             "/work/run-agy.sh login --status\n"
             f"tar -C {shlex.quote(AGY_HOME)} "
             "--exclude='.gemini/antigravity-cli/cache' "
@@ -74,21 +82,43 @@ def login(output: Path) -> None:
             f"tar -C {shlex.quote(AGY_HOME)} -cf /work/auth.tar data\n"
             "chmod 600 /work/auth.tar\n"
         )
-        subprocess.run(
+        docker_flags = ["--network", "host"] if use_host_browser else []
+        if not use_host_browser:
+            docker_flags.extend(
+                ["-it"] if sys.stdin.isatty() and sys.stdout.isatty() else ["-i"]
+            )
+        proc = subprocess.Popen(
             [
                 "docker",
                 "run",
                 "--rm",
-                *tty_flags,
+                *docker_flags,
                 "-v",
                 f"{stage}:/work",
                 image,
                 "bash",
                 "-c",
                 inner,
-            ],
-            check=True,
+            ]
         )
+        opened = False
+        try:
+            while proc.poll() is None:
+                if use_host_browser and not opened and url_file.is_file():
+                    url = url_file.read_text().strip()
+                    if url:
+                        subprocess.run(["open", url], check=False)
+                        opened = True
+                try:
+                    proc.wait(timeout=0.25)
+                except subprocess.TimeoutExpired:
+                    pass
+        except BaseException:
+            proc.terminate()
+            proc.wait()
+            raise
+        if proc.returncode != 0:
+            raise subprocess.CalledProcessError(proc.returncode, proc.args)
         pending = output.with_suffix(".tmp")
         pending.write_bytes((stage / "auth.tar").read_bytes())
         pending.chmod(0o600)
@@ -136,13 +166,18 @@ def main() -> None:
     subs = parser.add_subparsers(dest="command", required=True)
     login_cmd = subs.add_parser(
         "login",
-        help="Run agy login --no-browser in Docker and save a 0600 auth archive",
+        help="Sign in to Antigravity inside Docker and save a 0600 auth archive",
     )
     login_cmd.add_argument(
         "output",
         nargs="?",
         type=Path,
         default=Path(os.environ.get("SAFEWORD_EVAL_AGY_AUTH", DEFAULT_AGY_AUTH)),
+    )
+    login_cmd.add_argument(
+        "--no-browser",
+        action="store_true",
+        help="Use manual authorization-code paste instead of localhost browser callback",
     )
     status_cmd = subs.add_parser(
         "status", help="Verify a saved Antigravity Harbor auth archive in Docker"
@@ -156,7 +191,7 @@ def main() -> None:
     args = parser.parse_args()
     try:
         if args.command == "login":
-            login(args.output.expanduser().resolve())
+            login(args.output.expanduser().resolve(), no_browser=args.no_browser)
         else:
             status(args.archive)
     except (OSError, subprocess.CalledProcessError) as error:
