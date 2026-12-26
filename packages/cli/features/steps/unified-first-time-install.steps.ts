@@ -1676,7 +1676,7 @@ Given(
     runInstall(this, ['--agents', 'none']);
     assert.equal(this.result.exitCode, 0, this.result.stderr || this.result.stdout);
     const project = requiredValue(this.projectRoot, 'project root');
-    const managedPath = nodePath.join(project, '.safeword/version');
+    const managedPath = nodePath.join(project, '.safeword/enrolled');
     this.unplannedContent = readFileSync(managedPath, 'utf8');
     rmSync(managedPath);
     runRawCommand(this, ['uninstall', '--agents', 'none']);

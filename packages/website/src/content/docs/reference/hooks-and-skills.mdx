@@ -42,7 +42,7 @@ Hooks run automatically at key moments. You don't invoke them—they work in the
 
     | When                  | What happens |
     | --------------------- | ------------ |
-    | Session starts        | Checks Bun, prepares missing dependencies, tells the agent to read `SAFEWORD.md` first (again after compaction), reports the version, checks lint config, and re-injects context after compaction |
+    | Session starts        | Checks Bun, reports missing or stale dependencies and inactive Husky hooks, tells the agent to read `SAFEWORD.md` first (again after compaction), reports the version, checks lint config, and re-injects context after compaction |
     | You submit a prompt   | Handles scenario approval handoff, reminds the agent to ask questions, and nudges pending retro filing |
     | Before a file edit    | Enforces phase, TDD, LOC, review, and done gates; asks before changing protected quality config |
     | Before a Bash command | Enforces the same gates plus dependency readiness; repairs a flipped `core.bare` and warns before switching to a stale branch |
@@ -63,6 +63,7 @@ Hooks run automatically at key moments. You don't invoke them—they work in the
     If you also use other agents here, list them in the same command.
     Safeword installs the shared plugin and its Grok Build extension in your user profile.
     Installation leaves existing `.cursor/` files alone.
+    At session start, Safeword can tell the agent about a newer release. It leaves upgrades and commits to you.
 
     A successful installation confirms the files are in place. Native protection remains
     unverified until the host demonstrates that it runs the hooks.

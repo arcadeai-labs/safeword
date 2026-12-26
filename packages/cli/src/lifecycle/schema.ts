@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs';
+import nodePath from 'node:path';
+
 import { schemaForClaudeDelivery } from '../claude-plugin/delivery-schema.js';
 import { schemaForCodexDelivery } from '../codex-plugin/delivery-schema.js';
 import { legacyCodexEventIsViable } from '../codex-plugin/legacy-authority.js';
@@ -11,7 +14,8 @@ import {
   schemaForProjectSurfaces,
   schemaForSharedAgentRuntime,
 } from '../schema.js';
-import { PROJECT_HANDBOOK_PATH } from '../utils/configured-paths.js';
+import { REMOTE_WORKFLOW_PATH } from '../test-execution/remote-workflow-state.js';
+import { PROJECT_HANDBOOK_PATH, PROJECT_VERSION_PATH } from '../utils/configured-paths.js';
 
 function isLegacyClaudePath(path: string): boolean {
   return path === '.claude' || path.startsWith('.claude/');
@@ -89,11 +93,11 @@ function retainedHostUninstallSchema(
 }
 
 /**
- * Only project-delivered hosts read the project handbook copy: Cursor rules and
- * hooks, and legacy Claude or Codex project hooks. Native plugins ship their own
- * handbook and never fall back to this copy.
+ * Only project-delivered hosts read the project's handbook copy and version file:
+ * Cursor rules and hooks, and legacy Claude or Codex project hooks. Native plugins
+ * ship their own handbook and version and never fall back to these.
  */
-function projectHandbookNeeded(
+function projectDeliveryActive(
   cwd: string,
   selected: ReadonlySet<string>,
   legacyClaudeInstalled: boolean,
@@ -105,14 +109,17 @@ function projectHandbookNeeded(
   );
 }
 
-/** Retire the project handbook copy where no host reads it, so it cannot go stale. */
-function withoutUnreadProjectHandbook(schema: SafewordSchema): SafewordSchema {
+/** Retire the handbook copy and version file where nothing reads them, so neither goes stale. */
+function withoutUnreadProjectFiles(cwd: string, schema: SafewordSchema): SafewordSchema {
+  // An installed cloud test workflow reads the version file to pick its Safeword.
+  const versionRead = existsSync(nodePath.join(cwd, REMOTE_WORKFLOW_PATH));
+  const unread = [PROJECT_HANDBOOK_PATH, ...(versionRead ? [] : [PROJECT_VERSION_PATH])];
   return {
     ...schema,
     ownedFiles: Object.fromEntries(
-      Object.entries(schema.ownedFiles).filter(([path]) => path !== PROJECT_HANDBOOK_PATH),
+      Object.entries(schema.ownedFiles).filter(([path]) => !unread.includes(path)),
     ),
-    deprecatedFiles: [...schema.deprecatedFiles, PROJECT_HANDBOOK_PATH],
+    deprecatedFiles: [...schema.deprecatedFiles, ...unread],
   };
 }
 
@@ -150,7 +157,7 @@ export function projectLifecycleSchema(
   const lifecycleSchema = withSelectedOwnedPaths(
     schemaForSharedAgentRuntime(surfaceSchema, sharedRuntimeNeeded(selected, legacyClaudeActive)),
   );
-  return operation === 'uninstall' || projectHandbookNeeded(cwd, selected, legacyClaudeInstalled)
+  return operation === 'uninstall' || projectDeliveryActive(cwd, selected, legacyClaudeInstalled)
     ? lifecycleSchema
-    : withoutUnreadProjectHandbook(lifecycleSchema);
+    : withoutUnreadProjectFiles(cwd, lifecycleSchema);
 }

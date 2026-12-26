@@ -17,7 +17,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { convergeSetup } from '../../src/lifecycle/project-install.js';
 import { SAFEWORD_SCHEMA } from '../../src/schema.js';
 import { executeNamespaceMigration } from '../../src/utils/namespace-migration.js';
-import { VERSION } from '../../src/version.js';
 import { createTemporaryDirectory, runCliWithoutInstall } from '../helpers.js';
 import { installFakeCodexRuntime } from '../helpers/fake-codex-runtime.js';
 
@@ -188,7 +187,7 @@ describe('convergent setup', () => {
     expect(initialSetup.exitCode).toBe(0);
 
     const configPath = nodePath.join(directory, '.safeword/config.json');
-    const missingManagedFile = nodePath.join(directory, '.safeword/version');
+    const missingManagedFile = nodePath.join(directory, '.safeword/enrolled');
     const malformedConfig = `${JSON.stringify({
       ...JSON.parse(readFileSync(configPath, 'utf8')),
       publicRetrospectiveCollection: 'off',
@@ -678,9 +677,8 @@ describe('convergent setup', () => {
       state: 'changed',
       errors: [],
     });
-    expect(readFileSync(nodePath.join(directory, '.safeword/version'), 'utf8').trim()).toBe(
-      VERSION,
-    );
+    // The repair unblocks the install, which then retires the file: no host here reads it.
+    expect(existsSync(nodePath.join(directory, '.safeword/version'))).toBe(false);
   });
 
   it('does not let version repair bypass a valid newer project marker', async () => {
@@ -822,7 +820,7 @@ describe('convergent setup', () => {
         files: expect.arrayContaining([{ kind: 'update', target: '.safeword/version' }]),
       },
     });
-    expect(readFileSync(projectVersion, 'utf8').trim()).toBe(VERSION);
+    expect(existsSync(projectVersion)).toBe(false);
     expect(readFileSync(externalVersion, 'utf8')).toBe('garbage');
   });
 

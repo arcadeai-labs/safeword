@@ -1100,7 +1100,13 @@ export function runLintHook(
   return spawnSync('bun', [nodePath.join(testCliRoot, 'templates/hooks/post-tool-lint.ts')], {
     input: hookInput,
     cwd: projectDirectory,
-    env: { ...process.env, ...environment, CLAUDE_PROJECT_DIR: projectDirectory },
+    env: {
+      ...process.env,
+      // As the plugin's dispatcher does, so the hook runs this checkout's CLI.
+      SAFEWORD_PLUGIN_CLI: testCliPath,
+      ...environment,
+      CLAUDE_PROJECT_DIR: projectDirectory,
+    },
     encoding: 'utf8',
     timeout: 30_000,
     killSignal: 'SIGKILL',
@@ -1140,7 +1146,7 @@ export function assertLintHookSucceeded(result: SpawnSyncReturns<string>): strin
 /**
  * Check if cargo is installed
  */
-function isCargoInstalled(): boolean {
+export function isCargoInstalled(): boolean {
   return isCommandAvailable('cargo');
 }
 

@@ -1,26 +1,17 @@
-import { execFileSync as nodeExecFileSync, execSync as nodeExecSync } from 'node:child_process';
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import nodePath from 'node:path';
 
 import { isDogfoodRepo } from './dogfood.js';
-import {
-  clearUpgradeFailures,
-  MAX_UPGRADE_ATTEMPTS,
-  recordUpgradeFailure,
-  releaseAgeStatus,
-  shouldAttemptUpgrade,
-  type UpdateCache,
-} from './update-cache.js';
+import { releaseAgeStatus, type UpdateCache } from './update-cache.js';
 import { bumpType, upgradeDecision } from './version.js';
-import { projectEnvironment } from './project-directory.js';
+import { packageSafewordVersion } from './safeword-cli.js';
 
 export const CHECK_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 3000;
 
 export type AutoUpgradeOutcome =
-  | { kind: 'skipped'; reason: string }
-  | { kind: 'notify'; message: string }
-  | { kind: 'applied'; message: string }
-  | { kind: 'failure-cap'; message: string };
+  { kind: 'skipped'; reason: string } | { kind: 'notify'; message: string };
 
 export interface HookProcessResponse {
   exitCode: number;
@@ -28,76 +19,12 @@ export interface HookProcessResponse {
   stderr?: string;
 }
 
-type ExecOptions = {
-  cwd: string;
-  encoding: 'utf8';
-  maxBuffer: number;
-  stdio?: 'pipe';
-  env?: NodeJS.ProcessEnv;
-};
-
-export type ExecSyncLike = (command: string, options: ExecOptions) => string;
-export type ExecFileSyncLike = (
-  command: string,
-  args: readonly string[],
-  options: ExecOptions,
-) => string;
-
-export type SafewordFileFilter = (
-  changedFiles: readonly string[],
-  untrackedFiles: readonly string[],
-) => readonly string[];
-
-export interface RollbackSafewordFilesOptions {
-  projectDir: string;
-  changedFiles: readonly string[];
-  untrackedFiles: readonly string[];
-  stagedFiles?: readonly string[];
-  filterSafewordFiles: SafewordFileFilter;
-  execFileSync?: ExecFileSyncLike;
-}
-
 export interface RunAutoUpgradeOptions {
   projectDir: string;
-  filterSafewordFiles: SafewordFileFilter;
   env?: NodeJS.ProcessEnv;
   now?: () => number;
   fetchLatestFromNpm?: () => Promise<UpdateCache | undefined>;
-  execSync?: ExecSyncLike;
-  execFileSync?: ExecFileSyncLike;
   dogfoodRepo?: (projectDir: string) => boolean;
-}
-
-function defaultExecSync(command: string, options: ExecOptions): string {
-  return nodeExecSync(command, options) as string;
-}
-
-function defaultExecFileSync(
-  command: string,
-  args: readonly string[],
-  options: ExecOptions,
-): string {
-  return nodeExecFileSync(command, [...args], options) as string;
-}
-
-function splitGitList(output: string): string[] {
-  return output
-    .trim()
-    .split('\n')
-    .map(line => line.trim())
-    .filter(Boolean);
-}
-
-function listChangedFiles(execSync: ExecSyncLike, execOptions: ExecOptions): string[] {
-  return splitGitList(execSync('git diff --name-only', execOptions));
-}
-
-function listStagedFiles(execSync: ExecSyncLike, execOptions: ExecOptions): string[] {
-  return splitGitList(execSync('git diff --cached --name-only', execOptions));
-}
-
-function listUntrackedFiles(execSync: ExecSyncLike, execOptions: ExecOptions): string[] {
-  return splitGitList(execSync('git ls-files --others --exclude-standard', execOptions));
 }
 
 /**
@@ -162,9 +89,13 @@ async function loadOrRefreshCache(
   const fetched = await fetchLatest();
   if (!fetched) return cache;
 
-  const merged: UpdateCache = { ...cache, ...fetched };
-  writeCacheAtomic(cachePath, merged, now);
-  return merged;
+  try {
+    mkdirSync(nodePath.dirname(cachePath), { recursive: true });
+    writeCacheAtomic(cachePath, fetched, now);
+  } catch {
+    // An unwritable user cache should not suppress a valid notice.
+  }
+  return fetched;
 }
 
 function isAutoUpgradeDisabled(safewordDir: string, env: NodeJS.ProcessEnv): boolean {
@@ -178,13 +109,6 @@ function isAutoUpgradeDisabled(safewordDir: string, env: NodeJS.ProcessEnv): boo
   } catch {
     return false;
   }
-}
-
-function noticeOutcome(
-  kind: 'notify' | 'applied' | 'failure-cap',
-  message: string,
-): AutoUpgradeOutcome {
-  return { kind, message };
 }
 
 export function toClaudeAutoUpgradeResponse(outcome: AutoUpgradeOutcome): HookProcessResponse {
@@ -227,59 +151,12 @@ export function toCodexSessionStartResponse({
   return { exitCode: 0, stdout: `${JSON.stringify(output)}\n` };
 }
 
-export function rollbackSafewordManagedFiles({
-  projectDir,
-  changedFiles,
-  untrackedFiles,
-  stagedFiles = [],
-  filterSafewordFiles,
-  execFileSync = defaultExecFileSync,
-}: RollbackSafewordFilesOptions): string[] {
-  const changedOrStagedFiles = [...new Set([...changedFiles, ...stagedFiles])];
-  const filesToRollback = [
-    ...new Set([...filterSafewordFiles(changedOrStagedFiles, untrackedFiles)]),
-  ];
-  if (filesToRollback.length === 0) return [];
-
-  const changedOrStagedSet = new Set(changedOrStagedFiles);
-  const untrackedSet = new Set(untrackedFiles);
-  const resetFiles = filesToRollback.filter(file => changedOrStagedSet.has(file));
-  const cleanFiles = filesToRollback.filter(
-    file => untrackedSet.has(file) || (stagedFiles.includes(file) && !changedFiles.includes(file)),
-  );
-
-  const execOptions: ExecOptions = {
-    cwd: projectDir,
-    encoding: 'utf8',
-    maxBuffer: 50 * 1024 * 1024,
-    stdio: 'pipe',
-  };
-
-  if (resetFiles.length > 0) {
-    execFileSync('git', ['reset', '--', ...resetFiles], execOptions);
-  }
-  for (const file of resetFiles) {
-    try {
-      execFileSync('git', ['checkout', '--', file], execOptions);
-    } catch {
-      // A staged added file has no HEAD version; cleanFiles removes it below.
-    }
-  }
-  if (cleanFiles.length > 0) {
-    execFileSync('git', ['clean', '-f', '--', ...cleanFiles], execOptions);
-  }
-
-  return filesToRollback;
-}
-
+// Retain the installed hook's entry point, but never change the project at startup.
 export async function runAutoUpgrade({
   projectDir,
-  filterSafewordFiles,
   env = process.env,
   now = Date.now,
   fetchLatestFromNpm = () => fetchLatestSafewordFromNpm(now),
-  execSync = defaultExecSync,
-  execFileSync = defaultExecFileSync,
   dogfoodRepo = isDogfoodRepo,
 }: RunAutoUpgradeOptions): Promise<AutoUpgradeOutcome> {
   const safewordDir = `${projectDir}/.safeword`;
@@ -299,9 +176,13 @@ export async function runAutoUpgrade({
   const versionPath = `${safewordDir}/version`;
   const currentVersion = existsSync(versionPath)
     ? readFileSync(versionPath, 'utf8').trim()
-    : '0.0.0';
+    : (packageSafewordVersion(projectDir) ?? '0.0.0');
 
-  const cachePath = `${safewordDir}/.update-cache.json`;
+  const cacheRoot =
+    env.XDG_CACHE_HOME && nodePath.isAbsolute(env.XDG_CACHE_HOME)
+      ? env.XDG_CACHE_HOME
+      : nodePath.join(env.HOME || homedir(), '.cache');
+  const cachePath = nodePath.join(cacheRoot, 'safeword', 'update.json');
   const cache = (await loadOrRefreshCache(cachePath, now, fetchLatestFromNpm)) ?? {};
   const latest = cache.latestVersion;
   if (!latest) {
@@ -319,108 +200,14 @@ export async function runAutoUpgrade({
     return { kind: 'skipped', reason: 'latest is not newer' };
   }
 
-  if (decision === 'notify') {
-    return noticeOutcome(
-      'notify',
-      `v${latest} available (${bump}) — run \`bunx safeword@${latest} install\` to update`,
-    );
+  if (bump !== 'major') {
+    const age = releaseAgeStatus(cache.publishedAt, now());
+    if (age.state === 'unknown' || age.state === 'cooling') {
+      return { kind: 'skipped', reason: `release age ${age.state}` };
+    }
   }
-
-  if (!shouldAttemptUpgrade(cache, latest)) {
-    return { kind: 'skipped', reason: 'failure cap already reached' };
-  }
-
-  const ageStatus = releaseAgeStatus(cache.publishedAt, now());
-  if (ageStatus.state === 'unknown' || ageStatus.state === 'cooling') {
-    return { kind: 'skipped', reason: `release age ${ageStatus.state}` };
-  }
-
-  const execOptions: ExecOptions = {
-    cwd: projectDir,
-    encoding: 'utf8',
-    maxBuffer: 50 * 1024 * 1024,
+  return {
+    kind: 'notify',
+    message: `Safeword v${latest} available (${bump}). Tell the user they can run \`bunx safeword@${latest} install\` to update. Only update if requested.`,
   };
-
-  function gitOk(args: string): boolean {
-    try {
-      execSync(`git ${args}`, { ...execOptions, stdio: 'pipe' });
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  try {
-    const status = execSync('git status --porcelain', execOptions).trim();
-    if (status) {
-      return { kind: 'skipped', reason: 'dirty working tree' };
-    }
-  } catch {
-    return { kind: 'skipped', reason: 'not a git repository' };
-  }
-
-  if (!gitOk('symbolic-ref -q HEAD') || gitOk('rev-parse -q --verify MERGE_HEAD')) {
-    return { kind: 'skipped', reason: 'unsafe git state' };
-  }
-
-  try {
-    // The CLI still picks its project from CLAUDE_PROJECT_DIR when set, which
-    // stays at the launch checkout in a worktree session: point it at the
-    // project this hook resolved, or the upgrade lands in the wrong checkout.
-    execFileSync('bunx', [`safeword@${latest}`, 'install'], {
-      ...execOptions,
-      stdio: 'pipe',
-      env: projectEnvironment(projectDir, env),
-    });
-
-    const changedFiles = listChangedFiles(execSync, execOptions);
-    const untrackedFiles = listUntrackedFiles(execSync, execOptions);
-    const filesToStage = [...filterSafewordFiles(changedFiles, untrackedFiles)];
-
-    if (filesToStage.length > 0) {
-      execFileSync('git', ['add', ...filesToStage], execOptions);
-      execFileSync(
-        'git',
-        ['commit', '-m', `chore: safeword auto-upgrade v${currentVersion} → v${latest}`],
-        { ...execOptions, stdio: 'pipe' },
-      );
-    }
-  } catch {
-    try {
-      const changedFiles = listChangedFiles(execSync, execOptions);
-      const stagedFiles = listStagedFiles(execSync, execOptions);
-      const untrackedFiles = listUntrackedFiles(execSync, execOptions);
-      rollbackSafewordManagedFiles({
-        projectDir,
-        changedFiles,
-        stagedFiles,
-        untrackedFiles,
-        filterSafewordFiles,
-        execFileSync,
-      });
-    } catch {
-      // Best-effort rollback: preserve the original failure handling below.
-    }
-
-    const failure = recordUpgradeFailure(cache, latest);
-    writeCacheAtomic(cachePath, failure.cache, now);
-
-    if (failure.reachedCap) {
-      return noticeOutcome(
-        'failure-cap',
-        `auto-upgrade to v${latest} failed ${MAX_UPGRADE_ATTEMPTS}× — run \`bunx safeword@${latest} install\` manually, or disable with \`autoUpgrade: false\` in .safeword/config.json`,
-      );
-    }
-    return { kind: 'skipped', reason: 'upgrade failed below failure cap' };
-  }
-
-  try {
-    if (cache.failedAttempts) {
-      writeCacheAtomic(cachePath, clearUpgradeFailures(cache), now);
-    }
-  } catch {
-    // The upgrade already succeeded; failure-state cleanup is best effort.
-  }
-
-  return noticeOutcome('applied', `Auto-upgraded v${currentVersion} → v${latest}`);
 }

@@ -11,7 +11,6 @@ import {
   utimesSync,
   writeFileSync,
   type Dirent,
-  type Stats,
 } from 'node:fs';
 import nodePath from 'node:path';
 
@@ -352,7 +351,10 @@ export function dependencyInputFingerprint(projectDirectory: string, plan: Depen
   return hash.digest('hex');
 }
 
-export function getDependencyReadiness(projectDirectory: string): DependencyReadiness {
+export function getDependencyReadiness(
+  projectDirectory: string,
+  { readOnly = false }: { readOnly?: boolean } = {},
+): DependencyReadiness {
   const plan = detectDependencyPlan(projectDirectory);
   if (plan === undefined) {
     return {
@@ -376,9 +378,7 @@ export function getDependencyReadiness(projectDirectory: string): DependencyRead
     };
   }
 
-  // Settle sentinels before reading the marker: an accepted one becomes it.
-  const sentinelAccepted = settleReinstallSentinels(projectDirectory, plan, fingerprint);
-  const marker = readInstallMarker(projectDirectory, plan);
+  const marker = resolveInstallMarker(projectDirectory, plan, fingerprint, readOnly);
   const failedStateSuperseded =
     previousState?.status === 'failed' &&
     previousState.reason === 'install_artifact_stale' &&
@@ -386,7 +386,7 @@ export function getDependencyReadiness(projectDirectory: string): DependencyRead
 
   // A matching marker is proof that a later install completed successfully.
   // Let that proof supersede durable failure state left by an earlier attempt.
-  if (sentinelAccepted || marker === fingerprint) {
+  if (marker === fingerprint) {
     return {
       status: 'ready',
       reason: 'install_artifact_current',
@@ -454,16 +454,7 @@ export function readDependencyBootstrapConfig(projectDirectory: string): Depende
   };
 }
 
-/**
- * Whether a trusted project's SessionStart should auto-install dependencies for this readiness
- * status. A `missing` install artifact (no `node_modules` — e.g. a fresh git
- * worktree) is bootstrapped UNCONDITIONALLY: the worktree is unusable and a
- * commit would bypass the husky guard chain (lint-staged can't resolve its
- * tools), so install regardless of the `autoInstall` opt-in. The opt-in still
- * governs the softer `stale` re-install (deps present but inputs changed).
- * Claude and Codex both load repo-owned SessionStart hooks only after the user
- * trusts the project, so this never installs from an untrusted checkout. (JNVP4W)
- */
+/** Explicit bootstrap installs missing dependencies and respects the opt-in for stale ones. */
 export function shouldBootstrapDependencies(
   status: DependencyReadinessStatus,
   autoInstall: boolean,
@@ -475,8 +466,7 @@ export function shouldBootstrapDependencies(
 
 /**
  * Reconcile dependency readiness without assuming a host hook protocol.
- * Host adapters decide how to surface the typed result: Claude emits
- * SessionStart JSON, while Codex/local setup uses plain output and exit status.
+ * Only explicit setup should call this. Session start uses read-only readiness.
  */
 export function bootstrapDependencies(projectDirectory: string): DependencyBootstrapResult {
   let readiness = getDependencyReadiness(projectDirectory);
@@ -765,40 +755,37 @@ function clearReinstallSentinels(projectDirectory: string, plan: DependencyPlan)
  * `rm -f <marker> && touch <artifact>`, which host command policies reject
  * (#5188, #5647).
  *
- * Every readiness check settles all sentinels at once, so none outlives the
- * tree state it vouched for (a later checkout, a failed bootstrap, an A → B → A
- * change): a matching sentinel becomes the content marker, which clears the
- * rest; otherwise all are discarded. Discarding restores the artifact's mtime so
- * the removal cannot satisfy the marker-less mtime fallback. A bootstrap checks
- * readiness before it installs, so no sentinel survives into its attempt.
+ * Startup observes the same evidence as a guard without consuming it. Across
+ * branch changes multiple sentinels may survive. Only a single matching one
+ * proves which inputs were installed. A guard records a mismatch before clearing
+ * conflicts so an older marker or a fresh directory mtime cannot revive them.
  */
-function settleReinstallSentinels(
+function resolveInstallMarker(
   projectDirectory: string,
   plan: DependencyPlan,
   fingerprint: string,
-): boolean {
+  readOnly: boolean,
+): string | undefined {
   const artifactPath = nodePath.join(projectDirectory, plan.installArtifact);
   const sentinels = listReinstallSentinels(artifactPath);
-  if (sentinels.length === 0) return false;
+  if (sentinels.length === 0) return readInstallMarker(projectDirectory, plan);
 
-  if (sentinels.includes(reinstallSentinelFilename(fingerprint))) {
+  const matches = sentinels.length === 1 && sentinels[0] === reinstallSentinelFilename(fingerprint);
+  const marker = matches ? fingerprint : 'stale';
+  if (readOnly) return marker;
+  if (matches) {
     stampInstallMarker(projectDirectory, plan, fingerprint);
-    return true;
+    return fingerprint;
   }
 
-  let artifactStat: Stats | undefined;
   try {
-    artifactStat = statSync(artifactPath);
+    const previous = statSync(artifactPath);
+    stampInstallMarker(projectDirectory, plan, marker);
+    utimesSync(artifactPath, previous.atime, previous.mtime);
   } catch {
-    return false;
+    // A failed write leaves the conflicting evidence in place for the next check.
   }
-  removeReinstallSentinels(artifactPath, sentinels);
-  try {
-    utimesSync(artifactPath, artifactStat.atime, artifactStat.mtime);
-  } catch {
-    // Best-effort: a failed restore can only make the mtime fallback newer.
-  }
-  return false;
+  return marker;
 }
 
 function listReinstallSentinels(artifactPath: string): string[] {
@@ -1483,16 +1470,20 @@ export function readGitHooksPath(cwd: string): string {
   return result.status === 0 ? result.stdout.trim() : '';
 }
 
-export function wireGitHooksIfNeeded(cwd: string): void {
+export function gitHooksWiringDecision(cwd: string): GitHooksWiringDecision {
   const committedHookExists = existsSync(nodePath.join(cwd, COMMITTED_HOOKS_DIR, 'pre-commit'));
   const currentHooksPath = readGitHooksPath(cwd);
   const currentHooksPathActive =
     currentHooksPath !== '' && existsSync(nodePath.resolve(cwd, currentHooksPath, 'pre-commit'));
-  const decision = decideGitHooksWiring({
+  return decideGitHooksWiring({
     committedHookExists,
     currentHooksPath,
     currentHooksPathActive,
   });
+}
+
+export function wireGitHooksIfNeeded(cwd: string): void {
+  const decision = gitHooksWiringDecision(cwd);
   if (decision.action !== 'wire' || decision.hooksPath === undefined) return;
   spawnSync('git', ['config', 'core.hooksPath', decision.hooksPath], { cwd, stdio: 'ignore' });
 }
