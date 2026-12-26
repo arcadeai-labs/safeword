@@ -40,7 +40,12 @@ import {
 import { evaluateCriteriaGate, evaluateJtbdGate } from './lib/jtbd.ts';
 import { hasInspirationActivationCandidate } from './lib/inspiration.ts';
 import { classifyAnnotation, isValidSha, isValidSkipReason } from './lib/parse-annotation.ts';
-import { classifyPrReadinessCommand, evaluatePrReadiness } from './lib/pr-readiness-guard.ts';
+import {
+  classifyPrReadinessCommand,
+  evaluatePrReadiness,
+  type PrReadinessVerdict,
+  prReadinessTargets,
+} from './lib/pr-readiness-guard.ts';
 import {
   detectPhaseAdvance,
   gatePhaseAdvance,
@@ -76,6 +81,7 @@ import {
   canonicalEditTarget,
   isTestFile,
   resolveLaunchDirectory,
+  resolveProjectDirectory,
   resolveToolProjectDirectory,
 } from './lib/project-directory.ts';
 import { reviewKindForPhase } from './lib/review-receipt.ts';
@@ -602,14 +608,35 @@ if (tool === 'Bash') {
     hasSafewordProjectMarker(projectDirectory) &&
     classifyPrReadinessCommand(command) === 'ready'
   ) {
-    const readiness = evaluatePrReadiness(projectDirectory, input.session_id);
-    if (!readiness.ok) {
+    // Judge each checkout the command targets — the PR's worktree — not the shell's.
+    const targets = prReadinessTargets(
+      command,
+      nodePath.resolve(launchProjectDirectory, input.cwd ?? '.'),
+    );
+    for (const target of targets) {
+      const readinessDirectory =
+        'directory' in target
+          ? resolveProjectDirectory({
+              launchDirectory: launchProjectDirectory,
+              cwd: target.directory,
+            })
+          : projectDirectory;
+      let readiness: PrReadinessVerdict = { ok: true };
+      if ('missingBranch' in target) {
+        readiness = {
+          ok: false,
+          reason: `No local worktree has the pull request's branch ${target.missingBranch} checked out, so its delivery evidence cannot be checked. Check out and verify that branch, then retry.`,
+        };
+      } else if (hasSafewordProjectMarker(readinessDirectory)) {
+        readiness = evaluatePrReadiness(readinessDirectory, input.session_id);
+      }
+      if (readiness.ok) continue;
       const checkoutContext =
         process.env.SAFEWORD_AGENT_RUNTIME === 'codex'
           ? [
               '',
               '',
-              `Readiness checkout: ${projectDirectory}`,
+              `Readiness checkout: ${readinessDirectory}`,
               `Hook cwd: ${input.cwd ?? '(not supplied)'}`,
               "Codex supplies the session directory to this hook; a shell tool's separate workdir may be absent. If this checkout differs from the intended PR worktree, start or resume a Codex session rooted in the intended PR worktree, then retry. Keep tickets and readiness evidence in their own checkout.",
             ].join('\n')

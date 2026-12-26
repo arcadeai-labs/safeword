@@ -1,7 +1,7 @@
 /** Integration proof for the local Ready boundary (ticket PY73VN). */
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import nodePath from 'node:path';
 import process from 'node:process';
 
@@ -322,8 +322,13 @@ function runClaudeHookFromLaunch(
   hook: string,
   launchDirectory: string,
   input: Record<string, unknown>,
+  extraEnvironment: NodeJS.ProcessEnv = {},
 ): ClaudeHookOutput {
-  const environment: NodeJS.ProcessEnv = { ...process.env, CLAUDE_PROJECT_DIR: launchDirectory };
+  const environment: NodeJS.ProcessEnv = {
+    ...process.env,
+    ...extraEnvironment,
+    CLAUDE_PROJECT_DIR: launchDirectory,
+  };
   delete environment.SAFEWORD_PLUGIN_CLI;
   const result = spawnSync('bun', [hook], {
     cwd: launchDirectory,
@@ -455,6 +460,153 @@ describe('pull-request readiness from a session inside a nested worktree', () =>
 
     expectDenied('Claude Code', output);
     expect(denialReason('Claude Code', output)).toContain('implementation');
+  });
+});
+
+/** A `gh` stub that answers `gh pr view` with the pull request's branch and head commit. */
+function stubGhPath(branch: string, head = '0'.repeat(40)): string {
+  const directory = createTemporaryDirectory();
+  temporaryDirectories.push(directory);
+  writeTestFile(
+    directory,
+    'gh',
+    `#!/bin/sh\nif [ "$1 $2" = "pr view" ]; then echo "${branch} ${head}"; exit 0; fi\nexit 1\n`,
+  );
+  chmodSync(nodePath.join(directory, 'gh'), 0o755);
+  return `${directory}${nodePath.delimiter}${process.env.PATH ?? ''}`;
+}
+
+function runReadyCommandFromLaunch(
+  session: WorktreeSession,
+  command: string,
+  extraEnvironment: NodeJS.ProcessEnv = {},
+  shellDirectory = session.launchDirectory,
+): ClaudeHookOutput {
+  // By default the shell stays in the launch checkout, whose own ticket is unfinished.
+  return runClaudeHookFromLaunch(
+    PRE_TOOL_QUALITY,
+    session.launchDirectory,
+    {
+      cwd: shellDirectory,
+      hook_event_name: 'PreToolUse',
+      tool_name: 'Bash',
+      tool_input: { command },
+    },
+    extraEnvironment,
+  );
+}
+
+describe('pull-request readiness for a command aimed at another worktree', () => {
+  it('allows Ready when the command changes into a verified worktree', () => {
+    const session = worktreeSession();
+    closeTicketInWorktree(session);
+
+    const output = runReadyCommandFromLaunch(
+      session,
+      `cd '${session.worktreeDirectory}' && gh pr ready`,
+    );
+
+    expect(output).toEqual({});
+  });
+
+  it('denies Ready when the command changes into a worktree whose ticket is unfinished', () => {
+    const session = worktreeSession();
+
+    const output = runReadyCommandFromLaunch(
+      session,
+      `cd '${session.worktreeDirectory}' && gh pr ready`,
+    );
+
+    expectDenied('Claude Code', output);
+    expect(denialReason('Claude Code', output)).toContain('implementation');
+  });
+
+  it('allows Ready for a branch checked out in a verified worktree', () => {
+    const session = worktreeSession();
+    closeTicketInWorktree(session);
+
+    const output = runReadyCommandFromLaunch(session, 'gh pr ready wt');
+
+    expect(output).toEqual({});
+  });
+
+  it('denies Ready for a branch checked out in a worktree whose ticket is unfinished', () => {
+    const session = worktreeSession();
+
+    const output = runReadyCommandFromLaunch(session, 'gh pr ready wt');
+
+    expectDenied('Claude Code', output);
+  });
+
+  it('allows Ready for a PR number whose head branch is checked out in a verified worktree', () => {
+    const session = worktreeSession();
+    closeTicketInWorktree(session);
+
+    const output = runReadyCommandFromLaunch(session, 'gh pr ready 9882', {
+      PATH: stubGhPath('wt'),
+    });
+
+    expect(output).toEqual({});
+  });
+
+  it.each(['gh pr ready 9882', 'gh pr ready elsewhere'])(
+    'allows %s from a verified worktree at the PR head with no branch checked out',
+    command => {
+      const session = worktreeSession();
+      closeTicketInWorktree(session);
+      const git = (...arguments_: string[]): string =>
+        execFileSync('git', arguments_, {
+          cwd: session.worktreeDirectory,
+          encoding: 'utf8',
+          stdio: 'pipe',
+        }).trim();
+      git('checkout', '--detach');
+
+      const output = runReadyCommandFromLaunch(
+        session,
+        command,
+        { PATH: stubGhPath('elsewhere', git('rev-parse', 'HEAD')) },
+        session.worktreeDirectory,
+      );
+
+      expect(output).toEqual({});
+    },
+  );
+
+  it('allows opening a ready pull request from a verified worktree whatever its title', () => {
+    const session = worktreeSession();
+    closeTicketInWorktree(session);
+
+    const output = runReadyCommandFromLaunch(
+      session,
+      `cd '${session.worktreeDirectory}' && gh pr create --title change --body description`,
+    );
+
+    expect(output).toEqual({});
+  });
+
+  it('denies a command that also marks an unfinished checkout Ready', () => {
+    const session = worktreeSession();
+    closeTicketInWorktree(session);
+
+    const output = runReadyCommandFromLaunch(
+      session,
+      `gh pr ready wt && cd '${session.launchDirectory}' && gh pr ready`,
+    );
+
+    expectDenied('Claude Code', output);
+    expect(denialReason('Claude Code', output)).toContain('implementation');
+  });
+
+  it('denies Ready for a PR number whose head branch has no local worktree', () => {
+    const session = worktreeSession();
+    closeTicketInWorktree(session);
+
+    const output = runReadyCommandFromLaunch(session, 'gh pr ready 9882', {
+      PATH: stubGhPath('elsewhere'),
+    });
+
+    expectDenied('Claude Code', output);
   });
 });
 
