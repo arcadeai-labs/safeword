@@ -34,6 +34,7 @@ def messages(agent: Path, host: str) -> dict[str, dict[str, Any]]:
             line.split()
             for line in path.with_suffix(".timings").read_text().splitlines()
         )
+        buffers: dict[int, list[str]] = {}
         for number, event in trace_events(path):
             texts = []
             if (
@@ -52,6 +53,30 @@ def messages(agent: Path, host: str) -> dict[str, dict[str, Any]]:
                     texts.append(item["text"])
                 elif item.get("tool") == "request_user_input":
                     texts.append(json.dumps(item.get("arguments"), ensure_ascii=False))
+            elif host == "antigravity" and event.get("event") == "step_update":
+                step = event.get("step_update") or {}
+                idx = step.get("step_index")
+                if step.get("step_type") == "agent_response" and isinstance(idx, int):
+                    if step.get("text_delta"):
+                        buffers.setdefault(idx, []).append(step["text_delta"])
+                    if step.get("state") == "DONE":
+                        combined = "".join(buffers.pop(idx, []))
+                        if combined:
+                            texts.append(combined)
+                elif (
+                    step.get("state") == "DONE"
+                    and step.get("step_type") == "tool"
+                    and (
+                        step.get("tool_name") == "ask_question"
+                        or (step.get("tool_info") or {}).get("name") == "ask_question"
+                    )
+                ):
+                    texts.append(
+                        json.dumps(
+                            (step.get("tool_info") or {}).get("parameters"),
+                            ensure_ascii=False,
+                        )
+                    )
             if texts:
                 rows[f"{path.name}:{number}"] = {
                     "text": "\n".join(texts),

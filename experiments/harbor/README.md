@@ -59,6 +59,17 @@ uv run --locked python -m delivery.run jobs/release-codex codex --comparison job
 uv run --locked python -m delivery.run jobs/release-claude claude --comparison jobs/claude-models.json --revision RELEASE_COMMIT --budget 12
 ```
 
+To run the same delivery build on Antigravity (`agy`, defaulting to
+`gemini-4-carbon-medium` with Claude reviewing), save a Linux keyring archive
+once with `uv run --locked python -m intake.agy_auth login` and export
+`SAFEWORD_EVAL_AGY_AUTH`:
+
+```sh
+export SAFEWORD_EVAL_AGY_AUTH="$HOME/.gemini/harbor-agy-auth.tar"
+uv run --locked python resolve_comparison.py jobs/agy-models.json --author sonnet
+uv run --locked python -m delivery.run jobs/release-agy agy --comparison jobs/agy-models.json --revision RELEASE_COMMIT --budget 12
+```
+
 A run passes when the hidden checks pass, the feature ticket is closed and the
 other provider approved at least one review. Each part is reported separately.
 Every stop gets an approval automatically, so nobody has to answer. Budgets are

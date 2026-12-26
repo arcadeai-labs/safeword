@@ -312,6 +312,49 @@ class IntakeRunnerTest(unittest.TestCase):
             "combined_cap",
         )
 
+    def test_prepare_with_antigravity_packages_plugin_and_normalizes_agy_alias(
+        self,
+    ) -> None:
+        import tarfile
+
+        from intake.run import normalize_host
+
+        self.assertEqual(normalize_host("agy"), "antigravity")
+        self.assertEqual(normalize_host("antigravity"), "antigravity")
+        snapshot: ComparisonSnapshot = {
+            "models": {
+                "claude": "claude-test",
+                "codex": "codex-test",
+                "antigravity": "gemini-4-carbon-medium",
+            },
+            "versions": {
+                "claude": "1.2.3",
+                "codex": "4.5.6",
+                "antigravity": "1.6.4",
+            },
+            "pricing": {
+                "models": {
+                    "claude-test": {},
+                    "codex-test": {},
+                    "gemini-4-carbon-medium": {},
+                }
+            },
+        }
+        snapshot_file = self.root / "agy-comparison.json"
+        write_json(snapshot_file, snapshot)
+        output = self.root / "agy-run"
+        prepare(output, snapshot_file, "HEAD", "csv")
+        docker = (output / "fixture/environment/Dockerfile").read_text()
+        self.assertIn("ARG AGY_VERSION=1.6.4", docker)
+        with tarfile.open(output / "bundle.tar") as bundle:
+            for path in (
+                "antigravity-plugin/plugin.json",
+                "antigravity-plugin/runtime/cli.js",
+                "antigravity-plugin/skills/bdd/SKILL.md",
+                "antigravity-plugin/skills/bdd/references/DISCOVERY.md",
+            ):
+                self.assertTrue(bundle.getmember(path).isfile())
+
     def test_live_receipt_and_offline_archive_prove_the_same_review(self) -> None:
         import hashlib
         import io

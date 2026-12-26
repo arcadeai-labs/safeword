@@ -12,6 +12,29 @@ from tempfile import TemporaryDirectory
 from typing import Any, TypedDict
 
 ROOT = Path(__file__).resolve().parent
+DEFAULT_ANTIGRAVITY_MODEL = "gemini-4-carbon-medium"
+ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+def antigravity_catalog() -> set[str]:
+    result = subprocess.run(
+        ["agy", "models"],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode:
+        raise RuntimeError(
+            (result.stderr or result.stdout or "agy models failed").strip()
+        )
+    models: set[str] = set()
+    for raw in ANSI_ESCAPE.sub("", result.stdout).replace("\r", "\n").splitlines():
+        parts = raw.strip().split(None, 1)
+        if len(parts) == 2 and re.fullmatch(r"[a-z0-9][a-z0-9._-]*", parts[0]):
+            models.add(parts[0])
+    if not models:
+        raise RuntimeError("Antigravity did not return its model catalog")
+    return models
 
 
 class ClaudeProbe(TypedDict):
@@ -167,6 +190,10 @@ def main() -> None:
         "--codex-family", default=os.getenv("SAFEWORD_EVAL_CODEX_FAMILY") or "sol"
     )
     parser.add_argument("--codex-model", help="use this model, not the newest one")
+    parser.add_argument(
+        "--antigravity-model",
+        help=f"include Antigravity with this model slug (default {DEFAULT_ANTIGRAVITY_MODEL} when SAFEWORD_EVAL_AGY_AUTH is set)",
+    )
     args = parser.parse_args()
     pricing = json.loads(args.rates.read_text())
     claude = {
@@ -181,6 +208,22 @@ def main() -> None:
         models["codex"] = args.codex_model or latest_codex(
             codex_catalog(), args.codex_family
         )
+    agy_requested = (
+        args.antigravity_model
+        or os.environ.get("SAFEWORD_EVAL_AGY_MODEL")
+        or (
+            DEFAULT_ANTIGRAVITY_MODEL
+            if os.environ.get("SAFEWORD_EVAL_AGY_AUTH")
+            else None
+        )
+    )
+    if agy_requested:
+        available = antigravity_catalog()
+        if agy_requested not in available:
+            raise ValueError(
+                f"The signed-in Antigravity catalog has no {agy_requested} model"
+            )
+        models["antigravity"] = agy_requested
     missing = set(models.values()) - pricing["models"].keys()
     if missing:
         raise RuntimeError(
@@ -193,6 +236,10 @@ def main() -> None:
         versions["codex"] = subprocess.check_output(
             ["codex", "--version"], text=True
         ).split()[-1]
+    if "antigravity" in models:
+        versions["antigravity"] = subprocess.check_output(
+            ["agy", "--version"], text=True
+        ).split()[0]
     if any(
         not re.fullmatch(r"\d+\.\d+\.\d+", version) for version in versions.values()
     ):

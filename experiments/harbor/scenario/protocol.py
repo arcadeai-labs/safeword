@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from intake.review_rounds import archived_reviews, read_member
+from intake.run import expected_reviewer
 from report_trials import json_file
 
 from .amendment import effective_spec
@@ -32,7 +33,7 @@ def check_receipt(
     host: str,
     models: dict[str, str],
 ) -> bool:
-    reviewer = {"claude": "codex", "codex": "claude"}[host]
+    reviewer = expected_reviewer(host)
     record = records.get(approval.get("id", ""), {})
     data = (record.get("result") or {}).get("data", {})
     identity = record.get("review_identity", {})

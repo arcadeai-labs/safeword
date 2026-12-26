@@ -1,8 +1,15 @@
 FROM node:22.23.5-bookworm@sha256:7c400d78797d8cbe3f6bb21d2227b86af4cd24b0014cc9f62ff989cc16de988e
 ARG CLAUDE_VERSION
 ARG CODEX_VERSION
+ARG AGY_VERSION
 RUN npm install --global --no-audit --no-fund bun@1.4.4 \
-    "@anthropic-ai/claude-code@${CLAUDE_VERSION}" "@openai/codex@${CODEX_VERSION}"
+    "@anthropic-ai/claude-code@${CLAUDE_VERSION}" "@openai/codex@${CODEX_VERSION}" \
+    && if [ -n "${AGY_VERSION:-}" ]; then \
+         apt-get update && apt-get install -y --no-install-recommends dbus gnome-keyring \
+         && rm -rf /var/lib/apt/lists/* \
+         && curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir /usr/local/bin \
+         && [ "$(agy --version)" = "${AGY_VERSION}" ]; \
+       fi
 WORKDIR /app
 COPY package.json .gitignore ./
 RUN npm install --no-save --no-package-lock --no-audit --no-fund \

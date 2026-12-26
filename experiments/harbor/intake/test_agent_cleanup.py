@@ -19,8 +19,19 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
         env = AsyncMock()
         with self.assertRaisesRegex(RuntimeError, "setup failed") as caught:
             await IntakeAgent.setup(agent, env)
-        self.assertIn(
-            "rm -f /root/intake-codex/auth.json", agent.checked.await_args.args
+        self.assertTrue(
+            any(
+                "/root/intake-codex/auth.json" in call.args[1]
+                for call in agent.checked.await_args_list
+                if len(call.args) > 1
+            )
+        )
+        self.assertTrue(
+            any(
+                "/root/intake-agy" in call.args[1]
+                for call in agent.checked.await_args_list
+                if len(call.args) > 1
+            )
         )
         self.assertIn("evidence unavailable", caught.exception.__notes__[0])
 

@@ -340,6 +340,43 @@ it('distinguishes disabled, incomplete and discoverable plugins without claiming
   expect(await check({ ...installed, enabled: true })).toBe('ANTIGRAVITY_UNVERIFIED');
 });
 
+it('installs into a fresh profile directly from a packaged Antigravity plugin bundle', async () => {
+  const { adapter, context, plugin } = fixture();
+  await adapter.install(context);
+  const targetHome = mkdtempSync(nodePath.join(tmpdir(), 'safeword-antigravity-target-'));
+  homes.push(targetHome);
+  const targetProject = nodePath.join(targetHome, 'app');
+  mkdirSync(targetProject, { recursive: true });
+  writeFileSync(
+    nodePath.join(targetProject, 'package.json'),
+    JSON.stringify({ name: 'harbor-app', private: true }),
+  );
+  spawnSync('git', ['init', '-q', targetProject], { encoding: 'utf8' });
+  const installed = spawnSync(
+    'bun',
+    [
+      '--no-env-file',
+      nodePath.join(plugin, 'runtime/cli.js'),
+      'install',
+      '--agents=antigravity',
+      '--no-input',
+      '--offline',
+      '--json',
+    ],
+    {
+      cwd: targetProject,
+      encoding: 'utf8',
+      env: { ...process.env, HOME: targetHome, SAFEWORD_NO_AUTO_UPGRADE: '1' },
+    },
+  );
+  expect(installed.status, installed.stderr || installed.stdout).toBe(0);
+  const targetPlugin = nodePath.join(targetHome, '.gemini/config/plugins/safeword');
+  expect(existsSync(nodePath.join(targetPlugin, 'plugin.json'))).toBe(true);
+  expect(existsSync(nodePath.join(targetPlugin, 'runtime/cli.js'))).toBe(true);
+  const configText = readFileSync(nodePath.join(targetProject, '.safeword/config.json'), 'utf8');
+  expect(JSON.parse(configText)).toMatchObject({ installAgents: 'antigravity' });
+});
+
 it('checks each delivered planning reference and refuses a changed copy', async () => {
   const { adapter, context, cwd, plugin } = fixture();
   await adapter.install(context);

@@ -43,6 +43,41 @@ class ComparisonModelsTests(unittest.TestCase):
                 main()
             models = json.loads(output.read_text())["models"]
         self.assertEqual(models["codex"], "gpt-6.1-sol")
+        self.assertNotIn("antigravity", models)
+
+    def test_resolve_comparison_includes_antigravity_with_carbon_medium_default(
+        self,
+    ) -> None:
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / "models.json"
+            arguments = ["resolve", str(output)]
+            with (
+                patch.dict(
+                    os.environ,
+                    {
+                        "SAFEWORD_EVAL_CODEX_REVIEW_AUTH": "auth.json",
+                        "SAFEWORD_EVAL_AGY_AUTH": "agy-auth.tar",
+                    },
+                ),
+                patch("sys.argv", arguments),
+                patch(
+                    "resolve_comparison.resolve_claude",
+                    return_value={"model": "claude-opus-5-5", "preflight_cost_usd": 0},
+                ),
+                patch(
+                    "resolve_comparison.codex_catalog",
+                    return_value=[{"model": "gpt-6.1-sol"}],
+                ),
+                patch(
+                    "resolve_comparison.antigravity_catalog",
+                    return_value={"gemini-4-carbon-medium", "gemini-4-neon-high"},
+                ),
+                patch("subprocess.check_output", return_value="1.6.4\n"),
+            ):
+                main()
+            saved = json.loads(output.read_text())
+        self.assertEqual(saved["models"]["antigravity"], "gemini-4-carbon-medium")
+        self.assertEqual(saved["versions"]["antigravity"], "1.6.4")
 
 
 class ModelSpendTests(unittest.TestCase):

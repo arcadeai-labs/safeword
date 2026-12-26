@@ -9,7 +9,8 @@ from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
 from human_relay import CONTINUE_PROMPT, final_result, request_action, trace_events
 
-from .run import ComparisonSnapshot
+from .agy_auth import AGY_HOME, run_agy_script
+from .run import ComparisonSnapshot, expected_reviewer, normalize_host
 
 Q = shlex.quote
 ROOT = Path(__file__).resolve().parent
@@ -17,9 +18,11 @@ HARBOR = ROOT.parent
 BASE = "/opt/intake-assessment"
 CLAUDE = f"{BASE}/bundle/plugin"
 CODEX = f"{BASE}/bundle/packages/cli/codex-plugin"
+ANTIGRAVITY = f"{BASE}/bundle/antigravity-plugin"
 CODEX_HOME = "/root/intake-codex"
 CLAUDE_HOME = "/tmp/intake-claude"
 LOG = "/logs/agent"
+CLI_BINARIES = {"claude": "claude", "codex": "codex", "antigravity": "agy"}
 
 
 class IntakeAgent(BaseAgent):
@@ -29,7 +32,7 @@ class IntakeAgent(BaseAgent):
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self.host = os.environ["ASSESS_HOST"]
+        self.host = normalize_host(os.environ["ASSESS_HOST"])
         self.bundle = Path(os.environ["INTAKE_RUN"])
         self.snapshot: ComparisonSnapshot = json.loads(
             (self.bundle / "comparison.json").read_text()
@@ -37,8 +40,14 @@ class IntakeAgent(BaseAgent):
         self.expected = self.snapshot["models"][self.host]
         self.relay = Path(os.environ["ASSESS_RELAY"])
         self.budget = float(os.environ.get("ASSESS_BUDGET", "3"))
-        self.runtime = (CLAUDE if self.host == "claude" else CODEX) + "/runtime/cli.js"
-        self.reviewer = "codex" if self.host == "claude" else "claude"
+        runtimes = {
+            "claude": CLAUDE,
+            "codex": CODEX,
+            "antigravity": ANTIGRAVITY,
+        }
+        self.runtime = f"{runtimes[self.host]}/runtime/cli.js"
+        self.reviewer = expected_reviewer(self.host)
+        self.agy_conversation: str | None = None
         self.env = {
             "CODEX_HOME": CODEX_HOME,
             "CLAUDE_CONFIG_DIR": CLAUDE_HOME,
@@ -46,6 +55,8 @@ class IntakeAgent(BaseAgent):
             "CLAUDE_FORCE_OAUTH": "1",
             "OPENAI_API_KEY": "",
             "CODEX_API_KEY": "",
+            "GEMINI_API_KEY": "",
+            "GOOGLE_API_KEY": "",
             "SAFEWORD_AGENT_RUNTIME": self.host,
             "SAFEWORD_EVAL_LOCAL_MARKETPLACE": "1",
             "ANTHROPIC_API_KEY": "",
@@ -76,7 +87,7 @@ class IntakeAgent(BaseAgent):
         env = environment
         await self.checked(
             env,
-            f"mkdir -p {LOG} {BASE}/bundle {CODEX_HOME} {CLAUDE_HOME} && install -d -m 755 {BASE} {BASE}/meter",
+            f"mkdir -p {LOG} {BASE}/bundle {CODEX_HOME} {CLAUDE_HOME} {AGY_HOME} && chmod 700 {AGY_HOME} && install -d -m 755 {BASE} {BASE}/meter",
         )
         details: dict[str, object] = {
             "host": self.host,
@@ -105,6 +116,10 @@ class IntakeAgent(BaseAgent):
                     f"{CODEX}/skills/bdd/SKILL.md",
                     f"{CODEX}/skills/bdd/references/DISCOVERY.md",
                 ],
+                "antigravity": [
+                    f"{ANTIGRAVITY}/skills/bdd/SKILL.md",
+                    f"{ANTIGRAVITY}/skills/bdd/references/DISCOVERY.md",
+                ],
             }
             skill, guide = paths[self.host]
             for path in (skill, guide):
@@ -123,7 +138,8 @@ class IntakeAgent(BaseAgent):
             cli_versions: dict[str, str] = {}
             details["cli_versions"] = cli_versions
             for provider, version in self.snapshot["versions"].items():
-                actual = await self.checked(env, f"{provider} --version")
+                binary = CLI_BINARIES.get(provider, provider)
+                actual = await self.checked(env, f"{binary} --version")
                 if version not in actual.split():
                     raise ValueError(f"agent_version_mismatch: {provider} {actual}")
                 cli_versions[provider] = actual
@@ -136,19 +152,54 @@ class IntakeAgent(BaseAgent):
             if "logged in using chatgpt" not in login.lower():
                 raise RuntimeError("Expected native Codex account login")
             details["codex_auth"] = "ChatGPT"
-            await self.checked(
-                env, f"bun {runtime} install --agents none --no-input --offline"
-            )
-            if self.host == "claude":
+            if self.host == "antigravity":
                 await self.checked(
                     env,
-                    f"claude plugin marketplace add {BASE}/bundle --scope project && claude plugin install safeword@safeword --scope project",
+                    f"printf '%s' {Q(run_agy_script(AGY_HOME))} > {BASE}/run-agy.sh && chmod 755 {BASE}/run-agy.sh",
                 )
+                await env.upload_file(
+                    Path(os.environ["SAFEWORD_EVAL_AGY_AUTH"]).expanduser(),
+                    f"{AGY_HOME}/auth.tar",
+                )
+                await self.checked(
+                    env,
+                    f"chmod 600 {AGY_HOME}/auth.tar && tar -xf {AGY_HOME}/auth.tar -C {AGY_HOME} && rm -f {AGY_HOME}/auth.tar",
+                )
+                await self.checked(env, f"{BASE}/run-agy.sh login --status 2>&1")
+                details["antigravity_auth"] = "GoogleOAuth"
+                await self.checked(
+                    env,
+                    f"HOME={AGY_HOME} SAFEWORD_NO_AUTO_UPGRADE=1 bun {runtime} install --agents=antigravity --no-input --offline",
+                )
+                installed_plugin = f"{AGY_HOME}/.gemini/config/plugins/safeword"
+                await self.checked(
+                    env,
+                    f"{BASE}/run-agy.sh plugin validate {Q(installed_plugin)} --strict --json",
+                )
+                inventory = json.loads(
+                    await self.checked(env, f"{BASE}/run-agy.sh plugin list --json")
+                )
+                if not any(
+                    row.get("name") == "safeword" and row.get("enabled") is True
+                    for row in inventory
+                ):
+                    raise RuntimeError(
+                        "Antigravity did not discover an enabled Safeword plugin"
+                    )
             else:
                 await self.checked(
-                    env,
-                    f"codex plugin marketplace add {BASE}/bundle && codex plugin add safeword@safeword",
+                    env, f"bun {runtime} install --agents none --no-input --offline"
                 )
+                if self.host == "claude":
+                    await self.checked(
+                        env,
+                        f"claude plugin marketplace add {BASE}/bundle --scope project && claude plugin install safeword@safeword --scope project",
+                    )
+                else:
+                    await self.checked(
+                        env,
+                        f"codex plugin marketplace add {BASE}/bundle && codex plugin add safeword@safeword",
+                    )
             await env.upload_file(
                 self.bundle / "comparison.json", f"{LOG}/comparison.json"
             )
@@ -158,6 +209,9 @@ class IntakeAgent(BaseAgent):
             )
             await env.upload_file(
                 ROOT / "supervise-codex.mjs", f"{LOG}/supervise-codex.mjs"
+            )
+            await env.upload_file(
+                ROOT / "supervise-antigravity.mjs", f"{LOG}/supervise-antigravity.mjs"
             )
             await env.upload_file(ROOT / "stamp_trace.py", f"{BASE}/stamp_trace.py")
             await env.upload_file(
@@ -206,7 +260,9 @@ class IntakeAgent(BaseAgent):
         except Exception as error:
             details.update(status="setup_failure", reason=str(error))
             for operation in (
-                lambda: self.checked(env, f"rm -f {CODEX_HOME}/auth.json"),
+                lambda: self.checked(
+                    env, f"rm -f {CODEX_HOME}/auth.json && rm -rf {AGY_HOME}"
+                ),
                 lambda: self.record(env, "setup-evidence.json", details),
             ):
                 try:
@@ -228,6 +284,19 @@ class IntakeAgent(BaseAgent):
                 f"--max-budget-usd {self.budget} -- {Q(instruction)}"
             )
             supervisor = f"node {LOG}/supervise-claude.mjs"
+            args = f"60 {LOG}/comparison.json {self.budget} {Q(self.expected)}"
+        elif self.host == "antigravity":
+            resume = (
+                f"--conversation {Q(self.agy_conversation)} "
+                if step > 1 and self.agy_conversation
+                else ("--continue " if step > 1 else "")
+            )
+            command = (
+                f"{prefix}{BASE}/run-agy.sh --no-server --dangerously-skip-permissions "
+                f"--output-format stream-json --model {Q(self.expected)} "
+                f"{resume}--print {Q(instruction)}"
+            )
+            supervisor = f"node {LOG}/supervise-antigravity.mjs"
             args = f"60 {LOG}/comparison.json {self.budget} {Q(self.expected)}"
         else:
             resume = " resume --last" if step > 1 else ""
@@ -282,6 +351,20 @@ class IntakeAgent(BaseAgent):
                     return
                 if self.host == "claude":
                     message = final_result(host_log).get("result")
+                elif self.host == "antigravity":
+                    agy_results = [
+                        entry.get("result") or {}
+                        for _, entry in trace_events(host_log)
+                        if entry.get("event") == "result"
+                    ]
+                    latest = agy_results[-1] if agy_results else {}
+                    if latest.get("conversation_id"):
+                        self.agy_conversation = latest["conversation_id"]
+                    if latest.get("status") and latest.get("status") != "SUCCESS":
+                        raise RuntimeError(
+                            f"Antigravity invocation failed ({latest.get('status')}); see trial trace"
+                        )
+                    message = latest.get("response")
                 else:
                     messages = [
                         entry.get("item", {}).get("text")
@@ -292,7 +375,7 @@ class IntakeAgent(BaseAgent):
                     message = messages[-1] if messages else None
                 if run.return_code:
                     raise RuntimeError("Author invocation failed; see trial trace")
-                if not message:
+                if not message or not message.strip():
                     return
                 await self.checked(
                     env,
@@ -309,7 +392,9 @@ class IntakeAgent(BaseAgent):
             raise
         finally:
             try:
-                await self.checked(env, f"rm -f {CODEX_HOME}/auth.json")
+                await self.checked(
+                    env, f"rm -f {CODEX_HOME}/auth.json && rm -rf {AGY_HOME}"
+                )
                 try:
                     await self.checked(
                         env,

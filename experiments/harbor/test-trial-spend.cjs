@@ -311,3 +311,104 @@ console.log(JSON.stringify({type:'turn.completed',usage:JSON.parse(process.env.S
   assert.equal(run(40757, 301, false).status, 0);
   assert.equal(receipts().at(-1).unpriced, true);
 });
+
+test('Antigravity prices uncached input and cache_read_tokens and reconciles cumulative sessions across resumes', t => {
+  const agyModel = 'gemini-4-carbon-medium';
+  assert.equal(
+    priceUsage(pricing, 'antigravity', agyModel, {
+      input_tokens: 2419,
+      output_tokens: 19,
+      thinking_tokens: 17,
+      cache_read_tokens: 14813,
+      total_tokens: 2438,
+    }),
+    (2419 * 4 + 14813 * 0.2 + 19 * 20) / 1_000_000,
+  );
+
+  const logs = mkdtempSync(join(tmpdir(), 'harbor-agy-author-'));
+  t.after(() => rmSync(logs, { recursive: true, force: true }));
+  const comparison = join(logs, 'comparison.json');
+  saveJson(comparison, { pricing, models: { antigravity: agyModel } });
+  const trace = join(logs, 'trace.jsonl');
+  const supervisor = join(__dirname, 'intake/supervise-antigravity.mjs');
+
+  const runTurn = (events, cap = '3') => {
+    writeFileSync(trace, events.map(e => JSON.stringify(e)).join('\n') + '\n');
+    return spawnSync(
+      process.execPath,
+      [supervisor, 'cat ' + JSON.stringify(trace), '5', comparison, cap, agyModel],
+      { encoding: 'utf8', timeout: 8000 },
+    );
+  };
+
+  // Turn 1: 100k uncached input ($0.40) + 10k output ($0.20) = $0.60
+  const turn1 = runTurn([
+    { event: 'init', conversation_id: 'c1', init: { model: agyModel, cwd: '/app' } },
+    {
+      event: 'step_update',
+      step_update: {
+        conversation_id: 'c1',
+        step_index: 1,
+        state: 'DONE',
+        step_type: 'agent_response',
+        usage: { input_tokens: 100_000, output_tokens: 10_000, cache_read_tokens: 0 },
+      },
+    },
+    {
+      event: 'result',
+      result: {
+        conversation_id: 'c1',
+        status: 'SUCCESS',
+        response: 'Turn 1',
+        num_turns: 1,
+        usage: { input_tokens: 100_000, output_tokens: 10_000, cache_read_tokens: 0 },
+      },
+    },
+  ]);
+  assert.equal(turn1.status, 0, turn1.stderr);
+  assert.ok(Math.abs(trialSpend(logs) - 0.6) < 1e-12);
+
+  // Turn 2 resumes c1: step delta adds 50k uncached ($0.20) + 100k cached ($0.02) + 5k output ($0.10) = $0.32
+  // Cumulative result reports 150k uncached + 100k cached + 15k output = $0.92 total (must NOT double-count turn 1's $0.60!)
+  const turn2 = runTurn(
+    [
+      { event: 'init', conversation_id: 'c1', init: { model: agyModel, cwd: '/app' } },
+      {
+        event: 'step_update',
+        step_update: {
+          conversation_id: 'c1',
+          step_index: 3,
+          state: 'DONE',
+          step_type: 'agent_response',
+          usage: { input_tokens: 50_000, output_tokens: 5_000, cache_read_tokens: 100_000 },
+        },
+      },
+      {
+        event: 'result',
+        result: {
+          conversation_id: 'c1',
+          status: 'SUCCESS',
+          response: 'Turn 2',
+          num_turns: 2,
+          usage: { input_tokens: 150_000, output_tokens: 15_000, cache_read_tokens: 100_000 },
+        },
+      },
+    ],
+    '0.90',
+  );
+  assert.equal(turn2.status, 0, turn2.stderr);
+  assert.ok(Math.abs(trialSpend(logs) - 0.92) < 1e-12);
+  assert.equal(readJson(join(logs, 'budget-stop.json')).reason, 'combined_cap');
+
+  // Model mismatch stops immediately with author_model_mismatch
+  rmSync(join(logs, 'budget-stop.json'));
+  const mismatch = runTurn([
+    {
+      event: 'init',
+      conversation_id: 'c2',
+      init: { model: 'gemini-4-hydrogen-low', cwd: '/app' },
+    },
+  ]);
+  assert.equal(mismatch.status, 0, mismatch.stderr);
+  assert.equal(readJson(join(logs, 'budget-stop.json')).reason, 'author_model_mismatch');
+});
