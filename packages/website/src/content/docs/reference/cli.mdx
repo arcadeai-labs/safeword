@@ -44,8 +44,6 @@ canonical commands below.
 | `project review-knowledge`              | observe     | Resolve the principles, personas, and surfaces sources for a review                                                                               |
 | `project public-retros`                 | mutate      | Turn silent public retrospective collection on or off                                                                                             |
 | `project namespace-root`                | observe     | Print the resolved project-knowledge namespace root                                                                                               |
-| `tracker sync`                          | mutate      | Synchronize tickets with the configured tracker                                                                                                   |
-| `tracker connect`                       | mutate      | Connect a project to a tracker                                                                                                                    |
 | `codex migrate`                         | destructive | Deactivate proven legacy Codex hooks after creating a recovery backup                                                                             |
 | `codex bootstrap`                       | mutate      | Keep the project Codex plugin available                                                                                                           |
 | `codex status`                          | observe     | Report Codex plugin and migration state                                                                                                           |
@@ -250,7 +248,7 @@ The **BDD acceptance lane is universal**: every project gets cucumber-js wired (
 
 **Unless you already have cucumber**: when install detects an existing cucumber harness — any `cucumber.{json,yaml,yml,js,cjs,mjs}` it didn't scaffold, or a `@cucumber/cucumber` dependency it didn't add — it skips the starter lane entirely (no files, no deps, no `test:bdd`) and prints the `paths.features` / `paths.steps` config lines that point safeword's BDD tooling at your suite instead. `safeword doctor` keeps warning until those paths are set, and warns about duplicate lanes left by older safeword versions (it never deletes anything itself). Uninstallation likewise leaves your cucumber config untouched; when safeword's own scaffolded lane is present, `uninstall` treats the cucumber devDependencies as Safeword-owned effects in its exact plan.
 
-## Project, tracker, ticket, and retro commands
+## Project, ticket, and retro commands
 
 ```bash
 safeword project sync-config [--check]
@@ -265,13 +263,10 @@ safeword project public-retros off|on
 safeword project lint-gherkin [files...]
 safeword project pr-ready [pull] --cwd <delivery-worktree>
 
-safeword tracker connect <provider>
-safeword tracker sync [--plan | --apply-results <file>] [--reset-tracker-map]
-
 safeword ticket list
 safeword ticket new <slug> [--type patch|task|feature|epic] [--title <title>]
   [--goal <goal>] [--why <why>] [--parent <epicId>] [--milestone <id>]
-  [--parent-job <id>] [--issue <key>]
+  [--parent-job <id>]
 safeword ticket split <ticket-id> <plan-file>
 
 safeword review run <kind> <targets...> [--context <paths...>]

@@ -350,6 +350,7 @@ describe('NMSD94 stamp-earning step (write-review-stamp.ts)', () => {
     const traversedTicket = runStamp('--ticket', '../../etc', 'spec');
     expect(traversedTicket.status).toBe(1);
     expect(traversedTicket.stdout).toContain('bare name');
+    expect(traversedTicket.stdout).toContain('ABC123-my-ticket');
 
     const traversedArtifact = runStamp('--ticket', TICKET_ID, '../../../secret');
     expect(traversedArtifact.status).toBe(1);

@@ -789,10 +789,6 @@ describe('Schema - Single Source of Truth', () => {
         'depcruise-config.cjs',
         'eslint.config.mjs',
         '.prettierrc',
-        // Runtime audit record appended by the dogfooded boundary hooks
-        // (CDRJTW) — gitignored transient state, present on any machine that
-        // has committed in this repo.
-        'boundary-audit.jsonl',
         // A completed Codex plugin finalization is recoverable project state,
         // not an installed template. Its marker and backup are maintained by
         // the migration transaction rather than setup reconciliation.

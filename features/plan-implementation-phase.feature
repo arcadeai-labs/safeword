@@ -357,13 +357,6 @@ Feature: plan-implementation phase before TDD
       When the agent ends the session
       Then the stop is allowed
 
-    @rejection @surface.claude-code
-    Scenario: A feature commit at plan-implementation without a ledger is reported at the boundary
-      Given a feature ticket at the plan-implementation phase
-      And no test-definitions.md exists in the ticket folder
-      When the boundary check runs on its commit
-      Then the ledger check reports the missing ledger
-
     Scenario: Splitting guidance is remapped to the planning phase
       Given the shipped bdd splitting document
       When its checkpoint and restart tables are read

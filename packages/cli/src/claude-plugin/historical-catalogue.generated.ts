@@ -10,7 +10,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/audit/SKILL.md':
         '23ca4aa4f602d5bd51822f4b464b8637d918cf60216a86d1a134624fd76d7389',
       '.claude/skills/bdd/DISCOVERY.md':
-        'a5c0eb1d8a2e532f6767fa13a60cc9fc90d2c948a9124cf585c3f1a7cf4d1051',
+        'f7eaa16fec8943ad419e97364f60ffece3d9c7fd448a20192b06ab6f2406f965',
       '.claude/skills/bdd/DONE.md':
         'f9af2b9c5b10af892ca1108803faca002fe9736d24473ee5aba7a22150a0fcaa',
       '.claude/skills/bdd/PLAN_EXECUTION.md':
@@ -24,9 +24,9 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/bdd/SKILL.md':
         '220322e1696293ec9b3c1e305edd3ea803930d1c22424681068003e60b838687',
       '.claude/skills/bdd/SPLITTING.md':
-        '7f08a4c77df8c988ecb35b9df826e651da7c5c284dbd11d6b08a1404ce00d4fb',
+        'f6ef378b65c237aa0d6dc979bd01742e7d349b1ef59b24b2ffda5296ba61d26c',
       '.claude/skills/bdd/TDD.md':
-        '582f2711982be4bd5e65a98849f49e60204a6f8d51de662a17f8c57a959b9468',
+        '1091d071e75526accb81d1fc6789016cf5015fbf6795c6399a8f2bc242b2f73c',
       '.claude/skills/bdd/VERIFY.md':
         '57ef080c6f4de643c49ba6e1aacbbaf1322f9f45134b026fcf5be7f93e9b9baf',
       '.claude/skills/brainstorm/SKILL.md':
@@ -40,7 +40,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/demand-research/SKILL.md':
         '5912afe5c717c634455ec88b050df6af80ffb994ddd26c55811b2977522a72fc',
       '.claude/skills/elicit/SKILL.md':
-        '2638c773ce241a886563d1db8abbee70d72edefa780f762c0ed095df0f65cee5',
+        'e60a797651abcfb3a096b86a671b257d98b83617970a6dca9b4ad8b8b4040ffa',
       '.claude/skills/explain/SKILL.md':
         '4ba1b6f93f709a550b9580e818cdc8146052935a1d36a758d0bea04b0ae087af',
       '.claude/skills/figure-it-out/SKILL.md':
@@ -67,10 +67,8 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
         '2836d12a9d80cb2ace5960d531c691069f1f1906fa8cdf74e537a1b98b37c06c',
       '.claude/skills/spike/SKILL.md':
         '905aab56037ad5a258bafa91cb2ebf05cff1acffbc9e1fd6f7a1f27230672f37',
-      '.claude/skills/tdd-review/SKILL.md':
-        '4d4718c1bbf2aa7002aef4a8a8ee9961aaf274615db11b1e262a35684d9663d5',
       '.claude/skills/testing/SKILL.md':
-        '7ad38dbf86a40c82bb92329d2c798d402c1ff2c59bea87b151c6800dd3974a6f',
+        '46e4ecd90d7aa7f3085f93c44b594c1cd973c290697ed964ab371a6f701642e4',
       '.claude/skills/verify/SKILL.md':
         '0e6e489ae32b70b050293a58cc0de5085651a0575d2e046ba55ff418c35d022f',
     },
@@ -96,7 +94,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/pre-tool-git-bare-fix.sh':
         '0c75b7be01af1312cbbe86cf5964fb23520c8b9ef90f49075dd74e27ba58d414',
       '.safeword/hooks/pre-tool-quality.ts':
-        '81c6b8642d8ce18151f4d65fe858b347fc656529a22e3562c12f050225418c6f',
+        '4556b3a27da673e777a3fcf7c244c6b499e9857db3ad450fdde3c1bd89f7144e',
       '.safeword/hooks/pre-tool-stale-main.ts':
         '6a7c2d75a9955f661f620ee20f4210bec09fa206625d84363cd0376fc56fdf5d',
       '.safeword/hooks/prompt-questions.ts':
@@ -106,7 +104,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/prompt-timestamp.ts':
         'd7939e98528717fed556adf65dcb9fd3c24fac530ba76be2db9c5faebbac27f3',
       '.safeword/hooks/scenario-handoff.ts':
-        '78e5f41d9e4d69802968b56c623cb4154e662ab532d8102c577538d2f6d0b719',
+        'f6f4f76fee6fd0f46234ab5c973b2359d10078e9075d205ef6a8c50266cdf093',
       '.safeword/hooks/session-architecture-heal.ts':
         'df1a80f23728a6a084ae728b83e23dd831fd4236da6e670ddeb5473bc3da6355',
       '.safeword/hooks/session-auto-upgrade.ts':
@@ -135,8 +133,6 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
         'e9c1d905b4f394d04a97e6892a8f8ecb9c44d067c31c86a39590c2e5b450c05a',
       '.safeword/hooks/stop-retro.ts':
         'ecdb55e277a4188e5daf1c9a9de3f5e28bed724a14064e374eb4db10a9d0921e',
-      '.safeword/hooks/stop-self-report.ts':
-        '44605d229bccef744cb585de3aa14cfec8265018d6b10ac4d649708150c876d3',
     },
     hooks: {
       SessionStart: [
@@ -159,7 +155,6 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       Stop: [
         'b1a641275edfca16f26bdfd99f9f83f832373ca1da813d96518f7d713b061ae0',
         '8d16ca09ac8148e614366f91b2f3dec1cef6925f96a17eacd24706269356978b',
-        '6988371a3718b3e8106f6758c4e71b180facb47eb4c6a9726a2e5318737feb60',
         '167b3fe8cf355f66018c6c0f774b6d2e73ebecc81d4659701f9bfe45e1001722',
         'fb64b381e9af34f6a19277b572e46f9069266073c12e93e6851893a6a34b5429',
       ],

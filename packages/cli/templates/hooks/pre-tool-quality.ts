@@ -79,7 +79,7 @@ import {
   resolveToolProjectDirectory,
 } from './lib/project-directory.ts';
 import { reviewKindForPhase } from './lib/review-receipt.ts';
-import { verifiedStamps } from './lib/verify-stamp-claims.ts';
+import { checkStamps, verifiedStamps } from './lib/verify-stamp-claims.ts';
 import { evaluateTicketWrite, movesBack } from './lib/phase-provenance.ts';
 import { claudeScenarioEvent } from './lib/scenario-handoff.ts';
 import {
@@ -1193,19 +1193,33 @@ if (isCanonicalTicketEdit) {
   const leavingReview = feature && exitedPhase === 'scenario-gate';
   if (
     exitedPhase !== undefined &&
+    exitedPhase !== 'done' && // Leaving done reopens the ticket; it advances nothing.
     !enteringReview &&
     !goingBack &&
     (reviewGateAppliesTo(exitedPhase) || (leavingReview && reviewGateAppliesTo('define-behavior')))
   ) {
     const ticketFolder = nodePath.basename(nodePath.dirname(editedFile));
     const scope = reviewScope(ticketFolder, 'phase', exitedPhase);
-    const stamps = verifiedStamps(recordedReviewStamps(), projectDirectory, scope);
+    const {
+      verified: stamps,
+      newestRejection,
+      rejectionNamesNextStep,
+    } = checkStamps(recordedReviewStamps(), projectDirectory, scope);
     if (!gatePhaseAdvance(scope, stamps).ok) {
-      deny(
-        `Phase "${exitedPhase}" has no independent review stamp covering the current work. If you already have approval, check what changed since that review. Stamps were read from ${reviewStampLog()}.`,
+      const reviewStep =
         exitedPhase === 'verify'
-          ? 'Check an existing approval with safeword review status <review-id>. If needed, run safeword review run quality-review on verify.md alone with the code and tests as --context. Record current approval with write-review-stamp.ts --phase verify --review-id <review-id>.'
-          : `Run safeword review run ${reviewKindForPhase(exitedPhase)} on ${leavingReview ? 'the saved feature and test-definitions.md ledger with the scenario context' : 'the phase output'} and record its receipt with write-review-stamp.ts --phase ${exitedPhase}.`,
+          ? 'Check an existing approval with safeword review status <review-id>. If needed, run safeword review run quality-review on verify.md alone with the code and tests as --context. Record current approval with safeword project runtime write-review-stamp -- --phase verify --review-id <review_id>.'
+          : `Run safeword review run ${reviewKindForPhase(exitedPhase)} on ${leavingReview ? 'the saved feature and test-definitions.md ledger with the scenario context' : 'the phase output'}, then record it with \`safeword project runtime write-review-stamp -- --review-id <review_id> --independence <independence> --author-agent <author_agent> --reviewer-agent <actual_reviewer> --phase ${exitedPhase}\`, taking the values from the review result.`;
+      deny(
+        newestRejection === undefined
+          ? `Phase "${exitedPhase}" has no independent review stamp covering the current work.`
+          : `Phase "${exitedPhase}" has no independent review stamp that still counts: ${newestRejection}.`,
+        [
+          rejectionNamesNextStep ? undefined : reviewStep,
+          `Stamps were read from ${reviewStampLog()}.`,
+        ]
+          .filter(Boolean)
+          .join(' '),
       );
     }
     const satisfying = stamps.findLast(
@@ -1223,7 +1237,7 @@ if (isCanonicalTicketEdit) {
     ) {
       deny(
         'Scenario acceptance is required before planning.',
-        'Present the current independently reviewed scenarios and record the operator’s acceptance before advancing.',
+        "Run `safeword review status <review-id>` with the scenario review's ID, then send the approval request it supplies as your entire reply. Advance after the user approves.",
       );
     }
   }

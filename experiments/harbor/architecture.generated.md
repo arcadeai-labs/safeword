@@ -1,6 +1,6 @@
 ---
 generator: safeword-architecture
-fingerprint: f52706a980296dacffbf4f81db9b97e0c87bb96f7f5088ed50b468165582e999
+fingerprint: 837a8dee3f0e9af51625c56acfd44d110ad302525f0eb0c725e75d547e207f53
 ---
 
 # Architecture
@@ -38,6 +38,14 @@ No description yet — awaiting prose.
 No description yet — awaiting prose.
 
 > ⚠ stale: structure changed since this section was reconciled.
+
+### delivery
+
+<!-- reconciled: 837a8dee3f0e9af51625c56acfd44d110ad302525f0eb0c725e75d547e207f53 -->
+
+`delivery`
+
+No description yet — awaiting prose.
 
 ### fixture_grader
 

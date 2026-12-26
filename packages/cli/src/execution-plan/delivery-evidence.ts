@@ -12,6 +12,7 @@ import {
   indexDeliveryProofs,
   readDeliveryCompatibilities,
 } from '../review/approval-ledger.js';
+import { retryCommand } from '../review/command.js';
 import type { ExecutionPlanDeliveryDefinition, ExecutionPlanRecord } from '../review/contract.js';
 import {
   currentDeliveryQualityReview,
@@ -666,6 +667,12 @@ function retainedReviewId(
     : undefined;
 }
 
+function missingReviewReceipt(invocation: DeliveryProofSpecification['invocation']): string {
+  return invocation.type === 'review_receipt' && invocation.kind === 'quality-review'
+    ? `This proof needs a current approved review by a different agent. Run \`${retryCommand(invocation.kind, invocation.targets)}\`, then record this proof again.`
+    : "This proof asks for a review receipt other than plan-execution or quality-review, which cannot be recorded. Fix the proof's invocation in execution-plan.md, then rerun plan-execution review.";
+}
+
 function canShareCommandProof(
   context: DeliveryContext,
   item: DeliveryChecklistItem,
@@ -727,7 +734,7 @@ async function runRetainedProof(
     if (sourceReviewId !== undefined) return { sourceReviewId };
     return proofFailure(
       'review_required',
-      'The retained proof review is not currently admitted.',
+      missingReviewReceipt(proof.invocation),
       context.ticketId,
       itemId,
       proof.id,

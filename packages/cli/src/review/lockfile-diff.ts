@@ -95,7 +95,14 @@ function resolveBaseline(root: string, environment: NodeJS.ProcessEnv): Baseline
     if (result.status === 1) continue;
     if (result.status !== 0)
       unavailable('Git could not resolve the default branch for lockfile review');
-    const commit = metadata(root, ['merge-base', 'HEAD', ref], environment).trim();
+    const base = git(root, ['merge-base', 'HEAD', ref], environment);
+    // Never fall back to another ref here: a stand-in baseline could hide changes.
+    if (base.status === 1)
+      unavailable(
+        `${ref} shares no history with HEAD, so this lockfile has no review baseline; check that it tracks this repository, or fetch its missing history`,
+      );
+    if (base.status !== 0) unavailable('Git could not read the lockfile baseline metadata');
+    const commit = decodeReviewText(base.stdout, 'lockfile Git metadata').trim();
     if (!/^[a-f0-9]{40,64}$/u.test(commit))
       unavailable('Default branch has no lockfile review baseline');
     return { ref, commit };

@@ -98,10 +98,10 @@ if [ -x node_modules/.bin/safeword ]; then
 elif [ -f packages/cli/src/cli.ts ]; then
   SW="bun packages/cli/src/cli.ts"
 else SW="bunx safeword"; fi
-$SW ticket new <slug> # --type=patch|task|feature|epic, --title="...", --goal="...", --why="...", --issue="<existing-key>"
+$SW ticket new <slug> # --type=patch|task|feature|epic, --title="...", --goal="...", --why="..."
 ```
 
-It creates `<namespace-root>/tickets/{ID}-{slug}/ticket.md` (e.g. `7K9M3P-login-bug/`, or the tracker key when GitHub/Linear is connected; older `{ID}/` and `{numeric-id}-{slug}/` folders remain readable). **Edit** the scaffolded fields rather than blind-**Write**ing the unread file, and never scan `tickets/` to hand-mint an ID or folder yourself.
+It creates `<namespace-root>/tickets/{ID}-{slug}/ticket.md` (e.g. `7K9M3P-login-bug/`; older `{ID}/` and `{numeric-id}-{slug}/` folders remain readable). **Edit** the scaffolded fields rather than blind-**Write**ing the unread file, and never scan `tickets/` to hand-mint an ID or folder yourself. Optional relation frontmatter keys (`blocked_on`, `blocked_on_override`, `depends_on`, `external_issue`, `external_prs`) link hard/soft ticket dependencies and external tracker issues or PRs; for non-trivial `task` tickets, record `Out of Scope`, `Done When`, and inline `Tests` above `## Work Log`.
 
 When the user pauses a feature for an unrelated ticketless patch in the same conversation, run the `safeword ticket pause <ticket-id> <session>` command from the ticket binding or edit gate before starting the detour. When the user returns to the feature, run its matching `safeword ticket resume <ticket-id> <session>` command first. Both commands act in the current checkout and preserve the ticket's phase and approvals. During intake, the guard checks direct project edits and writes. For shell tools it checks the opening simple command or pipeline when the arguments and paths are literal. Supported writes include output redirection (including append or clobber), plain two-operand copies and moves, tee outputs and a single sed in-place edit. Input redirection and file-descriptor duplication can accompany an output. Relative destinations use the host-reported working directory. Computed paths, script effects, heredoc bodies and later command lists fall outside this check.
 
@@ -168,7 +168,7 @@ Blog posts, tweets, marketing, and "I remember reading…" don't count for any t
 
 ## Guides
 
-Read the matching guide when its trigger fires. For a feature ledger, go directly to **Part 2: Test Definitions** in the planning guide. For proof scope, use **Planning and review** in the testing guide.
+Read the matching guide when its trigger fires. For a feature ledger, go directly to **Test Definitions** in the planning guide. For proof scope, use **Planning and review** in the testing guide.
 
 | Trigger                                                             | Guide                                                 |
 | ------------------------------------------------------------------- | ----------------------------------------------------- |
@@ -177,7 +177,6 @@ Read the matching guide when its trigger fires. For a feature ledger, go directl
 | Deciding when a check runs (smoke, live, or release)                | `./.safeword/guides/verification-lanes-guide.md`      |
 | Building or evaluating an AI/LLM feature                            | `./.safeword/guides/llm-evals-guide.md`               |
 | Changing a skill prompt and proving it improved                     | `./.safeword/guides/skill-eval-optimization-guide.md` |
-| Creating or updating a design doc                                   | `./.safeword/guides/design-doc-guide.md`              |
 | Making a significant structural/shared-contract decision or ADR     | `./.safeword/guides/architecture-guide.md`            |
 | Understanding the generated `architecture.generated.md` doc         | `./.safeword/guides/architecture-guide.md`            |
 | Changing data contracts, ownership, lifecycle, or cross-system flow | `./.safeword/guides/data-architecture-guide.md`       |

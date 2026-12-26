@@ -47,7 +47,6 @@ describe('production CLI program factory', () => {
         'install',
         'project lint-gherkin',
         'review run',
-        'boundary',
         'hook codex',
         'codex-hook',
         'feature-directories',

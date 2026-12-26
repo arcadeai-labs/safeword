@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
-import { getTicketInfo } from './active-ticket.js';
+import { getTicketInfo, readTicketInfo } from './active-ticket.js';
 import { checkVerifyArtifact } from './done-gate.js';
 import { withoutFencedCode } from './markdown-structure.js';
 import { resolveNamespaceRoot } from './namespace-root.js';
@@ -202,7 +202,9 @@ export function inspectDelivery(
   } catch {
     return result('open', 'Select the delivery checkout and commit the change first.');
   }
-  if (!ticket.folder || !ticket.phase || !ticket.status || !ticket.type) {
+  if (!ticket.folder)
+    return result('open', `Repair ticket ${ticketId} so Safeword can read it, then retry.`);
+  if (!ticket.phase || !ticket.status || !ticket.type) {
     return result(
       'open',
       `Confirm one matching ticket and repair the ticket state for ${ticketId}.`,
@@ -309,6 +311,16 @@ function deliveryStatus(project: string, ticket: string, environment: NodeJS.Pro
   return answer.kind === 'answered' ? answer.value : undefined;
 }
 
+/** A ticket that is here but unreadable still counts, so the check asks for its repair. */
+function isTicketHere(projectDirectory: string, ticketId: string): boolean {
+  try {
+    return readTicketInfo(projectDirectory, ticketId).folder !== undefined;
+  } catch {
+    // inspectDelivery reads the ticket again and reports why it failed.
+    return true;
+  }
+}
+
 export function evaluatePrReadiness(
   projectDirectory: string,
   sessionId: string | undefined,
@@ -317,13 +329,11 @@ export function evaluatePrReadiness(
 ): PrReadinessVerdict {
   const state = readSessionState(projectDirectory, sessionId);
   const receipt = readReceipt(projectDirectory);
-  // A receipt left by another checkout's delivery names a ticket this branch never had;
-  // only trust it to pick the ticket when that ticket exists here.
-  const receiptTicketId =
-    receipt && getTicketInfo(projectDirectory, receipt.ticket_id).folder
-      ? receipt.ticket_id
-      : undefined;
-  const ticketId = state?.activeTicket ?? state?.recentCompletedTicket ?? receiptTicketId;
+  // Session state and receipts can name another checkout's ticket. Only a ticket that
+  // exists here can be this change's delivery ticket.
+  const ticketId = [state?.activeTicket, state?.recentCompletedTicket, receipt?.ticket_id].find(
+    id => id && isTicketHere(projectDirectory, id),
+  );
   if (!ticketId) {
     return {
       ok: false,

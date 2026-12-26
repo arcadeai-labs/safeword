@@ -32,7 +32,6 @@ const intended = [
   ],
   ['quality.stop', 'stop-quality.ts', 'Stop', 'stop', 'reject_action', 'synchronous'],
   ['session.reentry-capture', 'stop-reentry.ts', 'Stop', 'stop', 'observe', 'synchronous'],
-  ['diagnostics.self-report', 'stop-self-report.ts', 'Stop', 'stop', 'observe', 'synchronous'],
   [
     'retrospective.filing',
     'stop-retro-filing.ts',
@@ -55,7 +54,7 @@ function claudeRows(current: RegistrationReport, id?: string) {
 
 it('adopts each intended prompt and Stop owner with its actual execution and guarantee', () => {
   const current = registrationFixture('all').report();
-  expect(claudeRows(current), 'PROMPT_STOP_SHARED_FAMILY_ADOPTION_MISSING').toHaveLength(16);
+  expect(claudeRows(current), 'PROMPT_STOP_SHARED_FAMILY_ADOPTION_MISSING').toHaveLength(14);
   const shared = current.data.behavior_adoptions.filter(
     row => row.host !== 'claude' && intended.some(([key]) => key === row.behavior_id),
   );

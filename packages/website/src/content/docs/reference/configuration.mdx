@@ -130,7 +130,7 @@ To disable a specific hook, remove the safeword hook entry from that agent's con
 
 Independent-review requirements on top of the always-on gates.
 
-Work moves through phases — `intake`, `define-behavior`, `scenario-gate`, `plan-implementation`, `plan-execution`, `implement`, `verify`, `done` — and a phase change is an edit to `phase:` in the ticket's `ticket.md`. The phase-exit review gate reads that edit before it lands and blocks it until the phase you are leaving carries an independent review stamp (written after a fresh-context review run via `safeword review run`), or an explicitly logged skip reason. A feature can move back to an earlier phase without a review, for example when its scenarios turn out to be wrong. Each step forward still needs one.
+Work moves through phases — `intake`, `define-behavior`, `scenario-gate`, `plan-implementation`, `plan-execution`, `implement`, `verify`, `done` — and a phase change is an edit to `phase:` in the ticket's `ticket.md`. The phase-exit review gate reads that edit before it lands and blocks it until the phase you are leaving carries an independent review stamp (written after a fresh-context review run via `safeword review run`), or an explicitly logged skip reason. Two moves need no review: reopening a closed ticket by moving it out of `done`, and moving a feature back to an earlier phase, for example when its scenarios turn out to be wrong. Each step forward still needs one.
 
 **This gate is on at every exit by default**, including on a fresh install with no `reviewGate` key. Choose which exits it guards:
 
@@ -465,31 +465,6 @@ Put custom content in your namespace root (`.project/` by default):
 - Team conventions
 
 This folder is yours — Safeword preserves authored content. The exceptions are generated indexes: `safeword project sync-tickets` and `safeword project sync-learnings` (the latter also from an edit hook) regenerate `tickets/INDEX.md`, `tickets/INDEX-completed.md`, and `learnings/INDEX.md`, and hooks keep transient state such as `skill-invocations.log` here.
-
-## Tracker Integration (`ticketBridge`)
-
-Mirror local tickets one-way into GitHub Issues or Linear. Off by default; configured via
-`safeword tracker connect`. See [Tracker Integration](/reference/tracker-integration/) for the full guide.
-
-```json
-{
-  "ticketBridge": {
-    "provider": "none",
-    "body": "minimal",
-    "target": { "repo": "owner/name" }
-  }
-}
-```
-
-| Key        | Values                       | Meaning                                                                                                                                    |
-| ---------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `provider` | `none` · `github` · `linear` | Which tracker to mirror to. `none` (default) is inert.                                                                                     |
-| `body`     | `minimal` · `full`           | Issue body egress. `minimal` (default) = title/status/labels/back-link only; `full` opts in to the ticket body and warns on a public repo. |
-| `target`   | `{ repo }` / `{ team }`      | GitHub repo (`owner/name`) or Linear team.                                                                                                 |
-
-`target.workspace` and `defaultAssignee` are accepted but not used yet.
-
-Credentials resolve from the OS keychain or an environment variable only — never from this file.
 
 <footer class="docs-footer">
 

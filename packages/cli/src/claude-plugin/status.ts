@@ -97,7 +97,8 @@ const ACTIONS: Readonly<Record<ClaudeStatusClassification, string | undefined>> 
   errored: 'repair the reported Claude plugin error',
   unproven: '/reload-plugins',
   'scope-overlap': undefined,
-  coexistence: 'resolve reported legacy conflicts',
+  coexistence:
+    'run `safeword claude status --json` and check data.legacy: remove or keep the conflicting files and hooks it lists, and fix any settings_error',
   'cleanup-ready': 'safeword claude cleanup',
   'plugin-mode': undefined,
 };

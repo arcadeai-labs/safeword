@@ -301,7 +301,7 @@ describe('Delivery Checklist CLI service', () => {
     const plan = executionPlan()
       .replace(
         '\n\n## Delivery checklist',
-        '\n| docs | review_receipt | integration | reviewed docs | real_boundary | current_required | {"type":"review_receipt","kind":"quality-review","targets":["README.md"]} |\n\n## Delivery checklist',
+        '\n| docs | review_receipt | integration | reviewed docs | real_boundary | current_required | {"type":"review_receipt","kind":"quality-review","targets":["docs/User Guide.md"]} |\n\n## Delivery checklist',
       )
       .replace(
         'Deliver documentation. | contributor | proof',
@@ -312,13 +312,20 @@ describe('Delivery Checklist CLI service', () => {
       .mockReturnValueOnce(undefined)
       .mockReturnValueOnce('independent-doc-review');
     expect(await recordDeliveryProof(root, 'ABC123', 'item-9', 'docs')).toMatchObject({
-      findings: [{ code: 'review_required' }],
+      findings: [
+        {
+          code: 'review_required',
+          message: expect.stringContaining(
+            "safeword review run quality-review -- 'docs/User Guide.md'",
+          ),
+        },
+      ],
     });
     expect(await recordDeliveryProof(root, 'ABC123', 'item-9', 'docs')).toMatchObject({
       state: 'changed',
       data: { proof_id: 'docs', receipt_id: expect.any(String) },
     });
-    expect(review.qualityProof).toHaveBeenCalledWith(root, ['README.md']);
+    expect(review.qualityProof).toHaveBeenCalledWith(root, ['docs/User Guide.md']);
   });
 
   it('records retained proof and immediately reports the next open obligation', async () => {

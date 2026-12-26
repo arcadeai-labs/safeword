@@ -43,6 +43,8 @@ export interface StampClaim {
   readonly implementationFiles?: readonly string[];
   /** Compare a targeted saved patch with the actual change only at implementation exit. */
   readonly coversImplementationDiff?: (targets: readonly string[]) => boolean;
+  /** No default branch shares history with HEAD, so Git cannot say what changed. */
+  readonly missingBase?: boolean;
   /** Scenario source declared by this ticket, which may live outside its folder. */
   readonly scenarioArtifact?: string;
   /** Author runtime the stamp reports, when it reports one. */
@@ -266,10 +268,10 @@ function uncoveredSuffix(
 export function reviewApprovalGap(receipt: ReviewReceipt): string | undefined {
   if (receipt.status === 'approved') return;
   if (receipt.status === 'superseded')
-    return `Review ${receipt.reviewId} no longer counts. Check newer review ${receipt.supersededBy ?? 'of the same files'} for its status or findings.`;
+    return `review ${receipt.reviewId} no longer counts. Check the newer review ${receipt.supersededBy ?? 'of the same files'}. If it is running, wait for it. Otherwise address its findings before requesting another review`;
   return receipt.status === 'stale'
-    ? `Review ${receipt.reviewId} is stale. Review the changed sources again.`
-    : `Review ${receipt.reviewId} did not approve (status: ${receipt.status ?? 'unknown'}).`;
+    ? `review ${receipt.reviewId} is stale because its sources or context files changed`
+    : `review ${receipt.reviewId} did not approve (status: ${receipt.status ?? 'unknown'})`;
 }
 
 /**
@@ -291,7 +293,12 @@ export function receiptGateVerdict(claim: StampClaim, receipt?: ReviewReceipt): 
     };
 
   const gap = reviewApprovalGap(receipt);
-  if (gap) return { ok: false, reason: gap };
+  if (gap)
+    return {
+      ok: false,
+      reason: gap,
+      ...(receipt.status === 'superseded' && { namesNextStep: true }),
+    };
 
   // A stamp reports the coordinator's provenance verdict; the receipt is where
   // that verdict actually lives. Compared here, a degraded same-agent review
@@ -323,6 +330,14 @@ export function receiptGateVerdict(claim: StampClaim, receipt?: ReviewReceipt): 
       return {
         ok: false,
         reason: `review ${receipt.reviewId} is a "${receipt.kind ?? 'unknown'}" review, but the "${claim.phase}" exit needs a "${requiredKind}" review`,
+      };
+    if (claim.phase === 'implement' && claim.missingBase === true)
+      return {
+        ok: false,
+        reason:
+          'Git cannot tell what this branch changed: no default branch (main or master, on origin or local) ' +
+          'exists and shares history with HEAD. Fetch the branch this work started from, then retry',
+        namesNextStep: true,
       };
     if (!coversPhase(targets, claim, claim.phase, receipt.excludedTargets))
       return {

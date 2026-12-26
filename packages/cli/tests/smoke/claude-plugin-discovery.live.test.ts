@@ -11,7 +11,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 import process from 'node:process';
@@ -70,6 +70,9 @@ describe.skipIf(!CAN_RUN)('live smoke: Claude packaged skill discovery', () => {
   beforeAll(() => {
     configDirectory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-claude-config-'));
     projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-claude-project-'));
+    // Safeword records skill use only in projects that turned it on.
+    mkdirSync(nodePath.join(projectDirectory, '.safeword'));
+    writeFileSync(nodePath.join(projectDirectory, '.safeword/enrolled'), '');
 
     const marketplace = run(
       ['plugin', 'marketplace', 'add', REPO_ROOT],

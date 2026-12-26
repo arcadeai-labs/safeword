@@ -13,6 +13,7 @@ be checked together when upgrading Harbor.
 
 Use [the comparison suite](#manual-baseline-suite) to measure finished patches,
 [the intake runner](intake/README.md) to assess plans before coding,
+[the release build check](#release-build-check) to see Claude or Codex finish a feature,
 [the handbook comparisons](handbook/README.md) to test session instructions, and
 [the scorecard](scorecard-template.md) to interpret the results.
 
@@ -40,6 +41,31 @@ metadata, and verifier results. Review future fixtures before adding the
 upload flag. Keep raw session transcripts in their local archive.
 
 [Harbor integration docs](https://docs.langchain.com/langsmith/harbor-integrations)
+
+## Release build check
+
+Before tagging a release, have Claude and Codex each build a small feature with
+Safeword on the release commit. The other provider reviews the work, using the
+reviewer Safeword ships: Claude's newest Opus, or the Codex model named in
+`packages/cli/src/review/policy.ts`. A different reviewer can block work that
+users would get through. Set up the two accounts as described in the
+[intake runner](intake/README.md). Then run these, with the commit you are releasing
+in place of `RELEASE_COMMIT`:
+
+```sh
+uv run --locked python resolve_comparison.py jobs/codex-models.json --author sonnet
+uv run --locked python resolve_comparison.py jobs/claude-models.json --author sonnet --codex-model gpt-6.1-sol
+uv run --locked python -m delivery.run jobs/release-codex codex --comparison jobs/codex-models.json --revision RELEASE_COMMIT --budget 12
+uv run --locked python -m delivery.run jobs/release-claude claude --comparison jobs/claude-models.json --revision RELEASE_COMMIT --budget 12
+```
+
+A run passes when the hidden checks pass, the feature ticket is closed and the
+other provider approved at least one review. Each part is reported separately.
+Every stop gets an approval automatically, so nobody has to answer. Budgets are
+estimated at API prices and default to $3. A passing build has cost about
+$5 to $9. A run that hits its budget before passing is inconclusive.
+
+These runs use real accounts, so CI only runs their offline tests.
 
 ## Engine
 

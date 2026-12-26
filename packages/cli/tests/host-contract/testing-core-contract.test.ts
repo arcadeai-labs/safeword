@@ -129,7 +129,7 @@ it('one real owner edit materializes every canonical consumer and changes the ac
     for(const [path,definition] of Object.entries(SAFEWORD_SCHEMA.ownedFiles))
       if(definition.template && definition.template==='skills/testing/SKILL.md' && !readFileSync(cwd+'/'+path,'utf8').includes(core))throw new Error('Raw reconcile missed current owner');
     const body=(assets,path)=>{const asset=assets.find(a=>a.relativePath===path);if(!asset)throw new Error('Missing actual producer '+path);return asset.content;};
-    const paths=['testing','quality-review','tdd-review','debug','refactor'];
+    const paths=['testing','quality-review','debug','refactor'];
     for(const name of paths) {
       const native=codex.find(a=>a.relativePath.endsWith('/'+name+'/SKILL.md'));
       if(!native)throw new Error('Missing native procedure '+name);

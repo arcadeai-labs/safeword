@@ -421,7 +421,7 @@ function validateRecoveryEntry(
   if (!imagesMatch(current, entry.after) && !(allowBefore && imagesMatch(current, entry.before))) {
     throw new CodexMigrationError(
       'RECOVERY_CONFLICT',
-      `Codex recovery conflict at ${entry.path}; no files were restored.`,
+      `Codex recovery stopped: ${entry.path} no longer matches the version the migration recorded, so no files were restored. Save your edits, put back the version the migration wrote (or, if the migration was interrupted, the version from before it), then run \`safeword codex recover\`.`,
     );
   }
   if (entry.before.kind === 'file') {

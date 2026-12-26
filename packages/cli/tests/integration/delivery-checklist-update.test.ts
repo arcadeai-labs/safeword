@@ -107,4 +107,21 @@ describe('Delivery Checklist update', () => {
     ).toMatchObject({ ok: false, code: 'missing_proof_specifications' });
     expect(readFileSync(fixtureTwo.path, 'utf8')).toBe('# broken\n');
   });
+
+  it('names the lock file when another update appears to hold it', () => {
+    const { path, content } = fixture();
+    writeFileSync(`${path}.delivery-lock`, '');
+    const result = updateDeliveryChecklistFile({
+      path,
+      expectedContent: content,
+      itemId: 'item-4',
+      proofId: 'proof',
+      receiptId: 'receipt-1',
+      revision: 'a'.repeat(40),
+      evidenceClass: 'current_revision_real_boundary',
+    });
+    expect(result).toMatchObject({ ok: false, code: 'delivery_update_pending' });
+    expect(JSON.stringify(result)).toContain(`${path}.delivery-lock`);
+    expect(readFileSync(path, 'utf8')).toBe(content);
+  });
 });

@@ -128,8 +128,6 @@ describe('CLI command catalog', () => {
       'project review-knowledge',
       'project public-retros',
       'project namespace-root',
-      'tracker sync',
-      'tracker connect',
       'codex migrate',
       'codex bootstrap',
       'codex status',
@@ -201,7 +199,6 @@ describe('CLI command catalog', () => {
 
     const hidden = commandCatalog.filter(command => command.classification === 'internal');
     expect(hidden.map(command => command.name)).toEqual([
-      'boundary',
       'hook portable',
       'hook codex',
       'codex-hook',
@@ -219,7 +216,6 @@ describe('CLI command catalog', () => {
     );
 
     expect(data.commands).toHaveLength(publicCommands.length);
-    expect(data.commands.some(command => command.name === 'boundary')).toBe(false);
     expectPublishedCommandShape(data.commands[0]);
 
     for (const definition of publicCommands) {
@@ -263,15 +259,6 @@ describe('CLI command catalog', () => {
           flags: '--plan <id>',
           description: 'Identity of the exact plan being confirmed',
           value_kind: 'plan-identity',
-        },
-      ]),
-    );
-    const trackerSync = data.commands.find(command => command.name === 'tracker sync');
-    expect(trackerSync?.options).toEqual(
-      expect.arrayContaining([
-        {
-          flags: '--plan',
-          description: 'Compute an offline tracker plan',
         },
       ]),
     );

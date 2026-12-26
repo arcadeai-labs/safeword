@@ -106,7 +106,7 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
     author = 'claude',
     expectedStatus = 0,
     extraTargets: string[] = [],
-  ): void {
+  ): string {
     const reviewer = author === 'claude' ? 'codex' : 'claude';
     const reviewId =
       phase === 'scenario-gate'
@@ -160,6 +160,7 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
       },
     );
     expect(result.status, result.stdout).toBe(expectedStatus);
+    return result.stdout;
   }
 
   function recordChatApproval(): void {
@@ -303,6 +304,31 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
     },
   );
 
+  it('says why the newest recorded review no longer counts', () => {
+    writeFileSync(ticketFile, ticketBody('implement'));
+    stampVerifiedPhase('implement');
+    expectHookAllow(runGateEdit('implement', 'verify'));
+    const reviewId = 'b3f1c2d4-0000-4000-8000-000000000003';
+    const file = nodePath.join(pluginRoot, `response-${reviewId}.json`);
+    const response = JSON.parse(readFileSync(file, 'utf8'));
+    response.data.status = 'stale';
+    writeFileSync(file, JSON.stringify(response));
+
+    const result = runGateEdit('implement', 'verify');
+
+    expectHookDeny(result, `review ${reviewId} is stale`);
+    expectHookDeny(result, 'context files');
+    expectHookDeny(result, 'Run safeword review run');
+
+    // A newer review is already deciding, so asking for another would contradict the reason.
+    response.data.status = 'superseded';
+    writeFileSync(file, JSON.stringify(response));
+    const superseded = runGateEdit('implement', 'verify');
+    expectHookDeny(superseded, 'wait for it');
+    expectHookDeny(superseded, 'Stamps were read from');
+    expect(superseded.stdout).not.toContain('Run safeword review run');
+  });
+
   it.each([true, false])(
     'requires the specialist to cover the ledger (feature declared: %s)',
     declared => {
@@ -326,6 +352,10 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
     writeFileSync(ticketFile, ticketBody('scenario-gate'));
     writeConfig([phase]);
     expectHookDeny(runGateWrite('plan-implementation'), 'no independent review stamp');
+    expectHookDeny(
+      runGateWrite('plan-implementation'),
+      'safeword project runtime write-review-stamp -- --review-id <review_id> --independence <independence>',
+    );
     stampVerifiedPhase('scenario-gate');
     expectHookDeny(runGateWrite('plan-implementation'), 'Scenario acceptance');
     recordChatApproval();
@@ -509,6 +539,34 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
     expectHookDeny(runGateEdit('implement', 'verify'), 'no independent review stamp');
   });
 
+  it('names the missing branch history instead of blaming the review', () => {
+    writeFileSync(ticketFile, ticketBody('implement'));
+    const git = (...parameters: string[]) =>
+      spawnSync(
+        'git',
+        [
+          '-C',
+          projectRoot,
+          '-c',
+          'user.name=Test',
+          '-c',
+          'user.email=test@example.com',
+          ...parameters,
+        ],
+        { encoding: 'utf8' },
+      );
+    expect(git('branch', '-m', 'feature/review').status).toBe(0);
+    const unrelated = git('commit-tree', '-m', 'unrelated', 'HEAD^{tree}').stdout.trim();
+    expect(git('update-ref', 'refs/heads/main', unrelated).status).toBe(0);
+    expect(git('merge-base', 'main', 'HEAD').status).toBe(1);
+
+    const refusal = stampVerifiedPhase('implement', 'claude', 1);
+
+    expect(refusal).toContain('Git cannot tell what this branch changed');
+    expect(refusal).toContain('Fetch the branch this work started from');
+    expect(refusal).not.toContain('did not cover');
+  });
+
   it('allows phase advancement with ABSENT demand after the required review', () => {
     writeFileSync(
       nodePath.join(ticketDirectory, 'spec.md'),
@@ -532,6 +590,21 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
     stampPhase('scenario-gate', 'docs-only phase');
     stampPhase('define-behavior', 'docs-only phase');
     expectHookAllow(runGateWrite('plan-implementation'));
+  });
+
+  it.each(['implement', 'verify'])('reopens a closed ticket to %s without a done review', phase => {
+    const closed = ticketBody('done')
+      .replace('type: feature', 'type: task')
+      .replace('status: in_progress', 'status: done');
+    writeFileSync(ticketFile, closed);
+
+    expectHookAllow(runGateEdit('done', phase));
+  });
+
+  it('still reviews the next phase exit after a ticket is reopened', () => {
+    writeFileSync(ticketFile, ticketBody('implement').replace('type: feature', 'type: task'));
+
+    expectHookDeny(runGateEdit('implement', 'verify'), 'Phase "implement" has no independent');
   });
 
   it('allows a ticket.md edit that does not change the phase', () => {

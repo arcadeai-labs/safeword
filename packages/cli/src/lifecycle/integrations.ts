@@ -451,6 +451,7 @@ const claude = defineIntegrationAdapter({
     ).map(([event, id]) => ({
       id,
       event,
+      ...(event === 'PostToolUse' && { matcher: `${EDIT_TOOLS}|Bash` }),
       sourceFamily: 'claude-native',
       execution: 'synchronous' as const,
       owner: 'packages/cli/src/claude-plugin/runtime/dispatch.ts',
@@ -527,7 +528,6 @@ const claude = defineIntegrationAdapter({
           ],
           ['quality.stop', 'Stop', 'stop', 'reject_action', 'synchronous'],
           ['session.reentry-capture', 'Stop', 'stop', 'observe', 'synchronous'],
-          ['diagnostics.self-report', 'Stop', 'stop', 'observe', 'synchronous'],
           ['retrospective.filing', 'Stop', 'stop', 'bounded_continuation', 'synchronous'],
           ['retrospective.extract', 'Stop', 'stop', 'observe', 'background'],
         ] as const
