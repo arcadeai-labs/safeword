@@ -18,6 +18,8 @@ import { parse } from 'yaml';
 import { dispatchPortableHook } from '../../src/antigravity/hooks.js';
 import { observeAntigravityEnrollmentHint } from '../../src/antigravity/profile.js';
 import { parseAgentSelection } from '../../src/cli-protocol/agent-selection.js';
+import { createResult } from '../../src/cli-protocol/result.js';
+import { reviewResultLines } from '../../src/cli-protocol/review-presentation.js';
 import releases from '../../src/lifecycle/host-releases.json' with { type: 'json' };
 import { PRODUCTION_INTEGRATIONS } from '../../src/lifecycle/integrations.js';
 import { observeStatus } from '../../src/lifecycle/status.js';
@@ -675,4 +677,28 @@ it('checks current native file writes and edits against the shared task scope', 
   );
   writeScope('scope: [Write]\nout_of_scope: [Other work]\ndone_when: [Sentinel exists]\n');
   expect(check('write_file', { Path: target, Content: 'new' })).toBeUndefined();
+});
+
+it('presents antigravity reduced continuations as reduced coverage and rejects degraded non-headless claims', () => {
+  const render = (author: string, reviewer: string, independence: string) =>
+    reviewResultLines(
+      createResult({
+        state: 'healthy',
+        data: {
+          command: 'review run',
+          status: 'approved',
+          author_agent: author,
+          actual_reviewer: reviewer,
+          independence,
+          reviewer_output: { reviewer_agent: reviewer, verdict: 'approve' },
+        },
+      }),
+      {},
+    )?.[0];
+
+  expect(render('antigravity', 'antigravity', 'reduced')).toBe(
+    'Review complete — reduced coverage.',
+  );
+  expect(render('antigravity', 'antigravity', 'degraded')).toBe('Review incomplete.');
+  expect(render('cursor', 'cursor', 'degraded')).toBe('Review incomplete.');
 });

@@ -27,13 +27,18 @@ function isAuthorId(value: unknown): value is string {
   return typeof value === 'string' && REVIEW_AUTHORS.has(value);
 }
 
+function isHeadlessReviewerId(value: unknown): value is string {
+  return typeof value === 'string' && REVIEW_AGENTS.has(value);
+}
+
 function reviewCoverage(data: Record<string, unknown>): ReviewCoverage {
   const author = data.author_agent;
   const reviewer = data.actual_reviewer;
   if (!isAuthorId(author) || !isAuthorId(reviewer)) return 'incomplete';
   if (data.independence === 'reduced') return 'reduced';
+  if (!isHeadlessReviewerId(reviewer)) return 'incomplete';
   if (data.independence === 'degraded' && reviewer === author) return 'standard';
-  if (data.independence === 'cross-agent' && reviewer !== author && REVIEW_AGENTS.has(reviewer)) {
+  if (data.independence === 'cross-agent' && reviewer !== author) {
     return 'independent';
   }
   return 'incomplete';
