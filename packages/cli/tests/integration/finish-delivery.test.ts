@@ -412,7 +412,6 @@ function prepareHistory(work: DeliveryTask, ticket: string, variant: string, int
 function reviewedFeature(work: DeliveryTask, cwd: string, variant: string, intake = 'spec.md') {
   const { read, write, commit } = work;
   const ticket = `${ticketPath}/ticket.md`;
-  const report = `${ticketPath}/verify.md`;
   write(
     ticket,
     read(ticket)
@@ -426,7 +425,10 @@ function reviewedFeature(work: DeliveryTask, cwd: string, variant: string, intak
   );
   write(
     '.safeword/config.json',
-    JSON.stringify({ crossAgentReviewRoutes: { codex: [{ reviewer: 'claude', model: 'opus' }] } }),
+    JSON.stringify({
+      crossAgentReviewRoutes: { codex: [{ reviewer: 'claude', model: 'opus' }] },
+      ...(variant === 'implementation gate only' && { reviewGate: ['implement'] }),
+    }),
   );
   prepareHistory(work, ticket, variant, intake);
   prepareAnchors(work, ticket, variant);
@@ -439,6 +441,20 @@ function reviewedFeature(work: DeliveryTask, cwd: string, variant: string, intak
     write(ticket, `${read(ticket)}\n## Work Log\n\n- Verified behavior\n`);
   reviewChange(work, cwd, variant, `${ticketPath}/${intake}`, ticket);
   reconcileReview(work, ticket, variant);
+  auditFeature(work, base, variant);
+  if (variant === 'missing report review') return;
+  if (!['no audit', 'no review', 'implementation gate only'].includes(variant))
+    approveReport(work, cwd);
+  if (variant.includes('anchor')) addClosureAnchors(work, ticket, variant);
+  if (variant === 'automatic close') {
+    updateTicketStatus(nodePath.join(cwd, ticketPath), 'done', 'done');
+    commit('close using the installed stop hook helper');
+  } else closeFeature(work, ticket, variant);
+}
+
+function auditFeature(work: DeliveryTask, base: string, variant: string) {
+  const { read, write } = work;
+  const report = `${ticketPath}/verify.md`;
   const inspected = work.git('rev-parse', 'HEAD');
   const timestamp = new Date().toISOString();
   write('.project/skill-invocations.log', `${timestamp} test verify\n${timestamp} test audit\n`);
@@ -452,11 +468,6 @@ function reviewedFeature(work: DeliveryTask, cwd: string, variant: string, intak
   };
   if (variant !== 'no audit')
     write(report, `${read(report)}\nSafeword audit: ${JSON.stringify(audit)}\n`);
-  if (variant.includes('anchor')) addClosureAnchors(work, ticket, variant);
-  if (variant === 'automatic close') {
-    updateTicketStatus(nodePath.join(cwd, ticketPath), 'done', 'done');
-    commit('close using the installed stop hook helper');
-  } else closeFeature(work, ticket, variant);
 }
 
 const existingAnchor = '  - scenario-gate: features/local-task.feature';
@@ -576,6 +587,62 @@ it('does not accept a ticket review in place of a deleted spec', () => {
 });
 
 const featureIntakes = ['spec.md', 'ticket.md'];
+
+it('honors projects that require review only at implementation exit', () => {
+  withTask((work, cwd) => {
+    reviewedFeature(work, cwd, 'implementation gate only');
+    expect(work.verify().state).toBe('changed');
+    expect(work.ready()).toBe(true);
+  });
+});
+
+it('withholds closure until the verification report has its required review', () => {
+  withTask((work, cwd) => {
+    reviewedFeature(work, cwd, 'missing report review');
+    expect(work.status()).toMatchObject({
+      state: 'action_required',
+      data: { closure: 'open', gap: expect.stringContaining('independent review') },
+    });
+    closeFeature(work, `${ticketPath}/ticket.md`, 'complete');
+    const missing = {
+      state: 'action_required',
+      data: { gap: expect.stringContaining('verify.md') },
+    };
+    expect(work.verify()).toMatchObject(missing);
+    expect(work.status()).toMatchObject(missing);
+    expect(work.attempts()).toEqual([]);
+    expect(existsSync(nodePath.join(cwd, receiptPath))).toBe(false);
+
+    const report = `${ticketPath}/verify.md`;
+    const approval = qualityReview(cwd).run('--', report);
+    expect(approval.status).toBe('approved');
+    expect(work.status()).toMatchObject({
+      state: 'action_required',
+      data: { gap: expect.stringContaining(approval.review_id) },
+    });
+    recordReportApproval(work, approval.review_id);
+    expect(work.verify().state).toBe('changed');
+    expect(work.ready()).toBe(true);
+    expect(work.status().state).toBe('healthy');
+    expect(work.attempts()).toHaveLength(1);
+    work.write(report, `${work.read(report)}\nChanged evidence.\n`);
+    work.commit('edit the report after review');
+    expect(work.verify()).toMatchObject(missing);
+    expect(work.attempts()).toHaveLength(1);
+  });
+});
+
+function recordReportApproval(work: DeliveryTask, id: string) {
+  const log = '.project/skill-invocations.log';
+  const stamp = `review:ABC123-local-task:phase@verify author:codex reviewer:claude independence:cross-agent review-id:${id}`;
+  work.write(log, `${work.read(log)}${new Date().toISOString()} test ${stamp}\n`);
+}
+
+function approveReport(work: DeliveryTask, cwd: string) {
+  const approval = qualityReview(cwd, work.reviewKeyRoot).run('--', `${ticketPath}/verify.md`);
+  expect(approval.status).toBe('approved');
+  recordReportApproval(work, approval.review_id);
+}
 
 it.each(featureIntakes)('rechecks the saved patch for %s in the packaged Ready hook', intake => {
   // The hook rejects project-owned keys and reads the host's state directory.
@@ -717,7 +784,7 @@ printf '{"dispatch_id":"%s",${JSON.stringify(output).slice(1)}\n' "$dispatch_id"
     expect(work.verify()).toMatchObject({ state: 'action_required' });
     work.write(report, `${work.read(report)}\nAudit passed.\n`);
     work.commit('record audit after review');
-    review('check');
+    recordReportApproval(work, review('check'));
     expect(packet()).toMatchObject({
       prior_reviews: [{ review_id: first, findings: [{ message: 'Show the test runner' }] }],
       context_files: expect.arrayContaining([expect.objectContaining({ path: 'check.cjs' })]),
@@ -734,12 +801,12 @@ printf '{"dispatch_id":"%s",${JSON.stringify(output).slice(1)}\n' "$dispatch_id"
 const approach = `${ticketPath}/impl-plan.md`;
 const execution = `${ticketPath}/execution-plan.md`;
 
-function qualityReview(cwd: string) {
+function qualityReview(cwd: string, reviewKeyRoot = nodePath.join(cwd, '.review-keys')) {
   const env = {
     PATH: `${installReviewer()}:/usr/bin:/bin`,
     SAFEWORD_AGENT_RUNTIME: 'codex',
     SAFEWORD_NO_UPDATE_CHECK: '1',
-    SAFEWORD_REVIEW_KEY_ROOT: nodePath.join(cwd, '.review-keys'),
+    SAFEWORD_REVIEW_KEY_ROOT: reviewKeyRoot,
   };
   const review = (...args: string[]) => {
     const result = runCliSync(['review', ...args], { cwd, env });
@@ -876,6 +943,7 @@ it('withdraws verified closure when a later review objects to just one approved 
       `${ticketPath}/verify.md`,
     );
     expect(approval.status).toBe('approved');
+    recordReportApproval(work, approval.review_id);
     expect(work.verify().state).toBe('changed');
     const receipt = work.read(receiptPath);
     const tests = work.attempts();
@@ -1149,6 +1217,7 @@ it('accepts the documented warning verdict after a recorded audit', () => {
     const report = `${ticketPath}/verify.md`;
     work.write(report, `${work.read(report)}\nAudit passed with warnings\n`);
     work.commit('record the passing audit with warnings');
+    approveReport(work, cwd);
     const result = work.verify();
     expect(result.state, JSON.stringify(result)).toBe('changed');
   });
@@ -1172,6 +1241,7 @@ it('records the completed audit on master and keeps the verdict independent of t
     expect(record('audit-passed').exitCode).toBe(0);
     expect(work.read(report)).toContain('Audit passed');
     work.write(report, `${original}\nNo issues found in the two examples.\n`);
+    approveReport(work, cwd);
     closeFeature(work, `${ticketPath}/ticket.md`, 'complete');
     expect(work.verify().state).toBe('changed');
     expect(work.ready()).toBe(true);
@@ -1220,6 +1290,7 @@ it('binds a passing audit to its actual invocation without retyping any IDs', ()
     expect(work.verify().state).toBe('action_required');
     expect(work.attempts()).toEqual([]);
     work.write(report, complete);
+    approveReport(work, cwd);
     const final = work.commit('preserve the audited claims with clean Markdown spacing');
     const verified = work.verify();
     expect(verified.state, JSON.stringify(verified)).toBe('changed');
@@ -1242,6 +1313,7 @@ it('preserves a listed audit record and requires review of actual parent changes
     const report = `${ticketPath}/verify.md`;
     work.write(report, work.read(report).replace('Safeword audit:', '- Safeword audit:'));
     work.commit('show the audit result in a list');
+    approveReport(work, cwd);
     expect(work.verify().state).toBe('changed');
     work.write(parent, work.read(parent).replace('Original scope', 'Expanded scope'));
     work.commit('change the parent contract');
@@ -1477,6 +1549,7 @@ it('agrees with feature closure when checking the saved review after ticket edit
     );
     expect(job.status).toBe('approved');
     work.git('switch', '-');
+    approveReport(work, cwd);
     expect(work.verify().state).toBe('changed');
     const status = () => review.status(job.review_id).data.status;
     expect(status()).toBe('approved');

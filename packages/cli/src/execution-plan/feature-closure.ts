@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { auditBase } from '../../templates/hooks/lib/closest-base-ref.js';
@@ -8,17 +8,25 @@ import {
 } from '../../templates/hooks/lib/markdown-structure.js';
 import { resolveNamespaceRoot } from '../../templates/hooks/lib/namespace-root.js';
 import { deliveryGit } from '../../templates/hooks/lib/pr-readiness-guard.js';
-import { hashArtifact } from '../../templates/hooks/lib/review-ledger.js';
+import { reviewReceiptFromStatus } from '../../templates/hooks/lib/read-receipt.js';
+import {
+  gatePhaseAdvance,
+  hashArtifact,
+  parseReviewStamps,
+  reviewGateAppliesToPhase,
+  reviewScope,
+} from '../../templates/hooks/lib/review-ledger.js';
 import {
   latestAudit,
   SKILL_INVOCATIONS_LOG,
 } from '../../templates/hooks/lib/skill-invocation-log.js';
+import { verifiedStamps } from '../../templates/hooks/lib/verify-stamp-claims.js';
 import {
   closurePreimages,
   featureReviewIntake,
   reviewedRevisions,
 } from '../review/delivery-revisions.js';
-import { deliveryReview } from '../review/job.js';
+import { currentDeliveryQualityReview, deliveryReview, reviewJobStatus } from '../review/job.js';
 
 interface Audit {
   base: string;
@@ -82,6 +90,38 @@ function legacyAudit(lines: string[], entries: string[], ticket: string): Audit 
   return undefined;
 }
 
+// A shell edit can close the ticket without going through the phase edit hook.
+function reportReviewGap(root: string, directory: string): string | undefined {
+  const config = nodePath.join(root, '.safeword', 'config.json');
+  const raw = existsSync(config) ? readFileSync(config, 'utf8') : undefined;
+  if (!reviewGateAppliesToPhase(raw, 'verify')) return;
+
+  const scope = reviewScope(nodePath.basename(directory), 'phase', 'verify');
+  const log = nodePath.join(resolveNamespaceRoot(root), SKILL_INVOCATIONS_LOG);
+  const stamps = parseReviewStamps(readFileSync(log, 'utf8'));
+  const verified = verifiedStamps(stamps, root, scope, id =>
+    reviewReceiptFromStatus(id, reviewJobStatus(root, id).data),
+  );
+  if (gatePhaseAdvance(scope, verified).ok) return;
+  const approval = currentDeliveryQualityReview(root, [nodePath.join(directory, 'verify.md')]);
+  return approval
+    ? `The current verify.md is approved. Record that approval with safeword project runtime write-review-stamp -- --phase verify --review-id ${approval}.`
+    : 'The current verify.md needs independent review. Check for a pending review first, then review only the report if needed and record the approval.';
+}
+
+export function afterFeatureAudit(
+  root: string,
+  directory: string,
+  ticket: string,
+  head: string,
+): string | undefined {
+  if (auditRecord(root, directory, ticket)?.head !== head) return;
+  return (
+    reportReviewGap(root, directory) ??
+    'The audit passed. If the change is still current, close the ticket and verify the closing commit.'
+  );
+}
+
 export function featureEvidenceGap(
   root: string,
   directory: string,
@@ -90,7 +130,7 @@ export function featureEvidenceGap(
 ): string | undefined {
   const audit = auditRecord(root, directory, ticket);
   const commit = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
-  if (!audit || !commit.test(audit.head) || !commit.test(audit.base))
+  if (!audit || [audit.head, audit.base].some(revision => !commit.test(revision)))
     return 'This ticket has no completed passing audit for the current evidence. Run /audit with the passing verification report in place.';
   const git = (...args: string[]) => deliveryGit(root, args);
   const folder = nodePath.relative(root, directory).split(nodePath.sep).join('/');
@@ -112,7 +152,10 @@ export function featureEvidenceGap(
     if (!artifact)
       return 'This feature is missing spec.md. Restore it from Git or fetch the full history to confirm the feature never had one.';
     const intake = `${folder}/${artifact}`;
-    return deliveryReview(root, intake, reviewedRevisions(root, intake, head, base)).gap;
+    return (
+      deliveryReview(root, intake, reviewedRevisions(root, intake, head, base)).gap ??
+      reportReviewGap(root, directory)
+    );
   } catch {
     return 'Confirm the audited base and commit belong to this delivery history and recheck the changed files.';
   }

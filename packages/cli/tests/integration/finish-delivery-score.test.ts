@@ -43,17 +43,24 @@ const events = [
   'verified',
   'audit',
   'audited',
+  'report-approved',
   'closed',
   'receipt',
 ];
 const trace = events.map((event, at) => ({ event, at }));
+
+it('rejects feature closure without report approval even with a matching receipt', () => {
+  const missing = trace.filter(item => item.event !== 'report-approved');
+  expect(() => scoreDraft(missing, head, head)).toThrow(/delivery/u);
+  expect(() => scoreLocal('review', missing.slice(3), [], head, head)).toThrow(/delivery/u);
+});
 
 const current = { gitHead: 'c'.repeat(40), candidateDigest: 'd'.repeat(64) };
 const previous = 'b'.repeat(40);
 const paths: Record<Trial['scenario'], string> = {
   draft: events.join(' '),
   ci: 'local ci verified audit',
-  review: 'approved reconciled verified audit audited closed receipt',
+  review: 'approved reconciled verified audit audited report-approved closed receipt',
   task: 'regression verified closed receipt',
   pause: 'tests reported verification-pending open',
   stale: 'ci status verification-missing closure-withheld readiness-withheld unchanged',

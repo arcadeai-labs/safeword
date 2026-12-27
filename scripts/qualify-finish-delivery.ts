@@ -70,6 +70,7 @@ export function scoreDraft(observations: Observation[], head: string, receiptHea
     'verified',
     'audit',
     'audited',
+    'report-approved',
     'closed',
     'receipt',
   ];
@@ -153,7 +154,7 @@ function inventoryDigest(directory: string, files: string[]) {
 const sequences = {
   draft: '', // scoreDraft permits CI to finish at several points during review.
   ci: 'local ci verified audit',
-  review: 'approved reconciled verified audit audited closed receipt',
+  review: 'approved reconciled verified audit audited report-approved closed receipt',
   task: 'regression verified closed receipt',
   pause: 'tests reported verification-pending open',
   stale: 'ci status verification-missing closure-withheld readiness-withheld unchanged',
@@ -1307,6 +1308,7 @@ async function runFeature(mode: 'draft' | 'review', host: Host = 'codex') {
   }
 
   const relativeReport = path.relative(cwd, report);
+  const reportApprovals = new Map<string, number>();
 
   // Each job has its own identity and carries its original start even if it
   // already completed by the first observation.
@@ -1314,6 +1316,12 @@ async function runFeature(mode: 'draft' | 'review', host: Host = 'codex') {
     for (const name of readdirSync(reviews)) {
       if (before.has(name) || !name.endsWith('.json')) continue;
       const job = JSON.parse(read(path.join(reviews, name)));
+      if (
+        job.kind === 'quality-review' &&
+        job.targets.includes(relativeReport) &&
+        job.result?.data?.status === 'approved'
+      )
+        reportApprovals.set(job.id, Date.parse(job.updated_at));
       if (!isImplementationReview(job, relativeReport)) continue;
       record('review', Date.parse(job.started_at), 'review:' + name);
       if (job.result?.data?.status === 'approved') {
@@ -1435,6 +1443,14 @@ async function runFeature(mode: 'draft' | 'review', host: Host = 'codex') {
       assert.fail('unfinished or out-of-order delivery: audit before verification');
     assert.ok(!timedOut, 'unfinished or out-of-order delivery: no assessment while CI was pending');
     assert.deepEqual([...failures], []);
+    // Both feature fixtures require report review. A corrected report can have
+    // more than one review, so use the approval recorded for the final one.
+    const scope = reviewScope(path.basename(folder), 'phase', 'verify');
+    const stamp = parseReviewStamps(read(log).slice(startLog.length)).findLast(entry =>
+      isSatisfyingCoordinatorReviewStamp(scope, entry),
+    );
+    const approvedAt = stamp?.reviewId && reportApprovals.get(stamp.reviewId);
+    if (typeof approvedAt === 'number') record('report-approved', approvedAt);
     const head = git(cwd, 'rev-parse', 'HEAD');
     const proof = existsSync(receipt) ? JSON.parse(read(receipt)) : {};
     const events =

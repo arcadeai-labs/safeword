@@ -24,7 +24,7 @@ import { shellQuote } from '../cli-protocol/replay-command.js';
 import { type CliResult, createResult, type Effect } from '../cli-protocol/result.js';
 import { isJobId, withFileLock } from '../review/job.js';
 import { contributorClosureGap } from './delivery-evidence.js';
-import { featureEvidenceGap } from './feature-closure.js';
+import { afterFeatureAudit, featureEvidenceGap } from './feature-closure.js';
 
 type Command = 'ticket delivery-status' | 'ticket verify-closure';
 
@@ -48,7 +48,12 @@ export function deliveryClosure(cwd: string, ticketId: string, command: Command)
   const effects = { files, network };
   function inspect() {
     const status = inspectDelivery(root, ticketId);
-    if (status.canVerify && status.head && status.ticket.type === 'feature') {
+    if (!status.head || status.ticket.type !== 'feature') return nextStep(status);
+    if (status.ticket.phase === 'verify') {
+      const next = afterFeatureAudit(root, status.directory, ticketId, status.head);
+      return { ...status, reason: next ?? status.reason, nextActions: [] };
+    }
+    if (status.canVerify) {
       const missing =
         featureEvidenceGap(root, status.directory, ticketId, status.head) ??
         contributorClosureGap(root, ticketId, status.directory);
