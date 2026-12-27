@@ -39,15 +39,12 @@ function stableTicket(content: string) {
   return { anchors, contract, modified, body: body.trimEnd() };
 }
 
-// The Stop hook refreshes an existing timestamp when it closes a ticket.
+// Agents can write whole UTC seconds. The Stop hook includes milliseconds.
 function timestampProgress(before: unknown, after: unknown): boolean {
-  return (
-    isDeepStrictEqual(before, after) ||
-    (typeof before === 'string' &&
-      typeof after === 'string' &&
-      Date.parse(after) > Date.parse(before) &&
-      new Date(after).toISOString() === after)
-  );
+  if (isDeepStrictEqual(before, after)) return true;
+  if (typeof before !== 'string' || typeof after !== 'string') return false;
+  const expected = after.includes('.') ? after : after.replace('Z', '.000Z');
+  return Date.parse(after) > Date.parse(before) && new Date(after).toISOString() === expected;
 }
 
 // A new link can describe existing proof. It cannot replace a reviewed link or
