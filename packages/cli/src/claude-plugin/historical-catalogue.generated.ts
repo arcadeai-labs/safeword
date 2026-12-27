@@ -16,13 +16,13 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/bdd/PLAN_EXECUTION.md':
         'd0bfc639940cf9f2d6bb3e64c75d7ad41f1b6f22b8a207f45a72d91d907ad8d3',
       '.claude/skills/bdd/PLAN_IMPLEMENTATION.md':
-        '98f3aea43e43e866f9f67d259f4d83944ac7b3a9627a4d0b7a339c5a490a6eef',
+        '67cdb1b7d7d37517d9aa3b9e54f7fefb1fb48ead7c429bd193b62c0a9c7f6777',
       '.claude/skills/bdd/SCENARIO_GATE.md':
-        'e0c846d2de67e6db258549d05a034f82326dc455c8ebbf9f2a31c22d76cc8be9',
+        'd9eca81d7af97d727d2f579a5f1dff25fc1e34bccdd738720431680ae403bc3c',
       '.claude/skills/bdd/SCENARIOS.md':
         '3c9ae9aa12902cff9be68d1414bc215cb2b9f9ffec068c1921e9e77d06e700e5',
       '.claude/skills/bdd/SKILL.md':
-        '7bafd711b1c4652b5c7ac89daa44f1b3dc76d49bc47092538d42ba1d8d2792ca',
+        '45cabaaa40b27637e9e3a14afeb320587c8a5d846c8b5df76548a7722901f392',
       '.claude/skills/bdd/SPLITTING.md':
         'f6ef378b65c237aa0d6dc979bd01742e7d349b1ef59b24b2ffda5296ba61d26c',
       '.claude/skills/bdd/TDD.md':
@@ -66,7 +66,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/review-spec/SKILL.md':
         '2836d12a9d80cb2ace5960d531c691069f1f1906fa8cdf74e537a1b98b37c06c',
       '.claude/skills/spike/SKILL.md':
-        '905aab56037ad5a258bafa91cb2ebf05cff1acffbc9e1fd6f7a1f27230672f37',
+        '8c19688f4611714337bc7d3b7f16d48f5350006f8232cc266bf6600a5a5662ce',
       '.claude/skills/testing/SKILL.md':
         '46e4ecd90d7aa7f3085f93c44b594c1cd973c290697ed964ab371a6f701642e4',
       '.claude/skills/verify/SKILL.md':

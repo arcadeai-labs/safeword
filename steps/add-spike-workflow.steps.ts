@@ -177,21 +177,18 @@ Then(
   },
 );
 
-Given(
-  'a completed spike returned structured evidence and impl-plan.md does not exist',
-  function (this: SpikeWorkflowWorld) {
-    this.bddPlanningGuidance = readFileSync(
-      nodePath.join(REPO_ROOT, 'packages/cli/templates/skills/bdd/PLAN_IMPLEMENTATION.md'),
-      'utf8',
-    );
-  },
-);
-
-When('plan-implementation begins', function (this: SpikeWorkflowWorld) {
-  assert.ok(this.bddPlanningGuidance);
+Given('a completed spike returned structured evidence', function (this: SpikeWorkflowWorld) {
+  this.bddPlanningGuidance = readFileSync(
+    nodePath.join(REPO_ROOT, 'packages/cli/templates/skills/bdd/PLAN_IMPLEMENTATION.md'),
+    'utf8',
+  );
 });
 
-Then('plan-implementation creates impl-plan.md', function (this: SpikeWorkflowWorld) {
+When('planning resumes from the draft impl-plan.md', function (this: SpikeWorkflowWorld) {
+  assert.match(this.bddPlanningGuidance ?? '', /carry every value into the draft/i);
+});
+
+Then('plan-implementation produces impl-plan.md', function (this: SpikeWorkflowWorld) {
   assert.match(
     this.bddPlanningGuidance ?? '',
     /produces the implementation design record — `impl-plan\.md`/i,
@@ -265,7 +262,7 @@ When('the maintainer prepares PRE_SPIKE_BASE', function (this: SpikeWorkflowWorl
 Then('the workflow does not record PRE_SPIKE_BASE', function (this: SpikeWorkflowWorld) {
   assert.match(
     this.spikeSkill ?? '',
-    /uncommitted validated scenarios or ticket state[\s\S]*do not record `PRE_SPIKE_BASE`/i,
+    /uncommitted validated scenarios or ticket\s+state[\s\S]*do not record `PRE_SPIKE_BASE`/i,
   );
 });
 
@@ -508,7 +505,7 @@ Then(
       'utf8',
     );
     assert.match(this.codexSpikeSkill, /name: spike/);
-    assert.match(this.codexSpikeSkill, /only when explicitly\s+invoked/i);
+    assert.match(this.codexSpikeSkill, /only\s+when\s+explicitly\s+invoked/i);
   },
 );
 
@@ -557,7 +554,7 @@ Then(
   function (this: SpikeWorkflowWorld) {
     const codex = this.codexSpikeSkill ?? '';
     const body = codex.replace(/^---[\s\S]*?---\s*/u, '');
-    assert.match(codex, /description:[\s\S]*only when explicitly\s+invoked/i);
+    assert.match(codex, /description:[\s\S]*only\s+when\s+explicitly\s+invoked/i);
     assert.match(body, /only after an explicit user request/i);
   },
 );
@@ -582,53 +579,75 @@ Then('the action does not blanket-preapprove tools', function (this: SpikeWorkfl
   assert.doesNotMatch(this.spikeSkill ?? '', /^allowed-tools:/m);
 });
 
-Given('scenario validation has completed', function (this: SpikeWorkflowWorld) {
-  this.bddScenariosGuidance = readFileSync(
-    nodePath.join(REPO_ROOT, 'packages/cli/templates/skills/bdd/SCENARIO_GATE.md'),
-    'utf8',
+function readBddGuide(name: string): string {
+  return readFileSync(nodePath.join(REPO_ROOT, 'packages/cli/templates/skills/bdd', name), 'utf8');
+}
+
+/** The planning checkpoint's own numbered step, so a match cannot come from elsewhere. */
+function spikeCheckpoint(world: SpikeWorkflowWorld): string {
+  const guide = world.bddPlanningGuidance ?? '';
+  const checkpoint = /^\d+\. \*\*Check for one build-only kill-risk[\s\S]*?(?=\n\n)/mu.exec(guide);
+  assert.ok(checkpoint, 'PLAN_IMPLEMENTATION.md has no spike checkpoint step');
+  return checkpoint[0];
+}
+
+Given(
+  'planning has compared candidate approaches and surveyed the codebase',
+  function (this: SpikeWorkflowWorld) {
+    this.bddPlanningGuidance = readBddGuide('PLAN_IMPLEMENTATION.md');
+  },
+);
+
+Given('one implementation risk requires executable evidence', function (this: SpikeWorkflowWorld) {
+  assert.match(
+    spikeCheckpoint(this),
+    /documentation and\s+repository code cannot settle[\s\S]*executable proof/i,
   );
 });
 
-Given('one implementation risk requires executable evidence', function (this: SpikeWorkflowWorld) {
-  assert.ok(this.bddScenariosGuidance);
-});
-
-When('BDD transitions toward plan-implementation', function (this: SpikeWorkflowWorld) {
-  assert.ok(this.bddScenariosGuidance);
+When('planning names its riskiest assumption', function (this: SpikeWorkflowWorld) {
+  assert.match(spikeCheckpoint(this), /name the riskiest assumption/i);
 });
 
 Then('the spike checkpoint is the next offered action', function (this: SpikeWorkflowWorld) {
-  assert.match(
-    this.bddScenariosGuidance ?? '',
-    /build-only[\s\S]*executable proof[\s\S]*offer[\s\S]*`?\/spike`?/i,
-  );
+  const guide = this.bddPlanningGuidance ?? '';
+  const checkpoint = spikeCheckpoint(this);
+  assert.match(checkpoint, /offer\s+`\/spike` as the next action/i);
+  assert.match(checkpoint, /do not invoke the spike automatically/i);
+  const position = guide.indexOf(checkpoint);
+  for (const earlier of ['Derive 2–3 candidate approaches', 'Then survey what exists']) {
+    const index = guide.indexOf(earlier);
+    assert.ok(index !== -1 && index < position, `"${earlier}" must precede the checkpoint`);
+  }
+  assert.ok(position < guide.indexOf('## Author impl-plan.md'));
 });
 
-Then('plan-implementation has not begun', function (this: SpikeWorkflowWorld) {
+Then(
+  'the rest of the implementation plan has not been written',
+  function (this: SpikeWorkflowWorld) {
+    assert.match(
+      spikeCheckpoint(this),
+      /wait for the user's\s+explicit choice before writing the rest of the plan/i,
+    );
+  },
+);
+
+When('a spike invalidates the leading candidate', function (this: SpikeWorkflowWorld) {
+  assert.match(spikeCheckpoint(this), /INVALIDATED/);
+});
+
+Then('planning chooses again from the candidates', function (this: SpikeWorkflowWorld) {
   assert.match(
-    this.bddScenariosGuidance ?? '',
-    /remain in `scenario-gate`[\s\S]*do not set or advance\s+to `plan-implementation`/i,
+    spikeCheckpoint(this),
+    /INVALIDATED[\s\S]*return to the candidates and choose again/i,
   );
 });
 
 Given('BDD is in {word}', function (this: SpikeWorkflowWorld, phase: string) {
   this.bddPhase = phase;
-  this.bddDiscoveryGuidance = readFileSync(
-    nodePath.join(REPO_ROOT, 'packages/cli/templates/skills/bdd/DISCOVERY.md'),
-    'utf8',
-  );
-  this.bddAuthorGuidance = readFileSync(
-    nodePath.join(REPO_ROOT, 'packages/cli/templates/skills/bdd/SCENARIOS.md'),
-    'utf8',
-  );
-  this.bddScenariosGuidance = readFileSync(
-    nodePath.join(REPO_ROOT, 'packages/cli/templates/skills/bdd/SCENARIO_GATE.md'),
-    'utf8',
-  );
-});
-
-Given('scenario validation has not completed', function (this: SpikeWorkflowWorld) {
-  assert.ok(this.bddPhase);
+  this.bddDiscoveryGuidance = readBddGuide('DISCOVERY.md');
+  this.bddAuthorGuidance = readBddGuide('SCENARIOS.md');
+  this.bddScenariosGuidance = readBddGuide('SCENARIO_GATE.md');
 });
 
 When('BDD selects the next workflow action', function (this: SpikeWorkflowWorld) {
@@ -636,13 +655,18 @@ When('BDD selects the next workflow action', function (this: SpikeWorkflowWorld)
 });
 
 Then('the spike checkpoint is not offered', function (this: SpikeWorkflowWorld) {
-  const guidance = this.bddScenariosGuidance ?? '';
-  assert.match(guidance, /run this checkpoint only here, after\s+scenario validation is complete/i);
-  assert.match(guidance, /never during intake or define-behavior/i);
+  const guides: Record<string, string | undefined> = {
+    intake: this.bddDiscoveryGuidance,
+    'define-behavior': this.bddAuthorGuidance,
+    'scenario-gate': this.bddScenariosGuidance,
+  };
+  const guide = guides[this.bddPhase ?? ''];
+  assert.ok(guide, `no guide loaded for ${this.bddPhase}`);
+  assert.doesNotMatch(guide, /\/spike\b/i);
 });
 
 Then(
-  /^BDD (advances to define-behavior|advances to scenario-gate|remains in scenario-gate until validation passes)$/,
+  /^BDD (advances to define-behavior|advances to scenario-gate|advances to plan-implementation)$/,
   function (this: SpikeWorkflowWorld, transition: string) {
     if (transition === 'advances to define-behavior') {
       assert.match(
@@ -655,33 +679,32 @@ Then(
       assert.match(this.bddAuthorGuidance ?? '', /set `phase: scenario-gate`/i);
       return;
     }
-    assert.equal(transition, 'remains in scenario-gate until validation passes');
     assert.match(
       this.bddScenariosGuidance ?? '',
-      /until scenario validation is complete,\s+remain in\s+`scenario-gate`/i,
+      /\*\*Update frontmatter:\*\* `phase: plan-implementation`/i,
     );
   },
 );
 
-Given(
-  'behavior is validated and no build-only kill risk remains',
-  function (this: SpikeWorkflowWorld) {
-    this.bddScenariosGuidance = readFileSync(
-      nodePath.join(REPO_ROOT, 'packages/cli/templates/skills/bdd/SCENARIO_GATE.md'),
-      'utf8',
-    );
-  },
-);
-
-When('BDD prepares implementation planning', function (this: SpikeWorkflowWorld) {
-  assert.ok(this.bddScenariosGuidance);
+Given('no build-only kill risk remains', function (this: SpikeWorkflowWorld) {
+  assert.match(spikeCheckpoint(this), /no eligible risk exists/i);
 });
 
-Then('BDD proceeds directly to plan-implementation', function (this: SpikeWorkflowWorld) {
+Then('planning continues without offering a spike', function (this: SpikeWorkflowWorld) {
   assert.match(
-    this.bddScenariosGuidance ?? '',
-    /no eligible risk exists[\s\S]{0,160}without offering `?\/spike`?[\s\S]{0,200}`phase: plan-implementation`/i,
+    spikeCheckpoint(this),
+    /no eligible risk exists,\s+continue\s+without offering\s+`\/spike`/i,
   );
+});
+
+Then('the plan records why no spike was needed', function (this: SpikeWorkflowWorld) {
+  const spikeLine = /`Spike: <offered \| result \| declined \| not needed> — <reason>`/;
+  assert.match(spikeCheckpoint(this), spikeLine);
+  const template = readFileSync(
+    nodePath.join(REPO_ROOT, 'packages/cli/templates/doc-templates/impl-plan-template.md'),
+    'utf8',
+  );
+  assert.match(template, spikeLine);
 });
 
 Given('a project without Claude or Cursor spike artifacts', function (this: SpikeWorkflowWorld) {

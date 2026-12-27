@@ -65,10 +65,10 @@ Feature: Resolve build-only uncertainty with a spike
         | PARTIAL     |
         | INVALIDATED |
 
-    Scenario: Planning consumes the spike handoff after creating its design record
-      Given a completed spike returned structured evidence and impl-plan.md does not exist
-      When plan-implementation begins
-      Then plan-implementation creates impl-plan.md
+    Scenario: Planning consumes the spike handoff in its design record
+      Given a completed spike returned structured evidence
+      When planning resumes from the draft impl-plan.md
+      Then plan-implementation produces impl-plan.md
       And it maps evidence to the Approach proof
       And it maps shortcuts to the build order
       And it maps the decision to Decisions
@@ -139,31 +139,37 @@ Feature: Resolve build-only uncertainty with a spike
       Then the action does not blanket-preapprove tools
 
   @spike-workflow.TBU1.R2
-  Rule: spike-workflow.TBU1.R2 — BDD offers a spike only at the planning seam
+  Rule: spike-workflow.TBU1.R2 — BDD offers a spike only while planning, once candidate approaches are compared
 
-    Scenario: Build-only kill risk is surfaced at the planning seam
-      Given scenario validation has completed
+    Scenario: Build-only kill risk is surfaced before the plan is written
+      Given planning has compared candidate approaches and surveyed the codebase
       And one implementation risk requires executable evidence
-      When BDD transitions toward plan-implementation
+      When planning names its riskiest assumption
       Then the spike checkpoint is the next offered action
-      And plan-implementation has not begun
+      And the rest of the implementation plan has not been written
+
+    Scenario: A rejected direction returns to the compared candidates
+      Given planning has compared candidate approaches and surveyed the codebase
+      When a spike invalidates the leading candidate
+      Then planning chooses again from the candidates
 
     @rejection
-    Scenario Outline: BDD does not offer a spike before behavior is validated
+    Scenario Outline: BDD does not offer a spike before planning
       Given BDD is in <phase>
-      And scenario validation has not completed
       When BDD selects the next workflow action
       Then the spike checkpoint is not offered
       And BDD <transition>
 
       Examples:
-        | phase           | transition                                       |
-        | intake          | advances to define-behavior                      |
-        | define-behavior | advances to scenario-gate                        |
-        | scenario-gate   | remains in scenario-gate until validation passes |
+        | phase           | transition                      |
+        | intake          | advances to define-behavior     |
+        | define-behavior | advances to scenario-gate       |
+        | scenario-gate   | advances to plan-implementation |
 
     @rejection
     Scenario: Routine features proceed without a spike
-      Given behavior is validated and no build-only kill risk remains
-      When BDD prepares implementation planning
-      Then BDD proceeds directly to plan-implementation
+      Given planning has compared candidate approaches and surveyed the codebase
+      And no build-only kill risk remains
+      When planning names its riskiest assumption
+      Then planning continues without offering a spike
+      And the plan records why no spike was needed
