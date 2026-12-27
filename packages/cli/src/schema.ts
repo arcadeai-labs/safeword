@@ -849,6 +849,10 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/session-architecture-heal.ts',
     '.safeword/hooks/pre-tool-architecture-stage.ts',
     '.safeword/hooks/lib/architecture-staged-scope.ts',
+    '.safeword/hooks/dependency-bootstrap.ts',
+    '.safeword/hooks/session-lint-check.ts',
+    '.safeword/scripts/bisect-test-pollution.sh',
+    '.safeword/scripts/bisect-zombie-processes.sh',
     // Legacy Codex assets are intentionally absent. Generic maintenance must
     // preserve them until explicit, proof-gated migration finalization.
   ],
@@ -1085,14 +1089,8 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/session-dependency-readiness.ts': {
       template: 'hooks/session-dependency-readiness.ts',
     },
-    '.safeword/hooks/dependency-bootstrap.ts': {
-      template: 'hooks/dependency-bootstrap.ts',
-    },
     '.safeword/hooks/session-version.ts': {
       template: 'hooks/session-version.ts',
-    },
-    '.safeword/hooks/session-lint-check.ts': {
-      template: 'hooks/session-lint-check.ts',
     },
     '.safeword/hooks/session-compact-context.ts': {
       template: 'hooks/session-compact-context.ts',
@@ -1198,12 +1196,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
 
     // Scripts
     '.safeword/scripts/audit.sh': { template: 'scripts/audit.sh' },
-    '.safeword/scripts/bisect-test-pollution.sh': {
-      template: 'scripts/bisect-test-pollution.sh',
-    },
-    '.safeword/scripts/bisect-zombie-processes.sh': {
-      template: 'scripts/bisect-zombie-processes.sh',
-    },
     '.safeword/scripts/cleanup-zombies.sh': {
       template: 'scripts/cleanup-zombies.sh',
     },

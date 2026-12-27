@@ -223,10 +223,10 @@ describe('SETTINGS_HOOKS', () => {
     expect(regex.test('Grep')).toBe(false);
   });
 
-  it('registers the scenario handoff on Bash alongside the existing pre-tool checks', () => {
+  it('registers the pre-tool checks on Bash and edit tools without a duplicate scenario-handoff process', () => {
     const preToolHooks = SETTINGS_HOOKS.PreToolUse;
-    expect(preToolHooks).toHaveLength(8);
-    expect(preToolHooks).toContainEqual({
+    expect(preToolHooks).toHaveLength(7);
+    expect(preToolHooks).not.toContainEqual({
       matcher: 'Bash',
       hooks: [{ type: 'command', command: expect.stringMatching(/\/scenario-handoff\.ts$/u) }],
     });

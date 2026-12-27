@@ -214,10 +214,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
         description: 'Move the legacy project namespace to .project',
       },
       { flags: '--no-migrate-namespace', description: 'Keep the legacy project namespace' },
-      {
-        flags: '--repair-version-marker',
-        description: 'Replace an unreadable project version marker',
-      },
     ],
   }),
   command('plan', 'Preview reconciliation effects', 'plan', {
@@ -232,10 +228,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
         description: 'Plan moving the legacy project namespace to .project',
       },
       { flags: '--no-migrate-namespace', description: 'Keep the legacy project namespace' },
-      {
-        flags: '--repair-version-marker',
-        description: 'Plan replacement of an unreadable project version marker',
-      },
     ],
   }),
   command('doctor', 'Diagnose project configuration', 'observe', {
@@ -440,10 +432,11 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
       ],
     },
   ),
-  command('codex bootstrap', 'Keep the project Codex plugin available', 'mutate', {
-    networkPolicy: 'declared',
-    fixture: { argv: ['codex', 'bootstrap', '--offline'], environment: MACHINE_ENVIRONMENT },
-  }),
+  command(
+    'codex bootstrap',
+    'Report legacy Codex startup hook status without installing',
+    'observe',
+  ),
   command('codex status', 'Report Codex plugin and migration state', 'observe'),
   command('claude status', 'Report Claude plugin and migration state', 'observe'),
   command(

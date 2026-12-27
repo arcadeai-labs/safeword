@@ -80,13 +80,6 @@ export const SHARED_BEHAVIOR_BINDINGS: SharedBehaviorBinding[] = [
         claudeHook,
       ],
       [
-        'scenario.check-review-status',
-        'hooks/scenario-handoff.ts',
-        'pre_tool',
-        'reject_action',
-        claudeHook,
-      ],
-      [
         'scenario.prepare-review-handoff',
         'hooks/scenario-handoff.ts',
         'post_tool',
@@ -132,7 +125,6 @@ export const SHARED_BEHAVIOR_BINDINGS: SharedBehaviorBinding[] = [
       ['session.dependencies', 'hooks/session-dependency-readiness.ts', claudeHook],
       ['session.standing-context', 'hooks/session-safeword-context.ts', projectStartup],
       ['session.version-advice', 'hooks/session-version.ts', claudeHook],
-      ['session.lint-advice', 'hooks/session-lint-check.ts', claudeHook],
       ['session.compact-context', 'hooks/session-compact-context.ts', claudeHook],
     ] as const
   ).map(([id, owner, scope]) => ({

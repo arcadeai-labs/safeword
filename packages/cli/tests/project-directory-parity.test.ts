@@ -146,7 +146,6 @@ const PENDING: Record<string, string> = {
   'src/codex-plugin/operations.ts': 'PR 4',
   // Skill helper scripts: an explicit project argument, else the process cwd.
   'templates/hooks/audit-principle-trace.ts': 'PR 4',
-  'templates/hooks/dependency-bootstrap.ts': 'PR 4',
   'templates/hooks/record-skill-invocation.ts': 'PR 4',
   'templates/hooks/resolve-namespace-root.ts': 'PR 4',
   'templates/hooks/resolve-project-knowledge.ts': 'PR 4',

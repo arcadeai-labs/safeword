@@ -442,7 +442,7 @@ export async function codexBootstrapHandler(invocation: CommandInvocation): Prom
   } catch {
     // A missing hook payload is reported as unverified, never as a blocker.
   }
-  return bootstrapCodexPlugin(invocation.cwd, rawInput, { offline: invocation.offline });
+  return bootstrapCodexPlugin(invocation.cwd, rawInput);
 }
 
 function codexFailureCode(
