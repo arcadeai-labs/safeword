@@ -11,7 +11,12 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe('project record-skill-invocation', () => {
   it('reports no proof recorded when the current run has no identity', async () => {
-    for (const name of ['CLAUDE_SESSION_ID', 'CLAUDE_CODE_SESSION_ID', 'CODEX_THREAD_ID']) {
+    for (const name of [
+      'CLAUDE_SESSION_ID',
+      'CLAUDE_CODE_SESSION_ID',
+      'CODEX_THREAD_ID',
+      'ANTIGRAVITY_CONVERSATION_ID',
+    ]) {
       vi.stubEnv(name, undefined);
     }
     const cwd = createTemporaryDirectory();

@@ -232,6 +232,35 @@ it('uses the shared denial for native and portable shell calls and leaves unsele
   expect(run('killall node')).toBeUndefined();
 });
 
+it('reconstructs multi-block edit_file Edits payloads for pre-tool ticket gates', () => {
+  const { cwd } = fixture();
+  const ticket = nodePath.join(cwd, '.project/tickets/ABC123-example');
+  mkdirSync(ticket, { recursive: true });
+  const ticketFile = nodePath.join(ticket, 'ticket.md');
+  writeFileSync(
+    ticketFile,
+    '---\nid: ABC123\ntype: feature\nphase: intake\nstatus: in_progress\n---\n',
+  );
+  const denied = dispatchPortableHook(
+    'quality.pre-tool',
+    {
+      cwd,
+      session_id: 'test-multi-edit',
+      hook_event_name: 'PreToolUse',
+      tool_name: 'edit_file',
+      tool_input: {
+        Path: ticketFile,
+        Edits: [
+          { Target: 'phase: intake', Replacement: 'phase: implement' },
+          { Target: 'status: in_progress', Replacement: 'status: in_progress' },
+        ],
+      },
+    },
+    nodePath.resolve(import.meta.dirname, '../..'),
+  );
+  expect(denied).toMatchObject({ decision: 'deny' });
+});
+
 it('keeps the profile after the last project leaves and refuses to remove user additions', async () => {
   const { home, adapter, context, plugin, uninstallProfile } = fixture();
   const other = { ...context, cwd: nodePath.join(home, 'other') };

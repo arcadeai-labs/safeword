@@ -256,16 +256,17 @@ const runIdentity =
     ? environmentIdentity
     : (readBridgedRunIdentity() ?? environmentIdentity);
 // OpenCode's profile hook receives the session id, but its shell tool does not
-// pass that id to this command. A verified coordinator receipt supplies a
-// narrower identity for this one stamp; receiptGateVerdict below must still
-// authenticate it before anything is written.
+// pass that id to this command. Antigravity exposes ANTIGRAVITY_CONVERSATION_ID
+// in normal shells, and falls back here if a stripped shell omits it. A verified
+// coordinator receipt supplies a narrower identity for this one stamp;
+// receiptGateVerdict below must still authenticate it before anything is written.
 const sessionId =
   runIdentity.sessionKey ??
-  (runIdentity.runtime === 'opencode' &&
+  ((runIdentity.runtime === 'opencode' || runIdentity.runtime === 'antigravity') &&
   reviewId !== undefined &&
   skipReason === undefined &&
   claimsCoordinatorVerdict(independence)
-    ? `opencode-review-${reviewId}`
+    ? `${runIdentity.runtime}-review-${reviewId}`
     : fail('missing run identity for review stamp'));
 
 function formatTicketList(folders: string[]): string {
