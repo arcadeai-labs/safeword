@@ -44,11 +44,19 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/explain/SKILL.md':
         '4ba1b6f93f709a550b9580e818cdc8146052935a1d36a758d0bea04b0ae087af',
       '.claude/skills/figure-it-out/SKILL.md':
-        'b7344308ae8ed3c524748627f0abd3657917658c2767bae0601f69e77ed81797',
+        'ab1b70e73eca29759fd7364d693c21e29a993066f2e09b762410cce22d0b18c0',
       '.claude/skills/finish-review/REVIEWER.md':
         '82f914df38bff923c0478a82f22e70c71df2aa74f28e2a626a34e4fd5635ca76',
       '.claude/skills/finish-review/SKILL.md':
         'b378d37d5b836134af3c580a22b15504ba4c8fb03d0a54beae9bfc0bd40acc27',
+      '.claude/skills/formal-methods/CONSTRAINTS_AND_PROOFS.md':
+        '802fb8ec4db21b378dbaf7705d0730f05a2b58ea8273c6476924ed4285c6bb19',
+      '.claude/skills/formal-methods/SKILL.md':
+        'e563ce8c43d9f871894805c8b5acbcdd45525cd045a652eaeea024ab6ada5d7e',
+      '.claude/skills/formal-methods/SPEC_DISAMBIGUATION.md':
+        '02fb90d0cf59a7b8417da827da989c43346f7934457c8fe7f6b63c7e7aa56dab',
+      '.claude/skills/formal-methods/STATE_EXPLORATION.md':
+        'c0de9640296e793fea52a25de94fc05e3bf594a4637471c46046b45f15542ed2',
       '.claude/skills/lint/SKILL.md':
         'f8bc868fb10a06ca46a22236309b9f0c3ffbd70eecc024d3c79de8ef0e42fd14',
       '.claude/skills/pr-readiness/SKILL.md':
@@ -65,6 +73,8 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
         '560fe3b468361ada77db60ce9a4c6bab64bba8e43d7ab44136fca846aa1d876f',
       '.claude/skills/review-spec/SKILL.md':
         '2836d12a9d80cb2ace5960d531c691069f1f1906fa8cdf74e537a1b98b37c06c',
+      '.claude/skills/scope-discovery/SKILL.md':
+        '260047523a7109123c522611d799e3ff4919a08d4348bf311536ec4d9fc44d90',
       '.claude/skills/spike/SKILL.md':
         '905aab56037ad5a258bafa91cb2ebf05cff1acffbc9e1fd6f7a1f27230672f37',
       '.claude/skills/testing/SKILL.md':

@@ -479,7 +479,12 @@ the reasoned skip remains an auditable escape hatch.
 - `/testing` - Test writing guidance (Claude Code loads the skill automatically)
 - `/verify` - Verify ticket criteria (tests, build, lint, scenarios, dep drift)
 
-Claude Code and Codex also expose `brainstorm`, `elicit`, and `figure-it-out` as skills. `tdd-review`, `finish-review`, and `retro-filer` run inside
+Use [`formal-methods`](packages/cli/templates/skills/formal-methods/SKILL.md) to check a precise guarantee,
+such as whether a late result can overwrite a cancellation. It can generate counterexamples,
+replay them against the implementation and report the limits of the check.
+
+Claude Code and Codex also expose `brainstorm`, `elicit`, `figure-it-out`, and `formal-methods` as skills (rules in
+Cursor). `tdd-review`, `finish-review`, and `retro-filer` run inside
 other workflows rather than as user commands.
 
 Closeout can resume after its topic worktree has already been removed. The
