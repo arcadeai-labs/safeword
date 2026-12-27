@@ -7,6 +7,7 @@ import {
 } from '../../templates/hooks/lib/project-directory.js';
 import { projectSelects } from '../lifecycle/project-selection.js';
 import { portableBindings } from './bindings.js';
+import { enableAntigravityCommand, hasUnselectedAntigravityProject } from './profile.js';
 
 interface PortableEvent {
   cwd: string;
@@ -118,7 +119,9 @@ export function dispatchPortableHook(
     if (!nodePath.isAbsolute(event.cwd)) throw new Error('Missing project directory');
     const cwd = resolveProjectDirectory({ launchDirectory: event.cwd, cwd: event.cwd });
     const input = { ...event, cwd };
-    if (!selected(binding, input)) return undefined;
+    if (!selected(binding, input)) {
+      return unselectedSessionHint(binding, input.cwd);
+    }
     return runHandlers(binding.owner, input, root);
   } catch (error) {
     if (pre)
@@ -128,6 +131,15 @@ export function dispatchPortableHook(
       };
     throw error;
   }
+}
+
+function unselectedSessionHint(binding: Binding | undefined, cwd: string): Response {
+  if (binding?.behavior !== 'session.standing-context' || !hasUnselectedAntigravityProject(cwd)) {
+    return undefined;
+  }
+  return {
+    additional_context: `Safeword note: Antigravity profile plugin is installed globally, but this project does not include antigravity in .safeword/config.json installAgents — project hooks are inactive here. Run \`${enableAntigravityCommand(cwd)}\` to enable them.`,
+  };
 }
 
 type Binding = (typeof portableBindings)[number];

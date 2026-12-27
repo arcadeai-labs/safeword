@@ -80,7 +80,7 @@ function needs(code: string, message: string, command?: string) {
   });
 }
 
-const repair = 'safeword install';
+const repair = 'safeword install --profile --agents=antigravity';
 
 function conflict(plugin: string, record: Registration | undefined): CliResult | undefined {
   if (!lstatSync(plugin, { throwIfNoEntry: false })) return undefined;
@@ -255,7 +255,7 @@ export function observe(context: LifecycleContext) {
   return checkAntigravity(context.cwd, context.environment ?? process.env, 'cli', false);
 }
 
-function enableAntigravityCommand(cwd: string): string {
+export function enableAntigravityCommand(cwd: string): string {
   if (!hasSafewordProjectMarker(cwd)) return 'safeword install --agents=antigravity';
   try {
     const parsed = parseAgentSelection(projectInstallAgents(cwd));
@@ -267,16 +267,30 @@ function enableAntigravityCommand(cwd: string): string {
   }
 }
 
-/** Passive hint for `status`/`doctor` when the global plugin exists without project enrollment. */
+export function hasUnselectedAntigravityProject(cwd: string): boolean {
+  if (!hasSafewordProjectMarker(cwd)) return false;
+  try {
+    if (projectInstallAgents(cwd)?.trim().toLowerCase() === 'none') return false;
+    return !projectSelects(cwd, 'antigravity');
+  } catch {
+    return false;
+  }
+}
+
+/** Passive hint for `status`/`doctor` inside Antigravity when a project lacks enrollment. */
 export function observeAntigravityEnrollmentHint(
   cwd: string,
   environment: NodeJS.ProcessEnv,
 ): Finding | undefined {
-  if (!hasSafewordProjectMarker(cwd)) return undefined;
+  if (
+    environment.SAFEWORD_AGENT_RUNTIME !== 'antigravity' ||
+    !hasUnselectedAntigravityProject(cwd)
+  ) {
+    return undefined;
+  }
   try {
     const { record, plugin } = profile(environment);
-    if (!registration(record) || !existsSync(plugin) || projectSelects(cwd, 'antigravity'))
-      return undefined;
+    if (!registration(record) || !existsSync(plugin)) return undefined;
     const command = enableAntigravityCommand(cwd);
     return {
       code: 'ANTIGRAVITY_PROJECT_NOT_SELECTED',
@@ -327,10 +341,24 @@ export function checkAntigravity(
   return inspectHost(environment, cwd, plugin, validate);
 }
 
+function extractAntigravityVersion(output: string): string | undefined {
+  const line = output.trim();
+  if (line.includes('\n') || line.includes('\r')) return undefined;
+  const withoutBanner = line.replace(/^(?:agy|antigravity) /iu, '');
+  const parenStart = withoutBanner.indexOf(' (');
+  const hasSingleTrailingParen =
+    parenStart !== -1 &&
+    withoutBanner.endsWith(')') &&
+    !withoutBanner.slice(parenStart + 2, -1).includes(')');
+  const token = hasSingleTrailingParen ? withoutBanner.slice(0, parenStart) : withoutBanner;
+  return token.startsWith('v') || token.startsWith('V') ? token.slice(1) : token;
+}
+
 function isSupportedAntigravityVersion(version: { status: number | null; stdout: string | null }) {
-  const observedVersion = (version.stdout ?? '').trim();
+  const observedVersion = extractAntigravityVersion(version.stdout ?? '');
   return (
     version.status === 0 &&
+    observedVersion !== undefined &&
     isSafePackageVersion(observedVersion) &&
     compareVersions(observedVersion, releases.antigravity.version) >= 0
   );

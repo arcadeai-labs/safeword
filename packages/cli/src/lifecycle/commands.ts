@@ -242,36 +242,61 @@ function explicitProjectAgents(agents: readonly string[]) {
   return agents.join(',') || 'none';
 }
 
+function invalidProfileInstall(message: string, code = 'CLI_ARGUMENT_INVALID'): CliResult {
+  return createResult({
+    state: 'failed',
+    errors: [{ code, message, retryable: false }],
+  });
+}
+
+function hasProjectOnlyInstallOptions(options: CommandInvocation['options']): boolean {
+  return (
+    options.scope !== undefined ||
+    options.modify === false ||
+    typeof options.migrateNamespace === 'boolean' ||
+    options.repairVersionMarker === true
+  );
+}
+
 function profileInstallSelection(
   invocation: CommandInvocation,
 ):
   | { readonly ok: true; readonly agents: readonly AgentIntegration[] }
   | { readonly ok: false; readonly result: CliResult } {
-  const parsed = parseAgentSelection(invocation.options.agents);
-  const hasProjectOnlyOption =
-    invocation.options.modify === false ||
-    typeof invocation.options.migrateNamespace === 'boolean' ||
-    invocation.options.repairVersionMarker === true;
-  if (
-    invocation.options.scope !== undefined ||
-    !invocation.options.agents ||
-    !parsed.ok ||
-    parsed.selection.agents.length === 0 ||
-    hasProjectOnlyOption
-  ) {
+  if (!invocation.options.agents) {
     return {
       ok: false,
-      result: createResult({
-        state: 'failed',
-        errors: [
-          {
-            code: 'CLI_ARGUMENT_INVALID',
-            message:
-              'Use install --profile with explicit --agents and without project-only options.',
-            retryable: false,
-          },
-        ],
-      }),
+      result: invalidProfileInstall(
+        'Specify --agents=<agent> with --profile (for example: safeword install --profile --agents=antigravity).',
+      ),
+    };
+  }
+  const parsed = parseAgentSelection(invocation.options.agents);
+  if (!parsed.ok) {
+    return { ok: false, result: invalidProfileInstall(parsed.error.message, parsed.error.code) };
+  }
+  if (parsed.selection.agents.length === 0) {
+    return {
+      ok: false,
+      result: invalidProfileInstall(
+        'Specify at least one agent with --profile (not --agents=none).',
+      ),
+    };
+  }
+  if (parsed.selection.agents.includes('opencode')) {
+    return {
+      ok: false,
+      result: invalidProfileInstall(
+        'OpenCode installation requires project enrollment; omit --profile for --agents=opencode.',
+      ),
+    };
+  }
+  if (hasProjectOnlyInstallOptions(invocation.options)) {
+    return {
+      ok: false,
+      result: invalidProfileInstall(
+        'Project-only options (--scope, --no-modify, --migrate-namespace, --repair-version-marker) cannot be combined with --profile.',
+      ),
     };
   }
   return { ok: true, agents: parsed.selection.agents };

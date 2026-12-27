@@ -175,6 +175,9 @@ it('installs an opt-in profile plugin with public workflows, internal helpers an
   writeFileSync(nodePath.join(plugin, 'hooks.json'), '{}');
   const drift = await adapter.observe(context);
   expect(drift.findings[0]?.code).toBe('ANTIGRAVITY_PLUGIN_DRIFT');
+  expect(drift.nextActions).toContainEqual(
+    expect.objectContaining({ command: 'safeword install --profile --agents=antigravity' }),
+  );
   const repaired = await adapter.install(context);
   expect(repaired.state).toBe('changed');
   expect(read('hooks.json')).toContain('PreToolUse');
@@ -404,17 +407,21 @@ it('accepts patch and minor Antigravity CLI updates at or above the minimum vers
   };
   expect(await checkVersion(releases.antigravity.version)).toBe('ANTIGRAVITY_UNVERIFIED');
   expect(await checkVersion('1.6.4')).toBe('ANTIGRAVITY_UNVERIFIED');
-  expect(await checkVersion('1.7.0')).toBe('ANTIGRAVITY_UNVERIFIED');
+  expect(await checkVersion('v1.6.4')).toBe('ANTIGRAVITY_UNVERIFIED');
+  expect(await checkVersion('agy 1.7.0')).toBe('ANTIGRAVITY_UNVERIFIED');
+  expect(await checkVersion('Antigravity 1.7.0 (darwin-arm64)')).toBe('ANTIGRAVITY_UNVERIFIED');
   expect(await checkVersion('1.6.0')).toBe('ANTIGRAVITY_VERSION');
   expect(await checkVersion('1.6.1-beta.1')).toBe('ANTIGRAVITY_VERSION');
   expect(await checkVersion('1.6.4 extra')).toBe('ANTIGRAVITY_VERSION');
 });
 
-it('surfaces an enrollment hint when the global plugin exists without project selection', async () => {
-  const { adapter, context, cwd } = fixture();
+it('surfaces an enrollment hint inside Antigravity without nagging unrelated repos', async () => {
+  const { adapter, context, cwd, plugin } = fixture();
+  const antigravityEnvironment = { ...context.environment, SAFEWORD_AGENT_RUNTIME: 'antigravity' };
+  const outsideEnvironment = { ...context.environment, SAFEWORD_AGENT_RUNTIME: '' };
   const notInstalled = await adapter.observe(context);
   expect(notInstalled.findings[0]?.code).toBe('ANTIGRAVITY_NOT_INSTALLED');
-  expect(observeAntigravityEnrollmentHint(cwd, context.environment)).toBeUndefined();
+  expect(observeAntigravityEnrollmentHint(cwd, antigravityEnvironment)).toBeUndefined();
 
   await adapter.install(context);
   writeFileSync(
@@ -428,8 +435,13 @@ it('surfaces an enrollment hint when the global plugin exists without project se
     expect.objectContaining({ command: 'safeword install --agents=claude,codex,antigravity' }),
   );
 
-  const passive = await observeStatus(cwd, ['claude', 'codex'], context.environment, true);
-  expect(passive.findings).toContainEqual(
+  const outsideStatus = await observeStatus(cwd, ['claude', 'codex'], outsideEnvironment, true);
+  expect(outsideStatus.findings.map(finding => finding.code)).not.toContain(
+    'ANTIGRAVITY_PROJECT_NOT_SELECTED',
+  );
+
+  const insideStatus = await observeStatus(cwd, ['claude', 'codex'], antigravityEnvironment, true);
+  expect(insideStatus.findings).toContainEqual(
     expect.objectContaining({
       code: 'ANTIGRAVITY_PROJECT_NOT_SELECTED',
       severity: 'info',
@@ -437,11 +449,25 @@ it('surfaces an enrollment hint when the global plugin exists without project se
     }),
   );
 
+  const sessionStart = (installAgents: string) => {
+    writeFileSync(nodePath.join(cwd, '.safeword/config.json'), JSON.stringify({ installAgents }));
+    return dispatchPortableHook(
+      'session.standing-context',
+      { cwd, session_id: 'hint', hook_event_name: 'SessionStart' },
+      plugin,
+    );
+  };
+  expect(sessionStart('claude,codex')?.additional_context).toContain(
+    'safeword install --agents=claude,codex,antigravity',
+  );
+  expect(sessionStart('none')).toBeUndefined();
+  expect(observeAntigravityEnrollmentHint(cwd, antigravityEnvironment)).toBeUndefined();
+
   writeFileSync(
     nodePath.join(cwd, '.safeword/config.json'),
     JSON.stringify({ installAgents: 'claude,codex,antigravity' }),
   );
-  expect(observeAntigravityEnrollmentHint(cwd, context.environment)).toBeUndefined();
+  expect(observeAntigravityEnrollmentHint(cwd, antigravityEnvironment)).toBeUndefined();
 });
 
 it('finds bun under ~/.bun/bin or mise shims when launched with a minimal macOS GUI PATH', async () => {
@@ -456,11 +482,14 @@ it('finds bun under ~/.bun/bin or mise shims when launched with a minimal macOS 
   for (const relativeDirectory of ['.bun/bin', '.local/share/mise/shims']) {
     const isolatedHome = mkdtempSync(nodePath.join(tmpdir(), 'safeword-agy-gui-'));
     homes.push(isolatedHome);
+    const marker = nodePath.join(isolatedHome, 'bun-invoked');
     const bunDirectory = nodePath.join(isolatedHome, relativeDirectory);
     mkdirSync(bunDirectory, { recursive: true });
-    writeFileSync(nodePath.join(bunDirectory, 'bun'), `#!/bin/sh\nexec "${realBun}" "$@"\n`, {
-      mode: 0o755,
-    });
+    writeFileSync(
+      nodePath.join(bunDirectory, 'bun'),
+      `#!/bin/sh\n: > "${marker}"\nexec "${realBun}" "$@"\n`,
+      { mode: 0o755 },
+    );
     const result = spawnSync(guard.command, guard.args, {
       cwd: plugin,
       env: { HOME: isolatedHome, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' },
@@ -474,6 +503,7 @@ it('finds bun under ~/.bun/bin or mise shims when launched with a minimal macOS 
       }),
     });
     expect(result.status, `${relativeDirectory}: ${result.stderr}`).toBe(0);
+    expect(existsSync(marker)).toBe(true);
     expect(JSON.parse(result.stdout)).toMatchObject({
       decision: 'deny',
       reason: expect.stringContaining('Broad process kill blocked'),

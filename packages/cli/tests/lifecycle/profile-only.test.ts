@@ -220,6 +220,20 @@ it('installs and previews Antigravity profile-only without touching the current 
   expect(existsSync(nodePath.join(home, '.gemini/config/plugins/safeword/plugin.json'))).toBe(true);
   expect(existsSync(nodePath.join(empty, '.safeword'))).toBe(false);
 
+  const typo = run(empty, 'install', '--profile', '--agents=antigravty');
+  expect(typo.state).toBe('failed');
+  expect(typo.errors[0]).toMatchObject({
+    code: 'AGENT_SELECTION_INVALID',
+    message: expect.stringContaining('antigravity'),
+  });
+
+  for (const command of ['plan', 'install'] as const) {
+    const opencode = run(empty, command, '--profile', '--agents=opencode');
+    expect(opencode.state).toBe('failed');
+    expect(opencode.errors[0]?.message).toContain('requires project enrollment');
+  }
+  expect(existsSync(nodePath.join(empty, '.safeword'))).toBe(false);
+
   const invalid = [
     [],
     ['--agents=none'],
