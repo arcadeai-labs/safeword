@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 from intake.agent import IntakeAgent
-from intake.agy_auth import run_agy_script
+from intake.agy_auth import login, run_agy_script
 
 
 class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
@@ -87,6 +87,45 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
                 text=True,
             )
             self.assertEqual(pinned_state, f"{agy_home}|{explicit_state}")
+
+    def test_agy_login_restores_host_ownership_and_writes_0600_archive(self) -> None:
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / "auth.tar"
+            captured: dict[str, object] = {}
+
+            class FakeProc:
+                returncode = 0
+                args = ("docker", "run")
+
+                def __init__(self, args: list[str]) -> None:
+                    captured["args"] = args
+                    mount = next(
+                        item for item in args if item.endswith(":/work")
+                    ).removesuffix(":/work")
+                    (Path(mount) / "auth.tar").write_bytes(b"tar-bytes")
+
+                def poll(self) -> int:
+                    return 0
+
+                def wait(self, timeout: float | None = None) -> int:
+                    return 0
+
+                def terminate(self) -> None:
+                    return None
+
+            with (
+                patch(
+                    "intake.agy_auth.ensure_auth_image", return_value="agy-auth:1.6.4"
+                ),
+                patch("intake.agy_auth.subprocess.Popen", side_effect=FakeProc),
+            ):
+                login(output, no_browser=True)
+
+            self.assertEqual(output.read_bytes(), b"tar-bytes")
+            self.assertEqual(output.stat().st_mode & 0o777, 0o600)
+            inner = str(list(captured["args"])[-1])  # type: ignore[arg-type]
+            self.assertIn(f"chown {os.getuid()}:{os.getgid()} /work/auth.tar", inner)
+            self.assertIn(f"chown -R {os.getuid()}:{os.getgid()} /work", inner)
 
     async def test_setup_error_removes_login_and_preserves_failure(self) -> None:
         agent = Mock(

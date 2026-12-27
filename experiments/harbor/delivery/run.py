@@ -78,7 +78,14 @@ def main() -> None:
             args.revision,
             args.budget,
         )
-    except (ValueError, RuntimeError, OSError, subprocess.CalledProcessError) as error:
+    except (
+        TypeError,
+        ValueError,
+        RuntimeError,
+        OSError,
+        KeyError,
+        subprocess.CalledProcessError,
+    ) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(result, indent=2))
     if not result["reward"]:

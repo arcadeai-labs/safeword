@@ -3,6 +3,7 @@ import os
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Self
 from unittest.mock import patch
 
 from model_spend import codex_cost, model_spend
@@ -27,7 +28,14 @@ class ComparisonModelsTests(unittest.TestCase):
             arguments = ["resolve", str(output), "--codex-model", "gpt-6.1-sol"]
             with (
                 patch.dict(
-                    os.environ, {"SAFEWORD_EVAL_CODEX_REVIEW_AUTH": "auth.json"}
+                    os.environ,
+                    {
+                        "SAFEWORD_EVAL_CODEX_REVIEW_AUTH": "auth.json",
+                        # Exporting SAFEWORD_EVAL_AGY_AUTH must not contaminate
+                        # Claude/Codex comparisons unless --antigravity is requested.
+                        "SAFEWORD_EVAL_AGY_AUTH": "agy-auth.tar",
+                    },
+                    clear=False,
                 ),
                 patch("sys.argv", arguments),
                 patch(
@@ -40,24 +48,35 @@ class ComparisonModelsTests(unittest.TestCase):
                 ),
                 patch("subprocess.check_output", return_value="1.2.3"),
             ):
+                os.environ.pop("SAFEWORD_EVAL_AGY_MODEL", None)
                 main()
             models = json.loads(output.read_text())["models"]
         self.assertEqual(models["codex"], "gpt-6.1-sol")
         self.assertNotIn("antigravity", models)
 
-    def test_resolve_comparison_includes_antigravity_with_carbon_medium_default(
+    def test_resolve_comparison_includes_antigravity_with_pinned_linux_artifacts(
         self,
     ) -> None:
+        from intake.agy_auth import (
+            resolve_antigravity_linux_release,
+            validate_antigravity_artifact,
+        )
+
+        amd64 = {
+            "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-1/linux-x64/cli_linux_x64.tar.gz",
+            "sha512": "a" * 128,
+        }
+        arm64 = {
+            "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-1/linux-arm/cli_linux_arm64.tar.gz",
+            "sha512": "b" * 128,
+        }
         with TemporaryDirectory() as directory:
             output = Path(directory) / "models.json"
-            arguments = ["resolve", str(output)]
+            arguments = ["resolve", str(output), "--antigravity"]
             with (
                 patch.dict(
                     os.environ,
-                    {
-                        "SAFEWORD_EVAL_CODEX_REVIEW_AUTH": "auth.json",
-                        "SAFEWORD_EVAL_AGY_AUTH": "agy-auth.tar",
-                    },
+                    {"SAFEWORD_EVAL_CODEX_REVIEW_AUTH": "auth.json"},
                 ),
                 patch("sys.argv", arguments),
                 patch(
@@ -72,12 +91,62 @@ class ComparisonModelsTests(unittest.TestCase):
                     "resolve_comparison.antigravity_catalog",
                     return_value={"gemini-4-carbon-medium", "gemini-4-neon-high"},
                 ),
-                patch("subprocess.check_output", return_value="1.6.4\n"),
+                patch(
+                    "resolve_comparison.resolve_antigravity_linux_release",
+                    return_value={
+                        "version": "1.6.4",
+                        "linux_amd64": amd64,
+                        "linux_arm64": arm64,
+                    },
+                ),
+                patch("subprocess.check_output", return_value="1.2.3\n"),
             ):
                 main()
             saved = json.loads(output.read_text())
         self.assertEqual(saved["models"]["antigravity"], "gemini-4-carbon-medium")
         self.assertEqual(saved["versions"]["antigravity"], "1.6.4")
+        self.assertEqual(
+            saved["antigravity_release"],
+            {"linux_amd64": amd64, "linux_arm64": arm64},
+        )
+        for bad_url in (
+            "https://evil.example/agy.tar.gz",
+            "https://storage.googleapis.com/antigravity-public/antigravity-cli/../../other-bucket/agy.tar.gz",
+        ):
+            with self.assertRaisesRegex(ValueError, "Untrusted Antigravity"):
+                validate_antigravity_artifact(
+                    "linux_amd64",
+                    {"url": bad_url, "sha512": "a" * 128},
+                )
+        with self.assertRaisesRegex(ValueError, "SHA-512"):
+            validate_antigravity_artifact(
+                "linux_amd64", {"url": amd64["url"], "sha512": "short"}
+            )
+
+        class FakeResponse:
+            def __init__(self, payload: dict[str, str]) -> None:
+                self._raw = json.dumps(payload).encode("utf-8")
+
+            def read(self) -> bytes:
+                return self._raw
+
+            def __enter__(self) -> Self:
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                return None
+
+        with (
+            patch(
+                "intake.agy_auth.urllib.request.urlopen",
+                side_effect=[
+                    FakeResponse({"version": "1.6.4", **amd64}),
+                    FakeResponse({"version": "1.6.5", **arm64}),
+                ],
+            ),
+            self.assertRaisesRegex(RuntimeError, "disagree on version"),
+        ):
+            resolve_antigravity_linux_release()
 
 
 class ModelSpendTests(unittest.TestCase):

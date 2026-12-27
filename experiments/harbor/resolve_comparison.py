@@ -11,6 +11,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, TypedDict
 
+from intake.agy_auth import resolve_antigravity_linux_release
+
 ROOT = Path(__file__).resolve().parent
 DEFAULT_ANTIGRAVITY_MODEL = "gemini-4-carbon-medium"
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
@@ -191,8 +193,13 @@ def main() -> None:
     )
     parser.add_argument("--codex-model", help="use this model, not the newest one")
     parser.add_argument(
+        "--antigravity",
+        action="store_true",
+        help=f"include Antigravity with the default model ({DEFAULT_ANTIGRAVITY_MODEL})",
+    )
+    parser.add_argument(
         "--antigravity-model",
-        help=f"include Antigravity with this model slug (default {DEFAULT_ANTIGRAVITY_MODEL} when SAFEWORD_EVAL_AGY_AUTH is set)",
+        help="include Antigravity with this model slug",
     )
     args = parser.parse_args()
     pricing = json.loads(args.rates.read_text())
@@ -208,21 +215,17 @@ def main() -> None:
         models["codex"] = args.codex_model or latest_codex(
             codex_catalog(), args.codex_family
         )
-    agy_requested = (
-        args.antigravity_model
-        or os.environ.get("SAFEWORD_EVAL_AGY_MODEL")
-        or (
-            DEFAULT_ANTIGRAVITY_MODEL
-            if os.environ.get("SAFEWORD_EVAL_AGY_AUTH")
-            else None
-        )
+    agy_requested = args.antigravity_model or (
+        DEFAULT_ANTIGRAVITY_MODEL if args.antigravity else None
     )
+    agy_release = None
     if agy_requested:
         available = antigravity_catalog()
         if agy_requested not in available:
             raise ValueError(
                 f"The signed-in Antigravity catalog has no {agy_requested} model"
             )
+        agy_release = resolve_antigravity_linux_release()
         models["antigravity"] = agy_requested
     missing = set(models.values()) - pricing["models"].keys()
     if missing:
@@ -236,20 +239,23 @@ def main() -> None:
         versions["codex"] = subprocess.check_output(
             ["codex", "--version"], text=True
         ).split()[-1]
-    if "antigravity" in models:
-        versions["antigravity"] = subprocess.check_output(
-            ["agy", "--version"], text=True
-        ).split()[0]
+    if agy_release is not None:
+        versions["antigravity"] = agy_release["version"]
     if any(
         not re.fullmatch(r"\d+\.\d+\.\d+", version) for version in versions.values()
     ):
         raise RuntimeError("Could not determine the pinned Harbor CLI versions")
-    snapshot = {
+    snapshot: dict[str, object] = {
         "models": models,
         "pricing": pricing,
         "versions": versions,
         "preflight": claude,
     }
+    if agy_release is not None:
+        snapshot["antigravity_release"] = {
+            "linux_amd64": agy_release["linux_amd64"],
+            "linux_arm64": agy_release["linux_arm64"],
+        }
     args.output.write_text(json.dumps(snapshot, indent=2) + "\n")
 
 

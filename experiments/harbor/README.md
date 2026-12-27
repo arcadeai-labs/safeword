@@ -61,13 +61,16 @@ uv run --locked python -m delivery.run jobs/release-claude claude --comparison j
 
 To run the same delivery build on Antigravity (`agy`, defaulting to
 `gemini-4-carbon-medium` with Claude reviewing), save a Linux keyring archive
-once with `uv run --locked python -m intake.agy_auth login` and export
-`SAFEWORD_EVAL_AGY_AUTH`:
+once to `~/.gemini/harbor-agy-auth.tar` (pass `--no-browser` if Docker host
+networking is unavailable; override the archive path with
+`SAFEWORD_EVAL_AGY_AUTH` if needed), then pass `--antigravity` when resolving
+the comparison snapshot (which pins the multi-arch Linux `agy` tarball URLs and
+SHA-512 digests alongside model rates):
 
 ```sh
-export SAFEWORD_EVAL_AGY_AUTH="$HOME/.gemini/harbor-agy-auth.tar"
-uv run --locked python resolve_comparison.py jobs/agy-models.json --author sonnet
-uv run --locked python -m delivery.run jobs/release-agy agy --comparison jobs/agy-models.json --revision RELEASE_COMMIT --budget 12
+uv run --locked python -m intake.agy_auth login
+uv run --locked python resolve_comparison.py jobs/agy-models.json --author sonnet --antigravity
+uv run --locked python -m delivery.run jobs/release-agy agy --comparison jobs/agy-models.json --revision RELEASE_COMMIT --budget 22
 ```
 
 A run passes when the hidden checks pass, the feature ticket is closed and the

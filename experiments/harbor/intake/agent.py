@@ -9,7 +9,7 @@ from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
 from human_relay import CONTINUE_PROMPT, final_result, request_action, trace_events
 
-from .agy_auth import AGY_HOME, run_agy_script
+from .agy_auth import AGY_HOME, DEFAULT_AGY_AUTH, run_agy_script
 from .run import ComparisonSnapshot, expected_reviewer, normalize_host
 
 Q = shlex.quote
@@ -159,7 +159,9 @@ class IntakeAgent(BaseAgent):
                     f"printf '%s' {Q(run_agy_script(AGY_HOME))} > {BASE}/run-agy.sh && chmod 755 {BASE}/run-agy.sh",
                 )
                 await env.upload_file(
-                    Path(os.environ["SAFEWORD_EVAL_AGY_AUTH"]).expanduser(),
+                    Path(
+                        os.environ.get("SAFEWORD_EVAL_AGY_AUTH") or DEFAULT_AGY_AUTH
+                    ).expanduser(),
                     f"{AGY_HOME}/auth.tar",
                 )
                 await self.checked(

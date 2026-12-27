@@ -11,9 +11,13 @@ import subprocess
 import tarfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any, TypedDict
+from typing import Any, NotRequired, TypedDict
 
-from .agy_auth import DEFAULT_AGY_AUTH
+from .agy_auth import (
+    DEFAULT_AGY_AUTH,
+    AntigravityArtifact,
+    validate_antigravity_artifact,
+)
 from .decisions import policy as decision_policy
 
 HERE = Path(__file__).resolve().parent
@@ -64,6 +68,7 @@ class ComparisonSnapshot(TypedDict):
     models: dict[str, str]
     versions: dict[str, str]
     pricing: ModelPricing
+    antigravity_release: NotRequired[dict[str, AntigravityArtifact]]
 
 
 def document(path: Path) -> Any:
@@ -142,7 +147,28 @@ def materialize_fixture(
         if snapshot["models"][host] not in snapshot["pricing"]["models"]:
             raise ValueError(f"No frozen price for {host}")
         arg_name = arg_names[host]
-        text = text.replace(f"ARG {arg_name}\n", f"ARG {arg_name}={version}\n")
+        needle = f"ARG {arg_name}\n"
+        if needle not in text:
+            raise ValueError(f"Task Dockerfile must declare ARG {arg_name}")
+        text = text.replace(needle, f"ARG {arg_name}={version}\n", 1)
+    if "antigravity" in required_hosts:
+        release = snapshot.get("antigravity_release")
+        if not isinstance(release, dict):
+            raise ValueError(
+                "Comparison snapshot with antigravity must include pinned antigravity_release Linux artifacts"
+            )
+        amd64 = validate_antigravity_artifact("linux_amd64", release.get("linux_amd64"))
+        arm64 = validate_antigravity_artifact("linux_arm64", release.get("linux_arm64"))
+        for arg_name, value in (
+            ("AGY_AMD64_URL", amd64["url"]),
+            ("AGY_AMD64_SHA512", amd64["sha512"]),
+            ("AGY_ARM64_URL", arm64["url"]),
+            ("AGY_ARM64_SHA512", arm64["sha512"]),
+        ):
+            needle = f"ARG {arg_name}\n"
+            if needle not in text:
+                raise ValueError(f"Task Dockerfile must declare ARG {arg_name}")
+            text = text.replace(needle, f"ARG {arg_name}={value}\n", 1)
     dockerfile.write_text(text)
 
 
@@ -263,6 +289,13 @@ def launch(
     if not math.isfinite(budget) or budget <= 0:
         raise ValueError("Budget must be a positive, finite USD amount")
     snapshot: ComparisonSnapshot = document(directory / "comparison.json")
+    if host not in snapshot["models"]:
+        hint = (
+            "; re-run resolve_comparison.py with --antigravity or --antigravity-model"
+            if host == "antigravity"
+            else ""
+        )
+        raise ValueError(f"Comparison snapshot does not include {host}{hint}")
     auth = (
         Path(os.environ["SAFEWORD_EVAL_CODEX_REVIEW_AUTH"])
         .expanduser()
@@ -270,11 +303,14 @@ def launch(
     )
     agy_auth = None
     if host == "antigravity":
-        agy_auth = (
-            Path(os.environ.get("SAFEWORD_EVAL_AGY_AUTH", DEFAULT_AGY_AUTH))
-            .expanduser()
-            .resolve(strict=True)
-        )
+        candidate = Path(
+            os.environ.get("SAFEWORD_EVAL_AGY_AUTH") or DEFAULT_AGY_AUTH
+        ).expanduser()
+        if not candidate.is_file():
+            raise FileNotFoundError(
+                f"Missing Antigravity auth archive at {candidate}; run 'uv run --locked python -m intake.agy_auth login' once or set SAFEWORD_EVAL_AGY_AUTH"
+            )
+        agy_auth = candidate.resolve(strict=True)
     if not os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"):
         raise ValueError("Export CLAUDE_CODE_OAUTH_TOKEN for the local Claude account")
     answer_key = Path(
@@ -379,6 +415,7 @@ def main() -> None:
         else:
             launch(args.directory.resolve(), args.host, args.policy, args.budget)
     except (
+        TypeError,
         ValueError,
         RuntimeError,
         OSError,
