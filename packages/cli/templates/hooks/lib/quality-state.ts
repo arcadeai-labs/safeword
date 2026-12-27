@@ -47,7 +47,15 @@ export function featureSwitchHint(ticket: string, session: string): string {
   return `If the user switches to unrelated work, run safeword ticket pause ${ticket} ${session} in this checkout. Before returning, run safeword ticket resume ${ticket} ${session}.`;
 }
 
+/** Uncommitted project LOC at which the agent is first reminded to commit. */
 export const LOC_THRESHOLD = 400;
+/** Further growth that earns another reminder. */
+export const LOC_REMINDER_STEP = 200;
+/**
+ * Uncommitted project LOC at which edits are blocked. Kept well above the reminder:
+ * a block that lands mid-change forces half-finished commits.
+ */
+export const LOC_LIMIT = 1200;
 /** Counter threshold for CLAUDE.md escalation suggestions. */
 export const ESCALATION_THRESHOLD = 3;
 
@@ -158,6 +166,8 @@ export interface QualityState {
    */
   doneGateOwedTickets?: string[];
   gate: string | null;
+  /** locSinceCommit at the last commit reminder; absent until one is due again. */
+  locAtLastReminder?: number;
   recentFailures: FailureEntry[];
   incrementedPatterns: string[];
   /**

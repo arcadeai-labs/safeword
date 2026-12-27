@@ -64,9 +64,9 @@ Common renames required:
 
 ### LOC Gate
 
-- Fires around ~400 lines of code since last commit
-- Blocks further writes until you commit
-- **Action:** Plan commits to stay under the threshold; don't accumulate large diffs
+- Reminds from ~400 uncommitted lines of project code, again every 200 more
+- Blocks further edits at 1,200 until you commit
+- **Action:** Commit at the next working point after a reminder; don't accumulate large diffs
 
 ### Cumulative Artifact Check
 
