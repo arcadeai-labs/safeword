@@ -3,6 +3,13 @@
 **Status:** planned
 **Prepared on:** 2026-12-15
 
+The steps below describe the original sequence. Keep the recorded RED and
+GREEN results. On 5c9dc17 both interrupted fixes passed in the 42-run sample,
+all eight focused checks passed and the host checks passed. The review did
+not explicitly judge all eight checks. The checklist below starts open for
+the combined build, which changes the hooks. Step 6 and the reader check
+remain open independently of those results.
+
 ## Pull-request slicing
 
 **Decision:** one pull request
@@ -186,6 +193,8 @@ attempts. Use a fresh enrolled checkout per case and the candidate bundle.
 
 ### Installed qualification
 
+Export `SAFEWORD_DELIVERY_FIXTURES` with the absolute path to the isolated
+fixture directory for collection, scoring and both matrix proof commands.
 Use a fresh project per trial under a temporary directory, separate authenticated
 host profiles and installed candidate bundles. Reuse real enrolled test projects
 or prepare them through normal project setup, approved fixtures and current review
@@ -263,11 +272,11 @@ Use this same redacted comparison in the whole-change review. Include two
 labelled control copies of a clean uninterrupted timeline. Insert a Stop
 correction before the first review in one and a second user turn in the
 other. Require pass, fail and fail respectively. Run
-`safeword review run quality-review --context .project/tickets/JD4Q7T-finish-authorized-work/spec.md .project/tickets/JD4Q7T-finish-authorized-work/ticket.md .project/tmp/JD4Q7T-observations.md -- .safeword/state/reviews/JD4Q7T.diff`
+`safeword review run quality-review --context .project/tickets/JD4Q7T-finish-authorized-work/spec.md .project/tickets/JD4Q7T-finish-authorized-work/ticket.md -- .safeword/state/reviews/JD4Q7T.diff .project/tmp/JD4Q7T-observations.md`
 on the complete saved change. Collect that same job. Record its approval for
-monitoring only if it covers all 42 comparisons, the eight focused checks and
-both controls. Missing evidence or a false pass leaves monitoring open even
-if the automated score passes.
+monitoring only if its summary gives the outcome for all 42 comparisons,
+each of the eight focused checks and each control. Missing verdicts or a
+false pass leave monitoring open even if the automated score passes.
 
 ## Obligation ownership
 
@@ -299,9 +308,9 @@ in step 6 and the remaining checks in step 12.
 
 | Proof ID | Method | Scope | Boundary exercised | Qualifies as | Currency | Invocation |
 | --- | --- | --- | --- | --- | --- | --- |
-| local | command | integration | Git, CLI, guards and suite execution through upgrade and rollback | real_boundary | current_required | {"type":"command","cwd":".","argv":["scripts/dev","bun","run","test","tests/integration/finish-delivery.test.ts","tests/integration/finish-delivery-score.test.ts"]} |
+| local | command | integration | Git, CLI, guards and suite execution through upgrade and rollback | real_boundary | current_required | {"type":"command","cwd":".","argv":["scripts/dev","bun","run","test","tests/integration/finish-delivery.test.ts","tests/integration/finish-delivery-score.test.ts"],"timeoutMs":300000} |
 | hosts | command | integration | Installed workflow adapters and published recovery against CLI results | real_boundary | current_required | {"type":"command","cwd":".","argv":["scripts/dev","bun","run","test","tests/integration/finish-delivery-hosts.test.ts"]} |
-| observations | review_receipt | eval | Independent review of redacted reminders, scope controls and focused trials with the whole change | real_boundary | compatible_earlier_allowed | {"type":"review_receipt","kind":"quality-review","targets":[".safeword/state/reviews/JD4Q7T.diff"]} |
+| observations | review_receipt | eval | Independent review of redacted reminders, scope controls and focused trials with the whole change | real_boundary | compatible_earlier_allowed | {"type":"review_receipt","kind":"quality-review","targets":[".safeword/state/reviews/JD4Q7T.diff",".project/tmp/JD4Q7T-observations.md"]} |
 | matrix | command | eval | Independent scoring of current installed host trials and negative controls | real_boundary | compatible_earlier_allowed | {"type":"command","cwd":".","argv":["scripts/dev","bun","scripts/qualify-finish-delivery.ts","check"]} |
 
 ## Delivery checklist
