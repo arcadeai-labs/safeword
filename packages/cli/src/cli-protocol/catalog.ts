@@ -207,6 +207,10 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
     fixture: { argv: ['install', '--offline'], environment: MACHINE_ENVIRONMENT },
     commandOptions: [
       agentSelectionOption(),
+      {
+        flags: '--profile',
+        description: 'Install selected plugins in the user profile without reconciling the project',
+      },
       claudeScopeOption(),
       { flags: '--no-modify', description: 'Do not edit the project ESLint configuration' },
       {
@@ -223,7 +227,10 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
   command('plan', 'Preview reconciliation effects', 'plan', {
     syntax: 'plan [operation]',
     commandOptions: [
-      { flags: '--profile', description: 'Preview removal from the user profile for all projects' },
+      {
+        flags: '--profile',
+        description: 'Preview user-profile install or removal without reconciling the project',
+      },
       agentSelectionOption(),
       claudeScopeOption(),
       { flags: '--no-modify', description: 'Do not plan an ESLint configuration edit' },

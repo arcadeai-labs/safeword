@@ -156,7 +156,27 @@ function intendedClaudeRegistrations(): Registration[] {
 }
 
 function portableCommand(behavior: string): string {
-  return JSON.stringify(['bun', '--no-env-file', './runtime/cli.js', 'hook', 'portable', behavior]);
+  if (process.platform === 'win32') {
+    return JSON.stringify([
+      'bun',
+      '--no-env-file',
+      './runtime/cli.js',
+      'hook',
+      'portable',
+      behavior,
+    ]);
+  }
+  return JSON.stringify([
+    'sh',
+    '-c',
+    'command -v bun >/dev/null 2>&1 || export PATH="${HOME:+$HOME/.bun/bin:$HOME/.local/share/mise/shims:}/opt/homebrew/bin:/usr/local/bin:$PATH"; exec bun "$@"',
+    'safeword-hook',
+    '--no-env-file',
+    './runtime/cli.js',
+    'hook',
+    'portable',
+    behavior,
+  ]);
 }
 
 export function intendedRegistrations(): Registration[] {

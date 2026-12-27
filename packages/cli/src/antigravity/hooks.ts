@@ -70,7 +70,8 @@ function fileCalls(profile: PortableEvent['tool_profile'], native: Record<string
 }
 
 function execute(owner: string, root: string, event: PortableEvent) {
-  const result = spawnSync('bun', ['--no-env-file', nodePath.join(root, 'templates', owner)], {
+  const bun = process.versions.bun ? process.execPath : 'bun';
+  const result = spawnSync(bun, ['--no-env-file', nodePath.join(root, 'templates', owner)], {
     cwd: event.cwd,
     input: JSON.stringify({
       ...event,
