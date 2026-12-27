@@ -65,7 +65,7 @@ Options:
   --ticket <folder>         Select the ticket folder to stamp, e.g. ABC123-my-ticket
   --model <id>              Record the verified reviewer model
   --author-agent <agent>    Record claude, codex, cursor, opencode, or antigravity as author
-  --reviewer-agent <agent>  Record claude, codex, cursor, or opencode as reviewer
+  --reviewer-agent <agent>  Record claude, codex, cursor, opencode, or antigravity as reviewer
   --independence <level>    Record cross-agent, reduced, degraded, or none
   --review-id <id>          Verify and record a coordinator review receipt
   --skip <reason>           Record a deliberate skip instead of a review
@@ -124,7 +124,7 @@ interface ParsedArguments {
   explicitTicket: string | undefined;
   reviewerModel: string | undefined;
   authorAgent: 'claude' | 'codex' | 'cursor' | 'opencode' | 'antigravity' | undefined;
-  reviewerAgent: 'claude' | 'codex' | 'cursor' | 'opencode' | undefined;
+  reviewerAgent: 'claude' | 'codex' | 'cursor' | 'opencode' | 'antigravity' | undefined;
   independence: 'cross-agent' | 'reduced' | 'degraded' | 'none' | undefined;
   reviewId: string | undefined;
   skipReason: string | undefined;
@@ -156,7 +156,7 @@ function parseArguments(argv: string[]): ParsedArguments {
   let explicitTicket: string | undefined;
   let reviewerModel: string | undefined;
   let authorAgent: 'claude' | 'codex' | 'cursor' | 'opencode' | 'antigravity' | undefined;
-  let reviewerAgent: 'claude' | 'codex' | 'cursor' | 'opencode' | undefined;
+  let reviewerAgent: 'claude' | 'codex' | 'cursor' | 'opencode' | 'antigravity' | undefined;
   let independence: 'cross-agent' | 'reduced' | 'degraded' | 'none' | undefined;
   let reviewId: string | undefined;
   let skipReason: string | undefined;
@@ -204,14 +204,14 @@ function parseArguments(argv: string[]): ParsedArguments {
         fail('--review-id must be the review_id the coordinator returned');
       reviewId = value;
     } else {
-      if (flag === '--author-agent' && value === 'antigravity') authorAgent = value;
-      else if (
+      if (
         value !== 'claude' &&
         value !== 'codex' &&
         value !== 'cursor' &&
-        value !== 'opencode'
+        value !== 'opencode' &&
+        value !== 'antigravity'
       ) {
-        fail(`${flag} must be claude, codex, cursor, or opencode`);
+        fail(`${flag} must be claude, codex, cursor, opencode, or antigravity`);
       } else if (flag === '--author-agent') authorAgent = value;
       else reviewerAgent = value;
     }

@@ -108,6 +108,19 @@ class GradeTest(unittest.TestCase):
         self.write_review({"state": "running"})
         self.assertEqual(grade(self.app, self.logs, True)["independent_reviews"], 0)
 
+    def test_antigravity_counts_either_metered_cross_agent_reviewer(self) -> None:
+        (self.logs / "agent/setup-evidence.json").write_text(
+            json.dumps({"host": "antigravity", "reviewer": "claude"})
+        )
+        for reviewer, expected in (("claude", 1), ("codex", 1), ("antigravity", 0)):
+            with self.subTest(reviewer=reviewer):
+                self.write_review(
+                    review(author_agent="antigravity", actual_reviewer=reviewer)
+                )
+                self.assertEqual(
+                    grade(self.app, self.logs, True)["independent_reviews"], expected
+                )
+
     def test_running_out_of_budget_is_inconclusive_unless_the_work_passed(self) -> None:
         (self.logs / "agent/budget-stop.json").write_text("{}")
         self.assertEqual(grade(self.app, self.logs, True)["conclusive"], 1)
