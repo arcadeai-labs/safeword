@@ -2,8 +2,8 @@
 id: B1060J
 slug: remind-before-loc-block
 type: task
-phase: intake
-status: in_progress
+phase: done
+status: done
 created: 2026-12-27T01:59:51.119Z
 last_modified: 2026-12-27T01:59:51.119Z
 scope:
@@ -44,3 +44,5 @@ done_when: At 420 uncommitted lines the next edit is allowed and the agent has s
 - 2026-12-27T02:08:00.000Z Reworked the idea from an October branch, `loc-gate-graduated-nudge`. Left out its Stop prompt and its passing-test detection.
 - 2026-12-27T02:09:00.000Z The Codex adapter forwarded only the first message from a patch, so a commit note could have hidden a phase review. It now forwards all of them.
 - 2026-12-27T02:13:00.000Z Codex quality review `1359f806-93ad-4020-98b3-cc24e4447741` approved the change with no findings.
+- 2026-12-27T14:43:00.000Z CI passed on pull request 77. The user confirmed 1,200 as the limit and gave the go-ahead to close this, mark the pull request Ready and merge it.
+- 2026-12-27T14:43:33.581Z Phase: intake → done
