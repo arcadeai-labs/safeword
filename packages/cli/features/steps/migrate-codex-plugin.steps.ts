@@ -20,7 +20,6 @@ import {
   codexPluginHookCommands,
   type CodexPluginHookEntry,
 } from '../../src/codex-plugin/hooks.ts';
-import { codexProjectBootstrapContent } from '../../src/codex-plugin/project-bootstrap.ts';
 import {
   assertPackedCodexPlugin,
   extractPackedCliPackage,
@@ -422,13 +421,6 @@ Then('the legacy Codex hooks remain unchanged', function (this: MigrationWorld) 
   assertLegacyHooksUnchanged(this);
 });
 
-Then(
-  'the legacy Codex hooks remain and the enrollment bootstrap is added',
-  function (this: MigrationWorld) {
-    assert.equal(codexConfig(this), codexProjectBootstrapContent(this.originalCodexConfig ?? ''));
-  },
-);
-
 Then('the legacy Safeword hooks remain in the project', function (this: MigrationWorld) {
   assertLegacyHooksUnchanged(this);
 });
@@ -440,13 +432,6 @@ Then('the legacy Safeword hooks remain unchanged', function (this: MigrationWorl
 Then('the project has no Safeword Codex hook configuration', function (this: MigrationWorld) {
   assert.equal(existsSync(codexConfigPath(this)), false);
 });
-
-Then(
-  'the project has only the Safeword Codex enrollment bootstrap',
-  function (this: MigrationWorld) {
-    assert.equal(codexConfig(this), codexProjectBootstrapContent(''));
-  },
-);
 
 Then('the project still has no Safeword Codex hook configuration', function (this: MigrationWorld) {
   assert.equal(existsSync(codexConfigPath(this)), false);
@@ -461,10 +446,12 @@ Then(
 );
 
 Then(
-  'Safeword reports that automatic Codex profile enrollment is installed',
+  'Safeword explains how each developer sets up their Codex profile',
   function (this: MigrationWorld) {
     assert.ok(
-      latestCommandOutput(this).includes('Codex bootstrap is enrolled for this project'),
+      latestCommandOutput(this).includes(
+        'Each developer runs safeword install in this project to set up their Codex profile.',
+      ),
       latestCommandOutput(this),
     );
   },

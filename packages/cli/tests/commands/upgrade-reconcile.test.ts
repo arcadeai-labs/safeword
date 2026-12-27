@@ -524,7 +524,7 @@ statusMessage = "Checking safeword PreToolUse gates"
       expect(result.exitCode, result.stdout).toBe(2);
       expect(result.stdout).toContain('/hooks');
       expect(`${result.stdout}\n${result.stderr}`).toContain(
-        'each developer profile is checked automatically at task start',
+        'Each developer runs safeword install in this project',
       );
       expect(`${result.stdout}\n${result.stderr}`).not.toContain('codex install');
     });
