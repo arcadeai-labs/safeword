@@ -330,7 +330,7 @@ test('Antigravity prices uncached input and cache_read_tokens and reconciles cum
   const comparison = join(logs, 'comparison.json');
   saveJson(comparison, { pricing, models: { antigravity: agyModel } });
   const trace = join(logs, 'trace.jsonl');
-  const supervisor = join(__dirname, 'intake/supervise-antigravity.mjs');
+  const supervisor = join(__dirname, 'supervise-antigravity.mjs');
 
   const runTurn = (events, cap = '3') => {
     writeFileSync(trace, events.map(e => JSON.stringify(e)).join('\n') + '\n');

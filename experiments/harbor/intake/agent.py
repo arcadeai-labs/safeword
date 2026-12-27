@@ -211,7 +211,8 @@ class IntakeAgent(BaseAgent):
                 ROOT / "supervise-codex.mjs", f"{LOG}/supervise-codex.mjs"
             )
             await env.upload_file(
-                ROOT / "supervise-antigravity.mjs", f"{LOG}/supervise-antigravity.mjs"
+                HARBOR / "supervise-antigravity.mjs",
+                f"{LOG}/supervise-antigravity.mjs",
             )
             await env.upload_file(ROOT / "stamp_trace.py", f"{BASE}/stamp_trace.py")
             await env.upload_file(
@@ -338,7 +339,13 @@ class IntakeAgent(BaseAgent):
                 invocation = self.author_command(instruction, output, step)
                 run = await env.exec(command=invocation, cwd="/app", env=self.env)
                 host_log = self.relay / Path(output).name
-                await env.download_file(output, host_log)
+                try:
+                    await env.download_file(output, host_log)
+                except Exception as download_error:
+                    detail = (run.stderr or run.stdout or "").strip()
+                    if detail:
+                        download_error.add_note(f"Author command output: {detail}")
+                    raise
                 await self.checked(
                     env,
                     f"""find .project/tickets -name ticket.md -exec grep -m1 -H '^phase:' {{}} + >> {LOG}/ticket-phases.txt || true""",

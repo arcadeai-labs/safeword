@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { priceUsage, readJson, saveJson, trialSpend } from '../trial-spend.cjs';
+import { priceUsage, readJson, saveJson, trialSpend } from './trial-spend.cjs';
 
 const [command, graceSeconds, comparisonFile, budgetUsd, hostModel] = process.argv.slice(2);
 const graceMs = Number(graceSeconds) * 1000;
