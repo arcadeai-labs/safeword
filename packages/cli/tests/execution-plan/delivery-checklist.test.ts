@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import nodePath from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -401,5 +404,32 @@ describe('Delivery Plan contract', () => {
     expect(
       normalizedExecutionPlanDigest(reviewed.replace('no runtime boundary', 'different reason')),
     ).not.toBe(normalizedExecutionPlanDigest(reviewed));
+  });
+
+  it('parses a filled scaffold built directly from execution-plan-template.md', () => {
+    const templatePath = nodePath.resolve(
+      import.meta.dirname,
+      '../../templates/doc-templates/execution-plan-template.md',
+    );
+    const template = readFileSync(templatePath, 'utf8');
+    const filled = template
+      .replaceAll('[proof-id]', 'suite-proof')
+      .replace('[Real system boundary exercised]', 'CLI test runner')
+      .replace(String.raw`[real_boundary \| partial_or_structural]`, 'real_boundary')
+      .replace(String.raw`[current_required \| compatible_earlier_allowed]`, 'current_required')
+      .replace('"replace-me"', '"bun","run","test"')
+      .replaceAll(/\[[^[\]]+obligation\]/giu, 'Deliver accepted obligation');
+
+    const parsed = parseDeliveryPlanContract(filled);
+    expect(parsed).toMatchObject({
+      ok: true,
+      specifications: [
+        {
+          id: 'suite-proof',
+          qualifiesAs: 'real_boundary',
+          currency: 'current_required',
+        },
+      ],
+    });
   });
 });

@@ -48,16 +48,16 @@ accepted obligation remains owned by a local PR in Obligation ownership. -->
 
 ## Proof specifications
 
-Use one row per executable command or admitted review receipt. `Invocation` is
+<!-- Use one row per executable command or admitted review receipt. `Invocation` is
 tagged JSON. Commands use a project-contained `cwd` and nonempty `argv`; review
 receipts use a review `kind` and project-contained `targets`. `Qualifies as` is
 `real_boundary` or `partial_or_structural`; `Currency` is `current_required` or
 `compatible_earlier_allowed`. A review receipt Invocation has the exact shape
-`{"type":"review_receipt","kind":"review-kind","targets":["relative/target"]}`.
+`{"type":"review_receipt","kind":"review-kind","targets":["relative/target"]}`. -->
 
-| Proof ID   | Method  | Scope       | Boundary exercised               | Qualifies as           | Currency          | Invocation                                         |
-| ---------- | ------- | ----------- | -------------------------------- | ---------------------- | ----------------- | -------------------------------------------------- |
-| [proof-id] | command | integration | [Real system boundary exercised] | [choose qualification] | [choose currency] | {"type":"command","cwd":".","argv":["replace-me"]} |
+| Proof ID   | Method  | Scope       | Boundary exercised               | Qualifies as                             | Currency                                         | Invocation                                         |
+| ---------- | ------- | ----------- | -------------------------------- | ---------------------------------------- | ------------------------------------------------ | -------------------------------------------------- |
+| [proof-id] | command | integration | [Real system boundary exercised] | [real_boundary \| partial_or_structural] | [current_required \| compatible_earlier_allowed] | {"type":"command","cwd":".","argv":["replace-me"]} |
 
 ## Delivery checklist
 
