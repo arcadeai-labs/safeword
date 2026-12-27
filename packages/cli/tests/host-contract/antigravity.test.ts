@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -259,6 +260,71 @@ it('reconstructs multi-block edit_file Edits payloads for pre-tool ticket gates'
     nodePath.resolve(import.meta.dirname, '../..'),
   );
   expect(denied).toMatchObject({ decision: 'deny' });
+});
+
+it('permits scenario-gate to plan-implementation once stamped without Claude scenario-handoff hooks', () => {
+  const { cwd, home } = fixture();
+  const fakeRoot = nodePath.join(home, 'fake-plugin');
+  mkdirSync(nodePath.join(fakeRoot, 'runtime'), { recursive: true });
+  symlinkSync(
+    nodePath.resolve(import.meta.dirname, '../../templates'),
+    nodePath.join(fakeRoot, 'templates'),
+  );
+  const reviewId = '00000000-0000-0000-0000-000000000001';
+  writeFileSync(
+    nodePath.join(fakeRoot, 'runtime/cli.js'),
+    `console.log(JSON.stringify({ data: { review_id: ${JSON.stringify(reviewId)}, status: 'approved', review_kind: 'scenario-gate', review_targets: ['features/example.feature', '.project/tickets/ABC123-example/test-definitions.md'], author_agent: 'antigravity', actual_reviewer: 'claude', independence: 'cross-agent' } }));\n`,
+  );
+  const ticketDirectory = nodePath.join(cwd, '.project/tickets/ABC123-example');
+  mkdirSync(ticketDirectory, { recursive: true });
+  mkdirSync(nodePath.join(cwd, 'features'), { recursive: true });
+  const ticketFile = nodePath.join(ticketDirectory, 'ticket.md');
+  writeFileSync(
+    ticketFile,
+    [
+      '---',
+      'id: ABC123',
+      'slug: example',
+      'type: feature',
+      'phase: scenario-gate',
+      'status: in_progress',
+      'scope: example scope',
+      'out_of_scope: none',
+      'done_when: example passes',
+      '---',
+      '# Example',
+      '',
+    ].join('\n'),
+  );
+  writeFileSync(nodePath.join(ticketDirectory, 'spec.md'), '# Spec\n');
+  writeFileSync(
+    nodePath.join(ticketDirectory, 'test-definitions.md'),
+    '# Test Definitions\n\nFeature: features/example.feature\n',
+  );
+  writeFileSync(
+    nodePath.join(cwd, 'features/example.feature'),
+    'Feature: Example\n  Scenario: Works\n    Given x\n    When y\n    Then z\n',
+  );
+  writeFileSync(
+    nodePath.join(cwd, '.project/skill-invocations.log'),
+    `2026-12-27T00:00:00.000Z sess-1 review:ABC123-example:phase@scenario-gate author:antigravity reviewer:claude independence:cross-agent review-id:${reviewId}\n`,
+  );
+  const allowed = dispatchPortableHook(
+    'quality.pre-tool',
+    {
+      cwd,
+      session_id: 'sess-1',
+      hook_event_name: 'PreToolUse',
+      tool_name: 'edit_file',
+      tool_input: {
+        Path: ticketFile,
+        Target: 'phase: scenario-gate',
+        Replacement: 'phase: plan-implementation',
+      },
+    },
+    fakeRoot,
+  );
+  expect(allowed).toBeUndefined();
 });
 
 it('keeps the profile after the last project leaves and refuses to remove user additions', async () => {
