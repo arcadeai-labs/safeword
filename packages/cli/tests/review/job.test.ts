@@ -36,6 +36,7 @@ import { prepareReviewPacket } from '../../src/review/packet.js';
 import { readReviewReceipt } from '../../templates/hooks/lib/read-receipt.js';
 import { hashArtifact, parseReviewStamps } from '../../templates/hooks/lib/review-ledger.js';
 import { receiptGateVerdict } from '../../templates/hooks/lib/review-receipt.js';
+import { appendWorkLogEntry } from '../../templates/hooks/lib/work-log-stamp.js';
 import { runCli } from '../helpers.js';
 import { largeLockfileFixture } from '../helpers/large-lockfile.js';
 import { writePlanningInventories } from '../planning-fixtures.js';
@@ -3406,6 +3407,29 @@ ${COMPLETE_WORKER}`,
   });
 });
 
+/** The stamp check for an implement exit, with the receipt read through the real CLI. */
+function receiptVerdict(cwd: string, id: string, skip = false) {
+  const pluginRoot = createTrustedReviewerDirectory('receipt-verdict-');
+  mkdirSync(nodePath.join(pluginRoot, 'runtime'));
+  writeFileSync(
+    nodePath.join(pluginRoot, 'runtime/cli.js'),
+    `await import(${JSON.stringify(SOURCE_CLI)});`,
+  );
+  vi.stubEnv('CLAUDE_PLUGIN_ROOT', pluginRoot);
+  return receiptGateVerdict(
+    {
+      independence: 'cross-agent',
+      skip,
+      phase: 'implement',
+      ticketFolder: 'TST',
+      projectDirectory: cwd,
+      ticketDirectory: nodePath.join(cwd, '.project/tickets/TST'),
+      implementationFiles: ['input.md'],
+    },
+    readReviewReceipt(id, cwd),
+  );
+}
+
 describe('the newest finished review of the same work decides (CMEH27)', () => {
   const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString();
   const statusOf = (cwd: string, id: string) =>
@@ -3445,28 +3469,6 @@ describe('the newest finished review of the same work decides (CMEH27)', () => {
     delete record.integrity;
     record.integrity = signRecord(cwd, record);
     writeFileSync(path, `${JSON.stringify(record)}\n`);
-  }
-
-  function receiptVerdict(cwd: string, id: string, skip = false) {
-    const pluginRoot = createTrustedReviewerDirectory('newest-review-decides-');
-    mkdirSync(nodePath.join(pluginRoot, 'runtime'));
-    writeFileSync(
-      nodePath.join(pluginRoot, 'runtime/cli.js'),
-      `await import(${JSON.stringify(SOURCE_CLI)});`,
-    );
-    vi.stubEnv('CLAUDE_PLUGIN_ROOT', pluginRoot);
-    return receiptGateVerdict(
-      {
-        independence: 'cross-agent',
-        skip,
-        phase: 'implement',
-        ticketFolder: 'TST',
-        projectDirectory: cwd,
-        ticketDirectory: nodePath.join(cwd, '.project/tickets/TST'),
-        implementationFiles: ['input.md'],
-      },
-      readReviewReceipt(id, cwd),
-    );
   }
 
   it('stops counting an approval once a later review of the same unchanged files requests changes', async () => {
@@ -3675,5 +3677,104 @@ describe('the newest finished review of the same work decides (CMEH27)', () => {
       status: 'superseded',
       superseded_by: objection,
     });
+  });
+});
+
+describe('a ticket that a general review read as context (HBADW4)', () => {
+  const ticketPath = '.project/tickets/TST/ticket.md';
+  const ticket = `---
+id: TST
+type: task
+phase: implement
+status: in_progress
+last_modified: 2026-12-27T00:00:00.000Z
+scope: retry failed calls
+out_of_scope: new settings
+done_when: a failed call is retried
+---
+
+# Retry failed calls
+
+**Goal:** A failed call is retried once.
+
+## Work Log
+
+- 2026-12-27T00:00:00.000Z Started: Created ticket TST
+`;
+  const logEntry = '- 2026-12-27T01:00:00.000Z The new test failed first and now passes.';
+  const asContext = { targets: ['input.md'], context: [ticketPath] };
+
+  async function approve(content: string, reviewed: { targets: string[]; context?: string[] }) {
+    const cwd = project();
+    writeFileSync(nodePath.join(cwd, ticketPath), content);
+    vi.stubEnv('SAFEWORD_CLI_ENTRYPOINT', worker(cwd, COMPLETE_WORKER));
+    vi.stubEnv('SAFEWORD_REVIEW_FOREGROUND_MS', '3000');
+    const result = await startReviewJob({ cwd, kind: 'quality-review', ...reviewed });
+    expect(result.data).toMatchObject({ status: 'approved' });
+    const { review_id: id } = result.data as { review_id: string };
+    const statusWith = (edited: string) => {
+      writeFileSync(nodePath.join(cwd, ticketPath), edited);
+      return (reviewJobStatus(cwd, id).data as { status: string }).status;
+    };
+    return { cwd, id, statusWith };
+  }
+
+  it('keeps the approval, and lets it be stamped, after progress is logged', async () => {
+    const { cwd, id, statusWith } = await approve(ticket, asContext);
+
+    expect(statusWith(appendWorkLogEntry(ticket, logEntry))).toBe('approved');
+    expect(receiptVerdict(cwd, id)).toEqual({ ok: true });
+  });
+
+  it('keeps the approval when only bookkeeping fields change', async () => {
+    const { statusWith } = await approve(ticket, asContext);
+
+    for (const [before, after] of [
+      ['status: in_progress', 'status: blocked'],
+      ['last_modified: 2026-12-27T00', 'last_modified: 2026-12-27T01'],
+      ['scope: retry', 'phase_anchors:\n  - implement: input.md\nscope: retry'],
+    ] as const) {
+      const edited = ticket.replace(before, () => after);
+      expect(edited).not.toBe(ticket);
+      expect(statusWith(edited), after).toBe('approved');
+    }
+  });
+
+  it('cancels the approval when the ticket asks for something else or a reviewed file changes', async () => {
+    const { cwd, id, statusWith } = await approve(ticket, asContext);
+
+    for (const [before, after] of [
+      ['retried once.', 'retried twice.'],
+      ['scope: retry failed calls', 'scope: retry every call'],
+      ['out_of_scope: new settings', 'out_of_scope: none'],
+      ['done_when: a failed call is retried', 'done_when: any call is retried'],
+      // Reviewers are told which evidence each phase owes, so an approval belongs to one phase.
+      ['phase: implement', 'phase: verify'],
+      ['## Work Log', '## Decisions\n\nRetry without a delay.\n\n## Work Log'],
+    ] as const) {
+      const edited = ticket.replace(before, () => after);
+      expect(edited).not.toBe(ticket);
+      expect(statusWith(edited), after).toBe('stale');
+    }
+
+    expect(statusWith(ticket)).toBe('approved');
+    writeFileSync(nodePath.join(cwd, 'input.md'), 'changed after review\n');
+    expect(reviewJobStatus(cwd, id).data).toMatchObject({ status: 'stale' });
+  });
+
+  it('cancels the approval of the ticket itself when progress is logged', async () => {
+    const { statusWith } = await approve(ticket, { targets: [ticketPath] });
+
+    expect(statusWith(appendWorkLogEntry(ticket, logEntry))).toBe('stale');
+  });
+
+  it.each([
+    ['no ticket fields', '# Notes\n\n## Work Log\n\n- Started\n'],
+    ['Markdown Safeword cannot compare', `${ticket}\nSee[^1].\n\n[^1]: A footnote.\n`],
+  ])('compares a ticket.md with %s exactly', async (_name, content) => {
+    const { statusWith } = await approve(content, asContext);
+
+    expect(statusWith(content)).toBe('approved');
+    expect(statusWith(`${content}${logEntry}\n`)).toBe('stale');
   });
 });
