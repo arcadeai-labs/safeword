@@ -46,6 +46,7 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
             container_home = root / "container-home"
             bin_dir = root / "bin"
             container_home.mkdir()
+            (container_home / ".gitconfig").write_text("[user]\n\tname = Harbor\n")
             bin_dir.mkdir()
             (bin_dir / "dbus-run-session").write_text(
                 '#!/usr/bin/env bash\nshift\nexec "$@"\n'
@@ -71,6 +72,9 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
                 text=True,
             )
             self.assertEqual(default_state, f"{agy_home}|{container_home}/.local/state")
+            self.assertEqual(
+                (agy_home / ".gitconfig").read_text(), "[user]\n\tname = Harbor\n"
+            )
 
             explicit_state = root / "shared-state"
             pinned_state = subprocess.check_output(
