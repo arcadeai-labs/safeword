@@ -11,9 +11,16 @@ runs locally and uses no model account. This suite pins Harbor 0.25.0 to
 reproduce the recorded trials. The dependency lock and CLI contract should
 be checked together when upgrading Harbor.
 
+For the current decisions on scope discovery, formal methods and regression checks,
+start with [the reasoning findings](reasoning-findings.md).
+
 Use [the comparison suite](#manual-baseline-suite) to measure finished patches,
 [the intake runner](intake/README.md) to assess plans before coding,
 [the release build check](#release-build-check) to see Claude or Codex finish a feature,
+[the formal methods benchmark](formal_bench/README.md) to compare generated checkers,
+[the reconciliation benchmark](reconcile_bench/README.md) to measure which missing cases agents find,
+[the blind scope comparison](scope_transfer/README.md) to check transfer to an unfamiliar domain,
+[the shared reasoning comparison](shared_reasoning/README.md) to check scope discovery and engineering decisions,
 [the handbook comparisons](handbook/README.md) to test session instructions, and
 [the scorecard](scorecard-template.md) to interpret the results.
 
