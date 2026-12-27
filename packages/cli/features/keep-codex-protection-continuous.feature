@@ -7,7 +7,7 @@ Feature: Keep Codex protection continuous during profile-plugin migration
     Scenario: Upgrade preserves recognized legacy protection
       Given a configured project with recognized legacy Codex hooks and workflow assets
       When the builder upgrades Safeword
-      Then the legacy Codex assets remain protected and automatic enrollment is added
+      Then the legacy Codex assets remain protected without new startup hooks
 
     Scenario: Plugin installation failure leaves repository protection unchanged
       Given a configured project with recognized legacy Codex protection
@@ -343,7 +343,7 @@ Feature: Keep Codex protection continuous during profile-plugin migration
       Then JSON status exposes the schema 2 app-restart state and the schema 1 compatibility state
 
     Scenario: JSON finalization plan uses stable effect actions
-      Given legacy Codex assets and current profile hook proof
+      Given legacy Codex assets, custom Codex content, and current profile hook proof
       When an agent previews finalization with JSON output
       Then file effects include config update, legacy removal, plugin-marker creation, and bootstrap creation
       And every listed action is create, update, remove, or restore

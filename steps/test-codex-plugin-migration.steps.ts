@@ -1721,16 +1721,10 @@ Then(
   },
 );
 
-Then(
-  'the project bootstrap can enroll the next developer',
-  function (this: CodexPluginMigrationWorld) {
-    const repoRoot = requirePath(this.codexPluginRepoRoot, 'repo root');
-    assert.match(
-      readFileSync(nodePath.join(repoRoot, '.codex/config.toml'), 'utf8'),
-      /bunx --bun safeword@latest codex bootstrap/u,
-    );
-  },
-);
+Then('the upgrade adds no Codex project startup hooks', function (this: CodexPluginMigrationWorld) {
+  const repoRoot = requirePath(this.codexPluginRepoRoot, 'repo root');
+  assert.equal(existsSync(nodePath.join(repoRoot, '.codex/config.toml')), false);
+});
 
 Then(
   'the hook output denies the edit with the existing Safeword phase-gate reason',

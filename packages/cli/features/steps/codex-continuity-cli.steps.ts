@@ -30,7 +30,6 @@ import {
   currentCodexPluginIdentity,
   recordCodexHookProof,
 } from '../../src/codex-plugin/profile-proof.ts';
-import { codexProjectBootstrapContent } from '../../src/codex-plugin/project-bootstrap.ts';
 import { SAFEWORD_SCHEMA } from '../../src/schema.ts';
 import type { CliResult, SafewordWorld } from './world.js';
 
@@ -561,11 +560,11 @@ When('the builder migrates Codex and installation succeeds', function (this: Con
 });
 
 Then(
-  'the legacy Codex assets remain protected and automatic enrollment is added',
+  'the legacy Codex assets remain protected without new startup hooks',
   function (this: ContinuityCliWorld) {
     assert.equal(
       readFileSync(nodePath.join(requireProject(this), '.codex/config.toml'), 'utf8'),
-      codexProjectBootstrapContent(LEGACY_CONFIG),
+      LEGACY_CONFIG,
     );
     assert.equal(
       readFileSync(
@@ -1133,7 +1132,7 @@ Then(
 Given(
   'a repository backup whose finalized output was edited afterward',
   function (this: ContinuityCliWorld) {
-    initializeFinalizationFixture(this);
+    initializeFinalizationFixture(this, true);
     const finalized = runPlannedFinalization(this);
     assert.equal(finalized.exitCode, 0);
     const path = nodePath.join(requireProject(this), '.codex/config.toml');

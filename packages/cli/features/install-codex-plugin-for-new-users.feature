@@ -2,17 +2,17 @@
 Feature: Install the Safeword Codex plugin for new users
 
   @codex-plugin-install.TBU1.R1
-  Rule: codex-plugin-install.TBU1.R1 - New-user installation enrolls each developer automatically
+  Rule: codex-plugin-install.TBU1.R1 - Each developer installs the plugin in their own profile
 
-    Scenario: Fresh Codex installation enrolls automatic profile installation
+    Scenario: Fresh Codex installation explains teammate setup
       Given an empty project has no Safeword workflow material
       When the builder installs Safeword for Codex
-      Then Safeword reports that automatic Codex profile enrollment is installed
+      Then Safeword explains how each developer sets up their Codex profile
 
-    Scenario: Upgrade enrolls automatic Codex plugin installation
+    Scenario: Upgrade explains teammate setup
       Given a Safeword project can be upgraded
       When the builder upgrades Safeword
-      Then Safeword reports that automatic Codex profile enrollment is installed
+      Then Safeword explains how each developer sets up their Codex profile
 
     @rejection
     Scenario: Fresh Codex installation does not direct builders to the legacy migration command

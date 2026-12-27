@@ -193,12 +193,11 @@ When('the builder installs Safeword for Codex', function (this: WorkflowWorld) {
 });
 
 Then(
-  'the project bootstrap will enroll each Codex profile automatically',
+  'the project is enrolled without a Codex startup configuration',
   function (this: WorkflowWorld) {
-    assert.ok(
-      this.result.stdout.includes('Codex bootstrap is enrolled for this project'),
-      this.result.stdout,
-    );
+    assert.ok(this.projectDirectory);
+    assert.ok(existsSync(nodePath.join(this.projectDirectory, '.safeword/enrolled')));
+    assert.equal(existsSync(nodePath.join(this.projectDirectory, '.codex/config.toml')), false);
   },
 );
 

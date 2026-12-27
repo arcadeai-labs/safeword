@@ -108,7 +108,7 @@ Feature: Test Codex plugin migration
       And the user-owned tickets and learnings remain byte-identical
       And Safeword keeps repo-local `.agents/skills` available during the compatibility window
       And legacy Safeword Codex hook runtime files remain until explicit handoff cleanup
-      And the project bootstrap can enroll the next developer
+      And the upgrade adds no Codex project startup hooks
 
     Scenario: Successful handoff preserves authored project data while removing managed fallback
       Given a repo installed with today's project-local Codex assets

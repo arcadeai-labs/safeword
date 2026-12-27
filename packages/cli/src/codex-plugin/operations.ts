@@ -57,7 +57,7 @@ import {
   observeCodexHookProof,
   writeCodexActivationMarker,
 } from './profile-proof.js';
-import { preparedCodexProjectBootstrap } from './project-bootstrap.js';
+import { withoutCodexProjectBootstrap } from './project-bootstrap.js';
 
 export { codexInstallRequiresMutation } from './migration.js';
 
@@ -795,9 +795,9 @@ function buildCodexFinalizationMutations(
   const configPath = nodePath.join(cwd, CODEX_CONFIG_PATH);
   const configMetadata = regularCodexConfigMetadata(configPath);
   const originalConfig = configMetadata.kind === 'missing' ? '' : readFileSync(configPath, 'utf8');
-  const bootstrappedConfig = preparedCodexProjectBootstrap(cwd, configBase);
-  if (bootstrappedConfig !== originalConfig) {
-    mutations.push({ path: CODEX_CONFIG_PATH, content: bootstrappedConfig });
+  const cleaned = withoutCodexProjectBootstrap(configBase ?? originalConfig);
+  if (cleaned !== originalConfig) {
+    mutations.push({ path: CODEX_CONFIG_PATH, content: cleaned === '' ? null : cleaned });
   }
   for (const path of observeLegacyAssets(cwd)) mutations.push({ path, content: null });
   mutations.push(
