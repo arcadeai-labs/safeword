@@ -80,6 +80,14 @@ def write_json(path: Path, value: object) -> None:
     path.write_text(json.dumps(value, indent=2) + "\n")
 
 
+def pin_dockerfile_arg(text: str, arg_name: str, value: str) -> str:
+    pattern = re.compile(rf"^[ \t]*ARG[ \t]+{re.escape(arg_name)}[ \t]*$", re.MULTILINE)
+    updated, count = pattern.subn(f"ARG {arg_name}={value}", text, count=1)
+    if count != 1:
+        raise ValueError(f"Task Dockerfile must declare ARG {arg_name}")
+    return updated
+
+
 def materialize_fixture(
     snapshot: ComparisonSnapshot, destination: Path, task: str
 ) -> None:
@@ -146,11 +154,7 @@ def materialize_fixture(
             raise ValueError(f"Invalid {host} CLI version")
         if snapshot["models"][host] not in snapshot["pricing"]["models"]:
             raise ValueError(f"No frozen price for {host}")
-        arg_name = arg_names[host]
-        needle = f"ARG {arg_name}\n"
-        if needle not in text:
-            raise ValueError(f"Task Dockerfile must declare ARG {arg_name}")
-        text = text.replace(needle, f"ARG {arg_name}={version}\n", 1)
+        text = pin_dockerfile_arg(text, arg_names[host], version)
     if "antigravity" in required_hosts:
         release = snapshot.get("antigravity_release")
         if not isinstance(release, dict):
@@ -165,10 +169,7 @@ def materialize_fixture(
             ("AGY_ARM64_URL", arm64["url"]),
             ("AGY_ARM64_SHA512", arm64["sha512"]),
         ):
-            needle = f"ARG {arg_name}\n"
-            if needle not in text:
-                raise ValueError(f"Task Dockerfile must declare ARG {arg_name}")
-            text = text.replace(needle, f"ARG {arg_name}={value}\n", 1)
+            text = pin_dockerfile_arg(text, arg_name, value)
     dockerfile.write_text(text)
 
 

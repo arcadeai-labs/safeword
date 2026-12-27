@@ -7,7 +7,13 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from intake.run import expected_reviewer
+
+def expected_reviewer(host: str) -> str:
+    canonical = "antigravity" if host == "agy" else host
+    if canonical not in ("claude", "codex", "antigravity"):
+        raise ValueError(f"Unsupported Harbor host: {host}")
+    return "codex" if canonical == "claude" else "claude"
+
 
 PHASES = (
     "intake",

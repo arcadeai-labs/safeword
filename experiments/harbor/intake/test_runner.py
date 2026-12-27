@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import unittest
 from pathlib import Path
@@ -7,6 +8,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from intake.run import (
+    HERE,
     ComparisonSnapshot,
     launch,
     materialize_fixture,
@@ -374,10 +376,23 @@ class IntakeRunnerTest(unittest.TestCase):
         (custom / "instruction.md").write_text("Task")
         (custom / "tests/test.sh").write_text("#!/bin/sh\n")
         (custom / "environment/Dockerfile").write_text(
-            "FROM scratch\nARG CLAUDE_VERSION\nARG CODEX_VERSION\n"
+            "FROM scratch\n# Note mentioning ARG AGY_VERSION\nARG CLAUDE_VERSION\nARG CODEX_VERSION\n"
         )
         with self.assertRaisesRegex(ValueError, "ARG AGY_VERSION"):
             materialize_fixture(snapshot, self.root / "custom-out", str(custom))
+
+        commented = self.root / "commented-task"
+        shutil.copytree(HERE / "csv", commented)
+        (commented / "environment/Dockerfile").write_text(
+            "# Header ending with ARG CLAUDE_VERSION\n"
+            + (commented / "environment/Dockerfile").read_text()
+        )
+        materialize_fixture(self.snapshot, self.root / "commented-out", str(commented))
+        pinned_commented = (
+            self.root / "commented-out/environment/Dockerfile"
+        ).read_text()
+        self.assertIn("# Header ending with ARG CLAUDE_VERSION\n", pinned_commented)
+        self.assertIn("ARG CLAUDE_VERSION=1.2.3\n", pinned_commented)
 
         # Launching agy against a 2-host snapshot or without an auth archive gives actionable errors.
         two_host_run = self.root / "two-host-run"
