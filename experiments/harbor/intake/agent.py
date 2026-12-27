@@ -51,6 +51,7 @@ class IntakeAgent(BaseAgent):
         self.env = {
             "CODEX_HOME": CODEX_HOME,
             "CLAUDE_CONFIG_DIR": CLAUDE_HOME,
+            "XDG_STATE_HOME": "/root/.local/state",
             "CLAUDE_CODE_OAUTH_TOKEN": os.environ["CLAUDE_CODE_OAUTH_TOKEN"],
             "CLAUDE_FORCE_OAUTH": "1",
             "OPENAI_API_KEY": "",

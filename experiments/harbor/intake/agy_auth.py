@@ -18,10 +18,13 @@ def run_agy_script(agy_home: str = AGY_HOME) -> str:
     return (
         "#!/usr/bin/env bash\n"
         "set -euo pipefail\n"
+        # Share Safeword's ephemeral review-integrity key path with container
+        # verifiers outside AGY_HOME while isolating AGY profile and keyring.
+        'export XDG_STATE_HOME="${XDG_STATE_HOME:-${HOME:-/root}/.local/state}"\n'
         f"export HOME={home}\n"
         f"export XDG_DATA_HOME={home}/data\n"
         f"export XDG_CONFIG_HOME={home}/config\n"
-        'mkdir -p "$HOME" "$XDG_DATA_HOME/keyrings" "$XDG_CONFIG_HOME"\n'
+        'mkdir -p "$HOME" "$XDG_DATA_HOME/keyrings" "$XDG_CONFIG_HOME" "$XDG_STATE_HOME"\n'
         'chmod 700 "$HOME" "$XDG_DATA_HOME" "$XDG_DATA_HOME/keyrings" "$XDG_CONFIG_HOME"\n'
         "runtime_dir=$(mktemp -d /tmp/agy-runtime.XXXXXX)\n"
         'chmod 700 "$runtime_dir"\n'
