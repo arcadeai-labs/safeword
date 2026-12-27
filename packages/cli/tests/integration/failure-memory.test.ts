@@ -164,7 +164,7 @@ describe('Failure Memory (#111)', () => {
     it('pre-tool writes recentFailures when LOC gate fires', () => {
       const head = getHead(projectDirectory);
       writeState(projectDirectory, {
-        locSinceCommit: 450,
+        locSinceCommit: 1250,
         lastCommitHash: head,
         activeTicket: null,
         lastKnownPhase: 'implement',
@@ -186,7 +186,7 @@ describe('Failure Memory (#111)', () => {
     it('per-pattern dedup: re-firing the same pattern updates timestamp instead of growing the array (ticket 8CMXNG)', () => {
       const head = getHead(projectDirectory);
       writeState(projectDirectory, {
-        locSinceCommit: 450,
+        locSinceCommit: 1250,
         lastCommitHash: head,
         activeTicket: null,
         lastKnownPhase: 'implement',
@@ -292,7 +292,7 @@ describe('Failure Memory (#111)', () => {
     it('pre-tool increments counter file when LOC gate fires', () => {
       const head = getHead(projectDirectory);
       writeState(projectDirectory, {
-        locSinceCommit: 450,
+        locSinceCommit: 1250,
         lastCommitHash: head,
         activeTicket: null,
         lastKnownPhase: 'implement',
@@ -313,7 +313,7 @@ describe('Failure Memory (#111)', () => {
     it('counter only increments once per pattern per session (dedup)', () => {
       const head = getHead(projectDirectory);
       writeState(projectDirectory, {
-        locSinceCommit: 450,
+        locSinceCommit: 1250,
         lastCommitHash: head,
         activeTicket: null,
         lastKnownPhase: 'implement',
@@ -343,7 +343,7 @@ describe('Failure Memory (#111)', () => {
 
       const head = getHead(projectDirectory);
       writeState(projectDirectory, {
-        locSinceCommit: 450,
+        locSinceCommit: 1250,
         lastCommitHash: head,
         activeTicket: null,
         lastKnownPhase: 'implement',
@@ -382,6 +382,7 @@ describe('Failure Memory (#111)', () => {
 
       expect(output).toContain('loc-exceeded');
       expect(output).toContain('CLAUDE.md');
+      expect(output).toContain('blocks edits at 1200 uncommitted lines');
     });
 
     it('prompt hook suppresses suggestion when countAtLastSuggestion is current', () => {

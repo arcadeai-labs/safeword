@@ -16,7 +16,7 @@ and could mean two things. One-spec-only vocabulary stays in that ticket.
 - **phase gate** — can't create `test-definitions.md` without `scope`/`out_of_scope`/`done_when`; can't start TDD without `test-definitions.md`
 - **plan gate** — a new-flow feature can't enter `implement` without a valid `impl-plan.md` (authored during the plan-implementation phase, status `planned`), and can't reach `verify`/`done` until the plan is reconciled to `implemented`
 - **phase-provenance gate** — a feature ticket must be born at `phase: intake` and advance one canonical step at a time; skipping a phase requires a per-phase `phase_skips` justification in frontmatter
-- **LOC gate** — commit roughly every 400 lines of project code
+- **LOC gate** — commit reminders from roughly 400 uncommitted lines of project code; edits blocked at 1,200
 - **done gate** — can't close a ticket without `verify.md`
 - **AC gate** — acceptance-criteria checks routed from `spec.md`
 

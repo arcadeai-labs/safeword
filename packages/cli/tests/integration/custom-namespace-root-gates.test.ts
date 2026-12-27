@@ -152,7 +152,7 @@ describe('ticket gates under a custom paths.projectRoot', () => {
       encoding: 'utf8',
     }).trim();
     const lockedState = {
-      locSinceCommit: 500,
+      locSinceCommit: 1250,
       lastCommitHash: head,
       gate: 'loc',
     };
@@ -247,7 +247,7 @@ describe('configured-root edge cases', () => {
     writeTestFile(
       projectDirectory,
       `quality-state-${SESSION}.json`,
-      JSON.stringify({ locSinceCommit: 500, lastCommitHash: head, gate: 'loc' }),
+      JSON.stringify({ locSinceCommit: 1250, lastCommitHash: head, gate: 'loc' }),
     );
 
     const codeEdit = runHook(

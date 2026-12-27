@@ -121,10 +121,9 @@ This command is deny-only: success allows the caller to consider the planning
 prerequisite satisfied, but `data.grants_authority` is always `false`. It never
 authorizes coding, human approval, merging, or rollout.
 
-When a tracker is connected, `ticket new` creates or adopts the tracker issue
-before writing its local project record. `--offline` refuses that declared
-network path before a tracker client is constructed; projects without a
-tracker continue to create local records offline.
+`ticket new` always creates its project record locally and works offline. Teams
+tracking work in GitHub Issues or Linear link external issues in `ticket.md`
+frontmatter via optional `external_issue`, `related`, and `supersedes` keys.
 
 ## Core lifecycle
 
@@ -197,23 +196,23 @@ may miss issues, and is not merge-safety evidence.
 
 ### What gets installed
 
-| What                | Action                                             | Purpose                                                |
-| ------------------- | -------------------------------------------------- | ------------------------------------------------------ |
-| `.safeword/`        | Stores project enrollment and configuration        | Selects which user-profile plugins run in this project |
-| `eslint.config.mjs` | Creates file                                       | Linting config (JS/TS)                                 |
-| `package.json`      | Creates if missing; adds devDependencies + scripts | Quality tools + BDD lane (all projects)                |
-| `cucumber.mjs`      | Creates file                                       | Gherkin acceptance-runner config (cucumber-js)         |
-| `features/`         | Creates starter                                    | Gherkin `.feature` files — yours after creation        |
-| `steps/`            | Creates starter                                    | TypeScript step definitions — yours after creation     |
-| `.golangci.yml`     | Creates file                                       | Linting config (Go)                                    |
-| `ruff.toml`         | Creates file                                       | Linting config (Python)                                |
-| `mypy.ini`          | Creates file                                       | Type checking (Python)                                 |
-| `.importlinter`     | Creates when layout is unambiguous                 | Circular-import guard (Python) — yours after creation  |
-| `clippy.toml`       | Creates file                                       | Linting config (Rust)                                  |
-| `rustfmt.toml`      | Creates file                                       | Formatting config (Rust)                               |
-| `Cargo.toml`        | Adds lints section                                 | clippy lints (Rust)                                    |
-| `.sqlfluff`         | Creates file (unless Prettier formats your SQL)    | Linting config (SQL/dbt)                               |
-| `.mcp.json`         | Creates or merges                                  | MCP server config                                      |
+| What                | Action                                             | Purpose                                                         |
+| ------------------- | -------------------------------------------------- | --------------------------------------------------------------- |
+| `.safeword/`        | Stores project enrollment and configuration        | Selects which user-profile plugins run in this project          |
+| `eslint.config.mjs` | Creates file                                       | Linting config (JS/TS)                                          |
+| `package.json`      | Creates if missing; adds devDependencies + scripts | Quality tools + BDD lane (all projects)                         |
+| `cucumber.mjs`      | Creates file                                       | Gherkin acceptance-runner config (cucumber-js)                  |
+| `features/`         | Creates starter                                    | Gherkin `.feature` files — yours after creation                 |
+| `steps/`            | Creates starter                                    | TypeScript step definitions — yours after creation              |
+| `.golangci.yml`     | Creates file                                       | Linting config (Go)                                             |
+| `ruff.toml`         | Creates file                                       | Linting config (Python)                                         |
+| `mypy.ini`          | Creates file                                       | Type checking (Python)                                          |
+| `.importlinter`     | Creates when layout is unambiguous                 | Circular-import guard (Python) — yours after creation           |
+| `clippy.toml`       | Creates file                                       | Linting config (Rust)                                           |
+| `rustfmt.toml`      | Creates file                                       | Formatting config (Rust)                                        |
+| `Cargo.toml`        | Adds lints section                                 | clippy lints (Rust)                                             |
+| `.sqlfluff`         | Creates file (unless Prettier formats your SQL)    | Linting config (SQL/dbt)                                        |
+| `.mcp.json`         | Creates or merges                                  | MCP server config (`context7`, plus `playwright` when detected) |
 
 Install auto-detects your stack. A TypeScript project won't get Go (beta), Python (beta), Rust (beta), or SQL/dbt (beta) tooling.
 
@@ -494,9 +493,10 @@ The preview includes the exact paths, removed config blocks, immutable plan
 identity, and a copyable apply command. Safeword rejects the apply if any
 planned repository input changed after preview. Finalization requires current
 hook-execution proof. It backs up the complete
-pre-migration state, removes only the finite Safeword-owned legacy inventory,
-preserves custom Codex content, records plugin mode, and installs a concise
-repository bootstrap for teammates without the profile plugin.
+pre-migration state, removes only the finite Safeword-owned legacy inventory
+(including any legacy marked startup block in `.codex/config.toml`),
+preserves custom Codex content, records plugin mode, and writes the
+`safeword-plugin-setup` recovery skill.
 
 ### safeword codex recover
 

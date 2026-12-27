@@ -18,6 +18,7 @@ import {
   ESCALATION_THRESHOLD,
   type FailureEntry,
   getStateFilePath,
+  LOC_LIMIT,
   type QualityState,
   readCounters,
   writeCounters,
@@ -302,7 +303,7 @@ function getFailureInjection(failures: FailureEntry[], phase: string): string | 
 /** Get escalation suggestion for a repeated failure pattern. */
 function getEscalationSuggestion(pattern: string, count: number): string | null {
   const suggestions: Record<string, string> = {
-    'loc-exceeded': 'Commit frequently during implement phase — the LOC gate fires at 400 lines.',
+    'loc-exceeded': `Commit whenever the change works during implement phase — the LOC gate blocks edits at ${LOC_LIMIT} uncommitted lines.`,
     'done-gate-tests-failed': 'Run /verify before attempting to mark a ticket done.',
   };
 

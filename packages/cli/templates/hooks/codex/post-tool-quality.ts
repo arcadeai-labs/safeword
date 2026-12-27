@@ -10,8 +10,8 @@
 // Mirrors the Cursor postToolUse adapter; keyed on session_id to match the
 // PreToolUse adapter's `codex-<id>` state key.
 //
-// Every translated target runs (each updates state); any review nudge the
-// accumulator emits is forwarded verbatim — Codex PostToolUse shares Claude's
+// Every translated target runs (each updates state), and everything the
+// accumulator emits is forwarded — Codex PostToolUse shares Claude's
 // hookSpecificOutput.additionalContext output shape.
 
 import nodePath from 'node:path';
@@ -43,14 +43,21 @@ if (translatedInputs.length === 0) process.exit(0);
 const hookDirectory = nodePath.dirname(fileURLToPath(import.meta.url));
 const claudeHookPath = nodePath.join(hookDirectory, '..', 'post-tool-quality.ts');
 
-// Run ALL targets — each spawn accumulates state — then forward the first
-// non-empty additionalContext payload.
-const outputs = translatedInputs.map(
-  translated => runClaudeHookAsCodex(claudeHookPath, translated).stdout ?? '',
-);
-const firstOutput = outputs.find(output => output.trim() !== '');
-if (firstOutput !== undefined) {
-  process.stdout.write(firstOutput);
+// Run ALL targets — each spawn accumulates state — then forward every context:
+// one patch can earn a commit reminder on one file and a phase review on another.
+const contexts = translatedInputs
+  .map(translated => runClaudeHookAsCodex(claudeHookPath, translated).stdout ?? '')
+  .filter(output => output.trim() !== '')
+  .map(output => JSON.parse(output).hookSpecificOutput.additionalContext as string);
+if (contexts.length > 0) {
+  console.log(
+    JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: 'PostToolUse',
+        additionalContext: contexts.join('\n\n'),
+      },
+    }),
+  );
 }
 
 process.exit(0);

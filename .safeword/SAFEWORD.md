@@ -188,7 +188,7 @@ Read the matching guide when its trigger fires. For a feature ledger, go directl
 
 **TodoWrite.** Use for 3+ step or non-trivial work, or when the user provides multiple requests. Set it up before diving in; keep one task `in_progress` at a time; mark completed as you finish each.
 
-**Commit frequently.** After each GREEN phase, before and after refactors, when switching tasks. The LOC gate fires near 400 lines — commit to reset it.
+**Commit frequently.** After each GREEN phase, before and after refactors, when switching tasks. From about 400 uncommitted lines you get commit reminders, and edits are blocked at 1,200. Commit at a working point to reset the count.
 
 **Reviewer-as-customer pull requests.** Keep speculative work on a branch. Open a pull request only when the user asks, and as a Draft only for concrete CI, AI review, or a narrow human sanity check. Before writing a PR body, responding to review, or promoting a PR to Ready, run `/pr-readiness`: its seven current-head gates and reviewer-oriented description contract are the single source of truth. Missing evidence keeps the PR Draft. Mark a pull request Ready for review only when the user explicitly asks for that exact change; a request to push, publish, or open a pull request does not authorize Ready.
 
@@ -206,7 +206,7 @@ Safeword runs hooks each turn to track your phase and TDD step. A feature ticket
 - **Phase review** — leaving a phase needs an independent review stamp, unless `reviewGate` in `.safeword/config.json` excludes that exit. A feature can go back to an earlier phase without one.
 - **Planning gates** — a new-flow feature can't enter `plan-execution` without a current reviewed Implementation Plan, or enter `implement` without a current reviewed Execution Plan. It can't reach `verify`/`done` until the Implementation Plan is reconciled to `implemented`.
 - **Ledger** — each RED/GREEN/REFACTOR checkbox needs a commit SHA or `skip: <reason>`; a REFACTOR commit can't touch tests.
-- **LOC gate** — commit every ~400 lines of project code (blast-radius control).
+- **LOC gate** — commit reminders from ~400 uncommitted lines of project code, edits blocked at 1,200 (blast-radius control).
 - **Done gate** — dependencies installed, tests re-run green (or an earlier pass reused when no code has changed), a valid `verify.md` (with PR scope); for features, every scenario checked off, no `@wip` left in the feature file, and `/verify` + `/audit` run this session.
 
 The prompt hook injects your current phase each turn as a reminder.

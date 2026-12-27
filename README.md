@@ -212,7 +212,7 @@ flowchart TD
     verify --> g3{{"Done gate:<br/>verify.md exists"}}
     g3 --> done([5 · Done])
 
-    loc{{"LOC gate — commit every ~400 lines"}} -.->|throughout build| build
+    loc{{"LOC gate — remind at ~400 lines, block at 1,200"}} -.->|throughout build| build
 ```
 
 - **Clarify** — the agent proposes a direction and converges with you before building. For features, this writes the product framing first: Jobs To Be Done → Product Inspiration (who does this exceptionally well, what customers value, and what principle transfers) → Rules → engineering scope.

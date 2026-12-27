@@ -15,6 +15,8 @@ import {
   getStateFilePath,
   featureSwitchHint,
   stateStorageKey,
+  LOC_LIMIT,
+  LOC_REMINDER_STEP,
   LOC_THRESHOLD,
   projectMetaPaths,
   type QualityState,
@@ -175,19 +177,31 @@ if (headChanged) {
   state.locSinceCommit = 0;
   state.lastCommitHash = currentHead;
   state.gate = null;
+  delete state.locAtLastReminder;
 }
 
 // Count LOC
 state.locSinceCommit = countLoc();
 
-// LOC gate (only hard gate remaining — blast radius control). Stands down while
-// a git merge/rebase/cherry-pick/revert is in progress: those incoming lines are
-// not agent edits and must not block conflict resolution (ticket MT27QG).
+// LOC gate (blast radius control): reminders from LOC_THRESHOLD, and pre-tool
+// blocks edits at LOC_LIMIT. Stands down while a git merge/rebase/cherry-pick/
+// revert is in progress: those incoming lines are not agent edits and must not
+// block conflict resolution (ticket MT27QG).
 if (state.gate === 'loc' && state.locSinceCommit < LOC_THRESHOLD) {
   state.gate = null;
+  delete state.locAtLastReminder;
 }
+let commitReminder: string | null = null;
 if (state.locSinceCommit >= LOC_THRESHOLD && !isGitOperationInProgress(projectDirectory)) {
   state.gate = 'loc';
+  const nextReminderAt =
+    state.locAtLastReminder === undefined
+      ? LOC_THRESHOLD
+      : state.locAtLastReminder + LOC_REMINDER_STEP;
+  if (state.locSinceCommit >= nextReminderAt) {
+    commitReminder = `${state.locSinceCommit} lines of project code are uncommitted (guideline: ${LOC_THRESHOLD}; edits are blocked at ${LOC_LIMIT}). The next point where the change works is a good time to commit.`;
+    state.locAtLastReminder = state.locSinceCommit;
+  }
 }
 
 // Quality review surfaced as additionalContext when a phase boundary is crossed.
@@ -342,10 +356,11 @@ if (
   reviewMessage = [reviewMessage, context].filter(Boolean).join('\n\n');
 }
 
-if (reviewMessage) {
+const additionalContext = [reviewMessage, commitReminder].filter(Boolean).join('\n\n');
+if (additionalContext) {
   console.log(
     JSON.stringify({
-      hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: reviewMessage },
+      hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext },
     }),
   );
 }

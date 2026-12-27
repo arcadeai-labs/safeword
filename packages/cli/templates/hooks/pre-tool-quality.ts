@@ -62,7 +62,7 @@ import {
 import {
   EXPLAIN_HINT,
   isMetaPath,
-  LOC_THRESHOLD,
+  LOC_LIMIT,
   readSessionState,
   FEATURE_EDIT_DENIED_EXIT_CODE,
   awaitsIntakeApproval,
@@ -1543,7 +1543,7 @@ if (state.activeTicket) {
 }
 
 // ---------------------------------------------------------------------------
-// LOC gate: blast radius control — commit every ~400 LOC
+// LOC gate: blast radius control — post-tool reminds first, this blocks at LOC_LIMIT
 // ---------------------------------------------------------------------------
 
 // Check if commit happened → gate clears
@@ -1571,11 +1571,11 @@ if (!state.gate) {
 // block the edits that resolve the operation (ticket MT27QG).
 if (
   state.gate === 'loc' &&
-  state.locSinceCommit >= LOC_THRESHOLD &&
+  state.locSinceCommit >= LOC_LIMIT &&
   !isGitOperationInProgress(projectDirectory)
 ) {
   recordFailure(projectDirectory, input.session_id, 'loc-exceeded');
-  deny(`${state.locSinceCommit} LOC since last commit (threshold: ${LOC_THRESHOLD}).
+  deny(`${state.locSinceCommit} LOC since last commit (limit: ${LOC_LIMIT}).
 
 Commit your progress before continuing.`);
 }

@@ -23,7 +23,8 @@ export default defineConfig({
     starlight({
       title: 'Safeword',
       customCss: ['./src/styles/custom.css'],
-      description: 'The first coding agent discipline system for Cursor, Claude Code, and Codex',
+      description:
+        'The first coding agent discipline system for Claude Code, Codex, Cursor, and OpenCode',
       head: [
         // Open Graph
         { tag: 'meta', attrs: { property: 'og:type', content: 'website' } },
@@ -39,7 +40,7 @@ export default defineConfig({
           attrs: {
             property: 'og:description',
             content:
-              "Your agent doesn't get to finish until the tests pass. Discipline for Cursor, Claude Code, and Codex.",
+              "Your agent doesn't get to finish until the tests pass. Discipline for Claude Code, Codex, Cursor, and OpenCode.",
           },
         },
         {
