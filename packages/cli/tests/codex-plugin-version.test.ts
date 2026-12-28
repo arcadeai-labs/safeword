@@ -292,7 +292,6 @@ describe('Codex plugin release contract', () => {
           'templates/spec-template.md',
           'templates/skills/bdd/SKILL.md',
           'templates/hooks/pre-tool-quality.ts',
-          'templates/workflows/remote-tests.yml',
         ]) {
           expect(existsSync(nodePath.join(output, relativePath))).toBe(true);
         }

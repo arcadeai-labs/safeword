@@ -210,36 +210,4 @@ describe('Claude plugin release contract', () => {
       /if \(!manifest\.enabled\) \{\s+localRetroAncestorPairs\(\);\s+return disabled;\s+\}/u,
     );
   });
-
-  it('watches platform drift with a sandbox-only advisory canary', () => {
-    const canary = readFileSync(
-      nodePath.join(REPO_ROOT, '.github/workflows/advisory-pr-review-canary.yml'),
-      'utf8',
-    );
-    const readme = readFileSync(nodePath.join(REPO_ROOT, 'README.md'), 'utf8');
-
-    expect(canary).toContain('workflow_dispatch:');
-    expect(canary).toContain("cron: '37 5 * * *'");
-    expect(canary).toContain("github.event_name == 'schedule'");
-    expect(canary).toContain('github.event.repository.default_branch');
-    expect(canary).toContain('environment: pr-review-smoke');
-    expect(canary).toContain('actions/create-github-app-token@');
-    expect(canary.match(/actions\/create-github-app-token@/gu)).toHaveLength(2);
-    expect(canary).toContain('vars.SAFEWORD_PR_REVIEW_SMOKE_APP_CLIENT_ID');
-    expect(canary).toContain('secrets.SAFEWORD_PR_REVIEW_SMOKE_APP_PRIVATE_KEY');
-    expect(canary).toContain('owner: ArcadeAI');
-    expect(canary).toContain('owner: TheMostlyGreat');
-    expect(canary.match(/repositories: safeword-pr-review-smoke-base/gu)).toHaveLength(2);
-    expect(canary.match(/permission-workflows: write/gu)).toHaveLength(2);
-    expect(canary).not.toContain('permission-administration');
-    expect(canary).not.toContain('permission-environments');
-    expect(canary).not.toContain('SAFEWORD_PR_REVIEW_SMOKE_TOKEN');
-    expect(canary).toContain('SAFEWORD_PR_REVIEW_SMOKE_FORK_TOKEN');
-    expect(canary).toContain('smoke:pr-review:disposable');
-    expect(readme).toContain('ArcadeAI/safeword-pr-review-smoke-base');
-    expect(readme).toContain('TheMostlyGreat/safeword-pr-review-smoke-base');
-    expect(readme).toContain('safeword-pr-review-model');
-    expect(readme).toMatch(/must not have authority\s+over production\s+repositories/u);
-    expect(readme).toMatch(/independently closes the pull\s+request/u);
-  });
 });

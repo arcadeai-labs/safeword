@@ -26,9 +26,6 @@ import {
   reviewAdvanceIntakeHandler,
   reviewCancelHandler,
   reviewContinueHandler,
-  reviewPrInspectHandler,
-  reviewPrPublicationHandler,
-  reviewPrReadinessHandler,
   reviewRoutesListHandler,
   reviewRoutesResetHandler,
   reviewRoutesSetHandler,
@@ -235,12 +232,7 @@ async function planHandler(invocation: CommandInvocation): Promise<CliResult> {
 
 async function uninstallHandler(invocation: CommandInvocation): Promise<CliResult> {
   const { uninstallLifecycle } = await import('../lifecycle/commands.js');
-  const result = await uninstallLifecycle(invocation);
-  if (invocation.options.profile === true) return result;
-  if (result.state !== 'healthy' && result.state !== 'changed') return result;
-  const { remoteWorkflowUninstallFinding } = await import('../commands/test-execution.js');
-  const finding = remoteWorkflowUninstallFinding(invocation.cwd);
-  return finding === undefined ? result : { ...result, findings: [...result.findings, finding] };
+  return uninstallLifecycle(invocation);
 }
 
 async function syncConfigHandler(invocation: CommandInvocation): Promise<CliResult> {
@@ -533,32 +525,6 @@ async function retroDrainHandler(invocation: CommandInvocation): Promise<CliResu
   return runRetroDrain(invocation.cwd, spool, invocation.options);
 }
 
-async function testExecutionStatusHandler(invocation: CommandInvocation): Promise<CliResult> {
-  const { observeTestExecutionStatus } = await import('../commands/test-execution.js');
-  return observeTestExecutionStatus(invocation.cwd);
-}
-
-async function remoteWorkflowStatusHandler(invocation: CommandInvocation): Promise<CliResult> {
-  const { observeRemoteWorkflowStatus } = await import('../commands/test-execution.js');
-  return observeRemoteWorkflowStatus(invocation.cwd);
-}
-
-async function remoteWorkflowSetupHandler(invocation: CommandInvocation): Promise<CliResult> {
-  const { setupManagedRemoteWorkflow } = await import('../commands/test-execution.js');
-  return setupManagedRemoteWorkflow(invocation.cwd);
-}
-
-async function remoteWorkflowDisableHandler(invocation: CommandInvocation): Promise<CliResult> {
-  const { disableManagedRemoteWorkflow } = await import('../commands/test-execution.js');
-  return disableManagedRemoteWorkflow(invocation.cwd);
-}
-
-async function projectTestHandler(invocation: CommandInvocation): Promise<CliResult> {
-  if (invocation.offline) return onlineRequired('project test');
-  const { runProjectTests } = await import('../commands/test-execution.js');
-  return runProjectTests(invocation.cwd, invocation.options, { json: invocation.json === true });
-}
-
 async function lintGherkinHandler(invocation: CommandInvocation): Promise<CliResult> {
   const { observeGherkinLint } = await import('../commands/lint-gherkin.js');
   const rawFiles = invocation.operands[0];
@@ -600,11 +566,6 @@ const HANDLERS: Readonly<Record<string, CommandHandler>> = {
     const { runProjectChecks } = await import('../commands/project-checks.js');
     return runProjectChecks(invocation.cwd, 'verify');
   },
-  'project test': projectTestHandler,
-  'project test-execution status': testExecutionStatusHandler,
-  'project test-execution remote status': remoteWorkflowStatusHandler,
-  'project test-execution remote setup': remoteWorkflowSetupHandler,
-  'project test-execution remote disable': remoteWorkflowDisableHandler,
   'project lint-gherkin': lintGherkinHandler,
   'codex migrate': invocation => codexMutationHandler('codex migrate', invocation),
   'codex install': invocation => codexMutationHandler('codex install', invocation),
@@ -645,10 +606,6 @@ const HANDLERS: Readonly<Record<string, CommandHandler>> = {
   'review routes list': reviewRoutesListHandler,
   'review routes reset': reviewRoutesResetHandler,
   'review cancel': reviewCancelHandler,
-  'review-pr inspect': reviewPrInspectHandler,
-  'review-pr invalidate': invocation => reviewPrPublicationHandler('invalidate', invocation),
-  'review-pr publish': invocation => reviewPrPublicationHandler('publish', invocation),
-  'review-pr readiness': reviewPrReadinessHandler,
   'retro run': retroRunHandler,
   'retro signals': retroSignalsHandler,
   'retro reconcile': retroReconcileHandler,
