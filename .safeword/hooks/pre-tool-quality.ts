@@ -588,6 +588,31 @@ function enforceIntakeReview(ticket: string, ticketInfo: ReturnType<typeof getTi
 }
 
 if (tool === 'Bash') {
+  let scenarioContext: string | undefined;
+  if (
+    process.env.SAFEWORD_AGENT_RUNTIME === undefined ||
+    process.env.SAFEWORD_AGENT_RUNTIME === 'claude'
+  ) {
+    const scenarioResult = claudeScenarioEvent({
+      ...input,
+      hook_event_name: 'PreToolUse',
+    });
+    if (scenarioResult.status === 'withheld') {
+      console.log(
+        JSON.stringify({
+          continue: false,
+          stopReason: scenarioResult.context,
+          hookSpecificOutput: {
+            hookEventName: 'PreToolUse',
+            permissionDecision: 'deny',
+            permissionDecisionReason: scenarioResult.context,
+          },
+        }),
+      );
+      process.exit(0);
+    }
+    scenarioContext = scenarioResult.context;
+  }
   const command = input.tool_input?.command ?? '';
   const namesProductionFile = intakeShellWriteTargets(command).some(
     target =>
@@ -691,6 +716,16 @@ if (tool === 'Bash') {
       id: input.session_id,
       transcriptPath: input.transcript_path,
     });
+  }
+  if (scenarioContext) {
+    console.log(
+      JSON.stringify({
+        hookSpecificOutput: {
+          hookEventName: 'PreToolUse',
+          additionalContext: scenarioContext,
+        },
+      }),
+    );
   }
   process.exit(0);
 }

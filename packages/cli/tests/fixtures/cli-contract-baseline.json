@@ -7,8 +7,7 @@
         "--scope <scope>",
         "--no-modify",
         "--migrate-namespace",
-        "--no-migrate-namespace",
-        "--repair-version-marker"
+        "--no-migrate-namespace"
       ]
     },
     "claude install": {
@@ -26,8 +25,7 @@
         "--scope <scope>",
         "--no-modify",
         "--migrate-namespace",
-        "--no-migrate-namespace",
-        "--repair-version-marker"
+        "--no-migrate-namespace"
       ]
     }
   },

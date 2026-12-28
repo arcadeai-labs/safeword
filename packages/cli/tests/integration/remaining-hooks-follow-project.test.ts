@@ -120,18 +120,6 @@ describe('remaining hooks act on the resolved project (#5467)', () => {
     },
   );
 
-  it('session-lint-check checks the lint setup of the worktree the session starts in', () => {
-    writeFileSync(nodePath.join(worktree, 'package.json'), '{}\n');
-    const result = runHook('session-lint-check.ts', launch, {
-      session_id: `lint-check-${process.pid}`,
-      hook_event_name: 'SessionStart',
-      cwd: worktree,
-    });
-
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain('ESLint config not found');
-  });
-
   it("pre-tool-config-guard asks before an edit to the worktree's CI config", () => {
     const file = nodePath.join(worktree, '.gitlab-ci.yml');
 

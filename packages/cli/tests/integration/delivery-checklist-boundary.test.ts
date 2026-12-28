@@ -405,13 +405,25 @@ module.exports = 42;
     const timestamp = new Date().toISOString();
     appendFileSync(ledger, `${timestamp} test verify\n${timestamp} test audit\n`);
     const audit = { ticket: 'ABC123', base, head, session: 'test', timestamp, verdict: 'pass' };
+    const report = nodePath.join(folder, 'verify.md');
+    writeFileSync(
+      report,
+      `**PR Scope:** ✅ Passed\n**Delivery Checklist:** ✅ Complete\nSafeword audit: ${JSON.stringify(audit)}\n`,
+    );
+    const approval = await invoke(
+      'review',
+      'run',
+      'quality-review',
+      nodePath.relative(root, report),
+    );
+    expect(approval.output.data.status).toBe('approved');
+    appendFileSync(
+      ledger,
+      `${new Date().toISOString()} test review:ABC123-feature:phase@verify author:codex reviewer:claude independence:cross-agent review-id:${approval.output.data.review_id}\n`,
+    );
     writeFileSync(
       nodePath.join(folder, 'ticket.md'),
       '---\nid: ABC123\ntype: feature\nphase: done\nstatus: done\n---\n',
-    );
-    writeFileSync(
-      nodePath.join(folder, 'verify.md'),
-      `**PR Scope:** ✅ Passed\n**Delivery Checklist:** ✅ Complete\nSafeword audit: ${JSON.stringify(audit)}\n`,
     );
     commit('close with an unproven claim');
     const missing = await verify();

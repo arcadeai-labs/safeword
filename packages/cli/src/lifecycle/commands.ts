@@ -176,7 +176,6 @@ async function installProjectSurface(
     codexSelected: agents.includes('codex'),
     offline: invocation.offline,
     noModify: invocation.options.modify === false,
-    repairVersionMarker: invocation.options.repairVersionMarker === true,
     migrateNamespace:
       typeof invocation.options.migrateNamespace === 'boolean'
         ? invocation.options.migrateNamespace
@@ -538,7 +537,6 @@ function installReplayFlags(options: SetupPlanOptions): string {
     options.noModify === true ? '--no-modify' : undefined,
     options.migrateNamespace === true ? '--migrate-namespace' : undefined,
     options.migrateNamespace === false ? '--no-migrate-namespace' : undefined,
-    options.repairVersionMarker === true ? '--repair-version-marker' : undefined,
   ]
     .filter(flag => flag !== undefined)
     .map(flag => ` ${flag}`)
@@ -609,7 +607,6 @@ export async function planLifecycle(invocation: CommandInvocation): Promise<CliR
   const installOptions: SetupPlanOptions = {
     installAgents: explicitProjectAgents(agents),
     noModify: invocation.options.modify === false,
-    repairVersionMarker: invocation.options.repairVersionMarker === true,
     ...(typeof invocation.options.migrateNamespace === 'boolean' && {
       migrateNamespace: invocation.options.migrateNamespace,
     }),

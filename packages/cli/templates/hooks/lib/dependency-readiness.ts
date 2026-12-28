@@ -48,10 +48,6 @@ export interface DependencyReadiness {
   recoveryGeneration?: number;
 }
 
-export interface DependencyBootstrapConfig {
-  autoInstall: boolean;
-}
-
 export interface DependencyReadinessState {
   status: DependencyReadinessStatus | 'installing' | 'failed';
   reason?: string;
@@ -61,18 +57,12 @@ export interface DependencyReadinessState {
   updatedAt: string;
 }
 
-export type DependencyBootstrapResult =
-  | { status: 'ready' | 'unsupported' }
-  | { status: 'bootstrapped'; message: string }
-  | { status: 'action_required' | 'failed'; message: string };
-
 const INSTALL_ARTIFACT = 'node_modules';
 const INSTALL_MARKER_FILENAME = '.safeword-deps-fingerprint';
 const REINSTALL_SENTINEL_PREFIX = '.safeword-deps-reinstalled-';
 /** Fingerprint characters in a sentinel name: enough to tie it to one input state. */
 const REINSTALL_SENTINEL_FINGERPRINT_LENGTH = 12;
 const DEPENDENCY_STATE_FILENAME = 'dependency-readiness.json';
-const DEPENDENCY_BOOTSTRAP_LOCK_DIRECTORY = '.dependency-bootstrap.lock';
 const BUN_LOCKFILES = ['bun.lock', 'bun.lockb'];
 const WORKSPACE_SCAN_EXCLUDED_DIRECTORIES = new Set([
   '.git',
@@ -450,118 +440,6 @@ export function getDependencyReadiness(
   };
 }
 
-export function readDependencyBootstrapConfig(projectDirectory: string): DependencyBootstrapConfig {
-  const configPath = nodePath.join(projectDirectory, '.safeword', 'config.json');
-  const parsed = readJsonFile<{ dependencyBootstrap?: { autoInstall?: unknown } }>(configPath);
-
-  return {
-    autoInstall: parsed?.dependencyBootstrap?.autoInstall === true,
-  };
-}
-
-/** Explicit bootstrap installs missing dependencies and respects the opt-in for stale ones. */
-export function shouldBootstrapDependencies(
-  status: DependencyReadinessStatus,
-  autoInstall: boolean,
-): boolean {
-  if (status === 'missing') return true;
-  if (status === 'stale') return autoInstall;
-  return false;
-}
-
-/**
- * Reconcile dependency readiness without assuming a host hook protocol.
- * Only explicit setup should call this. Session start uses read-only readiness.
- */
-export function bootstrapDependencies(projectDirectory: string): DependencyBootstrapResult {
-  let readiness = getDependencyReadiness(projectDirectory);
-
-  if (readiness.status === 'unsupported') return { status: 'unsupported' };
-
-  if (readiness.status === 'ready') {
-    writeDependencyReadinessState(projectDirectory, toDependencyReadinessState(readiness));
-    writeInstallMarker(projectDirectory, readiness);
-    return { status: 'ready' };
-  }
-
-  const config = readDependencyBootstrapConfig(projectDirectory);
-  if (
-    shouldBootstrapDependencies(readiness.status, config.autoInstall) &&
-    readiness.plan !== undefined
-  ) {
-    const releaseLock = acquireDependencyBootstrapLock(projectDirectory);
-    if (releaseLock === undefined) {
-      return {
-        status: 'action_required',
-        message:
-          'another dependency bootstrap is already running; wait for it to finish, then retry.',
-      };
-    }
-    const initialReadiness = readiness;
-    const plan = readiness.plan;
-    const { binary, args, display } = plan.installCommand;
-    try {
-      writeDependencyReadinessState(projectDirectory, {
-        status: 'installing',
-        reason: initialReadiness.reason,
-        fingerprint: initialReadiness.fingerprint,
-        installCommand: initialReadiness.installCommand,
-      });
-      const result = spawnSync(binary, args, {
-        cwd: projectDirectory,
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
-
-      if (
-        result.status === 0 &&
-        initialReadiness.fingerprint !== undefined &&
-        isDirectory(nodePath.join(projectDirectory, plan.installArtifact))
-      ) {
-        stampInstallMarker(projectDirectory, plan, initialReadiness.fingerprint);
-        readiness = getDependencyReadinessIgnoringInstallState(projectDirectory);
-      }
-      if (result.status === 0 && readiness.status === 'ready') {
-        writeDependencyReadinessState(projectDirectory, toDependencyReadinessState(readiness));
-        return {
-          status: 'bootstrapped',
-          message: `dependencies bootstrapped with \`${display}\`.`,
-        };
-      }
-
-      const summary = [
-        `dependency bootstrap failed while running \`${display}\`.`,
-        'Run the install command manually, inspect the package manager output, then retry.',
-      ].join('\n');
-      const message = [
-        summary,
-        result.error?.message,
-        trimBootstrapOutput(result.stderr) || trimBootstrapOutput(result.stdout),
-      ]
-        .filter(Boolean)
-        .join('\n');
-
-      writeDependencyReadinessState(projectDirectory, {
-        status: 'failed',
-        reason: initialReadiness.reason,
-        fingerprint: initialReadiness.fingerprint,
-        installCommand: initialReadiness.installCommand,
-        message: summary,
-      });
-      return { status: 'failed', message };
-    } finally {
-      releaseLock();
-    }
-  }
-
-  writeDependencyReadinessState(projectDirectory, toDependencyReadinessState(readiness));
-  return { status: 'action_required', message: formatDependencyRecovery(readiness) };
-}
-
-function trimBootstrapOutput(output: string | undefined): string {
-  return output?.trim().split('\n').slice(-20).join('\n') ?? '';
-}
-
 export function isDependencyBackedCommand(command: string): boolean {
   const segments = splitShellSegments(command);
 
@@ -823,49 +701,6 @@ function removeReinstallSentinels(artifactPath: string, sentinels: string[]): vo
 
 function reinstallSentinelFilename(fingerprint: string, generation = 0): string {
   return `${REINSTALL_SENTINEL_PREFIX}${fingerprint.slice(0, REINSTALL_SENTINEL_FINGERPRINT_LENGTH)}${generation ? `.${generation}` : ''}`;
-}
-
-function getDependencyReadinessIgnoringInstallState(projectDirectory: string): DependencyReadiness {
-  rmSync(getDependencyReadinessStatePath(projectDirectory), { force: true });
-  return getDependencyReadiness(projectDirectory);
-}
-
-function acquireDependencyBootstrapLock(projectDirectory: string): (() => void) | undefined {
-  const lockPath = nodePath.join(
-    resolveNamespaceRoot(projectDirectory),
-    DEPENDENCY_BOOTSTRAP_LOCK_DIRECTORY,
-  );
-  mkdirSync(nodePath.dirname(lockPath), { recursive: true });
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      mkdirSync(lockPath);
-      writeFileSync(nodePath.join(lockPath, 'pid'), String(process.pid));
-      return () => rmSync(lockPath, { recursive: true, force: true });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') return undefined;
-      const pid = Number.parseInt(readTextFile(nodePath.join(lockPath, 'pid')) ?? '', 10);
-      if (Number.isFinite(pid) && processIsRunning(pid)) return undefined;
-      rmSync(lockPath, { recursive: true, force: true });
-    }
-  }
-  return undefined;
-}
-
-function processIsRunning(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function readTextFile(filePath: string): string | undefined {
-  try {
-    return readFileSync(filePath, 'utf8');
-  } catch {
-    return undefined;
-  }
 }
 
 function readInstallMarker(projectDirectory: string, plan: DependencyPlan): string | undefined {
@@ -1499,10 +1334,4 @@ export function gitHooksWiringDecision(cwd: string): GitHooksWiringDecision {
     currentHooksPath,
     currentHooksPathActive,
   });
-}
-
-export function wireGitHooksIfNeeded(cwd: string): void {
-  const decision = gitHooksWiringDecision(cwd);
-  if (decision.action !== 'wire' || decision.hooksPath === undefined) return;
-  spawnSync('git', ['config', 'core.hooksPath', decision.hooksPath], { cwd, stdio: 'ignore' });
 }

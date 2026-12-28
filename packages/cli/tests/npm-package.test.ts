@@ -194,7 +194,6 @@ describe('NPM Package Structure', () => {
     expect(files).toContain('session-codex-start.ts');
     expect(files).toContain('session-cursor-auto-upgrade.ts');
     expect(files).toContain('session-version.ts');
-    expect(files).toContain('session-lint-check.ts');
 
     // Prompt hooks
     expect(files).toContain('prompt-questions.ts');

@@ -7,7 +7,6 @@
       { "target": "session-auto-upgrade.ts", "execution": "async-rewake" },
       { "target": "session-safeword-context.ts --agent=claude" },
       { "target": "session-version.ts" },
-      { "target": "session-lint-check.ts" },
       { "target": "session-compact-context.ts", "matcher": "compact" }
     ],
     "UserPromptSubmit": [
@@ -21,7 +20,6 @@
       { "target": "stop-retro.ts", "execution": "background" }
     ],
     "PreToolUse": [
-      { "target": "scenario-handoff.ts", "matcher": "Bash" },
       { "target": "pre-tool-dependency-readiness.ts", "matcher": "Bash" },
       { "target": "pre-tool-quality.ts", "matcher": "Edit|Write|MultiEdit|NotebookEdit" },
       { "target": "pre-tool-quality.ts", "matcher": "Bash" },
