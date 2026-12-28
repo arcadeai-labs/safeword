@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,6 +18,8 @@ import { parse } from 'yaml';
 import { dispatchPortableHook } from '../../src/antigravity/hooks.js';
 import { observeAntigravityEnrollmentHint } from '../../src/antigravity/profile.js';
 import { parseAgentSelection } from '../../src/cli-protocol/agent-selection.js';
+import { createResult } from '../../src/cli-protocol/result.js';
+import { reviewResultLines } from '../../src/cli-protocol/review-presentation.js';
 import releases from '../../src/lifecycle/host-releases.json' with { type: 'json' };
 import { PRODUCTION_INTEGRATIONS } from '../../src/lifecycle/integrations.js';
 import { observeStatus } from '../../src/lifecycle/status.js';
@@ -232,6 +235,100 @@ it('uses the shared denial for native and portable shell calls and leaves unsele
   expect(run('killall node')).toBeUndefined();
 });
 
+it('reconstructs multi-block edit_file Edits payloads for pre-tool ticket gates', () => {
+  const { cwd } = fixture();
+  const ticket = nodePath.join(cwd, '.project/tickets/ABC123-example');
+  mkdirSync(ticket, { recursive: true });
+  const ticketFile = nodePath.join(ticket, 'ticket.md');
+  writeFileSync(
+    ticketFile,
+    '---\nid: ABC123\ntype: feature\nphase: intake\nstatus: in_progress\n---\n',
+  );
+  const denied = dispatchPortableHook(
+    'quality.pre-tool',
+    {
+      cwd,
+      session_id: 'test-multi-edit',
+      hook_event_name: 'PreToolUse',
+      tool_name: 'edit_file',
+      tool_input: {
+        Path: ticketFile,
+        Edits: [
+          { Target: 'phase: intake', Replacement: 'phase: implement' },
+          { Target: 'status: in_progress', Replacement: 'status: in_progress' },
+        ],
+      },
+    },
+    nodePath.resolve(import.meta.dirname, '../..'),
+  );
+  expect(denied).toMatchObject({ decision: 'deny' });
+});
+
+it('permits scenario-gate to plan-implementation once stamped without Claude scenario-handoff hooks', () => {
+  const { cwd, home } = fixture();
+  const fakeRoot = nodePath.join(home, 'fake-plugin');
+  mkdirSync(nodePath.join(fakeRoot, 'runtime'), { recursive: true });
+  symlinkSync(
+    nodePath.resolve(import.meta.dirname, '../../templates'),
+    nodePath.join(fakeRoot, 'templates'),
+  );
+  const reviewId = '00000000-0000-0000-0000-000000000001';
+  writeFileSync(
+    nodePath.join(fakeRoot, 'runtime/cli.js'),
+    `console.log(JSON.stringify({ data: { review_id: ${JSON.stringify(reviewId)}, status: 'approved', review_kind: 'scenario-gate', review_targets: ['features/example.feature', '.project/tickets/ABC123-example/test-definitions.md'], author_agent: 'antigravity', actual_reviewer: 'claude', independence: 'cross-agent' } }));\n`,
+  );
+  const ticketDirectory = nodePath.join(cwd, '.project/tickets/ABC123-example');
+  mkdirSync(ticketDirectory, { recursive: true });
+  mkdirSync(nodePath.join(cwd, 'features'), { recursive: true });
+  const ticketFile = nodePath.join(ticketDirectory, 'ticket.md');
+  writeFileSync(
+    ticketFile,
+    [
+      '---',
+      'id: ABC123',
+      'slug: example',
+      'type: feature',
+      'phase: scenario-gate',
+      'status: in_progress',
+      'scope: example scope',
+      'out_of_scope: none',
+      'done_when: example passes',
+      '---',
+      '# Example',
+      '',
+    ].join('\n'),
+  );
+  writeFileSync(nodePath.join(ticketDirectory, 'spec.md'), '# Spec\n');
+  writeFileSync(
+    nodePath.join(ticketDirectory, 'test-definitions.md'),
+    '# Test Definitions\n\nFeature: features/example.feature\n',
+  );
+  writeFileSync(
+    nodePath.join(cwd, 'features/example.feature'),
+    'Feature: Example\n  Scenario: Works\n    Given x\n    When y\n    Then z\n',
+  );
+  writeFileSync(
+    nodePath.join(cwd, '.project/skill-invocations.log'),
+    `2026-12-27T00:00:00.000Z sess-1 review:ABC123-example:phase@scenario-gate author:antigravity reviewer:claude independence:cross-agent review-id:${reviewId}\n`,
+  );
+  const allowed = dispatchPortableHook(
+    'quality.pre-tool',
+    {
+      cwd,
+      session_id: 'sess-1',
+      hook_event_name: 'PreToolUse',
+      tool_name: 'edit_file',
+      tool_input: {
+        Path: ticketFile,
+        Target: 'phase: scenario-gate',
+        Replacement: 'phase: plan-implementation',
+      },
+    },
+    fakeRoot,
+  );
+  expect(allowed).toBeUndefined();
+});
+
 it('keeps the profile after the last project leaves and refuses to remove user additions', async () => {
   const { home, adapter, context, plugin, uninstallProfile } = fixture();
   const other = { ...context, cwd: nodePath.join(home, 'other') };
@@ -338,6 +435,43 @@ it('distinguishes disabled, incomplete and discoverable plugins without claiming
     'ANTIGRAVITY_INCOMPLETE',
   );
   expect(await check({ ...installed, enabled: true })).toBe('ANTIGRAVITY_UNVERIFIED');
+});
+
+it('installs into a fresh profile directly from a packaged Antigravity plugin bundle', async () => {
+  const { adapter, context, plugin } = fixture();
+  await adapter.install(context);
+  const targetHome = mkdtempSync(nodePath.join(tmpdir(), 'safeword-antigravity-target-'));
+  homes.push(targetHome);
+  const targetProject = nodePath.join(targetHome, 'app');
+  mkdirSync(targetProject, { recursive: true });
+  writeFileSync(
+    nodePath.join(targetProject, 'package.json'),
+    JSON.stringify({ name: 'harbor-app', private: true }),
+  );
+  spawnSync('git', ['init', '-q', targetProject], { encoding: 'utf8' });
+  const installed = spawnSync(
+    'bun',
+    [
+      '--no-env-file',
+      nodePath.join(plugin, 'runtime/cli.js'),
+      'install',
+      '--agents=antigravity',
+      '--no-input',
+      '--offline',
+      '--json',
+    ],
+    {
+      cwd: targetProject,
+      encoding: 'utf8',
+      env: { ...process.env, HOME: targetHome, SAFEWORD_NO_AUTO_UPGRADE: '1' },
+    },
+  );
+  expect(installed.status, installed.stderr || installed.stdout).toBe(0);
+  const targetPlugin = nodePath.join(targetHome, '.gemini/config/plugins/safeword');
+  expect(existsSync(nodePath.join(targetPlugin, 'plugin.json'))).toBe(true);
+  expect(existsSync(nodePath.join(targetPlugin, 'runtime/cli.js'))).toBe(true);
+  const configText = readFileSync(nodePath.join(targetProject, '.safeword/config.json'), 'utf8');
+  expect(JSON.parse(configText)).toMatchObject({ installAgents: 'antigravity' });
 });
 
 it('checks each delivered planning reference and refuses a changed copy', async () => {
@@ -543,4 +677,28 @@ it('checks current native file writes and edits against the shared task scope', 
   );
   writeScope('scope: [Write]\nout_of_scope: [Other work]\ndone_when: [Sentinel exists]\n');
   expect(check('write_file', { Path: target, Content: 'new' })).toBeUndefined();
+});
+
+it('presents antigravity reduced continuations as reduced coverage and rejects degraded non-headless claims', () => {
+  const render = (author: string, reviewer: string, independence: string) =>
+    reviewResultLines(
+      createResult({
+        state: 'healthy',
+        data: {
+          command: 'review run',
+          status: 'approved',
+          author_agent: author,
+          actual_reviewer: reviewer,
+          independence,
+          reviewer_output: { reviewer_agent: reviewer, verdict: 'approve' },
+        },
+      }),
+      {},
+    )?.[0];
+
+  expect(render('antigravity', 'antigravity', 'reduced')).toBe(
+    'Review complete — reduced coverage.',
+  );
+  expect(render('antigravity', 'antigravity', 'degraded')).toBe('Review incomplete.');
+  expect(render('cursor', 'cursor', 'degraded')).toBe('Review incomplete.');
 });

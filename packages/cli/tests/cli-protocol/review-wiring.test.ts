@@ -597,6 +597,7 @@ describe('cross-agent review public-command wiring', () => {
         env: {
           SAFEWORD_AGENT_RUNTIME: 'unknown',
           CODEX_THREAD_ID: '',
+          ANTIGRAVITY_CONVERSATION_ID: '',
           CLAUDE_SESSION_ID: '',
           CLAUDE_CODE_SESSION_ID: '',
         },

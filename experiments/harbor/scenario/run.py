@@ -16,9 +16,12 @@ from intake.review_rounds import read_member
 from intake.run import (
     BUILTIN,
     HARBOR,
+    HOST_CHOICES,
     PAIRED_TASKS,
     document,
+    expected_reviewer,
     launch,
+    normalize_host,
     prepare,
     resolve_revision,
     write_json,
@@ -51,7 +54,7 @@ def freeze(
         ):
             raise ValueError("Choose an archived built-in intake fixture")
         fixture = promoted
-    reviewer = {"claude": "codex", "codex": "claude"}[author]
+    reviewer = expected_reviewer(author)
     (agent,) = lane.glob("harbor/*/agent")
     stop = document(agent / "intake-stop.json")
     if stop["outcome"] != "passed" or stop["additional_edits_at_stop"]:
@@ -139,6 +142,7 @@ def trial(
     human_approval: bool = False,
     review_policy: str | None = None,
 ) -> None:
+    host = normalize_host(host)
     if review_policy is not None and (
         review_policy not in POLICIES or not human_approval
     ):
@@ -241,7 +245,7 @@ def main() -> None:
     run = cmds.add_parser("trial")
     for name in ("inputs", "arm"):
         run.add_argument(name, type=Path)
-    run.add_argument("host", choices=("claude", "codex"))
+    run.add_argument("host", choices=HOST_CHOICES)
     run.add_argument("revision")
     run.add_argument("--human-approval", action="store_true")
     run.add_argument("--review-policy", choices=POLICIES)

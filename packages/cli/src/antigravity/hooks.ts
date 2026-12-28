@@ -57,16 +57,29 @@ function fileCalls(profile: PortableEvent['tool_profile'], native: Record<string
   return [...new Set(paths)].map(file => {
     if (typeof file !== 'string' || !file.trim()) throw new Error('Missing file target');
     const content = native.Content ?? native.content;
-    return typeof content === 'string'
-      ? { tool_name: 'Write', tool_input: { file_path: file, content } }
-      : {
-          tool_name: 'Edit',
-          tool_input: {
-            file_path: file,
-            old_string: native.Target,
-            new_string: native.Replacement,
-          },
-        };
+    if (typeof content === 'string') {
+      return { tool_name: 'Write', tool_input: { file_path: file, content } };
+    }
+    if (Array.isArray(native.Edits)) {
+      return {
+        tool_name: 'MultiEdit',
+        tool_input: {
+          file_path: file,
+          edits: native.Edits.map(entry => {
+            const edit = entry as Record<string, unknown> | undefined;
+            return { old_string: edit?.Target, new_string: edit?.Replacement };
+          }),
+        },
+      };
+    }
+    return {
+      tool_name: 'Edit',
+      tool_input: {
+        file_path: file,
+        old_string: native.Target,
+        new_string: native.Replacement,
+      },
+    };
   });
 }
 

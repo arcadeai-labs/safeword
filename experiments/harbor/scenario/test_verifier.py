@@ -728,3 +728,67 @@ class OrderedCheckpointTest(unittest.TestCase):
                         result["outcome"],
                         "stale_approval" if stale_on_recheck else "passed",
                     )
+
+    def test_uploaded_container_scripts_run_without_repo_pythonpath(self) -> None:
+        import shutil
+        import subprocess
+        import sys
+
+        from intake.run import HARBOR, HOST_CHOICES
+        from intake.run import expected_reviewer as canonical_reviewer
+
+        from scenario.review_policy import expected_reviewer as policy_reviewer
+
+        for host in HOST_CHOICES:
+            self.assertEqual(policy_reviewer(host), canonical_reviewer(host))
+
+        with TemporaryDirectory() as isolated:
+            base = Path(isolated)
+            for source, target in (
+                (HARBOR / "scenario/review_policy.py", "review_policy.py"),
+                (HARBOR / "intake_cutoff.py", "intake_cutoff.py"),
+                (HARBOR / "scenario/amendment.py", "amendment.py"),
+                (HARBOR / "scenario/cutoff.py", "stop_at_intake.py"),
+            ):
+                shutil.copyfile(source, base / target)
+
+            clean_env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+            subprocess.run(
+                [
+                    sys.executable,
+                    "-I",
+                    "review_policy.py",
+                    "config.json",
+                    "two-reviews",
+                ],
+                cwd=base,
+                env=clean_env,
+                check=True,
+            )
+            written = json.loads((base / "config.json").read_text())
+            self.assertIn("define-behavior", written["reviewGate"])
+
+            (base / ".safeword/state/reviews").mkdir(parents=True)
+            subprocess.run(
+                [
+                    sys.executable,
+                    "-I",
+                    "-c",
+                    (
+                        "import sys; sys.path.insert(0, '.')\n"
+                        "try:\n"
+                        "    import intake\n"
+                        "    raise AssertionError('intake must not be importable')\n"
+                        "except ModuleNotFoundError:\n"
+                        "    pass\n"
+                        "import stop_at_intake, review_policy\n"
+                        "assert stop_at_intake.ordered_approval({'id': 'r1'}, 'specialist-first', 't', 'rt', 'antigravity') is None\n"
+                        "assert review_policy.expected_reviewer('claude') == 'codex'\n"
+                        "assert review_policy.expected_reviewer('codex') == 'claude'\n"
+                        "assert review_policy.expected_reviewer('antigravity') == 'claude'\n"
+                    ),
+                ],
+                cwd=base,
+                env=clean_env,
+                check=True,
+            )

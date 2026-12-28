@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import unittest
 from pathlib import Path
@@ -7,6 +8,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from intake.run import (
+    HERE,
     ComparisonSnapshot,
     launch,
     materialize_fixture,
@@ -311,6 +313,110 @@ class IntakeRunnerTest(unittest.TestCase):
             json.loads((self.root / "budget-stop.json").read_text())["reason"],
             "combined_cap",
         )
+
+    def test_prepare_with_antigravity_packages_plugin_and_normalizes_agy_alias(
+        self,
+    ) -> None:
+        import tarfile
+
+        from intake.run import normalize_host
+
+        self.assertEqual(normalize_host("agy"), "antigravity")
+        self.assertEqual(normalize_host("antigravity"), "antigravity")
+        amd64_url = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-1/linux-x64/cli_linux_x64.tar.gz"
+        arm64_url = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-1/linux-arm/cli_linux_arm64.tar.gz"
+        snapshot: ComparisonSnapshot = {
+            "models": {
+                "claude": "claude-test",
+                "codex": "codex-test",
+                "antigravity": "gemini-4-carbon-medium",
+            },
+            "versions": {
+                "claude": "1.2.3",
+                "codex": "4.5.6",
+                "antigravity": "1.6.4",
+            },
+            "pricing": {
+                "models": {
+                    "claude-test": {},
+                    "codex-test": {},
+                    "gemini-4-carbon-medium": {},
+                }
+            },
+            "antigravity_release": {
+                "linux_amd64": {"url": amd64_url, "sha512": "a" * 128},
+                "linux_arm64": {"url": arm64_url, "sha512": "b" * 128},
+            },
+        }
+        snapshot_file = self.root / "agy-comparison.json"
+        write_json(snapshot_file, snapshot)
+        output = self.root / "agy-run"
+        prepare(output, snapshot_file, "HEAD", "csv")
+        docker = (output / "fixture/environment/Dockerfile").read_text()
+        self.assertIn("ARG AGY_VERSION=1.6.4", docker)
+        self.assertIn(f"ARG AGY_AMD64_URL={amd64_url}", docker)
+        self.assertIn(f"ARG AGY_ARM64_URL={arm64_url}", docker)
+        self.assertIn(f"ARG AGY_AMD64_SHA512={'a' * 128}", docker)
+        self.assertIn(f"ARG AGY_ARM64_SHA512={'b' * 128}", docker)
+        self.assertNotIn("install.sh", docker)
+        with tarfile.open(output / "bundle.tar") as bundle:
+            for path in (
+                "antigravity-plugin/plugin.json",
+                "antigravity-plugin/runtime/cli.js",
+                "antigravity-plugin/skills/bdd/SKILL.md",
+                "antigravity-plugin/skills/bdd/references/DISCOVERY.md",
+            ):
+                self.assertTrue(bundle.getmember(path).isfile())
+
+        # Custom task Dockerfile without ARG AGY_VERSION fails fast at prepare time.
+        custom = self.root / "custom-task"
+        (custom / "environment").mkdir(parents=True)
+        (custom / "tests").mkdir()
+        (custom / "task.toml").write_text("")
+        (custom / "instruction.md").write_text("Task")
+        (custom / "tests/test.sh").write_text("#!/bin/sh\n")
+        (custom / "environment/Dockerfile").write_text(
+            "FROM scratch\n# Note mentioning ARG AGY_VERSION\nARG CLAUDE_VERSION\nARG CODEX_VERSION\n"
+        )
+        with self.assertRaisesRegex(ValueError, "ARG AGY_VERSION"):
+            materialize_fixture(snapshot, self.root / "custom-out", str(custom))
+
+        commented = self.root / "commented-task"
+        shutil.copytree(HERE / "csv", commented)
+        (commented / "environment/Dockerfile").write_text(
+            "# Header ending with ARG CLAUDE_VERSION\n"
+            + (commented / "environment/Dockerfile").read_text()
+        )
+        materialize_fixture(self.snapshot, self.root / "commented-out", str(commented))
+        pinned_commented = (
+            self.root / "commented-out/environment/Dockerfile"
+        ).read_text()
+        self.assertIn("# Header ending with ARG CLAUDE_VERSION\n", pinned_commented)
+        self.assertIn("ARG CLAUDE_VERSION=1.2.3\n", pinned_commented)
+
+        # Launching agy against a 2-host snapshot or without an auth archive gives actionable errors.
+        two_host_run = self.root / "two-host-run"
+        two_host_run.mkdir()
+        write_json(two_host_run / "comparison.json", self.snapshot)
+        with self.assertRaisesRegex(ValueError, "--antigravity"):
+            launch(two_host_run, "agy", "intake-csv-keep", 3)
+
+        codex_auth = self.root / "codex-auth.json"
+        codex_auth.write_text("{}")
+        missing_agy_auth = self.root / "missing-agy.tar"
+        with (
+            patch.dict(
+                os.environ,
+                {
+                    "SAFEWORD_EVAL_CODEX_REVIEW_AUTH": str(codex_auth),
+                    "SAFEWORD_EVAL_AGY_AUTH": "",
+                    "CLAUDE_CODE_OAUTH_TOKEN": "token",
+                },
+            ),
+            patch("intake.run.DEFAULT_AGY_AUTH", missing_agy_auth),
+            self.assertRaisesRegex(FileNotFoundError, "intake.agy_auth login"),
+        ):
+            launch(output, "agy", "intake-csv-keep", 3)
 
     def test_live_receipt_and_offline_archive_prove_the_same_review(self) -> None:
         import hashlib

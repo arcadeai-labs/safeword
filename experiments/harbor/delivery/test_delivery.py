@@ -108,6 +108,19 @@ class GradeTest(unittest.TestCase):
         self.write_review({"state": "running"})
         self.assertEqual(grade(self.app, self.logs, True)["independent_reviews"], 0)
 
+    def test_antigravity_counts_either_metered_cross_agent_reviewer(self) -> None:
+        (self.logs / "agent/setup-evidence.json").write_text(
+            json.dumps({"host": "antigravity", "reviewer": "claude"})
+        )
+        for reviewer, expected in (("claude", 1), ("codex", 1), ("antigravity", 0)):
+            with self.subTest(reviewer=reviewer):
+                self.write_review(
+                    review(author_agent="antigravity", actual_reviewer=reviewer)
+                )
+                self.assertEqual(
+                    grade(self.app, self.logs, True)["independent_reviews"], expected
+                )
+
     def test_running_out_of_budget_is_inconclusive_unless_the_work_passed(self) -> None:
         (self.logs / "agent/budget-stop.json").write_text("{}")
         self.assertEqual(grade(self.app, self.logs, True)["conclusive"], 1)
@@ -121,7 +134,11 @@ class AuthorCommandTest(unittest.TestCase):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        models = {"claude": "claude-test", "codex": "codex-test"}
+        models = {
+            "claude": "claude-test",
+            "codex": "codex-test",
+            "antigravity": "agy-test",
+        }
         (self.root / "comparison.json").write_text(json.dumps({"models": models}))
 
     def agent(self, kind: type[IntakeAgent], host: str) -> IntakeAgent:
@@ -135,10 +152,18 @@ class AuthorCommandTest(unittest.TestCase):
             return kind(logs_dir=self.root)
 
     def test_only_the_planning_run_stops_the_author_early(self) -> None:
-        for host in ("claude", "codex"):
+        for host in ("claude", "codex", "antigravity"):
             with self.subTest(host=host):
-                planning = self.agent(IntakeAgent, host).author_command("Go", "out", 1)
-                build = self.agent(DeliveryAgent, host).author_command("Go", "out", 1)
+                planning_agent = self.agent(IntakeAgent, host)
+                build_agent = self.agent(DeliveryAgent, host)
+                if host == "antigravity":
+                    self.assertEqual(planning_agent.reviewer, "claude")
+                    build_agent.agy_conversation = "conv-123"
+                    resumed = build_agent.author_command("Continue", "out", 2)
+                    self.assertIn("--conversation conv-123", resumed)
+                    self.assertIn("supervise-antigravity.mjs", resumed)
+                planning = planning_agent.author_command("Go", "out", 1)
+                build = build_agent.author_command("Go", "out", 1)
                 self.assertNotIn("stop_at_intake.py", build)
                 wrapper, _, author = planning.partition("-test ")
                 self.assertIn("stop_at_intake.py", wrapper)

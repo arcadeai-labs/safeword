@@ -1,13 +1,132 @@
+import json
+import os
+import subprocess
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 from intake.agent import IntakeAgent
+from intake.agy_auth import login, run_agy_script
 
 
 class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
+    def test_antigravity_wrapper_shares_state_home_with_host_verifier(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundle = root / "bundle"
+            bundle.mkdir()
+            (bundle / "comparison.json").write_text(
+                json.dumps(
+                    {
+                        "models": {
+                            "antigravity": "gemini-4-carbon-medium",
+                            "claude": "claude-opus-5-5",
+                            "codex": "gpt-6.1-sol",
+                        },
+                        "versions": {"antigravity": "1.6.4"},
+                    }
+                )
+            )
+            with patch.dict(
+                os.environ,
+                {
+                    "ASSESS_HOST": "antigravity",
+                    "INTAKE_RUN": str(bundle),
+                    "ASSESS_RELAY": str(root / "relay"),
+                    "CLAUDE_CODE_OAUTH_TOKEN": "fixture-token",
+                },
+                clear=False,
+            ):
+                agent = IntakeAgent(logs_dir=root / "logs")
+            self.assertEqual(agent.env["XDG_STATE_HOME"], "/root/.local/state")
+
+            agy_home = root / "agy-home"
+            container_home = root / "container-home"
+            bin_dir = root / "bin"
+            container_home.mkdir()
+            (container_home / ".gitconfig").write_text("[user]\n\tname = Harbor\n")
+            bin_dir.mkdir()
+            (bin_dir / "dbus-run-session").write_text(
+                '#!/usr/bin/env bash\nshift\nexec "$@"\n'
+            )
+            (bin_dir / "gnome-keyring-daemon").write_text(
+                "#!/usr/bin/env bash\nexit 0\n"
+            )
+            (bin_dir / "agy").write_text(
+                '#!/usr/bin/env bash\nprintf "%s|%s" "$HOME" "$XDG_STATE_HOME"\n'
+            )
+            for script in bin_dir.iterdir():
+                script.chmod(0o755)
+            wrapper = root / "run-agy.sh"
+            wrapper.write_text(run_agy_script(str(agy_home)))
+            wrapper.chmod(0o755)
+
+            default_state = subprocess.check_output(
+                [str(wrapper)],
+                env={
+                    "PATH": f"{bin_dir}:{os.environ['PATH']}",
+                    "HOME": str(container_home),
+                },
+                text=True,
+            )
+            self.assertEqual(default_state, f"{agy_home}|{container_home}/.local/state")
+            self.assertEqual(
+                (agy_home / ".gitconfig").read_text(), "[user]\n\tname = Harbor\n"
+            )
+
+            explicit_state = root / "shared-state"
+            pinned_state = subprocess.check_output(
+                [str(wrapper)],
+                env={
+                    "PATH": f"{bin_dir}:{os.environ['PATH']}",
+                    "HOME": str(container_home),
+                    "XDG_STATE_HOME": str(explicit_state),
+                },
+                text=True,
+            )
+            self.assertEqual(pinned_state, f"{agy_home}|{explicit_state}")
+
+    def test_agy_login_restores_host_ownership_and_writes_0600_archive(self) -> None:
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / "auth.tar"
+            captured: dict[str, object] = {}
+
+            class FakeProc:
+                returncode = 0
+                args = ("docker", "run")
+
+                def __init__(self, args: list[str]) -> None:
+                    captured["args"] = args
+                    mount = next(
+                        item for item in args if item.endswith(":/work")
+                    ).removesuffix(":/work")
+                    (Path(mount) / "auth.tar").write_bytes(b"tar-bytes")
+
+                def poll(self) -> int:
+                    return 0
+
+                def wait(self, timeout: float | None = None) -> int:
+                    return 0
+
+                def terminate(self) -> None:
+                    return None
+
+            with (
+                patch(
+                    "intake.agy_auth.ensure_auth_image", return_value="agy-auth:1.6.4"
+                ),
+                patch("intake.agy_auth.subprocess.Popen", side_effect=FakeProc),
+            ):
+                login(output, no_browser=True)
+
+            self.assertEqual(output.read_bytes(), b"tar-bytes")
+            self.assertEqual(output.stat().st_mode & 0o777, 0o600)
+            inner = str(list(captured["args"])[-1])  # type: ignore[arg-type]
+            self.assertIn(f"chown {os.getuid()}:{os.getgid()} /work/auth.tar", inner)
+            self.assertIn(f"chown -R {os.getuid()}:{os.getgid()} /work", inner)
+
     async def test_setup_error_removes_login_and_preserves_failure(self) -> None:
         agent = Mock(
             spec=IntakeAgent,
@@ -19,8 +138,19 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
         env = AsyncMock()
         with self.assertRaisesRegex(RuntimeError, "setup failed") as caught:
             await IntakeAgent.setup(agent, env)
-        self.assertIn(
-            "rm -f /root/intake-codex/auth.json", agent.checked.await_args.args
+        self.assertTrue(
+            any(
+                "/root/intake-codex/auth.json" in call.args[1]
+                for call in agent.checked.await_args_list
+                if len(call.args) > 1
+            )
+        )
+        self.assertTrue(
+            any(
+                "/root/intake-agy" in call.args[1]
+                for call in agent.checked.await_args_list
+                if len(call.args) > 1
+            )
         )
         self.assertIn("evidence unavailable", caught.exception.__notes__[0])
 

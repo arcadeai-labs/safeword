@@ -32,12 +32,7 @@ export interface IntakeReceipt extends Provenance {
   readonly model?: string;
 }
 
-const AGENTS: readonly NonNullable<ReviewStamp['reviewer']>[] = [
-  'claude',
-  'codex',
-  'cursor',
-  'opencode',
-];
+const AGENTS: readonly NonNullable<ReviewStamp['reviewer']>[] = REVIEW_AUTHORS;
 const INDEPENDENCE: readonly Independence[] = ['cross-agent', 'reduced', 'degraded'];
 
 function provenance(data: Record<string, unknown>): Provenance | undefined {

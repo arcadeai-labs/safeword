@@ -91,6 +91,7 @@ function environment(): NodeJS.ProcessEnv {
     'CLAUDE_PLUGIN_ROOT',
     'CLAUDE_SESSION_ID',
     'CODEX_THREAD_ID',
+    'ANTIGRAVITY_CONVERSATION_ID',
     'SAFEWORD_SESSION_ID',
     'SAFEWORD_RUN_ID',
   ])
