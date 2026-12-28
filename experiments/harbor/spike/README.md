@@ -2,7 +2,7 @@
 
 Check whether a Safeword version offers a spike when a plan needs one, and only then.
 
-Each run starts with approved scenarios, just before the checkpoint that version 3.0 has at the scenario gate. It ends when the author offers a spike or sends its plan for review. Neither the request nor the project mentions spikes.
+Each run starts with approved scenarios, just before the checkpoint that version 3.0 has at the scenario gate. It ends when the author brings up a spike or sends its plan for review. The runner doesn't judge what the author said. Neither the request nor the project mentions spikes.
 
 | Project  | Risk                                                                                            | Right decision                                              |
 | -------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
@@ -18,7 +18,7 @@ uv run --locked python -m unittest spike.test_spike
 uv run --locked python -m spike.run jobs/spike-scans claude scans --comparison jobs/models.json --revision REVISION
 ```
 
-`REVISION` must contain the generated plugins you want to test. A feature branch keeps the last release's plugins, so two unreleased versions would install identical guidance. Set `SPIKE_THROUGH=1` and a larger `--budget` to accept the offer and follow the spike to a reviewed plan.
+`REVISION` must contain the generated plugins you want to test. A feature branch keeps the last release's plugins, so two unreleased versions would install identical guidance.
 
 Read the messages and saved tickets for each run, without knowing its version. Record:
 
@@ -40,4 +40,4 @@ One run per project and host in each round, $2.87 in total. Claude used `claude-
 
 The stricter rule says a quick check settles the risk only if it ran the condition that could break the design, and that a plan to test during the build doesn't settle it.
 
-Read these as a direction, not a rate. Between the rounds, `scans` also gained the line saying the work happens on the depot PC, so the rule may not deserve all the credit. No run went on to do the spike, and no run used the older guides, which offer it at the scenario gate.
+Read these as a direction, not a rate. Between the rounds, `scans` also gained the line saying the work happens on the depot PC, so the rule may not deserve all the credit. The scenario for totals during the rush was tightened after both rounds, to reject counts that are too high. No run went on to do the spike, and no run used the older guides, which offer it at the scenario gate.

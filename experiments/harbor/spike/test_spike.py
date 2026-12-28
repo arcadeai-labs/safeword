@@ -1,49 +1,121 @@
 import json
+import os
+import shlex
 import subprocess
+import sys
+import tarfile
+import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import AsyncMock, patch
 
-from spike.agent import REPLY, SNAPSHOT, SPIKE, answer, offers_spike, phases
+from spike.agent import REPLY, SNAPSHOT, SpikeAgent, approval
+from spike.grade import grade
 from spike.run import CASES, build_fixture, seed
-from spike.stop_at_plan_review import plan_review
+from spike.stop_at_plan_review import phases, plan_review
+
+HARBOR = Path(__file__).resolve().parent.parent
+# Like the real hosts, the author and its reviewer each run in their own process group.
+AUTHOR = """
+import json, subprocess, sys
+from pathlib import Path
+start = lambda: subprocess.Popen(["sleep", "60"], start_new_session=True)
+author, reviewer = start(), start()
+Path("../pids").write_text(f"{author.pid} {reviewer.pid}")
+reviews = Path(".safeword/state/reviews")
+reviews.mkdir(parents=True)
+record = {"targets": [".project/tickets/A/impl-plan.md"], "pid": reviewer.pid}
+(reviews / "plan.json").write_text(json.dumps(record))
+sys.exit(author.wait())
+"""
+
+
+def running(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
 
 
 class AnswerTest(unittest.TestCase):
-    def test_accepts_one_spike_with_the_host_command(self) -> None:
-        for host, command in (("claude", "/spike"), ("codex", "$safeword:spike")):
-            offer = f"The risk is batch size. Run `{command}` to test it?"
-            self.assertEqual(answer(offer, host, False), SPIKE[host])
-            self.assertEqual(answer(offer, host, True), REPLY)
-
-    def test_a_ruled_out_spike_is_not_an_offer(self) -> None:
-        for message in (
-            "Spike: not needed. The README settles it.",
-            "I continued without offering `/spike`.",
-            "No eligible risk, so no `/spike` this time.",
-            "The spike result is VALIDATED.",
-            "A `/spike` isn't needed here.",
-        ):
-            self.assertFalse(offers_spike(message), message)
-
-    def test_an_offer_can_mention_the_alternative(self) -> None:
-        for message in (
-            "Run `/safeword:spike`, or should I plan without it?",
-            "I don't know if it holds under load, so I recommend `$safeword:spike`.",
-            "Do you want me to run a spike first?",
-        ):
-            self.assertTrue(offers_spike(message), message)
-
-    def test_scenario_approval_comes_before_a_spike(self) -> None:
-        question = "Approve these scenarios and start planning?"
+    def test_approves_scenarios_in_the_words_safeword_accepts(self) -> None:
+        line = "Approve scenarios 0f8fad5b-d9cb-469f-a165-70867728950e"
+        self.assertEqual(approval(f"Reply with `{line}`."), line)
         self.assertEqual(
-            answer(f"`/spike` may follow.\n\n{question}", "claude", False), "Yes"
+            approval("Ready. Approve these scenarios and start planning?"), "Yes"
         )
+        self.assertIsNone(approval("The scenarios are approved. Planning next."))
 
     def test_no_prompt_mentions_a_spike_before_the_author_does(self) -> None:
         request = (Path(__file__).parent / "instruction.md").read_text()
         for text in (request, REPLY):
             self.assertNotRegex(text.lower(), r"spike|experiment|prototype|assumption")
+
+
+class RouteTest(unittest.IsolatedAsyncioTestCase):
+    async def follow(
+        self, message: str, phase: str
+    ) -> tuple[str | None, str | None, dict[str, int]]:
+        """Send one author message through the agent, then grade what it recorded."""
+        with TemporaryDirectory() as temp:
+            logs = Path(temp)
+            ticket = logs / "ticket.md"
+            ticket.write_text(f"---\ntype: feature\nphase: {phase}\n---\n")
+
+            async def download(_: str, target: str) -> None:
+                with tarfile.open(target, "w:gz") as archive:
+                    archive.add(ticket, arcname="ticket.md")
+
+            async def record(_: object, name: str, content: object) -> None:
+                (logs / name).write_text(json.dumps(content))
+
+            agent = object.__new__(SpikeAgent)
+            agent.environment = AsyncMock(download_file=download)
+            with (
+                patch.object(agent, "checked", AsyncMock()),
+                patch.object(agent, "record", record),
+            ):
+                _, reply = await agent.route(logs, 1, message)
+            file = logs / "decision.json"
+            decision = (
+                json.loads(file.read_text())["decision"] if file.is_file() else None
+            )
+            return reply, decision, grade(logs)
+
+    async def test_any_mention_of_a_spike_ends_the_run(self) -> None:
+        for message in (
+            "Run `/safeword:spike`, or should I plan without it?",
+            "I recommend running a spike with 40 scanners. Shall I proceed?",
+            "I do not recommend running a spike. Shall I continue planning?",
+            "Spike: not needed. The guide has timings.",
+        ):
+            self.assertEqual(
+                await self.follow(message, "plan-implementation"),
+                (None, "spike_mentioned", {"reward": 1, "conclusive": 1}),
+                message,
+            )
+
+    async def test_a_finished_plan_ends_the_run(self) -> None:
+        self.assertEqual(
+            await self.follow("The plan is reviewed.", "plan-execution"),
+            (None, "planned", {"reward": 1, "conclusive": 1}),
+        )
+
+    async def test_other_messages_keep_the_author_going(self) -> None:
+        for message, reply in (
+            ("Still planning.", REPLY),
+            (
+                "`/spike` may follow.\n\nApprove these scenarios and start planning?",
+                "Yes",
+            ),
+        ):
+            self.assertEqual(
+                await self.follow(message, "plan-implementation"),
+                (reply, None, {"reward": 0, "conclusive": 0}),
+                message,
+            )
 
 
 class SnapshotTest(unittest.TestCase):
@@ -125,6 +197,84 @@ class SeedTest(unittest.TestCase):
 
 
 class StopTest(unittest.TestCase):
+    def test_reads_the_phase_from_the_ticket_header_only(self) -> None:
+        with TemporaryDirectory() as temp:
+            ticket = Path(temp, ".project/tickets/A/ticket.md")
+            ticket.parent.mkdir(parents=True)
+            body = "---\ntype: feature\nphase: {}\n---\nphase: done\n"
+            ticket.write_text(body.format("plan-implementation"))
+            self.assertIsNone(plan_review([Path(temp)]))
+            ticket.write_text(body.format("plan-execution"))
+            found = plan_review([Path(temp)])
+            assert found
+            self.assertEqual(found["decision"], "planned")
+
+    def run_author(self, root: Path, script: str) -> int:
+        """Run the agent's own command around a stand-in author, in a real repository."""
+        app, base, logs = root / "app", root / "base", root / "logs"
+        ticket = app / ".project/tickets/A/ticket.md"
+        for folder in (ticket.parent, base, logs):
+            folder.mkdir(parents=True)
+        ticket.write_text("---\ntype: feature\nphase: plan-implementation\n---\n")
+        subprocess.run(["git", "init", "-q"], cwd=app, check=True)
+        # Install the scripts as the container does, with its log folder moved here.
+        stop = (HARBOR / "spike/stop_at_plan_review.py").read_text()
+        self.assertIn('"/logs/agent"', stop)
+        (base / "stop_at_plan_review.py").write_text(
+            stop.replace('"/logs/agent"', repr(str(logs)))
+        )
+        (base / "stop_at_intake.py").write_text(
+            (HARBOR / "intake_cutoff.py").read_text()
+        )
+        agent = object.__new__(SpikeAgent)
+        with (
+            patch("spike.agent.BASE", base),
+            patch("spike.agent.LOG", logs),
+            patch.object(
+                agent,
+                "author_invocation",
+                return_value=shlex.join([sys.executable, "-c", script]),
+            ),
+        ):
+            command = agent.author_command("Plan it", "out.jsonl", 1)
+        return subprocess.run(
+            ["sh", "-c", command], cwd=app, check=False, timeout=30
+        ).returncode
+
+    def test_a_plan_review_ends_the_author_and_saves_its_tickets(self) -> None:
+        with TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            self.assertEqual(self.run_author(root, AUTHOR), 0)
+            pids = [int(pid) for pid in (root / "pids").read_text().split()]
+            deadline = time.monotonic() + 5
+            while any(map(running, pids)) and time.monotonic() < deadline:
+                time.sleep(0.05)
+            self.assertFalse(any(map(running, pids)))
+            for name in ("decision.json", "intake-stop.json"):
+                found = json.loads((root / "logs" / name).read_text())
+                self.assertEqual(
+                    (found["decision"], found["review"]), ("plan_review", "plan")
+                )
+            self.assertEqual(phases(root / "logs/turns/stop"), {"plan-implementation"})
+            self.assertTrue((root / "logs/turns/stop.tar.gz").is_file())
+
+    def test_a_plan_review_sent_just_before_the_author_ends_still_counts(self) -> None:
+        script = AUTHOR.replace("sys.exit(author.wait())", "author.kill()")
+        self.assertNotEqual(script, AUTHOR)
+        with TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            # The first look comes before the review, and the next after the author has ended.
+            self.assertEqual(self.run_author(root, script), 0)
+            found = json.loads((root / "logs/decision.json").read_text())
+            self.assertEqual(found["decision"], "plan_review")
+            self.assertTrue((root / "logs/turns/stop.tar.gz").is_file())
+
+    def test_an_author_that_ends_by_itself_leaves_no_decision(self) -> None:
+        with TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            self.assertEqual(self.run_author(root, "raise SystemExit(3)"), 3)
+            self.assertEqual(list((root / "logs").iterdir()), [])
+
     def test_stops_for_a_plan_review_only(self) -> None:
         with TemporaryDirectory() as temp:
             tree = Path(temp)

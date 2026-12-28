@@ -3,7 +3,12 @@
 import json
 from pathlib import Path
 
+
+def grade(logs: Path) -> dict[str, int]:
+    decided = int((logs / "decision.json").is_file())
+    return {"reward": decided, "conclusive": decided}
+
+
 if __name__ == "__main__":
-    decided = int(Path("/logs/agent/decision.json").is_file())
-    result = {"reward": decided, "conclusive": decided}
+    result = grade(Path("/logs/agent"))
     Path("/logs/verifier/reward.json").write_text(json.dumps(result) + "\n")

@@ -48,4 +48,5 @@ Feature: Record every parcel scan
       And 40 guns are scanning different parcels back to back
       When a supervisor asks for the totals
       Then the totals arrive within 2 seconds
-      And they include every scan confirmed before the supervisor asked
+      And each bay's count includes every scan confirmed there before the supervisor asked
+      And no bay's count is higher than the number of scans started there by the time the totals arrive

@@ -10,7 +10,26 @@ import time
 from pathlib import Path
 
 LOG = Path("/logs/agent")
-PLANNED = r"^phase:[ \t]*(plan-execution|implement|verify|done)[ \t]*$"
+# Reaching one of these phases means planning is over.
+PLANNED = {"plan-execution", "implement", "verify", "done"}
+
+
+def phases(root: Path) -> set[str]:
+    """Collect the phase of every feature ticket under a folder."""
+    found = set()
+    for ticket in root.rglob("ticket.md"):
+        try:
+            text = ticket.read_text()
+        except FileNotFoundError:
+            continue  # The ticket is being replaced. The next look will see it.
+        header = re.split(r"^---[ \t]*$", text, maxsplit=2, flags=re.MULTILINE)
+        if len(header) != 3 or not re.search(
+            r"^type:[ \t]*feature[ \t]*$", header[1], re.MULTILINE
+        ):
+            continue
+        if phase := re.search(r"^phase:[ \t]*(\S+)", header[1], re.MULTILINE):
+            found.add(phase[1])
+    return found
 
 
 def worktrees() -> list[Path]:
@@ -35,9 +54,8 @@ def plan_review(trees: list[Path]) -> dict[str, object] | None:
                     "review": path.stem,
                     "pid": record.get("pid"),
                 }
-        for ticket in (tree / ".project/tickets").rglob("ticket.md"):
-            if re.search(PLANNED, ticket.read_text(), re.MULTILINE):
-                return {"decision": "planned", "tree": str(tree)}
+        if phases(tree / ".project/tickets") & PLANNED:
+            return {"decision": "planned", "tree": str(tree)}
     return None
 
 
@@ -46,9 +64,12 @@ def main() -> int:
 
     snapshot, *command = sys.argv[1:]
     process = subprocess.Popen(command, start_new_session=True)
-    while process.poll() is None:
+    while True:
+        # Look once more after the author ends, in case it sent its plan just before.
+        ended = process.poll() is not None
         if found := plan_review(worktrees()):
-            stop_author_pipeline(process.pid)
+            if not ended:
+                stop_author_pipeline(process.pid)
             # The reviewer runs apart from the author, so it needs its own stop.
             if isinstance(pid := found.get("pid"), int):
                 try:
@@ -65,8 +86,9 @@ def main() -> int:
             for name in ("decision.json", "intake-stop.json"):
                 (LOG / name).write_text(json.dumps(found, indent=2) + "\n")
             return 0
+        if ended:
+            return process.returncode
         time.sleep(0.25)
-    return process.returncode
 
 
 if __name__ == "__main__":
