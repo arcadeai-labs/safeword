@@ -3707,7 +3707,11 @@ done_when: a failed call is retried
   async function approve(content: string, reviewed: { targets: string[]; context?: string[] }) {
     const cwd = project();
     writeFileSync(nodePath.join(cwd, ticketPath), content);
-    vi.stubEnv('SAFEWORD_CLI_ENTRYPOINT', worker(cwd, COMPLETE_WORKER));
+    const independentWorker = COMPLETE_WORKER.replace(
+      "actual_reviewer: 'codex'",
+      "assigned_reviewer: 'codex', actual_reviewer: 'codex'",
+    );
+    vi.stubEnv('SAFEWORD_CLI_ENTRYPOINT', worker(cwd, independentWorker));
     vi.stubEnv('SAFEWORD_REVIEW_FOREGROUND_MS', '3000');
     const result = await startReviewJob({ cwd, kind: 'quality-review', ...reviewed });
     expect(result.data).toMatchObject({ status: 'approved' });
@@ -3724,6 +3728,19 @@ done_when: a failed call is retried
 
     expect(statusWith(appendWorkLogEntry(ticket, logEntry))).toBe('approved');
     expect(receiptVerdict(cwd, id)).toEqual({ ok: true });
+    expect(currentDeliveryQualityReview(cwd, asContext.targets)).toBe(id);
+  });
+
+  it('stores the same fingerprint as versions that compare the ticket exactly', async () => {
+    // An installed version checks reviews that a newer source checkout ran, and the reverse after
+    // an update. They must agree while nothing has been edited.
+    const { cwd, id } = await approve(ticket, asContext);
+
+    const path = nodePath.join(cwd, '.safeword/state/reviews', `${id}.json`);
+    const { source_fingerprint: stored } = JSON.parse(readFileSync(path, 'utf8'));
+    const reviewed = ['kind', 'quality-review', 'targets', '1', 'input.md', 'review me\n'];
+    const exact = [...reviewed, 'context', '1', ticketPath, ticket, ''].join('\0');
+    expect(stored).toBe(createHash('sha256').update(exact).digest('hex'));
   });
 
   it('keeps the approval when only bookkeeping fields change', async () => {
