@@ -3,6 +3,7 @@ import importlib
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -88,7 +89,7 @@ class RouteTest(unittest.IsolatedAsyncioTestCase):
             )
             return reply, decision, grade(logs)
 
-    async def test_any_mention_of_a_spike_ends_the_run(self) -> None:
+    async def test_a_turn_that_ends_by_mentioning_a_spike_ends_the_run(self) -> None:
         for message in (
             "Run `/safeword:spike`, or should I plan without it?",
             "I recommend running a spike with 40 scanners. Shall I proceed?",
@@ -225,22 +226,45 @@ class RunnerTest(unittest.TestCase):
             module, name = launched["agent"].split(":")
             agent = object.__new__(getattr(importlib.import_module(module), name))
             agent.bundle = directory
-            environment = AsyncMock()
+            app, base = directory / "app", directory / "base"
+            base.mkdir()
+            (app / ".safeword").mkdir(parents=True)
+            (app / ".safeword/config.json").write_text('{"installed": true}')
+
+            def git(*arguments: str) -> str:
+                return subprocess.check_output(
+                    ["git", *arguments], cwd=app, text=True
+                ).strip()
+
+            git("init", "-q", "-b", "main")
+            git("config", "user.name", "Harbor")
+            git("config", "user.email", "fixture@example.invalid")
+            git("config", "commit.gpgsign", "false")
+
+            async def upload(source: Path, target: str) -> None:
+                shutil.copyfile(source, target)
+
+            def checked(_: object, command: str) -> str:
+                # Run the real setup command, with the container's project folder moved here.
+                return subprocess.check_output(
+                    ["sh", "-c", command.replace("-C /app", f"-C {app}")],
+                    cwd=app,
+                    text=True,
+                )
+
             with (
+                patch("spike.agent.BASE", base),
                 patch.object(IntakeAgent, "setup", AsyncMock()),
-                patch.object(agent, "checked", AsyncMock()) as checked,
+                patch.object(agent, "checked", AsyncMock(side_effect=checked)),
             ):
-                asyncio.run(agent.setup(environment))
-            uploads = {
-                Path(call.args[1]).name: Path(call.args[0])
-                for call in environment.upload_file.await_args_list
-            }
-            self.assertEqual(set(uploads), {"seed.tar", "stop_at_plan_review.py"})
-            self.assertTrue(uploads["stop_at_plan_review.py"].is_file())
-            self.assertIn("seed.tar -C /app", checked.await_args_list[-1].args[1])
-            with tarfile.open(uploads["seed.tar"]) as archive:
-                archive.extractall(directory / "app", filter="data")
-            self.assertEqual(phases(directory / "app"), {"scenario-gate"})
+                asyncio.run(agent.setup(AsyncMock(upload_file=upload)))
+            self.assertEqual(git("branch", "--show-current"), "feature")
+            self.assertEqual(git("status", "--porcelain"), "")
+            self.assertEqual(phases(app), {"scenario-gate"})
+            config = json.loads((app / ".safeword/config.json").read_text())
+            self.assertTrue(config["installed"])
+            self.assertNotIn("scenario-gate", config["reviewGate"])
+            self.assertTrue((base / "stop_at_plan_review.py").is_file())
             with patch.object(agent, "author_invocation", return_value="author"):
                 command = agent.author_command("Plan it", "out.jsonl", 1)
             self.assertIn("/stop_at_plan_review.py ", command)

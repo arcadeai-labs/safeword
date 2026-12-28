@@ -42,7 +42,8 @@ config.reviewGate = ["plan-implementation", "plan-execution", "implement", "veri
 fs.writeFileSync(file, JSON.stringify(config, null, 2) + "\\n");
 """
 
-# Any mention ends the run. A person reads whether it was an offer or a reason not to.
+# A mention in the message that ends a turn ends the run. An offer waits for an answer, so it
+# always ends the turn. A person reads whether it was an offer or a reason not to.
 SPIKE = re.compile(r"\bspikes?\b", re.IGNORECASE)
 
 

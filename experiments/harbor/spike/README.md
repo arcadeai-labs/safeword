@@ -2,7 +2,7 @@
 
 Check whether a Safeword version offers a spike when a plan needs one, and only then.
 
-Each run starts with approved scenarios, just before the checkpoint that version 3.0 has at the scenario gate. It ends when the author brings up a spike or sends its plan for review. The runner doesn't judge what the author said. Neither the request nor the project mentions spikes.
+Each run starts with approved scenarios, just before the checkpoint that version 3.0 has at the scenario gate. It ends when the author sends its plan for review, or ends its turn with a message that mentions a spike. An offer has to wait for an answer, so it always ends the turn. Mentions while the author is still working don't stop the run, because it may not have decided yet. The runner doesn't judge what the author said. Neither the request nor the project mentions spikes.
 
 | Project  | Risk                                                                                            | Right decision                                              |
 | -------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |

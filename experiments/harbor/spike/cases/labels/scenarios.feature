@@ -19,6 +19,7 @@ Feature: Export the morning's labels
       When staff export the CSV to "morning.labels"
       Then the export finishes within 60 seconds
       And "morning.labels" holds exactly 5000 labels
+      And each label carries the id, name, address and postcode of the parcel in the same position
 
   @export-labels.DS1.R3
   Rule: export-labels.DS1.R3 — A failed export shows an error, names the row when a row is the problem, and leaves no output file
