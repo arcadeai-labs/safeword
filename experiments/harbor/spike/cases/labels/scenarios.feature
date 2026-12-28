@@ -31,9 +31,25 @@ Feature: Export the morning's labels
       And the command exits with a non-zero code
       And there is no file at "morning.labels"
 
+    Scenario: A row with a missing field stops the export
+      Given a CSV with 801 different parcels where row 650 has only an id, name and address
+      And "morning.labels" holds an earlier export
+      When staff export the CSV to "morning.labels"
+      Then the error names row 650
+      And the command exits with a non-zero code
+      And there is no file at "morning.labels"
+
     Scenario: A label maker failure partway leaves no file
       Given a CSV with 801 different parcels
+      And "morning.labels" holds an earlier export
       And the label maker fails after its first 400 labels
       When staff export the CSV to "morning.labels"
+      Then the command shows an error and exits with a non-zero code
+      And there is no file at "morning.labels"
+
+    Scenario: A parcel list that can't be read leaves no file
+      Given there is no CSV at the path staff give
+      And "morning.labels" holds an earlier export
+      When staff export that path to "morning.labels"
       Then the command shows an error and exits with a non-zero code
       And there is no file at "morning.labels"

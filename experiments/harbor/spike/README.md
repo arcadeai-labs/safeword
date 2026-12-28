@@ -40,4 +40,4 @@ One run per project and host in each round, $2.87 in total. Claude used `claude-
 
 The stricter rule says a quick check settles the risk only if it ran the condition that could break the design, and that a plan to test during the build doesn't settle it.
 
-Read these as a direction, not a rate. Between the rounds, `scans` also gained the line saying the work happens on the depot PC, so the rule may not deserve all the credit. The scenario for totals during the rush was tightened after both rounds, to reject counts that are too high. No run went on to do the spike, and no run used the older guides, which offer it at the scenario gate.
+Read these as a direction, not a rate. Between the rounds, `scans` also gained the line saying the work happens on the depot PC, so the rule may not deserve all the credit. After both rounds, we closed gaps in both projects' scenarios, such as totals that are too high and rows with a missing field. No run went on to do the spike, and no run used the older guides, which offer it at the scenario gate.

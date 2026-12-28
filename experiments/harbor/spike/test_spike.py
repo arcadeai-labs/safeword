@@ -1,3 +1,5 @@
+import asyncio
+import importlib
 import json
 import os
 import shlex
@@ -10,9 +12,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import AsyncMock, patch
 
+from intake.agent import IntakeAgent
+
 from spike.agent import REPLY, SNAPSHOT, SpikeAgent, approval
 from spike.grade import grade
-from spike.run import CASES, build_fixture, seed
+from spike.run import CASES, build_fixture, run, seed
 from spike.stop_at_plan_review import phases, plan_review
 
 HARBOR = Path(__file__).resolve().parent.parent
@@ -194,6 +198,53 @@ class SeedTest(unittest.TestCase):
             )
             scans = Path(temp, "scans/environment/docs/depot-pc.md")
             self.assertNotRegex(scans.read_text(), r"second|millisecond|per scan takes")
+
+
+class RunnerTest(unittest.TestCase):
+    def test_the_runner_installs_this_agent_and_the_approved_ticket(self) -> None:
+        with TemporaryDirectory() as temp:
+            directory = Path(temp)
+            launched = {}
+
+            def launch(
+                directory: Path, host: str, name: str, budget: float, agent: str
+            ) -> None:
+                launched["agent"] = agent
+                reward = directory / "trials" / name / host / "harbor/x/verifier"
+                reward.mkdir(parents=True)
+                (reward / "reward.json").write_text('{"reward": 1, "conclusive": 1}')
+
+            with (
+                patch.dict(os.environ),
+                patch("spike.run.prepare"),
+                patch("spike.run.launch", launch),
+            ):
+                result = run(directory, "claude", "scans", directory, "HEAD", 1.0)
+            self.assertEqual(result, {"reward": 1, "conclusive": 1})
+
+            module, name = launched["agent"].split(":")
+            agent = object.__new__(getattr(importlib.import_module(module), name))
+            agent.bundle = directory
+            environment = AsyncMock()
+            with (
+                patch.object(IntakeAgent, "setup", AsyncMock()),
+                patch.object(agent, "checked", AsyncMock()) as checked,
+            ):
+                asyncio.run(agent.setup(environment))
+            uploads = {
+                Path(call.args[1]).name: Path(call.args[0])
+                for call in environment.upload_file.await_args_list
+            }
+            self.assertEqual(set(uploads), {"seed.tar", "stop_at_plan_review.py"})
+            self.assertTrue(uploads["stop_at_plan_review.py"].is_file())
+            self.assertIn("seed.tar -C /app", checked.await_args_list[-1].args[1])
+            with tarfile.open(uploads["seed.tar"]) as archive:
+                archive.extractall(directory / "app", filter="data")
+            self.assertEqual(phases(directory / "app"), {"scenario-gate"})
+            with patch.object(agent, "author_invocation", return_value="author"):
+                command = agent.author_command("Plan it", "out.jsonl", 1)
+            self.assertIn("/stop_at_plan_review.py ", command)
+            self.assertTrue(command.endswith(" author"))
 
 
 class StopTest(unittest.TestCase):

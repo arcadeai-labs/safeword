@@ -29,7 +29,9 @@ Feature: Record every parcel scan
       Given no scans are stored
       When 2 guns scan parcel "P100" at the same moment in bays "B4" and "B9"
       Then exactly one gun shows "recorded"
-      And the totals show 1 scan in that gun's bay
+      And the other gun shows that "P100" was already scanned in the bay that was recorded
+      And the other gun's command exits with a non-zero code
+      And the totals show 1 scan in that bay and none in the other
 
   @record-parcel-scans.DS1.R3
   Rule: record-parcel-scans.DS1.R3 — With 60,000 scans stored and 40 guns scanning back to back, every scan ends within 1 second
