@@ -5,7 +5,11 @@ import path from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { stageTrial, trialCheckout } from '../../../../scripts/finish-delivery-matrix.js';
+import {
+  reviewJobFiles,
+  stageTrial,
+  trialCheckout,
+} from '../../../../scripts/finish-delivery-matrix.js';
 import {
   auditInvocations,
   checkProvider,
@@ -156,6 +160,18 @@ describe('installed delivery matrix replay', () => {
         stageTrial(seed, active, prior);
       }).toThrow();
       expect(readFileSync(path.join(active, 'README.md'), 'utf8')).toBe('next');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('ignores redirected command output but still inspects incomplete review jobs', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'review-output-'));
+    try {
+      const job = 'b3f1c2d4-0000-4000-8000-000000000001.json';
+      writeTestFile(dir, 'verify-result.json', '');
+      writeTestFile(dir, job, '{');
+      expect(reviewJobFiles(dir)).toEqual([job]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

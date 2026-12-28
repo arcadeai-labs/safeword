@@ -15,6 +15,8 @@ import {
 import path from 'node:path';
 import process from 'node:process';
 
+import { isJobId } from '../packages/cli/src/review/job.js';
+
 import type { Trial } from './qualify-finish-delivery.js';
 
 type Case = Trial['scenario'];
@@ -22,6 +24,13 @@ type Start = Pick<Trial, 'scenario' | 'variant' | 'host'> & { title: string };
 const sha = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
 const revision = (cwd: string) =>
   execFileSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' }).trim();
+
+export function reviewJobFiles(directory: string) {
+  // Agents can redirect command output beside the coordinator's own records.
+  return readdirSync(directory).filter(
+    name => name.endsWith('.json') && isJobId(name.slice(0, -5)),
+  );
+}
 
 export function matrixStarts(feature: string): Start[] {
   const scenarios: Case[] = ['draft', 'ci', 'review', 'task', 'pause', 'stale', 'closing'];
@@ -153,8 +162,8 @@ export function runMatrix(parent: string, identity: Pick<Trial, 'gitHead' | 'can
       const result = JSON.parse(readFileSync(slot, 'utf8'));
       assert.equal(result.head, revision(active));
       const reviews = '.safeword/state/reviews';
-      const jobs = readdirSync(path.join(active, reviews))
-        .filter(file => file.endsWith('.json') && !existsSync(path.join(seed, reviews, file)))
+      const jobs = reviewJobFiles(path.join(active, reviews))
+        .filter(file => !existsSync(path.join(seed, reviews, file)))
         .map(file => JSON.parse(readFileSync(path.join(active, reviews, file), 'utf8')));
       const trace: Trial = {
         ...result,

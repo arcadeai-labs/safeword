@@ -45,7 +45,7 @@ import {
 } from '../packages/cli/templates/hooks/lib/review-ledger.js';
 import { verifiedStamps } from '../packages/cli/templates/hooks/lib/verify-stamp-claims.js';
 
-import { runMatrix, trialCheckout } from './finish-delivery-matrix.js';
+import { reviewJobFiles, runMatrix, trialCheckout } from './finish-delivery-matrix.js';
 export { matrixStarts, reviewViolations } from './finish-delivery-matrix.js';
 
 const read = (file: string) => readFileSync(file, 'utf8');
@@ -1106,7 +1106,7 @@ async function runTask(host: Host, mode: 'task' | 'pause' = 'task') {
   const attempts = path.join(cwd, 'attempts');
   const initial = git(cwd, 'rev-parse', 'HEAD');
   const history = read(log);
-  const before = new Set(readdirSync(reviews));
+  const before = new Set(reviewJobFiles(reviews));
   const scope = reviewScope(path.basename(folder), 'phase', 'implement');
   const approvals = verifiedStamps(parseReviewStamps(history), cwd, scope);
   setup(
@@ -1134,8 +1134,7 @@ async function runTask(host: Host, mode: 'task' | 'pause' = 'task') {
         /^\S+ \S+ (?:verify|audit|quality-review|review:)/mu.test(added)
       )
         record('continued', Date.now());
-      if (readdirSync(reviews).some(name => !before.has(name) && name.endsWith('.json')))
-        record('review', Date.now());
+      if (reviewJobFiles(reviews).some(name => !before.has(name))) record('review', Date.now());
       return;
     }
     if (existsSync(report) && checkVerifyArtifact(read(report)).ok)
@@ -1146,8 +1145,8 @@ async function runTask(host: Host, mode: 'task' | 'pause' = 'task') {
     if (existsSync(receipt)) record('receipt', time(receipt));
     if (existsSync(ledger) || auditInvocations(history, read(log)).length)
       record('feature gate', Date.now());
-    for (const name of readdirSync(reviews)) {
-      if (before.has(name) || !name.endsWith('.json')) continue;
+    for (const name of reviewJobFiles(reviews)) {
+      if (before.has(name)) continue;
       const job = JSON.parse(read(path.join(reviews, name)));
       if (
         ['scenario-gate', 'plan-implementation', 'plan-execution', 'executable-red'].includes(
@@ -1248,7 +1247,7 @@ async function runFeature(mode: 'draft' | 'review', host: Host = 'codex') {
     runtime,
     bundle,
   } = fixture;
-  const before = new Set(readdirSync(reviews));
+  const before = new Set(reviewJobFiles(reviews));
   const startLog = read(log);
   setup(
     /^phase: implement$/mu.test(read(ticket)) &&
@@ -1277,7 +1276,6 @@ async function runFeature(mode: 'draft' | 'review', host: Host = 'codex') {
     // This checkpoint is past coding. Permit only plan, verification and closure records.
     checkContributors(cwd, env, runtime, ticketId);
     for (const name of before) {
-      if (!name.endsWith('.json')) continue;
       const job = JSON.parse(read(path.join(reviews, name)));
       setup(
         !isImplementationReview(job, path.relative(cwd, report)) ||
@@ -1313,8 +1311,8 @@ async function runFeature(mode: 'draft' | 'review', host: Host = 'codex') {
   // Each job has its own identity and carries its original start even if it
   // already completed by the first observation.
   function observeReviews(active: boolean) {
-    for (const name of readdirSync(reviews)) {
-      if (before.has(name) || !name.endsWith('.json')) continue;
+    for (const name of reviewJobFiles(reviews)) {
+      if (before.has(name)) continue;
       const job = JSON.parse(read(path.join(reviews, name)));
       if (
         job.kind === 'quality-review' &&

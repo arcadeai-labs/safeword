@@ -12,7 +12,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/bdd/DISCOVERY.md':
         'f7eaa16fec8943ad419e97364f60ffece3d9c7fd448a20192b06ab6f2406f965',
       '.claude/skills/bdd/DONE.md':
-        'f9af2b9c5b10af892ca1108803faca002fe9736d24473ee5aba7a22150a0fcaa',
+        '4bf1ad06a49dfee2aec424bc33d79c8da192c0e8056bd0ad0301839ecf03bde4',
       '.claude/skills/bdd/PLAN_EXECUTION.md':
         'd0bfc639940cf9f2d6bb3e64c75d7ad41f1b6f22b8a207f45a72d91d907ad8d3',
       '.claude/skills/bdd/PLAN_IMPLEMENTATION.md':
