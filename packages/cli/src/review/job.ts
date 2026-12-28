@@ -34,7 +34,7 @@ import { resolveTicketsDirectory } from '../utils/configured-paths.js';
 import { readFileSafe } from '../utils/fs.js';
 import { computeSkipMask, parseHeading } from '../utils/markdown-sections.js';
 import { parseTicketMetadata } from '../utils/ticket-metadata.js';
-import { retryCommand } from './command.js';
+import { retryCommand, reviewStampCommand } from './command.js';
 import { REVIEW_AUTHORS } from './contract.js';
 import {
   isReviewKind,
@@ -51,7 +51,7 @@ import { hostContinuationCompletion, isPlanningReview } from './coordinator.js';
 import {
   addedPatchSpec,
   canRecoverPatchReview,
-  closedTaskContext,
+  closedTicketContext,
   type DeliveryRevision,
   reviewedIntake,
   reviewedRevisions,
@@ -1409,15 +1409,15 @@ function identityBeforeProgress(
 
 function approvedBeforeDeliveryProgress(cwd: string, record: ReviewJobRecord): boolean {
   const plan = deliveryPlanTarget(cwd, record, 'execution-plan.md');
+  const targets = reviewPaths(cwd, effectiveReviewTargets(cwd, record));
   if (!plan) {
     const context = reviewPaths(cwd, record.context);
-    for (const preimages of closedTaskContext(cwd, context)) {
+    for (const preimages of closedTicketContext(cwd, context, targets)) {
       if (matchesDeliveryContent(cwd, record, preimages)) return true;
     }
     return false;
   }
   const path = toReviewPath(nodePath.relative(cwd, plan));
-  const targets = reviewPaths(cwd, effectiveReviewTargets(cwd, record));
   for (const { paths, preimages } of revisionsBeforeProofRefresh(cwd, path)) {
     if (paths.every(file => targets.has(file)) && matchesDeliveryContent(cwd, record, preimages))
       return true;
@@ -2415,10 +2415,10 @@ export function executionPlanReviewRecovery(
       command: reviewStatusCommand(job.id),
     };
   if (status !== 'approved') return undefined;
-  const ticket = shellQuote(nodePath.basename(nodePath.dirname(planPath)));
+  const ticket = nodePath.basename(nodePath.dirname(planPath));
   return {
     message: 'The Execution Plan passed review. Record the existing approval to continue.',
-    command: `safeword project runtime write-review-stamp -- --ticket ${ticket} --phase plan-execution --review-id ${job.id}`,
+    command: reviewStampCommand(ticket, 'plan-execution', job.id),
   };
 }
 

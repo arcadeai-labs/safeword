@@ -21,6 +21,7 @@ import {
   SKILL_INVOCATIONS_LOG,
 } from '../../templates/hooks/lib/skill-invocation-log.js';
 import { verifiedStamps } from '../../templates/hooks/lib/verify-stamp-claims.js';
+import { reviewStampCommand } from '../review/command.js';
 import {
   closurePreimages,
   featureReviewIntake,
@@ -96,7 +97,8 @@ function reportReviewGap(root: string, directory: string): string | undefined {
   const raw = existsSync(config) ? readFileSync(config, 'utf8') : undefined;
   if (!reviewGateAppliesToPhase(raw, 'verify')) return;
 
-  const scope = reviewScope(nodePath.basename(directory), 'phase', 'verify');
+  const ticket = nodePath.basename(directory);
+  const scope = reviewScope(ticket, 'phase', 'verify');
   const log = nodePath.join(resolveNamespaceRoot(root), SKILL_INVOCATIONS_LOG);
   const stamps = parseReviewStamps(readFileSync(log, 'utf8'));
   const verified = verifiedStamps(stamps, root, scope, id =>
@@ -105,7 +107,7 @@ function reportReviewGap(root: string, directory: string): string | undefined {
   if (gatePhaseAdvance(scope, verified).ok) return;
   const approval = currentDeliveryQualityReview(root, [nodePath.join(directory, 'verify.md')]);
   return approval
-    ? `The current verify.md is approved. Record that approval with safeword project runtime write-review-stamp -- --phase verify --review-id ${approval}.`
+    ? `The current verify.md is approved. Record that approval with ${reviewStampCommand(ticket, 'verify', approval)}.`
     : 'The current verify.md needs independent review. Check for a pending review first, then review only the report if needed and record the approval.';
 }
 

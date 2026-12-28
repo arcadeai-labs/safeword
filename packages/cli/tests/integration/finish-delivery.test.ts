@@ -616,9 +616,13 @@ it('withholds closure until the verification report has its required review', ()
     const report = `${ticketPath}/verify.md`;
     const approval = qualityReview(cwd).run('--', report);
     expect(approval.status).toBe('approved');
-    expect(work.status()).toMatchObject({
+    const approved = work.status();
+    expect(approved).toMatchObject({
       state: 'action_required',
       data: { gap: expect.stringContaining(approval.review_id) },
+    });
+    expect(approved).toMatchObject({
+      data: { gap: expect.stringContaining('--ticket ABC123-local-task --phase verify') },
     });
     recordReportApproval(work, approval.review_id);
     expect(work.verify().state).toBe('changed');
@@ -629,6 +633,35 @@ it('withholds closure until the verification report has its required review', ()
     work.commit('edit the report after review');
     expect(work.verify()).toMatchObject(missing);
     expect(work.attempts()).toHaveLength(1);
+  });
+});
+
+it('keeps the report approval when its ticket context records closure', () => {
+  withTask((work, cwd) => {
+    reviewedFeature(work, cwd, 'missing report review');
+    const ticket = `${ticketPath}/ticket.md`;
+    const report = `${ticketPath}/verify.md`;
+    work.commit('save the audited report');
+    const review = qualityReview(cwd);
+    const approval = review.run('--context', ticket, 'answer.cjs', '--', report);
+    expect(approval.status).toBe('approved');
+    recordReportApproval(work, approval.review_id);
+    closeFeature(work, ticket, 'complete');
+
+    const status = () => review.status(approval.review_id).data.status;
+    expect(status()).toBe('approved');
+    expect(work.verify().state).toBe('changed');
+    expect(work.ready()).toBe(true);
+
+    const answer = work.read('answer.cjs');
+    work.write('answer.cjs', 'module.exports = 0;\n');
+    expect(status()).toBe('stale');
+    work.write('answer.cjs', answer);
+    expect(status()).toBe('approved');
+
+    work.write(ticket, work.read(ticket).replace('status: done', 'status: done\nscope: changed'));
+    work.commit('change the reviewed scope');
+    expect(status()).toBe('stale');
   });
 });
 

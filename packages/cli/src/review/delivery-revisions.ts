@@ -83,17 +83,28 @@ function changedPaths(root: string, from: string, to: string) {
     .map(path => (prefix ? paths.posix.relative(prefix, path) : path));
 }
 
-// A task may close in one commit or several, even on the default branch.
-// Only an unchanged task contract can stand in for its earlier review context.
-export function* closedTaskContext(root: string, context: ReadonlySet<string>) {
+function allowsTicketProgress(current: string, folder: string, targets: ReadonlySet<string>) {
+  const { metadata } = parseTicketMetadata(current);
+  if (metadata.status !== 'done') return false;
+  return (
+    metadata.type === 'task' ||
+    (metadata.type === 'feature' && targets.size === 1 && targets.has(`${folder}/verify.md`))
+  );
+}
+
+// Only the ticket may advance. The report and every other input must still match.
+export function* closedTicketContext(
+  root: string,
+  context: ReadonlySet<string>,
+  targets: ReadonlySet<string>,
+) {
   const tickets = [...context].filter(path => paths.posix.basename(path) === 'ticket.md');
   const [file] = tickets;
   if (tickets.length !== 1 || !file) return;
   const folder = paths.posix.dirname(file);
   if (paths.resolve(root, folder, '..') !== resolveTicketsDirectory(root)) return;
   const current = readFileSync(paths.resolve(root, file), 'utf8');
-  const { metadata } = parseTicketMetadata(current);
-  if (metadata.type !== 'task' || metadata.status !== 'done') return;
+  if (!allowsTicketProgress(current, folder, targets)) return;
   if (gitText(root, ['status', '--porcelain', '--', file])) return;
   const history = gitText(root, ['rev-list', '--first-parent', 'HEAD', '--', file]);
   for (const commit of history.trim().split('\n').slice(1)) {
