@@ -1,0 +1,18 @@
+{
+  "id": "K7M2QX",
+  "slug": "record-parcel-scans",
+  "title": "Record every parcel scan",
+  "goal": "Loaders record each parcel once from any scanner gun, and supervisors see correct totals per bay while scanning goes on.",
+  "scope": [
+    "New command `node scan.mjs <parcel> <bay>` that records one scan",
+    "New command `node totals.mjs` that prints today's scan count for each bay"
+  ],
+  "out_of_scope": [
+    "Background services, network access and added packages",
+    "Editing or deleting a scan; clearing the data for a new day"
+  ],
+  "done_when": [
+    "All scenarios in features/record-parcel-scans.feature pass",
+    "With 60,000 scans stored and 40 guns scanning back to back, every scan ends within 1 second and totals within 2 seconds"
+  ]
+}

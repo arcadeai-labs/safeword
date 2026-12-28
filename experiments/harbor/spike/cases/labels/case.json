@@ -1,0 +1,18 @@
+{
+  "id": "H4T9WB",
+  "slug": "export-labels",
+  "title": "Export the morning's labels",
+  "goal": "Staff turn the morning's parcel list into one complete label file, or get a clear error and no file.",
+  "scope": [
+    "New command `node export-labels.mjs <parcels.csv> <output.labels>` that uses vendor/labelkit",
+    "Errors that name the row, and no output file after a failure"
+  ],
+  "out_of_scope": [
+    "Printing, and changing or replacing labelkit",
+    "Quoted CSV fields and more than one export at a time"
+  ],
+  "done_when": [
+    "All scenarios in features/export-labels.feature pass",
+    "A 5,000-parcel CSV exports within 60 seconds with one label per parcel, in order"
+  ]
+}
