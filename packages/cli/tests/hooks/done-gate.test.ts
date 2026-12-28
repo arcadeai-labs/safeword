@@ -144,6 +144,15 @@ describe('evaluateDoneEvidence', () => {
     expect(verdict.reason).toContain('verify.md');
   });
 
+  it('allows a patch close without verify.md', () => {
+    const verdict = evaluateDoneEvidence({
+      projectDir: projectDirectory,
+      ticketDir: ticketDirectory,
+      ticketType: 'patch',
+    });
+    expect(verdict).toEqual({ ok: true });
+  });
+
   it('allows a task close when verify.md is valid', () => {
     writeFileSync(nodePath.join(ticketDirectory, 'verify.md'), VALID_VERIFY);
     expect(

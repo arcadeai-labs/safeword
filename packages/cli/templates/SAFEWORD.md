@@ -123,7 +123,13 @@ Never ask the user to test what you can test yourself. Run the relevant tests af
 
 ### 4. Done
 
-Run `/verify` (it writes `verify.md`) and, for features, `/audit`. The done gate re-runs the tests, reusing an earlier pass when no code has changed since, and blocks until they pass and the evidence is real — see Enforcement.
+End-of-work reviews match the size of the change. Run what your size needs and no more:
+
+- **Patch:** lint and the affected tests. No end-of-work reviews.
+- **Task or feature:** `/verify` (it writes `verify.md`) and `/audit`, which looks only at the change by default.
+- **Two or more test loops:** add `/quality-review`.
+
+The done gate re-runs the tests, reusing an earlier pass when no code has changed since, and blocks until they pass and the evidence is real — see Enforcement.
 
 ---
 
@@ -197,7 +203,7 @@ Safeword runs hooks each turn to track your phase and TDD step. A feature ticket
 - **Planning gates** — a new-flow feature can't enter `plan-execution` without a current reviewed Implementation Plan, or enter `implement` without a current reviewed Execution Plan. It can't reach `verify`/`done` until the Implementation Plan is reconciled to `implemented`.
 - **Ledger** — each RED/GREEN/REFACTOR checkbox needs a commit SHA or `skip: <reason>`; a REFACTOR commit can't touch tests.
 - **LOC gate** — commit reminders from ~400 uncommitted lines of project code, edits blocked at 1,200 (blast-radius control).
-- **Done gate** — dependencies installed, tests re-run green (or an earlier pass reused when no code has changed), a valid `verify.md` (with PR scope); for features, every scenario checked off, no `@wip` left in the feature file, and `/verify` + `/audit` run this session.
+- **Done gate** — dependencies installed, tests re-run green (or an earlier pass reused when no code has changed); for tasks and features, a valid `verify.md` (with PR scope) and `/verify` + `/audit` run this session; for features, every scenario checked off and no `@wip` left in the feature file.
 
 The prompt hook injects your current phase each turn as a reminder.
 

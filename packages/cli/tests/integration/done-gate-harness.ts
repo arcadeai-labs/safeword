@@ -18,12 +18,17 @@ import { writeTestFile } from '../helpers.js';
  * so only the skill-invocation gate is in play (other done-gate checks pass).
  */
 export function writeFeatureTicketAtDone(directory: string, ticketId: string): void {
+  writeTicketAtDone(directory, ticketId, 'feature');
+}
+
+/** The same done-phase scaffold for any ticket type. */
+export function writeTicketAtDone(directory: string, ticketId: string, type: string): void {
   const folder = `.project/tickets/${ticketId}`;
   mkdirSync(nodePath.join(directory, folder), { recursive: true });
   writeTestFile(
     directory,
     `${folder}/ticket.md`,
-    `---\nid: ${ticketId}\ntype: feature\nphase: done\nstatus: in_progress\nlast_modified: 2026-01-06T10:00:00Z\n---\n# Test\n`,
+    `---\nid: ${ticketId}\ntype: ${type}\nphase: done\nstatus: in_progress\nlast_modified: 2026-01-06T10:00:00Z\n---\n# Test\n`,
   );
   writeTestFile(
     directory,

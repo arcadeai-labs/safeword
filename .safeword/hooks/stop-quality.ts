@@ -549,7 +549,8 @@ function presentedScenarioQuestion(): boolean {
 
 if (currentPhase === 'done') {
   // Done phase: require evidence before allowing stop.
-  // Features need test + Gherkin acceptance + scenario + audit evidence; tasks need test only.
+  // Everything needs passing tests. Tasks and features also need review evidence, and
+  // features need scenario evidence.
   const isFeature = ticketInfo.type === 'feature';
 
   // Dependencies must be installed before the test gate can run. Otherwise a
@@ -607,7 +608,8 @@ if (currentPhase === 'done') {
   // Verify.md artifact gate — replaces text-pattern matching for audit evidence.
   // verify.md is written by /verify skill when all checks pass, including the
   // PR-scope evidence that keeps unrelated work out of the closing change.
-  if (ticketInfo.folder) {
+  // A patch runs no end-of-work reviews, so it has none to show.
+  if (ticketInfo.folder && ticketInfo.type !== 'patch') {
     const verifyPath = `${ticketsDir}/${ticketInfo.folder}/verify.md`;
     const verifyExists = existsSync(verifyPath);
     const verifyContent = verifyExists ? readFileSync(verifyPath, 'utf8') : '';
@@ -627,14 +629,18 @@ if (currentPhase === 'done') {
     }
   }
 
-  // Skill-invocation gate (ticket 147 + W610WW) — required skills follow the
-  // whole-ticket pass: features keep /verify + /audit; any ticket the pass
-  // applies to (≥2 annotated loops — see wholeTicketPassApplies) also needs
-  // /quality-review (the review half of the cross-scenario pass). Single-loop and
-  // pure-legacy tickets require nothing, so the gate is silent for them. Helper
-  // invocation in those skills writes the log; hand-written verify.md cannot
-  // produce the entries. Honors stop_hook_active.
-  const requiredSkills = requiredSkillsForDone(isFeature, wholeTicketPass);
+  // Skill-invocation gate (ticket 147 + W610WW) — tasks and features need /verify
+  // and /audit; patches need neither. A ticket the whole-ticket pass applies to
+  // (≥2 annotated loops — see wholeTicketPassApplies) also needs /quality-review
+  // (the review half of the cross-scenario pass). Helper invocation in those
+  // skills writes the log; hand-written verify.md cannot produce the entries.
+  // Honors stop_hook_active. Antigravity gives those helpers no session ID to log, so
+  // its tasks close on verify.md alone.
+  const canLogReviews = isFeature || process.env.SAFEWORD_AGENT_RUNTIME !== 'antigravity';
+  const requiredSkills = canLogReviews
+    ? requiredSkillsForDone(ticketInfo.type, wholeTicketPass)
+    : [];
+  let reviewsRun = '';
   if (requiredSkills.length > 0 && !stopHookActive && skillSessionId) {
     const skillCheck = checkSkillInvocations({
       sessionId: skillSessionId,
@@ -648,6 +654,7 @@ if (currentPhase === 'done') {
         `Required skill invocation(s) missing in this session: ${missingList}. Run ${missingList} before marking this ticket done. The helper-written log (skill-invocations.log under the project namespace root) proves current-session invocation; hand-written verify.md does not satisfy this gate. If you ran ${missingList} but no session-scoped proof was logged, inline shell execution may have been denied, the fallback helper may not have been run, the client may not have provided a compatible session id, or Bun could not run the installed helper. Check the invocation-log block at the top of the skill and .safeword/hooks/record-skill-invocation.ts.`,
       );
     }
+    reviewsRun = `Reviews run this session: ${requiredSkills.map(s => `/${s}`).join(', ')}.`;
   }
 
   if (isFeature) {
@@ -691,7 +698,7 @@ if (currentPhase === 'done') {
     // reconcile. Prepended to whatever done-message we surface; the ticket is already
     // marked done above, so this never blocks the transition.
     const archDriftNudge = architectureDocumentNudgeForProject(projectDir);
-    const donePrefix = archDriftNudge === null ? '' : `${archDriftNudge}\n\n`;
+    const doneNotes = [archDriftNudge, reviewsRun].filter(Boolean).join('\n\n');
 
     // Walk hierarchy: cascade done status up and navigate to next sibling
     let directory = currentTicketDirectory;
@@ -702,7 +709,7 @@ if (currentPhase === 'done') {
         const nextInfo = getTicketInfo(projectDir, next.ticketId);
         const nextLabel = nextInfo.slug ? `${nextInfo.slug} (${next.ticketId})` : next.ticketId;
         softBlock(
-          `${donePrefix}Ticket complete! Next up: read ${next.ticketDirectory}/ticket.md and begin work on ${nextLabel}.`,
+          `${doneNotes && `${doneNotes}\n\n`}Ticket complete! Next up: read ${next.ticketDirectory}/ticket.md and begin work on ${nextLabel}.`,
         );
       } else if (next.type === 'cascade-done') {
         // Mark parent done and continue walking up
@@ -715,7 +722,8 @@ if (currentPhase === 'done') {
     }
 
     // No onward navigation, but the shape moved — still surface the advisory once.
-    if (archDriftNudge !== null) softBlock(archDriftNudge);
+    if (archDriftNudge !== null) softBlock(doneNotes);
+    if (reviewsRun) console.log(JSON.stringify({ systemMessage: reviewsRun }));
   }
 
   process.exit(0);

@@ -100,7 +100,7 @@ The agent runs the relevant tests itself after every fix, task, or feature. It n
 
 ## 5 · Done
 
-A ticket can't close until `verify.md` exists in its folder — the artifact the `/verify` skill produces. No artifact, no done.
+A task or feature can't close until `/verify` has written `verify.md` to its ticket folder and `/audit` has run. A patch only needs passing tests.
 
 <Aside type="caution" title="The gates hard-block">
 Safeword runs hooks every turn to track which phase the agent is in. These gates stop work cold rather than warn:

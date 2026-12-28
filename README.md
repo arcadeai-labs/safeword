@@ -220,7 +220,7 @@ flowchart TD
 - **Build** — patches go straight to the fix; tasks and features run the RED → GREEN → REFACTOR loop. Features first define scenarios, review approach decisions in an Implementation Plan, then review proof and build order in an Execution Plan. After a successful GREEN, the agent continues through refactor and the next incomplete scenario without a routine handoff.
 - **Verify** — after the final scenario, the agent continues through whole-ticket review, plan reconciliation, verification, audit, and recorded ticket closure, stopping only at a real authority, safety, dependency, or scope boundary.
 - **Review** — every ticket phase exit needs an independent review stamp by default (`reviewGate`); an end-of-session review prompt is opt-in (`stopQualityReview: true`).
-- **Done** — hard-blocked until `/verify` writes `verify.md` to the ticket. Draft pull requests remain available for CI or review evidence, but Claude Code, Codex, and Cursor block first-class GitHub CLI Ready commands until the ticket is verified done; Ready promotion still requires your explicit authorization.
+- **Done** — a task or feature is hard-blocked until `/verify` writes `verify.md` to the ticket and `/audit` has run. A patch only needs passing tests. Draft pull requests remain available for CI or review evidence, but Claude Code, Codex, and Cursor block first-class GitHub CLI Ready commands until the ticket is verified done; Ready promotion still requires your explicit authorization.
 
 Project state remains local in `.safeword/` and the configured namespace root. Claude Code, Codex, OpenCode, Grok Build and Antigravity load their workflows from user profiles. Missing transient state and its precise ignore rule are created on first use after enrollment, without running installation. Guides, principles, and learnings remain authored in-repo and are never invented by that lazy initialization.
 
@@ -788,7 +788,7 @@ Yes. Commit the shared project configuration. Each teammate runs `bunx safeword@
 No. Safeword's hooks and stricter linting rules only fire during AI agent sessions. They don't run when you code normally, and Safeword never installs git hooks or modifies your commit hooks. It also adds `lint`, `lint:gherkin`, `format`, `format:check`, and `test:bdd` scripts to `package.json` that you can optionally use in CI or precommit hooks.
 
 **What Claude Code permissions does safeword need?**
-Safeword's done gate verifies that required skills were actually invoked by reading a session-scoped log written via bash injection at the top of each skill: `/verify` and `/audit` for feature tickets, plus `/quality-review` for any ticket that needs the whole-ticket cross-scenario pass. If Claude Code denies that bash injection, those tickets hard-block at done-phase.
+Safeword's done gate verifies that required skills were actually invoked by reading a session-scoped log written via bash injection at the top of each skill: `/verify` and `/audit` for task and feature tickets, none for patches, plus `/quality-review` for any task or feature that needs the whole-ticket cross-scenario pass. If Claude Code denies that bash injection, those tickets hard-block at done-phase.
 
 To pre-approve the injection without prompts (recommended for headless / non-interactive sessions), add this pattern to `.claude/settings.json`:
 
@@ -806,7 +806,7 @@ This pre-approves the current safeword helper invocation:
 - `Bash(bun *record-skill-invocation.ts*)` matches Bun running the plugin's invocation logger (`${CLAUDE_PLUGIN_ROOT}/runtime/hooks/record-skill-invocation.ts`) as well as the project-local `.safeword/hooks/` copy that legacy installs use.
 - No `node -e`, `mkdir -p`, or `echo` allow rule is needed for the current injection. The helper performs the write itself, and Claude Code treats `echo` plus read-only `git` forms as read-only commands.
 
-The injection itself resolves the project namespace root and writes timestamped lines to `<namespace-root>/skill-invocations.log` — no network calls, no file mutation outside that path. Feature-ticket done gates require this session-scoped proof. Task and patch tickets can still use `verify.md` when session-scoped invocation proof is unavailable and not required by the gate.
+The injection itself resolves the project namespace root and writes timestamped lines to `<namespace-root>/skill-invocations.log` — no network calls, no file mutation outside that path. Task and feature done gates require this session-scoped proof. Patch tickets need no review proof.
 
 ---
 

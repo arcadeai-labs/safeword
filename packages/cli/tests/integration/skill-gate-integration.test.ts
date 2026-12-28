@@ -4,10 +4,10 @@
  * Exercises the wired path: stop-quality.ts hard-blocks feature done-phase
  * when /verify and /audit log entries are missing in the current session.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   createTemporaryDirectory,
@@ -17,7 +17,7 @@ import {
   removeTemporaryDirectory,
 } from '../helpers.js';
 import { prepareLegacyProject } from '../helpers/legacy-project.js';
-import { runDoneGate, writeFeatureTicketAtDone } from './done-gate-harness.js';
+import { runDoneGate, writeFeatureTicketAtDone, writeTicketAtDone } from './done-gate-harness.js';
 
 function writeSkillLog(directory: string, entries: string[]): void {
   const safewordDirectory = nodePath.join(directory, '.project');
@@ -40,6 +40,14 @@ describe('skill-invocation gate: end-to-end (147)', () => {
 
   afterAll(() => {
     if (projectDirectory) removeTemporaryDirectory(projectDirectory);
+  });
+
+  // A ticket left open by one test could be the one the hook checks in the next.
+  afterEach(() => {
+    rmSync(nodePath.join(projectDirectory, '.project', 'tickets'), {
+      recursive: true,
+      force: true,
+    });
   });
 
   it('feature done blocks when /verify and /audit log entries are missing in this session', () => {
@@ -95,5 +103,46 @@ describe('skill-invocation gate: end-to-end (147)', () => {
     expect(result.exitCode).toBe(0);
     expect(result.reason).toContain('/verify');
     expect(result.reason).toContain('/audit');
+  });
+
+  it('task done blocks until /audit is logged in this session', () => {
+    writeTicketAtDone(projectDirectory, '911', 'task');
+    writeSkillLog(projectDirectory, ['2026-05-15T00:00:00Z session-911 verify']);
+
+    const result = runDoneGate(projectDirectory, 'session-911');
+
+    expect(result.exitCode).toBe(0);
+    expect(result.reason).toContain('/audit');
+    expect(result.reason).not.toMatch(/Run \/verify/);
+  });
+
+  it('task done passes and names the reviews that ran', () => {
+    writeTicketAtDone(projectDirectory, '913', 'task');
+    writeSkillLog(projectDirectory, [
+      '2026-05-15T00:00:00Z session-913 verify',
+      '2026-05-15T00:00:01Z session-913 audit',
+    ]);
+
+    const result = runDoneGate(projectDirectory, 'session-913');
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).not.toContain('Required skill invocation');
+    expect(result.stdout).toContain('Reviews run this session: /verify, /audit.');
+  });
+
+  it('patch done needs no reviews or verify.md and says nothing about them', () => {
+    writeTicketAtDone(projectDirectory, '912', 'patch');
+    const ticketFolder = nodePath.join(projectDirectory, '.project', 'tickets', '912');
+    rmSync(nodePath.join(ticketFolder, 'verify.md'));
+    writeSkillLog(projectDirectory, []);
+
+    const result = runDoneGate(projectDirectory, 'session-912');
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).not.toContain('Required skill invocation');
+    expect(result.stdout).not.toContain('verify.md');
+    expect(result.stdout).not.toContain('Reviews run this session');
+    const ticket = readFileSync(nodePath.join(ticketFolder, 'ticket.md'), 'utf8');
+    expect(ticket).toContain('status: done');
   });
 });

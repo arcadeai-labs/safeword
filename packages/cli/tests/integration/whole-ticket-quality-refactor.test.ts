@@ -157,7 +157,11 @@ describe('whole-ticket quality-review + refactor gate (W610WW)', () => {
       'task',
       [annotatedLoop('one', a, b), annotatedLoop('two', a, b)].join('\n\n'),
     );
-    writeSkillLog(['2026-06-20T00:00:00Z session-w1 quality-review']);
+    writeSkillLog([
+      '2026-06-20T00:00:00Z session-w1 verify',
+      '2026-06-20T00:00:01Z session-w1 audit',
+      '2026-06-20T00:00:02Z session-w1 quality-review',
+    ]);
 
     const result = runDoneGate('session-w1');
 
@@ -257,7 +261,7 @@ describe('whole-ticket quality-review + refactor gate (W610WW)', () => {
   it('a two-loop task with valid ledger, a filled row, and a logged review is not over-blocked', () => {
     const [a, b] = twoReachableShas();
     // Everything a >=2-loop task needs: valid annotated ledger, a filled
-    // cross-scenario row, and a logged /quality-review. The de-fenced ledger
+    // cross-scenario row, and all three logged reviews. The de-fenced ledger
     // validation must not over-block a well-formed task.
     writeTicket(
       'w6',
@@ -265,7 +269,11 @@ describe('whole-ticket quality-review + refactor gate (W610WW)', () => {
       [annotatedLoop('one', a, b), annotatedLoop('two', a, b)].join('\n\n'),
       `- [x] cross-scenario ${a}`,
     );
-    writeSkillLog(['2026-06-20T00:00:00Z session-w6 quality-review']);
+    writeSkillLog([
+      '2026-06-20T00:00:00Z session-w6 verify',
+      '2026-06-20T00:00:01Z session-w6 audit',
+      '2026-06-20T00:00:02Z session-w6 quality-review',
+    ]);
 
     const result = runDoneGate('session-w6');
 

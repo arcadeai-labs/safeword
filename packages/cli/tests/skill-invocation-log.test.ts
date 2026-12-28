@@ -86,9 +86,11 @@ describe('skill-invocation log: helper invocation in /verify and /audit (147)', 
         expect(content).toContain(
           'on Cursor and Codex the pre-shell hook (beforeShellExecution / PreToolUse) bridges the session id to the helper',
         );
-        expect(content).toContain("a feature ticket can't be marked done without this proof");
         expect(content).toContain(
-          "For task, patch, or no-ticket work, this proof isn't required — note it's missing and continue.",
+          "a task or feature ticket can't be marked done without this proof",
+        );
+        expect(content).toContain(
+          "For patch or no-ticket work, this proof isn't required — note it's missing and continue.",
         );
         expect(content).toContain(
           `If no \`[skill-invocation-log] ${skill} ✓\` line appears above, run this fallback before continuing:`,
@@ -140,10 +142,8 @@ describe('skill-invocation log: helper invocation in /verify and /audit (147)', 
 describe('skill-invocation log: README guidance (HMZSCD)', () => {
   it('does not claim the entire done-gate is inoperable without bash injection', () => {
     expect(readme).not.toContain('the done-gate is currently inoperable');
-    expect(readme).toContain('Feature-ticket done gates require this session-scoped proof');
-    expect(readme).toContain(
-      'Task and patch tickets can still use `verify.md` when session-scoped invocation proof is unavailable and not required by the gate.',
-    );
+    expect(readme).toContain('Task and feature done gates require this session-scoped proof');
+    expect(readme).toContain('Patch tickets need no review proof.');
   });
 
   it('documents the current Bun helper permission instead of stale inline shell fragments', () => {
