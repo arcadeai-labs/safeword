@@ -252,9 +252,9 @@ class ScenarioAgent(IntakeAgent):
                 )
                 if policy in ORDERS:
                     self.env["SCENARIO_REVIEW_ORDER"] = policy
-                if setting.get("native"):
+                if setting.get("native") and policy in ORDERS:
                     self.env["SCENARIO_REQUIRE_GENERAL_STAMP"] = "1"
-                else:
+                elif not setting.get("native"):
                     await self.checked(
                         environment,
                         f"python3 {BASE}/review_policy.py .safeword/config.json {shlex.quote(policy)} && cp .safeword/config.json {LOG}/review-config-start.json",

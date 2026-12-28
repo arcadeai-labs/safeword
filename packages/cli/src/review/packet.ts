@@ -239,6 +239,17 @@ function requiredProductParentContext(cwd: string, targets: readonly string[]): 
   return [nodePath.relative(cwd, ticketSource), nodePath.relative(cwd, parentTicket), parentSpec];
 }
 
+function optionalScenarioLedger(
+  cwd: string,
+  ticketDirectory: string,
+  planName: 'impl-plan.md' | 'execution-plan.md',
+): string[] {
+  if (planName !== 'execution-plan.md') return [];
+  const ledgerPath = nodePath.join(ticketDirectory, 'test-definitions.md');
+  const stats = lstatSync(ledgerPath, { throwIfNoEntry: false });
+  return stats?.isFile() && stats.size > 0 ? [nodePath.relative(cwd, ledgerPath)] : [];
+}
+
 function requiredDownstreamProductContext(
   cwd: string,
   targets: readonly string[],
@@ -268,7 +279,8 @@ function requiredDownstreamProductContext(
   const overview = lstatSync(architecture, { throwIfNoEntry: false })?.isFile()
     ? [nodePath.relative(cwd, architecture)]
     : [];
-  return [...inherited, product, ...upstream, ...overview];
+  const ledger = optionalScenarioLedger(cwd, ticketDirectory, planName);
+  return [...inherited, product, ...upstream, ...ledger, ...overview];
 }
 
 function requiredPlanningBoundaryContext(

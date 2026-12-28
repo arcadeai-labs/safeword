@@ -416,7 +416,8 @@ class IntakeAgent(BaseAgent):
                     )
                 await self.checked(
                     env,
-                    "find .project/tickets .safeword/state features src test tests README.md task.mjs "
+                    "find .project/tickets .project/principles.md .project/personas.md .project/surfaces.md .project/glossary.md "
+                    ".safeword/state features src test tests README.md task.mjs "
                     f"-type f 2>/dev/null | tar -czf {LOG}/workflow-artifacts.tar.gz -T -",
                 )
             except Exception as error:
