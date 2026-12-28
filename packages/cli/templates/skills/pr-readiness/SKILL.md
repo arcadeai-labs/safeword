@@ -7,8 +7,8 @@ allowed-tools: Bash, Read, Glob, Grep
 # PR Readiness: Treat the Reviewer as the Customer
 
 Make the pull request cheap to understand, verify, and approve. Ready means the
-author believes the current head can merge immediately after approval—not that
-the branch merely has a plausible diff or green unit tests.
+author believes the current head can enter the merge queue or merge under
+the target branch’s rules immediately after approval.
 
 ## Observe and preserve
 
@@ -46,6 +46,45 @@ request for that exact change. Otherwise observe and report state only.
 After creating a Draft pull request for evidence, return directly to the next
 unfinished delivery step instead of reporting the change ready for review.
 
+### Preserve the tested head
+
+When the base advances, keep the PR commit. Never merge the base into the
+branch, rebase, push or use Update branch just because the PR is behind.
+
+Check the PR's actual target, including stacked PRs. Set `PR_ID` from
+`gh pr view PR_URL --json id --jq .id` and query the same GitHub host.
+
+```sh
+gh api graphql -f id="$PR_ID" -f query='
+  query($id: ID!) {
+    node(id: $id) {
+      ... on PullRequest {
+        baseRefName headRefOid mergeable mergeStateStatus
+        isMergeQueueEnabled isInMergeQueue autoMergeRequest { enabledAt }
+      }
+    }
+  }'
+```
+
+- Compare `headRefOid` to `Head:` and `baseRefName` to the target branch
+  recorded in gate 7. If either differs or is missing, recheck the diff,
+  policy and readiness evidence before proceeding. New commits on the same
+  target alone do not invalidate that evidence.
+- If already queued or auto-merge is enabled, observe the existing action.
+  Do not submit again or change the branch.
+- Report a real conflict (`CONFLICTING`), a specific dependency on newer base
+  code or a diagnosed integration failure that requires a branch change.
+- Without a queue, check active rulesets for the target branch and classic
+  branch protection. Only a confirmed strict status-check requirement
+  justifies updating a clean branch solely because it is behind.
+- If policy or mergeability is unknown, investigate before proceeding.
+  A failed lookup, `BLOCKED` or an Update branch button alone proves nothing.
+
+When all gates pass on an already Ready PR, the only action here is to
+report `READY`. This includes both a clean PR behind a queue-enabled base
+and a clean PR whose base permits direct merging while behind. Never update
+the branch, submit to the queue or merge as part of a readiness assessment.
+
 ## Seven hard Ready-for-Review gates
 
 Evaluate every gate. Missing, stale, unknown, pending, skipped without an
@@ -68,7 +107,7 @@ Draft and give the recovery action.
    `require unsatisfied` blocks. AI review is evidence, never approval.
 6. **Fresh self-review:** read the complete current diff top-to-bottom after the
    final material change. Confirm scope, behavior, clarity, and accidental files.
-7. **Merge confidence:** the author can state that the current PR is immediately
+7. **Merge confidence:** the current head is eligible for the queue or directly
    mergeable after approval, with no known follow-up required to make it safe.
 
 When `/quality-review` or `/finish-review` returns, resume this same readiness run
@@ -99,7 +138,7 @@ Build the body from the ticket and diff. Keep only applicable sections and write
   4. Checks — PASS: <evidence>
   5. AI review — PASS: <evidence>
   6. Fresh self-review — PASS: <evidence>
-  7. Merge confidence — PASS: <evidence>
+  7. Merge confidence — PASS: target <baseRefName>, <queue or direct merge evidence>
   ```
 
   Never carry this evidence forward after the head changes. Where the Safeword
@@ -111,6 +150,9 @@ Never manufacture verification or describe cumulative stack changes as this
 slice's work. Prefer a concise reviewer narrative over an implementation manifest.
 
 ## Report the decision
+
+Stop at the readiness decision. Queue submission and direct merge belong
+to a separately authorized closeout.
 
 Report the current head and each gate as `pass`, gate 3 as justified `n/a`, or
 `blocked`, with concrete evidence. Then provide the reviewer-oriented body or

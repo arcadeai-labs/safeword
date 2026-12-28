@@ -78,6 +78,31 @@ describe('reviewer-as-customer PR readiness (#3579)', () => {
     );
   });
 
+  it('checks the actual PR base and existing merge action in both workflows', () => {
+    const closeout = readRepoFile('packages/cli/templates/skills/closeout/SKILL.md');
+    const policy = (source: string): string | undefined =>
+      /### Preserve the tested head[\s\S]+?\n- [\s\S]+?(?=\n\n)/u.exec(source)?.[0];
+    const shared = policy(readRepoFile(canonicalPath));
+    expect(shared).toBeDefined();
+    expect(policy(closeout)).toBe(shared);
+    const query = /gh api graphql[\s\S]+?(?=\n```)/u.exec(shared ?? '')?.[0];
+    expect(query).toContain('node(id: $id)');
+    for (const field of [
+      'headRefOid',
+      'baseRefName',
+      'mergeable',
+      'mergeStateStatus',
+      'isMergeQueueEnabled',
+      'isInMergeQueue',
+      'autoMergeRequest',
+    ]) {
+      expect(query).toContain(field);
+    }
+    expect(query).not.toContain('mutation');
+    expect(closeout).toContain('stop if gate 7 lacks the current target branch');
+    expect(closeout).toContain('--match-head-commit');
+  });
+
   it('keeps all seven non-negotiables as Ready-for-Review blockers', () => {
     const skill = readRepoFile(canonicalPath);
     const normalized = skill.toLowerCase();
@@ -130,8 +155,11 @@ describe('reviewer-as-customer PR readiness (#3579)', () => {
     expect(
       skill
         .split('\n')
-        .filter(line => /^[124-7]\./.exec(line.trim()) && line.endsWith('— PASS: <evidence>')),
-    ).toHaveLength(6);
+        .filter(line => /^[124-6]\./.exec(line.trim()) && line.endsWith('— PASS: <evidence>')),
+    ).toHaveLength(5);
+    expect(skill).toContain(
+      '7. Merge confidence — PASS: target <baseRefName>, <queue or direct merge evidence>',
+    );
     expect(skill).toContain(
       '3. End-user execution — <PASS: evidence | N/A: reason + nearest-boundary proof>',
     );

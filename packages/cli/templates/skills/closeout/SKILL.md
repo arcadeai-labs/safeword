@@ -16,7 +16,7 @@ workflow into “merge succeeded, so we are done.”
 ## 1. Prove delivery readiness
 
 Observe the pull request directly with structured `gh pr view --json` output,
-including `body` and `headRefOid`. A Ready label is not readiness evidence by
+including `id`, `body` and `headRefOid`. A Ready label is not readiness evidence by
 itself. Read the PR body's **Readiness evidence** section and require `Head:` to
 equal `headRefOid`; gates `1`, `2`, and `4` through `7` to say `PASS:` with
 concrete evidence; and gate `3` to say either `PASS:` or `N/A:` with a reason and
@@ -47,6 +47,46 @@ never proves that the pull request is merged.
 Dependency audit is part of this delivery-time verification boundary. Resolve
 its failures before merge while the pull request head can still be changed.
 
+### Preserve the tested head
+
+When the base advances, keep the PR commit. Never merge the base into the
+branch, rebase, push or use Update branch just because the PR is behind.
+
+Check the PR's actual target, including stacked PRs. Set `PR_ID` from
+`gh pr view PR_URL --json id --jq .id` and query the same GitHub host.
+
+```sh
+gh api graphql -f id="$PR_ID" -f query='
+  query($id: ID!) {
+    node(id: $id) {
+      ... on PullRequest {
+        baseRefName headRefOid mergeable mergeStateStatus
+        isMergeQueueEnabled isInMergeQueue autoMergeRequest { enabledAt }
+      }
+    }
+  }'
+```
+
+- Compare `headRefOid` to `Head:` and `baseRefName` to the target branch
+  recorded in gate 7. If either differs or is missing, recheck the diff,
+  policy and readiness evidence before proceeding. New commits on the same
+  target alone do not invalidate that evidence.
+- If already queued or auto-merge is enabled, observe the existing action.
+  Do not submit again or change the branch.
+- Report a real conflict (`CONFLICTING`), a specific dependency on newer base
+  code or a diagnosed integration failure that requires a branch change.
+- Without a queue, check active rulesets for the target branch and classic
+  branch protection. Only a confirmed strict status-check requirement
+  justifies updating a clean branch solely because it is behind.
+- If policy or mergeability is unknown, investigate before proceeding.
+  A failed lookup, `BLOCKED` or an Update branch button alone proves nothing.
+
+For an open PR, stop if gate 7 lacks the current target branch. Request
+renewed readiness evidence even if the head SHA still matches.
+Report any necessary repair before merging. A merge request
+does not authorize rewriting the branch. After an authorized repair, restart
+verification on the new head.
+
 ## 2. Respect merge authority
 
 Invocation alone grants no merge authority. Read authority only from the current user request;
@@ -56,6 +96,11 @@ resumed closeout.
 - **No authority:** report that the delivery is ready and stop before merging.
 - **Normal merge:** only an explicit current request for a normal merge permits a
   policy-compliant `gh pr merge`. Never escalate a blocked normal merge.
+  When `isMergeQueueEnabled` is true and all gates pass, submit the unchanged
+  head once with `gh pr merge PR_URL --match-head-commit VERIFIED_SHA`.
+  When it is false, use the repository's permitted merge strategy with
+  `--match-head-commit VERIFIED_SHA`. Leave a clean branch behind its base
+  when policy permits.
 - **Administrative merge:** only an explicit current request to perform an
   administrative merge or bypass repository requirements permits `--admin`.
 
