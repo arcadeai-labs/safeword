@@ -38,6 +38,8 @@ const DEFAULT_PROJECT_TYPE = {
   astro: false,
   vitest: false,
   playwright: false,
+  storybook: false,
+  turbo: false,
   tailwind: false,
   tanstackQuery: false,
   publishableLibrary: false,
@@ -1005,14 +1007,34 @@ describe('Reconcile - Reconciliation Engine', () => {
 
       createPackageJson();
       const ctx = createContext({
-        projectType: { astro: true, tailwind: true },
+        projectType: {
+          astro: true,
+          tailwind: true,
+          react: true,
+          nextjs: true,
+          vitest: true,
+          playwright: true,
+          storybook: true,
+          turbo: true,
+          tanstackQuery: true,
+        },
       });
 
       const result = await reconcile(SAFEWORD_SCHEMA, 'install', ctx);
 
-      // Astro and tailwind prettier plugins are NOT bundled in safeword
+      // Framework Prettier and ESLint plugins are unbundled and installed conditionally
       expect(result.packagesToInstall).toContain('prettier-plugin-astro');
+      expect(result.packagesToInstall).toContain('eslint-plugin-astro');
       expect(result.packagesToInstall).toContain('prettier-plugin-tailwindcss');
+      expect(result.packagesToInstall).toContain('eslint-plugin-better-tailwindcss');
+      expect(result.packagesToInstall).toContain('@eslint-react/eslint-plugin');
+      expect(result.packagesToInstall).toContain('eslint-plugin-react-hooks');
+      expect(result.packagesToInstall).toContain('@next/eslint-plugin-next');
+      expect(result.packagesToInstall).toContain('@vitest/eslint-plugin');
+      expect(result.packagesToInstall).toContain('eslint-plugin-playwright');
+      expect(result.packagesToInstall).toContain('eslint-plugin-storybook');
+      expect(result.packagesToInstall).toContain('eslint-plugin-turbo');
+      expect(result.packagesToInstall).toContain('@tanstack/eslint-plugin-query');
     });
 
     it('should exclude already installed packages', async () => {

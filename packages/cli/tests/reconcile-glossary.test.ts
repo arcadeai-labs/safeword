@@ -20,6 +20,8 @@ const DEFAULT_PROJECT_TYPE = {
   astro: false,
   vitest: false,
   playwright: false,
+  storybook: false,
+  turbo: false,
   tailwind: false,
   tanstackQuery: false,
   publishableLibrary: false,

@@ -7,11 +7,8 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- ESLint config types are incompatible across plugin packages */
 
-import { createRequire } from 'node:module';
-
 import { lazyConfigArray } from './lazy.js';
-
-const requireFromHere = createRequire(import.meta.url);
+import { optionalRequire } from './optional-dependency.js';
 
 /**
  * TanStack Query linting config
@@ -28,7 +25,8 @@ const requireFromHere = createRequire(import.meta.url);
  * Plugin is loaded lazily — only when this config is actually accessed.
  */
 export const tanstackQueryConfig: any[] = lazyConfigArray(() => {
-  const tanstackQueryPlugin = requireFromHere('@tanstack/eslint-plugin-query');
+  const tanstackQueryPlugin = optionalRequire('@tanstack/eslint-plugin-query');
+  if (!tanstackQueryPlugin) return [];
   return [
     {
       name: 'safeword/tanstack-query',

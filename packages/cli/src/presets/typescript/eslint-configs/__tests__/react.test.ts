@@ -32,11 +32,15 @@ const REACT_SAMPLE_FILENAME = fileURLToPath(new URL('react-sample.tsx', import.m
 async function readCliPackageJson(): Promise<{
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+  peerDependenciesMeta?: Record<string, { optional?: boolean }>;
 }> {
   const packageJsonUrl = new URL('../../../../../package.json', import.meta.url);
   return JSON.parse(await readFile(packageJsonUrl, 'utf8')) as {
     dependencies?: Record<string, string>;
     devDependencies?: Record<string, string>;
+    peerDependencies?: Record<string, string>;
+    peerDependenciesMeta?: Record<string, { optional?: boolean }>;
   };
 }
 
@@ -86,11 +90,22 @@ describe('recommendedTypeScriptReact config', () => {
     expect(hasPlugin('react-hooks')).toBe(true);
   });
 
-  it('package dependencies replace eslint-plugin-react with @eslint-react/eslint-plugin', async () => {
+  it('declares @eslint-react/eslint-plugin and eslint-plugin-react-hooks as optional peer dependencies rather than production dependencies', async () => {
     const packageJson = await readCliPackageJson();
 
-    expect(packageJson.dependencies).toHaveProperty('@eslint-react/eslint-plugin');
+    expect(packageJson.dependencies).not.toHaveProperty('@eslint-react/eslint-plugin');
+    expect(packageJson.dependencies).not.toHaveProperty('eslint-plugin-react-hooks');
     expect(packageJson.dependencies).not.toHaveProperty('eslint-plugin-react');
+    expect(packageJson.devDependencies).toHaveProperty('@eslint-react/eslint-plugin');
+    expect(packageJson.devDependencies).toHaveProperty('eslint-plugin-react-hooks');
+    expect(packageJson.peerDependencies).toHaveProperty('@eslint-react/eslint-plugin');
+    expect(packageJson.peerDependencies).toHaveProperty('eslint-plugin-react-hooks');
+    expect(packageJson.peerDependenciesMeta?.['@eslint-react/eslint-plugin']).toEqual({
+      optional: true,
+    });
+    expect(packageJson.peerDependenciesMeta?.['eslint-plugin-react-hooks']).toEqual({
+      optional: true,
+    });
   });
 
   it('does not ship eslint-plugin-jsx-a11y as a production dependency', async () => {

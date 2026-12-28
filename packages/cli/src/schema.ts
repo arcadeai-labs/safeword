@@ -876,26 +876,21 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
 
   // Packages to uninstall on upgrade (now bundled in safeword/eslint or replaced)
   deprecatedPackages: [
-    // Individual ESLint plugins now bundled in safeword/eslint
+    // Core ESLint plugins bundled in safeword/eslint
     '@eslint/js',
     'eslint-plugin-import-x',
     'eslint-import-resolver-typescript',
     'eslint-plugin-sonarjs',
     'eslint-plugin-unicorn',
     'eslint-plugin-boundaries', // replaced by dependency-cruiser
-    'eslint-plugin-playwright',
     'eslint-plugin-promise',
     'eslint-plugin-regexp',
     'eslint-plugin-jsdoc',
     'eslint-plugin-simple-import-sort',
     'eslint-plugin-security',
-    // Conditional ESLint plugins now in safeword
     'typescript-eslint',
-    'eslint-plugin-react',
-    'eslint-plugin-react-hooks',
-    'eslint-plugin-jsx-a11y',
-    '@next/eslint-plugin-next',
-    'eslint-plugin-astro',
+    // Replaced legacy packages
+    'eslint-plugin-react', // replaced by @eslint-react/eslint-plugin
     'gherkin-lint',
   ],
 
