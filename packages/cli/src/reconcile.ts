@@ -866,6 +866,7 @@ function computeUpgradePlan(schema: SafewordSchema, ctx: ProjectContext): Reconc
     ctx.projectType,
     ctx.developmentDeps,
     ctx.cwd,
+    ctx.productionDeps,
   );
 
   // 9. Compute deprecated packages to remove (only those actually installed)
@@ -1324,6 +1325,7 @@ export function computePackagesToInstall(
   projectType: ProjectType,
   installedDevelopmentDependencies: Record<string, string>,
   cwd?: string,
+  installedProductionDependencies: Record<string, string> = {},
 ): string[] {
   // Combine base packages with conditional packages
   const needed = [
@@ -1337,7 +1339,11 @@ export function computePackagesToInstall(
   // Strip version specifier (e.g. 'eslint@^9' → 'eslint') when checking installed deps
   return needed.filter(pkg => {
     const name = stripVersionSpecifier(pkg);
-    return !workspaceMembers.has(name) && !Object.hasOwn(installedDevelopmentDependencies, name);
+    return (
+      !workspaceMembers.has(name) &&
+      !Object.hasOwn(installedDevelopmentDependencies, name) &&
+      !Object.hasOwn(installedProductionDependencies, name)
+    );
   });
 }
 

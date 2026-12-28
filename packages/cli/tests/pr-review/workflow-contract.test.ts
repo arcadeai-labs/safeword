@@ -348,8 +348,10 @@ const projectType = {
   react: false,
   scaffoldBddLane: true,
   shell: false,
+  storybook: false,
   tailwind: false,
   tanstackQuery: false,
+  turbo: false,
   typescript: false,
   vitest: false,
 };

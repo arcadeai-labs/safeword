@@ -9,11 +9,8 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- ESLint config types are incompatible across plugin packages */
 
-import { createRequire } from 'node:module';
-
 import { lazyConfigArray } from './lazy.js';
-
-const requireFromHere = createRequire(import.meta.url);
+import { optionalRequire } from './optional-dependency.js';
 
 /**
  * Turborepo env var validation config
@@ -23,6 +20,7 @@ const requireFromHere = createRequire(import.meta.url);
  * Plugin is loaded lazily — only when this config is actually accessed.
  */
 export const turboConfig: any[] = lazyConfigArray(() => {
-  const turboPlugin = requireFromHere('eslint-plugin-turbo');
-  return [turboPlugin.configs?.['flat/recommended']].filter(Boolean);
+  const turboPlugin = optionalRequire('eslint-plugin-turbo') as
+    { configs?: Record<string, any> } | undefined;
+  return [turboPlugin?.configs?.['flat/recommended']].filter(Boolean);
 });

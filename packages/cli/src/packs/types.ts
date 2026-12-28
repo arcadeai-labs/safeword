@@ -29,6 +29,8 @@ export interface ProjectType {
   astro: boolean;
   vitest: boolean;
   playwright: boolean;
+  storybook: boolean;
+  turbo: boolean;
   tailwind: boolean;
   tanstackQuery: boolean;
   publishableLibrary: boolean;

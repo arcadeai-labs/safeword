@@ -38,10 +38,15 @@
   ],
   "ignoreDependencies": [
     "safeword",
+    "@eslint-react/eslint-plugin",
     "@next/eslint-plugin-next",
     "@tanstack/eslint-plugin-query",
+    "@vitest/eslint-plugin",
+    "eslint-plugin-astro",
     "eslint-plugin-better-tailwindcss",
+    "eslint-plugin-jsx-a11y",
     "eslint-plugin-playwright",
+    "eslint-plugin-react-hooks",
     "eslint-plugin-storybook",
     "eslint-plugin-turbo"
   ],
