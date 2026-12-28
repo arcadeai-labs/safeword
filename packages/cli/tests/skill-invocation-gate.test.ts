@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   checkSkillInvocations,
-  PHASE_GATES,
   requiredSkillsForDone,
 } from '../templates/hooks/lib/skill-invocation-log.js';
 
@@ -21,29 +20,25 @@ function makeProjectWithLog(lines: string[]): string {
 }
 
 describe('skill-invocation gate (147)', () => {
-  describe('Rule: Phase-gate check consults the config map', () => {
-    it('PHASE_GATES.done is [verify, audit]', () => {
-      expect(PHASE_GATES.done).toEqual(['verify', 'audit']);
-    });
-  });
-
-  describe('Rule: done requirements key on whether the whole-ticket pass applies (W610WW)', () => {
+  describe('Rule: end-of-work reviews scale with the size of the change', () => {
     // The second arg is `wholeTicketPass` — the shared trigger
     // (wholeTicketPassApplies): ≥2 annotated loops, legacy/single-loop exempt.
-    it('a feature when the pass does NOT apply requires verify + audit only', () => {
-      expect(requiredSkillsForDone(true, false)).toEqual(['verify', 'audit']);
+    it.each(['task', 'feature'])('a %s requires verify and audit', type => {
+      expect(requiredSkillsForDone(type, false)).toEqual(['verify', 'audit']);
     });
 
-    it('a feature when the pass applies also requires quality-review', () => {
-      expect(requiredSkillsForDone(true, true)).toEqual(['verify', 'audit', 'quality-review']);
+    it.each(['task', 'feature'])('a %s with several loops also requires quality-review', type => {
+      expect(requiredSkillsForDone(type, true)).toEqual(['verify', 'audit', 'quality-review']);
     });
 
-    it('a task when the pass does NOT apply requires nothing (no verify/audit burden, no review)', () => {
-      expect(requiredSkillsForDone(false, false)).toEqual([]);
+    it('a patch requires no reviews, even across several loops', () => {
+      expect(requiredSkillsForDone('patch', false)).toEqual([]);
+      expect(requiredSkillsForDone('patch', true)).toEqual([]);
     });
 
-    it('a task when the pass applies requires quality-review only — not verify/audit', () => {
-      expect(requiredSkillsForDone(false, true)).toEqual(['quality-review']);
+    it('any other ticket requires quality-review only when it has several loops', () => {
+      expect(requiredSkillsForDone(undefined, false)).toEqual([]);
+      expect(requiredSkillsForDone(undefined, true)).toEqual(['quality-review']);
     });
   });
 

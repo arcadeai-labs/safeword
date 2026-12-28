@@ -198,6 +198,11 @@ it('refreshes one canonical verification rule into an installed typed gate and p
       (row: { hooks: { command: string }[] }) => row.hooks,
     ).find((row: { command: string }) => row.command.includes('/runtime/hooks/stop-quality.ts'));
     expect(stopBinding, 'GENERATED_CLAUDE_STOP_BINDING_MISSING').toBeDefined();
+    // A task closes only after both reviews are logged in the session.
+    writeFileSync(
+      nodePath.join(workspace, '.project/skill-invocations.log'),
+      ['verify', 'audit'].map(skill => `2026-01-01T00:00:00Z ${claudeSession} ${skill}\n`).join(''),
+    );
     const invokeClaude = (evidence: string) => {
       writeFileSync(nodePath.join(ticket, 'ticket.md'), content);
       writeFileSync(nodePath.join(ticket, 'verify.md'), evidence);
@@ -230,7 +235,10 @@ it('refreshes one canonical verification rule into an installed typed gate and p
       decision: 'block',
       reason: expect.stringContaining(`PROPAGATION_VERIFICATION_MARKER_REQUIRED:${marker}`),
     });
-    expect(invokeClaude(`${verify}\n${marker}\n`), 'CLAUDE_MARKER_PRESENT_NOT_ALLOWED').toBe('');
+    expect(
+      JSON.parse(invokeClaude(`${verify}\n${marker}\n`)),
+      'CLAUDE_MARKER_PRESENT_NOT_ALLOWED',
+    ).toEqual({ systemMessage: 'Reviews run this session: /verify, /audit.' });
     expect(JSON.parse(invokeClaude(`**PR Scope:** ❌ Wrong scope\n${marker}\n`))).toMatchObject({
       decision: 'block',
       reason: expect.stringContaining('PR scope failed'),

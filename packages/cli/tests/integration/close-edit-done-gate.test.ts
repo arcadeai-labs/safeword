@@ -28,7 +28,7 @@ import {
   writeTestFile,
 } from '../helpers.js';
 import { prepareLegacyProject } from '../helpers/legacy-project.js';
-import { runDoneGate } from './done-gate-harness.js';
+import { runDoneGate as runStopHook } from './done-gate-harness.js';
 
 const fixture: { projectDirectory: string; setupCommit: string } = {
   projectDirectory: '',
@@ -100,6 +100,22 @@ function setTestExitCode(directory: string, code: number): void {
     },
   ).trim();
   rmSync(passRecord, { force: true });
+}
+
+/** Run the Stop gate for a session that already logged the reviews a task needs. */
+function runDoneGate(
+  directory: string,
+  sessionId: string | undefined,
+  environment?: NodeJS.ProcessEnv,
+): ReturnType<typeof runStopHook> {
+  if (sessionId !== undefined) {
+    writeTestFile(
+      directory,
+      '.project/skill-invocations.log',
+      ['verify', 'audit'].map(skill => `2026-01-01T00:00:00Z ${sessionId} ${skill}\n`).join(''),
+    );
+  }
+  return runStopHook(directory, sessionId, environment);
 }
 
 function testRunCount(directory: string): number {

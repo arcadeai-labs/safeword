@@ -135,8 +135,8 @@ export function evaluateSessionDoneEvidence(
  * Evaluate whether a ticket has the evidence required to be marked done.
  *
  * Mirrors the Claude Stop gate's dependency/test/verify/scenario subset — deps
- * ready, tests green, verify.md present and in-scope, and (for features) all
- * scenarios complete — but returns a verdict instead of blocking, so the Cursor
+ * ready, tests green, verify.md present and in-scope (except for patches), and (for
+ * features) all scenarios complete — but returns a verdict instead of blocking, so the Cursor
  * edit gate can translate it into a `deny` decision. Tests run here ("full"
  * enforcement for this subset, ticket AKNWZK): the suite is the one piece of
  * evidence prose can't fake.
@@ -174,6 +174,9 @@ export function evaluateDoneEvidence(params: DoneEvidenceParams): DoneEvidenceVe
       reason: `Tests failed. Fix failures before marking done.\n\n${testResult.output}`,
     };
   }
+
+  // A patch runs no end-of-work reviews, so passing tests are all it has to show.
+  if (ticketType === 'patch') return { ok: true };
 
   // 3. verify.md — written by /verify when all checks pass, including the PR-scope
   //    evidence that keeps unrelated work out of the closing change.

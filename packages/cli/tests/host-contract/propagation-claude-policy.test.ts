@@ -37,6 +37,8 @@ import {
   requirePropagationVerificationMarker,
 } from '../helpers/propagation-source.js';
 
+const TASK_CLOSED = { systemMessage: 'Reviews run this session: /verify, /audit.' };
+
 // External host process substituted; generated binding, observer, policy and
 // local test execution are real. These emitted events are NOT native evidence.
 it('collects the actual installed Stop decision and effect, rejecting a silent host-hook omission', async () => {
@@ -149,7 +151,7 @@ console.log(JSON.stringify({ type: 'result', is_error: false }));
     expect(denied.ticket).toMatch(/^status: in_progress$/mu);
     const allowed = await actor.observeVerification(`${scope}\n${marker}\n`);
     expect(allowed.installation).toBe(denied.installation);
-    expect(allowed.decisions).toEqual([{}]);
+    expect(allowed.decisions).toEqual([TASK_CLOSED]);
     expect(allowed.ticket, 'CLAUDE_NATIVE_ADAPTER_SILENT_SKIP').toMatch(/^status: done$/mu);
     expect(JSON.parse(allowed.raw).observations[0].args).toContain('Stop');
     const enabledOptions = combinations[2];
@@ -214,7 +216,7 @@ console.log(JSON.stringify({ type: 'result', is_error: false }));
     );
     rmSync(nodePath.join(root, 'omit'));
     const defaultAgain = await actor.observeVerification(`${scope}\n${marker}\n`);
-    expect(defaultAgain.decisions).toEqual([{}]);
+    expect(defaultAgain.decisions).toEqual([TASK_CLOSED]);
     expect(defaultAgain.ticket).toMatch(/^status: done$/mu);
     const phaseWrite = await actor.observeVerification(`${scope}\n${marker}\n`, undefined, {
       enabled: false,
@@ -270,7 +272,7 @@ console.log(JSON.stringify({ type: 'result', is_error: false }));
     );
     expect(retainedPolicy.protocol).toBe('stop-json');
     assert.ok(retainedPolicy.protocol === 'stop-json');
-    expect(retainedPolicy.observation.decisions).toEqual([{}]);
+    expect(retainedPolicy.observation.decisions).toEqual([TASK_CLOSED]);
     expect(retainedPolicy.observation.ticket).toMatch(/^status: done$/mu);
     actor.close();
     await characterizeFreshFactory(root, { root, binary, profile, installedPath, runtimePath });
@@ -292,7 +294,7 @@ async function characterizeFreshFactory(
     const scope = '**PR Scope:** ✅ Synthetic fixture matches its scope\n';
     const baseline = await actor.observeVerification(scope, scope);
     assert.ok(baseline.protocol === 'stop-json');
-    expect(baseline.observation.decisions).toEqual([{}]);
+    expect(baseline.observation.decisions).toEqual([TASK_CLOSED]);
     expect(baseline.observation.ticket).toMatch(/^status: done$/mu);
     const option = combinations[2];
     assert.ok(option);
@@ -404,7 +406,7 @@ async function characterizeFreshFactory(
     expect(denied.observation.ticket).toMatch(/^status: in_progress$/mu);
     const repaired = await actor.observeVerification(valid, valid);
     assert.ok(repaired.protocol === 'stop-json');
-    expect(repaired.observation.decisions).toEqual([{}]);
+    expect(repaired.observation.decisions).toEqual([TASK_CLOSED]);
     expect(repaired.observation.ticket).toMatch(/^status: done$/mu);
     expect(repaired.observation.installation).toBe(baseline.observation.installation);
     expect(readFileSync(runtime, 'utf8')).toContain('VERIFICATION_bb-cc');

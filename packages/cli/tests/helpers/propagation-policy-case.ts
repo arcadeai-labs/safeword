@@ -120,6 +120,13 @@ export function preparePropagationCompletion(
     { runtime },
   );
   writeFileSync(getStateFilePath(project, identity), JSON.stringify({ activeTicket: 'PRP123' }));
+  // Only Claude checks the session's review log before a task can close.
+  if (runtime === 'claude') {
+    writeFileSync(
+      nodePath.join(project, '.project/skill-invocations.log'),
+      ['verify', 'audit'].map(skill => `2026-01-01T00:00:00Z ${session} ${skill}\n`).join(''),
+    );
+  }
   return { ticket, content };
 }
 
