@@ -76,11 +76,6 @@ stashCursorTranscript(input);
 // postToolUse carries no cwd, so remember where this command runs for it (#5392).
 stashCursorShellCwd(input);
 
-if (isAutoUpgradeLockActive({ projectDir: process.cwd() })) {
-  process.stdout.write(JSON.stringify(toCursorDecision(AUTO_UPGRADE_LOCK_MESSAGE)) + '\n');
-  process.exit(0);
-}
-
 // The stamp helper's process env has no run identity on Cursor; stash the
 // conversation id right before the command runs (mirrors the proof bridge,
 // separate cache — #630).
