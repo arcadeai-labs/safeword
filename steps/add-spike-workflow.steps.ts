@@ -632,6 +632,26 @@ Then(
   },
 );
 
+When(
+  /^planning would skip the spike because (a quick check left out the failure condition|the build will test it later)$/,
+  function (this: SpikeWorkflowWorld, _reason: string) {
+    assert.match(spikeCheckpoint(this), /\*\*Not a reason to skip:\*\*/);
+  },
+);
+
+Then(
+  /^the checkpoint requires (a check that includes the condition that could break the design|an offer when a small test could reject the design now)$/,
+  function (this: SpikeWorkflowWorld, requirement: string) {
+    const expected: Record<string, RegExp> = {
+      'a check that includes the condition that could break the design':
+        /settles the risk only if it ran the condition that could break the design/i,
+      'an offer when a small test could reject the design now':
+        /plan to test it while building[\s\S]*could reject the design now, offer the spike/i,
+    };
+    assert.match(spikeCheckpoint(this), expected[requirement] ?? /this-pattern-must-not-match/);
+  },
+);
+
 When('a spike invalidates the leading candidate', function (this: SpikeWorkflowWorld) {
   assert.match(spikeCheckpoint(this), /INVALIDATED/);
 });

@@ -12,9 +12,10 @@ scope:
   - The scenario check no longer offers a spike. It goes straight on to implementation planning.
   - The Implementation Plan records one line saying whether a spike was offered, run, declined or not needed.
   - The spike skill tells the agent to keep ticket files out of the spike worktree, because editing them there turns on the planning freeze and blocks the experiment.
+  - Planning may not skip a needed spike because a quick check left out the condition that could break the design, or because the build will test it later.
 out_of_scope:
   - A hook that forces the spike decision or checks the recorded line.
-  - Changing the planning freeze, or when a spike qualifies.
+  - Changing the planning freeze.
   - Running spikes automatically. The user still chooses.
   - Merging the Implementation Plan and Execution Plan.
 done_when: A feature that finishes its scenario check moves into planning with no spike offer; planning offers one only after comparing approaches and waits for the user's choice; the spike scenarios pass here and the changed ones fail on main.
@@ -32,6 +33,7 @@ done_when: A feature that finishes its scenario check moves into planning with n
 - [x] Planning offers a spike after comparing approaches and surveying the code, and before writing the rest of the plan.
 - [x] A disproved approach sends planning back to the compared candidates.
 - [x] With no qualifying risk, planning continues without an offer and records why.
+- [x] A partial check, or a plan to test during the build, is not accepted as a reason to skip a spike.
 - [x] On Claude, Codex and Cursor, a spike worktree accepts experimental code during planning, and freezes once its ticket files are edited there.
 
 ## Work Log
@@ -42,3 +44,5 @@ done_when: A feature that finishes its scenario check moves into planning with n
 - 2026-12-27T21:35:00.000Z Brought over commit `05653e7be2`, written on 2026-12-25 against an older main. The one hand-written conflict was in the scenario check guide, where main had since removed the section after the spike step. The other conflicts were generated files, rebuilt from the merged guides.
 - 2026-12-27T21:35:00.000Z Ran the new scenarios against main's guides: 5 of 31 fail for the missing behavior. All 31 pass with this change.
 - 2026-12-27T22:50:41.000Z Codex review asked for a stronger freeze test. It now checks that the spike edit is allowed, and ties the ticket to a checkout through a real ticket edit instead of written state. The second review found nothing to fix.
+- 2026-12-28T16:45:00.000Z Ran four agent trials that started from approved scenarios. All four reached the moved step. On the project that needed a spike, both agents wrote "not needed": Claude had only timed one writer at a time, and Codex left the load test for the build and chose a design that fails it. Alex asked for the rule to be tightened, so when a spike qualifies is now in scope.
+- 2026-12-28T17:10:00.000Z Repeated the four trials with the tightened rule, and with the scanner project now saying the work happens on the depot PC. Both agents offered a spike on the project that needed one, and neither did on the other. All four plans recorded the `Spike:` line with a sound reason. One run each, so this shows the direction, not a rate.

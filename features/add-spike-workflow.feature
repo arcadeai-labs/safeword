@@ -148,6 +148,17 @@ Feature: Resolve build-only uncertainty with a spike
       Then the spike checkpoint is the next offered action
       And the rest of the implementation plan has not been written
 
+    @rejection
+    Scenario Outline: A weak reason does not rule out a spike
+      Given planning has compared candidate approaches and surveyed the codebase
+      When planning would skip the spike because <reason>
+      Then the checkpoint requires <instead>
+
+      Examples:
+        | reason                                       | instead                                                       |
+        | a quick check left out the failure condition | a check that includes the condition that could break the design |
+        | the build will test it later                 | an offer when a small test could reject the design now        |
+
     Scenario: A rejected direction returns to the compared candidates
       Given planning has compared candidate approaches and surveyed the codebase
       When a spike invalidates the leading candidate
