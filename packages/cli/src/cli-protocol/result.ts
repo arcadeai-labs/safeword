@@ -267,6 +267,9 @@ const SURFACE_LABELS: Readonly<Record<string, string>> = {
   claude: 'Claude',
   codex: 'Codex',
   cursor: 'Cursor',
+  opencode: 'OpenCode',
+  'grok-build': 'Grok Build',
+  antigravity: 'Antigravity',
 };
 
 const SURFACE_OUTCOMES: Readonly<Record<string, string>> = {

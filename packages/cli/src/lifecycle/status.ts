@@ -1,4 +1,5 @@
 import { resolveRunIdentity } from '../../templates/hooks/lib/run-identity.js';
+import { observeAntigravityEnrollmentHint } from '../antigravity/profile.js';
 import {
   type AgentIntegration,
   DEFAULT_AGENT_INTEGRATIONS,
@@ -185,7 +186,12 @@ export async function observeStatus(
   offline = false,
 ): Promise<CliResult> {
   const result = await observeProjectStatus(cwd, agents, environment, offline);
-  return withGlobalGuidance(result, environment);
+  return withAntigravityEnrollmentHint(
+    withGlobalGuidance(result, environment),
+    cwd,
+    agents,
+    environment,
+  );
 }
 
 export interface LifecycleSurfaceObservation {
@@ -311,6 +317,19 @@ export async function observeLifecycleStatus(
     agents,
     await observeLifecycleSurfaces(cwd, agents, environment, offline),
   );
+}
+
+function withAntigravityEnrollmentHint(
+  result: CliResult,
+  cwd: string,
+  agents: readonly AgentIntegration[],
+  environment: NodeJS.ProcessEnv,
+): CliResult {
+  if (result.state === 'failed' || agents.includes('antigravity')) return result;
+  if ((result.data as { configured?: boolean } | undefined)?.configured !== true) return result;
+  const hint = observeAntigravityEnrollmentHint(cwd, environment);
+  if (hint === undefined) return result;
+  return { ...result, findings: [...result.findings, hint] };
 }
 
 function withGlobalGuidance(result: CliResult, environment: NodeJS.ProcessEnv): CliResult {

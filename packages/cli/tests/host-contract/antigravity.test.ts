@@ -15,9 +15,11 @@ import { afterEach, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
 import { dispatchPortableHook } from '../../src/antigravity/hooks.js';
+import { observeAntigravityEnrollmentHint } from '../../src/antigravity/profile.js';
 import { parseAgentSelection } from '../../src/cli-protocol/agent-selection.js';
 import releases from '../../src/lifecycle/host-releases.json' with { type: 'json' };
 import { PRODUCTION_INTEGRATIONS } from '../../src/lifecycle/integrations.js';
+import { observeStatus } from '../../src/lifecycle/status.js';
 import { testingCoreBlock } from '../../src/testing/shared-core.js';
 
 const homes: string[] = [];
@@ -70,9 +72,11 @@ it('installs an opt-in profile plugin with public workflows, internal helpers an
   expect(second.changed).toBe(false);
   expect(existsSync(nodePath.join(cwd, '.agents/plugins'))).toBe(false);
   const read = (path: string) => readFileSync(nodePath.join(plugin, path), 'utf8');
-  expect(JSON.parse(read('plugin.json')).$schema).toBe(
-    'https://agent-plugins.org/schemas/1.1.0/plugin.schema.json',
-  );
+  const manifestMeta = JSON.parse(read('plugin.json'));
+  expect(manifestMeta.$schema).toBe('https://agent-plugins.org/schemas/1.1.0/plugin.schema.json');
+  expect(manifestMeta.description).toContain('AI coding agent workflows');
+  expect(manifestMeta.keywords).toContain('safeword');
+  expect(manifestMeta.keywords).not.toContain('claude-code');
   const manifest = JSON.parse(read('hooks.json'));
   expect(Object.keys(manifest.hooks).toSorted((a, b) => a.localeCompare(b))).toEqual([
     'PostToolUse',
@@ -171,6 +175,9 @@ it('installs an opt-in profile plugin with public workflows, internal helpers an
   writeFileSync(nodePath.join(plugin, 'hooks.json'), '{}');
   const drift = await adapter.observe(context);
   expect(drift.findings[0]?.code).toBe('ANTIGRAVITY_PLUGIN_DRIFT');
+  expect(drift.nextActions).toContainEqual(
+    expect.objectContaining({ command: 'safeword install --profile --agents=antigravity' }),
+  );
   const repaired = await adapter.install(context);
   expect(repaired.state).toBe('changed');
   expect(read('hooks.json')).toContain('PreToolUse');
@@ -367,6 +374,141 @@ it('checks each delivered planning reference and refuses a changed copy', async 
     state: 'action_required',
     findings: [expect.objectContaining({ code: 'canonical_contract_copy_mismatch' })],
   });
+});
+
+it('accepts patch and minor Antigravity CLI updates at or above the minimum version', async () => {
+  const { adapter, home, context, plugin } = fixture();
+  await adapter.install(context);
+  const installed = {
+    name: 'safeword',
+    version: JSON.parse(readFileSync(nodePath.join(plugin, 'plugin.json'), 'utf8')).version,
+    path: plugin,
+    skills: readdirSync(nodePath.join(plugin, 'skills')),
+    hooks: ['PreToolUse', 'PostToolUse', 'Stop', 'SessionStart', 'UserPromptSubmit'],
+    enabled: true,
+  };
+  const executable = nodePath.join(home, 'agy');
+  writeFileSync(
+    executable,
+    '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "$AGY_VERSION"; else echo "$INVENTORY"; fi\n',
+    { mode: 0o755 },
+  );
+  const checkVersion = async (observed: string) => {
+    const result = await adapter.observe({
+      ...context,
+      environment: {
+        HOME: home,
+        PATH: home,
+        AGY_VERSION: observed,
+        INVENTORY: JSON.stringify([installed]),
+      },
+    });
+    return result.findings[0]?.code;
+  };
+  expect(await checkVersion(releases.antigravity.version)).toBe('ANTIGRAVITY_UNVERIFIED');
+  expect(await checkVersion('1.6.4')).toBe('ANTIGRAVITY_UNVERIFIED');
+  expect(await checkVersion('v1.6.4')).toBe('ANTIGRAVITY_UNVERIFIED');
+  expect(await checkVersion('agy 1.7.0')).toBe('ANTIGRAVITY_UNVERIFIED');
+  expect(await checkVersion('Antigravity 1.7.0 (darwin-arm64)')).toBe('ANTIGRAVITY_UNVERIFIED');
+  expect(await checkVersion('1.6.0')).toBe('ANTIGRAVITY_VERSION');
+  expect(await checkVersion('1.6.1-beta.1')).toBe('ANTIGRAVITY_VERSION');
+  expect(await checkVersion('1.6.4 extra')).toBe('ANTIGRAVITY_VERSION');
+});
+
+it('surfaces an enrollment hint inside Antigravity without nagging unrelated repos', async () => {
+  const { adapter, context, cwd, plugin } = fixture();
+  const antigravityEnvironment = { ...context.environment, SAFEWORD_AGENT_RUNTIME: 'antigravity' };
+  const outsideEnvironment = { ...context.environment, SAFEWORD_AGENT_RUNTIME: '' };
+  const notInstalled = await adapter.observe(context);
+  expect(notInstalled.findings[0]?.code).toBe('ANTIGRAVITY_NOT_INSTALLED');
+  expect(observeAntigravityEnrollmentHint(cwd, antigravityEnvironment)).toBeUndefined();
+
+  await adapter.install(context);
+  writeFileSync(
+    nodePath.join(cwd, '.safeword/config.json'),
+    JSON.stringify({ installAgents: 'claude,codex' }),
+  );
+  const explicit = await adapter.observe(context);
+  expect(explicit.state).toBe('action_required');
+  expect(explicit.findings[0]?.code).toBe('ANTIGRAVITY_PROJECT_NOT_SELECTED');
+  expect(explicit.nextActions).toContainEqual(
+    expect.objectContaining({ command: 'safeword install --agents=claude,codex,antigravity' }),
+  );
+
+  const outsideStatus = await observeStatus(cwd, ['claude', 'codex'], outsideEnvironment, true);
+  expect(outsideStatus.findings.map(finding => finding.code)).not.toContain(
+    'ANTIGRAVITY_PROJECT_NOT_SELECTED',
+  );
+
+  const insideStatus = await observeStatus(cwd, ['claude', 'codex'], antigravityEnvironment, true);
+  expect(insideStatus.findings).toContainEqual(
+    expect.objectContaining({
+      code: 'ANTIGRAVITY_PROJECT_NOT_SELECTED',
+      severity: 'info',
+      message: expect.stringContaining('safeword install --agents=claude,codex,antigravity'),
+    }),
+  );
+
+  const sessionStart = (installAgents: string) => {
+    writeFileSync(nodePath.join(cwd, '.safeword/config.json'), JSON.stringify({ installAgents }));
+    return dispatchPortableHook(
+      'session.standing-context',
+      { cwd, session_id: 'hint', hook_event_name: 'SessionStart' },
+      plugin,
+    );
+  };
+  expect(sessionStart('claude,codex')?.additional_context).toContain(
+    'safeword install --agents=claude,codex,antigravity',
+  );
+  expect(sessionStart('none')).toBeUndefined();
+  expect(observeAntigravityEnrollmentHint(cwd, antigravityEnvironment)).toBeUndefined();
+
+  writeFileSync(
+    nodePath.join(cwd, '.safeword/config.json'),
+    JSON.stringify({ installAgents: 'claude,codex,antigravity' }),
+  );
+  expect(observeAntigravityEnrollmentHint(cwd, antigravityEnvironment)).toBeUndefined();
+});
+
+it('finds bun under ~/.bun/bin or mise shims when launched with a minimal macOS GUI PATH', async () => {
+  const { adapter, context, cwd, plugin } = fixture();
+  await adapter.install(context);
+  const manifest = JSON.parse(readFileSync(nodePath.join(plugin, 'hooks.json'), 'utf8'));
+  const [guard] = manifest.hooks.PreToolUse as { command: string; args: string[] }[];
+  if (!guard) throw new Error('Missing PreToolUse hook');
+  const realBun = spawnSync('which', ['bun'], { encoding: 'utf8' }).stdout.trim();
+  expect(realBun.length).toBeGreaterThan(0);
+
+  for (const relativeDirectory of ['.bun/bin', '.local/share/mise/shims']) {
+    const isolatedHome = mkdtempSync(nodePath.join(tmpdir(), 'safeword-agy-gui-'));
+    homes.push(isolatedHome);
+    const marker = nodePath.join(isolatedHome, 'bun-invoked');
+    const bunDirectory = nodePath.join(isolatedHome, relativeDirectory);
+    mkdirSync(bunDirectory, { recursive: true });
+    writeFileSync(
+      nodePath.join(bunDirectory, 'bun'),
+      `#!/bin/sh\n: > "${marker}"\nexec "${realBun}" "$@"\n`,
+      { mode: 0o755 },
+    );
+    const result = spawnSync(guard.command, guard.args, {
+      cwd: plugin,
+      env: { HOME: isolatedHome, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' },
+      encoding: 'utf8',
+      input: JSON.stringify({
+        hook_event_name: 'PreToolUse',
+        cwd,
+        session_id: 'gui-path',
+        tool_name: 'run_command',
+        tool_input: { CommandLine: 'killall node' },
+      }),
+    });
+    expect(result.status, `${relativeDirectory}: ${result.stderr}`).toBe(0);
+    expect(existsSync(marker)).toBe(true);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      decision: 'deny',
+      reason: expect.stringContaining('Broad process kill blocked'),
+    });
+  }
 });
 
 it('checks current native file writes and edits against the shared task scope', () => {

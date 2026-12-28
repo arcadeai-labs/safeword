@@ -4,6 +4,7 @@
       "syntax": "install",
       "options": [
         "--agents <agents>",
+        "--profile",
         "--scope <scope>",
         "--no-modify",
         "--migrate-namespace",
@@ -22,6 +23,7 @@
       "syntax": "upgrade",
       "options": [
         "--agents <agents>",
+        "--profile",
         "--scope <scope>",
         "--no-modify",
         "--migrate-namespace",
