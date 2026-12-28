@@ -1071,4 +1071,81 @@ wait
       );
     },
   );
+
+  it.skipIf(process.platform === 'win32')(
+    'completes a Codex app-server planning review whose streaming deltas exceed 1 MiB',
+    async () => {
+      const bin = trustedTemporaryDirectory();
+      const project = temporaryDirectory();
+      const untrustedRoot = temporaryDirectory();
+      const executable = nodePath.join(bin, 'codex');
+      const finalOutput = JSON.stringify({
+        schema_version: 1,
+        dispatch_id: 'delta-stream',
+        evidence_records: { schema_version: 1, records: [] },
+        reviewer_agent: 'codex',
+        verdict: 'approve',
+        summary: 'approved after streaming reasoning deltas',
+        findings: [],
+      });
+      writeFileSync(
+        executable,
+        String.raw`#!${process.execPath}
+if (process.argv[2] === 'exec' && process.argv[3] === '--help') {
+  console.log(${JSON.stringify(REVIEWER_CAPABILITIES.codex)});
+  process.exit(0);
+}
+if (process.argv[2] === 'app-server' && process.argv[3] === '--help') {
+  console.log('--stdio --config');
+  process.exit(0);
+}
+const readline = require('node:readline');
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', line => {
+  const msg = JSON.parse(line);
+  if (msg.id === 1) {
+    console.log(JSON.stringify({ id: 1, result: {} }));
+  } else if (msg.id === 2) {
+    console.log(JSON.stringify({ id: 2, result: { thread: { id: 't1' }, model: 'gpt-6.1-sol', modelProvider: 'openai' } }));
+  } else if (msg.id === 3) {
+    console.log(JSON.stringify({ id: 3, result: { turn: { id: 'u1' } } }));
+    const delta = 'x'.repeat(8000);
+    for (let i = 0; i < 180; i += 1) {
+      console.log(JSON.stringify({ method: 'item/reasoningSummaryTextDelta', params: { delta } }));
+    }
+    process.stdout.write(JSON.stringify({
+      method: 'turn/completed',
+      params: {
+        threadId: 't1',
+        turn: {
+          id: 'u1',
+          status: 'completed',
+          items: [{ type: 'agentMessage', phase: 'final_answer', text: ${JSON.stringify(finalOutput)} }],
+        },
+      },
+    }) + '\n', () => rl.close());
+  }
+});
+`,
+        { mode: 0o755 },
+      );
+      chmodSync(executable, 0o755);
+      vi.stubEnv('PATH', bin);
+
+      await expect(
+        runHeadlessReviewer(
+          'codex',
+          {
+            schema_version: 1,
+            dispatch_id: 'delta-stream',
+            kind: 'scenario-gate',
+            logical_files: [],
+          },
+          project,
+          untrustedRoot,
+          { model: 'gpt-6.1-sol' },
+        ),
+      ).resolves.toMatchObject({ dispatch_id: 'delta-stream', verdict: 'approve' });
+    },
+  );
 });
