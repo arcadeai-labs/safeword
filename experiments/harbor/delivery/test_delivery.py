@@ -108,6 +108,21 @@ class GradeTest(unittest.TestCase):
         self.write_review({"state": "running"})
         self.assertEqual(grade(self.app, self.logs, True)["independent_reviews"], 0)
 
+    def test_grok_counts_either_metered_cross_agent_reviewer(self) -> None:
+        (self.logs / "agent/setup-evidence.json").write_text(
+            json.dumps({"host": "grok", "reviewer": "claude"})
+        )
+        for author, reviewer, expected in (
+            ("grok", "claude", 1),
+            ("cursor", "codex", 1),
+            ("grok", "grok", 0),
+        ):
+            with self.subTest(author=author, reviewer=reviewer):
+                self.write_review(review(author_agent=author, actual_reviewer=reviewer))
+                self.assertEqual(
+                    grade(self.app, self.logs, True)["independent_reviews"], expected
+                )
+
     def test_antigravity_counts_either_metered_cross_agent_reviewer(self) -> None:
         (self.logs / "agent/setup-evidence.json").write_text(
             json.dumps({"host": "antigravity", "reviewer": "claude"})
@@ -138,6 +153,7 @@ class AuthorCommandTest(unittest.TestCase):
             "claude": "claude-test",
             "codex": "codex-test",
             "antigravity": "agy-test",
+            "grok": "grok-4.6",
         }
         (self.root / "comparison.json").write_text(json.dumps({"models": models}))
 
@@ -152,7 +168,7 @@ class AuthorCommandTest(unittest.TestCase):
             return kind(logs_dir=self.root)
 
     def test_only_the_planning_run_stops_the_author_early(self) -> None:
-        for host in ("claude", "codex", "antigravity"):
+        for host in ("claude", "codex", "antigravity", "grok"):
             with self.subTest(host=host):
                 planning_agent = self.agent(IntakeAgent, host)
                 build_agent = self.agent(DeliveryAgent, host)
@@ -162,6 +178,13 @@ class AuthorCommandTest(unittest.TestCase):
                     resumed = build_agent.author_command("Continue", "out", 2)
                     self.assertIn("--conversation conv-123", resumed)
                     self.assertIn("supervise-antigravity.mjs", resumed)
+                if host == "grok":
+                    self.assertEqual(planning_agent.reviewer, "claude")
+                    build_agent.grok_session = "sess-123"
+                    resumed = build_agent.author_command("Continue", "out", 2)
+                    self.assertIn("--resume sess-123", resumed)
+                    self.assertIn("supervise-grok.mjs", resumed)
+                    self.assertIn("--always-approve", resumed)
                 planning = planning_agent.author_command("Go", "out", 1)
                 build = build_agent.author_command("Go", "out", 1)
                 self.assertNotIn("stop_at_intake.py", build)

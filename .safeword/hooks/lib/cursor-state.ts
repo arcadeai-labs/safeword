@@ -25,7 +25,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 
-import { getRunStorageKey, resolveRunIdentity } from './run-identity.js';
+import { cursorPluginRuntime, getRunStorageKey, resolveRunIdentity } from './run-identity.js';
 
 const CURSOR_STATE_FALLBACK_KEY = 'cursor-default';
 const CURSOR_EDITED_MARKER_PREFIX = '/tmp/safeword-cursor-edited-';
@@ -42,7 +42,7 @@ interface CursorStateInput {
 
 /** The per-conversation key shared by every Cursor /tmp state file. */
 export function cursorStateKey(input: CursorStateInput): string {
-  const identity = resolveRunIdentity(input, { runtime: 'cursor' });
+  const identity = resolveRunIdentity(input, { runtime: cursorPluginRuntime() });
   return getRunStorageKey(identity) ?? CURSOR_STATE_FALLBACK_KEY;
 }
 

@@ -122,7 +122,7 @@ if (input.status !== 'completed') {
 // Completion evidence outranks optional nudges. The
 // host enforces the loop_limit from the canonical hook declaration; emitting a
 // follow-up requests continuation and does not claim an unlimited Stop block.
-const runIdentity = resolveRunIdentity(input, { runtime: 'cursor' });
+const runIdentity = resolveRunIdentity(input, { runtime: cursorPluginRuntime() });
 const completion = evaluateSessionDoneEvidence(process.cwd(), runIdentity);
 if (completion && !completion.verdict.ok) {
   const followup = [

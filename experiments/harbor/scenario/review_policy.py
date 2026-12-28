@@ -9,10 +9,18 @@ from typing import Any
 
 
 def expected_reviewer(host: str) -> str:
-    canonical = "antigravity" if host == "agy" else host
-    if canonical not in ("claude", "codex", "antigravity"):
+    canonical = {"agy": "antigravity", "grok-build": "grok"}.get(host, host)
+    if canonical not in ("claude", "codex", "antigravity", "grok"):
         raise ValueError(f"Unsupported Harbor host: {host}")
     return "codex" if canonical == "claude" else "claude"
+
+
+def authored_by(author_agent: object, host: str) -> bool:
+    # Historical Grok Build stamps still say cursor.
+    canonical = {"agy": "antigravity", "grok-build": "grok"}.get(host, host)
+    if canonical == "grok":
+        return author_agent in {"grok", "cursor"}
+    return author_agent == canonical
 
 
 PHASES = (
@@ -100,7 +108,7 @@ def ordered_pair(
         if not (
             r.get("state") == "completed"
             and d.get("status") == "approved"
-            and d.get("author_agent") == host
+            and authored_by(d.get("author_agent"), host)
             and d.get("actual_reviewer") == reviewer
             and d.get("independence") == "cross-agent"
             and receipt.get("reviewer") == reviewer

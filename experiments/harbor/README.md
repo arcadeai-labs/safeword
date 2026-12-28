@@ -73,6 +73,18 @@ uv run --locked python resolve_comparison.py jobs/agy-models.json --author sonne
 uv run --locked python -m delivery.run jobs/release-agy agy --comparison jobs/agy-models.json --revision RELEASE_COMMIT --budget 22
 ```
 
+To run the same delivery build on Grok Build (`grok` or `grok-build`, defaulting to
+`grok-4.6` with Claude reviewing), save a Linux account file once to
+`~/.grok/harbor-grok-auth.json` (override the path with `SAFEWORD_EVAL_GROK_AUTH`
+if needed), then pass `--grok` when resolving the comparison snapshot. The
+snapshot pins the unified Linux `grok` binaries and SHA-256 digests:
+
+```sh
+uv run --locked python -m intake.grok_auth login
+uv run --locked python resolve_comparison.py jobs/grok-models.json --author sonnet --grok
+uv run --locked python -m delivery.run jobs/release-grok grok --comparison jobs/grok-models.json --revision RELEASE_COMMIT --budget 22
+```
+
 A run passes when the hidden checks pass, the feature ticket is closed and the
 other provider approved at least one review. Each part is reported separately.
 Every stop gets an approval automatically, so nobody has to answer. Budgets are

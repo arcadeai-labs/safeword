@@ -272,11 +272,14 @@ export function stateStorageKey(sessionId: string | RunIdentity | undefined): st
   if (
     runtime === 'codex' ||
     runtime === 'cursor' ||
+    runtime === 'grok' ||
     runtime === 'opencode' ||
     runtime === 'antigravity'
   ) {
     const identityInput =
-      runtime === 'cursor' ? { conversation_id: sessionId } : { session_id: sessionId };
+      runtime === 'cursor' || runtime === 'grok'
+        ? { conversation_id: sessionId }
+        : { session_id: sessionId };
     const identity = resolveRunIdentity(identityInput, { runtime });
     const scopedKey = getRunStorageKey(identity);
     if (scopedKey !== null) return scopedKey;
@@ -299,6 +302,9 @@ function readableStateFilePaths(
   if (isRunIdentity(sessionId)) {
     if (sessionId.runtime === 'claude' && sessionId.sessionKey) {
       return [primary, legacyStateFilePath(projectDirectory, sessionId.sessionKey)];
+    }
+    if (sessionId.runtime === 'grok' && sessionId.sessionKey) {
+      return [primary, sessionStatePathForKey(projectDirectory, `cursor-${sessionId.sessionKey}`)];
     }
     return [primary];
   }

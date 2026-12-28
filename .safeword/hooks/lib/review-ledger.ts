@@ -22,9 +22,9 @@ export interface ReviewStamp {
   /** The reviewing model, recorded by the orchestrator that assigned it (ticket MR5M3A). Absent on pre-MR5M3A stamps. */
   model?: string;
   /** Author runtime recorded from the validated coordinator result. */
-  author?: 'claude' | 'codex' | 'cursor' | 'opencode' | 'antigravity';
+  author?: 'claude' | 'codex' | 'cursor' | 'grok' | 'opencode' | 'antigravity';
   /** Actual reviewer runtime recorded from the validated coordinator result. */
-  reviewer?: 'claude' | 'codex' | 'cursor' | 'opencode' | 'antigravity';
+  reviewer?: 'claude' | 'codex' | 'cursor' | 'grok' | 'opencode' | 'antigravity';
   /** Independence earned by the validated route. */
   independence?: 'cross-agent' | 'reduced' | 'degraded' | 'none';
   /**
@@ -181,7 +181,7 @@ export function gatePhaseAdvance(phase: string, stamps: readonly ReviewStamp[]):
 // fork review). The content-hash binding in <scope> at least defeats accidental
 // stale-after-edit passes, not deliberate spoofing.
 const REVIEW_LINE =
-  /(?:^|\s)review:(\S+)(?:\s+model:(\S+))?(?:\s+author:(claude|codex|cursor|opencode|antigravity))?(?:\s+reviewer:(claude|codex|cursor|opencode|antigravity))?(?:\s+independence:(cross-agent|reduced|degraded|none))?(?:\s+review-id:(\S+))?(?:\s+skip:(.+))?$/;
+  /(?:^|\s)review:(\S+)(?:\s+model:(\S+))?(?:\s+author:(claude|codex|cursor|grok|opencode|antigravity))?(?:\s+reviewer:(claude|codex|cursor|grok|opencode|antigravity))?(?:\s+independence:(cross-agent|reduced|degraded|none))?(?:\s+review-id:(\S+))?(?:\s+skip:(.+))?$/;
 
 /**
  * Tier 1 (the per-asset inline stamp) is OFF unless `.safeword/config.json` sets

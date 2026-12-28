@@ -103,6 +103,24 @@ describe('run identity normalization (WHFTDK)', () => {
     expect(identity.sessionKey).toBe('claude-session');
   });
 
+  it('normalizes Grok conversation_id and generation_id into durable and turn keys', () => {
+    const identity = resolveRunIdentity(
+      {
+        conversation_id: 'grok-conversation',
+        generation_id: 'generation-3',
+      },
+      { runtime: 'grok', env: {} },
+    );
+
+    expect(identity).toEqual({
+      runtime: 'grok',
+      sessionKey: 'grok-conversation',
+      turnKey: 'generation-3',
+      source: 'input.conversation_id',
+    });
+    expect(getRunStorageKey(identity)).toBe('grok-grok-conversation');
+  });
+
   it('normalizes Cursor conversation_id and generation_id into durable and turn keys', () => {
     const identity = resolveRunIdentity({
       conversation_id: 'cursor-conversation',
@@ -160,15 +178,19 @@ describe('run identity normalization (WHFTDK)', () => {
       getRunStorageKey(
         resolveRunIdentity({ conversation_id: rawId }, { runtime: 'cursor', env: {} }),
       ),
+      getRunStorageKey(
+        resolveRunIdentity({ conversation_id: rawId }, { runtime: 'grok', env: {} }),
+      ),
     ];
 
-    expect(new Set(keys).size).toBe(5);
+    expect(new Set(keys).size).toBe(6);
     expect(keys).toEqual([
       'claude-same-id',
       'codex-same-id',
       'opencode-same-id',
       'antigravity-same-id',
       'cursor-same-id',
+      'grok-same-id',
     ]);
   });
 

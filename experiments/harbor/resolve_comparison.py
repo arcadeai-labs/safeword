@@ -12,10 +12,33 @@ from tempfile import TemporaryDirectory
 from typing import Any, TypedDict
 
 from intake.agy_auth import resolve_antigravity_linux_release
+from intake.grok_auth import resolve_grok_linux_release
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_ANTIGRAVITY_MODEL = "gemini-4-carbon-medium"
+DEFAULT_GROK_MODEL = "grok-4.6"
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+def grok_catalog() -> set[str]:
+    result = subprocess.run(
+        ["grok", "models"],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode:
+        raise RuntimeError(
+            (result.stderr or result.stdout or "grok models failed").strip()
+        )
+    models: set[str] = set()
+    for raw in ANSI_ESCAPE.sub("", result.stdout).replace("\r", "\n").splitlines():
+        match = re.search(r"\bgrok-\d+(?:\.\d+)?\b", raw.strip())
+        if match:
+            models.add(match.group(0))
+    if not models:
+        raise RuntimeError("Grok did not return its model catalog")
+    return models
 
 
 def antigravity_catalog() -> set[str]:
@@ -201,6 +224,12 @@ def main() -> None:
         "--antigravity-model",
         help="include Antigravity with this model slug",
     )
+    parser.add_argument(
+        "--grok",
+        action="store_true",
+        help=f"include Grok Build with the default model ({DEFAULT_GROK_MODEL})",
+    )
+    parser.add_argument("--grok-model", help="include Grok Build with this model slug")
     args = parser.parse_args()
     pricing = json.loads(args.rates.read_text())
     claude = {
@@ -227,6 +256,16 @@ def main() -> None:
             )
         agy_release = resolve_antigravity_linux_release()
         models["antigravity"] = agy_requested
+    grok_requested = args.grok_model or (DEFAULT_GROK_MODEL if args.grok else None)
+    grok_release = None
+    if grok_requested:
+        available = grok_catalog()
+        if grok_requested not in available:
+            raise ValueError(
+                f"The signed-in Grok catalog has no {grok_requested} model"
+            )
+        grok_release = resolve_grok_linux_release()
+        models["grok"] = grok_requested
     missing = set(models.values()) - pricing["models"].keys()
     if missing:
         raise RuntimeError(
@@ -241,6 +280,8 @@ def main() -> None:
         ).split()[-1]
     if agy_release is not None:
         versions["antigravity"] = agy_release["version"]
+    if grok_release is not None:
+        versions["grok"] = grok_release["version"]
     if any(
         not re.fullmatch(r"\d+\.\d+\.\d+", version) for version in versions.values()
     ):
@@ -255,6 +296,11 @@ def main() -> None:
         snapshot["antigravity_release"] = {
             "linux_amd64": agy_release["linux_amd64"],
             "linux_arm64": agy_release["linux_arm64"],
+        }
+    if grok_release is not None:
+        snapshot["grok_release"] = {
+            "linux_amd64": grok_release["linux_amd64"],
+            "linux_arm64": grok_release["linux_arm64"],
         }
     args.output.write_text(json.dumps(snapshot, indent=2) + "\n")
 

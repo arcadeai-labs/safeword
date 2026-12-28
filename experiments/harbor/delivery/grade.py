@@ -22,16 +22,17 @@ CROSS_AGENT_REVIEWERS = {"claude", "codex"}
 
 def is_independent(record: dict[str, Any], author: str, reviewer: str) -> bool:
     data = (record.get("result") or {}).get("data") or {}
-    allowed = (
-        CROSS_AGENT_REVIEWERS - {author}
-        if author == "antigravity"
-        else {reviewer} - {author}
-    )
+    if author in {"antigravity", "grok"}:
+        allowed = CROSS_AGENT_REVIEWERS
+        authors = {author, "cursor"} if author == "grok" else {author}
+    else:
+        allowed = {reviewer} - {author}
+        authors = {author}
     return (
         record.get("state") == "completed"
         and data.get("status") == "approved"
         and data.get("independence") == "cross-agent"
-        and data.get("author_agent") == author
+        and data.get("author_agent") in authors
         and data.get("actual_reviewer") in allowed
     )
 

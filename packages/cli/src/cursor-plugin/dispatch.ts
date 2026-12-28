@@ -146,7 +146,7 @@ const result = spawnSync(
     env: {
       ...process.env,
       CLAUDE_PROJECT_DIR: cwd,
-      SAFEWORD_AGENT_RUNTIME: 'cursor',
+      SAFEWORD_AGENT_RUNTIME: GROK_CLI ? 'grok' : 'cursor',
       SAFEWORD_PLUGIN_CLI: nodePath.join(root, CURSOR_PLUGIN_LAYOUT.runtime),
       CURSOR_PLUGIN_ROOT: root,
       CLAUDE_PLUGIN_ROOT: root,

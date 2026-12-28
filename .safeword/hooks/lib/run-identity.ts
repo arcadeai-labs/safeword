@@ -1,4 +1,5 @@
-export type AgentRuntime = 'claude' | 'codex' | 'cursor' | 'opencode' | 'antigravity' | 'unknown';
+export type AgentRuntime =
+  'claude' | 'codex' | 'cursor' | 'grok' | 'opencode' | 'antigravity' | 'unknown';
 
 export interface RunIdentity {
   runtime: AgentRuntime;
@@ -23,6 +24,7 @@ const RUNTIMES = new Set<AgentRuntime>([
   'claude',
   'codex',
   'cursor',
+  'grok',
   'opencode',
   'antigravity',
   'unknown',
@@ -101,7 +103,7 @@ export function resolveRunIdentity(
   const env = options.env ?? process.env;
   const runtime = detectRuntime(input, env, options.runtime);
 
-  if (runtime === 'cursor') {
+  if (runtime === 'cursor' || runtime === 'grok') {
     const session = firstString('input.conversation_id', input.conversation_id);
     return {
       runtime,
@@ -174,6 +176,13 @@ export function resolveRunIdentity(
     turnKey: null,
     source: 'missing',
   };
+}
+
+/** Cursor-plugin hooks serve Cursor Cloud and Grok Build; Grok sets the env first. */
+export function cursorPluginRuntime(
+  env: Record<string, string | undefined> = process.env,
+): 'cursor' | 'grok' {
+  return env[RUNTIME_ENV] === 'grok' ? 'grok' : 'cursor';
 }
 
 export function getRunStorageKey(identity: RunIdentity | null | undefined): string | null {

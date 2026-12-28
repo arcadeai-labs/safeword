@@ -54,6 +54,60 @@ class ComparisonModelsTests(unittest.TestCase):
         self.assertEqual(models["codex"], "gpt-6.1-sol")
         self.assertNotIn("antigravity", models)
 
+    def test_resolve_comparison_includes_grok_with_pinned_linux_artifacts(self) -> None:
+        from intake.grok_auth import validate_grok_artifact
+
+        amd64 = {
+            "url": "https://x.ai/cli/unified/agent-host-2.0.25-linux-x86_64",
+            "sha256": "a" * 64,
+        }
+        arm64 = {
+            "url": "https://storage.googleapis.com/grok-build-public-artifacts/cli/unified/agent-host-2.0.25-linux-aarch64",
+            "sha256": "b" * 64,
+        }
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / "models.json"
+            arguments = ["resolve", str(output), "--grok"]
+            with (
+                patch.dict(
+                    os.environ,
+                    {"SAFEWORD_EVAL_CODEX_REVIEW_AUTH": "auth.json"},
+                    clear=False,
+                ),
+                patch("sys.argv", arguments),
+                patch(
+                    "resolve_comparison.resolve_claude",
+                    return_value={"model": "claude-opus-5-5", "preflight_cost_usd": 0},
+                ),
+                patch(
+                    "resolve_comparison.codex_catalog",
+                    return_value=[{"model": "gpt-6.2-sol"}],
+                ),
+                patch("resolve_comparison.grok_catalog", return_value={"grok-4.6"}),
+                patch(
+                    "resolve_comparison.resolve_grok_linux_release",
+                    return_value={
+                        "version": "2.0.25",
+                        "linux_amd64": amd64,
+                        "linux_arm64": arm64,
+                    },
+                ),
+                patch("subprocess.check_output", return_value="1.2.3"),
+            ):
+                main()
+            saved = json.loads(output.read_text())
+        self.assertEqual(saved["models"]["grok"], "grok-4.6")
+        self.assertEqual(saved["versions"]["grok"], "2.0.25")
+        self.assertEqual(saved["grok_release"]["linux_amd64"], amd64)
+        self.assertEqual(saved["grok_release"]["linux_arm64"], arm64)
+        for bad in (
+            "https://evil.example/agent-host-2.0.25-linux-x86_64",
+            "https://x.ai/cli/unified/../../other/agent-host-2.0.25-linux-x86_64",
+        ):
+            with self.assertRaises(ValueError):
+                validate_grok_artifact("linux_amd64", {"url": bad, "sha256": "a" * 64})
+        self.assertEqual(validate_grok_artifact("linux_amd64", amd64), amd64)
+
     def test_resolve_comparison_includes_antigravity_with_pinned_linux_artifacts(
         self,
     ) -> None:

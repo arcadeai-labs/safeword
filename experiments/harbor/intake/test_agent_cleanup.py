@@ -12,6 +12,36 @@ from intake.agy_auth import login, run_agy_script
 
 
 class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
+    def test_grok_sessions_identify_as_grok(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundle = root / "bundle"
+            bundle.mkdir()
+            (bundle / "comparison.json").write_text(
+                json.dumps(
+                    {
+                        "models": {
+                            "grok": "grok-4.6",
+                            "claude": "claude-opus-5-5",
+                            "codex": "gpt-6.1-sol",
+                        },
+                        "versions": {"grok": "2.0.25"},
+                    }
+                )
+            )
+            with patch.dict(
+                os.environ,
+                {
+                    "ASSESS_HOST": "grok",
+                    "INTAKE_RUN": str(bundle),
+                    "ASSESS_RELAY": str(root / "relay"),
+                    "CLAUDE_CODE_OAUTH_TOKEN": "fixture-token",
+                },
+                clear=False,
+            ):
+                agent = IntakeAgent(logs_dir=root / "logs")
+            self.assertEqual(agent.env["SAFEWORD_AGENT_RUNTIME"], "grok")
+
     def test_antigravity_wrapper_shares_state_home_with_host_verifier(self) -> None:
         with TemporaryDirectory() as directory:
             root = Path(directory)
@@ -88,6 +118,47 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual(pinned_state, f"{agy_home}|{explicit_state}")
 
+    def test_grok_login_writes_a_0600_account_file(self) -> None:
+        from intake.grok_auth import login as grok_login
+
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / "auth.json"
+            captured: dict[str, object] = {}
+
+            class FakeProc:
+                returncode = 0
+                args = ("docker", "run")
+
+                def __init__(self, args: list[str]) -> None:
+                    captured["args"] = args
+                    mount = next(
+                        item for item in args if item.endswith(":/work")
+                    ).removesuffix(":/work")
+                    (Path(mount) / "auth.json").write_text('{"token":"fixture"}\n')
+
+                def poll(self) -> int:
+                    return 0
+
+                def wait(self, timeout: float | None = None) -> int:
+                    return 0
+
+                def terminate(self) -> None:
+                    return None
+
+            with (
+                patch(
+                    "intake.grok_auth.ensure_auth_image", return_value="grok-auth:2.0.25"
+                ),
+                patch("intake.grok_auth.subprocess.Popen", side_effect=FakeProc),
+            ):
+                grok_login(output)
+
+            self.assertEqual(output.read_text(), '{"token":"fixture"}\n')
+            self.assertEqual(output.stat().st_mode & 0o777, 0o600)
+            inner = str(list(captured["args"])[-1])  # type: ignore[arg-type]
+            self.assertIn("grok login --device-auth", inner)
+            self.assertIn(f"chown {os.getuid()}:{os.getgid()} /work/auth.json", inner)
+
     def test_agy_login_restores_host_ownership_and_writes_0600_archive(self) -> None:
         with TemporaryDirectory() as directory:
             output = Path(directory) / "auth.tar"
@@ -153,6 +224,25 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
             )
         )
         self.assertIn("evidence unavailable", caught.exception.__notes__[0])
+
+    async def test_setup_error_removes_the_grok_login(self) -> None:
+        agent = Mock(
+            spec=IntakeAgent,
+            host="grok",
+            expected="fixture",
+            checked=AsyncMock(side_effect=[None, RuntimeError("setup failed"), None]),
+            record=AsyncMock(),
+        )
+        env = AsyncMock()
+        with self.assertRaisesRegex(RuntimeError, "setup failed"):
+            await IntakeAgent.setup(agent, env)
+        self.assertTrue(
+            any(
+                "/root/intake-grok" in call.args[1]
+                for call in agent.checked.await_args_list
+                if len(call.args) > 1
+            )
+        )
 
     async def run_trial(
         self, author_result: SimpleNamespace | Exception, failing_command: str

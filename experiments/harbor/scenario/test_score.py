@@ -57,3 +57,39 @@ class ScopeTest(unittest.TestCase):
         self.assertTrue(approved(features, ticket))
         self.assertFalse(approved({path: b"edited"}, ticket))
         self.assertFalse(approved(features, "other-ticket.md"))
+
+    def test_grok_gate_accepts_the_cursor_runtime_author(self) -> None:
+        path, ticket = "features/demo.feature", ".project/tickets/a/ticket.md"
+        features = {path: b"Feature: demo"}
+        digest = hashlib.sha256(features[path]).hexdigest()
+        receipt = {"id": "a", "features": {path: digest}}
+        records = {
+            "a": {
+                "state": "completed",
+                "review_identity": {
+                    "ticket_path": ticket,
+                    "review_kind": "scenario-gate",
+                    "targets": [{"path": path, "digest": digest}],
+                },
+                "result": {
+                    "data": {
+                        "status": "approved",
+                        "actual_reviewer": "claude",
+                        "author_agent": "cursor",
+                        "independence": "cross-agent",
+                        "confirmed_reviewer_model": {"model": "test"},
+                    }
+                },
+            }
+        }
+        self.assertTrue(
+            check_receipt(
+                receipt, records, features, ticket, "grok", {"claude": "test"}
+            )
+        )
+        records["a"]["result"]["data"]["author_agent"] = "codex"
+        self.assertFalse(
+            check_receipt(
+                receipt, records, features, ticket, "grok", {"claude": "test"}
+            )
+        )

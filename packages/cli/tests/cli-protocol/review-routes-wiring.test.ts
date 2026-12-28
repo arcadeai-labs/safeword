@@ -145,6 +145,46 @@ describe('review routes CLI wiring', () => {
     });
   });
 
+  it('configures Grok authors without offering Grok as a reviewer CLI', async () => {
+    const root = createTemporaryDirectory();
+    directories.push(root);
+    vi.stubEnv('XDG_CONFIG_HOME', nodePath.join(root, 'profile'));
+    const set = await invoke(root, [
+      'review',
+      'routes',
+      'set',
+      '--scope',
+      'project',
+      '--author',
+      'grok',
+      '--route',
+      'codex',
+    ]);
+    expect(set).toMatchObject({
+      state: 'changed',
+      data: { author: 'grok', routes: [{ reviewer: 'codex', independence: 'cross-agent' }] },
+    });
+    expect(await invoke(root, ['review', 'routes', 'list', '--author', 'grok'])).toMatchObject({
+      data: { source: 'project', routes: [{ reviewer: 'codex' }] },
+    });
+    expect(
+      await invoke(root, [
+        'review',
+        'routes',
+        'set',
+        '--scope',
+        'project',
+        '--author',
+        'grok',
+        '--route',
+        'grok',
+      ]),
+    ).toMatchObject({ state: 'failed' });
+    expect(
+      await invoke(root, ['review', 'routes', 'reset', '--scope', 'project', '--author', 'grok']),
+    ).toMatchObject({ state: 'changed' });
+  });
+
   it('configures Cursor authors without offering Cursor as a reviewer CLI', async () => {
     const root = createTemporaryDirectory();
     directories.push(root);
@@ -308,6 +348,7 @@ describe('review routes CLI wiring', () => {
       'cursor',
       'opencode',
       'antigravity',
+      'grok',
     ]);
 
     const human = await invokeHuman(root, ['review', 'routes', 'list']);
@@ -316,6 +357,7 @@ describe('review routes CLI wiring', () => {
     expect(human).toContain('cursor review routes');
     expect(human).toContain('opencode review routes');
     expect(human).toContain('antigravity review routes');
+    expect(human).toContain('grok review routes');
   });
 
   it('rejects an author that is not a review agent', async () => {
@@ -325,7 +367,7 @@ describe('review routes CLI wiring', () => {
     const listed = await invoke(root, ['review', 'routes', 'list', '--author', 'gemini']);
     expect(listed).toMatchObject({ state: 'failed' });
     expect((listed.errors as { message: string }[])[0]?.message).toContain(
-      'Provide --author as claude, codex, cursor, opencode, or antigravity.',
+      'Provide --author as claude, codex, cursor, opencode, antigravity, or grok.',
     );
   });
 

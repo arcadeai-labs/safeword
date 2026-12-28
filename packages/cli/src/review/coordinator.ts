@@ -398,6 +398,7 @@ function agentName(agent: SupportedReviewAuthor): string {
   if (agent === 'opencode') return 'OpenCode';
   if (agent === 'antigravity') return 'Antigravity';
   if (agent === 'cursor') return 'Cursor';
+  if (agent === 'grok') return 'Grok Build';
   return 'Claude';
 }
 
@@ -1961,7 +1962,7 @@ async function runReviewCore(input: ReviewRunInput): Promise<CliResult> {
   const ranked = selectRankedReview(input, routes.author, configuredRoutes);
   if (ranked !== undefined)
     return runRankedRoutes({ input, author: routes.author, policy, ...ranked });
-  if (routes.author === 'cursor' || routes.author === 'antigravity')
+  if (['cursor', 'antigravity', 'grok'].includes(routes.author))
     return unsupportedAuthorResult({ author, policy });
   const reviewer = routes.preferred;
   const primaryModel = readPrimaryReviewerModel(input.cwd, reviewer);
@@ -2126,7 +2127,7 @@ function rankedRoutes(
   configured: readonly ReviewRoute[] | undefined,
   planning: boolean,
 ): readonly ReviewRoute[] | undefined {
-  if (configured || (!planning && author !== 'antigravity')) return configured;
+  if (configured || (!planning && author !== 'antigravity' && author !== 'grok')) return configured;
   return builtInReviewRoutes(cwd, author);
 }
 

@@ -18,16 +18,18 @@ from .agy_auth import (
     AntigravityArtifact,
     validate_antigravity_artifact,
 )
+from .grok_auth import DEFAULT_GROK_AUTH, GrokArtifact, validate_grok_artifact
 from .decisions import policy as decision_policy
 
 HERE = Path(__file__).resolve().parent
 HARBOR = HERE.parent
-HOSTS = ("claude", "codex", "antigravity")
-HOST_CHOICES = (*HOSTS, "agy")
+HOSTS = ("claude", "codex", "antigravity", "grok")
+HOST_CHOICES = (*HOSTS, "agy", "grok-build")
+HOST_ALIASES = {"agy": "antigravity", "grok-build": "grok"}
 
 
 def normalize_host(host: str) -> str:
-    canonical = "antigravity" if host == "agy" else host
+    canonical = HOST_ALIASES.get(host, host)
     if canonical not in HOSTS:
         raise ValueError(f"Unsupported Harbor host: {host}")
     return canonical
@@ -69,6 +71,7 @@ class ComparisonSnapshot(TypedDict):
     versions: dict[str, str]
     pricing: ModelPricing
     antigravity_release: NotRequired[dict[str, AntigravityArtifact]]
+    grok_release: NotRequired[dict[str, GrokArtifact]]
 
 
 def document(path: Path) -> Any:
@@ -143,10 +146,13 @@ def materialize_fixture(
     required_hosts = ["claude", "codex"]
     if "antigravity" in snapshot["versions"] or "antigravity" in snapshot["models"]:
         required_hosts.append("antigravity")
+    if "grok" in snapshot["versions"] or "grok" in snapshot["models"]:
+        required_hosts.append("grok")
     arg_names = {
         "claude": "CLAUDE_VERSION",
         "codex": "CODEX_VERSION",
         "antigravity": "AGY_VERSION",
+        "grok": "GROK_VERSION",
     }
     for host in required_hosts:
         version = snapshot["versions"][host]
@@ -168,6 +174,21 @@ def materialize_fixture(
             ("AGY_AMD64_SHA512", amd64["sha512"]),
             ("AGY_ARM64_URL", arm64["url"]),
             ("AGY_ARM64_SHA512", arm64["sha512"]),
+        ):
+            text = pin_dockerfile_arg(text, arg_name, value)
+    if "grok" in required_hosts:
+        release = snapshot.get("grok_release")
+        if not isinstance(release, dict):
+            raise ValueError(
+                "Comparison snapshot with grok must include pinned grok_release Linux artifacts"
+            )
+        amd64 = validate_grok_artifact("linux_amd64", release.get("linux_amd64"))
+        arm64 = validate_grok_artifact("linux_arm64", release.get("linux_arm64"))
+        for arg_name, value in (
+            ("GROK_AMD64_URL", amd64["url"]),
+            ("GROK_AMD64_SHA256", amd64["sha256"]),
+            ("GROK_ARM64_URL", arm64["url"]),
+            ("GROK_ARM64_SHA256", arm64["sha256"]),
         ):
             text = pin_dockerfile_arg(text, arg_name, value)
     dockerfile.write_text(text)
@@ -243,6 +264,73 @@ def package_antigravity_plugin(repo: Path, sha: str, bundle: Path) -> None:
                     tar.addfile(info)
 
 
+def package_grok_plugin(repo: Path, sha: str, bundle: Path) -> None:
+    """Build and append the Grok Build profile plugins for revision sha into bundle.tar."""
+    with TemporaryDirectory(prefix="harbor-grok-plugin-") as temp:
+        root = Path(temp)
+        checkout = root / "checkout"
+        checkout.mkdir()
+        with subprocess.Popen(
+            ["git", "archive", sha, "package.json", "packages/cli"],
+            cwd=repo,
+            stdout=subprocess.PIPE,
+        ) as archive:
+            assert archive.stdout is not None
+            with tarfile.open(fileobj=archive.stdout, mode="r|*") as stream:
+                stream.extractall(checkout, filter="data")
+            if archive.wait() != 0:
+                raise RuntimeError(f"Could not archive packages/cli from {sha}")
+        for rel in ("node_modules", "packages/cli/node_modules"):
+            source = repo / rel
+            target = checkout / rel
+            if source.exists() and not target.exists():
+                target.symlink_to(source)
+        cli_dir = checkout / "packages/cli"
+        dev = str(repo / "scripts/dev")
+        subprocess.run(
+            [dev, "bun", "scripts/build-antigravity-runtime.ts"],
+            cwd=cli_dir,
+            check=True,
+        )
+        subprocess.run(
+            [
+                dev,
+                "bun",
+                "scripts/generate-cursor-plugin.ts",
+                "--grok-cli",
+                "--output",
+                "dist/grok-extension",
+                "--core-output",
+                "dist/grok-core",
+            ],
+            cwd=cli_dir,
+            check=True,
+        )
+        rendered = root / "grok-plugin"
+        rendered.mkdir()
+        shutil.copyfile(cli_dir / "package.json", rendered / "package.json")
+        shutil.copytree(cli_dir / "templates", rendered / "templates")
+        shutil.copytree(cli_dir / "dist/grok-core", rendered / "dist/grok-core")
+        shutil.copytree(cli_dir / "dist/grok-extension", rendered / "dist/grok-extension")
+        runtime = rendered / "runtime"
+        runtime.mkdir()
+        shutil.copyfile(cli_dir / "dist/runtime/cli.js", runtime / "cli.js")
+        with tarfile.open(bundle, "a") as tar:
+            for item in sorted(rendered.rglob("*")):
+                rel_path = item.relative_to(rendered).as_posix()
+                info = tar.gettarinfo(str(item), arcname=f"grok-plugin/{rel_path}")
+                info.uid = 0
+                info.gid = 0
+                info.uname = ""
+                info.gname = ""
+                info.mtime = 0
+                if item.is_file():
+                    with item.open("rb") as data:
+                        tar.addfile(info, data)
+                else:
+                    tar.addfile(info)
+
+
 def prepare(directory: Path, comparison: Path, revision: str, task: str) -> None:
     directory.parent.mkdir(parents=True, exist_ok=True)
     if directory.exists():
@@ -267,6 +355,8 @@ def prepare(directory: Path, comparison: Path, revision: str, task: str) -> None
             )
         if "antigravity" in snapshot["models"]:
             package_antigravity_plugin(Path(repo), sha, bundle)
+        if "grok" in snapshot["models"]:
+            package_grok_plugin(Path(repo), sha, bundle)
         with bundle.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
         write_json(
@@ -294,6 +384,8 @@ def launch(
         hint = (
             "; re-run resolve_comparison.py with --antigravity or --antigravity-model"
             if host == "antigravity"
+            else "; re-run resolve_comparison.py with --grok or --grok-model"
+            if host == "grok"
             else ""
         )
         raise ValueError(f"Comparison snapshot does not include {host}{hint}")
@@ -312,6 +404,16 @@ def launch(
                 f"Missing Antigravity auth archive at {candidate}; run 'uv run --locked python -m intake.agy_auth login' once or set SAFEWORD_EVAL_AGY_AUTH"
             )
         agy_auth = candidate.resolve(strict=True)
+    grok_auth = None
+    if host == "grok":
+        candidate = Path(
+            os.environ.get("SAFEWORD_EVAL_GROK_AUTH") or DEFAULT_GROK_AUTH
+        ).expanduser()
+        if not candidate.is_file():
+            raise FileNotFoundError(
+                f"Missing Grok auth file at {candidate}; run 'uv run --locked python -m intake.grok_auth login' once or set SAFEWORD_EVAL_GROK_AUTH"
+            )
+        grok_auth = candidate.resolve(strict=True)
     if not os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"):
         raise ValueError("Export CLAUDE_CODE_OAUTH_TOKEN for the local Claude account")
     answer_key = Path(
@@ -331,6 +433,7 @@ def launch(
         ASSESS_HOST=host,
         SAFEWORD_EVAL_CODEX_REVIEW_AUTH=str(auth),
         **({"SAFEWORD_EVAL_AGY_AUTH": str(agy_auth)} if agy_auth else {}),
+        **({"SAFEWORD_EVAL_GROK_AUTH": str(grok_auth)} if grok_auth else {}),
         ASSESS_BUDGET=str(budget),
         SAFEWORD_EVAL_TASK=policy,
         SAFEWORD_EVAL_ANSWER_KEY=str(answer_key),

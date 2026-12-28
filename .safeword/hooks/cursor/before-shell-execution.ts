@@ -43,7 +43,7 @@ function boundShellWrite(input: CursorShellInput, command: string): boolean {
   });
   const identity = resolveRunIdentity(
     { conversation_id: input.conversation_id },
-    { runtime: 'cursor' },
+    { runtime: cursorPluginRuntime() },
   );
   const ticket = readSessionActiveTicket(project, identity);
   return awaitsIntakeApproval(project, ticket);

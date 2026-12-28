@@ -314,6 +314,76 @@ class IntakeRunnerTest(unittest.TestCase):
             "combined_cap",
         )
 
+    def test_prepare_with_grok_packages_plugins_and_normalizes_grok_build_alias(
+        self,
+    ) -> None:
+        import tarfile
+
+        from intake.run import normalize_host
+
+        self.assertEqual(normalize_host("grok"), "grok")
+        self.assertEqual(normalize_host("grok-build"), "grok")
+        amd64_url = "https://x.ai/cli/unified/agent-host-2.0.25-linux-x86_64"
+        arm64_url = "https://x.ai/cli/unified/agent-host-2.0.25-linux-aarch64"
+        snapshot: ComparisonSnapshot = {
+            "models": {
+                "claude": "claude-test",
+                "codex": "codex-test",
+                "grok": "grok-4.6",
+            },
+            "versions": {"claude": "1.2.3", "codex": "4.5.6", "grok": "2.0.25"},
+            "pricing": {
+                "models": {"claude-test": {}, "codex-test": {}, "grok-4.6": {}}
+            },
+            "grok_release": {
+                "linux_amd64": {"url": amd64_url, "sha256": "a" * 64},
+                "linux_arm64": {"url": arm64_url, "sha256": "b" * 64},
+            },
+        }
+        snapshot_file = self.root / "grok-comparison.json"
+        write_json(snapshot_file, snapshot)
+        output = self.root / "grok-run"
+        prepare(output, snapshot_file, "HEAD", "csv")
+        docker = (output / "fixture/environment/Dockerfile").read_text()
+        self.assertIn("ARG GROK_VERSION=2.0.25", docker)
+        self.assertIn(f"ARG GROK_AMD64_URL={amd64_url}", docker)
+        self.assertIn(f"ARG GROK_ARM64_URL={arm64_url}", docker)
+        self.assertIn(f"ARG GROK_AMD64_SHA256={'a' * 64}", docker)
+        self.assertIn(f"ARG GROK_ARM64_SHA256={'b' * 64}", docker)
+        self.assertNotIn("install.sh", docker)
+        with tarfile.open(output / "bundle.tar") as bundle:
+            for path in (
+                "grok-plugin/package.json",
+                "grok-plugin/runtime/cli.js",
+                "grok-plugin/templates/SAFEWORD.md",
+                "grok-plugin/dist/grok-core/skills/bdd/SKILL.md",
+                "grok-plugin/dist/grok-extension/.cursor-plugin/plugin.json",
+            ):
+                self.assertTrue(bundle.getmember(path).isfile())
+
+        two_host_run = self.root / "two-host-grok-run"
+        two_host_run.mkdir()
+        write_json(two_host_run / "comparison.json", self.snapshot)
+        with self.assertRaisesRegex(ValueError, "--grok"):
+            launch(two_host_run, "grok", "intake-csv-keep", 3)
+
+        codex_auth = self.root / "codex-auth.json"
+        codex_auth.write_text("{}")
+        missing_grok_auth = self.root / "missing-grok-auth.json"
+        with (
+            patch.dict(
+                os.environ,
+                {
+                    "SAFEWORD_EVAL_CODEX_REVIEW_AUTH": str(codex_auth),
+                    "SAFEWORD_EVAL_GROK_AUTH": "",
+                    "CLAUDE_CODE_OAUTH_TOKEN": "token",
+                },
+            ),
+            patch("intake.run.DEFAULT_GROK_AUTH", missing_grok_auth),
+            self.assertRaisesRegex(FileNotFoundError, "intake.grok_auth login"),
+        ):
+            launch(output, "grok-build", "intake-csv-keep", 3)
+
     def test_prepare_with_antigravity_packages_plugin_and_normalizes_agy_alias(
         self,
     ) -> None:

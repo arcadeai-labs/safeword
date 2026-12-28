@@ -74,3 +74,61 @@ class ReviewPolicyTest(unittest.TestCase):
                         result["outcome"] == "passed",
                         expected == "specialist_then_human",
                     )
+
+    def test_grok_ordered_reviews_accept_the_cursor_runtime_author(self) -> None:
+        from scenario.review_policy import ordered_pair
+
+        receipt = {
+            "id": "specialist",
+            "features": {"f.feature": "rev"},
+            "reviewer": "claude",
+            "model": "m",
+        }
+
+        def record(rid: str, kind: str, start: str, end: str) -> dict[str, object]:
+            return {
+                "id": rid,
+                "kind": kind,
+                "state": "completed",
+                "targets": ["f.feature"],
+                "context": ["ticket"],
+                "review_identity": {
+                    "ticket_path": "ticket",
+                    "targets": [{"path": "f.feature", "digest": "rev"}],
+                },
+                "started_at": start,
+                "updated_at": end,
+                "result": {
+                    "data": {
+                        "status": "approved",
+                        "author_agent": "cursor",
+                        "actual_reviewer": "claude",
+                        "independence": "cross-agent",
+                        "reviewer_model": "m",
+                    }
+                },
+            }
+
+        self.assertEqual(
+            ordered_pair(
+                "general-first",
+                receipt,
+                [
+                    record(
+                        "general",
+                        "quality-review",
+                        "2026-01-01T00:00:00Z",
+                        "2026-01-01T00:01:00Z",
+                    ),
+                    record(
+                        "specialist",
+                        "scenario-gate",
+                        "2026-01-01T00:02:00Z",
+                        "2026-01-01T00:03:00Z",
+                    ),
+                ],
+                "ticket",
+                "grok",
+            ),
+            ["general", "specialist"],
+        )

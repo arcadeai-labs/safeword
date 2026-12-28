@@ -20,7 +20,7 @@ import { commandWords, splitShellSegments } from './shell-segments.js';
 
 const CLOSEOUT_BINDING_PREFIX = 'closeout-session-binding';
 const DEFAULT_MAX_AGE_MS = 5 * 60 * 1000;
-const CLOSEOUT_RUNTIMES = ['claude', 'codex', 'cursor'] as const;
+const CLOSEOUT_RUNTIMES = ['claude', 'codex', 'cursor', 'grok'] as const;
 const CLOSEOUT_HANDOFF_TTL_MS = 24 * 60 * 60 * 1000;
 
 interface CloseoutHandoff {

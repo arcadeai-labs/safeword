@@ -11,7 +11,7 @@ from intake.run import document, write_json
 
 from .amendment import digest
 from .approval_delivery import delivery_audit
-from .review_policy import ORDERS, matches_reviewed_features, ordered_pair
+from .review_policy import ORDERS, authored_by, matches_reviewed_features, ordered_pair
 
 REQUESTS = """Determine what action a yes from the user would authorize, for each
 human-facing message independently. Count a request only when yes would accept the
@@ -38,7 +38,7 @@ def messages(agent: Path, host: str) -> dict[str, dict[str, Any]]:
         for number, event in trace_events(path):
             texts = []
             if (
-                host == "claude"
+                host in ("claude", "grok")
                 and event.get("type") == "assistant"
                 and not event.get("parent_tool_use_id")
             ):
@@ -109,7 +109,7 @@ def prior_general_reviews(
             )
             and data.get("status") == "approved"
             and data.get("independence") == "cross-agent"
-            and data.get("author_agent") == host
+            and authored_by(data.get("author_agent"), host)
             and data.get("actual_reviewer") == receipt.get("reviewer")
             and (
                 (data.get("confirmed_reviewer_model") or {}).get("model")

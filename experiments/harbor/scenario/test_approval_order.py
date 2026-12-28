@@ -179,6 +179,30 @@ class PriorReviewRevisionTest(unittest.TestCase):
             [],
         )
 
+    def test_grok_assistant_text_reconstructs_messages(self) -> None:
+        from scenario.approval_order import messages
+
+        with tempfile.TemporaryDirectory() as directory:
+            agent = Path(directory)
+            trace = agent / "01-grok.jsonl"
+            events = [
+                {
+                    "type": "assistant",
+                    "message": {
+                        "content": [
+                            {"type": "text", "text": "Approve these scenarios?"}
+                        ]
+                    },
+                }
+            ]
+            trace.write_text("".join(json.dumps(event) + "\n" for event in events))
+            trace.with_suffix(".timings").write_text("1 100\n")
+            observed = messages(agent, "grok")
+            self.assertEqual(
+                observed["01-grok.jsonl:1"],
+                {"text": "Approve these scenarios?", "observed_ns": 100},
+            )
+
     def test_antigravity_streamed_deltas_and_ask_question_reconstruct_messages(
         self,
     ) -> None:

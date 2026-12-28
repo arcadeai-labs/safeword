@@ -312,6 +312,77 @@ console.log(JSON.stringify({type:'turn.completed',usage:JSON.parse(process.env.S
   assert.equal(receipts().at(-1).unpriced, true);
 });
 
+test('Grok prices uncached input and cache reads, including the long-context tier', t => {
+  const grokModel = 'grok-4.6';
+  assert.equal(
+    priceUsage(pricing, 'grok', grokModel, {
+      input_tokens: 1000,
+      output_tokens: 100,
+      cache_read_input_tokens: 400,
+    }),
+    (1000 * 2 + 400 * 0.5 + 100 * 6) / 1_000_000,
+  );
+  assert.equal(
+    priceUsage(pricing, 'grok', grokModel, {
+      input_tokens: 200_000,
+      output_tokens: 10,
+      cache_read_input_tokens: 1,
+    }),
+    (200_000 * 2 * 2 + 1 * 0.5 * 2 + 10 * 6 * 2) / 1_000_000,
+  );
+
+  const logs = mkdtempSync(join(tmpdir(), 'harbor-grok-author-'));
+  t.after(() => rmSync(logs, { recursive: true, force: true }));
+  const comparison = join(logs, 'comparison.json');
+  saveJson(comparison, { pricing, models: { grok: grokModel } });
+  const trace = join(logs, 'trace.jsonl');
+  const supervisor = join(__dirname, 'supervise-grok.mjs');
+  writeFileSync(
+    trace,
+    [
+      {
+        type: 'system',
+        subtype: 'init',
+        session_id: 's1',
+        model: grokModel,
+      },
+      {
+        type: 'assistant',
+        message: {
+          id: 'msg_0',
+          model: grokModel,
+          usage: {
+            input_tokens: 100_000,
+            output_tokens: 10_000,
+            cache_read_input_tokens: 0,
+          },
+        },
+      },
+      {
+        type: 'result',
+        subtype: 'success',
+        is_error: false,
+        session_id: 's1',
+        result: 'Turn 1',
+        usage: {
+          input_tokens: 100_000,
+          output_tokens: 10_000,
+          cache_read_input_tokens: 0,
+        },
+      },
+    ]
+      .map(event => JSON.stringify(event))
+      .join('\n') + '\n',
+  );
+  const turn = spawnSync(
+    process.execPath,
+    [supervisor, 'cat ' + JSON.stringify(trace), '5', comparison, '3', grokModel],
+    { encoding: 'utf8', timeout: 8000 },
+  );
+  assert.equal(turn.status, 0, turn.stderr);
+  assert.ok(Math.abs(trialSpend(logs) - 0.26) < 1e-12);
+});
+
 test('Antigravity prices uncached input and cache_read_tokens and reconciles cumulative sessions across resumes', t => {
   const agyModel = 'gemini-4-carbon-medium';
   assert.equal(
