@@ -160,17 +160,16 @@ Blog posts, tweets, marketing, and "I remember reading…" don't count for any t
 
 Read the matching guide when its trigger fires. For a feature ledger, go directly to **Test Definitions** in the planning guide. For proof scope, use **Planning and review** in the testing guide.
 
-| Trigger                                                             | Guide                                            |
-| ------------------------------------------------------------------- | ------------------------------------------------ |
-| Starting a feature/task OR writing specs/test-definitions           | `./.safeword/guides/planning-guide.md`           |
-| Choosing proof scope during planning, doing TDD, or a test failing  | `./.safeword/guides/testing-guide.md`            |
-| Deciding when a check runs (smoke, live, or release)                | `./.safeword/guides/verification-lanes-guide.md` |
-| Building or evaluating an AI/LLM feature                            | `./.safeword/guides/llm-evals-guide.md`          |
-| Making a significant structural/shared-contract decision or ADR     | `./.safeword/guides/architecture-guide.md`       |
-| Changing data contracts, ownership, lifecycle, or cross-system flow | `./.safeword/guides/data-architecture-guide.md`  |
-| Writing or updating CLAUDE.md, AGENTS.md, rules, or learnings       | `./.safeword/guides/context-files-guide.md`      |
-| Hit the same bug repeatedly or discovered an undocumented gotcha    | `./.safeword/guides/learning-extraction.md`      |
-| Process hanging, port in use, or zombie process suspected           | `./.safeword/guides/zombie-process-cleanup.md`   |
+| Trigger                                                                | Guide                                           |
+| ---------------------------------------------------------------------- | ----------------------------------------------- |
+| Starting a feature/task OR writing specs/test-definitions              | `./.safeword/guides/planning-guide.md`          |
+| Choosing proof scope, test cadence/lanes, doing TDD, or a test failing | `./.safeword/guides/testing-guide.md`           |
+| Building or evaluating an AI/LLM feature                               | `./.safeword/guides/llm-evals-guide.md`         |
+| Making a significant structural/shared-contract decision or ADR        | `./.safeword/guides/architecture-guide.md`      |
+| Changing data contracts, ownership, lifecycle, or cross-system flow    | `./.safeword/guides/data-architecture-guide.md` |
+| Writing or updating CLAUDE.md, AGENTS.md, rules, or learnings          | `./.safeword/guides/context-files-guide.md`     |
+| Hit the same bug repeatedly or discovered an undocumented gotcha       | `./.safeword/guides/learning-extraction.md`     |
+| Process hanging, port in use, or zombie process suspected              | `./.safeword/guides/zombie-process-cleanup.md`  |
 
 ---
 

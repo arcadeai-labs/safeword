@@ -620,7 +620,7 @@ export type DraftPoster = (draft: SpooledDraft) => Promise<{ issue: number | str
 /**
  * The agent filing seam (PATH B), as an EXECUTABLE REFERENCE-SPEC. In production the
  * cloud subagent files by reading the spool and calling its GitHub MCP directly,
- * guided by `guides/self-report-filing.md` — there is deliberately NO code caller
+ * guided by `guides/retro.md` — there is deliberately NO code caller
  * here (an LLM's MCP calls aren't a TS function). This function pins the contract
  * that guide describes in prose, so it can be tested: read the session spool, post
  * each draft's code-assembled body VERBATIM through `post` (mocked in tests), then
