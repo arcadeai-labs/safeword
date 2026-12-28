@@ -2,8 +2,8 @@
 id: HBADW4
 slug: keep-approval-when-logging
 type: task
-phase: verify
-status: in_progress
+phase: done
+status: done
 created: 2026-12-27T22:08:45.850Z
 last_modified: 2026-12-27T22:08:45.850Z
 scope:
@@ -70,3 +70,5 @@ done_when:
 - 2026-12-27T23:46Z Three broken versions of the new fix each failed a test: ignoring `phase`, leaving the delivery checklist on the exact comparison, and not comparing the ticket by meaning. Both walkthroughs passed again, and 3.0.4 now reads the same unedited review as approved. After a log entry 3.0.4 still says stale, so this repo's stamps get the benefit once its released Safeword is updated.
 - 2026-12-27T23:46:56.212Z Phase: implement → verify
 - 2026-12-28T02:06Z Codex approved the final version (review `0b5f58b2-d6e5-4208-91bf-8175b384f3e9`) and its stamp was accepted. The fix is in `5ffc7f51a2`. Results are in `verify.md`, including one OpenCode test that times out on this Mac with and without the fix.
+- 2026-12-28T14:57Z GitHub passed pull request 101 at `e87c42fca2`, including that OpenCode test. The user gave the go-ahead to close this, mark the pull request Ready and merge it once the checks pass.
+- 2026-12-28T14:58:00.139Z Phase: verify → done
