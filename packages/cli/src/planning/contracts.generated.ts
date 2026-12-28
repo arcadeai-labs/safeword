@@ -41,7 +41,7 @@ export const PLANNING_CONTRACTS = {
 export const PLANNING_AUTHOR_COPIES = {
   "product-plan": {
     "relativePath": "templates/skills/bdd/DISCOVERY.md",
-    "sha256": "5cb608b78dcbc84e4199a0b539e1657b423553a9ca9fe7c1a1c03f70279af42d"
+    "sha256": "f11fd98665062196f6a88a267dd9c5cc60aaaa6b2f4d44eb5d1339ef0aea95ec"
   },
   "plan-implementation": {
     "relativePath": "templates/skills/bdd/PLAN_IMPLEMENTATION.md",

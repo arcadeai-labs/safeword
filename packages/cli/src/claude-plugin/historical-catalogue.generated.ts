@@ -10,7 +10,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/audit/SKILL.md':
         '6c490ec887d494737febf34bf58b78cc3b06aeba8a34519fc4b8e898b2e7ec03',
       '.claude/skills/bdd/DISCOVERY.md':
-        '5cb608b78dcbc84e4199a0b539e1657b423553a9ca9fe7c1a1c03f70279af42d',
+        'f11fd98665062196f6a88a267dd9c5cc60aaaa6b2f4d44eb5d1339ef0aea95ec',
       '.claude/skills/bdd/DONE.md':
         'bef2813c257d1584c3e2f9d5a9545a6d52ac04f3705faef889d33bc550fa7786',
       '.claude/skills/bdd/PLAN_EXECUTION.md':

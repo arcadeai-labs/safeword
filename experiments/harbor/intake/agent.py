@@ -203,6 +203,10 @@ class IntakeAgent(BaseAgent):
                         env,
                         f"codex plugin marketplace add {BASE}/bundle && codex plugin add safeword@safeword",
                     )
+                await self.checked(
+                    env,
+                    f"node -e 'const fs=require(\"node:fs\"),p=\"/app/.safeword/config.json\",c=JSON.parse(fs.readFileSync(p,\"utf8\"));c.installAgents={json.dumps(self.host)};fs.writeFileSync(p,JSON.stringify(c,null,2)+\"\\n\");'",
+                )
             await env.upload_file(
                 self.bundle / "comparison.json", f"{LOG}/comparison.json"
             )

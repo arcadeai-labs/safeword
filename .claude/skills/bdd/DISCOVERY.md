@@ -30,22 +30,30 @@ files via file-edit, patch, or shell tools.
    for the same actor, or partial output before an invalid input). For each
    choice, reuse the user's instruction, an accepted Rule, or an example that
    settles it.
-   **Apply the observable-divergence asking bar:** When a behavioral rule is
-   not settled by the user's request or existing code and two plausible choices
-   produce visibly different user-facing outcomes (such as reject/refuse vs.
-   replace/allow, or keep partial output vs. discard all), **stop and ask one
-   direct discriminating question** naming the concrete situation and viable
-   options before finalizing `spec.md`. Delegating technical mechanics (such as
-   command names, flags, file format, or storage location) authorizes choosing
-   those mechanics directly—it **never** delegates an unsettled user-facing
-   domain policy, so never bury a domain collision, overlap, or partial-failure
-   choice under `Assumptions`. If the user explicitly delegated a product
-   tradeoff itself, invoke the figure-it-out skill when plausible options have
-   materially different consequences, then record the decision and why. Choose
-   routine delegated details directly. If a consequential choice depends on a
-   preference only the user can supply, invoke the elicit skill (or ask one
-   direct PM-style question) about that tradeoff. Apply the answer to this
-   choice, including a reply that delegates it to you.
+   **Apply the observable-divergence asking bar:** When a primary user-owned
+   domain outcome is not settled by the user's request or existing code and two
+   plausible policies produce visibly different user-facing outcomes (such as
+   reject/refuse vs. replace/allow, which active record draws down first when
+   multiple qualify, or keep partial output vs. discard all), **stop and ask
+   one direct discriminating question** naming the concrete situation and
+   viable options before finalizing `spec.md`. Once the user states that
+   primary domain policy, **do not pause to ask about standard boundary
+   conventions** inside it (such as half-open `[start, end)` intervals so
+   back-to-back time ranges do not overlap, deterministic tie-breakers, date
+   boundary inclusivity, whitespace trimming, exit codes, or error
+   wording)—adopt the standard industry convention, state it explicitly under
+   `Assumptions`, and proceed without asking. Delegating technical mechanics
+   (such as command names, flags, file format, or storage location) authorizes
+   choosing those mechanics directly—it **never** delegates an unsettled
+   primary domain policy, so never bury an unsettled primary collision,
+   overlap, or partial-failure policy under `Assumptions`. If the user
+   explicitly delegated a product tradeoff itself, invoke the figure-it-out
+   skill when plausible options have materially different consequences, then
+   record the decision and why. Choose routine delegated details directly. If a
+   consequential choice depends on a preference only the user can supply,
+   invoke the elicit skill (or ask one direct PM-style question) about that
+   tradeoff. Apply the answer to this choice, including a reply that delegates
+   it to you.
    Finish and confirm the Product Plan and scope. Name the changed behavior,
    preserved behavior, and observable done state. Resolve each JTBD persona
    against the configured personas file. Save `dimensions.md` with the agreed
