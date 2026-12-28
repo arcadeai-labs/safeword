@@ -1289,7 +1289,7 @@ if (isCanonicalTicketEdit) {
     );
     if (
       leavingReview &&
-      !['cursor', 'opencode'].includes(process.env.SAFEWORD_AGENT_RUNTIME ?? '') &&
+      !['cursor', 'opencode', 'antigravity'].includes(process.env.SAFEWORD_AGENT_RUNTIME ?? '') &&
       !satisfying?.skipReason &&
       claudeScenarioEvent({
         cwd: projectDirectory,

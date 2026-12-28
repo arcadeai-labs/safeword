@@ -323,6 +323,7 @@ function testSubprocessEnvironment(toolchain: NodeJS.ProcessEnv): NodeJS.Process
   const environment = { ...toolchain };
   delete environment.SAFEWORD_AGENT_RUNTIME;
   delete environment.CODEX_THREAD_ID;
+  delete environment.ANTIGRAVITY_CONVERSATION_ID;
   delete environment.CLAUDE_PROJECT_DIR;
   delete environment.CLAUDE_PLUGIN_ROOT;
   delete environment.SAFEWORD_PLUGIN_CLI;

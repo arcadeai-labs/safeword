@@ -321,6 +321,26 @@ describe('formatReviewStamp (write a stamp the gate will read — inverse of par
     ]);
   });
 
+  it('round-trips Antigravity self-review continuation provenance', () => {
+    const line = formatReviewStamp(
+      'FZTWG0:phase@plan-execution',
+      undefined,
+      undefined,
+      'antigravity',
+      'antigravity',
+      'degraded',
+    );
+
+    expect(parseReviewStamps(`ts session ${line}`)).toEqual([
+      {
+        scope: 'FZTWG0:phase@plan-execution',
+        author: 'antigravity',
+        reviewer: 'antigravity',
+        independence: 'degraded',
+      },
+    ]);
+  });
+
   it('round-trips through parseReviewStamps (real review)', () => {
     const scope = reviewScope('NMSD94', 'spec', hashArtifact('spec body'));
     const line = `2026-06-03T00:00:00Z sess ${formatReviewStamp(scope)}`;

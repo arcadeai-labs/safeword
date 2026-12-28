@@ -42,6 +42,7 @@ const AMBIENT_AGENT_KEYS = new Set([
   'SAFEWORD_PLUGIN_CLI',
   'SAFEWORD_AGENT_RUNTIME',
   'CODEX_THREAD_ID',
+  'ANTIGRAVITY_CONVERSATION_ID',
 ]);
 
 /** A host environment with no ambient agent session, launched in `launch`. */

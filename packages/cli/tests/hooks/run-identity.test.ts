@@ -118,6 +118,36 @@ describe('run identity normalization (WHFTDK)', () => {
     expect(getRunStorageKey(identity)).toBe('cursor-cursor-conversation');
   });
 
+  it('falls back to ANTIGRAVITY_CONVERSATION_ID as an Antigravity session when the payload omits session_id', () => {
+    const identity = resolveRunIdentity(
+      { turn_id: 'step-12' },
+      { runtime: 'antigravity', env: { ANTIGRAVITY_CONVERSATION_ID: 'agy-conv-1' } },
+    );
+
+    expect(identity).toEqual({
+      runtime: 'antigravity',
+      sessionKey: 'agy-conv-1',
+      turnKey: 'step-12',
+      source: 'ANTIGRAVITY_CONVERSATION_ID',
+    });
+    expect(getRunStorageKey(identity)).toBe('antigravity-agy-conv-1');
+  });
+
+  it('detects Antigravity from ANTIGRAVITY_CONVERSATION_ID while keeping explicit non-Antigravity runtimes isolated', () => {
+    const detected = resolveRunIdentity({}, { env: { ANTIGRAVITY_CONVERSATION_ID: 'agy-conv-2' } });
+    expect(detected.runtime).toBe('antigravity');
+    expect(detected.sessionKey).toBe('agy-conv-2');
+    expect(detected.turnKey).toBeNull();
+    expect(detected.source).toBe('ANTIGRAVITY_CONVERSATION_ID');
+
+    const isolated = resolveRunIdentity(
+      {},
+      { runtime: 'claude', env: { ANTIGRAVITY_CONVERSATION_ID: 'agy-conv-2' } },
+    );
+    expect(isolated.runtime).toBe('claude');
+    expect(isolated.sessionKey).toBeNull();
+  });
+
   it('keeps identical raw ids distinct by runtime when computing storage keys', () => {
     const rawId = 'same-id';
     const keys = [
@@ -125,12 +155,21 @@ describe('run identity normalization (WHFTDK)', () => {
       getRunStorageKey(resolveRunIdentity({ session_id: rawId }, { runtime: 'codex', env: {} })),
       getRunStorageKey(resolveRunIdentity({ session_id: rawId }, { runtime: 'opencode', env: {} })),
       getRunStorageKey(
+        resolveRunIdentity({ session_id: rawId }, { runtime: 'antigravity', env: {} }),
+      ),
+      getRunStorageKey(
         resolveRunIdentity({ conversation_id: rawId }, { runtime: 'cursor', env: {} }),
       ),
     ];
 
-    expect(new Set(keys).size).toBe(4);
-    expect(keys).toEqual(['claude-same-id', 'codex-same-id', 'opencode-same-id', 'cursor-same-id']);
+    expect(new Set(keys).size).toBe(5);
+    expect(keys).toEqual([
+      'claude-same-id',
+      'codex-same-id',
+      'opencode-same-id',
+      'antigravity-same-id',
+      'cursor-same-id',
+    ]);
   });
 
   it('reports unknown when no durable runtime identity is available', () => {

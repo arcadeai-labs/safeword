@@ -23,18 +23,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function isAuthorId(value: unknown): value is string {
+  return typeof value === 'string' && REVIEW_AUTHORS.has(value);
+}
+
+function isHeadlessReviewerId(value: unknown): value is string {
+  return typeof value === 'string' && REVIEW_AGENTS.has(value);
+}
+
 function reviewCoverage(data: Record<string, unknown>): ReviewCoverage {
   const author = data.author_agent;
   const reviewer = data.actual_reviewer;
-  if (
-    typeof author !== 'string' ||
-    !REVIEW_AUTHORS.has(author) ||
-    typeof reviewer !== 'string' ||
-    !REVIEW_AGENTS.has(reviewer)
-  ) {
-    return 'incomplete';
-  }
+  if (!isAuthorId(author) || !isAuthorId(reviewer)) return 'incomplete';
   if (data.independence === 'reduced') return 'reduced';
+  if (!isHeadlessReviewerId(reviewer)) return 'incomplete';
   if (data.independence === 'degraded' && reviewer === author) return 'standard';
   if (data.independence === 'cross-agent' && reviewer !== author) {
     return 'independent';
@@ -47,7 +49,7 @@ function reviewVerdict(data: Record<string, unknown>): ReviewVerdict | undefined
   if (!isRecord(output)) return undefined;
   if (
     typeof output.reviewer_agent !== 'string' ||
-    !REVIEW_AGENTS.has(output.reviewer_agent) ||
+    !REVIEW_AUTHORS.has(output.reviewer_agent) ||
     output.reviewer_agent !== data.actual_reviewer
   ) {
     return undefined;

@@ -102,6 +102,9 @@ function isInside(projectDirectory: string, path: string): boolean {
  * nor CLAUDE_PLUGIN_ROOT, yet the helper must still ask its own build (#7501).
  */
 function bundledPluginCli(moduleDirectory: string): string | undefined {
+  if (nodePath.basename(moduleDirectory) === 'runtime') {
+    return nodePath.join(moduleDirectory, 'cli.js');
+  }
   const hooks = nodePath.dirname(moduleDirectory);
   const runtime = nodePath.dirname(hooks);
   if (

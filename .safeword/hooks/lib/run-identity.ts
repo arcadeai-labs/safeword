@@ -87,6 +87,9 @@ function detectRuntime(
   if (nonEmptyString(env.CODEX_THREAD_ID) !== null) {
     return 'codex';
   }
+  if (nonEmptyString(env.ANTIGRAVITY_CONVERSATION_ID) !== null) {
+    return 'antigravity';
+  }
   return 'unknown';
 }
 
@@ -140,7 +143,22 @@ export function resolveRunIdentity(
     };
   }
 
-  if (runtime === 'opencode' || runtime === 'antigravity') {
+  if (runtime === 'antigravity') {
+    const session = firstString(
+      'input.session_id',
+      input.session_id,
+      'ANTIGRAVITY_CONVERSATION_ID',
+      env.ANTIGRAVITY_CONVERSATION_ID,
+    );
+    return {
+      runtime,
+      sessionKey: session?.value ?? null,
+      turnKey: nonEmptyString(input.turn_id),
+      source: session?.source ?? 'missing',
+    };
+  }
+
+  if (runtime === 'opencode') {
     const session = firstString('input.session_id', input.session_id);
     return {
       runtime,

@@ -118,6 +118,9 @@ console.log(JSON.stringify(clis.map(cli => cli.args.at(-1))));`,
     expect(trustedClisInstalledAt(plugin, 'runtime/hooks/lib')).toEqual([
       real(nodePath.join(plugin, 'runtime/cli.js')),
     ]);
+    expect(trustedClisInstalledAt(plugin, 'runtime')).toEqual([
+      real(nodePath.join(plugin, 'runtime/cli.js')),
+    ]);
   });
 
   it('answers nothing when the plugin it ships in has lost its CLI', () => {

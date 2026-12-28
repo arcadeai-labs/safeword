@@ -66,7 +66,7 @@ Options:
   --ticket <folder>         Select the ticket folder to stamp, e.g. ABC123-my-ticket
   --model <id>              Record the verified reviewer model
   --author-agent <agent>    Record claude, codex, cursor, opencode, or antigravity as author
-  --reviewer-agent <agent>  Record claude, codex, cursor, or opencode as reviewer
+  --reviewer-agent <agent>  Record claude, codex, cursor, opencode, or antigravity as reviewer
   --independence <level>    Record cross-agent, reduced, degraded, or none
   --review-id <id>          Verify the receipt and fill in phase review provenance
   --skip <reason>           Record a deliberate skip instead of a review
@@ -119,13 +119,16 @@ function bareName(value: string, label: string, example = ''): string {
   return value;
 }
 
+const REVIEW_AGENTS = ['claude', 'codex', 'cursor', 'opencode', 'antigravity'] as const;
+type ReviewAgent = (typeof REVIEW_AGENTS)[number];
+
 interface ParsedArguments {
   help: boolean;
   positional: string[];
   explicitTicket: string | undefined;
   reviewerModel: string | undefined;
-  authorAgent: 'claude' | 'codex' | 'cursor' | 'opencode' | 'antigravity' | undefined;
-  reviewerAgent: 'claude' | 'codex' | 'cursor' | 'opencode' | undefined;
+  authorAgent: ReviewAgent | undefined;
+  reviewerAgent: ReviewAgent | undefined;
   independence: 'cross-agent' | 'reduced' | 'degraded' | 'none' | undefined;
   reviewId: string | undefined;
   skipReason: string | undefined;
@@ -151,10 +154,8 @@ const VALUE_FLAGS = new Set([
 /** A coordinator review id: the uuid its job record is filed under. */
 const REVIEW_ID = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/iu;
 
-function isReviewer(
-  value: string | undefined,
-): value is NonNullable<ParsedArguments['reviewerAgent']> {
-  return value === 'claude' || value === 'codex' || value === 'cursor' || value === 'opencode';
+function isReviewAgent(value: string | undefined): value is ReviewAgent {
+  return REVIEW_AGENTS.some(agent => agent === value);
 }
 
 function parseArguments(argv: string[]): ParsedArguments {
@@ -162,8 +163,8 @@ function parseArguments(argv: string[]): ParsedArguments {
   const positional: string[] = [];
   let explicitTicket: string | undefined;
   let reviewerModel: string | undefined;
-  let authorAgent: 'claude' | 'codex' | 'cursor' | 'opencode' | 'antigravity' | undefined;
-  let reviewerAgent: 'claude' | 'codex' | 'cursor' | 'opencode' | undefined;
+  let authorAgent: ReviewAgent | undefined;
+  let reviewerAgent: ReviewAgent | undefined;
   let independence: 'cross-agent' | 'reduced' | 'degraded' | 'none' | undefined;
   let reviewId: string | undefined;
   let skipReason: string | undefined;
@@ -211,9 +212,8 @@ function parseArguments(argv: string[]): ParsedArguments {
         fail('--review-id must be the review_id the coordinator returned');
       reviewId = value;
     } else {
-      if (flag === '--author-agent' && value === 'antigravity') authorAgent = value;
-      else if (!isReviewer(value)) {
-        fail(`${flag} must be claude, codex, cursor, or opencode`);
+      if (!isReviewAgent(value)) {
+        fail(`${flag} must be claude, codex, cursor, opencode, or antigravity`);
       } else if (flag === '--author-agent') authorAgent = value;
       else reviewerAgent = value;
     }
@@ -250,8 +250,8 @@ if (receipt && options.positional[0] === '--phase' && options.skipReason === und
   if (gap) fail(gap);
   const { authorAgent, actualReviewer, independence } = receipt;
   if (
-    (!isReviewer(authorAgent) && authorAgent !== 'antigravity') ||
-    !isReviewer(actualReviewer) ||
+    !isReviewAgent(authorAgent) ||
+    !isReviewAgent(actualReviewer) ||
     (independence !== 'cross-agent' && independence !== 'reduced' && independence !== 'degraded')
   ) {
     fail(
@@ -287,16 +287,17 @@ const runIdentity =
     ? environmentIdentity
     : (readBridgedRunIdentity() ?? environmentIdentity);
 // OpenCode's profile hook receives the session id, but its shell tool does not
-// pass that id to this command. A verified coordinator receipt supplies a
-// narrower identity for this one stamp; receiptGateVerdict below must still
-// authenticate it before anything is written.
+// pass that id to this command. Antigravity exposes ANTIGRAVITY_CONVERSATION_ID
+// in normal shells, and falls back here if a stripped shell omits it. A verified
+// coordinator receipt supplies a narrower identity for this one stamp;
+// receiptGateVerdict below must still authenticate it before anything is written.
 const sessionId =
   runIdentity.sessionKey ??
-  (runIdentity.runtime === 'opencode' &&
+  ((runIdentity.runtime === 'opencode' || runIdentity.runtime === 'antigravity') &&
   reviewId !== undefined &&
   skipReason === undefined &&
   claimsCoordinatorVerdict(independence)
-    ? `opencode-review-${reviewId}`
+    ? `${runIdentity.runtime}-review-${reviewId}`
     : fail('missing run identity for review stamp'));
 
 function formatTicketList(folders: string[]): string {

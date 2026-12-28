@@ -914,7 +914,7 @@ function hasReviewerIdentity(reviewer: Record<string, unknown>): boolean {
   return (
     typeof reviewer.dispatch_id === 'string' &&
     reviewer.dispatch_id.length > 0 &&
-    ['claude', 'codex', 'cursor', 'opencode'].includes(String(reviewer.reviewer_agent))
+    (REVIEW_AUTHORS as readonly string[]).includes(String(reviewer.reviewer_agent))
   );
 }
 

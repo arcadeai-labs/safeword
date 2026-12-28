@@ -317,6 +317,7 @@ describe('planning fallback after independent route exhaustion', () => {
         CLAUDE_SESSION_ID: author === 'claude' ? 'fallback-fixture' : undefined,
         CLAUDE_CODE_SESSION_ID: undefined,
         CODEX_THREAD_ID: undefined,
+        ANTIGRAVITY_CONVERSATION_ID: undefined,
       },
     };
     if (author === 'opencode') {
