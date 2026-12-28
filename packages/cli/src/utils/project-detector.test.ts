@@ -199,6 +199,27 @@ describe('detectProjectType', () => {
       const result = detectProjectType(packageJson);
       expect(result.astro).toBe(true);
     });
+
+    it('should detect Storybook project', () => {
+      expect(
+        detectProjectType({ devDependencies: { '@storybook/react': '^10.0.0' } }).storybook,
+      ).toBe(true);
+      expect(detectProjectType({ devDependencies: { storybook: '^10.0.0' } }).storybook).toBe(true);
+      expect(detectProjectType({}).storybook).toBe(false);
+    });
+
+    it('should detect Turborepo project', () => {
+      expect(detectProjectType({ devDependencies: { turbo: '^2.0.0' } }).turbo).toBe(true);
+      expect(detectProjectType({}).turbo).toBe(false);
+    });
+
+    it('should detect Playwright project from either @playwright/test or playwright', () => {
+      expect(
+        detectProjectType({ devDependencies: { '@playwright/test': '^1.50.0' } }).playwright,
+      ).toBe(true);
+      expect(detectProjectType({ dependencies: { playwright: '^1.50.0' } }).playwright).toBe(true);
+      expect(detectProjectType({}).playwright).toBe(false);
+    });
   });
 
   describe('Detects Tailwind', () => {

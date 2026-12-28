@@ -9,12 +9,9 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- ESLint config types are incompatible across plugin packages */
 
-import { createRequire } from 'node:module';
-
 import { lazyConfigArray } from './lazy.js';
+import { optionalRequire } from './optional-dependency.js';
 import { recommendedTypeScriptReact } from './recommended-react.js';
-
-const requireFromHere = createRequire(import.meta.url);
 
 /**
  * Next.js-only rules for monorepo scoping
@@ -26,7 +23,9 @@ const requireFromHere = createRequire(import.meta.url);
  * Plugin is loaded lazily — only when this config is actually accessed.
  */
 export const nextOnlyRules: any[] = lazyConfigArray(() => {
-  const nextPlugin = requireFromHere('@next/eslint-plugin-next');
+  const nextPlugin = optionalRequire('@next/eslint-plugin-next') as
+    { configs?: Record<string, any> } | undefined;
+  if (!nextPlugin?.configs?.['core-web-vitals']) return [];
   return [
     // Next.js plugin with core-web-vitals config (stricter)
     nextPlugin.configs['core-web-vitals'],

@@ -199,6 +199,53 @@ it('refuses broad profile removal without an explicit list of agents', () => {
   expect(installed()).toBe(true);
 });
 
+it('installs and previews Antigravity profile-only without touching the current directory', () => {
+  const { home, run } = twoProjects('claude,codex');
+  const empty = nodePath.join(home, 'scratch');
+  mkdirSync(empty);
+
+  const preview = run(empty, 'plan', '--profile', '--agents=antigravity');
+  expect(preview.state).toBe('action_required');
+  expect(preview.findings[0]?.message).toContain('without reconciling this project');
+  expect(preview.next_actions[0]?.command).toBe('safeword install --agents=antigravity --profile');
+  expect(preview.data.surfaces).toEqual([
+    { name: 'antigravity', selected: true, state: 'planned' },
+  ]);
+
+  const installed = run(empty, 'install', '--profile', '--agents=antigravity');
+  expect(installed.state).toBe('changed');
+  expect(installed.data.surfaces).toEqual([
+    { name: 'antigravity', selected: true, state: 'changed' },
+  ]);
+  expect(existsSync(nodePath.join(home, '.gemini/config/plugins/safeword/plugin.json'))).toBe(true);
+  expect(existsSync(nodePath.join(empty, '.safeword'))).toBe(false);
+
+  const typo = run(empty, 'install', '--profile', '--agents=antigravty');
+  expect(typo.state).toBe('failed');
+  expect(typo.errors[0]).toMatchObject({
+    code: 'AGENT_SELECTION_INVALID',
+    message: expect.stringContaining('antigravity'),
+  });
+
+  for (const command of ['plan', 'install'] as const) {
+    const opencode = run(empty, command, '--profile', '--agents=opencode');
+    expect(opencode.state).toBe('failed');
+    expect(opencode.errors[0]?.message).toContain('requires project enrollment');
+  }
+  expect(existsSync(nodePath.join(empty, '.safeword'))).toBe(false);
+
+  const invalid = [
+    [],
+    ['--agents=none'],
+    ['--agents=antigravity', '--scope=user'],
+    ['--agents=antigravity', '--no-modify'],
+    ['--agents=antigravity', '--repair-version-marker'],
+  ];
+  for (const args of invalid) {
+    expect(run(empty, 'install', '--profile', ...args).state).toBe('failed');
+  }
+});
+
 function stageClaude(bin: string, version: string) {
   const plugin = {
     id: 'safeword@safeword',
