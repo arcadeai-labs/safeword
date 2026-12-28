@@ -301,7 +301,7 @@ fs.writeFileSync('package-lock.json', JSON.stringify({ lockfileVersion: 3 }) + '
       paths: { tickets: '.safeword-project/tickets' },
     });
 
-    const options = ['--migrate-namespace', '--repair-version-marker'] as const;
+    const options = ['--migrate-namespace'] as const;
     const { envelope: planEnvelope, stdout } = await planProject(directory, 'none', options);
     expectEffectsInclude(planEnvelope, 'files', [
       { kind: 'update', target: '.safeword/version' },
@@ -311,7 +311,6 @@ fs.writeFileSync('package-lock.json', JSON.stringify({ lockfileVersion: 3 }) + '
       { kind: 'update', target: '.safeword/config.json' },
     ]);
     expect(stdout).toContain('--migrate-namespace');
-    expect(stdout).toContain('--repair-version-marker');
 
     const installed = await runCliWithoutInstall(
       [

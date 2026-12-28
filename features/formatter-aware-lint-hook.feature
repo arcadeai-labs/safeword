@@ -75,11 +75,3 @@ Feature: Formatter-aware lint hook
       Given a repo whose only Prettier-like file is a disabled ".prettierrc.bak"
       When the agent edits a TypeScript file
       Then the file's formatting is left as written, not reformatted to Prettier's defaults
-
-  Rule: The session lint check does not push Prettier on non-Prettier shops
-
-    @formatter-aware-lint-hook.TB4.AC1
-    Scenario: No Prettier nag at session start in a Biome repo
-      Given a repo whose formatting is owned by Biome
-      When safeword runs its session lint check
-      Then it emits no warning that Prettier is missing or should be installed

@@ -58,8 +58,6 @@
     "generate:delivery-compatibility-rubric": "bun scripts/generate-delivery-compatibility-rubric.ts",
     "generate:quality-rubric": "bun scripts/generate-quality-rubric.ts",
     "generate:red-rubric": "bun scripts/generate-red-rubric.ts",
-    "data-architecture:record": "bun scripts/data-architecture-eval.ts record",
-    "data-architecture:verify": "bun scripts/data-architecture-eval.ts verify",
     "generate:claude-historical-catalogue": "bun scripts/generate-claude-historical-catalogue.ts",
     "check:claude-historical-catalogue": "bun scripts/generate-claude-historical-catalogue.ts --check",
     "check:claude-plugin": "bun scripts/check-claude-plugin-release.ts",

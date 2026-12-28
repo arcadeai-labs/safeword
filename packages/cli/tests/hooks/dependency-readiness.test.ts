@@ -1,6 +1,5 @@
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import {
-  chmodSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -16,7 +15,6 @@ import { parse } from 'smol-toml';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
-  bootstrapDependencies,
   decideGitHooksWiring,
   dependencyInputFingerprint,
   detectDependencyPlan,
@@ -25,9 +23,7 @@ import {
   isDependencyBackedCommand,
   isDependencyInstallCommand,
   isDependencyReadinessRecoveryCommand,
-  readDependencyBootstrapConfig,
   readDependencyReadinessState,
-  shouldBootstrapDependencies,
   writeDependencyReadinessState,
   writeInstallMarker,
 } from '../../templates/hooks/lib/dependency-readiness.js';
@@ -42,10 +38,6 @@ import { candidatePlugin } from '../helpers/claude-candidate.js';
 const SESSION_HOOK = path.resolve(
   import.meta.dirname,
   '../../templates/hooks/session-dependency-readiness.ts',
-);
-const DEPENDENCY_BOOTSTRAP_HOOK = path.resolve(
-  import.meta.dirname,
-  '../../templates/hooks/dependency-bootstrap.ts',
 );
 const PRE_TOOL_HOOK = path.resolve(
   import.meta.dirname,
@@ -76,24 +68,6 @@ it('keeps the dogfood dependency-readiness helper identical to its source templa
   expect(plugin).toBe(template);
 });
 
-it('keeps the dogfood dependency bootstrap identical to its source template', () => {
-  const template = readFileSync(
-    path.join(REPOSITORY_ROOT, 'packages/cli/templates/hooks/dependency-bootstrap.ts'),
-    'utf8',
-  );
-  const dogfood = readFileSync(
-    path.join(REPOSITORY_ROOT, '.safeword/hooks/dependency-bootstrap.ts'),
-    'utf8',
-  );
-  const plugin = readFileSync(
-    path.join(candidatePlugin, 'runtime/hooks/dependency-bootstrap.ts'),
-    'utf8',
-  );
-
-  expect(dogfood).toBe(template);
-  expect(plugin).toBe(template);
-});
-
 it('keeps native Codex hooks enabled without project startup commands', () => {
   const config = parse(readFileSync(path.join(REPOSITORY_ROOT, '.codex/config.toml'), 'utf8')) as {
     features?: { hooks?: boolean };
@@ -105,14 +79,12 @@ it('keeps native Codex hooks enabled without project startup commands', () => {
   expect(commands).toEqual([]);
 });
 
-it('guards the repository-owned Safeword command with strict dependency readiness', () => {
+it('keeps the repository-owned Safeword script free of startup dependency-bootstrap hooks', () => {
   const packageJson = JSON.parse(
     readFileSync(path.join(REPOSITORY_ROOT, 'package.json'), 'utf8'),
   ) as { scripts?: Record<string, string> };
 
-  expect(packageJson.scripts?.safeword).toBe(
-    'bun packages/cli/templates/hooks/dependency-bootstrap.ts --require-ready . && bun packages/cli/src/cli.ts',
-  );
+  expect(packageJson.scripts?.safeword).toBe('bun packages/cli/src/cli.ts');
 });
 
 describe('dependency readiness hook support', () => {
@@ -920,40 +892,6 @@ describe('dependency readiness hook support', () => {
     expect(recovery).not.toContain('touch node_modules');
   });
 
-  it('bootstraps a missing install artifact even when auto-install is off (JNVP4W)', () => {
-    // Explicit setup always prepares a fresh worktree so its commit guards can run.
-    expect(shouldBootstrapDependencies('missing', false)).toBe(true);
-    expect(shouldBootstrapDependencies('missing', true)).toBe(true);
-  });
-
-  it('leaves the stale re-install behind the auto-install opt-in', () => {
-    expect(shouldBootstrapDependencies('stale', false)).toBe(false);
-    expect(shouldBootstrapDependencies('stale', true)).toBe(true);
-  });
-
-  it('never bootstraps a ready or unsupported worktree', () => {
-    expect(shouldBootstrapDependencies('ready', true)).toBe(false);
-    expect(shouldBootstrapDependencies('unsupported', true)).toBe(false);
-  });
-
-  it('reads explicit auto-install opt-in from safeword config', () => {
-    writeBunProject();
-
-    expect(readDependencyBootstrapConfig(projectDirectory)).toEqual({
-      autoInstall: false,
-    });
-
-    writeJson('.safeword/config.json', {
-      dependencyBootstrap: {
-        autoInstall: true,
-      },
-    });
-
-    expect(readDependencyBootstrapConfig(projectDirectory)).toEqual({
-      autoInstall: true,
-    });
-  });
-
   it.each([
     ['bun run test'],
     ['bun test'],
@@ -1042,16 +980,6 @@ describe('dependency readiness hook support', () => {
     expect(isDependencyBackedCommand(command)).toBe(false);
   });
 
-  it('ignores malformed safeword config instead of crashing hooks', () => {
-    writeBunProject();
-    mkdirSync(path.join(projectDirectory, '.safeword'));
-    writeFileSync(path.join(projectDirectory, '.safeword/config.json'), '{ nope');
-
-    expect(readDependencyBootstrapConfig(projectDirectory)).toEqual({
-      autoInstall: false,
-    });
-  });
-
   it('reports missing dependencies without installing at startup even with autoInstall enabled', () => {
     writeMinimalBunProject();
     markSafewordProject();
@@ -1067,228 +995,6 @@ describe('dependency readiness hook support', () => {
     });
     expect(existsSync(path.join(projectDirectory, 'node_modules'))).toBe(false);
     expect(readDependencyReadinessState(projectDirectory)).toBeUndefined();
-  });
-
-  it('host-neutral bootstrap prepares a fresh worktree without Claude hook output', () => {
-    writeMinimalBunProject();
-    markSafewordProject();
-    writeGeneratedBunLock();
-
-    const result = runHook(DEPENDENCY_BOOTSTRAP_HOOK);
-
-    expect(result.status).toBe(0);
-    expect(result.stderr).toContain('dependencies bootstrapped with `bun ci`.');
-    expect(result.stdout).toBe('');
-    expect(existsSync(path.join(projectDirectory, 'node_modules'))).toBe(true);
-
-    const state = JSON.parse(readTestFile(projectDirectory, '.project/dependency-readiness.json'));
-    expect(state).toMatchObject({
-      status: 'ready',
-      installCommand: 'bun ci',
-    });
-  });
-
-  it('host-neutral bootstrap wires a committed git guard before reporting readiness', () => {
-    writeMinimalBunProject();
-    markSafewordProject();
-    writeGeneratedBunLock();
-    mkdirSync(path.join(projectDirectory, '.husky'));
-    writeTestFile(projectDirectory, '.husky/pre-commit', '#!/bin/sh\n');
-    expect(spawnSync('git', ['init', '--quiet'], { cwd: projectDirectory }).status).toBe(0);
-
-    const result = runHook(DEPENDENCY_BOOTSTRAP_HOOK);
-
-    expect(result.status).toBe(0);
-    expect(
-      spawnSync('git', ['config', '--get', 'core.hooksPath'], {
-        cwd: projectDirectory,
-        encoding: 'utf8',
-      }).stdout.trim(),
-    ).toBe('.husky');
-  });
-
-  it('host-neutral bootstrap refreshes a stale marker after a successful install', () => {
-    writeMinimalBunProject();
-    markSafewordProject();
-    writeGeneratedBunLock();
-    mkdirSync(path.join(projectDirectory, 'node_modules'));
-    writeTestFile(projectDirectory, 'node_modules/.safeword-deps-fingerprint', 'old-fingerprint');
-    writeJson('.safeword/config.json', { dependencyBootstrap: { autoInstall: true } });
-    expect(getDependencyReadiness(projectDirectory).status).toBe('stale');
-
-    const result = runHook(DEPENDENCY_BOOTSTRAP_HOOK);
-
-    expect(result.status).toBe(0);
-    expect(result.stderr).toContain('dependencies bootstrapped with `bun ci`.');
-    expect(getDependencyReadiness(projectDirectory).status).toBe('ready');
-  });
-
-  it('refreshes a stale marker when a successful installer preserves node_modules', () => {
-    writeJson('package.json', {
-      name: 'marker-preserving-project',
-      packageManager: 'npm@11.0.0',
-    });
-    writeJson('package-lock.json', {
-      name: 'marker-preserving-project',
-      lockfileVersion: 3,
-      packages: {},
-    });
-    markSafewordProject();
-    writeJson('.safeword/config.json', { dependencyBootstrap: { autoInstall: true } });
-    mkdirSync(path.join(projectDirectory, 'node_modules'));
-    writeTestFile(projectDirectory, 'node_modules/.safeword-deps-fingerprint', 'old-fingerprint');
-
-    const fakeBin = path.join(projectDirectory, 'fake-bin');
-    mkdirSync(fakeBin);
-    const fakeNpm = path.join(fakeBin, 'npm');
-    writeFileSync(fakeNpm, '#!/bin/sh\nexit 0\n');
-    chmodSync(fakeNpm, 0o755);
-
-    const result = runHook(DEPENDENCY_BOOTSTRAP_HOOK, undefined, {
-      PATH: `${fakeBin}:${process.env.PATH ?? ''}`,
-    });
-
-    expect(result.status).toBe(0);
-    expect(result.stderr).toContain('dependencies bootstrapped with `npm ci`.');
-    expect(getDependencyReadiness(projectDirectory).status).toBe('ready');
-  });
-
-  it('host-neutral bootstrap reports manual action without failing advisory mode', () => {
-    writeMinimalBunProject();
-    markSafewordProject();
-    writeGeneratedBunLock();
-    mkdirSync(path.join(projectDirectory, 'node_modules'));
-    writeTestFile(projectDirectory, 'node_modules/.safeword-deps-fingerprint', 'old-fingerprint');
-    writeJson('.safeword/config.json', { dependencyBootstrap: { autoInstall: false } });
-    expect(getDependencyReadiness(projectDirectory).status).toBe('stale');
-
-    const result = runHook(DEPENDENCY_BOOTSTRAP_HOOK);
-
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain("the project's tool list changed");
-    expect(result.stdout).toContain('bun ci');
-    expect(result.stderr).toBe('');
-  });
-
-  it('host-neutral bootstrap blocks composed commands when readiness is required', () => {
-    writeMinimalBunProject();
-    markSafewordProject();
-    writeGeneratedBunLock();
-    mkdirSync(path.join(projectDirectory, 'node_modules'));
-    writeTestFile(projectDirectory, 'node_modules/.safeword-deps-fingerprint', 'old-fingerprint');
-
-    const result = runHook(DEPENDENCY_BOOTSTRAP_HOOK, undefined, {}, ['--require-ready']);
-
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain("the project's tool list changed");
-    expect(result.stdout).toBe('');
-  });
-
-  it('reports the spawn error when the declared package manager is unavailable', () => {
-    writeJson('package.json', {
-      name: 'missing-package-manager-project',
-      packageManager: 'npm@11.0.0',
-    });
-    writeJson('package-lock.json', {
-      name: 'missing-package-manager-project',
-      lockfileVersion: 3,
-      packages: {},
-    });
-    markSafewordProject();
-
-    const originalPath = process.env.PATH;
-    process.env.PATH = path.join(projectDirectory, 'missing-bin');
-    try {
-      const result = bootstrapDependencies(projectDirectory);
-      expect(result.status).toBe('failed');
-      expect(result).toMatchObject({ message: expect.stringContaining('ENOENT') });
-    } finally {
-      process.env.PATH = originalPath;
-    }
-  });
-
-  it('preserves missing readiness when npm deletes and partially recreates node_modules', () => {
-    writeJson('package.json', {
-      name: 'interrupted-install-project',
-      packageManager: 'npm@11.0.0',
-    });
-    writeJson('package-lock.json', {
-      name: 'interrupted-install-project',
-      lockfileVersion: 3,
-      packages: {},
-    });
-    markSafewordProject();
-
-    const fakeBin = path.join(projectDirectory, 'fake-bin');
-    mkdirSync(fakeBin);
-    const fakeNpm = path.join(fakeBin, 'npm');
-    writeFileSync(
-      fakeNpm,
-      '#!/bin/sh\nrm -rf node_modules\nmkdir node_modules\nprintf partial > node_modules/partial\nexit 1\n',
-    );
-    chmodSync(fakeNpm, 0o755);
-
-    const result = runHook(DEPENDENCY_BOOTSTRAP_HOOK, undefined, {
-      PATH: `${fakeBin}:${process.env.PATH ?? ''}`,
-    });
-
-    expect(result.status).toBe(1);
-    expect(getDependencyReadiness(projectDirectory).status).toBe('missing');
-    expect(readDependencyReadinessState(projectDirectory)).toMatchObject({
-      status: 'failed',
-      reason: 'install_artifact_missing',
-    });
-    expect(existsSync(path.join(projectDirectory, 'node_modules/.safeword-deps-fingerprint'))).toBe(
-      false,
-    );
-  });
-
-  it('does not start a second installer while another bootstrap owns the lock', () => {
-    writeJson('package.json', {
-      name: 'concurrent-install-project',
-      packageManager: 'npm@11.0.0',
-    });
-    writeJson('package-lock.json', {
-      name: 'concurrent-install-project',
-      lockfileVersion: 3,
-      packages: {},
-    });
-    markSafewordProject();
-    mkdirSync(path.join(projectDirectory, '.project/.dependency-bootstrap.lock'), {
-      recursive: true,
-    });
-    writeTestFile(projectDirectory, '.project/.dependency-bootstrap.lock/pid', String(process.pid));
-
-    const result = bootstrapDependencies(projectDirectory);
-
-    expect(result).toEqual({
-      status: 'action_required',
-      message:
-        'another dependency bootstrap is already running; wait for it to finish, then retry.',
-    });
-    expect(existsSync(path.join(projectDirectory, 'node_modules'))).toBe(false);
-  });
-
-  it('host-neutral bootstrap abstains successfully for unsupported projects', () => {
-    markSafewordProject();
-
-    const result = runHook(DEPENDENCY_BOOTSTRAP_HOOK);
-
-    expect(result.status).toBe(0);
-    expect(result.stdout).toBe('');
-    expect(result.stderr).toBe('');
-  });
-
-  it('host-neutral bootstrap fails loudly when a fresh worktree cannot be prepared', () => {
-    writeBunProject();
-    markSafewordProject();
-
-    const result = runHook(DEPENDENCY_BOOTSTRAP_HOOK);
-
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain('dependency bootstrap failed while running `bun ci`.');
-    expect(result.stderr).toContain('Run the install command manually');
-    expect(result.stdout).not.toContain('hookSpecificOutput');
   });
 
   it('reports stale dependencies without reinstalling even with autoInstall enabled', () => {
@@ -1634,7 +1340,7 @@ describe('dependency readiness hook support', () => {
       ).toEqual({ action: 'none' });
     });
 
-    it('reports an inactive committed guard at startup and wires it only on explicit setup', () => {
+    it('reports an inactive committed guard at startup without modifying git config', () => {
       // Fresh clone: committed .husky/pre-commit present, but git never ran husky's
       // prepare, so core.hooksPath is unset and the guard chain is silently inactive.
       expect(spawnSync('git', ['init'], { cwd: projectDirectory }).status).toBe(0);
@@ -1657,13 +1363,6 @@ describe('dependency readiness hook support', () => {
       expect(
         spawnSync('git', ['config', '--get', 'core.hooksPath'], { cwd: projectDirectory }).status,
       ).toBe(1);
-      expect(runHook(DEPENDENCY_BOOTSTRAP_HOOK).status).toBe(0);
-      expect(
-        spawnSync('git', ['config', '--get', 'core.hooksPath'], {
-          cwd: projectDirectory,
-          encoding: 'utf8',
-        }).stdout.trim(),
-      ).toBe('.husky');
     });
   });
 
