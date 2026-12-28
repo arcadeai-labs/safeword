@@ -247,6 +247,28 @@ export function semanticTicketIdentity(content: string, reviewKind?: string): st
   return identity({ version: 1, metadata: retained, body: normalizeNodes(nodes) });
 }
 
+/**
+ * Tickets a general review read as context, so that logging progress keeps its approval. The phase
+ * still counts: the reviewer uses it to decide which evidence is due, so an approval at `implement`
+ * must not stand at `verify`. A file that cannot be compared as a ticket is left out, which keeps
+ * it bound to its exact bytes. A Product Plan review already compares its own ticket.
+ */
+export function generalReviewTicketIdentities(packet: ReviewPacket): ReadonlyMap<string, string> {
+  const identities = new Map<string, string>();
+  if (packet.kind !== 'quality-review' || packet.planning_context !== undefined) return identities;
+  const context = packet.context_files ?? [];
+  for (const { path, content } of context) {
+    if (nodePath.basename(path) !== 'ticket.md') continue;
+    try {
+      const { phase } = parseTicketMetadata(content).metadata;
+      identities.set(path, identity([phase, semanticTicketIdentity(content, packet.kind)]));
+    } catch {
+      // Not comparable as a ticket: leave it out.
+    }
+  }
+  return identities;
+}
+
 function headingText(node: MarkdownNode): string {
   return node.value ?? node.children?.map(child => headingText(child)).join('') ?? '';
 }
