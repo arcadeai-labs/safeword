@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { getRunStorageKey, resolveRunIdentity } from '../../templates/hooks/lib/run-identity.js';
+import {
+  cursorPluginRuntime,
+  getRunStorageKey,
+  resolveRunIdentity,
+} from '../../templates/hooks/lib/run-identity.js';
 
 describe('run identity normalization (WHFTDK)', () => {
   it('normalizes Claude session_id into the shared identity contract', () => {
@@ -101,6 +105,33 @@ describe('run identity normalization (WHFTDK)', () => {
 
     expect(identity.runtime).toBe('claude');
     expect(identity.sessionKey).toBe('claude-session');
+  });
+
+  it('selects Grok for Cursor-plugin hooks when the runtime env is grok', () => {
+    expect(cursorPluginRuntime({ SAFEWORD_AGENT_RUNTIME: 'grok' })).toBe('grok');
+  });
+
+  it('keeps Cursor for Cursor-plugin hooks when the runtime env is not grok', () => {
+    expect(cursorPluginRuntime({})).toBe('cursor');
+    expect(cursorPluginRuntime({ SAFEWORD_AGENT_RUNTIME: 'cursor' })).toBe('cursor');
+  });
+
+  it('detects a Grok session from SAFEWORD_AGENT_RUNTIME when the payload looks like Cursor', () => {
+    const identity = resolveRunIdentity(
+      {
+        conversation_id: 'grok-conversation',
+        generation_id: 'generation-3',
+      },
+      { env: { SAFEWORD_AGENT_RUNTIME: 'grok' } },
+    );
+
+    expect(identity).toEqual({
+      runtime: 'grok',
+      sessionKey: 'grok-conversation',
+      turnKey: 'generation-3',
+      source: 'input.conversation_id',
+    });
+    expect(getRunStorageKey(identity)).toBe('grok-grok-conversation');
   });
 
   it('normalizes Grok conversation_id and generation_id into durable and turn keys', () => {

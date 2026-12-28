@@ -31,6 +31,14 @@ const TEMPLATE_CURSOR_STOP = nodePath.join(
   SAFEWORD_ROOT,
   'packages/cli/templates/hooks/cursor/stop.ts',
 );
+const CURSOR_AFTER_FILE_EDIT = nodePath.join(
+  SAFEWORD_ROOT,
+  '.safeword/hooks/cursor/after-file-edit.ts',
+);
+const TEMPLATE_CURSOR_AFTER_FILE_EDIT = nodePath.join(
+  SAFEWORD_ROOT,
+  'packages/cli/templates/hooks/cursor/after-file-edit.ts',
+);
 const CONVERSATION_ID = 'conv-quiet-implement';
 const MARKER_FILE = `/tmp/safeword-cursor-edited-cursor-${CONVERSATION_ID}`;
 
@@ -167,7 +175,18 @@ describe('Cursor stop review surface', () => {
       expect(content).toMatch(
         /import \{[^}]*\binstallCrashCapture\b[^}]*\} from '\.\.\/lib\/self-report\.ts';/,
       );
-      expect(content).toContain("installCrashCapture('cursor-stop', undefined, 'cursor');");
+      expect(content).toContain(
+        "installCrashCapture('cursor-stop', undefined, cursorPluginRuntime());",
+      );
+    }
+  });
+
+  it('attributes Cursor-plugin edit crashes to the current plugin runtime', () => {
+    for (const hookPath of [CURSOR_AFTER_FILE_EDIT, TEMPLATE_CURSOR_AFTER_FILE_EDIT]) {
+      const content = readFileSync(hookPath, 'utf8');
+      expect(content).toContain(
+        "installCrashCapture('cursor-after-file-edit', undefined, cursorPluginRuntime());",
+      );
     }
   });
 });

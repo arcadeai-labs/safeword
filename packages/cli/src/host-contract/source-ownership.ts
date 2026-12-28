@@ -1024,7 +1024,7 @@ export function hasCursorEnvelopeProvenance(
   );
   const required = [
     ['process.chdir', 'workspace'],
-    ['resolveRunIdentity', 'input', "{ runtime: 'cursor' }"],
+    ['resolveRunIdentity', 'input', '{ runtime: cursorPluginRuntime() }'],
     ['evaluateSessionDoneEvidence', 'process.cwd()', 'runIdentity'],
     ['cursorEditedMarkerPath', 'input'],
     ['isAutomatedEvidenceRun', 'process.cwd()', 'runIdentity'],

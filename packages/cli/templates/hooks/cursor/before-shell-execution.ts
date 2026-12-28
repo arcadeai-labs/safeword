@@ -19,7 +19,7 @@ import {
 import { intakeShellWriteTargets } from '../lib/intake-write-targets.ts';
 import { resolveToolProjectDirectory } from '../lib/project-directory.ts';
 import { awaitsIntakeApproval, readSessionActiveTicket } from '../lib/quality-state.ts';
-import { resolveRunIdentity } from '../lib/run-identity.ts';
+import { cursorPluginRuntime, resolveRunIdentity } from '../lib/run-identity.ts';
 import { closeoutBindingTarget, rememberCloseoutBinding } from '../lib/closeout-binding.ts';
 import { stashCursorShellCwd, stashCursorTranscript } from '../lib/cursor-state.ts';
 import { AUTO_UPGRADE_LOCK_MESSAGE, isAutoUpgradeLockActive } from '../lib/auto-upgrade-lock.ts';
@@ -108,7 +108,7 @@ function stashCloseoutBinding(): void {
   if (closeoutTarget?.kind !== 'tree') return;
   rememberCloseoutBinding({
     projectDirectory: closeoutTarget.projectDirectory,
-    runtime: 'cursor',
+    runtime: cursorPluginRuntime(),
     id: input.conversation_id,
     transcriptPath: input.transcript_path,
   });

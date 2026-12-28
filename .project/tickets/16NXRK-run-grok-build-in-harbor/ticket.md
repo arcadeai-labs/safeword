@@ -5,7 +5,7 @@ type: task
 phase: intake
 status: in_progress
 created: 2026-12-28T16:11:12.144Z
-last_modified: 2026-12-28T16:11:12.144Z
+last_modified: 2026-12-28T22:07:03Z
 ---
 
 # Run Grok Build in Harbor evaluations
@@ -45,3 +45,5 @@ last_modified: 2026-12-28T16:11:12.144Z
 - 2026-12-28T16:11:12.144Z Started: Created ticket 16NXRK
 - 2026-12-28T16:45:00.000Z Offline Harbor suites passed with Grok host, account login, spend, and grader coverage. Grok Build review stamps identify as `cursor`; intake and scenario graders accept that author. Non-planning quality-review for a Cursor author still exhausts in Safeword, so a live delivery trial cannot yet earn implementation reviews the way Antigravity does.
 - 2026-12-28T17:05:00.000Z Docker image built with unified grok 2.0.25. Packaged `grok-plugin/runtime/cli.js install --agents=grok-build --offline` enabled `safeword` and `safeword-cursor`. The first install failed until `grok-plugin/package.json` was added beside `runtime/cli.js`.
+- 2026-12-28T20:51:35Z Harbor now stamps Grok trials as `SAFEWORD_AGENT_RUNTIME=grok`. Offline Harbor suites passed: 74 unittest cases plus 9 spend tests, including Grok long-context pricing. Paid live trials were not run. Ticket stays in intake.
+- 2026-12-28T22:07:03Z Shared Cursor-plugin hooks now keep a Grok Harbor session stamped as Grok through stop, edit, closeout, and review-stamp crash/identity paths. Paid live trials were not run. Ticket stays in intake.

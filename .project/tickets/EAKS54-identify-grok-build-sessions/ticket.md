@@ -5,7 +5,7 @@ type: task
 phase: intake
 status: in_progress
 created: 2026-12-28T17:28:09.824Z
-last_modified: 2026-12-28T17:28:09.824Z
+last_modified: 2026-12-28T22:07:03Z
 ---
 
 # Identify Grok Build sessions as Grok
@@ -44,3 +44,5 @@ last_modified: 2026-12-28T17:28:09.824Z
 <!-- Progress history, not part of the accepted contract: record scope and decisions above. -->
 
 - 2026-12-28T17:28:09.824Z Started: Created ticket EAKS54
+- 2026-12-28T20:51:35Z Identity tests passed after clearing a stale Vitest module cache that still imported an old Bun store copy of Vitest. `run-identity`, `cursor-gate-adapter`, `review-ledger`, `quality-state-read`, `review-wiring`, and `review-routes-wiring`: 270/270. Review-stamp integration 36/36 and Cursor stop-review 6/6 after the remaining `cursorPluginRuntime()` imports. Harbor `intake.test_agent_cleanup` is in the 74-test offline Harbor run. Tickets stay in intake.
+- 2026-12-28T22:07:03Z Finished remaining Grok identity leaks on the shared Cursor-plugin hooks: crash capture now records `cursorPluginRuntime()`, closeout and review-stamp bridges keep the Grok runtime, and host-contract ownership matches that call. Identity plus Cursor envelope suite 158/158; remaining identity wiring 228/228. Packaging names (`cursor-plugin`, `safeword-cursor`, `cursorCli`) and historical `cursor` stamp reads stay. Tickets stay in intake.

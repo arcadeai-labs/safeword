@@ -17,7 +17,7 @@ import { QUALITY_REVIEW_MESSAGE } from '../lib/quality.ts';
 import { readSessionActiveTicket } from '../lib/quality-state.ts';
 import { decideRetroFilingGate } from '../lib/retro-filing-gate.ts';
 import { isStopQualityReviewEnabled } from '../lib/review-ledger.ts';
-import { resolveRunIdentity } from '../lib/run-identity.ts';
+import { cursorPluginRuntime, resolveRunIdentity } from '../lib/run-identity.ts';
 import { installCrashCapture, readSelfReportConfig } from '../lib/self-report.ts';
 import {
   countToolUses,
@@ -25,7 +25,7 @@ import {
   resolveCursorSessionId,
 } from '../lib/retro-trigger.ts';
 
-installCrashCapture('cursor-stop', undefined, 'cursor');
+installCrashCapture('cursor-stop', undefined, cursorPluginRuntime());
 
 interface CursorInput {
   workspace_roots?: string[];
