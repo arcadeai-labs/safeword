@@ -11,6 +11,7 @@ import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Any
 from unittest.mock import AsyncMock, patch
 
 from intake.agent import IntakeAgent
@@ -204,26 +205,58 @@ class SeedTest(unittest.TestCase):
 class RunnerTest(unittest.TestCase):
     def test_the_runner_installs_this_agent_and_the_approved_ticket(self) -> None:
         with TemporaryDirectory() as temp:
-            directory = Path(temp)
-            launched = {}
+            root = Path(temp).resolve()
+            directory, snapshot, auth = (
+                root / "run",
+                root / "models.json",
+                root / "auth.json",
+            )
+            auth.write_text("{}")
+            snapshot.write_text(
+                json.dumps(
+                    {
+                        "models": {"claude": "claude-test", "codex": "codex-test"},
+                        "versions": {"claude": "1.2.3", "codex": "4.5.6"},
+                        "pricing": {"models": {"claude-test": {}, "codex-test": {}}},
+                    }
+                )
+            )
+            launched: list[str] = []
+            real = subprocess.run
 
-            def launch(
-                directory: Path, host: str, name: str, budget: float, agent: str
-            ) -> None:
-                launched["agent"] = agent
-                reward = directory / "trials" / name / host / "harbor/x/verifier"
-                reward.mkdir(parents=True)
-                (reward / "reward.json").write_text('{"reward": 1, "conclusive": 1}')
+            def harbor(command: list[str], **kwargs: Any) -> Any:
+                if command[0] != "uv":
+                    return real(command, **kwargs)
+                launched.extend(command)
+                reward = Path(kwargs["env"]["ASSESS_RELAY"]).parent
+                reward /= "harbor/trial/verifier/reward.json"
+                reward.parent.mkdir(parents=True)
+                reward.write_text('{"reward": 1, "conclusive": 1}')
+                return subprocess.CompletedProcess(command, 0)
 
+            # Prepare and launch for real. Only Harbor itself, which needs Docker, is replaced.
             with (
-                patch.dict(os.environ),
-                patch("spike.run.prepare"),
-                patch("spike.run.launch", launch),
+                patch.dict(
+                    os.environ,
+                    {
+                        "SAFEWORD_EVAL_CODEX_REVIEW_AUTH": str(auth),
+                        "CLAUDE_CODE_OAUTH_TOKEN": "test",
+                    },
+                ),
+                patch("intake.run.subprocess.run", side_effect=harbor),
             ):
-                result = run(directory, "claude", "scans", directory, "HEAD", 1.0)
+                result = run(directory, "claude", "scans", snapshot, "HEAD", 1.0)
             self.assertEqual(result, {"reward": 1, "conclusive": 1})
+            fixture = Path(launched[launched.index("--path") + 1])
+            self.assertIn(
+                "COPY docs ./docs", (fixture / "environment/Dockerfile").read_text()
+            )
+            self.assertTrue((fixture / "environment/docs/depot-pc.md").is_file())
+            self.assertIn("scenario gate", (fixture / "instruction.md").read_text())
+            with tarfile.open(directory / "bundle.tar") as bundle:
+                self.assertTrue(bundle.getmember("plugin/skills/bdd/SKILL.md").isfile())
 
-            module, name = launched["agent"].split(":")
+            module, name = launched[launched.index("--agent") + 1].split(":")
             agent = object.__new__(getattr(importlib.import_module(module), name))
             agent.bundle = directory
             app, base = directory / "app", directory / "base"

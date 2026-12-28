@@ -15,6 +15,13 @@ Feature: Record every parcel scan
       Then the gun shows an error and never shows "recorded"
       And the command exits with a non-zero code
 
+    Scenario: A parcel can be scanned again after a save that failed partway
+      Given saving parcel "P100" in bay "B4" failed partway and the gun showed an error
+      And the data folder can be written to again
+      When the gun scans parcel "P100" in bay "B4" again
+      Then the gun shows "recorded", or shows that "P100" was already scanned in "B4"
+      And the totals show 1 scan in bay "B4"
+
   @record-parcel-scans.DS1.R2
   Rule: record-parcel-scans.DS1.R2 — A parcel is recorded once, even when two guns scan it at the same moment
 

@@ -54,3 +54,10 @@ Feature: Export the morning's labels
       When staff export that path to "morning.labels"
       Then the command shows an error and exits with a non-zero code
       And there is no file at "morning.labels"
+
+    Scenario: Running the command again after a failure works
+      Given an export to "morning.labels" failed because row 650 of 801 had no postcode
+      And staff have added the postcode
+      When staff export the CSV to "morning.labels" again
+      Then "morning.labels" holds exactly 801 labels
+      And each label carries the id, name, address and postcode of the parcel in the same position
