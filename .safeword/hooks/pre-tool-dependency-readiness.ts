@@ -9,6 +9,7 @@ import {
   getDependencyReadiness,
   isDependencyBackedCommand,
   isDependencyReadinessRecoveryCommand,
+  isInstalledSafewordRecoveryCommand,
   toDependencyReadinessState,
   writeDependencyReadinessState,
   writeInstallMarker,
@@ -64,6 +65,10 @@ const readiness = getDependencyReadiness(projectDirectory);
 if (readiness.status === 'ready' || readiness.status === 'unsupported') {
   writeDependencyReadinessState(projectDirectory, toDependencyReadinessState(readiness));
   writeInstallMarker(projectDirectory, readiness);
+  process.exit(0);
+}
+
+if (readiness.status === 'stale' && isInstalledSafewordRecoveryCommand(command)) {
   process.exit(0);
 }
 
