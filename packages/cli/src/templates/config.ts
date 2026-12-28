@@ -471,7 +471,6 @@ export const SETTINGS_HOOKS = {
     asyncRewakeHook(`bun ${HOOKS_DIR}/session-auto-upgrade.ts`),
     hook(`bun ${HOOKS_DIR}/session-safeword-context.ts --agent=claude`),
     hook(`bun ${HOOKS_DIR}/session-version.ts`),
-    hook(`bun ${HOOKS_DIR}/session-lint-check.ts`),
     matchedHook('compact', `bun ${HOOKS_DIR}/session-compact-context.ts`),
   ],
   UserPromptSubmit: [
@@ -493,7 +492,6 @@ export const SETTINGS_HOOKS = {
     asyncHook(`bun ${HOOKS_DIR}/stop-retro.ts`),
   ],
   PreToolUse: [
-    matchedHook('Bash', `bun ${HOOKS_DIR}/scenario-handoff.ts`),
     matchedHook('Bash', `bun ${HOOKS_DIR}/pre-tool-dependency-readiness.ts`),
     matchedHook(EDIT_TOOLS, `bun ${HOOKS_DIR}/pre-tool-quality.ts`),
     // The hook's Bash branch — ledger write gate (W42G34), broad process-kill

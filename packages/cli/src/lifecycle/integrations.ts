@@ -539,13 +539,6 @@ const claude = defineIntegrationAdapter({
     ),
     ...claudeCommandRoutes([
       {
-        behavior: 'scenario.check-review-status',
-        event: 'PreToolUse',
-        trigger: 'pre_tool',
-        matcher: 'Bash',
-        guarantees: ['reject_action'],
-      },
-      {
         behavior: 'scenario.prepare-review-handoff',
         event: 'PostToolUse',
         trigger: 'post_tool',
@@ -567,7 +560,6 @@ const claude = defineIntegrationAdapter({
           ['session.dependencies', 'bun', '', undefined],
           ['session.standing-context', 'bun', ' --agent=claude', undefined],
           ['session.version-advice', 'bun', '', undefined],
-          ['session.lint-advice', 'bun', '', undefined],
           ['session.compact-context', 'bun', '', 'compact'],
         ] as const
       ).map(([behavior, interpreter, suffix, matcher]) => ({

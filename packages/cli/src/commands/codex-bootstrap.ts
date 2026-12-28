@@ -2,11 +2,10 @@ import { existsSync } from 'node:fs';
 
 import { type CliResult, createResult } from '../cli-protocol/result.js';
 import {
-  CODEX_RESTART_ACTION,
   CODEX_REVIEW_THEN_RESTART_ACTION,
   codexPluginVersionMatchesPackage,
 } from '../codex-plugin/migration.js';
-import { installCodexPlugin, observeCodexMigrationResult } from '../codex-plugin/operations.js';
+import { observeCodexMigrationResult } from '../codex-plugin/operations.js';
 import {
   codexActivationIsPending,
   type CodexActivationMarkerIssue,
@@ -34,6 +33,7 @@ const PROOF_RECHECK_INTERVAL_MS = 100;
 const SLEEP_BUFFER = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
 
 const RETRY_COMMAND = 'bunx --bun safeword@latest codex install';
+const INSTALL_COMMAND = 'bunx --bun safeword@latest install';
 const UNVERIFIED_PROTECTION =
   'SAFEWORD PROTECTION IS UNVERIFIED IN THIS TASK. You can continue working, but current protection is unknown.';
 const PROFILE_RESTART_REQUIRED = `Safeword is installed for your Codex profile, but this task has not verified the installed update. An older Safeword runtime may still be loaded. ${CODEX_REVIEW_THEN_RESTART_ACTION} before relying on the installed update.`;
@@ -46,7 +46,7 @@ const OBSERVED_RUNTIME =
   "Safeword protection from this task's previously loaded runtime was observed.";
 const PROFILE_PROOF_UNVERIFIED =
   'Safeword is installed for your Codex profile, but exact SessionStart proof for this task is not yet available. This evidence alone does not establish that a restart is required.';
-const INSTALL_COMPLETED_RESTART_REQUIRED = `Safeword was installed for your Codex profile, but the newly installed runtime is not active in this already-open task. ${CODEX_REVIEW_THEN_RESTART_ACTION} before relying on the installed version.`;
+const INSTALL_REQUIRED_ADVISORY = `Safeword's legacy Codex startup hook no longer installs plugins automatically. Run \`${INSTALL_COMMAND}\` in this repository to remove the legacy startup hook and update your Codex profile plugin, then ${CODEX_REVIEW_THEN_RESTART_ACTION}.`;
 
 type ProfileCurrency = 'current' | 'needs-install' | 'unverified';
 
@@ -57,22 +57,16 @@ interface ProfileObservation {
 }
 
 type UnverifiedReason =
-  | 'not-selected'
-  | 'install-failed'
-  | 'install-unverified'
-  | 'installed'
+  | 'install-required'
   | 'marker-repair-required'
-  | 'offline'
+  | 'not-selected'
   | 'profile-unverified'
   | 'proof-untrusted'
   | 'proof-unverified'
   | 'restart-required';
 
 type HookResultOptions = {
-  changed?: boolean;
-  configurationChanged?: boolean;
   installed?: boolean;
-  networkOperation?: 'attempted' | 'succeeded';
   observedPluginVersion?: string;
 } & (
   | { verification: 'current'; reason: 'current' }
@@ -135,31 +129,10 @@ function additionalContext(message: string): string {
 }
 
 function hookResult(body: string, options: HookResultOptions): CliResult {
-  // Keep the compatibility boolean exact-current only. Consumers that need
-  // the observed prior-runtime state use protection_verification.
   const protectionIsCurrent = options.verification === 'current';
   return createResult({
-    state: options.changed === true ? 'changed' : 'healthy',
-    changed: options.changed,
-    effects:
-      options.configurationChanged === true || options.networkOperation !== undefined
-        ? {
-            configuration:
-              options.configurationChanged === true
-                ? [{ kind: 'enable', target: 'Safeword Codex profile plugin' }]
-                : [],
-            network:
-              options.networkOperation === undefined
-                ? []
-                : [
-                    {
-                      kind: 'fetch',
-                      target: 'Safeword stable Codex marketplace',
-                      operation: options.networkOperation,
-                    },
-                  ],
-          }
-        : undefined,
+    state: 'healthy',
+    changed: false,
     presentation: { kind: 'raw', body },
     data: {
       command: 'codex bootstrap',
@@ -189,19 +162,6 @@ function observeProfilePlugin(
     };
   } catch {
     return { currency: 'unverified', installed: undefined };
-  }
-}
-
-function installProfilePlugin(
-  cwd: string,
-  environment: NodeJS.ProcessEnv,
-  install: typeof installCodexPlugin,
-): boolean {
-  try {
-    install({ automatic: true, cwd, environment, json: true, reportMigrationState: false });
-    return true;
-  } catch {
-    return false;
   }
 }
 
@@ -250,15 +210,77 @@ function profileVerificationReason(
   return proof?.status === 'untrusted' ? 'proof-untrusted' : 'proof-unverified';
 }
 
-// eslint-disable-next-line complexity -- one fail-open boundary coordinates task proof, offline mode, profile observation, and installation
+function currentProfileBootstrapResult(
+  environment: NodeJS.ProcessEnv,
+  installed: boolean | undefined,
+  sessionProof: CodexSessionProofObservation | undefined,
+): CliResult {
+  const priorProtectionObserved = sessionProof?.status === 'prior-observed';
+  const restartRequired = priorProtectionObserved || codexActivationIsPending(environment);
+  const markerIssue = codexActivationMarkerIssue(environment);
+  const restartDetail = profileRestartDetail(markerIssue, priorProtectionObserved);
+  return hookResult(
+    protectionContext(restartRequired ? restartDetail : PROFILE_PROOF_UNVERIFIED, sessionProof),
+    {
+      installed,
+      reason: profileVerificationReason(markerIssue, restartRequired, sessionProof),
+      ...verificationOptions(sessionProof),
+    },
+  );
+}
+
+function unprovenSessionBootstrapResult(
+  projectDirectory: string,
+  environment: NodeJS.ProcessEnv,
+  observe: typeof observeCodexMigrationResult,
+  sessionProof: CodexSessionProofObservation | undefined,
+): CliResult {
+  const taskVerification = verificationOptions(sessionProof);
+  const before = observeProfilePlugin(projectDirectory, environment, observe);
+  if (before.currency === 'unverified') {
+    return hookResult(
+      protectionContext(
+        `Safeword's Codex profile state could not be verified. Run \`${INSTALL_COMMAND}\` in this repository or check \`safeword codex status\`.`,
+        sessionProof,
+      ),
+      { reason: 'profile-unverified', ...taskVerification },
+    );
+  }
+  if (before.currency === 'current') {
+    return currentProfileBootstrapResult(environment, before.installed, sessionProof);
+  }
+  return hookResult(protectionContext(INSTALL_REQUIRED_ADVISORY, sessionProof), {
+    installed: before.installed,
+    reason: 'install-required',
+    ...taskVerification,
+  });
+}
+
+function resolveBootstrapSessionProof(
+  projectDirectory: string,
+  rawInput: string,
+  environment: NodeJS.ProcessEnv,
+  options: {
+    observeSessionProof?: typeof observeCodexSessionProof;
+    sleep?: (durationMs: number) => void;
+  },
+): CodexSessionProofObservation | undefined {
+  const { sessionId, shouldRecheckProof } = sessionStartFromInput(rawInput);
+  if (sessionId === undefined) return undefined;
+  return observeSessionProofWithRecheck(projectDirectory, sessionId, {
+    environment,
+    observe: options.observeSessionProof ?? observeCodexSessionProof,
+    shouldRecheck: shouldRecheckProof,
+    wait: options.sleep ?? sleep,
+  });
+}
+
 export function bootstrapCodexPlugin(
   cwd: string,
   rawInput: string,
   options: {
     environment?: NodeJS.ProcessEnv;
-    offline?: boolean;
     observe?: typeof observeCodexMigrationResult;
-    install?: typeof installCodexPlugin;
     observeSessionProof?: typeof observeCodexSessionProof;
     sleep?: (durationMs: number) => void;
   } = {},
@@ -267,99 +289,19 @@ export function bootstrapCodexPlugin(
   const projectDirectory = resolveCodexProjectDirectory(cwd, environment);
   if (!projectSelects(projectDirectory, 'codex') || existsSync(codexOptOutPath(environment)))
     return hookResult('', { reason: 'not-selected', verification: 'unverified' });
-  const { sessionId, shouldRecheckProof } = sessionStartFromInput(rawInput);
-  const sessionProof =
-    sessionId === undefined
-      ? undefined
-      : observeSessionProofWithRecheck(projectDirectory, sessionId, {
-          environment,
-          observe: options.observeSessionProof ?? observeCodexSessionProof,
-          shouldRecheck: shouldRecheckProof,
-          wait: options.sleep ?? sleep,
-        });
+  const sessionProof = resolveBootstrapSessionProof(
+    projectDirectory,
+    rawInput,
+    environment,
+    options,
+  );
   if (sessionProof?.status === 'current') {
     return hookResult('', { reason: 'current', verification: 'current' });
   }
-  const priorProtectionObserved = sessionProof?.status === 'prior-observed';
-  const taskVerification = verificationOptions(sessionProof);
-
-  const observe = options.observe ?? observeCodexMigrationResult;
-  const install = options.install ?? installCodexPlugin;
-  const before = observeProfilePlugin(projectDirectory, environment, observe);
-
-  if (before.currency === 'unverified') {
-    return hookResult(
-      protectionContext(
-        `Safeword's Codex profile state could not be verified, so automatic installation was not attempted. Retry once with: ${RETRY_COMMAND}`,
-        sessionProof,
-      ),
-      { reason: 'profile-unverified', ...taskVerification },
-    );
-  }
-
-  if (before.currency === 'current') {
-    const restartRequired = priorProtectionObserved || codexActivationIsPending(environment);
-    const markerIssue = codexActivationMarkerIssue(environment);
-    const restartDetail = profileRestartDetail(markerIssue, priorProtectionObserved);
-    return hookResult(
-      protectionContext(restartRequired ? restartDetail : PROFILE_PROOF_UNVERIFIED, sessionProof),
-      {
-        installed: before.installed,
-        reason: profileVerificationReason(markerIssue, restartRequired, sessionProof),
-        ...taskVerification,
-      },
-    );
-  }
-
-  if (options.offline === true) {
-    return hookResult(
-      protectionContext(
-        `Automatic profile installation was skipped because Codex is offline. Reconnect. ${CODEX_RESTART_ACTION} in this repository to install and activate the current Safeword version.`,
-        sessionProof,
-      ),
-      { installed: before.installed, reason: 'offline', ...taskVerification },
-    );
-  }
-
-  const installation = installProfilePlugin(projectDirectory, environment, install);
-  if (!installation) {
-    return hookResult(
-      protectionContext(
-        `Automatic profile installation failed. Retry once with: ${RETRY_COMMAND}`,
-        sessionProof,
-      ),
-      {
-        installed: before.installed,
-        networkOperation: 'attempted',
-        reason: 'install-failed',
-        ...taskVerification,
-      },
-    );
-  }
-
-  const after = observeProfilePlugin(projectDirectory, environment, observe);
-  if (after.currency !== 'current') {
-    return hookResult(
-      protectionContext(
-        `Automatic profile installation completed, but the resulting profile state could not be verified. Retry once with: ${RETRY_COMMAND}`,
-        sessionProof,
-      ),
-      {
-        changed: true,
-        installed: after.installed,
-        networkOperation: 'succeeded',
-        reason: 'install-unverified',
-        ...taskVerification,
-      },
-    );
-  }
-
-  return hookResult(protectionContext(INSTALL_COMPLETED_RESTART_REQUIRED, sessionProof), {
-    changed: true,
-    configurationChanged: true,
-    installed: after.installed,
-    networkOperation: 'succeeded',
-    reason: 'installed',
-    ...taskVerification,
-  });
+  return unprovenSessionBootstrapResult(
+    projectDirectory,
+    environment,
+    options.observe ?? observeCodexMigrationResult,
+    sessionProof,
+  );
 }

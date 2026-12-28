@@ -20,7 +20,6 @@ const intended = [
     ' --agent=claude',
   ],
   ['session.version-advice', 'session-version.ts', 'synchronous', undefined, 'bun', ''],
-  ['session.lint-advice', 'session-lint-check.ts', 'synchronous', undefined, 'bun', ''],
   ['session.compact-context', 'session-compact-context.ts', 'synchronous', 'compact', 'bun', ''],
 ] as const;
 function rows(current: RegistrationReport, id?: string) {
@@ -34,7 +33,7 @@ function rows(current: RegistrationReport, id?: string) {
 }
 it('adopts actual SessionStart owners with exact delivery, transport, arguments and selection', () => {
   const current = registrationFixture('all').report();
-  expect(rows(current), 'SESSION_START_SHARED_FAMILY_ADOPTION_MISSING').toHaveLength(13);
+  expect(rows(current), 'SESSION_START_SHARED_FAMILY_ADOPTION_MISSING').toHaveLength(11);
   for (const [id, owner, execution, matcher, interpreter, suffix] of intended) {
     const adopted = rows(current, id);
     const families =
@@ -77,7 +76,7 @@ it.each([
     "hook.command = hook.command.replace(' --agent=claude', '');",
   ],
   ['condition', 'session.standing-context', "hook.if = 'Bash(never *)';"],
-  ['execution', 'session.lint-advice', 'hook.async = true;'],
+  ['execution', 'session.version-advice', 'hook.async = true;'],
   ['rewake', 'session.auto-upgrade', 'delete hook.asyncRewake;'],
   ['bypass', 'session.version-advice', "hook.command = 'true';"],
 ])('rejects actual session %s drift and restores exact adoption', (_name, id, edit) => {

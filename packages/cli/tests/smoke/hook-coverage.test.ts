@@ -38,14 +38,11 @@ const EXEMPT_HOOKS: Record<string, string> = {
   'session-codex-start.ts': SESSION_STARTUP,
   'session-cursor-auto-upgrade.ts': SESSION_STARTUP,
   'session-version.ts': SESSION_STARTUP,
-  'session-lint-check.ts': SESSION_STARTUP,
   'session-compact-context.ts': SESSION_STARTUP,
   'session-auto-upgrade.ts': SESSION_STARTUP,
   'session-cleanup-quality.ts': SESSION_STARTUP,
   'session-dependency-readiness.ts':
     'session hook; deterministic temp-project coverage in tests/hooks/dependency-readiness.test.ts',
-  'dependency-bootstrap.ts':
-    'manual executable adapter; exercised through its real Bun process boundary by tests/hooks/dependency-readiness.test.ts',
   // Prompt hooks fire at prompt-submit, not on tool calls.
   'prompt-questions.ts': PROMPT_TURN,
   'prompt-retro-nudge.ts':

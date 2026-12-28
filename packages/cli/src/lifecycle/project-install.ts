@@ -26,7 +26,7 @@ import {
   effectsForReconciliation,
   preconditionDigestForPaths,
 } from '../cli-protocol/reconciliation.js';
-import { buildReplayCommand, shellQuote } from '../cli-protocol/replay-command.js';
+import { shellQuote } from '../cli-protocol/replay-command.js';
 import {
   type CliResult,
   combineEffects,
@@ -443,7 +443,6 @@ export interface SetupPlanOptions {
   readonly codexSelected?: boolean;
   readonly migrateNamespace?: boolean;
   readonly noModify?: boolean;
-  readonly repairVersionMarker?: boolean;
 }
 
 function shouldMigrateNamespace(plan: MigrationPlan, migrate: boolean | undefined): boolean {
@@ -552,8 +551,7 @@ function setupPreconditionDigest(
     .digest('hex');
 }
 
-function plannedVersionMarkerEffects(cwd: string, repair: boolean | undefined): Effect[] {
-  if (repair !== true) return [];
+function plannedVersionMarkerEffects(cwd: string): Effect[] {
   const target = '.safeword/version';
   const path = nodePath.join(cwd, target);
   const metadata = lstatSync(path, { throwIfNoEntry: false });
@@ -605,7 +603,7 @@ export async function createSetupPlan(
     {
       files: uniqueEffects([
         ...plannedPackageJsonEffects(packageJsonMissing),
-        ...plannedVersionMarkerEffects(cwd, options.repairVersionMarker),
+        ...plannedVersionMarkerEffects(cwd),
         ...plannedNamespaceEffects(cwd, migrateNamespace),
         ...compatibilityFiles,
         ...plannedPackEffects(cwd),
@@ -754,7 +752,7 @@ async function convergeSetupValidated(
 ): Promise<CliResult> {
   const configured = existsSync(nodePath.join(cwd, '.safeword'));
   const versionGate: ProjectVersionGate = configured
-    ? checkProjectVersion(cwd, options.repairVersionMarker === true)
+    ? checkProjectVersion(cwd)
     : { repaired: false };
   if (versionGate.refusal !== undefined) return versionGate.refusal;
   const versionMarkerEffects: Effect[] = versionGate.repaired
@@ -983,11 +981,7 @@ function readProjectVersionFile(path: string, allowMultipleLinks: boolean): stri
   }
 }
 
-function readProjectVersionMarker(
-  cwd: string,
-  projectVersionPath: string,
-  repairVersionMarker: boolean,
-): ProjectVersionMarker {
+function readProjectVersionMarker(cwd: string, projectVersionPath: string): ProjectVersionMarker {
   const metadata = lstatSync(projectVersionPath, { throwIfNoEntry: false });
   if (metadata === undefined) {
     return {
@@ -996,24 +990,7 @@ function readProjectVersionMarker(
       replaceEntry: false,
     };
   }
-  if (metadata.isFile() && metadata.nlink === 1) {
-    const version = readProjectVersionFile(projectVersionPath, false);
-    if (version === undefined) {
-      return {
-        kind: 'gate',
-        value: versionRefusal(
-          'PROJECT_VERSION_MARKER_UNSAFE',
-          'Project version marker changed while it was being validated. Inspect .safeword/version and retry setup.',
-        ),
-      };
-    }
-    return {
-      kind: 'version',
-      value: version,
-      replaceEntry: false,
-    };
-  }
-  if (!metadata.isFile() || metadata.nlink <= 1) {
+  if (!metadata.isFile() || metadata.isSymbolicLink()) {
     return {
       kind: 'gate',
       value: versionRefusal(
@@ -1022,45 +999,30 @@ function readProjectVersionMarker(
       ),
     };
   }
-  if (repairVersionMarker) {
-    const version = readProjectVersionFile(projectVersionPath, true);
-    if (version === undefined) {
-      return {
-        kind: 'gate',
-        value: versionRefusal(
-          'PROJECT_VERSION_MARKER_UNSAFE',
-          'Project version marker changed while it was being validated. Inspect .safeword/version and retry setup.',
-        ),
-      };
-    }
+  const version = readProjectVersionFile(projectVersionPath, true);
+  if (version === undefined) {
     return {
-      kind: 'version',
-      value: version,
-      replaceEntry: true,
+      kind: 'gate',
+      value: versionRefusal(
+        'PROJECT_VERSION_MARKER_UNSAFE',
+        'Project version marker changed while it was being validated. Inspect .safeword/version and retry setup.',
+      ),
     };
   }
-  const recoveryCommand = buildReplayCommand({
-    command: 'safeword install --repair-version-marker',
-    cwd,
-  });
   return {
-    kind: 'gate',
-    value: versionRefusal(
-      'PROJECT_VERSION_MARKER_UNSAFE',
-      `Project version marker has multiple directory entries. Inspect .safeword/version, then run \`${recoveryCommand}\` to replace only the project entry.`,
-      [
-        {
-          command: recoveryCommand,
-          description:
-            'Replace the linked project version marker without changing its other hardlink peers, then complete installation.',
-          requiresHuman: true,
-        },
-      ],
-    ),
+    kind: 'version',
+    value: version,
+    replaceEntry: metadata.nlink > 1,
   };
 }
 
-function checkProjectVersion(cwd: string, repairVersionMarker: boolean): ProjectVersionGate {
+function normalizeMarkerVersion(raw: string): string | undefined {
+  if (isSafePackageVersion(raw)) return raw;
+  const trimmedV = raw.startsWith('v') ? raw.slice(1) : undefined;
+  return trimmedV !== undefined && isSafePackageVersion(trimmedV) ? trimmedV : undefined;
+}
+
+function checkProjectVersion(cwd: string): ProjectVersionGate {
   const safewordDirectoryPath = nodePath.join(cwd, '.safeword');
   const safewordDirectoryMetadata = lstatSync(safewordDirectoryPath, {
     throwIfNoEntry: false,
@@ -1072,41 +1034,21 @@ function checkProjectVersion(cwd: string, repairVersionMarker: boolean): Project
     );
   }
   const projectVersionPath = nodePath.join(safewordDirectoryPath, 'version');
-  const marker = readProjectVersionMarker(cwd, projectVersionPath, repairVersionMarker);
+  const marker = readProjectVersionMarker(cwd, projectVersionPath);
   if (marker.kind === 'gate') return marker.value;
-  const projectVersion = marker.value;
-  if (!isSafePackageVersion(projectVersion)) {
-    if (repairVersionMarker) {
-      writeDurableFile(projectVersionPath, `${VERSION}\n`, { mode: 0o644 });
-      return { repaired: true };
-    }
-    const recoveryCommand = buildReplayCommand({
-      command: 'safeword install --repair-version-marker',
-      cwd,
-    });
-    return versionRefusal(
-      'PROJECT_VERSION_UNSAFE',
-      `Project version is not valid SemVer. Inspect .safeword/version, then run \`${recoveryCommand}\` to replace it.`,
-      [
-        {
-          command: recoveryCommand,
-          description:
-            'Replace the unreadable version marker with the current CLI version, then complete installation.',
-          requiresHuman: true,
-        },
-      ],
-    );
-  }
-  if (compareVersions(VERSION, projectVersion) < 0) {
+  const normalizedVersion = normalizeMarkerVersion(marker.value);
+  const effectiveVersion = normalizedVersion ?? packageSafewordVersion(cwd) ?? '0.0.0';
+  if (compareVersions(VERSION, effectiveVersion) < 0) {
     return versionRefusal(
       'CLI_DOWNGRADE_REFUSED',
-      `CLI v${VERSION} is older than project v${projectVersion}. Update the CLI first.`,
+      `CLI v${VERSION} is older than project v${effectiveVersion}. Update the CLI first.`,
     );
   }
-  if (marker.replaceEntry) {
+  if (!isSafePackageVersion(marker.value) || marker.replaceEntry) {
     // Validate before mutation, then publish a fresh inode over only this
-    // directory entry so a failed downgrade gate never changes the project.
-    writeDurableFile(projectVersionPath, `${projectVersion}\n`, { mode: 0o644 });
+    // directory entry so a failed downgrade gate never changes the project
+    // and any external hardlink peers remain untouched.
+    writeDurableFile(projectVersionPath, `${normalizedVersion ?? VERSION}\n`, { mode: 0o644 });
     return { repaired: true };
   }
   return { repaired: false };
