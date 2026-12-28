@@ -447,6 +447,16 @@ export function isDependencyBackedCommand(command: string): boolean {
 }
 
 /**
+ * Whether the command needs dependencies only to run the installed Safeword's own checks and
+ * repairs. An out-of-date install still has a Safeword that can diagnose it.
+ */
+export function isInstalledSafewordRecoveryCommand(command: string): boolean {
+  return splitShellSegments(command).every(
+    segment => !isDependencyBackedSegment(segment) || runsInstalledSafewordRecovery(segment),
+  );
+}
+
+/**
  * A stale-readiness recovery may run its retry in the same Bash call only when
  * the recovery comes first and every following segment depends on its success.
  * This preserves the pre-tool gate for `||`, `;`, and pipes, where a guarded
@@ -1100,6 +1110,28 @@ function isDependencyBackedSegment(segment: string): boolean {
   }
 
   return DEPENDENCY_BINARIES.has(basename);
+}
+
+function runsInstalledSafewordRecovery(segment: string): boolean {
+  // A nested command could need the dependencies this segment is excused from.
+  if (/`|[$<>]\(/.test(segment)) return false;
+
+  const [binary = '', ...args] = commandWords(segment);
+  const command = firstSafewordCommandArgument(installedSafewordArguments(binary, args));
+  return command !== undefined && SAFEWORD_RECOVERY_COMMANDS.has(command);
+}
+
+/** Arguments passed to the project's own `safeword`, or none when it isn't what runs. */
+function installedSafewordArguments(binary: string, args: string[]): string[] {
+  const basename = nodePath.basename(binary);
+  if (basename === 'safeword') return args;
+
+  const usesExec = ['npm', 'pnpm', 'yarn'].includes(basename) && args[0] === 'exec';
+  if (basename !== 'bunx' && !usesExec) return [];
+
+  const words = usesExec ? args.slice(1) : args;
+  const target = words.findIndex(word => word !== '--' && !BUNX_BOOLEAN_OPTIONS.has(word));
+  return words[target] === 'safeword' ? words.slice(target + 1) : [];
 }
 
 function isSafewordRecoverySegment(segment: string, args: string[]): boolean {

@@ -1075,6 +1075,66 @@ describe('dependency readiness hook support', () => {
     expect(result.stdout.trim()).toBe('');
   });
 
+  const stalePreToolDecision = (command: string): string => {
+    writeBunProject();
+    markSafewordProject();
+    mkdirSync(path.join(projectDirectory, 'node_modules'), { recursive: true });
+    writeTestFile(projectDirectory, 'node_modules/.safeword-deps-fingerprint', 'old-fingerprint');
+
+    const result = runHook(
+      PRE_TOOL_HOOK,
+      JSON.stringify({ tool_name: 'Bash', tool_input: { command } }),
+    );
+    expect(result.status).toBe(0);
+    // Letting Safeword run says nothing about the packages, so the next test run still waits.
+    expect(getDependencyReadiness(projectDirectory).status).toBe('stale');
+    return result.stdout.trim() === ''
+      ? 'allow'
+      : JSON.parse(result.stdout).hookSpecificOutput.permissionDecision;
+  };
+
+  it.each([
+    'bunx safeword doctor',
+    'bunx safeword status --json',
+    'bunx safeword install',
+    'bunx --bun safeword --cwd . status',
+    './node_modules/.bin/safeword doctor',
+    'pnpm exec safeword status',
+    'npm exec -- safeword doctor',
+    'bunx safeword doctor 2>&1 | tail -20',
+    'bunx safeword status > report.txt',
+    'cd packages/cli && bunx safeword status',
+  ])('pre-tool hook lets the installed Safeword run "%s" when dependencies are stale', command => {
+    expect(stalePreToolDecision(command)).toBe('allow');
+  });
+
+  it.each([
+    'bunx safeword project test-plan',
+    'bunx safeword-tools install',
+    'bunx safeword',
+    'pnpm exec vitest run',
+    'bun run safeword status',
+    'bunx safeword doctor && bun run test',
+    'bunx safeword status | bunx vitest run',
+    'bunx safeword status $(bunx vitest run)',
+    'bunx safeword status `bunx vitest run`',
+    'bunx safeword status <(bunx vitest run)',
+  ])('pre-tool hook still blocks "%s" when dependencies are stale', command => {
+    expect(stalePreToolDecision(command)).toBe('deny');
+  });
+
+  it('pre-tool hook blocks the installed Safeword when dependencies are missing', () => {
+    writeBunProject();
+    markSafewordProject();
+
+    const result = runHook(
+      PRE_TOOL_HOOK,
+      JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'bunx safeword doctor' } }),
+    );
+
+    expect(JSON.parse(result.stdout).hookSpecificOutput.permissionDecision).toBe('deny');
+  });
+
   it('pre-tool hook keeps independent retro delivery reachable when dependencies are stale', () => {
     writeBunProject();
     markSafewordProject();
