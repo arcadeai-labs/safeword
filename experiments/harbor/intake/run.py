@@ -410,8 +410,12 @@ def launch(
         expected_fixture = PAIRED_TASKS[policy]
         if document(directory / "build.json")["fixture"] != expected_fixture:
             raise ValueError(f"{policy} requires the {expected_fixture} fixture")
-    if not document(answer_key).get(policy) and not (
-        os.getenv("SAFEWORD_EVAL_DECISIONS") == "1" and decision_policy(policy)
+    if (
+        agent == "intake.agent:IntakeAgent"
+        and not document(answer_key).get(policy)
+        and not (
+            os.getenv("SAFEWORD_EVAL_DECISIONS") == "1" and decision_policy(policy)
+        )
     ):
         raise ValueError(f"Missing answer key for {policy}")
     env = dict(
