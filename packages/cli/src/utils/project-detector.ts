@@ -21,6 +21,10 @@ const {
   hasExistingLinter,
   hasExistingFormatter,
   hasExistingPrettierConfig,
+  hasPlaywright,
+  hasStorybook,
+  hasTurbo,
+  hasVitest,
 } = detect;
 
 // Python project file markers (used by detectPythonType and config detection)
@@ -272,17 +276,21 @@ function detectFrameworks(
   | 'astro'
   | 'vitest'
   | 'playwright'
+  | 'storybook'
+  | 'turbo'
   | 'tailwind'
   | 'tanstackQuery'
 > {
-  const hasNextJs = 'next' in dependencies;
+  const hasNextJs = 'next' in allDependencies;
   return {
     typescript: 'typescript' in allDependencies,
     react: 'react' in dependencies || 'react' in developmentDependencies || hasNextJs,
     nextjs: hasNextJs,
     astro: 'astro' in dependencies || 'astro' in developmentDependencies,
-    vitest: 'vitest' in developmentDependencies,
-    playwright: '@playwright/test' in developmentDependencies,
+    vitest: hasVitest(allDependencies),
+    playwright: hasPlaywright(allDependencies),
+    storybook: hasStorybook(allDependencies),
+    turbo: hasTurbo(allDependencies),
     tailwind: TAILWIND_PACKAGES.some(pkg => Object.hasOwn(allDependencies, pkg)),
     tanstackQuery: TANSTACK_QUERY_PACKAGES.some(pkg => Object.hasOwn(allDependencies, pkg)),
   };
