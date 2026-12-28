@@ -81,7 +81,7 @@ const OPTIONAL_CONFIGS_SNIPPET = `  // Testing configs - only if detected (plugi
 /**
  * Full strict rules for safeword ESLint configs that extend existing project configs.
  * These rules are applied after project rules (safeword wins on conflict).
- * Used by: getSafewordEslintConfigExtending, getSafewordEslintConfigLegacy
+ * Used by: getSafewordEslintConfigExtending
  */
 const SAFEWORD_STRICT_RULES_FULL = `// Safeword strict rules - applied after project rules (win on conflict)
 const safewordStrictRules = {
@@ -206,19 +206,15 @@ export function getSafewordEslintConfig(
   existingConfig: string | undefined,
   hasExistingFormatter = false,
 ): string {
-  // Legacy `.eslintrc.*` path: use FlatCompat shim.
-  if (existingConfig?.startsWith('.eslintrc')) {
-    return getSafewordEslintConfigLegacy(existingConfig, hasExistingFormatter);
-  }
-  // Flat-config path. When customer has no pre-existing config, safeword's
-  // managedFiles generates `eslint.config.mjs` at the project root in the same
-  // setup run, so by hook execution time the file always exists. The
-  // existsSync gate in the template covers the edge case (file truly missing)
-  // gracefully — see ticket 139.
-  return getSafewordEslintConfigExtending(
-    existingConfig ?? 'eslint.config.mjs',
-    hasExistingFormatter,
-  );
+  // Flat-config path. ESLint 10 removed legacy `.eslintrc.*` loading; when a
+  // legacy file is present without a flat config, point at `eslint.config.mjs`
+  // (guarded by existsSync) so migrating via `npx @eslint/migrate-config`
+  // activates customer overrides immediately without needing `@eslint/eslintrc`.
+  const flatConfig =
+    existingConfig && !existingConfig.startsWith('.eslintrc')
+      ? existingConfig
+      : 'eslint.config.mjs';
+  return getSafewordEslintConfigExtending(flatConfig, hasExistingFormatter);
 }
 
 /**
@@ -288,52 +284,6 @@ ${SAFEWORD_DIRECTORY_IGNORE}
 // Flat config is "later wins" — this makes the customer's project config
 // authoritative for the LLM hook. Customer overrides (e.g. 'no-unused-vars': 'off')
 // take effect here instead of being silently overridden by safeword's strict layer.
-export default [
-  ...ownDirectoryIgnore,
-  safewordStrictRules,
-  ...projectConfig,
-${prettier.configEntry}
-];
-`;
-}
-
-/**
- * Safeword ESLint config that extends a legacy config (.eslintrc.*)
- */
-function getSafewordEslintConfigLegacy(
-  existingConfig: string,
-  hasExistingFormatter: boolean,
-): string {
-  const prettier = getPrettierConfig(hasExistingFormatter);
-  // Need safeword import only when using prettier (for safeword.prettierConfig)
-  const safewordImport = hasExistingFormatter ? '' : 'import safeword from "safeword/eslint";\n';
-
-  return `// Safeword ESLint config - extends legacy project config with stricter rules
-// Used by hooks for LLM enforcement. Human pre-commits use project config.
-// NOTE: Legacy .eslintrc.* format is deprecated. Consider migrating to eslint.config.mjs
-import { FlatCompat } from "@eslint/eslintrc";
-import { ESLint } from "eslint";
-${safewordImport}${prettier.import}
-
-console.warn("Safeword: Legacy .eslintrc.* detected. Consider migrating to eslint.config.mjs");
-
-const __dirname = import.meta.dirname;
-// baseDirectory is .safeword/, so ../${existingConfig} resolves to project root
-const compat = new FlatCompat({ baseDirectory: __dirname });
-
-let projectConfig = [];
-try {
-  projectConfig = compat.extends("../${existingConfig}");
-} catch (e) {
-  console.warn("Safeword: Could not load project ESLint config, using defaults only");
-}
-
-${SAFEWORD_STRICT_RULES_FULL}
-
-${SAFEWORD_DIRECTORY_IGNORE}
-
-// Composition order (ticket 138): safeword rules FIRST, customer config LAST.
-// See getSafewordEslintConfigExtending for rationale.
 export default [
   ...ownDirectoryIgnore,
   safewordStrictRules,
@@ -470,7 +420,6 @@ export const SETTINGS_HOOKS = {
     hook(`bun ${HOOKS_DIR}/session-dependency-readiness.ts`),
     asyncRewakeHook(`bun ${HOOKS_DIR}/session-auto-upgrade.ts`),
     hook(`bun ${HOOKS_DIR}/session-safeword-context.ts --agent=claude`),
-    hook(`bun ${HOOKS_DIR}/session-version.ts`),
     matchedHook('compact', `bun ${HOOKS_DIR}/session-compact-context.ts`),
   ],
   UserPromptSubmit: [

@@ -45,7 +45,7 @@ export const PLANNING_AUTHOR_COPIES = {
   },
   "plan-implementation": {
     "relativePath": "templates/skills/bdd/PLAN_IMPLEMENTATION.md",
-    "sha256": "98f3aea43e43e866f9f67d259f4d83944ac7b3a9627a4d0b7a339c5a490a6eef"
+    "sha256": "f7a8c06ab749d2ab3085d8f45970b1e7ad57e92b635d782a936da4eee17be43e"
   },
   "plan-execution": {
     "relativePath": "templates/skills/bdd/PLAN_EXECUTION.md",

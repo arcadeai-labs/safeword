@@ -16,7 +16,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/bdd/PLAN_EXECUTION.md':
         'd0bfc639940cf9f2d6bb3e64c75d7ad41f1b6f22b8a207f45a72d91d907ad8d3',
       '.claude/skills/bdd/PLAN_IMPLEMENTATION.md':
-        '98f3aea43e43e866f9f67d259f4d83944ac7b3a9627a4d0b7a339c5a490a6eef',
+        'f7a8c06ab749d2ab3085d8f45970b1e7ad57e92b635d782a936da4eee17be43e',
       '.claude/skills/bdd/SCENARIO_GATE.md':
         'e0c846d2de67e6db258549d05a034f82326dc455c8ebbf9f2a31c22d76cc8be9',
       '.claude/skills/bdd/SCENARIOS.md':
@@ -113,8 +113,6 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
         'c788a1b7719602fd328cc9560dcc215e4cd5263b761f8a57c631d049e0b992e1',
       '.safeword/hooks/session-safeword-context.ts':
         '0c54231000694c482d4b2c92fa1bf55f4c6211910c310f2d29836cdb61719937',
-      '.safeword/hooks/session-version.ts':
-        '86dcaa6afab2b74c42328b6fccc974c9eec8d7faba8cdf4086c8d464aa1828a1',
       '.safeword/hooks/stop-quality.ts':
         '0204d343f270ce821851face00cdc946a5109da8febb9a4bfa02b502fa32bab8',
       '.safeword/hooks/stop-retro-filing.ts':
@@ -128,7 +126,6 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
         '6208c493671fc67d1cd136ddd0a51de62175efce3498b902085373bc0ccc0db0',
         '83138a5df5610b37cb9dfd291b69fada684446e4dbdda0ddbab5a7e1dbf7c1ff',
         '9dc99ba11055242f20b4f3c8944a382c2506931dcbdb6f99d97668b0afd70007',
-        '9ecd49f0d9143ba458f3db192dbe811184c6666ea3e74f9bf1d34d310dd0ba33',
         'd3086b18bd08c1fc5779951d6d2162bf15ca2ccfc9ac689b7f38007bf27a1bc8',
       ],
       UserPromptSubmit: [

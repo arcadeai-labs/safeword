@@ -22,7 +22,6 @@ import { awaitsIntakeApproval, readSessionActiveTicket } from '../lib/quality-st
 import { resolveRunIdentity } from '../lib/run-identity.ts';
 import { closeoutBindingTarget, rememberCloseoutBinding } from '../lib/closeout-binding.ts';
 import { stashCursorShellCwd, stashCursorTranscript } from '../lib/cursor-state.ts';
-import { AUTO_UPGRADE_LOCK_MESSAGE, isAutoUpgradeLockActive } from '../lib/auto-upgrade-lock.ts';
 import {
   type ClaudeGateInput,
   type CursorShellInput,

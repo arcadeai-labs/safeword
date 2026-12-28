@@ -559,7 +559,6 @@ const claude = defineIntegrationAdapter({
           ['session.runtime-readiness', 'bash', '', undefined],
           ['session.dependencies', 'bun', '', undefined],
           ['session.standing-context', 'bun', ' --agent=claude', undefined],
-          ['session.version-advice', 'bun', '', undefined],
           ['session.compact-context', 'bun', '', 'compact'],
         ] as const
       ).map(([behavior, interpreter, suffix, matcher]) => ({
