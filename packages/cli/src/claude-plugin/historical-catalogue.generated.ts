@@ -34,7 +34,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/cleanup-zombies/SKILL.md':
         'e0af9635774767cf36eb69726e11c642ec1dad42839c11407ea8ef60f89fc289',
       '.claude/skills/closeout/SKILL.md':
-        '1fcbf06b7acf0e549cad4b964fbde3e4dc31feb601e75516041ec211c1bcb66a',
+        '99fa35205895b1356991c0e34c23a38538b936026b6179d4832a7888c7056f9f',
       '.claude/skills/debug/SKILL.md':
         'ec49082d14301cee310bf78a41e8c7d904b0c2cbb0ce04dfebd073d4b8eac0c9',
       '.claude/skills/demand-research/SKILL.md':
@@ -52,7 +52,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/lint/SKILL.md':
         'f8bc868fb10a06ca46a22236309b9f0c3ffbd70eecc024d3c79de8ef0e42fd14',
       '.claude/skills/pr-readiness/SKILL.md':
-        '42fc32b8bef9a50d85c5d9ac81dcb3edab91f9d92c3e6bfe842fbabba2eed749',
+        'b99830417fe50c39825d1c53a15a253d8d89c357868e3c3427279557aee78633',
       '.claude/skills/quality-review/SKILL.md':
         '955c8d9445ef2f62c9f23bb91a5502c842295eadb3807890b463d262bdd49731',
       '.claude/skills/refactor/SKILL.md':
