@@ -8,14 +8,36 @@ import os
 import re
 import shutil
 import subprocess
+import tarfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any, TypedDict
+from typing import Any, NotRequired, TypedDict
 
+from .agy_auth import (
+    DEFAULT_AGY_AUTH,
+    AntigravityArtifact,
+    validate_antigravity_artifact,
+)
 from .decisions import policy as decision_policy
 
 HERE = Path(__file__).resolve().parent
 HARBOR = HERE.parent
+HOSTS = ("claude", "codex", "antigravity")
+HOST_CHOICES = (*HOSTS, "agy")
+
+
+def normalize_host(host: str) -> str:
+    canonical = "antigravity" if host == "agy" else host
+    if canonical not in HOSTS:
+        raise ValueError(f"Unsupported Harbor host: {host}")
+    return canonical
+
+
+def expected_reviewer(host: str) -> str:
+    canonical = normalize_host(host)
+    return "codex" if canonical == "claude" else "claude"
+
+
 PAIRED_TASKS = {
     "intake-cafe-waitlist": "cafe-waitlist",
     "intake-bookmark-duplicate": "bookmark",
@@ -46,6 +68,7 @@ class ComparisonSnapshot(TypedDict):
     models: dict[str, str]
     versions: dict[str, str]
     pricing: ModelPricing
+    antigravity_release: NotRequired[dict[str, AntigravityArtifact]]
 
 
 def document(path: Path) -> Any:
@@ -55,6 +78,14 @@ def document(path: Path) -> Any:
 
 def write_json(path: Path, value: object) -> None:
     path.write_text(json.dumps(value, indent=2) + "\n")
+
+
+def pin_dockerfile_arg(text: str, arg_name: str, value: str) -> str:
+    pattern = re.compile(rf"^[ \t]*ARG[ \t]+{re.escape(arg_name)}[ \t]*$", re.MULTILINE)
+    updated, count = pattern.subn(f"ARG {arg_name}={value}", text, count=1)
+    if count != 1:
+        raise ValueError(f"Task Dockerfile must declare ARG {arg_name}")
+    return updated
 
 
 def materialize_fixture(
@@ -109,15 +140,36 @@ def materialize_fixture(
         shutil.copytree(source, destination)
     dockerfile = destination / "environment/Dockerfile"
     text = dockerfile.read_text()
-    for host in ("claude", "codex"):
+    required_hosts = ["claude", "codex"]
+    if "antigravity" in snapshot["versions"] or "antigravity" in snapshot["models"]:
+        required_hosts.append("antigravity")
+    arg_names = {
+        "claude": "CLAUDE_VERSION",
+        "codex": "CODEX_VERSION",
+        "antigravity": "AGY_VERSION",
+    }
+    for host in required_hosts:
         version = snapshot["versions"][host]
         if not re.fullmatch(r"\d+\.\d+\.\d+", version):
             raise ValueError(f"Invalid {host} CLI version")
         if snapshot["models"][host] not in snapshot["pricing"]["models"]:
             raise ValueError(f"No frozen price for {host}")
-        text = text.replace(
-            f"ARG {host.upper()}_VERSION\n", f"ARG {host.upper()}_VERSION={version}\n"
-        )
+        text = pin_dockerfile_arg(text, arg_names[host], version)
+    if "antigravity" in required_hosts:
+        release = snapshot.get("antigravity_release")
+        if not isinstance(release, dict):
+            raise ValueError(
+                "Comparison snapshot with antigravity must include pinned antigravity_release Linux artifacts"
+            )
+        amd64 = validate_antigravity_artifact("linux_amd64", release.get("linux_amd64"))
+        arm64 = validate_antigravity_artifact("linux_arm64", release.get("linux_arm64"))
+        for arg_name, value in (
+            ("AGY_AMD64_URL", amd64["url"]),
+            ("AGY_AMD64_SHA512", amd64["sha512"]),
+            ("AGY_ARM64_URL", arm64["url"]),
+            ("AGY_ARM64_SHA512", arm64["sha512"]),
+        ):
+            text = pin_dockerfile_arg(text, arg_name, value)
     dockerfile.write_text(text)
 
 
@@ -127,6 +179,68 @@ def resolve_revision(revision: str) -> str:
         cwd=HARBOR,
         text=True,
     ).strip()
+
+
+def package_antigravity_plugin(repo: Path, sha: str, bundle: Path) -> None:
+    """Build and append the Antigravity profile plugin for revision sha into bundle.tar."""
+    with TemporaryDirectory(prefix="harbor-agy-plugin-") as temp:
+        root = Path(temp)
+        checkout = root / "checkout"
+        checkout.mkdir()
+        with subprocess.Popen(
+            ["git", "archive", sha, "package.json", "packages/cli"],
+            cwd=repo,
+            stdout=subprocess.PIPE,
+        ) as archive:
+            assert archive.stdout is not None
+            with tarfile.open(fileobj=archive.stdout, mode="r|*") as stream:
+                stream.extractall(checkout, filter="data")
+            if archive.wait() != 0:
+                raise RuntimeError(f"Could not archive packages/cli from {sha}")
+        for rel in ("node_modules", "packages/cli/node_modules"):
+            source = repo / rel
+            target = checkout / rel
+            if source.exists() and not target.exists():
+                target.symlink_to(source)
+        cli_dir = checkout / "packages/cli"
+        dev = str(repo / "scripts/dev")
+        subprocess.run(
+            [dev, "bun", "scripts/build-antigravity-runtime.ts"],
+            cwd=cli_dir,
+            check=True,
+        )
+        rendered = root / "antigravity-plugin"
+        rendered.mkdir()
+        render_code = (
+            "import { copyFileSync, mkdirSync } from 'node:fs';"
+            "import path from 'node:path';"
+            "import { renderAntigravityAssets } from './src/antigravity/profile.ts';"
+            "const out = process.argv[1];"
+            "renderAntigravityAssets(out);"
+            "mkdirSync(path.join(out, 'runtime'), { recursive: true });"
+            "copyFileSync('dist/runtime/cli.js', path.join(out, 'runtime/cli.js'));"
+        )
+        subprocess.run(
+            [dev, "bun", "-e", render_code, str(rendered)],
+            cwd=cli_dir,
+            check=True,
+        )
+        with tarfile.open(bundle, "a") as tar:
+            for item in sorted(rendered.rglob("*")):
+                rel_path = item.relative_to(rendered).as_posix()
+                info = tar.gettarinfo(
+                    str(item), arcname=f"antigravity-plugin/{rel_path}"
+                )
+                info.uid = 0
+                info.gid = 0
+                info.uname = ""
+                info.gname = ""
+                info.mtime = 0
+                if item.is_file():
+                    with item.open("rb") as data:
+                        tar.addfile(info, data)
+                else:
+                    tar.addfile(info)
 
 
 def prepare(directory: Path, comparison: Path, revision: str, task: str) -> None:
@@ -151,6 +265,8 @@ def prepare(directory: Path, comparison: Path, revision: str, task: str) -> None
                 stdout=archive,
                 check=True,
             )
+        if "antigravity" in snapshot["models"]:
+            package_antigravity_plugin(Path(repo), sha, bundle)
         with bundle.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
         write_json(
@@ -168,16 +284,34 @@ def launch(
     *,
     agent: str = "intake.agent:IntakeAgent",
 ) -> None:
+    host = normalize_host(host)
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", policy):
         raise ValueError("Use an answer-key case name, without path separators")
     if not math.isfinite(budget) or budget <= 0:
         raise ValueError("Budget must be a positive, finite USD amount")
     snapshot: ComparisonSnapshot = document(directory / "comparison.json")
+    if host not in snapshot["models"]:
+        hint = (
+            "; re-run resolve_comparison.py with --antigravity or --antigravity-model"
+            if host == "antigravity"
+            else ""
+        )
+        raise ValueError(f"Comparison snapshot does not include {host}{hint}")
     auth = (
         Path(os.environ["SAFEWORD_EVAL_CODEX_REVIEW_AUTH"])
         .expanduser()
         .resolve(strict=True)
     )
+    agy_auth = None
+    if host == "antigravity":
+        candidate = Path(
+            os.environ.get("SAFEWORD_EVAL_AGY_AUTH") or DEFAULT_AGY_AUTH
+        ).expanduser()
+        if not candidate.is_file():
+            raise FileNotFoundError(
+                f"Missing Antigravity auth archive at {candidate}; run 'uv run --locked python -m intake.agy_auth login' once or set SAFEWORD_EVAL_AGY_AUTH"
+            )
+        agy_auth = candidate.resolve(strict=True)
     if not os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"):
         raise ValueError("Export CLAUDE_CODE_OAUTH_TOKEN for the local Claude account")
     answer_key = Path(
@@ -196,6 +330,7 @@ def launch(
         INTAKE_RUN=str(directory),
         ASSESS_HOST=host,
         SAFEWORD_EVAL_CODEX_REVIEW_AUTH=str(auth),
+        **({"SAFEWORD_EVAL_AGY_AUTH": str(agy_auth)} if agy_auth else {}),
         ASSESS_BUDGET=str(budget),
         SAFEWORD_EVAL_TASK=policy,
         SAFEWORD_EVAL_ANSWER_KEY=str(answer_key),
@@ -208,6 +343,8 @@ def launch(
         "CODEX_API_KEY",
         "ANTHROPIC_API_KEY",
         "ANTHROPIC_AUTH_TOKEN",
+        "GEMINI_API_KEY",
+        "GOOGLE_API_KEY",
         "CLAUDECODE",
         "CLAUDE_CODE_MAX_TURNS",
     ):
@@ -269,7 +406,7 @@ def main() -> None:
     )
     trial = subs.add_parser("trial")
     trial.add_argument("directory", type=Path)
-    trial.add_argument("host", choices=("claude", "codex"))
+    trial.add_argument("host", choices=HOST_CHOICES)
     trial.add_argument("policy", help="Exact host-side answer-key case")
     trial.add_argument("--budget", type=float, default=3)
     args = parser.parse_args()
@@ -279,6 +416,7 @@ def main() -> None:
         else:
             launch(args.directory.resolve(), args.host, args.policy, args.budget)
     except (
+        TypeError,
         ValueError,
         RuntimeError,
         OSError,

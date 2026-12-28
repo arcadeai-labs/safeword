@@ -7,8 +7,8 @@ from pathlib import Path
 from typing import Any
 
 from intake.review_rounds import archived_reviews, meter_counts, read_member
-from intake.run import document, write_json
-from intake.score import codex_activity
+from intake.run import HOST_CHOICES, document, normalize_host, write_json
+from intake.score import antigravity_activity, codex_activity
 from report_trials import json_file, report
 
 from .amendment import effective_spec
@@ -20,6 +20,7 @@ from .review_policy import ORDERS, ordered_pair
 
 
 def score(inputs: Path, arm: Path, host: str) -> dict[str, Any]:
+    host = normalize_host(host)
     manifest = document(inputs / "manifest.json")
     ticket = manifest["ticket"]
     lane = arm / "trials" / manifest["case"] / host
@@ -50,6 +51,8 @@ def score(inputs: Path, arm: Path, host: str) -> dict[str, Any]:
     evidence = report(trial, lane / "relay")
     if host == "codex":
         evidence["codex_activity"] = codex_activity(lane / "relay")
+    elif host == "antigravity":
+        evidence["antigravity_activity"] = antigravity_activity(lane / "relay")
     stop = json_file(agent / "intake-stop.json")
     verification = json_file(trial / "verifier/intake-outcome.json")
     outcome = verification.get("outcome", "runner_error")
@@ -132,7 +135,7 @@ def main() -> None:
     cli = argparse.ArgumentParser(description=__doc__)
     for name in ("inputs", "arm"):
         cli.add_argument(name, type=Path)
-    cli.add_argument("host", choices=("codex", "claude"))
+    cli.add_argument("host", choices=HOST_CHOICES)
     a = cli.parse_args()
     row = score(a.inputs.resolve(), a.arm.resolve(), a.host)
     print(

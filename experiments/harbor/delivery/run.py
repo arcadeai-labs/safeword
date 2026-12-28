@@ -7,7 +7,15 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from intake.run import HARBOR, document, launch, prepare, write_json
+from intake.run import (
+    HARBOR,
+    HOST_CHOICES,
+    document,
+    launch,
+    normalize_host,
+    prepare,
+    write_json,
+)
 
 HERE = Path(__file__).resolve().parent
 CASE = "reservation"
@@ -41,6 +49,7 @@ def build_fixture(destination: Path) -> None:
 def build(
     directory: Path, host: str, comparison: Path, revision: str, budget: float
 ) -> dict[str, int]:
+    host = normalize_host(host)
     with TemporaryDirectory() as temp:
         fixture = Path(temp) / CASE
         build_fixture(fixture)
@@ -56,7 +65,7 @@ def build(
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, help="New directory for this run")
-    parser.add_argument("host", choices=("claude", "codex"))
+    parser.add_argument("host", choices=HOST_CHOICES)
     parser.add_argument("--comparison", required=True, type=Path)
     parser.add_argument("--revision", default="HEAD")
     parser.add_argument("--budget", type=float, default=3)
@@ -69,7 +78,14 @@ def main() -> None:
             args.revision,
             args.budget,
         )
-    except (ValueError, RuntimeError, OSError, subprocess.CalledProcessError) as error:
+    except (
+        TypeError,
+        ValueError,
+        RuntimeError,
+        OSError,
+        KeyError,
+        subprocess.CalledProcessError,
+    ) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(result, indent=2))
     if not result["reward"]:

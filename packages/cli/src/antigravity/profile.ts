@@ -189,8 +189,10 @@ function stageProfile(
     renderAntigravityAssets(next);
     const runtime = PORTABLE_PLUGIN_LAYOUT.runtime;
     mkdirSync(nodePath.dirname(nodePath.join(next, runtime)), { recursive: true });
+    const builtRuntime = nodePath.resolve(getTemplatesDirectory(), '..', 'dist', runtime);
+    const packagedRuntime = nodePath.resolve(getTemplatesDirectory(), '..', runtime);
     copyFileSync(
-      nodePath.resolve(getTemplatesDirectory(), '..', 'dist', runtime),
+      existsSync(builtRuntime) ? builtRuntime : packagedRuntime,
       nodePath.join(next, runtime),
     );
     const digest = payloadDigest(next);

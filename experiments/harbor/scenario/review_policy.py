@@ -7,6 +7,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+
+def expected_reviewer(host: str) -> str:
+    canonical = "antigravity" if host == "agy" else host
+    if canonical not in ("claude", "codex", "antigravity"):
+        raise ValueError(f"Unsupported Harbor host: {host}")
+    return "codex" if canonical == "claude" else "claude"
+
+
 PHASES = (
     "intake",
     "define-behavior",
@@ -85,7 +93,7 @@ def ordered_pair(
         return []
     for r in relevant:
         d = (r.get("result") or {}).get("data") or {}
-        reviewer = {"claude": "codex", "codex": "claude"}[host]
+        reviewer = expected_reviewer(host)
         model = (d.get("confirmed_reviewer_model") or {}).get("model") or d.get(
             "reviewer_model"
         )

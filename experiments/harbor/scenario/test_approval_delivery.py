@@ -165,6 +165,13 @@ class ApprovalDeliveryReplay(unittest.TestCase):
                 },
             ),
             ("claude", {"type": "result", "result": self.prompt}),
+            (
+                "antigravity",
+                {
+                    "event": "result",
+                    "result": {"status": "SUCCESS", "response": self.prompt},
+                },
+            ),
         ]:
             with self.subTest(host=host):
                 trace = self.relay / f"01-{host}.jsonl"

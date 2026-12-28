@@ -51,6 +51,7 @@ function fallbackEnvironment(
   delete environment.CLAUDE_SESSION_ID;
   delete environment.CLAUDE_CODE_SESSION_ID;
   delete environment.CODEX_THREAD_ID;
+  delete environment.ANTIGRAVITY_CONVERSATION_ID;
   Object.assign(environment, sessionEnvironment);
   return environment;
 }

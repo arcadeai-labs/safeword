@@ -19,6 +19,8 @@ def forwarded_event(trace: Path, host: str, message: str) -> str | None:
             item = event.get("item", {})
             if item.get("type") == "agent_message":
                 last = (number, item.get("text"))
+        elif host == "antigravity" and event.get("event") == "result":
+            last = (number, (event.get("result") or {}).get("response"))
     if last and last[1] == message:
         return f"{trace.name}:{last[0]}"
     return None

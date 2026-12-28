@@ -84,6 +84,7 @@ describe('NMSD94 stamp-earning step (write-review-stamp.ts)', () => {
     delete env.CLAUDE_SESSION_ID;
     delete env.CLAUDE_CODE_SESSION_ID;
     delete env.CODEX_THREAD_ID;
+    delete env.ANTIGRAVITY_CONVERSATION_ID;
 
     const result = spawnSync('bun', [STAMP_PATH, ...args], {
       cwd: projectRoot,
@@ -98,7 +99,28 @@ describe('NMSD94 stamp-earning step (write-review-stamp.ts)', () => {
     const env: NodeJS.ProcessEnv = { ...process.env, CLAUDE_PROJECT_DIR: projectRoot };
     delete env.CLAUDE_SESSION_ID;
     delete env.CLAUDE_CODE_SESSION_ID;
+    delete env.ANTIGRAVITY_CONVERSATION_ID;
     env.CODEX_THREAD_ID = threadId;
+
+    const result = spawnSync('bun', [STAMP_PATH, ...args], {
+      cwd: projectRoot,
+      encoding: 'utf8',
+      stdio: ['pipe', 'pipe', 'pipe'],
+      env,
+    });
+    return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
+  }
+
+  function runStampWithAntigravityConversation(
+    conversationId: string,
+    ...args: string[]
+  ): HookResult {
+    const env: NodeJS.ProcessEnv = { ...process.env, CLAUDE_PROJECT_DIR: projectRoot };
+    delete env.CLAUDE_SESSION_ID;
+    delete env.CLAUDE_CODE_SESSION_ID;
+    delete env.CODEX_THREAD_ID;
+    env.SAFEWORD_AGENT_RUNTIME = 'antigravity';
+    env.ANTIGRAVITY_CONVERSATION_ID = conversationId;
 
     const result = spawnSync('bun', [STAMP_PATH, ...args], {
       cwd: projectRoot,
@@ -557,6 +579,17 @@ describe('NMSD94 stamp-earning step (write-review-stamp.ts)', () => {
       bindRuntimeSessionTicket(`codex-${threadId}`);
 
       const stamp = runStampWithCodexDesktopThread(threadId, 'spec');
+
+      expect(stamp.status).toBe(0);
+      expect(readLog()).toContain(`review:${reviewScope(TICKET_ID, 'spec', hashArtifact(SPEC))}`);
+    });
+
+    it('Antigravity: ANTIGRAVITY_CONVERSATION_ID resolves the Antigravity-bound session ticket without a bridge cache', () => {
+      createSecondTicket();
+      const conversationId = 'agy-conv-1';
+      bindRuntimeSessionTicket(`antigravity-${conversationId}`);
+
+      const stamp = runStampWithAntigravityConversation(conversationId, 'spec');
 
       expect(stamp.status).toBe(0);
       expect(readLog()).toContain(`review:${reviewScope(TICKET_ID, 'spec', hashArtifact(SPEC))}`);

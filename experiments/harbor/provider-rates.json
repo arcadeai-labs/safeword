@@ -2,6 +2,7 @@
   "verified_on": "2026-11-24",
   "unit": "USD per million tokens, standard processing",
   "sources": {
+    "antigravity": "https://ai.google.dev/gemini-api/docs/pricing",
     "claude": "https://platform.claude.com/docs/en/about-claude/pricing",
     "codex": "https://developers.openai.com/api/docs/models/gpt-6.2-sol",
     "codex_retro": "https://developers.openai.com/api/docs/models/gpt-6-luna"
@@ -62,6 +63,126 @@
       "input_multiplier": 2,
       "output_multiplier": 1.5,
       "verified_on": "2026-11-27"
+    },
+    "gemini-4-carbon-low": {
+      "input": 4,
+      "output": 20,
+      "cached": 0.2,
+      "write_short": 0,
+      "write_long": 0,
+      "verified_on": "2026-12-26"
+    },
+    "gemini-4-carbon-medium": {
+      "input": 4,
+      "output": 20,
+      "cached": 0.2,
+      "write_short": 0,
+      "write_long": 0,
+      "verified_on": "2026-12-26"
+    },
+    "gemini-4-carbon-high": {
+      "input": 4,
+      "output": 20,
+      "cached": 0.2,
+      "write_short": 0,
+      "write_long": 0,
+      "verified_on": "2026-12-26"
+    },
+    "gemini-4-neon-low": {
+      "input": 3,
+      "output": 15,
+      "cached": 0.15,
+      "write_short": 0,
+      "write_long": 0,
+      "verified_on": "2026-12-26"
+    },
+    "gemini-4-neon-medium": {
+      "input": 3,
+      "output": 15,
+      "cached": 0.15,
+      "write_short": 0,
+      "write_long": 0,
+      "verified_on": "2026-12-26"
+    },
+    "gemini-4-neon-high": {
+      "input": 3,
+      "output": 15,
+      "cached": 0.15,
+      "write_short": 0,
+      "write_long": 0,
+      "verified_on": "2026-12-26"
+    },
+    "gemini-4-neon-xhigh": {
+      "input": 3,
+      "output": 15,
+      "cached": 0.15,
+      "write_short": 0,
+      "write_long": 0,
+      "verified_on": "2026-12-26"
+    },
+    "gemini-helium-low": {
+      "input": 1.5,
+      "output": 7.5,
+      "cached": 0.075,
+      "write_short": 0,
+      "write_long": 0,
+      "verified_on": "2026-12-26"
+    },
+    "gemini-helium-medium": {
+      "input": 1.5,
+      "output": 7.5,
+      "cached": 0.075,
+      "write_short": 0,
+      "write_long": 0,
+      "verified_on": "2026-12-26"
+    },
+    "gemini-helium-high": {
+      "input": 1.5,
+      "output": 7.5,
+      "cached": 0.075,
+      "write_short": 0,
+      "write_long": 0,
+      "verified_on": "2026-12-26"
+    },
+    "gemini-helium-xhigh": {
+      "input": 1.5,
+      "output": 7.5,
+      "cached": 0.075,
+      "write_short": 0,
+      "write_long": 0,
+      "verified_on": "2026-12-26"
+    },
+    "gemini-4-hydrogen-low": {
+      "input": 1.5,
+      "output": 7.5,
+      "cached": 0.075,
+      "write_short": 0,
+      "write_long": 0,
+      "verified_on": "2026-12-26"
+    },
+    "gemini-4-hydrogen-medium": {
+      "input": 1.5,
+      "output": 7.5,
+      "cached": 0.075,
+      "write_short": 0,
+      "write_long": 0,
+      "verified_on": "2026-12-26"
+    },
+    "gemini-4-hydrogen-high": {
+      "input": 1.5,
+      "output": 7.5,
+      "cached": 0.075,
+      "write_short": 0,
+      "write_long": 0,
+      "verified_on": "2026-12-26"
+    },
+    "gemini-4-hydrogen-xhigh": {
+      "input": 1.5,
+      "output": 7.5,
+      "cached": 0.075,
+      "write_short": 0,
+      "write_long": 0,
+      "verified_on": "2026-12-26"
     }
   }
 }
