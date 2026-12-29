@@ -1033,7 +1033,7 @@ fs.writeFileSync("package-lock.json", JSON.stringify(lock, null, 2) + "\\n");
   it('previews the ownership record for a typescript the package manager adds (KQMPR5)', async () => {
     const directory = temporaryDirectory();
     const configured = await runCliWithoutInstall(
-      ['install', '--agents=none', '--scope=project', '--no-input', '--json', '--cwd', directory],
+      ['install', '--agents=none', '--no-input', '--json', '--cwd', directory],
       { cwd: directory },
     );
     expect(configured.exitCode).toBe(0);
@@ -1081,7 +1081,7 @@ fs.writeFileSync("package.json", JSON.stringify(manifest, null, 2) + "\n");
     ]);
 
     const installed = await runCli(
-      ['install', '--agents=none', '--scope=project', '--no-input', '--json', '--cwd', directory],
+      ['install', '--agents=none', '--no-input', '--json', '--cwd', directory],
       {
         cwd: directory,
         env: {

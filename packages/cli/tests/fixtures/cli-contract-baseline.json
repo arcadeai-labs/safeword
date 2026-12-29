@@ -5,7 +5,6 @@
       "options": [
         "--agents <agents>",
         "--profile",
-        "--scope <scope>",
         "--no-modify",
         "--migrate-namespace",
         "--no-migrate-namespace"
@@ -24,7 +23,6 @@
       "options": [
         "--agents <agents>",
         "--profile",
-        "--scope <scope>",
         "--no-modify",
         "--migrate-namespace",
         "--no-migrate-namespace"

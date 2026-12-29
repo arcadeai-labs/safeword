@@ -237,7 +237,6 @@ it('installs and previews Antigravity profile-only without touching the current 
   const invalid = [
     [],
     ['--agents=none'],
-    ['--agents=antigravity', '--scope=user'],
     ['--agents=antigravity', '--no-modify'],
     ['--agents=antigravity', '--repair-version-marker'],
   ];

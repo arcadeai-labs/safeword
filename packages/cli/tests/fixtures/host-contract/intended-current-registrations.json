@@ -37,8 +37,6 @@
       { "target": "post-tool-lint.ts", "matcher": "Edit|Write|MultiEdit|NotebookEdit" },
       { "target": "post-tool-quality.ts", "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash" },
       { "target": "post-tool-skill-nudge.ts", "matcher": "Edit|Write|MultiEdit|NotebookEdit" },
-      { "target": "post-tool-sync-learnings.ts", "matcher": "Edit|Write|MultiEdit|NotebookEdit" },
-      { "target": "post-tool-work-log.ts", "matcher": "Edit|Write|MultiEdit|NotebookEdit" },
       { "target": "post-tool-dependency-readiness.ts", "matcher": "Bash" },
       { "target": "scenario-handoff.ts", "matcher": "Bash" }
     ],

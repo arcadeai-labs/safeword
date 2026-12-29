@@ -9,8 +9,8 @@ import {
   type CodexPluginHookEvent,
   currentCodexPluginIdentity,
   observeCodexHookProof,
-} from './profile-proof.js';
-import { resolveCodexProjectDirectory } from './project-directory.js';
+} from '../../src/codex-plugin/profile-proof.js';
+import { resolveCodexProjectDirectory } from '../../src/codex-plugin/project-directory.js';
 
 export const DEFAULT_CODEX_ACTIVATION_CHECK_MODEL = 'gpt-5.6-terra';
 

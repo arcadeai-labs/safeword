@@ -253,14 +253,12 @@ Your user profile holds the plugin’s skills, hooks, guides and templates. Each
 **Purpose**: Reusable methodology applicable to all projects. Guides and templates ship
 inside each agent's plugin.
 
-| Guide                           | Purpose                                                            | When to Read            |
-| ------------------------------- | ------------------------------------------------------------------ | ----------------------- |
-| **planning-guide.md**           | Feature planning workflow, spec creation, BDD/TDD integration      | Starting any feature    |
-| **testing-guide.md**            | Test-first workflow (RED/GREEN/REFACTOR), test pyramid, test types | Writing tests           |
-| **llm-evals-guide.md**          | AI output evaluation design, scorers, datasets, and cost controls  | Testing AI behavior     |
-| **verification-lanes-guide.md** | Smoke, live-fire, release, migration, static, and slow/perf lanes  | Choosing test cadence   |
-| **learning-extraction.md**      | Extract learnings from debugging, recognition triggers             | After complex debugging |
-| **cold-start-check.md**         | Hand a spec to a fresh agent to test whether it can plan from it   | Before one-way features |
+| Guide                           | Purpose                                                            | When to Read          |
+| ------------------------------- | ------------------------------------------------------------------ | --------------------- |
+| **planning-guide.md**           | Feature planning workflow, spec creation, BDD/TDD integration      | Starting any feature  |
+| **testing-guide.md**            | Test-first workflow (RED/GREEN/REFACTOR), test pyramid, test types | Writing tests         |
+| **llm-evals-guide.md**          | AI output evaluation design, scorers, datasets, and cost controls  | Testing AI behavior   |
+| **verification-lanes-guide.md** | Smoke, live-fire, release, migration, static, and slow/perf lanes  | Choosing test cadence |
 
 ---
 
@@ -310,23 +308,6 @@ inside each agent's plugin.
 | **work-log-template.md**                                    | Scratch pad and working memory during execution                           | planning-guide.md            |
 | **tripwire-template.md**                                    | Upstream-workaround tripwire (header + pinned-version test)               | testing-guide.md             |
 | **principles / personas / glossary / surfaces-template.md** | Project knowledge, scaffolded once into `<namespace-root>/`               | `safeword install`           |
-
----
-
-## Learnings
-
-**Purpose**: Extracted knowledge that compounds across sessions
-
-**Location**: `<namespace-root>/learnings/[concept].md`
-
-**What goes here**:
-
-- Debugging discoveries (non-obvious gotchas, integration struggles)
-- Trial-and-error findings (tried 3+ approaches before right one)
-- Architecture insights (discovered during implementation)
-- Testing traps (tests pass but UX broken, or vice versa)
-
-**How to extract**: Follow `learning-extraction.md` recognition triggers and templates
 
 ---
 
@@ -591,21 +572,6 @@ Safeword-owned session hooks tell the agent to read the Safeword handbook,
 `SAFEWORD.md` in the installed plugin. SAFEWORD.md then routes agents to the relevant guides and templates. Customer `AGENTS.md` and
 `CLAUDE.md` remain independent project context and are never required to import
 Safeword.
-
-### Check for Existing Learnings
-
-The namespace root is `.project/` by default (see
-[Customizing File Locations](#customizing-file-locations)):
-
-```bash
-ls .project/learnings/
-```
-
-### Extract New Learning
-
-1. Follow recognition triggers in `learning-extraction.md`
-2. Create `<namespace-root>/learnings/[concept].md`
-3. Use template: Problem → Gotcha → Examples → Testing Trap
 
 ---
 

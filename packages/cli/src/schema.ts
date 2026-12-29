@@ -717,7 +717,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.claude/agents',
     // Project-owned namespace directories. Safeword creates these when missing,
     // but uninstall must leave the resolved namespace byte-for-byte untouched.
-    '.safeword-project/learnings',
     '.safeword-project/tickets',
     '.safeword-project/tickets/completed',
     '.safeword-project/tmp',
@@ -853,6 +852,11 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/session-lint-check.ts',
     '.safeword/scripts/bisect-test-pollution.sh',
     '.safeword/scripts/bisect-zombie-processes.sh',
+    '.safeword/guides/cold-start-check.md',
+    '.safeword/guides/learning-extraction.md',
+    '.safeword/hooks/lib/learning-verification-stamps.ts',
+    '.safeword/hooks/post-tool-sync-learnings.ts',
+    '.safeword/hooks/post-tool-work-log.ts',
     // Legacy Codex assets are intentionally absent. Generic maintenance must
     // preserve them until explicit, proof-gated migration finalization.
   ],
@@ -1056,9 +1060,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/lib/safeword-context.ts': { template: 'hooks/lib/safeword-context.ts' },
     '.safeword/hooks/lib/update-cache.ts': { template: 'hooks/lib/update-cache.ts' },
     '.safeword/hooks/lib/version.ts': { template: 'hooks/lib/version.ts' },
-    '.safeword/hooks/lib/learning-verification-stamps.ts': {
-      template: 'hooks/lib/learning-verification-stamps.ts',
-    },
     '.safeword/hooks/lib/readiness-pointer.ts': { template: 'hooks/lib/readiness-pointer.ts' },
 
     // Generated at setup/upgrade from SAFEWORD_SCHEMA itself — the prefix list
@@ -1137,12 +1138,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/stop-retro.ts': { template: 'hooks/stop-retro.ts' },
     '.safeword/hooks/scenario-handoff.ts': { template: 'hooks/scenario-handoff.ts' },
     '.safeword/hooks/lib/scenario-handoff.ts': { template: 'hooks/lib/scenario-handoff.ts' },
-    '.safeword/hooks/post-tool-sync-learnings.ts': {
-      template: 'hooks/post-tool-sync-learnings.ts',
-    },
-    '.safeword/hooks/post-tool-work-log.ts': {
-      template: 'hooks/post-tool-work-log.ts',
-    },
 
     // Retro filer subagent (GH628F, issue #628): the filing procedure lives in
     // the agent definition, dispatched by the per-harness stop gates. One

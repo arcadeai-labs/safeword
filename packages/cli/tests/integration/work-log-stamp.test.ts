@@ -1,7 +1,7 @@
 /**
  * Integration tests for the phase work-log stamp hook (ticket E32M4P, #772).
  *
- * Exercises post-tool-work-log.ts end to end: PostToolUse fires after a
+ * Exercises post-tool-quality.ts end to end: PostToolUse fires after a
  * ticket.md edit lands; when the payload shows a `phase:` change, the hook
  * appends a work-log line stamped with the real system clock. The bdd phase
  * files' `{timestamp}` templates fabricated these times — the hook is the
@@ -21,7 +21,7 @@ import {
 } from '../helpers';
 
 const SAFEWORD_ROOT = nodePath.resolve(import.meta.dirname, '../../../..');
-const HOOK = nodePath.join(SAFEWORD_ROOT, '.safeword/hooks/post-tool-work-log.ts');
+const HOOK = nodePath.join(SAFEWORD_ROOT, '.safeword/hooks/post-tool-quality.ts');
 
 const TICKET_BODY = (phase: string) =>
   `---\nid: AB12CD\nslug: sample\ntype: feature\nphase: ${phase}\nstatus: in_progress\n---\n\n# Sample\n\n**Goal:** sample.\n\n## Work Log\n\n- 2026-07-05T00:00:00.000Z Started: Created ticket AB12CD\n`;

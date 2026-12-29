@@ -50,10 +50,6 @@ const EXEMPT_HOOKS: Record<string, string> = {
   'scenario-handoff.ts':
     'requires current independent reviews and a session-bound reply; covered by tests/review/scenario-handoff.test.ts and the two installed terminal replays',
   // Auxiliary / narrow scope
-  'post-tool-sync-learnings.ts':
-    'PostToolUse learning-sync hook — no agent-blocking deny path to assert in a live run',
-  'post-tool-work-log.ts':
-    'PostToolUse work-log stamp, no deny path; covered deterministically by tests/integration/work-log-stamp.test.ts and tests/hooks/work-log-stamp.test.ts',
   'write-review-stamp.ts':
     'fires on PostToolUse Write of skill-invocations.log specifically; covered by tests/integration/review-stamp.test.ts',
   'resolve-namespace-root.ts':

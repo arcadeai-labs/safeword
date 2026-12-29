@@ -18,7 +18,7 @@ import { SAFEWORD_SCHEMA } from '../src/schema.js';
 import { createProjectContext } from '../src/utils/context.js';
 import { createTemporaryDirectory, removeTemporaryDirectory } from './helpers.js';
 
-const NAMESPACE_DIRECTORIES = ['learnings', 'tickets', 'tickets/completed', 'tmp'];
+const NAMESPACE_DIRECTORIES = ['tickets', 'tickets/completed', 'tmp'];
 
 // The transient patterns the per-root .gitignore must carry, leading-slash-anchored
 // so they match only the namespace-root file (not e.g. tickets/.../re-entry.md).
@@ -140,7 +140,6 @@ describe('reconcile scaffolds at the resolved namespace root (N9S5XG)', () => {
 
     for (const piece of [
       'tickets/completed',
-      'learnings',
       'tmp',
       'principles.md',
       'glossary.md',

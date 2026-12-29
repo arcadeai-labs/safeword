@@ -124,21 +124,17 @@ describe('project evidence commands', () => {
     });
   });
 
-  it('finds only the changed learning and runs packaged helpers without installed project hooks', () => {
+  it('runs packaged audit helpers without installed project hooks', () => {
     initGitRepo(cwd);
-    const directory = nodePath.join(cwd, '.project/learnings');
-    mkdirSync(directory, { recursive: true });
-    writeFileSync(nodePath.join(directory, 'old.md'), '# old');
+    writeFileSync(nodePath.join(cwd, 'README.md'), '# base\n');
     execFileSync('git', ['add', '.'], { cwd });
     execFileSync('git', ['commit', '-qm', 'base'], { cwd });
-    writeFileSync(nodePath.join(directory, 'new.md'), '# new');
+    writeFileSync(nodePath.join(cwd, 'README.md'), '# updated\n');
     const result = invoke('audit', 'HEAD');
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({
-      state: 'action_required',
-      findings: [{ code: 'W006', message: expect.stringContaining('new.md') }],
       data: {
-        checks: ['quality', 'learnings', 'principles', 'domains'].map(name => ({
+        checks: ['quality', 'principles', 'domains'].map(name => ({
           name,
           status: 'completed',
         })),
