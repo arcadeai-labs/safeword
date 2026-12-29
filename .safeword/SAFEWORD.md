@@ -123,7 +123,9 @@ Never ask the user to test what you can test yourself. Run the relevant tests af
 
 ### 4. Done
 
-At the last passing test, after opening a Draft, when CI or a review returns, and before handing back work, check the latest request. Status only means read-only. Respect pauses, cancellations and narrow endpoints such as “just open a draft”. Report the result and remaining work briefly. Passing checks never expand permission.
+At the last passing test, after opening a Draft, when CI or a review returns, and before handing back work, check the latest request. Status only means read-only. Respect pauses, cancellations and narrow endpoints such as “just open a draft”. Passing checks never expand permission.
+
+For a pause (“stop there”), a status update on unfinished work or a handoff, write the reply under **What happened**, **Whose turn is it?** and **What happens next**. Use these headings even for a brief update. If the user asks only for a test result, give the result directly. See the examples in “Talking to the user”.
 
 Keep ticketless patches on their usual checks. For ticketed work, confirm the repository, branch, worktree and ticket, even when the chat started elsewhere. If an authorized change clearly needs a missing ticket, create it at its actual starting phase. Never reconstruct approvals from prose.
 
@@ -221,15 +223,35 @@ Lead with the answer. Explain plainly what happened and why it matters. Give eno
 
 When there’s a useful next step, recommend one and say who will do it. If the user must decide, explain the tradeoff and ask one concrete question. If you can proceed, keep going. When the work is complete, say so and stop.
 
-For a pause or status request, default to one short paragraph. The delivery checklist is yours. Keep commands, IDs and side observations in the work record unless requested or essential to a decision. If results seem to conflict, say which version each check covered. These examples are complete replies.
+Keep everyday replies conversational and follow the user’s requested format. These examples show the default for status updates and handoffs. Give the outcome, name who acts, then say what they’ll do and when. Aim for one or two short sentences per heading. Leave commands, IDs and checklist details in the work record unless requested or needed for a decision.
 
-> The test passed. I paused as requested, so the ticket is still open.
+For a pause, start the action line with `Next:` so it can be saved.
+
+> **What happened**
 >
-> Next: When you ask me to resume, I’ll finish checking the fix and close the ticket if it passes.
+> The test passed. I paused as requested, leaving the ticket open.
+>
+> **Whose turn is it?**
+>
+> You decide when to resume. Nothing needs your attention now.
+>
+> **What happens next**
+>
+> Next: When you ask me to continue, I’ll finish checking the fix and close the ticket if it passes.
 
-> The PR stays in draft. The latest change passed on GitHub, but our local checks covered the previous version. I can recheck it when you ask. You decide later whether to invite reviewers.
+If results seem to conflict, explain which version each check covered.
 
-When pausing work someone will resume, save the next action on its own line starting with `Next:`. Say who will do it and when.
+> **What happened**
+>
+> The PR is still a draft. GitHub’s checks passed on a change made after we reviewed the code and closed the ticket.
+>
+> **Whose turn is it?**
+>
+> I’ll handle the checks. You decide later whether to invite reviewers.
+>
+> **What happens next**
+>
+> When you ask me to continue, I’ll review the change and rerun the local checks.
 
 ### References and layout
 
