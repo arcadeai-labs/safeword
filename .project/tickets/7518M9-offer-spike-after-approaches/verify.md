@@ -44,4 +44,6 @@ Commit `79eddea` answers two comments. The planning guide now says to finish the
 
 - **Tests:** one new scenario and one new check failed before the fix, and all 34 spike scenarios pass now. The freeze test also covers `impl-plan.md` on Claude, Codex and Cursor. The acceptance lane and 445 related tests pass on a Mac. The full suite was left to GitHub.
 - **Review:** Codex approved the hand-written files again in review `60e20cf7-558a-46db-841e-e42ae73c7246`, with no findings.
+- **Follow-up:** Bugbot then found that "keep" could preserve a rejected approach's assumption. Commit `b838b97` keeps the candidates and updates the riskiest assumption and `Spike:` line to match the chosen approach. The check failed before the change. The 34 spike scenarios, 445 related tests and the acceptance lane pass on a Mac.
+- **Follow-up review:** Codex requested changes in review `93e6c1b7-5d1d-480f-a8d9-562246f63ad1`, with one finding. The scenario "Reviewed spike planning reaches production without experimental history" performs three actions, and the authoring rule allows one. That scenario is unchanged from `main`, so it was left out of this ticket. Codex reported nothing about the fix.
 - The agent trials were not repeated.
