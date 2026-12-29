@@ -21,7 +21,10 @@ out_of_scope:
   - New background services or cloud wakeup guarantees, automatic changes to
     external PR state, and post-merge cleanup changes.
   - Blanket exemptions, retroactive approvals, weakening test-first development
-    for new work, or fixing the investigated PRs themselves.
+    for new work, or fixing the investigated PRs themselves. The sole exception
+    to requiring pre-fix proof for closure is PR 49's closing scenario at
+    5440bbe. The builder accepts current evidence after independent plan review.
+    The missed test-first step stays disclosed and earns no historical credit.
 done_when:
   - Builders can finish or resume authorized work without operating internal
     steps or repeating settled choices.

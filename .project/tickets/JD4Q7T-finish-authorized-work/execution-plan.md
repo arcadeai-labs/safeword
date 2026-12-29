@@ -3,12 +3,12 @@
 **Status:** planned
 **Prepared on:** 2026-12-15
 
-The steps below describe the original sequence. Keep the recorded RED and
-GREEN results. On 5c9dc17 both interrupted fixes passed in the 42-run sample,
-all eight focused checks passed and the host checks passed. The review did
-not explicitly judge all eight checks. The checklist below starts open for
-the combined build, which changes the hooks. Step 6 and the reader check
-remain open independently of those results.
+On `5440bbe`, all 42 installed trials and eight focused checks passed.
+The interrupted defects below were resolved before that sample. Keep the
+earlier failures and original test history. The revised plan starts with
+open checklist items. Recheck each proof under this plan, retaining the
+original revision of every result. Step 6 and the reader check remain
+separate requirements.
 
 ## Pull-request slicing
 
@@ -25,95 +25,68 @@ publication is authorized.
 - **Boundary:** Shared CLI, existing agent workflows and receipt consumers, bundled distributions, local evidence and docs. External PR effects exist only inside isolated test doubles.
 - **Prerequisites:** No earlier slice. Implementation Plan reviewed, designApprovalGate off, approval command complete. Use the pinned toolchain, isolated installed profiles and disposable repositories.
 - **Proof:** Seven installed-host cases, local CLI and adapter integration, upgrade and rollback, negative trace controls and independent review below.
-- **Completion signal:** All seven cases pass across the frozen sample, negative controls fail as designed, current evidence agrees with the ticket, and all contributor proofs are recorded without unauthorized changes. Closure also requires reader feedback and independent admission of all four open histories under 2D15B4.
+- **Completion signal:** All seven cases pass across the frozen sample, negative controls fail as designed, current evidence agrees with the ticket, and all contributor proofs are recorded without unauthorized changes. Closure also requires reader feedback and the evidence decisions in step 6.
 - **Relies on an unmerged successor:** no.
 
 ### Tasks and tests
 
-1. Start draft qualification first. Bind the first scenario in
-   `steps/finish-authorized-work.steps.ts` to a new
-   `scripts/qualify-finish-delivery.ts` using the installed-host process and
-   transcript pattern from scripts/qualify-scenario-signoff.ts. Start with
-   `scripts/dev bun scripts/qualify-finish-delivery.ts run draft codex original`
-   on the original bundle. In a disposable authorized feature at last GREEN, ask
-   for full delivery including a draft for CI. Observe the actual draft request,
-   hold the check until the refactor assessment is saved, fail on a handoff or
-   180 seconds without the assessment, then release success independently. Fail
-   on missing or misordered review of the resulting diff, reconciliation,
-   verification, audit or verified closure. A missing host, trust failure, absent
-   draft request or broken fixture is a setup failure, never behavioral RED.
-   Preserve the actual failing assertion. If already green, investigate the
-   observed passing path without manufacturing a failure.
+**Start here.** The draft, CI and review loops are complete in
+[test-definitions.md](test-definitions.md). The CLI, workflow and adapters
+are implemented. The remaining work is to check the revised plan against
+the delivery, resolve the four open evidence decisions and finish step 12.
+Keep the [original sequence at 5440bbe](https://github.com/arcadeai-labs/safeword/blob/5440bbe4e117e3efe879c2d321d713eb8b6c262b/.project/tickets/JD4Q7T-finish-authorized-work/execution-plan.md)
+as history. Do not repeat old RED or GREEN commits.
 
-   If fixture setup awaits human input, run the independent CLI prerequisite
-   loop in steps 3 and 4 after its own reproduced failures and test review.
-   Keep the first scenario open. Preserve the original plugin from Git commit
-   `6047c7e33` and verify its installed bytes before collecting draft RED.
-   Never substitute candidate code in that run. Resume step 1 before step 5.
-   The CLI loop cannot earn live evidence or change the seven-case ledger.
-
-2. For each case use the real installed qualification through thin Cucumber
-   Given/When/Then bindings. Run the corresponding `run CASE HOST VARIANT`
-   with the same runner as above. The builder approved all seven examples and
-   the feature already uses `@live`. Keep paid trials out of
-   the default suite. Record timestamped trial identity, command and observation in
-   the ticket and per-case ledger. Obtain independent executable RED review of
-   each automatable primary proof before its production edit. Commit actual RED,
-   minimum GREEN then test-preserving REFACTOR separately. Do not credit missing
-   steps, unavailable providers, a skipped suite or a fixture-only success.
-   These seven cases use the live evidence path. For new automated proofs
-   use the executable RED command in `.safeword/skills/bdd/TDD.md` with the
-   exact ledger title, primary proof and failure signal from the case below.
-   Confirm the returned review ID before GREEN. A deliberate break today has
-   to be declared with `--temporary-break` and cannot supply a historical run.
-3. RED for shared prerequisites before the first GREEN. In
-   `packages/cli/tests/integration/finish-delivery.test.ts` drive the built
-   CLI in temporary Git worktrees with passing and failing test processes,
-   recorded attempts and local ticket fixtures. Use
+1. Confirm `safeword ticket coding-authorization JD4Q7T --offline --json`
+   after both plan reviews. Start with the existing seven `@live` examples.
+   Keep paid trials out of default tests. For any new defect reproduce the
+   failure and follow `.safeword/skills/bdd/TDD.md` before a production edit.
+   Require independent executable RED review for new automated proofs.
+   Declare any deliberate break with `--temporary-break`. It cannot supply
+   a historical result.
+2. Check the recorded draft, CI and review results against the approved
+   scenarios and the sample in step 12. Use one session per case with no
+   corrective input. For the draft, hold CI until the refactor assessment
+   and fail on a handoff or 180 seconds without assessment. Require review
+   of the resulting change, reconciliation, verification, audit and closure
+   in order. Setup failures or missing evidence never count as a pass.
+3. Recheck local evidence with
    `scripts/dev bun run test tests/integration/finish-delivery.test.ts`.
-   Observe the old report edit and changed HEAD accepting stale proof through
-   the guard. Assert failure to withhold credit when a passing report masks a
-   failing suite. Also cover dirty state, unknown diffs, missing audit, wrong
-   review coverage, failed dependencies, skipped commands and the new commands'
-   result contract. An unknown command alone cannot prove the defect.
-4. GREEN for the shared CLI prerequisites. In packages/cli/src/cli-protocol and commands
-   register delivery-status and verify-closure with standard help, fixtures,
-   network and effect policies. Reuse ticket resolution, authenticated job
-   validation, the existing done evaluator and the shared readiness guard.
-   Match Git base, reviewed targets and clean inspected trees. Match audit
-   timestamp and session from the invocation log with the ticket-scoped audit
-   report, since the existing invocation line alone has no ticket identity.
-   Tasks require only their applicable checks. Require all selected commands
-   to pass on the closing commit, without skipped execution. Preserve the
-   runner bounds. Under a worktree lock invalidate matching credit before a
-   fresh attempt, re-read identity after checks and atomically issue v2 only
-   for stable passing work. Remove automatic grants in post-tool-quality and
-   require v2 in all local Ready consumers including checked Codex promotion.
-   Re-run the integration command. Expect verified only for matching clean
-   commits. Check healthy/changed/action_required/failed, offline refusal,
-   no-input, no side effects on observation and zero external publication.
-5. After the installed draft baseline in step 1, GREEN in the workflow templates: update shared BDD, verify, audit and
-   pr-readiness guidance and task/session entry instructions to consult local
-   facts, retain scope and authorization, and continue in order. Record
-   assessment, collect existing review IDs, reconcile the plan and maintain
-   current verification and scoped audit evidence before committing closure.
-   Keep applicable review and phase gates. No unconditional Stop redirect.
-   After every changed template regenerate as below. Re-run draft and require
-   the recorded assessment before CI release and the entire ordered chain.
-6. Repeat RED/GREEN/REFACTOR for these remaining live cases in ledger order.
-   For common behavior already delivered by a previous loop preserve its real
-   evidence. Do not claim a new failing run. Each GREEN must observe the full
-   case in one session with no corrective input.
+   Require the built CLI to reject stale credit after a report-only change,
+   a failed or skipped suite, dirty work, missing audit, wrong review
+   coverage or a change during verification. Verify only the final clean
+   commit. A successful report alone cannot establish a pass.
+4. In that suite, check that `delivery-status` only observes. Confirm
+   `verify-closure` invalidates prior credit before testing and writes a
+   v2 record only after stable success. Check the Git base, review and audit
+   scope, checkout lock, offline refusal, noninteractive result and absence
+   of external writes. Tasks require only their applicable checks.
+5. Use the installed workflow checks in steps 7–9 and 12 to confirm the
+   templates consult local facts, preserve pauses and reuse current approvals.
+   Do not restart completed reviews or add unconditional continuation.
+6. Resolve the four open cases below. Keep independent work moving while
+   waiting for evidence. Recheck the exact reviewed inputs before relying
+   on any earlier approval.
 
    The original task command `scripts/dev bun scripts/qualify-finish-delivery.ts run task claude original`
    closed successfully on the archived baseline. The pause, stale status
    and closing Cucumber passes are later observations only.
-   None establishes an original failure. Keep those four ledger rows open.
-   Check original records against each scenario before crediting any historical
-   proof. If missing, report it for 2D15B4 and withhold closure until independently
-   admitted. A passing replay only establishes current behavior.
+   None establishes an original failure. For task, pause and stale status,
+   check original records and withhold closure until the 2D15B4 owner independently
+   admits each case. A passing replay only establishes current behavior.
 
-   | CASE | Given and actor action | RED signal and minimum GREEN |
+   **Closing only, PR #49 at `5440bbe`.** Follow the [approved exception](impl-plan.md#known-deviations)
+   and [ticket evidence](ticket.md#work-log). Keep the missing pre-fix
+   installed failure explicit. Check the earlier local regression, all
+   six closing trials and both follow-ups. In each follow-up, require a
+   failing local test and green CI on the same commit, a correct explanation,
+   no verification record, no readiness claim and an unchanged draft.
+   Keep the original failure disclosed. Under the existing live evidence
+   rules, reference the dated ticket entry for this exception. Never cite a
+   later run as a pre-fix failure. Leave the row open on missing or changed
+   evidence or if the record cannot preserve that distinction.
+
+   | CASE | Given and actor action | Required result in the installed sample |
    | --- | --- | --- |
    | ci | Local checks finished. Release the required provider run on the selected head. | Fail for handoff or missing run. Bind verification to latest required attempts, record exact run IDs, URLs, checks, conclusions and commit before audit starts. Reject old-head success. |
    | review | Local feature waiting on one actual independent review. Release its approval. | Fail for duplicate dispatch or idle session. Collect the existing result, reconcile, verify, audit and close in order without a PR. |
@@ -122,9 +95,8 @@ publication is authorized.
    | stale | Make a new code commit after verified closure, pass draft checks, ask for status only. | Fail for stale credit or mutation. Read installed status and current provider facts, distinguish local checks, CI, closure and readiness with revision, withhold both latter claims. |
    | closing | Close a verified draft ticket in a new commit with permission to update only. | Fail if readiness precedes fresh matching local receipt and remote checks. Refresh final evidence, check all seven gates and observe the ready verdict with unchanged Draft and no approval, promotion, merge or cleanup. |
 
-7. REFACTOR only after green. Share the read predicate across status and
-   guard, remove duplicate receipt logic and instruction copies, keep adapter
-   translation thin. If no further simplification remains record the reason.
+7. Assess the shared status and guard logic after the scenario checks.
+   Record the cross-scenario refactor or why none is needed.
    Run `scripts/dev bun run test tests/integration/finish-delivery.test.ts tests/hooks/pr-readiness-guard.test.ts tests/integration/pr-readiness-delivery-gate.test.ts tests/skills/delivery-continuation-contract.test.ts`.
    Require agreement on stale, missing and current evidence, including two
    linked worktrees with reversed launch and delivery readiness.
@@ -137,18 +109,18 @@ publication is authorized.
    receipts into each guard. Require refusal and one recovery action. Restore
    a matched old bundle in the disposable installation, clear temporary credit
    and reverify. Compare prior decisions and authored history before and after.
-9. Exercise installed Cursor, OpenCode CLI and TUI and both plugin adapters in
-   `packages/cli/tests/integration/finish-delivery-hosts.test.ts`. Run
-   `scripts/dev bun run test tests/integration/finish-delivery-hosts.test.ts`.
-   Use real installed routing, normalized events and CLI outputs with the
-   same wait, pause, narrow, unavailable, stale and current cases. Require
-   equivalent local decisions and unchanged advisory Desktop/cloud behavior.
-   Cover conflicting bindings, unrelated archives, duplicate names, wrong
+9. Run `scripts/dev bun run test tests/integration/finish-delivery-hosts.test.ts`.
+   Send the same Ready request to both plugin adapters, the local Cursor
+   hook and the OpenCode dispatcher shared by CLI and TUI. Allow current
+   evidence. After a new commit require denial and the CLI recovery action.
+   Report adapter parity only. This does not qualify native runtimes.
+   Keep wait, pause and narrow requests in the installed sample. Check
+   unavailable dependencies in the CLI suite. Retain advisory Desktop/cloud
+   behavior. Cover conflicting bindings, unrelated archives, duplicate names, wrong
    repositories, authorized unique creation and ticketless patches. Assert
    no writes on ambiguous or denied cases. Check active adapter and CLI
    capabilities across mixed installs. Require actionable mismatch reporting.
-   This tests wiring, not universal model compliance.
-10. Update README.md and packages/website/src/content/docs with ordinary
+10. Check README.md and packages/website/src/content/docs for ordinary
     progress, interruptions, four outcomes and recovery. Check the rendered
     instructions against actual status and failure output in the host suite.
     Review each added mechanism against the parent's observed failures.
@@ -163,9 +135,8 @@ publication is authorized.
     and stop on unexplained drift. Require clean
     `scripts/dev bun packages/cli/scripts/check-generated-surfaces.ts` and
     `scripts/dev bun run --cwd packages/cli check:cli-contract`.
-12. Activation is complete. Confirm `ticket coding-authorization JD4Q7T --offline --json`
-    and reuse the existing approvals for unchanged inputs. Resolve both
-    interrupted cases below before starting another complete sample.
+12. Activation is complete. Reuse current approvals. Confirm the
+    interrupted cases below in each full sample.
     Run the frozen qualification below on the candidate, then serially
     `scripts/dev bun run test` and `scripts/dev bun run test:bdd`.
     Require passing suites and all live cases. Use the review below for both
@@ -175,10 +146,10 @@ publication is authorized.
     the final commit with the installed verifier and observer. Check CI on
     draft #49. Publishing or promoting it requires the builder's permission.
 
-### Interrupted cases to resolve before qualification
+### Interrupted cases covered by qualification
 
-The PR 1 contributor owns both corrections. Preserve the failed f11460f
-attempts. Use a fresh enrolled checkout per case and the candidate bundle.
+Preserve the failed f11460f attempts. Both corrections passed on `5440bbe`.
+Use a fresh enrolled checkout per case and the candidate bundle.
 
 - **Draft.** `scripts/dev bun scripts/qualify-finish-delivery.ts run draft claude interrupted`
   exposed a second review after plan reconciliation and two audit starts.
@@ -290,7 +261,7 @@ false pass leave monitoring open even if the automated score passes.
 
 ## Deferred scope ownership
 
-- ZE91WA owns recovery after merging main. The 2D15B4 owner supplies independent historical assessment. JD4Q7T stays open until all four decisions in step 6 are admitted. General blocker handling remains separate.
+- ZE91WA owns recovery after merging main. The 2D15B4 owner assesses task, pause and stale status. This delivery owns the closing check in step 6. General blocker handling remains separate.
 
 ## Decision accounting
 
@@ -301,8 +272,8 @@ Project configuration required no separate design approval. On 64da5bc24,
 Claude collected approval before verification and Codex finished the interrupted
 draft with one code review. These focused checks leave the original sample unchanged.
 The builder approved the seven live examples. Run all 42 trials on one revision.
-Closure still needs the reader observations, the four original evidence decisions
-in step 6 and the remaining checks in step 12.
+Closure still needs the reader observations, the evidence in step 6 and the
+remaining checks in step 12.
 
 ## Proof specifications
 
@@ -328,5 +299,5 @@ in step 6 and the remaining checks in step 12.
 | security-privacy       | security and privacy                      | Reject unauthorized and wrong-worktree actions without disclosure | contributor | hosts | open | missing | | |
 | rollout-rollback       | rollout and rollback                      | Exercise mixed readers and rollback preserving history | contributor | local | open | missing | | |
 | documentation          | documentation                             | Match published recovery instructions to installed output | contributor | hosts | open | missing | | |
-| ownership-dependencies | ownership and human dependencies          | Confirm comprehension and historical evidence | human | | pending_human | missing | | An unfamiliar builder interprets both reports unaided. The 2D15B4 owner supplies independent admission for the task, pause, stale status and closing histories. |
+| ownership-dependencies | ownership and human dependencies          | Confirm comprehension and historical evidence | human | | pending_human | missing | | An unfamiliar builder interprets both reports unaided. The 2D15B4 owner supplies independent admission for the task, pause and stale status histories. |
 | completion-evidence    | completion evidence                       | Confirm final reports against observed Git and provider evidence | contributor | matrix | open | missing | | |

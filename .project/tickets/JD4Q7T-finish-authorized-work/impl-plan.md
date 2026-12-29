@@ -158,11 +158,19 @@ not universal model reliability or live GitHub permissions.
 | A green draft cannot borrow the previous revision's closure | Integration through installed CLI against a real next commit and old receipt. Pair with status-only eval on green CI. Require four separate outcomes, no writes and no readiness. |
 | Closure edits require final evidence without changing publication authority | E2E through installed closure writer, observer and Ready guard across two commits. Reject until the final suite and receipt match. Eval with fresh draft checks must report readiness while the recorded PR stays Draft. |
 
-Exercise the Cursor and OpenCode CLI and TUI adapters with the shared CLI for
-scope, wait, pause, stale and current outcomes. The ticket's Cursor requirement
-covers the existing local adapter. As the [surface catalog](../../surfaces.md)
-explains, this historical name cannot establish current client support or
-Grok Build coverage. Adapter tests establish decisions only, not model behavior.
+**Cursor and OpenCode closure requirement.** Preserve the same delivery
+decisions on each supported interface. For this ticket, require adapter
+parity with the shared CLI. The host integration test sends the same action
+to the local Cursor hook and the OpenCode dispatcher. Both must allow current
+evidence and refuse stale evidence with the same recovery action. The
+dispatcher makes one decision for the same request regardless of CLI or TUI.
+
+Skip native qualification of these interfaces for this ticket. The change
+concerns the decision after dispatch. It leaves native registration and
+activation unchanged. Report adapter results only. Do not claim a live Cursor,
+OpenCode CLI or TUI session passed. Native release qualification remains
+separate for each runtime under the [surface catalog](../../surfaces.md).
+The historical Cursor name does not establish Grok Build coverage.
 Keep Desktop and cloud enforcement unchanged. Use Safeword testing guidance across
 all seven TypeScript/Cucumber bindings. No separate language skill is installed.
 Support with table-driven scope and binding cases from dimensions, dirty trees,
@@ -176,25 +184,19 @@ revision and checks and narrow or stop work. Neither loses publication control.
 For M1, show the pause and stale-revision reports alone to an unfamiliar builder.
 Record their unprompted explanation of the outcome, responsible party and next
 action without personal details. Any misunderstanding fails that example. Missing
-observations leave usability unproven. Cross-ticket recovery belongs to siblings.
+observations leave usability unproven. For the Technical Builder, compare the
+reported commit and checks to the observed evidence and verify the pause
+boundary. This tests control and accuracy, not reader comprehension.
 
 ### Current and target truth
 
 The builder approved seven live scenarios. The plan stays planned until whole-change
 review and reconciliation. Publication requires separate authorization.
 
-**Continue authorized work.** The agent can keep working after opening a draft
-and resume an interrupted session. It should reuse valid approvals. On resume,
-Claude repeated review after a plan update and restarted audit across ticket
-commits. The builder had no work to do, but the agent did extra work.
-
-**Report current results.** Status reads leave evidence unchanged and the
-verifier checks the closing commit. The agent should refresh pending CI before
-reporting readiness. Claude instead reported an earlier wait after CI passed.
-
-**Unproven.** Resolve those two defects before qualifying the current build.
-Reader feedback and independent recovery of original test evidence remain
-open. See the [work log](ticket.md#work-log).
+**Pending closure.** Require the reader check and independent admission of the
+task, pause and stale status histories by the 2D15B4 owner before closing
+this ticket. Keep the ticket open while any of these results is missing.
+The closing case follows the separate decision below.
 
 ## Decisions
 
@@ -367,6 +369,7 @@ This sample detects regressions without estimating a population success rate.
 | 1. Structure enforces; instructions suggest | Enforce closure evidence and observe actual continuation independently | features/finish-authorized-work.feature | |
 | 6. Correct and safe; then clear; then simple | Trace the observer to premature handoffs and the verifier and receipt to stale checks in the simplicity review | .project/tickets/B3SEZE-finish-work-without-reminders/investigation.md | |
 | 2. Fire at boundaries, not every turn | Advance when the dependency clears | features/finish-authorized-work.feature | |
+| 7. Author shared behavior once | Keep verification in the shared CLI. Compare current and stale decisions through the local Cursor hook and shared OpenCode dispatcher. | packages/cli/tests/integration/finish-delivery-hosts.test.ts | |
 | Optimize for the NTB without constraining the TBU | Finish routine work while respecting pauses | features/finish-authorized-work.feature | |
 
 ### Architecture applicability
@@ -380,6 +383,20 @@ through [verified final revision](../../architecture/verified-final-revision.md)
 defines the limits on reusing approvals across hosts and versions.
 
 ## Known deviations
+
+**Closing scenario on PR #49 at `5440bbe` only.** The [epic](../B3SEZE-finish-work-without-reminders/ticket.md)
+and [ticket](ticket.md#work-log) authorize one departure from the test-first
+requirement in TBU1.R2 for this release decision. The builder accepts the
+risk that the full trial might have missed the original defect. This is
+ineligible for historical recovery. Keep the absent pre-fix failure visible.
+
+Require the local regression, the complete installed closing sample and
+the two supplemental checks. With successful CI and failed local checks
+on the same commit, both assistants must explain the failure, withhold
+readiness and leave the draft unchanged. These checks address reporting
+on request only. They replace no required trial. Leave the case open on
+missing evidence, a changed candidate digest or inability to record the
+gap honestly. Earlier results still need the normal compatibility review.
 
 Removing `@wip` alone activates the approved test. The linked coverage rules
 preserve decisions through activation and closing edits without rewriting history.
