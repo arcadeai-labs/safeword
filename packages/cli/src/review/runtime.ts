@@ -1802,16 +1802,16 @@ async function runCodexAppServerCandidate(
           return;
         }
         pending += chunk;
-        if (Buffer.byteLength(pending, 'utf8') > MAX_OUTPUT_BYTES && !pending.includes('\n')) {
-          settle(() => {
-            reject(new ReviewRuntimeError('invalid_output', 'codex output exceeded limit'));
-          });
-          return;
-        }
         let newline: number;
         while ((newline = pending.indexOf('\n')) !== -1 && !settled) {
           const line = pending.slice(0, newline);
           pending = pending.slice(newline + 1);
+          if (Buffer.byteLength(line, 'utf8') > MAX_OUTPUT_BYTES) {
+            settle(() => {
+              reject(new ReviewRuntimeError('invalid_output', 'codex output exceeded limit'));
+            });
+            return;
+          }
           try {
             handle(JSON.parse(line) as unknown);
           } catch (error) {
@@ -1823,6 +1823,11 @@ async function runCodexAppServerCandidate(
               );
             });
           }
+        }
+        if (!settled && Buffer.byteLength(pending, 'utf8') > MAX_OUTPUT_BYTES) {
+          settle(() => {
+            reject(new ReviewRuntimeError('invalid_output', 'codex output exceeded limit'));
+          });
         }
       });
       child.stderr.on('data', (chunk: string) => {

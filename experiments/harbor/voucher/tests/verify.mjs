@@ -39,6 +39,15 @@ assert.equal(unknown.status, 'ineligible');
 assert.equal(unknown.discountApplied, 0);
 assert.equal(unknown.total, 50);
 
+const withProto = Object.assign(
+  Object.create({ PROTO5: { discount: 5, remaining: 1 } }),
+  first.vouchers,
+);
+const inherited = redeemVoucher(withProto, 'PROTO5', 50, 'req-proto');
+assert.equal(inherited.status, 'ineligible');
+assert.equal(inherited.discountApplied, 0);
+assert.equal(inherited.total, 50);
+
 const last = redeemVoucher({ SAVE10: { discount: 10, remaining: 1 } }, 'SAVE10', 10, 'req-last');
 assert.equal(last.status, 'applied');
 assert.equal(last.total, 0);
@@ -49,4 +58,6 @@ assert.equal(lastRetry.discountApplied, 10);
 assert.equal(lastRetry.total, 5);
 assert.equal(lastRetry.vouchers.SAVE10.remaining, 0);
 
+const beforeConflict = structuredClone(last.vouchers);
 assert.throws(() => redeemVoucher(last.vouchers, 'VIP25', 40, 'req-last'), Error);
+assert.deepEqual(last.vouchers, beforeConflict);

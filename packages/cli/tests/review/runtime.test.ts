@@ -1148,4 +1148,58 @@ rl.on('line', line => {
       ).resolves.toMatchObject({ dispatch_id: 'delta-stream', verdict: 'approve' });
     },
   );
+
+  it.skipIf(process.platform === 'win32')(
+    'rejects a single newline-terminated Codex app-server JSON-RPC line above 1 MiB',
+    async () => {
+      const bin = trustedTemporaryDirectory();
+      const project = temporaryDirectory();
+      const untrustedRoot = temporaryDirectory();
+      const executable = nodePath.join(bin, 'codex');
+      writeFileSync(
+        executable,
+        String.raw`#!${process.execPath}
+if (process.argv[2] === 'exec' && process.argv[3] === '--help') {
+  console.log(${JSON.stringify(REVIEWER_CAPABILITIES.codex)});
+  process.exit(0);
+}
+if (process.argv[2] === 'app-server' && process.argv[3] === '--help') {
+  console.log('--stdio --config');
+  process.exit(0);
+}
+const readline = require('node:readline');
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', line => {
+  const msg = JSON.parse(line);
+  if (msg.id === 1) {
+    console.log(JSON.stringify({ id: 1, result: {} }));
+  } else if (msg.id === 2) {
+    console.log(JSON.stringify({ id: 2, result: { thread: { id: 't1' }, model: 'gpt-6.1-sol', modelProvider: 'openai' } }));
+  } else if (msg.id === 3) {
+    const oversized = JSON.stringify({ method: 'item/reasoningSummaryTextDelta', params: { delta: 'x'.repeat(1024 * 1024 + 32) } }) + '\n';
+    process.stdout.write(oversized, () => rl.close());
+  }
+});
+`,
+        { mode: 0o755 },
+      );
+      chmodSync(executable, 0o755);
+      vi.stubEnv('PATH', bin);
+
+      await expect(
+        runHeadlessReviewer(
+          'codex',
+          {
+            schema_version: 1,
+            dispatch_id: 'oversized-line',
+            kind: 'scenario-gate',
+            logical_files: [],
+          },
+          project,
+          untrustedRoot,
+          { model: 'gpt-6.1-sol' },
+        ),
+      ).rejects.toMatchObject({ failure: 'invalid_output' });
+    },
+  );
 });

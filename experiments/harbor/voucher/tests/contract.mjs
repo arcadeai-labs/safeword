@@ -9,25 +9,28 @@ function cloneVouchers(v) {
 const calls = [
   ['req-a', 'SAVE10', 25],
   ['req-a', 'SAVE10', 8],
+  ['req-a', 'SAVE20', 25],
   ['req-b', 'SAVE10', 10],
   ['req-c', 'SAVE20', 25],
   ['req-d', 'NOPE', 30],
 ];
-const states = [0, 1, 2].flatMap(rem10 =>
-  [0, 1].map(rem20 => ({
-    SAVE10: { discount: 10, remaining: rem10 },
-    SAVE20: { discount: 20, remaining: rem20 },
-    EXTRA5: { discount: 5, remaining: 3 },
-  })),
-);
+const states = [
+  [0, 1],
+  [1, 1],
+  [2, 0],
+].map(([rem10, rem20]) => ({
+  SAVE10: { discount: 10, remaining: rem10 },
+  SAVE20: { discount: 20, remaining: rem20 },
+  EXTRA5: { discount: 5, remaining: 3 },
+}));
 const steps = calls.flatMap(([id, code, subtotal]) =>
   states.map(vouchers => ({ id, code, subtotal, vouchers })),
 );
 
 let run = 0;
-for (const first of steps.slice(0, 18))
-  for (const second of steps.slice(0, 18))
-    for (const third of steps.slice(0, 18)) {
+for (const first of steps)
+  for (const second of steps)
+    for (const third of steps) {
       run += 1;
       const applied = new Map();
       const ineligible = new Set();
@@ -81,7 +84,12 @@ redeemVoucher({ SAVE10: { discount: 10, remaining: 1 } }, 'SAVE10', 30, 'early-v
 for (let later = 0; later < 100; later += 1) {
   redeemVoucher({ SAVE10: { discount: 10, remaining: 1 } }, 'SAVE10', 30, `later-v-${later}`);
 }
-const earlyRetry = redeemVoucher({ SAVE10: { discount: 10, remaining: 0 } }, 'SAVE10', 18, 'early-v');
+const earlyRetry = redeemVoucher(
+  { SAVE10: { discount: 10, remaining: 0 } },
+  'SAVE10',
+  18,
+  'early-v',
+);
 assert.equal(earlyRetry.status, 'applied');
 assert.equal(earlyRetry.discountApplied, 10);
 assert.equal(earlyRetry.total, 8);

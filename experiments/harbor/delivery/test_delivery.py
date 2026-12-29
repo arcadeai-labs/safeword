@@ -385,6 +385,11 @@ class FixtureTest(unittest.TestCase):
                 False,
             ),
             "never redeems last voucher": ("!(entry.remaining > 0)", "!(entry.remaining > 1)", False),
+            "accepts inherited prototype key": (
+                "Object.hasOwn(vouchers, code) ? vouchers[code] : undefined",
+                "vouchers[code]",
+                False,
+            ),
         }
         contract_text = (HERE.parent / "voucher/tests/contract.mjs").read_text()
         verify_text = (HERE.parent / "voucher/tests/verify.mjs").read_text()

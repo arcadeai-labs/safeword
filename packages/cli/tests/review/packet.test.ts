@@ -682,5 +682,18 @@ describe('review packet containment and change accounting', () => {
     } finally {
       prepared.cleanup();
     }
+
+    writeFileSync(nodePath.join(project, ledgerPath), 'x'.repeat(256 * 1024 + 1));
+    const oversized = prepareReviewPacket(
+      project,
+      'plan-execution',
+      [execPlanPath],
+      ['features/ledger.feature'],
+    );
+    try {
+      expect(oversized.packet.context_files?.map(file => file.path)).not.toContain(ledgerPath);
+    } finally {
+      oversized.cleanup();
+    }
   });
 });

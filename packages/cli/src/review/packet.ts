@@ -247,7 +247,12 @@ function optionalScenarioLedger(
   if (planName !== 'execution-plan.md') return [];
   const ledgerPath = nodePath.join(ticketDirectory, 'test-definitions.md');
   const stats = lstatSync(ledgerPath, { throwIfNoEntry: false });
-  return stats?.isFile() && stats.size > 0 ? [nodePath.relative(cwd, ledgerPath)] : [];
+  return stats?.isFile() &&
+    stats.size > 0 &&
+    stats.size <= MAX_FILE_BYTES &&
+    readFileSync(ledgerPath, 'utf8').trim() !== ''
+    ? [nodePath.relative(cwd, ledgerPath)]
+    : [];
 }
 
 function requiredDownstreamProductContext(
