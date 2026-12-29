@@ -5,7 +5,7 @@ Checked on 2026-12-28. The code is `66134b4304`. GitHub tested that commit merge
 ## Verify Checklist
 
 **Test Suite:** ✓ 11349/11349 tests pass (12 skipped) on GitHub, on Node 22 and Node 24. Every host contract group passes on both
-**Gherkin:** ✅ Acceptance lane passes, 540 of 540 scenarios on GitHub and on a Mac
+**Gherkin:** ✅ Acceptance lane passes, 540 of 540 scenarios on GitHub and on a Mac. That lane covers `packages/cli/features` only. The spike scenarios are in the root `features` folder, which GitHub doesn't run, so they were run on a Mac
 **Build:** ✅ Success
 **Lint:** ✅ Clean
 **Typecheck:** ✅ TypeScript is clean. The local Python check reports 12 errors, in files this change doesn't touch
@@ -37,3 +37,11 @@ The full run passed 13,205 tests. Six failed, and one more file couldn't install
 ## Independent review
 
 Codex approved every hand-written file in review `ecdcc77c-61b3-4b8c-91ef-d0ba9c605aef`. It approved this ticket's contract in review `930fa519-501a-4966-8889-a0cb4ea04c98`. Neither had findings.
+
+## Wording fix after Cursor Bugbot's review
+
+Commit `79eddea` answers two comments. The planning guide now says to finish the draft plan a spike check saved instead of replacing it from the template. The spike skill now warns that editing any file in the ticket's folder freezes the spike worktree.
+
+- **Tests:** one new scenario and one new check failed before the fix, and all 34 spike scenarios pass now. The freeze test also covers `impl-plan.md` on Claude, Codex and Cursor. The acceptance lane and 445 related tests pass on a Mac. The full suite was left to GitHub.
+- **Review:** Codex approved the hand-written files again in review `60e20cf7-558a-46db-841e-e42ae73c7246`, with no findings.
+- The agent trials were not repeated.
