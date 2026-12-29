@@ -452,7 +452,6 @@ const NAMESPACE_TRANSIENT_BASENAMES: readonly string[] = [
  * static repo-root block cannot name an arbitrary root (issue #272).
  */
 export const SAFEWORD_TRANSIENT_PATHS: readonly string[] = [
-  '**/architecture.generated.md',
   '.safeword/.update-cache.json',
   '.safeword/config.local.json',
   '.safeword/retro-attempts/',
@@ -486,6 +485,7 @@ const GITIGNORE_BLOCK_PATHS: readonly string[] = ['node_modules/', ...SAFEWORD_T
  * the first one and strands every line after it outside the managed block.
  */
 const RETIRED_TRANSIENT_PATHS: readonly string[] = [
+  '**/architecture.generated.md',
   // Now one file per working tree (#5467).
   '.project/closeout-session-binding.json',
   '.safeword-project/closeout-session-binding.json',
@@ -853,6 +853,8 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/session-lint-check.ts',
     '.safeword/scripts/bisect-test-pollution.sh',
     '.safeword/scripts/bisect-zombie-processes.sh',
+    '.safeword/guides/zombie-process-cleanup.md',
+    '.safeword/templates/tripwire-template.md',
     // Legacy Codex assets are intentionally absent. Generic maintenance must
     // preserve them until explicit, proof-gated migration finalization.
   ],
@@ -1171,12 +1173,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     },
     '.safeword/templates/adr-template.md': {
       template: 'doc-templates/adr-template.md',
-    },
-    // Upstream-workaround tripwire scaffold (issue #1907) — header runbook +
-    // pinned-version test, emitted when a workaround's removal depends on
-    // someone else's release. See guides/testing-guide.md.
-    '.safeword/templates/tripwire-template.md': {
-      template: 'doc-templates/tripwire-template.md',
     },
     // Per-ticket spec.md scaffold (ticket Y2HCNJ). ticket-writer reads this
     // from the bundled templates dir when scaffolding a feature's spec.md;
@@ -1582,27 +1578,21 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
           .map(dir => `${dir}/`)
           .join('\n')}\n`,
     },
-    '.gitattributes': {
-      // ctx factory + rerender (issue #566), same shape as .prettierignore: a custom
-      // paths.projectRoot resolves into the ticket-index paths, and the block re-renders
-      // in place on upgrade. Default/legacy output is byte-identical, so those installs
-      // no-op. Appended (marker-delimited) so a consumer's own .gitattributes is preserved.
-      // No leading newline (unlike .prettierignore): prettier-plugin-sh DOES format
-      // .gitattributes and rejects a leading blank line on a fresh install; existing
-      // content separates via its own trailing newline.
-      operation: 'append',
-      content: ctx => `${managedGitattributes(ctx)}\n`,
-      rerender: true,
-      rerenderOwnedLinePattern:
-        /^(?:\*\*\/architecture\.generated\.md|.+\/tickets\/INDEX(?:-completed)?\.md) merge=union linguist-generated=true$/u,
-      marker: GITATTRIBUTES_HEADER,
-    },
   },
 
   // Cleanup-only text patches. Safeword used to prepend these blocks to
   // customer-owned context files; P30CRP moved SAFEWORD.md delivery to
   // safeword-owned hooks.
   legacyTextPatches: {
+    '.gitattributes': {
+      operation: 'append',
+      content: ctx => `${managedGitattributes(ctx)}\n`,
+      rerender: true,
+      rerenderOwnedLinePattern:
+        /^(?:\*\*\/architecture\.generated\.md|.+\/tickets\/INDEX(?:-completed)?\.md) merge=union linguist-generated=true$/u,
+      marker: GITATTRIBUTES_HEADER,
+      removeFileIfContentEquals: [''],
+    },
     'AGENTS.md': {
       operation: 'prepend',
       content: AGENTS_MD_LINK,

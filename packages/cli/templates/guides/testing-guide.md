@@ -389,7 +389,7 @@ export default defineConfig({
 }
 ```
 
-**Cleanup:** See `.safeword/guides/zombie-process-cleanup.md` for killing zombie servers.
+**Cleanup:** Run `/cleanup-zombies` to kill project-scoped zombie servers.
 
 ---
 
@@ -549,9 +549,8 @@ they read next, so it carries the runbook:
 - **Why the obvious cleanup is wrong** — when a plausible simplification
   reintroduces the bug, say so where the person deleting it will read
 
-Scaffold: `.safeword/templates/tripwire-template.md`. Write it while the
-context is fresh — the header is the part that is easy to under-write and
-impossible to reconstruct later.
+Write it while the context is fresh — the header is the part that is easy to
+under-write and impossible to reconstruct later.
 
 ### Cost And Lane
 

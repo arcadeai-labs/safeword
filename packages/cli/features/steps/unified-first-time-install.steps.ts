@@ -1227,7 +1227,6 @@ Then('each specialized operation retains its own behavior and effect policy', ()
     'codex recover': 'destructive',
     'project sync-config': 'mutate',
     'project sync-learnings': 'mutate',
-    'project sync-tickets': 'mutate',
   };
   for (const [name, effectClass] of Object.entries(expectedPolicies)) {
     const definition = commandCatalog.find(candidate => candidate.name === name);

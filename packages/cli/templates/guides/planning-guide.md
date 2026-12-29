@@ -48,7 +48,6 @@ the behavior.
 | Feature Implementation Plan   | `.safeword/templates/impl-plan-template.md`       |
 | Feature Execution Plan        | `.safeword/templates/execution-plan-template.md`  |
 | Architectural decision record | `.safeword/templates/adr-template.md`             |
-| Upstream-workaround tripwire  | `.safeword/templates/tripwire-template.md`        |
 
 ---
 

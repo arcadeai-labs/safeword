@@ -1,6 +1,6 @@
 {
   "integration": "codex",
   "operation": "uninstall",
-  "result_sha256": "4e4b284b9120f574aaeafe43a2867096aaf252a19eb9b358e883ef53d9200f4c",
+  "result_sha256": "69a7de360a4c69a1b2745bfa4a98fb1e8165478128ec7644dfe6ff7d7d689b55",
   "tree_sha256": "5904572cd866be707e75ad327156d9ce4d3d37bd168bee41a3587dc0a1def3ea"
 }

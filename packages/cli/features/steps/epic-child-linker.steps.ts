@@ -148,28 +148,12 @@ When('I link a second child to that epic with --parent', async function (this: S
   await newTicket(this, childArguments(this, 'second-child', 'the-epic'));
 });
 
-When('the ticket index is regenerated', async function (this: SafewordWorld) {
-  await runCli(this, ['project', 'sync-tickets']);
-});
-
 Then("the child's parent field names the epic", function (this: SafewordWorld) {
   assert.ok(readTicket(this, 'the-child').includes(`parent: ${idBySlug(this, 'the-epic')}`));
 });
 
 Then("the epic's children list contains the new child's id", function (this: SafewordWorld) {
   assert.ok(readTicket(this, 'the-epic').includes(idBySlug(this, 'the-child')));
-});
-
-Then("the child is listed under the epic's heading", function (this: SafewordWorld) {
-  const epicId = idBySlug(this, 'the-epic');
-  const childId = idBySlug(this, 'the-child');
-  const index = readFileSync(nodePath.join(ticketsDirectoryOf(this), 'INDEX.md'), 'utf8');
-  const start = index.indexOf(`### ${epicId}`);
-  assert.ok(start !== -1, 'epic heading present');
-  const rest = index.slice(start + `### ${epicId}`.length);
-  const next = rest.indexOf('\n### ');
-  const block = next === -1 ? rest : rest.slice(0, next);
-  assert.ok(block.includes(childId), 'child under epic heading');
 });
 
 Then('the command exits non-zero reporting the epic was not found', function (this: SafewordWorld) {

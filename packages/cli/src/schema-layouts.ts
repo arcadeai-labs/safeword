@@ -71,7 +71,4 @@ export const PROJECT_GUIDE_FILES: Readonly<Record<string, { readonly template: s
   '.safeword/guides/verification-lanes-guide.md': {
     template: 'guides/verification-lanes-guide.md',
   },
-  '.safeword/guides/zombie-process-cleanup.md': {
-    template: 'guides/zombie-process-cleanup.md',
-  },
 };

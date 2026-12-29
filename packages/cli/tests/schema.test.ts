@@ -219,7 +219,6 @@ describe('Schema - Single Source of Truth', () => {
         (Array.isArray(gitignorePatch) ? gitignorePatch[0]?.content : gitignorePatch?.content) ??
         '';
       for (const entry of [
-        '**/architecture.generated.md',
         '.safeword/.update-cache.json',
         '.safeword-project/quality-state*.json',
         '.safeword-project/failure-counts.json',
@@ -243,9 +242,9 @@ describe('Schema - Single Source of Truth', () => {
         '';
       // A rendered patch would hide every entry, so it fails rather than passes.
       const text = typeof content === 'string' ? content : '';
-      // Ignored by its own `**/architecture.generated.md` rule; the test-pass record lives
-      // in the git directory (`git rev-parse --git-path`), never in the work tree.
-      const ignoredElsewhere = new Set(['architecture.generated.md', 'safeword-test-pass.json']);
+      // The test-pass record lives in the git directory (`git rev-parse --git-path`),
+      // never in the work tree.
+      const ignoredElsewhere = new Set(['safeword-test-pass.json']);
       const hookSources = [
         ...readdirSync(nodePath.join(import.meta.dirname, '../templates/hooks'), {
           recursive: true,

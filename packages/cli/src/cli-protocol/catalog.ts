@@ -271,7 +271,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
     commandOptions: [{ flags: '--check', description: 'Report drift without writing' }],
   }),
   command('project sync-learnings', 'Refresh the project learning index', 'mutate'),
-  command('project sync-tickets', 'Refresh project ticket indexes', 'mutate'),
   command('project test-plan', 'Describe repository test commands', 'observe', {
     syntax: 'test-plan [dir]',
     commandOptions: [
@@ -878,9 +877,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
         defaultValue: 'human',
       },
     ],
-  }),
-  command('retro reconcile', 'Reconcile open retro findings', 'mutate', {
-    networkPolicy: 'declared',
   }),
   command(
     'retro-relay-retry',

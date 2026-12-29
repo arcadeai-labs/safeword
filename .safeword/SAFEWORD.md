@@ -170,7 +170,6 @@ Read the matching guide when its trigger fires. For a feature ledger, go directl
 | Changing data contracts, ownership, lifecycle, or cross-system flow | `./.safeword/guides/data-architecture-guide.md`  |
 | Writing or updating CLAUDE.md, AGENTS.md, rules, or learnings       | `./.safeword/guides/context-files-guide.md`      |
 | Hit the same bug repeatedly or discovered an undocumented gotcha    | `./.safeword/guides/learning-extraction.md`      |
-| Process hanging, port in use, or zombie process suspected           | `./.safeword/guides/zombie-process-cleanup.md`   |
 
 ---
 
