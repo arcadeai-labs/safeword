@@ -27,7 +27,6 @@ const ANCHORED_TRANSIENT_PATTERNS = [
   '/failure-counts.json',
   '/skill-invocations.log',
   '/re-entry.md',
-  '/dependency-readiness.json',
   '/closeout-session-binding*.json',
 ];
 

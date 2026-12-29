@@ -133,12 +133,12 @@ const retiredCursorWorkflowPurpose = {
         SessionStart: 1,
         UserPromptSubmit: 1,
         Stop: 3,
-        PreToolUse: 7,
+        PreToolUse: 3,
         PostToolUse: 1,
         SessionEnd: 1,
         Setup: 1,
       },
-      'claude-native-event-groups': { SessionStart: 5, UserPromptSubmit: 3, PostToolUse: 7 },
+      'claude-native-event-groups': { SessionStart: 4, UserPromptSubmit: 3, PostToolUse: 6 },
       'cursor-native': {
         sessionStart: 2,
         preToolUse: 1,
@@ -164,7 +164,7 @@ CURSOR_HOOKS.sessionStart.push({ command: 'bun ./.safeword/hooks/session-safewor
     );
     const changed = JSON.parse(runContractRepoCheck(directory).output.trim()) as Report;
     expect(counts(changed, 'claude-native').SessionStart).toBe(1);
-    expect(counts(changed, 'claude-native-event-groups').SessionStart).toBe(6);
+    expect(counts(changed, 'claude-native-event-groups').SessionStart).toBe(5);
     expect(counts(changed, 'cursor-native').sessionStart).toBe(3);
     writeFileSync(nodePath.join(directory, configPath), original);
     const repaired = JSON.parse(runContractRepoCheck(directory).output.trim()) as Report;

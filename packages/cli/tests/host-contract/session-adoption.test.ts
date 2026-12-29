@@ -9,7 +9,6 @@ import { registrationFixture, type RegistrationReport } from './registration-fix
 // Literal intended policy/selection oracle, independent of the production registry.
 const intended = [
   ['session.runtime-readiness', 'session-bun-check.sh', 'synchronous', undefined, 'bash', ''],
-  ['session.dependencies', 'session-dependency-readiness.ts', 'synchronous', undefined, 'bun', ''],
   ['session.auto-upgrade', 'session-auto-upgrade.ts', 'async-rewake', undefined, 'bun', ''],
   [
     'session.standing-context',
@@ -33,7 +32,7 @@ function rows(current: RegistrationReport, id?: string) {
 }
 it('adopts actual SessionStart owners with exact delivery, transport, arguments and selection', () => {
   const current = registrationFixture('all').report();
-  expect(rows(current), 'SESSION_START_SHARED_FAMILY_ADOPTION_MISSING').toHaveLength(11);
+  expect(rows(current), 'SESSION_START_SHARED_FAMILY_ADOPTION_MISSING').toHaveLength(9);
   for (const [id, owner, execution, matcher, interpreter, suffix] of intended) {
     const adopted = rows(current, id);
     const families =
