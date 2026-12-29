@@ -1,0 +1,39 @@
+# Verify: Offer a spike once approaches are compared (7518M9)
+
+Checked on 2026-12-28. The code is `66134b4304`. GitHub tested that commit merged with `main`. The commit that adds this file changes only this ticket's records.
+
+## Verify Checklist
+
+**Test Suite:** ✓ 11349/11349 tests pass (12 skipped) on GitHub, on Node 22 and Node 24. Every host contract group passes on both
+**Gherkin:** ✅ Acceptance lane passes, 540 of 540 scenarios on GitHub and on a Mac
+**Build:** ✅ Success
+**Lint:** ✅ Clean
+**Typecheck:** ✅ TypeScript is clean. The local Python check reports 12 errors, in files this change doesn't touch
+**Scenarios:** ⏭️ Skipped — task with inline tests, all six checked off
+**Refactor:** ✅ No change warranted — this edits guides, and their copies come from the generators
+**PR Scope:** ✅ Diff matches the ticket's scope: the guides, their generated copies, the plan template, scenarios, one new test and this ticket
+**Dep Drift:** ✅ Clean, no dependency changes
+**Parent Epic:** N/A
+**Reconcile:** ✅ No pattern deviation
+**Experience:** ✅ Walked a developer from approved scenarios to a reviewed plan, using eight agent trials; worst step = answering the spike question, which stops the agent until they choose; new steps vs before = 0, because the question moved from the scenario check
+**Surface Evidence:** ✅ Claude and Codex planned real projects with these guides, and the edit hooks ran for Claude, Codex and Cursor, below
+**Evidence limits:** ⚠️ No agent has gone on to run a spike with the new guides. The trials were one run per project and agent. Nothing was tried in a live Cursor or OpenCode session. No separate audit was run
+
+## Proof by surface
+
+| Surface                 | What ran                                                                | Result                                                                             |
+| ----------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Claude and Codex guides | Four trials with the offer moved, then four with the stricter rule too  | With both, each agent offered the needed spike and skipped the one it didn't need  |
+| Claude, Codex, Cursor   | `spike-planning-freeze.test.ts`, which runs the real edit hooks         | A spike worktree accepts code, and freezes once its ticket files are edited        |
+| All generated copies    | `check-generated-surfaces.ts` and the dogfood parity check              | Clean                                                                              |
+| Spike scenarios         | All 33, and the changed ones against the older guides                   | All pass here. Five fail on `main`, and two more failed until the rule was added    |
+
+The trials and their results are described in [pull request 104](https://github.com/arcadeai-labs/safeword/pull/104).
+
+## Test runs on a Mac
+
+The full run passed 13,205 tests. Six failed, and one more file couldn't install a package. Five of the six refuse to run with uncommitted changes, and the sixth is an OpenCode test that timed out. All three affected files pass when rerun on the committed code.
+
+## Independent review
+
+Codex approved every hand-written file in review `ecdcc77c-61b3-4b8c-91ef-d0ba9c605aef`. It approved this ticket's contract in review `930fa519-501a-4966-8889-a0cb4ea04c98`. Neither had findings.

@@ -2,8 +2,8 @@
 id: 7518M9
 slug: offer-spike-after-approaches
 type: task
-phase: intake
-status: in_progress
+phase: done
+status: done
 created: 2026-12-27T21:32:16.391Z
 last_modified: 2026-12-27T22:50:41.000Z
 external_issue: https://github.com/arcadeai-labs/safeword/issues/66
@@ -46,3 +46,5 @@ done_when: A feature that finishes its scenario check moves into planning with n
 - 2026-12-27T22:50:41.000Z Codex review asked for a stronger freeze test. It now checks that the spike edit is allowed, and ties the ticket to a checkout through a real ticket edit instead of written state. The second review found nothing to fix.
 - 2026-12-28T16:45:00.000Z Ran four agent trials that started from approved scenarios. All four reached the moved step. On the project that needed a spike, both agents wrote "not needed": Claude had only timed one writer at a time, and Codex left the load test for the build and chose a design that fails it. Alex asked for the rule to be tightened, so when a spike qualifies is now in scope.
 - 2026-12-28T17:10:00.000Z Repeated the four trials with the tightened rule, and with the scanner project now saying the work happens on the depot PC. Both agents offered a spike on the project that needed one, and neither did on the other. All four plans recorded the `Spike:` line with a sound reason. One run each, so this shows the direction, not a rate.
+- 2026-12-29T03:25:00.000Z Verified and closed. All 31 GitHub checks that ran are green on `66134b4304`. Alex asked for the pull request to be marked ready. [verify.md](./verify.md) has the evidence and its limits.
+- 2026-12-29T03:25:42.450Z Phase: intake → done
