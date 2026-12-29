@@ -61,9 +61,9 @@ sibling worktree from that exact commit; never reuse an existing path or branch.
 Before running the proof, verify the spike worktree is at `PRE_SPIKE_BASE` and
 contains the exact validated scenario and ticket-state files from that commit.
 
-Do not edit ticket files in the spike worktree: that binds the planning ticket
-there, and its planning freeze then blocks experimental code. Report results in
-the handoff instead.
+Do not edit any file in the ticket's folder in the spike worktree, including the
+draft `impl-plan.md`: that binds the planning ticket there, and its planning
+freeze then blocks experimental code. Report results in the handoff instead.
 
 Keep every experimental commit in the spike worktree. After classifying the
 result, create the fresh production worktree from `PRE_SPIKE_BASE`. Run

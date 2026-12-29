@@ -16,6 +16,7 @@ import { initGitRepo, removeTemporaryDirectory } from '../helpers';
 const HOOKS = nodePath.resolve(import.meta.dirname, '../../templates/hooks');
 const TICKET_ID = 'SPK1KE';
 const TICKET_FILE = `.project/tickets/${TICKET_ID}-demo/ticket.md`;
+const PLAN_FILE = `.project/tickets/${TICKET_ID}-demo/impl-plan.md`;
 const SESSION_ID = 'spike-session';
 const FREEZE = 'application code stays untouched while planning';
 /** Claude and Codex deny through `permissionDecision`; Cursor uses `permission`. */
@@ -97,6 +98,13 @@ describe('planning freeze around a spike', () => {
     runEditHook(host, 'PostToolUse', checkout, TICKET_FILE, content);
   }
 
+  /** Reports an edit to the draft plan, which sits beside the ticket. */
+  function editPlan(host: Host, checkout: string): void {
+    const content = '# Draft plan\n';
+    writeFileSync(nodePath.join(checkout, PLAN_FILE), content);
+    runEditHook(host, 'PostToolUse', checkout, PLAN_FILE, content);
+  }
+
   function editAppCode(host: Host, checkout: string): string {
     return runEditHook(host, 'PreToolUse', checkout, 'src/app.ts', 'export const app = 2;\n');
   }
@@ -133,12 +141,17 @@ describe('planning freeze around a spike', () => {
     expect(spikeEdit).not.toMatch(DENIED);
   });
 
-  it.each(HOSTS)('freezes the spike worktree once its ticket files are edited on %s', host => {
+  it.each(
+    HOSTS.flatMap(host => [
+      { host, file: 'ticket.md', edit: editTicket },
+      { host, file: 'impl-plan.md', edit: editPlan },
+    ]),
+  )('freezes the spike worktree once its $file is edited on $host', ({ host, edit }) => {
     startAt('plan-implementation');
     editTicket(host, production);
     expect(editAppCode(host, spike)).not.toMatch(DENIED);
 
-    editTicket(host, spike);
+    edit(host, spike);
     const spikeEdit = editAppCode(host, spike);
     expect(spikeEdit).toContain(FREEZE);
     expect(spikeEdit).toMatch(DENIED);

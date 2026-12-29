@@ -92,6 +92,7 @@ Feature: Resolve build-only uncertainty with a spike
       When the maintainer prepares PRE_SPIKE_BASE
       Then PRE_SPIKE_BASE identifies that commit
       And the spike worktree contains the exact validated scenario and ticket changes
+      And the spike leaves every file in the ticket's folder there alone, including the draft impl-plan.md
 
     Scenario: Reviewed spike planning reaches production without experimental history
       Given a completed spike branch contains experimental commits and changed files
@@ -158,6 +159,12 @@ Feature: Resolve build-only uncertainty with a spike
         | reason                                       | instead                                                       |
         | a quick check left out the failure condition | a check that includes the condition that could break the design |
         | the build will test it later                 | an offer when a small test could reject the design now        |
+
+    Scenario: The rest of the plan builds on the saved draft
+      Given planning has compared candidate approaches and surveyed the codebase
+      When planning writes the rest of a plan that already has a draft
+      Then it completes that draft instead of starting from the template
+      And it keeps the candidates, the riskiest assumption and the Spike line
 
     Scenario: A rejected direction returns to the compared candidates
       Given planning has compared candidate approaches and surveyed the codebase

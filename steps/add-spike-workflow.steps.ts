@@ -336,6 +336,16 @@ Then(
   },
 );
 
+Then(
+  "the spike leaves every file in the ticket's folder there alone, including the draft impl-plan.md",
+  function (this: SpikeWorkflowWorld) {
+    assert.match(
+      this.spikeSkill ?? '',
+      /do not edit any file in the ticket's folder in the spike worktree,\s+including\s+the\s+draft\s+`impl-plan\.md`/i,
+    );
+  },
+);
+
 Given(/^its experiment charter is missing the (.+)$/, function (this: SpikeWorkflowWorld, field) {
   this.missingCharterField = field;
 });
@@ -591,6 +601,13 @@ function spikeCheckpoint(world: SpikeWorkflowWorld): string {
   return checkpoint[0];
 }
 
+function planAuthoring(world: SpikeWorkflowWorld): string {
+  const guide = world.bddPlanningGuidance ?? '';
+  const authoring = /^## Author impl-plan\.md\n[\s\S]*?(?=\n- \*\*Approach\*\*)/mu.exec(guide);
+  assert.ok(authoring, 'PLAN_IMPLEMENTATION.md has no authoring step');
+  return authoring[0];
+}
+
 Given(
   'planning has compared candidate approaches and surveyed the codebase',
   function (this: SpikeWorkflowWorld) {
@@ -649,6 +666,33 @@ Then(
         /plan to test it while building[\s\S]*could reject the design now, offer the spike/i,
     };
     assert.match(spikeCheckpoint(this), expected[requirement] ?? /this-pattern-must-not-match/);
+  },
+);
+
+When(
+  'planning writes the rest of a plan that already has a draft',
+  function (this: SpikeWorkflowWorld) {
+    assert.match(planAuthoring(this), /already saved a draft `impl-plan\.md`/i);
+  },
+);
+
+Then(
+  'it completes that draft instead of starting from the template',
+  function (this: SpikeWorkflowWorld) {
+    assert.match(
+      planAuthoring(this),
+      /complete that draft[\s\S]*Otherwise, scaffold `impl-plan\.md`/i,
+    );
+  },
+);
+
+Then(
+  'it keeps the candidates, the riskiest assumption and the Spike line',
+  function (this: SpikeWorkflowWorld) {
+    assert.match(
+      planAuthoring(this),
+      /keep its candidates, riskiest assumption and `Spike:` line/i,
+    );
   },
 );
 
