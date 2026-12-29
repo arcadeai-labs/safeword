@@ -179,6 +179,15 @@ if (review) record({ started: true });
 const child = spawn(executable, args, {
   stdio: ['inherit', review ? 'pipe' : 'inherit', 'inherit'],
 });
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, () => {
+    try {
+      child.kill(sig);
+    } catch {
+      /* Child already exited. */
+    }
+  });
+}
 let exited = false;
 let exitSignal = null;
 let stdoutClosed = !review;
@@ -193,7 +202,10 @@ function finalizeExit() {
       exited_before_turn: true,
     });
   }
-  if (exitSignal) process.kill(process.pid, exitSignal);
+  if (exitSignal) {
+    process.removeAllListeners(exitSignal);
+    process.kill(process.pid, exitSignal);
+  }
 }
 
 if (review) {
