@@ -801,6 +801,10 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/session-lint-check.ts',
     '.safeword/scripts/bisect-test-pollution.sh',
     '.safeword/scripts/bisect-zombie-processes.sh',
+    '.github/workflows/safeword-pr-review.yml',
+    '.github/workflows/safeword-pr-review-worker.yml',
+    '.github/workflows/safeword-pr-review-publisher.yml',
+    '.github/workflows/safeword-remote-tests.yml',
     // Legacy Codex assets are intentionally absent. Generic maintenance must
     // preserve them until explicit, proof-gated migration finalization.
   ],
