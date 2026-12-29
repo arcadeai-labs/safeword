@@ -87,12 +87,15 @@ const projectDirectory = resolveToolProjectDirectory(launchProjectDirectory, {
 });
 
 // Phase work-log stamp (ticket E32M4P / #772): append a real-clock work-log
-// entry whenever an Edit/MultiEdit changes `phase:` in a tickets-namespace
-// ticket.md. Runs before the project-marker and git-HEAD guards so zero-commit
-// and bare-.safeword test/bootstrap trees still receive real timestamps.
+// entry whenever an edit payload changes `phase:` in a tickets-namespace
+// ticket.md. Accepts all edit tools (including Cursor's `Write`-mapped edit
+// payloads carrying `edits` or `old_string`/`new_string`); full-file `Write`
+// payloads (`content` only) have no prior text and return undefined from
+// `detectPhaseTransition`. Runs before the project-marker and git-HEAD guards
+// so zero-commit and bare-.safeword test/bootstrap trees still receive stamps.
 const toolName = input.tool_name ?? '';
 if (
-  (toolName === 'Edit' || toolName === 'MultiEdit') &&
+  isEditTool(toolName) &&
   existsSync(nodePath.join(projectDirectory, '.safeword')) &&
   nodePath.basename(canonicalEditedFile) === 'ticket.md' &&
   isNamespacePath(canonicalEditedFile, 'tickets/', projectDirectory)

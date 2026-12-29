@@ -96,6 +96,19 @@ describe('Phase work-log stamp hook', () => {
       expect(content.startsWith(priorContent)).toBe(true);
       expect(content.length).toBeGreaterThan(priorContent.length);
     });
+
+    it('Scenario: a Cursor-mapped Write carrying structured edits appends one stamped line', () => {
+      const cwd = setupProject('scenario-gate');
+      runHook(cwd, 'Write', {
+        file_path: ticketPath(cwd),
+        edits: [{ old_string: 'phase: define-behavior', new_string: 'phase: scenario-gate' }],
+      });
+
+      const stamps = readFileSync(ticketPath(cwd), 'utf8')
+        .split('\n')
+        .filter(line => line.includes('Phase: define-behavior → scenario-gate'));
+      expect(stamps).toHaveLength(1);
+    });
   });
 
   describe('Rule: edits that are not phase transitions leave the file untouched', () => {
