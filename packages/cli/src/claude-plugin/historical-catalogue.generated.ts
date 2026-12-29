@@ -70,7 +70,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/testing/SKILL.md':
         '46e4ecd90d7aa7f3085f93c44b594c1cd973c290697ed964ab371a6f701642e4',
       '.claude/skills/verify/SKILL.md':
-        '0e6e489ae32b70b050293a58cc0de5085651a0575d2e046ba55ff418c35d022f',
+        'a1cac236175fdf08fb33469c4ae6e7ffaa09067973eaaf129081374cbbf678cd',
     },
     hook_files: {
       '.safeword/hooks/post-tool-dependency-readiness.ts':

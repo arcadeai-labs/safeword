@@ -81,3 +81,23 @@ read commands. Claude and Codex both identified the failure and withheld
 readiness. Neither produced a verification record. Review
 `e06d80c1-d1a8-47fe-b71e-e100677ece21` covers the follow-ups and the
 limitations of the two earlier attempts. They add no runs to the 42.
+
+**2026-12-29 · Report clarity and the returned review**
+
+The builder accepted the three headings and chose to proceed without
+another reader response. The reader said the earlier revision read better.
+We have no unaided explanation of each example, so comprehension remains
+unmeasured. Both clients used all three headings for the original pause
+and status requests on `506791e`.
+
+**Root cause.** In `review-claude-original` on `506791e`, the verification
+guide counted seven checked steps as seven scenarios. The ticket had two.
+Report review caught the error. Correcting the audited text triggered a
+second audit on the same commit. The two report fingerprints differed.
+The scorer correctly failed the run. Keep the single-audit requirement
+and count scenarios by their headings before the first audit.
+
+The focused Claude replay on build `7a105d5b` used the same starting
+ticket and request. It reported two completed scenarios, ran one audit,
+received report approval and verified the closing commit. This replay
+earns no credit toward a fresh 42-run sample.

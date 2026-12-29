@@ -104,12 +104,12 @@ If a full Vitest suite fails only because `packages/cli/tests/integration/cucumb
 
 ### 3. Validate Test Definitions (skip if no ticket)
 
-1. Find matching file: `$NS_ROOT/tickets/{ID}-{slug}/test-definitions.md`
-2. Count scenarios: lines matching `- [ ]` or `- [x]` — a bare `- [` prefix also matches link list items and inflates the total
-3. Count completed: `- [x]` lines
-4. Report: "Scenarios: X/Y complete"
+Read `$NS_ROOT/tickets/{ID}-{slug}/test-definitions.md`. Count each
+`Scenario` or `Scenario Outline` heading once. Count it as complete when
+its RED, GREEN and REFACTOR steps are all checked.
 
-If any unchecked `[ ]` remain, list them.
+Report completed scenarios out of the total. List unchecked steps separately,
+including any unfinished feature-level refactor.
 
 ### 4. Check Parent Epic (skip if no ticket)
 
