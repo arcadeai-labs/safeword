@@ -164,7 +164,7 @@ Feature: Resolve build-only uncertainty with a spike
       Given planning has compared candidate approaches and surveyed the codebase
       When planning writes the rest of a plan that already has a draft
       Then it completes that draft instead of starting from the template
-      And it keeps the candidates, the riskiest assumption and the Spike line
+      And it keeps the candidates and updates the riskiest assumption and Spike line to match the chosen approach
 
     Scenario: A rejected direction returns to the compared candidates
       Given planning has compared candidate approaches and surveyed the codebase

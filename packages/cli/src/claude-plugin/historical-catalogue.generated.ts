@@ -16,7 +16,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/bdd/PLAN_EXECUTION.md':
         'd0bfc639940cf9f2d6bb3e64c75d7ad41f1b6f22b8a207f45a72d91d907ad8d3',
       '.claude/skills/bdd/PLAN_IMPLEMENTATION.md':
-        'd79abe8f69279d17ba4b8dd5b9f977f7be790166e667a63e8c8ff41871e19771',
+        '94d60cd36038ea0f5921c7499f07358c25120e81dc55284f4d2f6b52dfb51705',
       '.claude/skills/bdd/SCENARIO_GATE.md':
         'd9eca81d7af97d727d2f579a5f1dff25fc1e34bccdd738720431680ae403bc3c',
       '.claude/skills/bdd/SCENARIOS.md':

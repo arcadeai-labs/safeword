@@ -687,11 +687,11 @@ Then(
 );
 
 Then(
-  'it keeps the candidates, the riskiest assumption and the Spike line',
+  'it keeps the candidates and updates the riskiest assumption and Spike line to match the chosen approach',
   function (this: SpikeWorkflowWorld) {
     assert.match(
       planAuthoring(this),
-      /keep its candidates, riskiest assumption and `Spike:` line/i,
+      /keep its candidates, and update its riskiest assumption and `Spike:` line to match the approach you chose and any spike result/i,
     );
   },
 );
