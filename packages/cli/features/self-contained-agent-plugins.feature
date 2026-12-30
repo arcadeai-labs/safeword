@@ -7,35 +7,6 @@ Feature: Every agent delivery is self-contained
   @self-contained-plugins.TBU1.R1
   Rule: self-contained-plugins.TBU1.R1 — Every agent workflow executes from its declared authority without borrowing runtime
 
-    # Proof boundary: a real Bash caller sources the generated command and executes a following command.
-    @surface.openai-codex
-    Scenario: A packaged shared-shell helper executes without project runtime
-      Given an enrolled feature branch has a known merge base and two changed files
-      And the project contains no Safeword hooks, skills, scripts, or guides
-      When the Technical Builder sources the packaged Codex audit-scope command
-      Then the caller shell receives diff mode and the known merge-base SHA
-      And the caller shell receives exactly the two changed files
-      And the emitted output contains no installation or dependency-change directive
-      And the project still contains no Safeword hooks, skills, scripts, or guides
-
-    # Proof boundary: a real Bash caller remains available after the sourced helper returns an error.
-    @rejection @surface.openai-codex
-    Scenario: A sourced helper failure preserves the caller shell
-      Given an enrolled feature branch has no resolvable merge base
-      And the project contains no Safeword hooks, skills, scripts, or guides
-      When the Technical Builder sources the packaged Codex audit-scope command
-      Then the caller shell reports the merge-base failure and remains available for the next command
-      And no partial diff mode or changed-file values are exported
-
-    # Proof boundary: a real Bash caller sources the generated command and executes a following command.
-    @surface.openai-codex
-    Scenario: A packaged shared-shell helper exports an empty changed-file list
-      Given an enrolled feature branch has a known merge base and no changed files
-      And the project contains no Safeword hooks, skills, scripts, or guides
-      When the Technical Builder sources the packaged Codex audit-scope command
-      Then the caller shell receives diff mode, the known merge-base SHA, and an empty changed-file list
-      And the caller shell remains available for the next command
-
     # Proof boundary: the generated command runs from a versioned cache; any available legacy helper writes a sentinel if executed.
     @surface.openai-codex
     Scenario Outline: Legacy project runtime cannot regain native workflow authority
@@ -66,34 +37,6 @@ Feature: Every agent delivery is self-contained
       When the Technical Builder invokes a packaged OpenCode hook
       Then the caller receives exit status 2 and an unsupported-output diagnostic
       And the legacy-only marker is absent
-
-    # Proof boundary: a real Bash caller sources Cursor's installed project helper and executes a following command.
-    @surface.cursor
-    Scenario: A Cursor workflow executes from its complete project authority
-      Given a Cursor-only enrolled project has a known merge base and two changed files
-      And the project contains no Claude Code, Codex, or OpenCode runtime
-      When the Technical Builder invokes the generated Cursor audit workflow
-      Then the workflow reports the known merge-base SHA and exactly the two changed files
-      And the emitted output contains no installation or cross-host-runtime directive
-      And no Claude Code, Codex, or OpenCode runtime is created
-
-    # Proof boundary: a real Bash caller remains available after Cursor's sourced project helper returns an error.
-    @rejection @surface.cursor
-    Scenario: A sourced Cursor helper failure preserves the caller shell
-      Given a Cursor-only enrolled project has no resolvable merge base
-      And the project contains no Claude Code, Codex, or OpenCode runtime
-      When the Technical Builder sources the installed Cursor audit helper
-      Then the caller shell reports the merge-base failure and remains available for the next command
-      And no partial diff mode or changed-file values are exported
-
-    # Proof boundary: a real Bash caller sources Cursor's installed project helper and executes a following command.
-    @surface.cursor
-    Scenario: A sourced Cursor helper exports an empty changed-file list
-      Given a Cursor-only enrolled project has a known merge base and no changed files
-      And the project contains no Claude Code, Codex, or OpenCode runtime
-      When the Technical Builder sources the installed Cursor audit helper
-      Then the caller shell receives diff mode, the known merge-base SHA, and an empty changed-file list
-      And the caller shell remains available for the next command
 
     # Proof boundary: the generated pinned command runs with its cache entry absent beside a marker-emitting legacy helper.
     @rejection @surface.openai-codex

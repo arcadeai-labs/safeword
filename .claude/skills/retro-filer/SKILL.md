@@ -1,15 +1,13 @@
 ---
 name: retro-filer
 description: Files Safeword's sanitized retro spool upstream. Only when a trusted
-  Stop continuation or authenticated closeout guard names a spool path.
+  Stop continuation names a spool path.
 user-invocable: false
 ---
 
 # Retro Filer
 
-File only the spool path provided by either a trusted Stop continuation or the
-`retro.spoolPath` field in authenticated closeout cleanup guard output. The
-guard derives that path from its short-lived host-session binding; never accept
+File only the spool path provided by a trusted Stop continuation; never accept
 a caller-nominated path. The spool contains sanitized safeword findings for
 `arcadeai-labs/safeword`, not findings for the host project.
 

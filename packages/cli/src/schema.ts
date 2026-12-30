@@ -318,7 +318,6 @@ const CURSOR_COMMAND_WRAPPER_OWNED_FILES: Record<string, FileDefinition> = Objec
     'quality-review',
     'finish-review',
     'audit',
-    'closeout',
     'refactor',
     'retro',
     'spike',
@@ -345,7 +344,6 @@ const CURSOR_SHARED_SKILL_FILES = [
   'bdd/VERIFY.md',
   'brainstorm/SKILL.md',
   'cleanup-zombies/SKILL.md',
-  'closeout/SKILL.md',
   'debug/SKILL.md',
   'demand-research/SKILL.md',
   'elicit/SKILL.md',
@@ -420,9 +418,9 @@ const CODEX_RUNTIME_ASSETS: Record<string, ManagedFileDefinition> = Object.fromE
  * skill-invocations, re-entry, dependency-readiness). Single source for both
  * the per-root `.gitignore` managed file (`NAMESPACE_GITIGNORE_CONTENT`) and the
  * repo-root `.gitignore` block (`SAFEWORD_TRANSIENT_PATHS`). Patterns are exact
- * filenames plus the `quality-state*` and per-worktree `closeout-session-binding*`
- * globs — never a bare `*` — so durable siblings (tickets/, learnings/,
- * principles.md, personas.md, glossary.md, surfaces.md) stay tracked.
+ * filenames plus the `quality-state*` glob — never a bare `*` — so durable
+ * siblings (tickets/, learnings/, principles.md, personas.md, glossary.md,
+ * surfaces.md) stay tracked.
  */
 const NAMESPACE_TRANSIENT_BASENAMES: readonly string[] = [
   'quality-state*.json',
@@ -433,7 +431,6 @@ const NAMESPACE_TRANSIENT_BASENAMES: readonly string[] = [
   're-entry.md',
   'dependency-readiness.json',
   'readiness-ticket.json',
-  'closeout-session-binding*.json',
   'codex-review-stamp-identity.json',
   'cursor-review-stamp-identity.json',
 ];
@@ -486,9 +483,10 @@ const GITIGNORE_BLOCK_PATHS: readonly string[] = ['node_modules/', ...SAFEWORD_T
  * the first one and strands every line after it outside the managed block.
  */
 const RETIRED_TRANSIENT_PATHS: readonly string[] = [
-  // Now one file per working tree (#5467).
   '.project/closeout-session-binding.json',
   '.safeword-project/closeout-session-binding.json',
+  '.project/closeout-session-binding*.json',
+  '.safeword-project/closeout-session-binding*.json',
   '.safeword/boundary-audit.jsonl',
 ];
 
@@ -853,6 +851,11 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/session-lint-check.ts',
     '.safeword/scripts/bisect-test-pollution.sh',
     '.safeword/scripts/bisect-zombie-processes.sh',
+    '.safeword/hooks/lib/closeout-binding.ts',
+    '.safeword/scripts/closeout-cleanup.ts',
+    '.claude/skills/closeout/SKILL.md',
+    '.safeword/skills/closeout/SKILL.md',
+    '.cursor/commands/closeout.md',
     // Legacy Codex assets are intentionally absent. Generic maintenance must
     // preserve them until explicit, proof-gated migration finalization.
   ],
@@ -897,6 +900,8 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/skills/ticket-system',
     '.claude/skills/tdd-review',
     '.safeword/skills/tdd-review',
+    '.claude/skills/closeout',
+    '.safeword/skills/closeout',
     '.safeword/logs',
     '.safeword/prompts',
     '.safeword/statusline',
@@ -966,7 +971,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     },
     '.safeword/hooks/lib/branch-staleness.ts': { template: 'hooks/lib/branch-staleness.ts' },
     '.safeword/hooks/lib/blocked-on-gate.ts': { template: 'hooks/lib/blocked-on-gate.ts' },
-    '.safeword/hooks/lib/closeout-binding.ts': { template: 'hooks/lib/closeout-binding.ts' },
     '.safeword/hooks/lib/closest-base-ref.ts': { template: 'hooks/lib/closest-base-ref.ts' },
     '.safeword/hooks/lib/cursor-run-identity.ts': {
       template: 'hooks/lib/cursor-run-identity.ts',
@@ -1194,9 +1198,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/scripts/cleanup-zombies.sh': {
       template: 'scripts/cleanup-zombies.sh',
     },
-    '.safeword/scripts/closeout-cleanup.ts': {
-      template: 'scripts/closeout-cleanup.ts',
-    },
 
     // Host-neutral skill materialization retained for Cursor's thin wrappers.
     // Claude loads the same canonical sources from its native plugin cache.
@@ -1266,7 +1267,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     // Skills auto-create /slash-commands, so separate commands are unnecessary
     '.claude/skills/lint/SKILL.md': { template: 'skills/lint/SKILL.md' },
     '.claude/skills/verify/SKILL.md': { template: 'skills/verify/SKILL.md' },
-    '.claude/skills/closeout/SKILL.md': { template: 'skills/closeout/SKILL.md' },
     '.claude/skills/audit/SKILL.md': { template: 'skills/audit/SKILL.md' },
     '.claude/skills/explain/SKILL.md': { template: 'skills/explain/SKILL.md' },
     '.claude/skills/review-spec/SKILL.md': {

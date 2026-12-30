@@ -1,7 +1,7 @@
 ---
 alwaysApply: false
 description: |-
-  Files Safeword's sanitized retro spool upstream. Only when a trusted Stop continuation or authenticated closeout guard names a spool path.
+  Files Safeword's sanitized retro spool upstream. Only when a trusted Stop continuation names a spool path.
 ---
 
 @.safeword/skills/retro-filer/SKILL.md

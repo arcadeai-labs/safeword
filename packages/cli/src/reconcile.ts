@@ -1461,10 +1461,7 @@ function isOwnedRerenderLine(
   expectedLine: string | undefined,
   definition: ResolvedTextPatch,
 ): boolean {
-  return (
-    line === expectedLine ||
-    (expectedLine !== undefined && definition.rerenderOwnedLinePattern?.test(line) === true)
-  );
+  return line === expectedLine || definition.rerenderOwnedLinePattern?.test(line) === true;
 }
 
 /**

@@ -46,7 +46,6 @@ brand/
 .project/tmp/
 .safeword-coverage-bin-*/
 .project/readiness-ticket.json
-.project/closeout-session-binding.json
 .project/codex-review-stamp-identity.json
 .project/cursor-review-stamp-identity.json
 .safeword-project/quality-state*.json
@@ -57,7 +56,6 @@ brand/
 .safeword-project/re-entry.md
 .safeword-project/dependency-readiness.json
 .safeword-project/readiness-ticket.json
-.safeword-project/closeout-session-binding.json
 .safeword-project/codex-review-stamp-identity.json
 .safeword-project/cursor-review-stamp-identity.json
 
@@ -72,7 +70,6 @@ node_modules/
 .safeword/retro-attempts/
 .safeword/retro-drafts/
 .safeword/self-reports/
-.safeword/boundary-audit.jsonl
 .safeword/claude-plugin/
 .safeword/state/reviews/
 .safeword/state/conformance-runs-v1/
@@ -85,7 +82,6 @@ node_modules/
 .project/re-entry.md
 .project/dependency-readiness.json
 .project/readiness-ticket.json
-.project/closeout-session-binding*.json
 .project/codex-review-stamp-identity.json
 .project/cursor-review-stamp-identity.json
 .safeword-project/quality-state*.json
@@ -96,6 +92,5 @@ node_modules/
 .safeword-project/re-entry.md
 .safeword-project/dependency-readiness.json
 .safeword-project/readiness-ticket.json
-.safeword-project/closeout-session-binding*.json
 .safeword-project/codex-review-stamp-identity.json
 .safeword-project/cursor-review-stamp-identity.json
