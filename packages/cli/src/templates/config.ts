@@ -454,11 +454,6 @@ export const SETTINGS_HOOKS = {
     matchedHook(EDIT_TOOLS, `bun ${HOOKS_DIR}/post-tool-lint.ts`),
     matchedHook(`${EDIT_TOOLS}|Bash`, `bun ${HOOKS_DIR}/post-tool-quality.ts`),
     matchedHook(EDIT_TOOLS, `bun ${HOOKS_DIR}/post-tool-skill-nudge.ts`),
-    matchedHook(EDIT_TOOLS, `bun ${HOOKS_DIR}/post-tool-sync-learnings.ts`),
-    // Stamp a real-timestamp work-log line when a ticket.md phase transition
-    // lands (E32M4P, #772) — replaces the bdd files' fabricated {timestamp}
-    // templates. Observer: fast-exits on non-ticket edits.
-    matchedHook(EDIT_TOOLS, `bun ${HOOKS_DIR}/post-tool-work-log.ts`),
     matchedHook('Bash', `bun ${HOOKS_DIR}/scenario-handoff.ts`),
   ],
   SessionEnd: [hook(`bun ${HOOKS_DIR}/session-cleanup-quality.ts`)],

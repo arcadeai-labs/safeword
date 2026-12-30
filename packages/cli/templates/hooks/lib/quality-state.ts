@@ -171,18 +171,6 @@ export interface QualityState {
   recentFailures: FailureEntry[];
   incrementedPatterns: string[];
   /**
-   * Files under `<namespace-root>/learnings/*.md` edited this session whose
-   * "novel claim — verify with /quality-review" nudge has not yet been shown.
-   * Append-only per-fingerprint; cleared atomically by prompt-questions when
-   * the nudge fires (entries move to `learningsNudgesAcknowledged`).
-   */
-  learningsNudgesPending?: string[];
-  /**
-   * Files whose nudge has already been shown this session. Append-only.
-   * Used by the setter to skip re-arming a file that was already nudged.
-   */
-  learningsNudgesAcknowledged?: string[];
-  /**
    * The BDD phase last surfaced for review. Dedups the per-phase review across
    * the PostToolUse trigger (autonomous-safe) and the Stop backstop, so each
    * phase boundary is reviewed once (ticket SXSCJQ).

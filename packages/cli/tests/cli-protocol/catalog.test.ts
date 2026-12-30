@@ -107,7 +107,6 @@ describe('CLI command catalog', () => {
       'doctor',
       'uninstall',
       'project sync-config',
-      'project sync-learnings',
       'project sync-tickets',
       'project test-plan',
       'project audit',

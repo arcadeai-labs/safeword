@@ -114,60 +114,6 @@ describe('remaining hooks act on the resolved project (#5467)', () => {
     expect(result.stdout).toBe('');
   });
 
-  it("post-tool-sync-learnings warns about a stamp in the worktree's learnings", () => {
-    const learning = nodePath.join(worktree, '.project/learnings/astro.md');
-    mkdirSync(nodePath.dirname(learning), { recursive: true });
-    writeFileSync(learning, '# Astro\n\nCovers: content config\n\n✅ Verified by build\n');
-
-    const result = runHook('post-tool-sync-learnings.ts', launch, {
-      hook_event_name: 'PostToolUse',
-      tool_name: 'Edit',
-      cwd: launch,
-      tool_input: { file_path: learning },
-    });
-
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain('Verification stamp detected in .project/learnings/astro.md');
-  });
-
-  /** A stub source CLI in the worktree that records where and for which project it ran. */
-  function stubWorktreeCli(): string {
-    const log = nodePath.join(root, 'cli-runs.jsonl');
-    mkdirSync(nodePath.join(worktree, 'packages/cli/src'), { recursive: true });
-    writeFileSync(nodePath.join(worktree, 'packages/cli/package.json'), '{"name":"safeword"}\n');
-    writeFileSync(
-      nodePath.join(worktree, 'packages/cli/src/cli.ts'),
-      `import { appendFileSync } from 'node:fs';\nappendFileSync(${JSON.stringify(log)}, JSON.stringify({ args: process.argv.slice(2), project: process.env.CLAUDE_PROJECT_DIR }) + '\\n');\n`,
-    );
-    return log;
-  }
-
-  function cliRuns(log: string): { args: string[]; project: string }[] {
-    return readFileSync(log, 'utf8')
-      .trim()
-      .split('\n')
-      .map(line => JSON.parse(line) as { args: string[]; project: string });
-  }
-
-  it('post-tool-sync-learnings tells the CLI it is syncing the worktree', () => {
-    const log = stubWorktreeCli();
-    const learning = nodePath.join(worktree, '.project/learnings/caching.md');
-    mkdirSync(nodePath.dirname(learning), { recursive: true });
-    writeFileSync(learning, '# Caching\n\nCovers: caching\n');
-
-    const result = runHook('post-tool-sync-learnings.ts', launch, {
-      hook_event_name: 'PostToolUse',
-      tool_name: 'Edit',
-      cwd: launch,
-      tool_input: { file_path: learning },
-    });
-
-    expect(result.status).toBe(0);
-    const runs = cliRuns(log);
-    expect(runs.map(run => run.args.slice(0, 2))).toEqual([['project', 'sync-learnings']]);
-    expect(realpathSync(runs[0]?.project ?? '')).toBe(realpathSync(worktree));
-  });
-
   it('the done gate runs the test plan the CLI resolves for the worktree', () => {
     // Like the real CLI, the stub resolves the plan for the project named by
     // CLAUDE_PROJECT_DIR: its test command runs there and leaves a marker.

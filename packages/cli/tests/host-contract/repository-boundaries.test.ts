@@ -138,7 +138,7 @@ const retiredCursorWorkflowPurpose = {
         SessionEnd: 1,
         Setup: 1,
       },
-      'claude-native-event-groups': { SessionStart: 3, UserPromptSubmit: 3, PostToolUse: 6 },
+      'claude-native-event-groups': { SessionStart: 3, UserPromptSubmit: 3, PostToolUse: 4 },
       'cursor-native': {
         sessionStart: 2,
         preToolUse: 1,

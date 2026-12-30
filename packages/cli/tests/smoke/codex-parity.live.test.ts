@@ -33,10 +33,6 @@ import process from 'node:process';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import {
-  DEFAULT_CODEX_ACTIVATION_CHECK_MODEL,
-  runHeadlessCodexActivationCheck,
-} from '../../src/codex-plugin/headless-activation-check.js';
 import { migrateCodexPlugin } from '../../src/codex-plugin/operations.js';
 import {
   CODEX_PLUGIN_HOOK_EVENTS,
@@ -47,6 +43,10 @@ import {
   parsePluginInstalledPath,
 } from '../helpers/codex-plugin-cache.js';
 import { extractPackedCliPackage, packCliPackage } from '../helpers/codex-plugin-package.js';
+import {
+  DEFAULT_CODEX_ACTIVATION_CHECK_MODEL,
+  runHeadlessCodexActivationCheck,
+} from '../helpers/headless-activation-check.js';
 
 const CLI_ROOT = nodePath.resolve(import.meta.dirname, '../..');
 const MINIMUM_CODEX_VERSION = [0, 144, 5] as const;

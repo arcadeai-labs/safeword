@@ -13,7 +13,6 @@ import {
   withCodexAuthority,
 } from './lib/safeword-context.ts';
 import { toCodexSessionStartResponse } from './lib/auto-upgrade.ts';
-import { claimCodexCloseoutHandoff } from './lib/closeout-binding.ts';
 
 const hookInput = await readHookInput();
 const projectDir = resolveProjectDir(hookInput);
@@ -23,17 +22,9 @@ try {
 } catch (error) {
   process.exit(reportMissingPackagedHandbook(error));
 }
-const sessionId = typeof hookInput.session_id === 'string' ? hookInput.session_id : '';
-const handoff = claimCodexCloseoutHandoff({ projectDirectory: projectDir, sessionId });
-const closeoutScript = process.env.CLAUDE_PLUGIN_ROOT
-  ? `"${process.env.CLAUDE_PLUGIN_ROOT}/resources/scripts/closeout-cleanup.ts"`
-  : '.safeword/scripts/closeout-cleanup.ts';
-const closeoutContext = handoff
-  ? `\n\nPending closeout recovered after restart: run bun ${closeoutScript} --pr ${handoff.pull_request}. Re-observe and preview before applying; this handoff grants no cleanup authority.`
-  : '';
 const response = toCodexSessionStartResponse({
   outcome: { kind: 'skipped', reason: 'upgrades require an explicit CLI command' },
-  additionalContext: `${withCodexAuthority(context)}${closeoutContext}`,
+  additionalContext: withCodexAuthority(context),
 });
 
 if (response.stdout) {

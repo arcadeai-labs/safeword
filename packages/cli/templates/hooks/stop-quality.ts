@@ -754,7 +754,6 @@ const recentRelevant = relevantPattern
       ?.pattern
   : undefined;
 const disqual = getDisqualificationMessage({
-  pendingLearningsNudges: sessionState?.learningsNudgesPending ?? [],
   recentRelevantFailure: recentRelevant,
 });
 

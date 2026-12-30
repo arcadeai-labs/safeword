@@ -254,16 +254,6 @@ describe('SETTINGS_HOOKS', () => {
     expect(qualityMatchers).toContain('Edit|Write|MultiEdit|NotebookEdit');
   });
 
-  it('post-tool-work-log is wired for edit tools so phase stamps fire on Claude (E32M4P, #772)', () => {
-    const workLogMatchers = SETTINGS_HOOKS.PostToolUse.filter((h: HookEntry) =>
-      h.hooks.some(
-        (hook: HookCommand) =>
-          hook.type === 'command' && hook.command.includes('post-tool-work-log'),
-      ),
-    ).map((h: HookEntry) => ('matcher' in h ? h.matcher : undefined));
-    expect(workLogMatchers).toContain('Edit|Write|MultiEdit|NotebookEdit');
-  });
-
   it('git-bare-race hook uses Bash matcher with if-filter to avoid spawning on non-git Bash calls', () => {
     const bareRaceHook = SETTINGS_HOOKS.PreToolUse.find((h: HookEntry) =>
       h.hooks.some(

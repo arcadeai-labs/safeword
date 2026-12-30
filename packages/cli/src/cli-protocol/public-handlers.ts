@@ -285,30 +285,6 @@ async function syncConfigHandler(invocation: CommandInvocation): Promise<CliResu
   return syncedConfigResult(after, files);
 }
 
-async function syncLearningsHandler(invocation: CommandInvocation): Promise<CliResult> {
-  const { syncLearnings } = await import('../learning-sync/index.js');
-  const result = syncLearnings(invocation.cwd);
-  return createResult({
-    state: result.wrote ? 'changed' : 'healthy',
-    effects: {
-      files: result.wrote
-        ? [
-            {
-              kind: 'write',
-              target: nodePath.relative(invocation.cwd, result.indexPath),
-            },
-          ]
-        : [],
-    },
-    findings: result.skipped.map(skip => ({
-      code: 'LEARNING_SKIPPED',
-      message: `Skipped ${skip.fileName}: ${skip.reason}`,
-      severity: 'warning' as const,
-    })),
-    data: { command: 'project sync-learnings', entries: result.entries.length },
-  });
-}
-
 async function syncTicketsHandler(invocation: CommandInvocation): Promise<CliResult> {
   const { syncTickets } = await import('../ticket-sync/index.js');
   const result = syncTickets(invocation.cwd);
@@ -579,7 +555,6 @@ const HANDLERS: Readonly<Record<string, CommandHandler>> = {
   doctor: doctorHandler,
   uninstall: uninstallHandler,
   'project sync-config': syncConfigHandler,
-  'project sync-learnings': syncLearningsHandler,
   'project sync-tickets': syncTicketsHandler,
   'project test-plan': testPlanHandler,
   'project namespace-root': namespaceRootHandler,

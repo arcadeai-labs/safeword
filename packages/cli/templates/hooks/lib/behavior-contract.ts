@@ -144,8 +144,6 @@ export const SHARED_BEHAVIOR_BINDINGS: SharedBehaviorBinding[] = [
           reason: 'These hosts deliver language skill guidance after an edit.',
         },
       ],
-      ['learning.index-sync', 'hooks/post-tool-sync-learnings.ts', claudeHook],
-      ['ticket.phase-work-log', 'hooks/post-tool-work-log.ts', claudeHook],
     ] as const
   ).map(([id, owner, scope]) => ({
     id,

@@ -585,8 +585,6 @@ const claude = defineIntegrationAdapter({
           ['feedback.lint', EDIT_TOOLS],
           ['feedback.quality', `${EDIT_TOOLS}|Bash`],
           ['feedback.language-skill', EDIT_TOOLS],
-          ['learning.index-sync', EDIT_TOOLS],
-          ['ticket.phase-work-log', EDIT_TOOLS],
         ] as const
       ).map(([behavior, matcher]) => ({
         behavior,

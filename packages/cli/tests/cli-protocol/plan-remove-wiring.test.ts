@@ -374,16 +374,7 @@ describe('plan and remove wiring', () => {
     };
 
     const preview = await runCli(
-      [
-        'plan',
-        'install',
-        '--agents=claude',
-        '--scope=user',
-        '--json',
-        '--no-input',
-        '--cwd',
-        directory,
-      ],
+      ['plan', 'install', '--agents=claude', '--json', '--no-input', '--cwd', directory],
       { cwd: directory, env: environment },
     );
     const envelope = JSON.parse(preview.stdout) as {
@@ -443,16 +434,7 @@ describe('plan and remove wiring', () => {
     };
 
     const preview = await runCli(
-      [
-        'plan',
-        'install',
-        '--agents=claude',
-        '--scope=user',
-        '--json',
-        '--no-input',
-        '--cwd',
-        directory,
-      ],
+      ['plan', 'install', '--agents=claude', '--json', '--no-input', '--cwd', directory],
       { cwd: directory, env: environment },
     );
     const envelope = JSON.parse(preview.stdout) as {
@@ -484,16 +466,7 @@ describe('plan and remove wiring', () => {
     };
 
     const preview = await runCli(
-      [
-        'plan',
-        'install',
-        '--agents=claude',
-        '--scope=user',
-        '--json',
-        '--no-input',
-        '--cwd',
-        directory,
-      ],
+      ['plan', 'install', '--agents=claude', '--json', '--no-input', '--cwd', directory],
       { cwd: directory, env: environment },
     );
     const effects = (
@@ -617,52 +590,6 @@ describe('plan and remove wiring', () => {
     expect(readFileSync(log, 'utf8')).toContain(
       'plugin uninstall safeword@safeword --scope user --keep-data',
     );
-  });
-
-  it('rejects user scope when Claude is not selected', async () => {
-    const directory = createTemporaryDirectory();
-    configureMinimalProject(directory);
-
-    for (const arguments_ of [
-      ['install', '--agents=codex', '--scope=user'],
-      ['plan', 'uninstall', '--agents=codex', '--scope=user'],
-      ['uninstall', '--agents=none', '--scope=user'],
-    ]) {
-      const result = await runCli([...arguments_, '--json', '--no-input', '--cwd', directory], {
-        cwd: directory,
-      });
-
-      expect(result.exitCode).toBe(1);
-      expect(JSON.parse(result.stdout)).toMatchObject({
-        state: 'failed',
-        errors: [
-          {
-            code: 'CLI_ARGUMENT_INVALID',
-            message: expect.stringContaining('scope'),
-          },
-        ],
-      });
-    }
-  });
-
-  it('rejects invalid install scope even when Claude is not selected', async () => {
-    const directory = createTemporaryDirectory();
-
-    const result = await runCli(
-      ['install', '--agents=none', '--scope=bogus', '--json', '--no-input', '--cwd', directory],
-      { cwd: directory },
-    );
-
-    expect(result.exitCode).toBe(1);
-    expect(JSON.parse(result.stdout)).toMatchObject({
-      state: 'failed',
-      errors: [
-        {
-          code: 'CLI_ARGUMENT_INVALID',
-          message: expect.stringMatching(/scope must be either project or user/u),
-        },
-      ],
-    });
   });
 
   it.each([false, true])(

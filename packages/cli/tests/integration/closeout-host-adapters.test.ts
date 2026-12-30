@@ -1604,7 +1604,7 @@ if (args[0] === 'project' && args[1] === 'test-plan') {
         'bun',
         [
           '-e',
-          `import { commandInvokesCloseoutCleanup } from './runtime/hooks/lib/closeout-binding.ts'; console.log(commandInvokesCloseoutCleanup('bun "\${CLAUDE_PLUGIN_ROOT}"/resources/scripts/closeout-cleanup.ts --pr 42'));`,
+          `import { closeoutBindingTarget } from './runtime/hooks/lib/closeout-binding.ts'; console.log(closeoutBindingTarget('bun "\${CLAUDE_PLUGIN_ROOT}"/resources/scripts/closeout-cleanup.ts --pr 42', process.cwd())?.kind === 'tree');`,
         ],
         {
           cwd: pluginRoot,
