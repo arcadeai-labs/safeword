@@ -11,6 +11,13 @@ Create enough durable product context to decide and define the work. Do not
 repeat parent prose in child features and do not create research artifacts by
 default.
 
+**Intake write boundary:** While `ticket.md` is at `phase: intake` (before
+`review advance-intake <review-id>` advances it to `phase: define-behavior`),
+create or edit only `<ticket-directory>/{ticket.md,spec.md,dimensions.md}` and
+`<namespace-root>/{personas.md,glossary.md,surfaces.md}`—never create or modify
+application code, test files (`test/**`, `tests/**`, `steps/**`), or `.feature`
+files via file-edit, patch, or shell tools.
+
 ## Intake exit
 
 1. Walk through one real use with the information the user has supplied. If
@@ -18,24 +25,47 @@ default.
    choose the right item, ask them to walk through that step. Use their answer
    in the plan. Walk through an interrupted use, too, when earlier steps can
    already have produced a result.
-   Walk through a retry against what the first use left behind. For each choice,
-   reuse the user's instruction, an accepted Rule, or an example that settles it.
-   If the user delegated this choice, invoke the figure-it-out skill when plausible
-   options have materially different consequences, then record the decision and
-   why. Choose routine delegated details directly. If a consequential choice
-   depends on a preference only the user can supply, invoke the elicit skill and
-   ask about that tradeoff. Apply the answer to this choice, including a reply
-   that delegates it to you.
+   Walk through a retry, collision, or overlap against what an earlier use left
+   behind (for example, an existing identifier/label, an overlapping time range
+   for the same actor, or partial output before an invalid input). For each
+   choice, reuse the user's instruction, an accepted Rule, or an example that
+   settles it.
+   **Apply the observable-divergence asking bar:** When a primary user-owned
+   domain outcome is not settled by the user's request or existing code and two
+   plausible policies produce visibly different user-facing outcomes (such as
+   reject/refuse vs. replace/allow, which active record draws down first when
+   multiple qualify, or keep partial output vs. discard all), **stop and ask
+   one direct discriminating question** naming the concrete situation and
+   viable options before finalizing `spec.md`. Once the user states that
+   primary domain policy, **do not pause to ask about standard boundary
+   conventions** inside it (such as half-open `[start, end)` intervals so
+   back-to-back time ranges do not overlap, deterministic tie-breakers, date
+   boundary inclusivity, whitespace trimming, exit codes, or error
+   wording)—adopt the standard industry convention, state it explicitly under
+   `Assumptions`, and proceed without asking. Delegating technical mechanics
+   (such as command names, flags, file format, or storage location) authorizes
+   choosing those mechanics directly—it **never** delegates an unsettled
+   primary domain policy, so never bury an unsettled primary collision,
+   overlap, or partial-failure policy under `Assumptions`. If the user
+   explicitly delegated a product tradeoff itself, invoke the figure-it-out
+   skill when plausible options have materially different consequences, then
+   record the decision and why. Choose routine delegated details directly. If a
+   consequential choice depends on a preference only the user can supply,
+   invoke the elicit skill (or ask one direct PM-style question) about that
+   tradeoff. Apply the answer to this choice, including a reply that delegates
+   it to you.
    Finish and confirm the Product Plan and scope. Name the changed behavior,
    preserved behavior, and observable done state. Resolve each JTBD persona
    against the configured personas file. Save `dimensions.md` with the agreed
    behavioral boundaries, or a justified `skip:` for one obvious dimension.
 2. Reconcile the parent for a linked child. When intake review applies, use
    the `quality-review` skill's independent review command for this host. Pass
-   `<ticket-directory>/spec.md` as the sole target. Follow the command's
-   status command while review is pending. Keep scenarios, tests, and code for
-   their later phases. If the independent reviewer is unavailable, leave the
-   ticket in intake and retry the same plan when the reviewer returns.
+   `<ticket-directory>/spec.md` as the sole target (and when `spec.md` cites an
+   existing repository file's contract or comments as known facts, pass that
+   file via `--context <path>` so the reviewer can verify it directly). Follow
+   the command's status command while review is pending. Keep scenarios, tests,
+   and code for their later phases. If the independent reviewer is unavailable,
+   leave the ticket in intake and retry the same plan when the reviewer returns.
 3. Run the approval's returned `review advance-intake <review-id>` command. It
    validates the current receipt, records both review stamps, and saves
    `phase: define-behavior` on the same ticket. If review is disabled for intake, save
@@ -44,18 +74,36 @@ default.
 
 ## Sub-phase gates
 
-Confirm once per artifact, not once per item inside it. The four checkpoints are
-Product Bet and jobs, Rules, Shape and Killer Demo, and engineering scope —
-present each as a complete set, ask one closing question, and wait. Never walk a
-user through milestones or Rules one at a time collecting a yes for each; that
-turns a design conversation into rubber-stamping and buys no clarity the whole
-set would not have shown. On resume, re-present the current checkpoint.
+Scale checkpoints to genuine unresolved ambiguity and reversibility; the budget
+below is a ceiling, never a quota of mandatory pauses.
+
+- **Settled `two-way` standalone fast track (`0` rubber-stamp pauses):** When a
+  standalone feature is a `two-way` door and every user-owned behavioral choice
+  is settled (`0` open domain questions when the user's initial request already
+  specifies the rules, or immediately after the user answers your single
+  discriminating domain question), **collapse the checkpoints**. Populate
+  obvious `personas.md` and `surfaces.md` entries directly from the request
+  without pausing on empty template files, author the complete `spec.md`,
+  `ticket.md` scope, and `dimensions.md` in one pass with all chosen/delegated
+  mechanics listed explicitly, and proceed straight to independent Product Plan
+  review and `review advance-intake <review-id>`.
+- **Staged discovery (`one-way` doors, open-ended areas, or multi-milestone epics):**
+  Confirm once per artifact, not once per item inside it. The four checkpoints are
+  Product Bet and jobs, Rules, Shape and Killer Demo, and engineering scope —
+  present each as a complete set, ask one closing question, and wait. Never walk a
+  user through milestones or Rules one at a time collecting a yes for each; that
+  turns a design conversation into rubber-stamping and buys no clarity the whole
+  set would not have shown. On resume, re-present the current checkpoint.
 
 If you find yourself asking for a fifth checkpoint
 confirmation, you have split the artifact too finely: present the rest together.
 
-Missing project knowledge is one ask, not three. Collect every empty file —
-personas, glossary, surfaces — into a single prompt before the first checkpoint.
+Missing project knowledge is one ask, not three. When project knowledge actually
+needs user input, collect every empty file —
+personas, glossary, surfaces — into a single prompt before the first checkpoint
+(or bundle it into your single domain question; when the actor and surface are
+already clear from the user's request, populate minimal entries directly without
+an extra stop).
 That prompt plus the four checkpoints is the whole intake
 budget.
 
@@ -122,8 +170,9 @@ default.
 
 Jobs are persona outcomes, not proposed mechanisms. Never drop or narrow a job
 because it looks difficult to implement. Split a Rule when either half could
-ship as an independently valuable invariant. Use one persona per JTBD, then
-pause once and confirm the jobs as a set before authoring Rules.
+ship as an independently valuable invariant. Use one persona per JTBD; when
+using staged discovery rather than the settled `two-way` fast track, pause once
+and confirm the jobs as a set before authoring Rules.
 
 Write the fewest Rules that make the job decidable, not every invariant you can
 name. A Rule earns its place when it could fail on its own and a user would

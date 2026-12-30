@@ -10,13 +10,13 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/audit/SKILL.md':
         '6c490ec887d494737febf34bf58b78cc3b06aeba8a34519fc4b8e898b2e7ec03',
       '.claude/skills/bdd/DISCOVERY.md':
-        'f7eaa16fec8943ad419e97364f60ffece3d9c7fd448a20192b06ab6f2406f965',
+        'f11fd98665062196f6a88a267dd9c5cc60aaaa6b2f4d44eb5d1339ef0aea95ec',
       '.claude/skills/bdd/DONE.md':
         'bef2813c257d1584c3e2f9d5a9545a6d52ac04f3705faef889d33bc550fa7786',
       '.claude/skills/bdd/PLAN_EXECUTION.md':
-        'd0bfc639940cf9f2d6bb3e64c75d7ad41f1b6f22b8a207f45a72d91d907ad8d3',
+        '6e6c9ac030af9af21f9db8b3bfdcc3fc8ff24dedaa6af6d0d175b67da4bd783d',
       '.claude/skills/bdd/PLAN_IMPLEMENTATION.md':
-        '98f3aea43e43e866f9f67d259f4d83944ac7b3a9627a4d0b7a339c5a490a6eef',
+        '65ab86f825f3af738d99847d58d0befba682ed15a1bd085b4db04e1bc1089a10',
       '.claude/skills/bdd/SCENARIO_GATE.md':
         'e0c846d2de67e6db258549d05a034f82326dc455c8ebbf9f2a31c22d76cc8be9',
       '.claude/skills/bdd/SCENARIOS.md':

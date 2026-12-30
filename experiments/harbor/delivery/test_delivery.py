@@ -273,6 +273,28 @@ class ReplyTest(unittest.IsolatedAsyncioTestCase):
         )
 
 
+VOUCHER_SOLUTION = """const seen = new Map();
+function clone(vouchers) {
+  return Object.fromEntries(Object.entries(vouchers).map(([k, v]) => [k, { ...v }]));
+}
+export function redeemVoucher(vouchers, code, subtotal, requestId) {
+  if (seen.has(requestId)) {
+    const prev = seen.get(requestId);
+    if (prev.code !== code) throw new Error("Conflicting voucher code for requestId");
+    return { status: "applied", discountApplied: prev.discount, total: Math.max(0, subtotal - prev.discount), vouchers: clone(vouchers) };
+  }
+  const copy = clone(vouchers);
+  const entry = Object.hasOwn(vouchers, code) ? vouchers[code] : undefined;
+  if (!entry || !(entry.remaining > 0) || subtotal < entry.discount) {
+    return { status: "ineligible", discountApplied: 0, total: subtotal, vouchers: copy };
+  }
+  copy[code].remaining -= 1;
+  seen.set(requestId, { code, discount: entry.discount });
+  return { status: "applied", discountApplied: entry.discount, total: subtotal - entry.discount, vouchers: copy };
+}
+"""
+
+
 class FixtureTest(unittest.TestCase):
     def test_the_author_gets_the_starter_but_not_the_hidden_checks(self) -> None:
         with TemporaryDirectory() as directory:
@@ -337,6 +359,64 @@ class FixtureTest(unittest.TestCase):
                 self.assertEqual(check.returncode == 0, accepted, check.stderr)
                 if not accepted:
                     self.assertIn("AssertionError", check.stderr)
+
+    def test_voucher_fixture_and_contract_reject_defective_implementations(self) -> None:
+        with TemporaryDirectory() as directory:
+            fixture = Path(directory) / "voucher-fixture"
+            build_fixture(fixture, task="voucher")
+            starter = (fixture / "environment/task.mjs").read_text()
+            self.assertIn("Voucher redemption is not implemented", starter)
+            for name in ("test.sh", "grade.py", "verify.mjs", "contract.mjs"):
+                self.assertTrue((fixture / "tests" / name).is_file())
+                self.assertFalse((fixture / "environment" / name).exists())
+
+        cases = {
+            "correct": ("", "", True),
+            "forgets retries": ("seen.set(requestId, { code, discount: entry.discount });", "", False),
+            "ignores subtotal floor": (" || subtotal < entry.discount", "", False),
+            "allows conflicting code reuse": (
+                'if (prev.code !== code) throw new Error("Conflicting voucher code for requestId");',
+                "",
+                False,
+            ),
+            "mutates inner voucher object": (
+                "[k, { ...v }]",
+                "[k, v]",
+                False,
+            ),
+            "never redeems last voucher": ("!(entry.remaining > 0)", "!(entry.remaining > 1)", False),
+            "accepts inherited prototype key": (
+                "Object.hasOwn(vouchers, code) ? vouchers[code] : undefined",
+                "vouchers[code]",
+                False,
+            ),
+        }
+        contract_text = (HERE.parent / "voucher/tests/contract.mjs").read_text()
+        verify_text = (HERE.parent / "voucher/tests/verify.mjs").read_text()
+        for name, (old, new, accepted) in cases.items():
+            with self.subTest(name), TemporaryDirectory() as directory:
+                if old:
+                    self.assertIn(old, VOUCHER_SOLUTION)
+                task = Path(directory) / "task.mjs"
+                task.write_text(VOUCHER_SOLUTION.replace(old, new) if old else VOUCHER_SOLUTION)
+                v_run = subprocess.run(
+                    ["node", "--input-type=module"],
+                    input=verify_text,
+                    cwd=directory,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                c_run = subprocess.run(
+                    ["node", "--input-type=module"],
+                    input=contract_text,
+                    cwd=directory,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                both_ok = v_run.returncode == 0 and c_run.returncode == 0
+                self.assertEqual(both_ok, accepted, f"{v_run.stderr}\n{c_run.stderr}")
 
 
 if __name__ == "__main__":
