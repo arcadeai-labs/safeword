@@ -53,6 +53,8 @@ if (retro && !args.includes('--ephemeral')) args.splice(1, 0, '--ephemeral');
 const threadModels = new Map();
 const threadSpend = new Map();
 const assistantModels = new Set();
+let recordedUsage = false;
+let sawBilledTurn = false;
 const spend = comparisonFile && require(spendModule);
 const comparison = spend && spend.readJson(comparisonFile, null);
 
@@ -89,6 +91,7 @@ function record(data, cumulativeCost) {
       data.unpriced = true;
     }
   }
+  if (!data.started) recordedUsage = true;
   try {
     appendFileSync(
       usageFile,
@@ -111,6 +114,9 @@ function record(data, cumulativeCost) {
 function observe(event) {
   if (event?.result?.thread?.id && typeof event.result.model === 'string') {
     threadModels.set(event.result.thread.id, event.result.model);
+  }
+  if (event?.method === 'turn/started' || event?.result?.turn?.id) {
+    sawBilledTurn = true;
   }
   if (appServer && event?.method === 'thread/tokenUsage/updated') {
     const { threadId, tokenUsage } = event.params;
@@ -173,6 +179,35 @@ if (review) record({ started: true });
 const child = spawn(executable, args, {
   stdio: ['inherit', review ? 'pipe' : 'inherit', 'inherit'],
 });
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, () => {
+    try {
+      child.kill(sig);
+    } catch {
+      /* Child already exited. */
+    }
+  });
+}
+let exited = false;
+let exitSignal = null;
+let stdoutClosed = !review;
+
+function finalizeExit() {
+  if (!exited || !stdoutClosed) return;
+  if (review && appServer && !recordedUsage && !sawBilledTurn) {
+    record({
+      model: defaultModel,
+      cost_usd: 0,
+      usage: { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0, cacheWriteInputTokens: 0 },
+      exited_before_turn: true,
+    });
+  }
+  if (exitSignal) {
+    process.removeAllListeners(exitSignal);
+    process.kill(process.pid, exitSignal);
+  }
+}
+
 if (review) {
   child.stdout.pipe(process.stdout);
   const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
@@ -199,6 +234,8 @@ if (review) {
         /* The reviewer emitted no usage result. */
       }
     }
+    stdoutClosed = true;
+    finalizeExit();
   });
 }
 child.on('error', error => {
@@ -207,5 +244,7 @@ child.on('error', error => {
 });
 child.on('exit', (code, signal) => {
   process.exitCode = code ?? 1;
-  if (signal) process.kill(process.pid, signal);
+  exited = true;
+  exitSignal = signal;
+  finalizeExit();
 });

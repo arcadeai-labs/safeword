@@ -164,16 +164,19 @@ A dependency row then reads (shape, not real figures — look yours up):
 
 ### Data applicability
 
-<!-- If the feature changes a store, schema, relationship, source of truth,
-ownership, access, lifecycle, migration, backfill, or cross-system flow, record
-`Data applicability: <impact>` and the decisions at decision depth (choice,
-reason, and consequence): purpose; store and model; schema and
-relationships; source of truth; ownership and access; identity and integrity;
-cross-system flow; lifecycle and retention; migration and backfill; compliance;
-and rollback. For each subject, explain its choice and consequence or state
-why that subject does not apply. Move exact migration
-commands to Execution Planning. If none apply, write
-`Data applicability: skip: <reason>`. -->
+<!-- If the feature changes state that crosses a persistence, process, schema,
+or regulated-trust boundary (durable store, external schema, relationship,
+persisted source of truth, ownership, access, retention lifecycle, migration,
+backfill, or cross-system flow), record `Data applicability: <impact>` and the
+decisions at decision depth (choice, reason, and consequence): purpose; store
+and model; schema and relationships; source of truth; ownership and access;
+identity and integrity; cross-system flow; lifecycle and retention; migration
+and backfill; compliance; and rollback. For each subject, explain its choice and
+consequence or state why that subject does not apply. Move exact migration
+commands to Execution Planning. Transient in-process execution state bounded to
+a single process or module lifetime uses `Data applicability: skip: <reason>`
+once `Approach` states what lives in memory, its authority boundary, and its
+lifetime reset. -->
 
 ### Measurement applicability
 

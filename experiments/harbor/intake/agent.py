@@ -203,6 +203,10 @@ class IntakeAgent(BaseAgent):
                         env,
                         f"codex plugin marketplace add {BASE}/bundle && codex plugin add safeword@safeword",
                     )
+                await self.checked(
+                    env,
+                    f"node -e 'const fs=require(\"node:fs\"),p=\"/app/.safeword/config.json\",c=JSON.parse(fs.readFileSync(p,\"utf8\"));c.installAgents={json.dumps(self.host)};fs.writeFileSync(p,JSON.stringify(c,null,2)+\"\\n\");'",
+                )
             await env.upload_file(
                 self.bundle / "comparison.json", f"{LOG}/comparison.json"
             )
@@ -416,7 +420,8 @@ class IntakeAgent(BaseAgent):
                     )
                 await self.checked(
                     env,
-                    "find .project/tickets .safeword/state features src test tests README.md task.mjs "
+                    "find .project/tickets .project/principles.md .project/personas.md .project/surfaces.md .project/glossary.md "
+                    ".safeword/state features src test tests README.md task.mjs "
                     f"-type f 2>/dev/null | tar -czf {LOG}/workflow-artifacts.tar.gz -T -",
                 )
             except Exception as error:
