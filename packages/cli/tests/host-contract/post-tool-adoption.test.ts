@@ -13,9 +13,8 @@ const intended = [
     'hooks/post-tool-skill-nudge.ts',
     'Edit|Write|MultiEdit|NotebookEdit',
   ],
-  ['dependencies.install-stamp', 'hooks/post-tool-dependency-readiness.ts', 'Bash'],
 ];
-it('adopts the four intended post-tool owners in both Claude deliveries', () => {
+it('adopts the three intended post-tool owners in both Claude deliveries', () => {
   const current = registrationFixture('all').report();
   const rows = current.data.behavior_adoptions.filter(
     row => row.host === 'claude' && intended.some(([id]) => id === row.behavior_id),
@@ -58,11 +57,11 @@ it.each([
   const original = readFileSync(path, 'utf8');
   writeFileSync(
     path,
-    `${original}\nfor (const group of SETTINGS_HOOKS.PostToolUse) for (const hook of group.hooks) if (hook.command.includes('/post-tool-dependency-readiness.ts')) { ${edit} }\n`,
+    `${original}\nfor (const group of SETTINGS_HOOKS.PostToolUse) for (const hook of group.hooks) if (hook.command.includes('/post-tool-skill-nudge.ts')) { ${edit} }\n`,
   );
   const changed = report();
   const adopted = changed.data.behavior_adoptions.filter(
-    row => row.behavior_id === 'dependencies.install-stamp',
+    row => row.host === 'claude' && row.behavior_id === 'feedback.language-skill',
   );
   expect(adopted, 'POST_TOOL_EXECUTION_DRIFT_ACCEPTED').toEqual([]);
   for (const family of ['legacy', 'claude-native-event-groups'])
@@ -70,7 +69,7 @@ it.each([
       expect.objectContaining({
         code: 'HOST_CONTRACT_BINDING_ADOPTION_MISSING',
         metadata: expect.objectContaining({
-          behavior_id: 'dependencies.install-stamp',
+          behavior_id: 'feedback.language-skill',
           source_family: family,
         }),
       }),
@@ -78,7 +77,7 @@ it.each([
   writeFileSync(path, original);
   expect(
     report().data.behavior_adoptions.filter(
-      row => row.behavior_id === 'dependencies.install-stamp',
+      row => row.host === 'claude' && row.behavior_id === 'feedback.language-skill',
     ),
   ).toHaveLength(2);
 });
@@ -87,27 +86,27 @@ it.each([
   [
     'matcher',
     'HOST_CONTRACT_BINDING_ADOPTION_MISSING',
-    "for (const group of SETTINGS_HOOKS.PostToolUse) if (group.hooks.some(hook => hook.command.includes('/post-tool-dependency-readiness.ts'))) group.matcher = 'Read';",
+    "for (const group of SETTINGS_HOOKS.PostToolUse) if (group.hooks.some(hook => hook.command.includes('/post-tool-skill-nudge.ts'))) group.matcher = 'Read';",
   ],
   [
     'condition',
     'HOST_CONTRACT_BINDING_ADOPTION_MISSING',
-    "for (const group of SETTINGS_HOOKS.PostToolUse) for (const hook of group.hooks) if (hook.command.includes('/post-tool-dependency-readiness.ts')) hook.if = 'Bash(never *)';",
+    "for (const group of SETTINGS_HOOKS.PostToolUse) for (const hook of group.hooks) if (hook.command.includes('/post-tool-skill-nudge.ts')) hook.if = 'Bash(never *)';",
   ],
   [
     'command bypass',
     'HOST_CONTRACT_BINDING_ADOPTION_MISSING',
-    "for (const group of SETTINGS_HOOKS.PostToolUse) for (const hook of group.hooks) if (hook.command.includes('/post-tool-dependency-readiness.ts')) hook.command = 'true';",
+    "for (const group of SETTINGS_HOOKS.PostToolUse) for (const hook of group.hooks) if (hook.command.includes('/post-tool-skill-nudge.ts')) hook.command = 'true';",
   ],
   [
     'event',
     'HOST_CONTRACT_BINDING_ADOPTION_MISSING',
-    "const group = SETTINGS_HOOKS.PostToolUse.find(group => group.hooks.some(hook => hook.command.includes('/post-tool-dependency-readiness.ts')))!; SETTINGS_HOOKS.PostToolUse.splice(SETTINGS_HOOKS.PostToolUse.indexOf(group), 1); SETTINGS_HOOKS.PreToolUse.push(group);",
+    "const group = SETTINGS_HOOKS.PostToolUse.find(group => group.hooks.some(hook => hook.command.includes('/post-tool-skill-nudge.ts')))!; SETTINGS_HOOKS.PostToolUse.splice(SETTINGS_HOOKS.PostToolUse.indexOf(group), 1); SETTINGS_HOOKS.PreToolUse.push(group);",
   ],
   [
     'duplicate',
     'HOST_CONTRACT_BINDING_ADOPTION_DUPLICATE',
-    "SETTINGS_HOOKS.PostToolUse.push(structuredClone(SETTINGS_HOOKS.PostToolUse.find(group => group.hooks.some(hook => hook.command.includes('/post-tool-dependency-readiness.ts')))!));",
+    "SETTINGS_HOOKS.PostToolUse.push(structuredClone(SETTINGS_HOOKS.PostToolUse.find(group => group.hooks.some(hook => hook.command.includes('/post-tool-skill-nudge.ts')))!));",
   ],
 ])('rejects post-tool %s drift and repairs both deliveries', (_name, code, mutation) => {
   const { root, report } = registrationFixture('source');
@@ -120,18 +119,20 @@ it.each([
       expect.objectContaining({
         code,
         metadata: expect.objectContaining({
-          behavior_id: 'dependencies.install-stamp',
+          behavior_id: 'feedback.language-skill',
           source_family: family,
         }),
       }),
     );
   expect(
-    changed.data.behavior_adoptions.filter(row => row.behavior_id === 'dependencies.install-stamp'),
+    changed.data.behavior_adoptions.filter(
+      row => row.host === 'claude' && row.behavior_id === 'feedback.language-skill',
+    ),
   ).toEqual([]);
   writeFileSync(path, original);
   expect(
     report().data.behavior_adoptions.filter(
-      row => row.behavior_id === 'dependencies.install-stamp',
+      row => row.host === 'claude' && row.behavior_id === 'feedback.language-skill',
     ),
   ).toHaveLength(2);
 });
@@ -140,12 +141,12 @@ it.each([
   [
     'missing owner',
     'HOST_CONTRACT_BINDING_OWNER_MISSING',
-    "SHARED_BEHAVIOR_BINDINGS.find(row => row.id === 'dependencies.install-stamp')!.owner = 'hooks/missing-owner.ts';",
+    "SHARED_BEHAVIOR_BINDINGS.find(row => row.id === 'feedback.language-skill')!.owner = 'hooks/missing-owner.ts';",
   ],
   [
     'second owner',
     'HOST_CONTRACT_BINDING_OWNER_CONFLICT',
-    "SHARED_BEHAVIOR_BINDINGS.push({...SHARED_BEHAVIOR_BINDINGS.find(row => row.id === 'dependencies.install-stamp')!});",
+    "SHARED_BEHAVIOR_BINDINGS.push({...SHARED_BEHAVIOR_BINDINGS.find(row => row.id === 'feedback.language-skill')!});",
   ],
 ])('rejects %s through the same required check', (_name, code, mutation) => {
   const { root, report } = registrationFixture('source');
@@ -156,13 +157,13 @@ it.each([
   expect(changed.findings).toContainEqual(
     expect.objectContaining({
       code,
-      metadata: expect.objectContaining({ behavior_id: 'dependencies.install-stamp' }),
+      metadata: expect.objectContaining({ behavior_id: 'feedback.language-skill' }),
     }),
   );
   writeFileSync(path, original);
   expect(
     report().data.behavior_adoptions.filter(
-      row => row.behavior_id === 'dependencies.install-stamp',
+      row => row.host === 'claude' && row.behavior_id === 'feedback.language-skill',
     ),
   ).toHaveLength(2);
 });
@@ -175,7 +176,7 @@ it('names an orphaned owner registration when its declared routes are removed', 
     path,
     `${original}
 const selected = PRODUCTION_INTEGRATIONS.find(row => row.id === 'claude')!.behaviorRoutes! as BehaviorRoute[];
-for (let index = selected.length - 1; index >= 0; index--) if (selected[index]?.behavior === 'dependencies.install-stamp') selected.splice(index, 1);
+for (let index = selected.length - 1; index >= 0; index--) if (selected[index]?.behavior === 'feedback.language-skill') selected.splice(index, 1);
 `,
   );
   const changed = report();
@@ -185,17 +186,19 @@ for (let index = selected.length - 1; index >= 0; index--) if (selected[index]?.
       metadata: expect.objectContaining({
         host: 'claude',
         event: 'PostToolUse',
-        handler_path: 'hooks/post-tool-dependency-readiness.ts',
+        handler_path: 'hooks/post-tool-skill-nudge.ts',
       }),
     }),
   );
   expect(
-    changed.data.behavior_adoptions.filter(row => row.behavior_id === 'dependencies.install-stamp'),
+    changed.data.behavior_adoptions.filter(
+      row => row.host === 'claude' && row.behavior_id === 'feedback.language-skill',
+    ),
   ).toEqual([]);
   writeFileSync(path, original);
   expect(
     report().data.behavior_adoptions.filter(
-      row => row.behavior_id === 'dependencies.install-stamp',
+      row => row.host === 'claude' && row.behavior_id === 'feedback.language-skill',
     ),
   ).toHaveLength(2);
 });

@@ -557,9 +557,7 @@ const claude = defineIntegrationAdapter({
       ...(
         [
           ['session.runtime-readiness', 'bash', '', undefined],
-          ['session.dependencies', 'bun', '', undefined],
           ['session.standing-context', 'bun', ' --agent=claude', undefined],
-          ['session.version-advice', 'bun', '', undefined],
           ['session.compact-context', 'bun', '', 'compact'],
         ] as const
       ).map(([behavior, interpreter, suffix, matcher]) => ({
@@ -584,27 +582,9 @@ const claude = defineIntegrationAdapter({
     ...claudeCommandRoutes(
       (
         [
-          ['dependencies.pre-tool', 'Bash', undefined, 'reject_action'],
-          ['config.approval-request', EDIT_TOOLS, undefined, 'observe'],
-          ['git.stale-branch-warning', 'Bash', 'Bash(git checkout*)', 'observe'],
-          ['git.stale-branch-warning', 'Bash', 'Bash(git switch*)', 'observe'],
-        ] as const
-      ).map(([behavior, matcher, condition, guarantee]) => ({
-        behavior,
-        matcher,
-        condition,
-        event: 'PreToolUse',
-        trigger: 'pre_tool',
-        guarantees: [guarantee],
-      })),
-    ),
-    ...claudeCommandRoutes(
-      (
-        [
           ['feedback.lint', EDIT_TOOLS],
           ['feedback.quality', `${EDIT_TOOLS}|Bash`],
           ['feedback.language-skill', EDIT_TOOLS],
-          ['dependencies.install-stamp', 'Bash'],
         ] as const
       ).map(([behavior, matcher]) => ({
         behavior,

@@ -2,13 +2,7 @@
   "commands": {
     "install": {
       "syntax": "install",
-      "options": [
-        "--agents <agents>",
-        "--profile",
-        "--no-modify",
-        "--migrate-namespace",
-        "--no-migrate-namespace"
-      ]
+      "options": ["--agents <agents>", "--profile", "--no-modify"]
     },
     "claude install": {
       "syntax": "install",
@@ -20,13 +14,7 @@
     },
     "upgrade": {
       "syntax": "upgrade",
-      "options": [
-        "--agents <agents>",
-        "--profile",
-        "--no-modify",
-        "--migrate-namespace",
-        "--no-migrate-namespace"
-      ]
+      "options": ["--agents <agents>", "--profile", "--no-modify"]
     }
   },
   "rewrites": {

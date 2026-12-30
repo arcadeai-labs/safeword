@@ -174,7 +174,8 @@ class ComparisonAgent(ClaudeCode):
                     f"mkdir -p {root} && tar -xf {root}.tar -C {root} && "
                     f"{cli} install --agents none --no-input{offline_flag} && "
                     f"claude plugin marketplace add {root} --scope project && "
-                    "claude plugin install safeword@safeword --scope project"
+                    "claude plugin install safeword@safeword --scope project && "
+                    "node -e 'const fs=require(\"node:fs\"),p=\"/app/.safeword/config.json\",c=JSON.parse(fs.readFileSync(p,\"utf8\"));c.installAgents=\"claude\";fs.writeFileSync(p,JSON.stringify(c,null,2)+\"\\n\");'"
                 )
             else:
                 install = (

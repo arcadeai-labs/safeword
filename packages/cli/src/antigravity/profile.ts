@@ -10,7 +10,6 @@ import {
   realpathSync,
   renameSync,
   rmSync,
-  writeFileSync,
 } from 'node:fs';
 import nodePath from 'node:path';
 
@@ -23,13 +22,8 @@ import type { LifecycleContext } from '../lifecycle/integrations.js';
 import { staleProfileRemoval } from '../lifecycle/profile-removal.js';
 import { projectSelects } from '../lifecycle/project-selection.js';
 import { openCodeV2PayloadDigest as payloadDigest } from '../opencode/v2-enrollment.js';
-import { generateOwnedPathsModule } from '../owned-paths.js';
 import { projectInstallAgents } from '../packs/config.js';
-import {
-  ANTIGRAVITY_PROFILE_LAYOUT as layout,
-  PORTABLE_PLUGIN_LAYOUT,
-  SAFEWORD_SCHEMA,
-} from '../schema.js';
+import { ANTIGRAVITY_PROFILE_LAYOUT as layout, PORTABLE_PLUGIN_LAYOUT } from '../schema.js';
 import { hasSafewordProjectMarker } from '../utils/configured-paths.js';
 import { getTemplatesDirectory } from '../utils/fs.js';
 import { acquireProfileLock, releaseProfileLock } from '../utils/profile-lock.js';
@@ -143,10 +137,6 @@ export function renderAntigravityAssets(directory: string) {
       description: ANTIGRAVITY_PLUGIN_DESCRIPTION,
       keywords: ANTIGRAVITY_PLUGIN_KEYWORDS,
     },
-  );
-  writeFileSync(
-    nodePath.join(directory, 'templates/hooks/lib/owned-paths.ts'),
-    generateOwnedPathsModule(SAFEWORD_SCHEMA),
   );
   const skills = readdirSync(nodePath.join(directory, 'skills'));
   for (const name of skills) {

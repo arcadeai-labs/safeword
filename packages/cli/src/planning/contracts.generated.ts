@@ -41,14 +41,14 @@ export const PLANNING_CONTRACTS = {
 export const PLANNING_AUTHOR_COPIES = {
   "product-plan": {
     "relativePath": "templates/skills/bdd/DISCOVERY.md",
-    "sha256": "8c9e253d886067b413d4ce1cef7327119886536b49f7e529c4749c569a27f500"
+    "sha256": "189f1fdd4495a69ca619165297e47a9bece535be39ff064b12924a0fe0023384"
   },
   "plan-implementation": {
     "relativePath": "templates/skills/bdd/PLAN_IMPLEMENTATION.md",
-    "sha256": "98f3aea43e43e866f9f67d259f4d83944ac7b3a9627a4d0b7a339c5a490a6eef"
+    "sha256": "74b5af05a29e33b2ced69d237976aa129c013abc77c941e19290abafabf7e83a"
   },
   "plan-execution": {
     "relativePath": "templates/skills/bdd/PLAN_EXECUTION.md",
-    "sha256": "d0bfc639940cf9f2d6bb3e64c75d7ad41f1b6f22b8a207f45a72d91d907ad8d3"
+    "sha256": "6e6c9ac030af9af21f9db8b3bfdcc3fc8ff24dedaa6af6d0d175b67da4bd783d"
   }
 } as const satisfies Record<PlanningPhase, PlanningAuthorCopyIdentity>;

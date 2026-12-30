@@ -212,11 +212,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
         description: 'Install selected plugins in the user profile without reconciling the project',
       },
       { flags: '--no-modify', description: 'Do not edit the project ESLint configuration' },
-      {
-        flags: '--migrate-namespace',
-        description: 'Move the legacy project namespace to .project',
-      },
-      { flags: '--no-migrate-namespace', description: 'Keep the legacy project namespace' },
     ],
   }),
   command('plan', 'Preview reconciliation effects', 'plan', {
@@ -228,11 +223,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
       },
       agentSelectionOption(),
       { flags: '--no-modify', description: 'Do not plan an ESLint configuration edit' },
-      {
-        flags: '--migrate-namespace',
-        description: 'Plan moving the legacy project namespace to .project',
-      },
-      { flags: '--no-migrate-namespace', description: 'Keep the legacy project namespace' },
     ],
   }),
   command('doctor', 'Diagnose project configuration', 'observe', {

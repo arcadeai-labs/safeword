@@ -12,7 +12,6 @@ import {
   getTicketInfo,
 } from './lib/active-ticket.ts';
 import { READINESS_POINTER, shouldSurfaceReadiness } from './lib/readiness-pointer.ts';
-import { evaluateReplan } from './lib/replan.ts';
 import type { BddPhase } from './lib/quality.ts';
 import { type FailureEntry, getStateFilePath, type QualityState } from './lib/quality-state.ts';
 import { resolveSessionProjectDirectory } from './lib/project-directory.ts';
@@ -140,22 +139,6 @@ if (existsSync(stateFile)) {
           if (injection) {
             reminderLines.push(`- ${injection}`);
           }
-        }
-
-        // Replan-on-resume (ticket 153): if commits since the ticket's
-        // last_modified touched paths it references, surface an opt-in heads-up.
-        // Records the prompted HEAD in session state so it fires at most once
-        // per HEAD advance (not last_modified — that is the active-ticket mtime).
-        const replan = evaluateReplan(
-          projectDirectory,
-          ticketInfo.folder ?? '',
-          ticketInfo.type,
-          parsedState.replanPromptedHead,
-        );
-        if (replan) {
-          oneShotLines.push(`- ${replan.line}`);
-          parsedState.replanPromptedHead = replan.headSha;
-          stateDirty = true;
         }
       } else {
         reminderLines.push(

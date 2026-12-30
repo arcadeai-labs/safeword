@@ -253,12 +253,11 @@ Your user profile holds the plugin’s skills, hooks, guides and templates. Each
 **Purpose**: Reusable methodology applicable to all projects. Guides and templates ship
 inside each agent's plugin.
 
-| Guide                           | Purpose                                                            | When to Read          |
-| ------------------------------- | ------------------------------------------------------------------ | --------------------- |
-| **planning-guide.md**           | Feature planning workflow, spec creation, BDD/TDD integration      | Starting any feature  |
-| **testing-guide.md**            | Test-first workflow (RED/GREEN/REFACTOR), test pyramid, test types | Writing tests         |
-| **llm-evals-guide.md**          | AI output evaluation design, scorers, datasets, and cost controls  | Testing AI behavior   |
-| **verification-lanes-guide.md** | Smoke, live-fire, release, migration, static, and slow/perf lanes  | Choosing test cadence |
+| Guide                  | Purpose                                                            | When to Read                      |
+| ---------------------- | ------------------------------------------------------------------ | --------------------------------- |
+| **planning-guide.md**  | Feature planning workflow, spec creation, BDD/TDD integration      | Starting any feature              |
+| **testing-guide.md**   | Test-first workflow, test types, verification lanes, and tripwires | Writing tests or choosing cadence |
+| **llm-evals-guide.md** | AI output evaluation design, scorers, datasets, and cost controls  | Testing AI behavior               |
 
 ---
 
@@ -284,8 +283,7 @@ inside each agent's plugin.
 | **llm-writing-guide.md**             | Writing docs that LLMs follow (MECE, examples, context placement) | Writing skills, commands, hooks |
 | **skill-eval-optimization-guide.md** | Evidence-based evaluation of a skill prompt change                | Changing a skill's prompt       |
 | **zombie-process-cleanup.md**        | Port-based cleanup, multi-project isolation                       | Managing dev servers            |
-| **retro.md**                         | Transcript-mining session retrospective                           | `/retro` or session wind-down   |
-| **self-report-filing.md**            | Filing sanitized self-report signals upstream                     | When Stop surfaces signals      |
+| **retro.md**                         | Session retrospective and upstream sanitized issue filing         | `/retro` or session wind-down   |
 
 ---
 

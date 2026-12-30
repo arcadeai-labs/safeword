@@ -73,33 +73,41 @@ function sectionSkip(plan: CapturedFile, role: 'architecture' | 'data'): string 
   }
 }
 
-export function scenarioSource(
+function explicitScenarioAnchor(
   cwd: string,
-  ticket: Record<string, unknown>,
+  anchors: unknown,
   directory: string,
-): string {
-  const anchors = ticket.phase_anchors;
-  if (anchors === undefined) {
-    const name = featureSourceFileName(cwd, nodePath.basename(directory));
-    const matches = collectExecutableFeatureFiles(cwd, name);
-    if (matches.length !== 1 || matches[0] === undefined)
-      throw new PlanningContextError('scenarios', `features/${name}`);
-    return nodePath.relative(cwd, matches[0]);
-  }
+): string | undefined {
+  if (anchors === undefined) return undefined;
   if (!Array.isArray(anchors))
     throw new PlanningContextError('scenarios', `${directory}/ticket.md:phase_anchors`);
   const matches = anchors.flatMap((value: unknown) => {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) return [];
     const entry = value as Record<string, unknown>;
-    return typeof entry['scenario-gate'] === 'string' ? [entry['scenario-gate']] : [];
+    return 'scenario-gate' in entry ? [entry['scenario-gate']] : [];
   });
   const source = matches.at(-1);
-  if (source === undefined || source.trim() === '' || nodePath.extname(source) !== '.feature')
+  if (source === undefined) return undefined;
+  if (typeof source !== 'string' || source.trim() === '' || nodePath.extname(source) !== '.feature')
     throw new PlanningContextError('scenarios', `${directory}/ticket.md:phase_anchors`);
   const normalized = nodePath.relative(cwd, nodePath.resolve(cwd, source));
   if (normalized.startsWith(`..${nodePath.sep}`) || normalized === '..')
     throw new PlanningContextError('scenarios', `${directory}/ticket.md:phase_anchors`);
   return normalized;
+}
+
+export function scenarioSource(
+  cwd: string,
+  ticket: Record<string, unknown>,
+  directory: string,
+): string {
+  const anchored = explicitScenarioAnchor(cwd, ticket.phase_anchors, directory);
+  if (anchored !== undefined) return anchored;
+  const name = featureSourceFileName(cwd, nodePath.basename(directory));
+  const matches = collectExecutableFeatureFiles(cwd, name);
+  if (matches.length !== 1 || matches[0] === undefined)
+    throw new PlanningContextError('scenarios', `features/${name}`);
+  return nodePath.relative(cwd, matches[0]);
 }
 
 function optionalDimensions(cwd: string, directory: string, authority: string) {

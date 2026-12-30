@@ -11,7 +11,6 @@ import {
   getTicketInfo,
   resolveStopPhase,
 } from './lib/active-ticket.ts';
-import { formatDependencyRecovery, getDependencyReadiness } from './lib/dependency-readiness.ts';
 import { checkFeatureScenarios, checkVerifyArtifact } from './lib/done-gate.ts';
 import { findNextWork, updateTicketStatus } from './lib/hierarchy.ts';
 import {
@@ -552,25 +551,11 @@ if (currentPhase === 'done') {
   // Features need test + Gherkin acceptance + scenario + audit evidence; tasks need test only.
   const isFeature = ticketInfo.type === 'feature';
 
-  // Dependencies must be installed before the test gate can run. Otherwise a
-  // missing toolchain surfaces as a false "tests failed" (the runner's command
-  // exits 127). Fail closed with the install recovery instead — a verification
-  // gate that cannot run its check must not pass. The recovery (`bun ci`) is
-  // idempotent and re-stamps the freshness marker, so even a false `stale`
-  // self-heals on the next install. (Issue #325.)
-  const readiness = getDependencyReadiness(projectDir);
-  if (readiness.status === 'missing' || readiness.status === 'stale') {
-    recordFailure(projectDir, stateIdentity, 'done-gate-deps-missing');
-    hardBlockDone(formatDependencyRecovery(readiness));
-  }
-
   // Run tests directly — authoritative external gate, cannot be gamed by prose.
   // An empty test plan leaves verification to the ticket report below.
   const testResult = runTests(projectDir);
   if (!testResult.skipped && !testResult.passed) {
-    // toolchainMissing covers the readiness check's blind spot: an `unsupported`
-    // project (no recognized lockfile) whose test binary is still absent. Surface
-    // the missing-toolchain cause, not a misleading red-test verdict.
+    // Surface a missing-toolchain cause (exit 127), not a misleading red-test verdict.
     if (testResult.toolchainMissing) {
       recordFailure(projectDir, stateIdentity, 'done-gate-toolchain-missing');
       hardBlockDone(

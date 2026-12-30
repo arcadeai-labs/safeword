@@ -31,8 +31,6 @@ import {
   validatedResourceRevision,
 } from '../codex-plugin/resource-revision.js';
 import { projectSelects } from '../lifecycle/project-selection.js';
-import { generateOwnedPathsModule } from '../owned-paths.js';
-import { SAFEWORD_SCHEMA } from '../schema.js';
 import {
   CODEX_SKILL_METADATA_LIMIT,
   CODEX_STARTUP_CONTEXT_LIMIT,
@@ -417,31 +415,11 @@ function runPackagedHook(
     };
   }
 
-  let executableHookPath = hookPath;
-  let temporaryHookDirectory: string | undefined;
-
-  try {
-    if (relativePath === 'session-codex-start.ts') {
-      // The installed dispatcher imports a project-generated ownership list. Build
-      // that one generated dependency in a temporary package copy for CLI delivery.
-      temporaryHookDirectory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-codex-hook-'));
-      cpSync(nodePath.dirname(hookPath), temporaryHookDirectory, { recursive: true });
-      writeFileSync(
-        nodePath.join(temporaryHookDirectory, 'lib', 'owned-paths.ts'),
-        generateOwnedPathsModule(SAFEWORD_SCHEMA, packagedNamespaceRootLabel(projectDirectory)),
-        'utf8',
-      );
-      executableHookPath = nodePath.join(temporaryHookDirectory, nodePath.basename(hookPath));
-    }
-
-    // The copied dispatcher is observation-only and injects package-owned
-    // instructions rather than project-local text.
-    const packagedContextPath =
-      relativePath === 'session-codex-start.ts' ? packagedSafewordHandbookPath() : '';
-    return runHookFile(executableHookPath, rawInput, projectDirectory, packagedContextPath);
-  } finally {
-    if (temporaryHookDirectory) rmSync(temporaryHookDirectory, { recursive: true, force: true });
-  }
+  // The packaged dispatcher is observation-only and injects package-owned
+  // instructions rather than project-local text.
+  const packagedContextPath =
+    relativePath === 'session-codex-start.ts' ? packagedSafewordHandbookPath() : '';
+  return runHookFile(hookPath, rawInput, projectDirectory, packagedContextPath);
 }
 
 interface PackagedHookSnapshot {

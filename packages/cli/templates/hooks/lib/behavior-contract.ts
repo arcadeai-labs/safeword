@@ -122,9 +122,7 @@ export const SHARED_BEHAVIOR_BINDINGS: SharedBehaviorBinding[] = [
   ...(
     [
       ['session.runtime-readiness', 'hooks/session-bun-check.sh', claudeHook],
-      ['session.dependencies', 'hooks/session-dependency-readiness.ts', claudeHook],
       ['session.standing-context', 'hooks/session-safeword-context.ts', projectStartup],
-      ['session.version-advice', 'hooks/session-version.ts', claudeHook],
       ['session.compact-context', 'hooks/session-compact-context.ts', claudeHook],
     ] as const
   ).map(([id, owner, scope]) => ({
@@ -137,26 +135,6 @@ export const SHARED_BEHAVIOR_BINDINGS: SharedBehaviorBinding[] = [
   })),
   ...(
     [
-      [
-        'dependencies.pre-tool',
-        'hooks/pre-tool-dependency-readiness.ts',
-        'reject_action',
-        claudeHook,
-      ],
-      // Approval requests are not unconditional denial or bounded continuation.
-      ['config.approval-request', 'hooks/pre-tool-config-guard.ts', 'observe', claudeHook],
-      ['git.stale-branch-warning', 'hooks/pre-tool-stale-main.ts', 'observe', claudeHook],
-    ] as const
-  ).map(([id, owner, guarantee, scope]) => ({
-    id,
-    owner,
-    requireExplicitRoutes: true,
-    trigger: 'pre_tool' as const,
-    scope,
-    guarantees: [guarantee],
-  })),
-  ...(
-    [
       ['feedback.quality', 'hooks/post-tool-quality.ts'],
       [
         'feedback.language-skill',
@@ -166,7 +144,6 @@ export const SHARED_BEHAVIOR_BINDINGS: SharedBehaviorBinding[] = [
           reason: 'These hosts deliver language skill guidance after an edit.',
         },
       ],
-      ['dependencies.install-stamp', 'hooks/post-tool-dependency-readiness.ts', claudeHook],
     ] as const
   ).map(([id, owner, scope]) => ({
     id,

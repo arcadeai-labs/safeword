@@ -510,7 +510,7 @@ statusMessage = "Checking safeword PreToolUse gates"
         pluginEnabled: true,
         pluginInitiallyInstalled: true,
       });
-      const result = await runCli(['install', '--agents=codex', '--no-migrate-namespace'], {
+      const result = await runCli(['install', '--agents=codex'], {
         cwd: temporaryDirectory,
         env: {
           SAFEWORD_SKIP_INSTALL: '1',

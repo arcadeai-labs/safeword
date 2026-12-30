@@ -4,7 +4,7 @@ import {
   buildIssuePayload,
   type GitHubIssueClient,
   reportSourceChange,
-} from '../../src/upstream-monitor/index.js';
+} from '../../../../scripts/upstream-monitor/index.js';
 
 describe('upstream monitor issue reporting', () => {
   it('keeps fenced upstream content inside its fence when the content has backticks', () => {

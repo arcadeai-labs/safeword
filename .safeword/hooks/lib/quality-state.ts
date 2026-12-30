@@ -184,13 +184,6 @@ export interface QualityState {
    */
   stopQualityReviewAwaitingUserPrompt?: boolean;
   /**
-   * HEAD sha at which the replan-on-resume heads-up last fired (ticket 153).
-   * Suppresses re-firing every turn while HEAD is unchanged; a new session has
-   * no marker and re-evaluates from the ticket's `last_modified`. Stored here —
-   * never by bumping `last_modified`, which is also the active-ticket mtime.
-   */
-  replanPromptedHead?: string;
-  /**
    * Fingerprint of the steady-state prompt reminder last emitted for this session.
    * Suppresses repeating unchanged prompt guidance every turn while phase, TDD
    * step, readiness, and failure context stay identical; cleared on compaction.

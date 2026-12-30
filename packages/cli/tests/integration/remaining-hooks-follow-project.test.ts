@@ -14,7 +14,6 @@ import {
   mkdirSync,
   readFileSync,
   realpathSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -25,12 +24,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createTemporaryDirectory, removeTemporaryDirectory, TIMEOUT_QUICK } from '../helpers';
 
 const HOOKS = nodePath.resolve(import.meta.dirname, '../../templates/hooks');
-const inheritedPluginRoot = nodePath.join(HOOKS, 'other-plugin');
-const inheritedPluginContext = {
-  CLAUDE_PLUGIN_ROOT: inheritedPluginRoot,
-  SAFEWORD_PLUGIN_CLI: nodePath.join(inheritedPluginRoot, 'runtime', 'cli.js'),
-  SAFEWORD_PLUGIN_VERSION: '0.83.1',
-};
 
 function runHook(
   hook: string,
@@ -76,54 +69,10 @@ describe('remaining hooks act on the resolved project (#5467)', () => {
     removeTemporaryDirectory(root);
   });
 
-  it.each([{}, inheritedPluginContext])(
-    'session-version reports the worktree version with plugin environment %j',
-    environment => {
-      const result = runHook(
-        'session-version.ts',
-        launch,
-        {
-          session_id: `version-${process.pid}`,
-          hook_event_name: 'SessionStart',
-          cwd: worktree,
-        },
-        environment,
-      );
-
-      expect(result.status).toBe(0);
-      expect(result.stdout).toContain('Safeword Claude Config v9.9.9-worktree');
-      expect(result.stdout).not.toContain('v0.83.1');
-    },
-  );
-
-  it.each([undefined, 'invalid'])(
-    'session-version diagnoses an unavailable project config version (%s)',
-    marker => {
-      const versionPath = nodePath.join(worktree, '.safeword', 'version');
-      if (marker === undefined) rmSync(versionPath);
-      else writeFileSync(versionPath, marker);
-
-      const result = runHook(
-        'session-version.ts',
-        launch,
-        {
-          hook_event_name: 'SessionStart',
-          cwd: worktree,
-        },
-        inheritedPluginContext,
-      );
-
-      expect(result.status).toBe(0);
-      expect(result.stdout).toContain('Safeword Claude Config version unavailable');
-      expect(result.stdout).toContain('safeword doctor');
-      expect(result.stdout).not.toContain('vunknown');
-    },
-  );
-
-  it("pre-tool-config-guard asks before an edit to the worktree's CI config", () => {
+  it("pre-tool-quality asks before an edit to the worktree's CI config", () => {
     const file = nodePath.join(worktree, '.gitlab-ci.yml');
 
-    const result = runHook('pre-tool-config-guard.ts', launch, {
+    const result = runHook('pre-tool-quality.ts', launch, {
       hook_event_name: 'PreToolUse',
       tool_name: 'Edit',
       cwd: launch,
@@ -134,13 +83,13 @@ describe('remaining hooks act on the resolved project (#5467)', () => {
     expect(JSON.parse(result.stdout).hookSpecificOutput.permissionDecision).toBe('ask');
   });
 
-  it('pre-tool-config-guard asks before an edit through a symlink to a protected config', () => {
+  it('pre-tool-quality asks before an edit through a symlink to a protected config', () => {
     const config = nodePath.join(worktree, 'eslint.config.js');
     writeFileSync(config, 'export default [];\n');
     const alias = nodePath.join(worktree, 'src/settings.js');
     symlinkSync(config, alias);
 
-    const result = runHook('pre-tool-config-guard.ts', launch, {
+    const result = runHook('pre-tool-quality.ts', launch, {
       hook_event_name: 'PreToolUse',
       tool_name: 'Edit',
       cwd: launch,
@@ -149,6 +98,20 @@ describe('remaining hooks act on the resolved project (#5467)', () => {
 
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout).hookSpecificOutput.permissionDecision).toBe('ask');
+  });
+
+  it('pre-tool-quality does not prompt on customer /presets/ source paths', () => {
+    const presetFile = nodePath.join(worktree, 'src/presets/theme.ts');
+
+    const result = runHook('pre-tool-quality.ts', launch, {
+      hook_event_name: 'PreToolUse',
+      tool_name: 'Edit',
+      cwd: launch,
+      tool_input: { file_path: presetFile, old_string: 'a', new_string: 'b' },
+    });
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe('');
   });
 
   it('the done gate runs the test plan the CLI resolves for the worktree', () => {
