@@ -40,8 +40,6 @@ const EXEMPT_HOOKS: Record<string, string> = {
   'session-compact-context.ts': SESSION_STARTUP,
   'session-auto-upgrade.ts': SESSION_STARTUP,
   'session-cleanup-quality.ts': SESSION_STARTUP,
-  'session-dependency-readiness.ts':
-    'session hook; deterministic temp-project coverage in tests/hooks/dependency-readiness.test.ts',
   // Prompt hooks fire at prompt-submit, not on tool calls.
   'prompt-questions.ts': PROMPT_TURN,
   'prompt-retro-nudge.ts':
@@ -76,14 +74,6 @@ const EXEMPT_HOOKS: Record<string, string> = {
     'PostToolUse quality-annotation hook — no agent-blocking deny path to assert in a live run',
   'post-tool-skill-nudge.ts':
     'PostToolUse advisory nudge, no deny path; covered deterministically (all three agents) by tests/hooks/skill-nudge-agents.test.ts',
-  'pre-tool-config-guard.ts':
-    'PreToolUse config.json guard; deterministic, covered by tests/hooks/config-guard-patterns.test.ts',
-  'pre-tool-dependency-readiness.ts':
-    'PreToolUse dependency guard; deterministic temp-project coverage in tests/hooks/dependency-readiness.test.ts',
-  'post-tool-dependency-readiness.ts':
-    'PostToolUse install-stamp hook, no deny path; deterministic temp-project coverage in tests/hooks/dependency-readiness.test.ts',
-  'pre-tool-stale-main.ts':
-    'warn-only PreToolUse checkout/switch hook, no deny path; deterministic coverage in tests/hooks/branch-staleness.test.ts',
   'stop-quality.ts':
     'stop hook (done gate); fires at session end, not on a tool call — not live-assertable in one turn',
   // Infra shell hooks — not agent-steering gates

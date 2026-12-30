@@ -172,7 +172,6 @@ rows and counts here must not be read as the current corpus inventory.
 | `features/close-completed-sessions-safely.feature`                           |        31 |           1 |        0 | Structural review complete  |
 | `features/architecture-python-language-pack.feature`                         |         7 |           0 |        0 | Structural review complete  |
 | `features/rule-tier.feature`                                                 |        21 |           0 |        0 | Structural review complete  |
-| `features/safeword-recovery-through-dependency-readiness.feature`            |         4 |           0 |        0 | Structural review complete  |
 | `features/ticket-deps-schema.feature`                                        |        18 |           0 |        1 | Structural review complete  |
 | `features/feature-surfaces-bdd.feature`                                      |         7 |           0 |        0 | Structural review complete  |
 | `features/architecture-polyglot-monorepo.feature`                            |         2 |           0 |        0 | Structural review complete  |

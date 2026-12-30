@@ -417,7 +417,6 @@ export const RETIRED_REPLY_HOOK = hook(`bun ${HOOKS_DIR}/session-reply-format.ts
 export const SETTINGS_HOOKS = {
   SessionStart: [
     hook(`bash ${HOOKS_DIR}/session-bun-check.sh`),
-    hook(`bun ${HOOKS_DIR}/session-dependency-readiness.ts`),
     asyncRewakeHook(`bun ${HOOKS_DIR}/session-auto-upgrade.ts`),
     hook(`bun ${HOOKS_DIR}/session-safeword-context.ts --agent=claude`),
     matchedHook('compact', `bun ${HOOKS_DIR}/session-compact-context.ts`),
@@ -441,22 +440,15 @@ export const SETTINGS_HOOKS = {
     asyncHook(`bun ${HOOKS_DIR}/stop-retro.ts`),
   ],
   PreToolUse: [
-    matchedHook('Bash', `bun ${HOOKS_DIR}/pre-tool-dependency-readiness.ts`),
     matchedHook(EDIT_TOOLS, `bun ${HOOKS_DIR}/pre-tool-quality.ts`),
     // The hook's Bash branch — ledger write gate (W42G34), broad process-kill
     // guard (K4STDR, #773), REFACTOR commit gate (J7VBGJ) — needs shell
     // commands routed to it; the EDIT_TOOLS matcher above never sends Bash.
     matchedHook('Bash', `bun ${HOOKS_DIR}/pre-tool-quality.ts`),
-    matchedHook(EDIT_TOOLS, `bun ${HOOKS_DIR}/pre-tool-config-guard.ts`),
     // Defends ad-hoc git ops against Claude Code's parallel-worktree
     // core.bare=true race (anthropics/claude-code#58345). `if` filters at the
     // config level so non-git Bash calls incur zero hook-process spawn.
     matchedHookWithIf('Bash', 'Bash(git *)', `bash ${HOOKS_DIR}/pre-tool-git-bare-fix.sh`),
-    // Warn (never block) before a checkout/switch to a branch behind its upstream,
-    // so "catch up to main" doesn't silently serve stale content (#366). `if`
-    // scopes the spawn to checkout/switch; the hook re-parses the target.
-    matchedHookWithIf('Bash', 'Bash(git checkout*)', `bun ${HOOKS_DIR}/pre-tool-stale-main.ts`),
-    matchedHookWithIf('Bash', 'Bash(git switch*)', `bun ${HOOKS_DIR}/pre-tool-stale-main.ts`),
   ],
   PostToolUse: [
     matchedHook(EDIT_TOOLS, `bun ${HOOKS_DIR}/post-tool-lint.ts`),
@@ -467,10 +459,6 @@ export const SETTINGS_HOOKS = {
     // lands (E32M4P, #772) — replaces the bdd files' fabricated {timestamp}
     // templates. Observer: fast-exits on non-ticket edits.
     matchedHook(EDIT_TOOLS, `bun ${HOOKS_DIR}/post-tool-work-log.ts`),
-    // Stamp the dependency fingerprint after a successful install so the
-    // recommended recovery command clears the readiness block (#380). Fast-exits
-    // on non-install Bash commands.
-    matchedHook('Bash', `bun ${HOOKS_DIR}/post-tool-dependency-readiness.ts`),
     matchedHook('Bash', `bun ${HOOKS_DIR}/scenario-handoff.ts`),
   ],
   SessionEnd: [hook(`bun ${HOOKS_DIR}/session-cleanup-quality.ts`)],

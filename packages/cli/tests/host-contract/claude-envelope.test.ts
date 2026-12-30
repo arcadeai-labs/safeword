@@ -54,7 +54,7 @@ it('accounts exact Claude envelopes without inheriting their child guarantees', 
     ['claude.setup-envelope', 'Setup'],
   ]);
   expect(current.data.handler_envelopes?.map(row => row.child_indices.length)).toEqual([
-    4, 3, 7, 0,
+    3, 3, 6, 0,
   ]);
   expect(
     current.data.handler_envelopes?.[1]?.child_indices.map(

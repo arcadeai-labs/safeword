@@ -69,10 +69,10 @@ describe('remaining hooks act on the resolved project (#5467)', () => {
     removeTemporaryDirectory(root);
   });
 
-  it("pre-tool-config-guard asks before an edit to the worktree's CI config", () => {
+  it("pre-tool-quality asks before an edit to the worktree's CI config", () => {
     const file = nodePath.join(worktree, '.gitlab-ci.yml');
 
-    const result = runHook('pre-tool-config-guard.ts', launch, {
+    const result = runHook('pre-tool-quality.ts', launch, {
       hook_event_name: 'PreToolUse',
       tool_name: 'Edit',
       cwd: launch,
@@ -83,13 +83,13 @@ describe('remaining hooks act on the resolved project (#5467)', () => {
     expect(JSON.parse(result.stdout).hookSpecificOutput.permissionDecision).toBe('ask');
   });
 
-  it('pre-tool-config-guard asks before an edit through a symlink to a protected config', () => {
+  it('pre-tool-quality asks before an edit through a symlink to a protected config', () => {
     const config = nodePath.join(worktree, 'eslint.config.js');
     writeFileSync(config, 'export default [];\n');
     const alias = nodePath.join(worktree, 'src/settings.js');
     symlinkSync(config, alias);
 
-    const result = runHook('pre-tool-config-guard.ts', launch, {
+    const result = runHook('pre-tool-quality.ts', launch, {
       hook_event_name: 'PreToolUse',
       tool_name: 'Edit',
       cwd: launch,
@@ -98,6 +98,20 @@ describe('remaining hooks act on the resolved project (#5467)', () => {
 
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout).hookSpecificOutput.permissionDecision).toBe('ask');
+  });
+
+  it('pre-tool-quality does not prompt on customer /presets/ source paths', () => {
+    const presetFile = nodePath.join(worktree, 'src/presets/theme.ts');
+
+    const result = runHook('pre-tool-quality.ts', launch, {
+      hook_event_name: 'PreToolUse',
+      tool_name: 'Edit',
+      cwd: launch,
+      tool_input: { file_path: presetFile, old_string: 'a', new_string: 'b' },
+    });
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe('');
   });
 
   it("post-tool-sync-learnings warns about a stamp in the worktree's learnings", () => {

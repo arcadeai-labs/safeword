@@ -15,9 +15,8 @@ const intended = [
   ],
   ['learning.index-sync', 'hooks/post-tool-sync-learnings.ts', 'Edit|Write|MultiEdit|NotebookEdit'],
   ['ticket.phase-work-log', 'hooks/post-tool-work-log.ts', 'Edit|Write|MultiEdit|NotebookEdit'],
-  ['dependencies.install-stamp', 'hooks/post-tool-dependency-readiness.ts', 'Bash'],
 ];
-it('adopts the six intended post-tool owners in both Claude deliveries', () => {
+it('adopts the five intended post-tool owners in both Claude deliveries', () => {
   const current = registrationFixture('all').report();
   const rows = current.data.behavior_adoptions.filter(
     row => row.host === 'claude' && intended.some(([id]) => id === row.behavior_id),

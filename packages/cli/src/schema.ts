@@ -415,7 +415,7 @@ const CODEX_RUNTIME_ASSETS: Record<string, ManagedFileDefinition> = Object.fromE
 /**
  * Transient state files safeword's hooks write under the *resolved namespace
  * root* every turn, as root-relative names (quality-state, failure-counts,
- * skill-invocations, re-entry, dependency-readiness). Single source for both
+ * skill-invocations, re-entry). Single source for both
  * the per-root `.gitignore` managed file (`NAMESPACE_GITIGNORE_CONTENT`) and the
  * repo-root `.gitignore` block (`SAFEWORD_TRANSIENT_PATHS`). Patterns are exact
  * filenames plus the `quality-state*` and per-worktree `closeout-session-binding*`
@@ -429,7 +429,6 @@ const NAMESPACE_TRANSIENT_BASENAMES: readonly string[] = [
   'failure-counts.json',
   'skill-invocations.log',
   're-entry.md',
-  'dependency-readiness.json',
   'readiness-ticket.json',
   'closeout-session-binding*.json',
   'codex-review-stamp-identity.json',
@@ -487,6 +486,8 @@ const RETIRED_TRANSIENT_PATHS: readonly string[] = [
   // Now one file per working tree (#5467).
   '.project/closeout-session-binding.json',
   '.safeword-project/closeout-session-binding.json',
+  '.project/dependency-readiness.json',
+  '.safeword-project/dependency-readiness.json',
   '.safeword/boundary-audit.jsonl',
 ];
 
@@ -851,6 +852,15 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/lib/owned-paths.ts',
     '.safeword/scripts/bisect-test-pollution.sh',
     '.safeword/scripts/bisect-zombie-processes.sh',
+    '.safeword/hooks/lib/dependency-readiness.ts',
+    '.safeword/hooks/session-dependency-readiness.ts',
+    '.safeword/hooks/pre-tool-dependency-readiness.ts',
+    '.safeword/hooks/post-tool-dependency-readiness.ts',
+    '.safeword/hooks/lib/replan.ts',
+    '.safeword/hooks/lib/replan-relevance.ts',
+    '.safeword/hooks/pre-tool-config-guard.ts',
+    '.safeword/hooks/pre-tool-stale-main.ts',
+    '.safeword/hooks/lib/branch-staleness.ts',
     '.safeword/guides/self-report-filing.md',
     '.safeword/guides/verification-lanes-guide.md',
     // Legacy Codex assets are intentionally absent. Generic maintenance must
@@ -965,7 +975,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/lib/architecture-document-nudge.ts': {
       template: 'hooks/lib/architecture-document-nudge.ts',
     },
-    '.safeword/hooks/lib/branch-staleness.ts': { template: 'hooks/lib/branch-staleness.ts' },
     '.safeword/hooks/lib/blocked-on-gate.ts': { template: 'hooks/lib/blocked-on-gate.ts' },
     '.safeword/hooks/lib/closeout-binding.ts': { template: 'hooks/lib/closeout-binding.ts' },
     '.safeword/hooks/lib/closest-base-ref.ts': { template: 'hooks/lib/closest-base-ref.ts' },
@@ -983,9 +992,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/lib/quality-state.ts': { template: 'hooks/lib/quality-state.ts' },
     '.safeword/hooks/lib/project-state.ts': { template: 'hooks/lib/project-state.ts' },
     '.safeword/hooks/lib/run-identity.ts': { template: 'hooks/lib/run-identity.ts' },
-    '.safeword/hooks/lib/dependency-readiness.ts': {
-      template: 'hooks/lib/dependency-readiness.ts',
-    },
     '.safeword/hooks/lib/done-gate.ts': { template: 'hooks/lib/done-gate.ts' },
     '.safeword/hooks/lib/ticket-close.ts': { template: 'hooks/lib/ticket-close.ts' },
     '.safeword/hooks/lib/jsonl-spool.ts': { template: 'hooks/lib/jsonl-spool.ts' },
@@ -1018,8 +1024,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/lib/product-plan-contract.ts': {
       template: 'hooks/lib/product-plan-contract.ts',
     },
-    '.safeword/hooks/lib/replan-relevance.ts': { template: 'hooks/lib/replan-relevance.ts' },
-    '.safeword/hooks/lib/replan.ts': { template: 'hooks/lib/replan.ts' },
     '.safeword/hooks/lib/review-ledger.ts': { template: 'hooks/lib/review-ledger.ts' },
     '.safeword/hooks/lib/review-receipt.ts': { template: 'hooks/lib/review-receipt.ts' },
     '.safeword/hooks/lib/read-receipt.ts': { template: 'hooks/lib/read-receipt.ts' },
@@ -1074,9 +1078,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/session-cursor-auto-upgrade.ts': {
       template: 'hooks/session-cursor-auto-upgrade.ts',
     },
-    '.safeword/hooks/session-dependency-readiness.ts': {
-      template: 'hooks/session-dependency-readiness.ts',
-    },
     '.safeword/hooks/session-compact-context.ts': {
       template: 'hooks/session-compact-context.ts',
     },
@@ -1098,20 +1099,8 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/pre-tool-quality.ts': {
       template: 'hooks/pre-tool-quality.ts',
     },
-    '.safeword/hooks/pre-tool-stale-main.ts': {
-      template: 'hooks/pre-tool-stale-main.ts',
-    },
     '.safeword/hooks/write-review-stamp.ts': {
       template: 'hooks/write-review-stamp.ts',
-    },
-    '.safeword/hooks/pre-tool-config-guard.ts': {
-      template: 'hooks/pre-tool-config-guard.ts',
-    },
-    '.safeword/hooks/pre-tool-dependency-readiness.ts': {
-      template: 'hooks/pre-tool-dependency-readiness.ts',
-    },
-    '.safeword/hooks/post-tool-dependency-readiness.ts': {
-      template: 'hooks/post-tool-dependency-readiness.ts',
     },
     '.safeword/hooks/pre-tool-git-bare-fix.sh': {
       template: 'hooks/pre-tool-git-bare-fix.sh',

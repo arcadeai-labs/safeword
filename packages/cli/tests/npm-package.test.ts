@@ -206,7 +206,6 @@ describe('NPM Package Structure', () => {
 
     // Pre-tool hooks
     expect(files).toContain('pre-tool-quality.ts');
-    expect(files).toContain('pre-tool-config-guard.ts');
 
     // Shared lib
     expect(files).toContain('lib');
