@@ -211,13 +211,7 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
         flags: '--profile',
         description: 'Install selected plugins in the user profile without reconciling the project',
       },
-      claudeScopeOption(),
       { flags: '--no-modify', description: 'Do not edit the project ESLint configuration' },
-      {
-        flags: '--migrate-namespace',
-        description: 'Move the legacy project namespace to .project',
-      },
-      { flags: '--no-migrate-namespace', description: 'Keep the legacy project namespace' },
     ],
   }),
   command('plan', 'Preview reconciliation effects', 'plan', {
@@ -228,13 +222,7 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
         description: 'Preview user-profile install or removal without reconciling the project',
       },
       agentSelectionOption(),
-      claudeScopeOption(),
       { flags: '--no-modify', description: 'Do not plan an ESLint configuration edit' },
-      {
-        flags: '--migrate-namespace',
-        description: 'Plan moving the legacy project namespace to .project',
-      },
-      { flags: '--no-migrate-namespace', description: 'Keep the legacy project namespace' },
     ],
   }),
   command('doctor', 'Diagnose project configuration', 'observe', {
@@ -250,7 +238,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
       fixture: { argv: ['uninstall', '--offline'], environment: MACHINE_ENVIRONMENT },
       commandOptions: [
         agentSelectionOption(),
-        claudeScopeOption(),
         {
           flags: '--profile',
           description: 'Remove selected plugins for all projects, leaving repositories untouched',
@@ -270,7 +257,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
   command('project sync-config', 'Regenerate dependency-cruiser configuration', 'mutate', {
     commandOptions: [{ flags: '--check', description: 'Report drift without writing' }],
   }),
-  command('project sync-learnings', 'Refresh the project learning index', 'mutate'),
   command('project sync-tickets', 'Refresh project ticket indexes', 'mutate'),
   command('project test-plan', 'Describe repository test commands', 'observe', {
     syntax: 'test-plan [dir]',

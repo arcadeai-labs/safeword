@@ -131,17 +131,18 @@ describe('.gitattributes merge=union for generated artifacts (GA7T6M / #566)', (
   });
 
   it('preserves a matching customer ticket-index rule after the managed block', async () => {
+    mkdirSync(nodePath.join(cwd, '.safeword'), { recursive: true });
+    const config = nodePath.join(cwd, '.safeword', 'config.json');
+    writeFileSync(config, JSON.stringify({ paths: { projectRoot: 'long-custom-project-root' } }));
     await reconcile(SAFEWORD_SCHEMA, 'install', createProjectContext(cwd));
     const customerRule = 'docs/tickets/INDEX.md merge=union linguist-generated=true';
     writeFileSync(nodePath.join(cwd, '.gitattributes'), `${gitattributes()}${customerRule}\n`);
 
-    mkdirSync(nodePath.join(cwd, '.safeword'), { recursive: true });
-    writeFileSync(
-      nodePath.join(cwd, '.safeword', 'config.json'),
-      JSON.stringify({ paths: { projectRoot: 'team-ns' } }),
-    );
+    writeFileSync(config, JSON.stringify({ paths: { projectRoot: 'team-ns' } }));
     await reconcile(SAFEWORD_SCHEMA, 'upgrade', createProjectContext(cwd));
 
+    expect(gitattributes()).not.toContain('long-custom-project-root/tickets/');
+    expect(gitattributes()).toContain('team-ns/tickets/INDEX-completed.md');
     expect(gitattributes()).toContain(customerRule);
   });
 

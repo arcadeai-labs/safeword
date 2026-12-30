@@ -111,11 +111,13 @@ detect_framework() {
   fi
 }
 
-# Use auto-detection only when neither port nor pattern was explicitly supplied
-if [ "$EXPLICIT_PORT" = false ] && [ "$EXPLICIT_PATTERN" = false ]; then
+# A pattern can narrow the sweep without overriding the project port.
+if [ "$EXPLICIT_PORT" = false ]; then
   DETECTED_FRAMEWORK=$(detect_framework)
   PORT=${DETECTED_FRAMEWORK%%|*}
-  PATTERN=${DETECTED_FRAMEWORK#*|}
+  if [ "$EXPLICIT_PATTERN" = false ]; then
+    PATTERN=${DETECTED_FRAMEWORK#*|}
+  fi
 fi
 
 normalize_port() {

@@ -43,6 +43,7 @@ import {
   resolveToolProjectDirectory,
 } from './lib/project-directory.ts';
 import { installCrashCapture } from './lib/self-report.ts';
+import { appendWorkLogEntry, detectPhaseTransition } from './lib/work-log-stamp.ts';
 
 const crashCapture = installCrashCapture('post-tool-quality');
 
@@ -84,6 +85,31 @@ const projectDirectory = resolveToolProjectDirectory(launchProjectDirectory, {
   editedFile,
   cwd: input.cwd,
 });
+
+// Phase work-log stamp (ticket E32M4P / #772): append a real-clock work-log
+// entry whenever an edit payload changes `phase:` in a tickets-namespace
+// ticket.md. Accepts all edit tools (including Cursor's `Write`-mapped edit
+// payloads carrying `edits` or `old_string`/`new_string`); full-file `Write`
+// payloads (`content` only) have no prior text and return undefined from
+// `detectPhaseTransition`. Runs before the project-marker and git-HEAD guards
+// so zero-commit and bare-.safeword test/bootstrap trees still receive stamps.
+const toolName = input.tool_name ?? '';
+if (
+  isEditTool(toolName) &&
+  existsSync(nodePath.join(projectDirectory, '.safeword')) &&
+  nodePath.basename(canonicalEditedFile) === 'ticket.md' &&
+  isNamespacePath(canonicalEditedFile, 'tickets/', projectDirectory)
+) {
+  crashCapture.setProject(projectDirectory);
+  const transition = detectPhaseTransition(input.tool_input);
+  if (transition !== undefined && existsSync(canonicalEditedFile)) {
+    const entry = `- ${new Date().toISOString()} Phase: ${transition.from} → ${transition.to}`;
+    writeFileSync(
+      canonicalEditedFile,
+      appendWorkLogEntry(readFileSync(canonicalEditedFile, 'utf8'), entry),
+    );
+  }
+}
 
 // Profile plugins may run in any repository. Project state is only meaningful
 // after explicit Safeword enrollment; observing a tool must never enroll one.
@@ -398,24 +424,6 @@ if (
 ) {
   state.recentCompletedTicket = receiptTicket;
   state.readinessReceiptPending = false;
-}
-
-// Novel-claim nudge: append the edited learnings file to the per-session
-// pending set. Per-fingerprint dedup — if we've already armed for this file
-// this session (whether pending or acknowledged), don't re-arm. Monotonic
-// append-only state replaces the prior single-bit boolean (ticket 4N5Y28).
-if (
-  isNamespacePath(canonicalEditedFile, 'learnings/', projectDirectory) &&
-  editedFile.endsWith('.md')
-) {
-  state.learningsNudgesPending ??= [];
-  state.learningsNudgesAcknowledged ??= [];
-  const alreadyArmed =
-    state.learningsNudgesPending.includes(editedFile) ||
-    state.learningsNudgesAcknowledged.includes(editedFile);
-  if (!alreadyArmed) {
-    state.learningsNudgesPending.push(editedFile);
-  }
 }
 
 saveState(state);

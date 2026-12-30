@@ -715,8 +715,16 @@ describe('Stop Hook: Ticket Resolution Context', () => {
     writeGateConfig(state.projectDirectory, {
       stopQualityReview: true,
     });
+    createStopHookTicket(state.projectDirectory, {
+      id: '099',
+      slug: 'disqualified-task',
+      type: 'task',
+      phase: 'implement',
+      status: 'in_progress',
+    });
     writeSessionState(state.projectDirectory, 'test-session', {
-      learningsNudgesPending: ['novel-claim.md'],
+      activeTicket: '099',
+      recentFailures: [{ pattern: 'loc-exceeded', timestamp: '2026-08-01T00:00:00.000Z' }],
     });
     const transcriptPath = createEditTranscript(state.projectDirectory);
     const result = runStopHook(
@@ -728,9 +736,9 @@ describe('Stop Hook: Ticket Resolution Context', () => {
 
     expect(result.status).toBe(0);
     const parsed = JSON.parse(result.stdout.trim()) as { decision?: string; reason?: string };
-    expect(parsed.reason).toContain('Work update: check what changed');
+    expect(parsed.reason).toContain('Phase: implement');
     expect(parsed.decision).toBe('block');
-    expect(parsed.reason).toContain('Novel-claim nudge pending');
+    expect(parsed.reason).toContain('loc-exceeded');
   });
 
   it('shows done-phase hard block when active ticket at done phase', () => {

@@ -111,37 +111,15 @@ describe('Phase review evidence', () => {
   });
 
   describe('Pending review evidence', () => {
-    it('surfaces filenames when learnings nudges are pending', () => {
-      const result = getDisqualificationMessage({
-        pendingLearningsNudges: [
-          '.safeword-project/learnings/eslint-disable-fragility.md',
-          '.safeword-project/learnings/foo-bar.md',
-        ],
-      });
-      expect(result).toContain('eslint-disable-fragility.md');
-      expect(result).toContain('foo-bar.md');
-      expect(result).toMatch(/next user prompt/i);
-      expect(result).toContain('/quality-review');
-      expect(result).not.toContain('requires /quality-review first');
-    });
-
     it('returns explicit message naming the failure pattern when recentRelevantFailure is set', () => {
       const result = getDisqualificationMessage({
-        pendingLearningsNudges: [],
         recentRelevantFailure: 'loc-exceeded',
       });
       expect(result).toContain('loc-exceeded');
       expect(result).toContain('report the evidence');
     });
 
-    it('returns undefined when nudges are empty and no failure pattern is set', () => {
-      const result = getDisqualificationMessage({
-        pendingLearningsNudges: [],
-      });
-      expect(result).toBeUndefined();
-    });
-
-    it('returns undefined when the pendingLearningsNudges field is omitted entirely', () => {
+    it('returns undefined when no failure pattern is set', () => {
       const result = getDisqualificationMessage({});
       expect(result).toBeUndefined();
     });

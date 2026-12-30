@@ -21,12 +21,10 @@ import { writeDurableFile } from '../codex-plugin/durable-write.js';
 import { writePortableCoreCatalogue } from '../host-contract/portable-core.js';
 import type { LifecycleContext } from '../lifecycle/integrations.js';
 import { profileAsset } from '../lifecycle/profile-assets.js';
-import { generateOwnedPathsModule } from '../owned-paths.js';
 import {
   CURSOR_CLI_PROFILE_LAYOUT,
   CURSOR_PLUGIN_LAYOUT,
   PORTABLE_PLUGIN_LAYOUT,
-  SAFEWORD_SCHEMA,
 } from '../schema.js';
 import { getTemplatesDirectory } from '../utils/fs.js';
 import { acquireProfileLock, releaseProfileLock } from '../utils/profile-lock.js';
@@ -82,10 +80,6 @@ function stageGrokPackages(stageRoot: string): Record<'safeword' | 'safeword-cur
     type: 'module',
   });
   cpSync(templates, nodePath.join(extension, CURSOR_PLUGIN_LAYOUT.templates), { recursive: true });
-  writeFileSync(
-    nodePath.join(extension, CURSOR_PLUGIN_LAYOUT.templates, 'hooks/lib/owned-paths.ts'),
-    generateOwnedPathsModule(SAFEWORD_SCHEMA),
-  );
   copyFileSync(cliRuntime, nodePath.join(extension, CURSOR_PLUGIN_LAYOUT.runtime));
   copyFileSync(dispatcherRuntime, nodePath.join(extension, CURSOR_PLUGIN_LAYOUT.dispatcher));
   return { safeword: core, 'safeword-cursor': extension };

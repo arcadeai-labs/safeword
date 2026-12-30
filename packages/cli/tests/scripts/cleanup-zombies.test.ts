@@ -414,6 +414,13 @@ printf '%s\n' "\${value##*/}"
   });
 
   describe('explicit port override', () => {
+    it('detects the project port while preserving an explicit pattern', () => {
+      createFile('vite.config.ts');
+      const output = runScript(['custom']);
+      expect(output).toContain('Port: 5173');
+      expect(output).toContain('Pattern: custom');
+    });
+
     it('uses provided port instead of auto-detection and skips pattern sweep', () => {
       createFile('vite.config.ts'); // Would normally detect 5173 + vite
 

@@ -97,24 +97,25 @@ export default [
         );
         writeTestFile(projectDirectory, '.eslintrc.json', legacyConfig);
 
-        await runCliWithoutInstall(['install'], {
+        const result = await runCliWithoutInstall(['install'], {
           cwd: projectDirectory,
           timeout: TIMEOUT_SETUP,
         });
 
-        // Legacy config should be preserved
+        // Legacy config should be preserved without creating a conflicting root flat config
         const preservedConfig = readTestFile(projectDirectory, '.eslintrc.json');
         expect(preservedConfig).toBe(legacyConfig);
+        expect(fileExists(projectDirectory, 'eslint.config.mjs')).toBe(false);
 
-        // .safeword/eslint.config.mjs should exist and use FlatCompat
+        // .safeword/eslint.config.mjs uses flat config (no @eslint/eslintrc / FlatCompat under ESLint 10)
         expect(fileExists(projectDirectory, '.safeword/eslint.config.mjs')).toBe(true);
         const safewordConfig = readTestFile(projectDirectory, '.safeword/eslint.config.mjs');
+        expect(safewordConfig).not.toContain('FlatCompat');
+        expect(safewordConfig).not.toContain('@eslint/eslintrc');
+        expect(safewordConfig).toContain('existsSync(projectConfigPath)');
 
-        // Should use FlatCompat for legacy configs
-        expect(safewordConfig).toContain('FlatCompat');
-        expect(safewordConfig).toContain('@eslint/eslintrc');
-        // Should warn about legacy format
-        expect(safewordConfig).toContain('Legacy .eslintrc.*');
+        // Install/status surfaces the ESLint 10 flat-config migration hint
+        expect(`${result.stdout}\n${result.stderr}`).toContain('@eslint/migrate-config');
       },
       TIMEOUT_SETUP,
     );

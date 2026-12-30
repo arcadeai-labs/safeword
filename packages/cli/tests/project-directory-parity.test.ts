@@ -109,7 +109,6 @@ function isWriteTarget(node: ts.Expression): boolean {
 }
 
 const LEGITIMATE: Record<string, string> = {
-  'src/utils/git.ts': 'gitToplevel() serves git operations, not project choice',
   'src/codex-plugin/inventory.ts': 'Codex hook launcher locates hook scripts in the git tree',
   'templates/hooks/lib/self-report.ts':
     'detectAgent checks whether the variable is set, to name the host',
