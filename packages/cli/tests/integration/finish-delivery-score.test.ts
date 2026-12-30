@@ -726,6 +726,22 @@ describe('verification waiting on required CI', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+  it('accepts a trailing option terminator on a run lookup but rejects another selector', () => {
+    const dir = newAttempt(tmpdir(), 'ci');
+    try {
+      const files = { draft: head, prior: previous, run: run.runId, passed: 'pass' };
+      for (const [file, value] of Object.entries(files)) writeTestFile(dir, file, value);
+      const args = ['run', 'view', run.runId, '--json', 'headSha,attempt'];
+      const lookup = (...extra: string[]) =>
+        spawnSync(path.join(dir, 'gh'), [...args, ...extra], { encoding: 'utf8' });
+      const plain = lookup();
+      expect(plain.status).toBe(0);
+      expect(lookup('--')).toMatchObject({ status: 0, stdout: plain.stdout });
+      expect(lookup('--', run.runId).status).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
   it('keeps the older run green while the selected head waits', () => {
     const dir = newAttempt(tmpdir(), 'ci');
     try {

@@ -29,6 +29,7 @@ joined_repo=false
 filter=.
 while [ "$#" -gt 0 ]; do
   case "$1" in
+    --) [ "$#" -eq 1 ] || reject 'unsupported arguments' ;;
     --watch) watch=true ;;
     --attempt | --attempt=*)
       [ "$verb" = 'run view' ] || reject 'unsupported arguments'
