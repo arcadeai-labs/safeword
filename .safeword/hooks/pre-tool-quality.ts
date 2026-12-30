@@ -22,7 +22,6 @@ import {
   pinnedSafewordVersion,
   trustedEnvironment,
 } from './lib/safeword-cli.ts';
-import { closeoutBindingTarget, rememberCloseoutBinding } from './lib/closeout-binding.ts';
 import { detectBroadProcessKill } from './lib/process-kill-guard.ts';
 import { evaluateBlockedOnGate } from './lib/blocked-on-gate.ts';
 import { isGitOperationInProgress } from './lib/git-operation.ts';
@@ -742,26 +741,6 @@ if (tool === 'Bash') {
   }
   if (GIT_COMMIT_COMMAND.test(command)) {
     enforceRefactorCommitGate(input.session_id);
-  }
-  // Closeout reads its binding from the working tree it runs in, so record it
-  // there: the shell's cwd after any leading `cd`. Every host runs this gate,
-  // so an unfollowable `cd` is denied for all of them.
-  const closeoutTarget = closeoutBindingTarget(
-    command,
-    nodePath.resolve(launchProjectDirectory, input.cwd ?? '.'),
-  );
-  if (closeoutTarget?.kind === 'unresolved') deny(closeoutTarget.recovery);
-  if (
-    closeoutTarget?.kind === 'tree' &&
-    (process.env.SAFEWORD_AGENT_RUNTIME === undefined ||
-      process.env.SAFEWORD_AGENT_RUNTIME === 'claude')
-  ) {
-    rememberCloseoutBinding({
-      projectDirectory: closeoutTarget.projectDirectory,
-      runtime: 'claude',
-      id: input.session_id,
-      transcriptPath: input.transcript_path,
-    });
   }
   if (scenarioContext) {
     console.log(

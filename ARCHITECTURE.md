@@ -224,7 +224,7 @@ The approval owner binds new human decisions to the exact plan and its authentic
 ## References
 
 - [Host contracts](.project/architecture-decisions/shared-host-contracts.md)
-- Language Pack Spec: `packages/cli/src/packs/LANGUAGE_PACK_SPEC.md`
+- [Language Pack Spec](.project/architecture/language-pack-spec.md)
 - Ruff docs: https://docs.astral.sh/ruff/
 - golangci-lint docs: https://golangci-lint.run/
 - SQLFluff docs: https://docs.sqlfluff.com/

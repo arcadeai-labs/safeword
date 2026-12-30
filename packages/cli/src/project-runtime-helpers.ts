@@ -2,7 +2,6 @@
 export const PROJECT_RUNTIME_HELPERS = {
   'audit-principle-trace': ['templates/hooks/audit-principle-trace.ts', 'bun'],
   'cleanup-zombies': ['templates/scripts/cleanup-zombies.sh', 'bash'],
-  'closeout-cleanup': ['templates/scripts/closeout-cleanup.ts', 'bun'],
   'resolve-verify-ticket': ['templates/hooks/resolve-verify-ticket.ts', 'bun'],
   'write-review-stamp': ['templates/hooks/write-review-stamp.ts', 'bun'],
 } as const;

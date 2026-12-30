@@ -50,7 +50,6 @@ import { MAX_LOCKFILE_SOURCE_BYTES, prepareLockfileDiff } from './lockfile-diff.
 import { ReviewPacketError } from './packet-error.js';
 import { PLAN_REVIEW_RUBRIC } from './plan-rubric.generated.js';
 import { extractPlanReviewRubric } from './plan-rubric.js';
-import { reviewDispositionContext } from './planning-accepted-boundary.js';
 import { PlanningContextError, type PlanningContextRole } from './planning-context-error.js';
 import { planningEvidenceRecords } from './planning-context-identity.js';
 import { type PlanningRoleContext, resolvePlanningRoleContext } from './planning-role-context.js';
@@ -1186,36 +1185,6 @@ function packetPlanningContext(context: PlanningRoleContext | undefined): Partia
   return context === undefined ? {} : { planning_context: context };
 }
 
-function packetRoleFile(
-  context: PlanningRoleContext | undefined,
-  files: readonly { readonly path: string; readonly content: string }[],
-  role: 'ticket' | 'project',
-): { readonly path: string; readonly content: string } | undefined {
-  const path = context?.dependencies.find(source => source.role === role)?.path;
-  if (path === undefined) return undefined;
-  const file = files.find(candidate => candidate.path === path);
-  if (file === undefined) throw new PlanningContextError(role, path);
-  return file;
-}
-
-function packetDispositionContext(
-  kind: ReviewKind,
-  context: PlanningRoleContext | undefined,
-  files: readonly { readonly path: string; readonly content: string }[],
-): Partial<ReviewPacket> {
-  const ticket = packetRoleFile(context, files, 'ticket');
-  if (ticket === undefined) return {};
-  if (parseTicketMetadata(ticket.content).metadata.review_dispositions === undefined) return {};
-  const project = packetRoleFile(context, files, 'project');
-  if (project === undefined) throw new PlanningContextError('project', 'spec.md');
-  try {
-    const disposition = reviewDispositionContext(ticket.content, project.content, kind);
-    return disposition === undefined ? {} : { review_disposition_context: disposition };
-  } catch {
-    throw new PlanningContextError('ticket', ticket.path);
-  }
-}
-
 function validatePlanEvidence(kind: ReviewKind, files: readonly ReviewPacketFile[]): void {
   if (kind !== 'plan-implementation' && kind !== 'plan-execution') return;
   for (const file of files)
@@ -1244,7 +1213,6 @@ function prepareReviewPacketUnsafe(
   let contextFiles: { path: string; content: string }[];
   let planningContext: PlanningRoleContext | undefined;
   let planningContract: ReturnType<typeof packetPlanContract>;
-  let dispositionContext: Partial<ReviewPacket>;
   let deliveryDefinition: ExecutionPlanDeliveryDefinition | undefined;
   try {
     let packetBytes = 0;
@@ -1427,10 +1395,6 @@ function prepareReviewPacketUnsafe(
     );
     requireStableSources(tracked);
     throwFirstTargetError(targetErrors);
-    dispositionContext = packetDispositionContext(kind, planningContext, [
-      ...logicalFiles,
-      ...contextFiles,
-    ]);
   } catch (error) {
     rmSync(workspace, { recursive: true, force: true });
     throw error;
@@ -1443,7 +1407,6 @@ function prepareReviewPacketUnsafe(
     ...(contextFiles.length > 0 && { context_files: contextFiles }),
     ...planningContract,
     ...packetPlanningContext(planningContext),
-    ...dispositionContext,
     ...packetDeliveryDefinition(deliveryDefinition),
     ...packetNormalizedPlanDigest(kind, logicalFiles),
     ...(executionAttestation !== undefined && { execution_attestation: executionAttestation }),

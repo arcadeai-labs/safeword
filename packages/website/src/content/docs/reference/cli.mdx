@@ -34,7 +34,6 @@ canonical commands below.
 | `project test-execution remote disable` | mutate      | Remove the managed remote-test workflow                                                                                                           |
 | `project lint-gherkin`                  | observe     | Validate executable feature files                                                                                                                 |
 | `project pr-ready`                      | mutate      | Promote the PR verified in the selected worktree                                                                                                  |
-| `project audit-scope`                   | observe     | Print the packaged audit scope shell contract                                                                                                     |
 | `project record-skill-invocation`       | mutate      | Record current-run workflow proof                                                                                                                 |
 | `project runtime`                       | destructive | Run an allowlisted packaged helper with the helper arguments after --                                                                             |
 | `project retro-drain`                   | mutate      | Drain acknowledged retro drafts from a spool                                                                                                      |
@@ -56,7 +55,6 @@ canonical commands below.
 | `ticket split`                          | mutate      | Apply an approved feature split and verify each child can enter review                                                                            |
 | `ticket reconcile-parent`               | mutate      | Record the current parent Product Plan contract                                                                                                   |
 | `ticket approve-plan`                   | mutate      | Record human authority for the current reviewed Implementation Plan                                                                               |
-| `ticket record-review-disposition`      | mutate      | Decline one optional reviewed suggestion                                                                                                          |
 | `ticket planning-contract-check`        | observe     | Check active planning author-copy integrity                                                                                                       |
 | `ticket delivery-checklist`             | observe     | Report feature delivery readiness                                                                                                                 |
 | `ticket execution-prerequisite`         | observe     | Check whether feature execution planning is admitted                                                                                              |
@@ -350,10 +348,8 @@ is the irreversible escape hatch for one poisoned identity; without
 
 Python projects using standard-library test discovery can set `test-runner = "unittest"` under `[tool.safeword]` in their `pyproject.toml`. The test plan runs `python -m unittest discover` in the project’s uv or Poetry environment when one is configured. An explicit tox suite keeps precedence.
 
-Run any command with `--help` for its complete option set.
-For `project test-plan` and `retro signals`, the retained `--format json`
-option emits the command's legacy raw shape. Use the global `--json` option for
-the stable result envelope.
+Run any command with `--help` for its complete option set. Use the global
+`--json` option for the stable result envelope.
 
 `project test` executes project-owned commands, which may access the network.
 It therefore refuses `--offline` before starting a runner. In JSON mode, output

@@ -27,7 +27,6 @@ const ANCHORED_TRANSIENT_PATTERNS = [
   '/failure-counts.json',
   '/skill-invocations.log',
   '/re-entry.md',
-  '/closeout-session-binding*.json',
 ];
 
 // Assert a per-root .gitignore carries every transient pattern, root-anchored,
