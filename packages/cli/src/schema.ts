@@ -34,9 +34,7 @@ import { CURSOR_RULE_WRAPPERS } from './cursor-wrappers.js';
 import {
   dirGlobExcludeMerge,
   durableNamespaceDirectories,
-  generateOwnedPathsModule,
   resolvedIgnoreDirectories,
-  resolvedNamespaceDirectory,
   resolvedNamespaceRootLabel,
 } from './owned-paths.js';
 import type {
@@ -848,6 +846,9 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/lib/architecture-staged-scope.ts',
     '.safeword/hooks/dependency-bootstrap.ts',
     '.safeword/hooks/session-lint-check.ts',
+    '.safeword/hooks/session-version.ts',
+    '.safeword/hooks/lib/auto-upgrade-lock.ts',
+    '.safeword/hooks/lib/owned-paths.ts',
     '.safeword/scripts/bisect-test-pollution.sh',
     '.safeword/scripts/bisect-zombie-processes.sh',
     '.safeword/guides/self-report-filing.md',
@@ -873,6 +874,7 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     'typescript-eslint',
     // Replaced legacy packages
     'eslint-plugin-react', // replaced by @eslint-react/eslint-plugin
+    '@eslint/eslintrc', // ESLint 10 removed .eslintrc.*; migrate via @eslint/migrate-config
     'gherkin-lint',
   ],
 
@@ -1051,7 +1053,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/lib/skill-nudge.ts': { template: 'hooks/lib/skill-nudge.ts' },
     '.safeword/hooks/lib/test-runner.ts': { template: 'hooks/lib/test-runner.ts' },
     '.safeword/hooks/lib/auto-upgrade.ts': { template: 'hooks/lib/auto-upgrade.ts' },
-    '.safeword/hooks/lib/auto-upgrade-lock.ts': { template: 'hooks/lib/auto-upgrade-lock.ts' },
     '.safeword/hooks/lib/safeword-context.ts': { template: 'hooks/lib/safeword-context.ts' },
     '.safeword/hooks/lib/update-cache.ts': { template: 'hooks/lib/update-cache.ts' },
     '.safeword/hooks/lib/version.ts': { template: 'hooks/lib/version.ts' },
@@ -1059,13 +1060,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
       template: 'hooks/lib/learning-verification-stamps.ts',
     },
     '.safeword/hooks/lib/readiness-pointer.ts': { template: 'hooks/lib/readiness-pointer.ts' },
-
-    // Generated at setup/upgrade from SAFEWORD_SCHEMA itself — the prefix list
-    // the auto-upgrade hook uses to decide which files to stage. See owned-paths.ts.
-    '.safeword/hooks/lib/owned-paths.ts': {
-      generator: (ctx): string =>
-        generateOwnedPathsModule(SAFEWORD_SCHEMA, resolvedNamespaceDirectory(ctx)),
-    },
 
     // Hooks - TypeScript with Bun runtime
     '.safeword/hooks/session-safeword-context.ts': {
@@ -1082,9 +1076,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     },
     '.safeword/hooks/session-dependency-readiness.ts': {
       template: 'hooks/session-dependency-readiness.ts',
-    },
-    '.safeword/hooks/session-version.ts': {
-      template: 'hooks/session-version.ts',
     },
     '.safeword/hooks/session-compact-context.ts': {
       template: 'hooks/session-compact-context.ts',

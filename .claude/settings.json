@@ -55,14 +55,6 @@
         ]
       },
       {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bun \"$CLAUDE_PROJECT_DIR\"/.safeword/hooks/session-version.ts"
-          }
-        ]
-      },
-      {
         "matcher": "compact",
         "hooks": [
           {

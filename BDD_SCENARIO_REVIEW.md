@@ -199,7 +199,6 @@ rows and counts here must not be read as the current corpus inventory.
 | `features/python-importlinter-scaffold.feature`                              |        14 |           0 |        0 | Structural review complete  |
 | `features/architecture-narrative-blindspots.feature`                         |        13 |           0 |       13 | Structural review complete  |
 | `features/phase-provenance.feature`                                          |        32 |           0 |        0 | Structural review complete  |
-| `features/artifact-content-phase-anchors.feature`                            |        37 |           0 |        0 | Structural review complete  |
 | `features/principles-flow-spike.feature`                                     |        20 |           5 |        0 | Structural review complete  |
 | `features/tracker-identity-and-join.feature`                                 |        11 |           0 |        1 | Structural review complete  |
 | `features/prove-review-remedies-with-controlled-execution.feature`           |         4 |           0 |        1 | Structural review complete  |

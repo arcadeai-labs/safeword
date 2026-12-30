@@ -37,11 +37,11 @@ import {
   DEFAULT_CODEX_ACTIVATION_CHECK_MODEL,
   runHeadlessCodexActivationCheck,
 } from '../../src/codex-plugin/headless-activation-check.js';
+import { migrateCodexPlugin } from '../../src/codex-plugin/operations.js';
 import {
   CODEX_PLUGIN_HOOK_EVENTS,
   writeCodexActivationMarker,
 } from '../../src/codex-plugin/profile-proof.js';
-import { migrateCodexPlugin } from '../../src/commands/migrate-codex-plugin.js';
 import {
   assertCachedCodexPlugin,
   parsePluginInstalledPath,

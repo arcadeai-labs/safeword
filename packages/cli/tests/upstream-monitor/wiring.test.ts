@@ -11,7 +11,7 @@ import {
   readText,
   runUpstreamMonitor,
   snapshotBody,
-} from '../../src/upstream-monitor/index.js';
+} from '../../../../scripts/upstream-monitor/index.js';
 
 /**
  * Wiring coverage for the watched-issue tripwire source (#1907).
