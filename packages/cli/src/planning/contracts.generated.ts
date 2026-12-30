@@ -45,10 +45,10 @@ export const PLANNING_AUTHOR_COPIES = {
   },
   "plan-implementation": {
     "relativePath": "templates/skills/bdd/PLAN_IMPLEMENTATION.md",
-    "sha256": "fe5e50cf5046682d053db0d2f29941e5d4d43de06e86172ad059ce1b3cc38392"
+    "sha256": "65ab86f825f3af738d99847d58d0befba682ed15a1bd085b4db04e1bc1089a10"
   },
   "plan-execution": {
     "relativePath": "templates/skills/bdd/PLAN_EXECUTION.md",
-    "sha256": "20093a5e30f0ccd4aade1eb0c6bc875e289a7d66cc355e06328c4d6fe018308b"
+    "sha256": "6e6c9ac030af9af21f9db8b3bfdcc3fc8ff24dedaa6af6d0d175b67da4bd783d"
   }
 } as const satisfies Record<PlanningPhase, PlanningAuthorCopyIdentity>;

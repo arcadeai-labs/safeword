@@ -92,7 +92,7 @@ question does not apply. Keep each choice and its consequence in
 Scaffold `impl-plan.md` next to `ticket.md` from `.safeword/templates/impl-plan-template.md`, status `planned`. Sections stay **content-or-skip** — every section gets real content or `skip: <non-empty reason>`:
 
 - **Approach** — open with an architecture-at-a-glance view of the components and request/data path. Next name the riskiest assumption and the cheapest scenario that proves it; then the proof plan: for each scenario the behavior, real system boundary, proof type (`unit`, `integration`, `E2E`, or `eval` per the testing guide's cheapest sufficient real-boundary rule), confidence limitation, supporting proofs, and at least one wiring proof per new entry point. Identify the load-bearing proof to attempt first; Execution Planning owns the dependency-ordered build and test steps. Cover each **affected surface** the spec lists — name the proof that covers it or a per-surface `skip: <reason>`. Link separately owned detailed evidence when useful; leave test paths, commands, hashes, individual results, and the verification ledger to Execution Planning and verification.
-- **Data applicability** — state `Data applicability:`. When data guidance applies, cover each of its eleven subjects with a choice, reason, and consequence, or a concrete reason that subject does not apply. Use a whole-section `skip: <reason>` only when no durable store, external schema, relationship, persisted source-of-truth, ownership, access, lifecycle, migration, backfill, or cross-system-flow concern changes (purely ephemeral process-local variables or collections qualify when `Approach` states what lives in memory, its source-of-truth boundary, and its process-lifetime reset).
+- **Data applicability** — state `Data applicability:`. When data guidance applies, cover each of its eleven subjects with a choice, reason, and consequence, or a concrete reason that subject does not apply. Use a whole-section `skip: <reason>` only when no state crosses a persistence, process, schema, or regulated-trust boundary—no durable store, external schema, relationship, persisted source-of-truth, ownership, access, retention lifecycle, migration, backfill, or cross-system-flow concern changes (transient in-process execution state bounded to a single process or module lifetime qualifies when `Approach` states what lives in memory, its authority boundary, and its lifetime reset).
 - **Measurement applicability** — name the accepted quantitative promise and its origin, method, validity, and failure behavior; when Product makes no quantitative promise, write `Measurement applicability: skip: <reason>`.
 - **Persona consequences** — resolve each accepted Product Plan persona and name the consequential trust, operation, approval, recovery, and confidence-limit choices; a persona with no distinct consequence needs a reasoned `skip: <reason>`.
 - **Current and target truth** — label proposed decisions, implemented facts, available proof, known defects, and pending human authority separately. Do not call a target implemented or an unproven implementation verified.
@@ -207,11 +207,11 @@ records as context around the one `impl-plan.md` work artifact.
 - **Direction and completeness:** Try to refute the approach. Check that it
   addresses every saved scenario and affected surface, starts with the
   load-bearing risk, states necessary design dependencies, and does not preserve the
-  status quo merely because it already exists. Unexported module-private helpers,
-  constants, or in-memory state declared inside an already in-scope file solely to
-  implement an accepted function or component—without adding exports, changing
-  public signatures, or altering sibling functions—stay within that function's
-  accepted scope boundary rather than expanding user-owned scope.
+  status quo merely because it already exists. Scope boundaries govern touched
+  files, public interfaces, and observable behavior; encapsulated module-internal
+  state or helpers inside an in-scope file that implement an accepted interface
+  without altering public signatures or sibling behavior remain within that
+  accepted scope.
 - **Focused decision path:** Require the plan to open with an
   architecture-at-a-glance mental model, then keep decision-bearing contracts,
   operational risks, unresolved authority, and every load-bearing choice in the
@@ -231,12 +231,11 @@ records as context around the one `impl-plan.md` work artifact.
   citation alone is not coverage. An inapplicable concern needs a concrete
   reason, not a bare skip. Before approval, API and data contracts,
   authorization, failure behavior, compatibility, migration, rollout, rollback,
-  and proof scope must each be decided or explicitly not applicable. For
-  unreleased or purely local library, CLI, or function changes with no live
-  service cutover, feature flag, or persisted data migration, a concrete `skip:
-<reason>` (or stating that the change ships and reverts with the code
-  revision) satisfies rollout and rollback without inventing operational
-  rollback procedures. Treat every
+  and proof scope must each be decided or explicitly not applicable. Rollout and
+  rollback obligations govern decoupled operational transitions (live service
+  cutovers, feature flags, persisted migrations, or published compatibility
+  breaks); changes whose release and reversal are atomic with the code revision
+  satisfy rollout and rollback via a concrete `skip: <reason>`. Treat every
   unresolved item as an Implementation Planning obligation; do not defer it to
   Execution Planning.
 - **Proof quality:** For each scenario, require the cheapest sufficient proof
@@ -279,14 +278,13 @@ records as context around the one `impl-plan.md` work artifact.
   touches one file. A many-file mechanical edit that preserves contracts is
   not. Never use file count or author-applied labels as the trigger.
 - **Data applicability and decisions:** Require `Data applicability:` to state
-  either `skip: <reason>` when no durable store, external schema, relationship,
-  persisted source-of-truth, ownership, access, lifecycle, migration, backfill,
-  or cross-system-flow concern changes (purely ephemeral process-local memory—such
-  as a local variable, closure, `Map`, or `Set` discarded on module unload or
-  process exit without persisted records, regulated/PII data, or external
-  I/O—qualifies for that skip when the main plan already states what is held in
-  memory, its authority boundary, and its process-lifetime reset), or coverage
-  of each subject with a decision at review depth or a
+  either `skip: <reason>` when no state crosses a persistence, process, schema,
+  or regulated-trust boundary—no durable store, external schema, relationship,
+  persisted source-of-truth, ownership, access, retention lifecycle, migration,
+  backfill, or cross-system-flow concern changes (transient in-process execution
+  state bounded to a single process or module lifetime qualifies when the main
+  plan states what lives in memory, its authority boundary, and its lifetime
+  reset)—or coverage of each subject with a decision at review depth or a
   concrete reason that subject does not apply: Purpose, Store and model,
   Schema and relationships, Source of truth, Ownership and access, Identity and
   integrity, Cross-system flow, Lifecycle and retention, Migration and backfill,

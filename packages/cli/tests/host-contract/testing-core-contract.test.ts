@@ -70,9 +70,9 @@ it('composes the actual quality prompt without changing severity or planning aut
 // scenario-gate updated when domain-neutral scenario rubric rules replaced benchmark prose.
 it.each([
   ['scenario-gate', '42d7f421d2bb194fab64b141a1c3c8de564e9b57f5d527362186dd06c98e137b'],
-  // Changed on purpose since: calibrated planning review proportionality boundaries (52F1YS).
-  ['plan-implementation', 'a09e44b485bebd753a2d1c6b88ab893d91031187d39b4c9a30edea4d3a8e2e0d'],
-  ['plan-execution', '8f0e10a5412a7f7ec033a6b9abb8752d28dfd4fb495e875bc12a578a5a323401'],
+  // Changed on purpose since: calibrated plan-implementation and plan-execution boundaries (52F1YS).
+  ['plan-implementation', '594990fcaeaa46f9a2a2b8b846478d5a79f2e853fcace22c0e2e4e1547e97c2d'],
+  ['plan-execution', '93b4af97c1c984b7c5b97dd0500420867eb5a3821408a1a0b09b2721bbd81ec5'],
   ['delivery-compatibility', 'a75ed7bb1c4b64b5563a816c0d718e96012ddb2f781e74f07a7106fe628b35fd'],
   // Changed on purpose since: it now covers a temporary break (ZT2RJ9).
   ['executable-red', 'd2017170ccfbd79670377c55bb130c3ab00e481de2037fcd3be920906f7e0216'],
