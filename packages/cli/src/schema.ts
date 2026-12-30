@@ -549,7 +549,7 @@ function managedPrettierPaths(ctx: ProjectContext): string[] {
 
 // Header line of the managed .prettierignore block — also its marker (re-applied
 // and re-rendered against this exact string). The "(owned dirs)" suffix marks the
-// post-EYRK34 format; the stable prefix is what stale-config-scan detects.
+// post-EYRK34 format.
 const PRETTIER_EXCLUSIONS_HEADER = '# Safeword - managed prettier exclusions (owned dirs)';
 
 // Header line of the managed .gitattributes block — also its marker (re-applied and
@@ -664,11 +664,8 @@ function prReviewWorkflowFile(templatePath: string): ManagedFileDefinition {
   };
 }
 
-// Filing invariants shared word-for-word by the retro and self-report-filing
-// guides (#801). Both carry guide-specific nuance around them, so the guides
-// can't be collapsed into one — instead the shared bullets are contract-pinned
-// in both files below. Single-line bullets on purpose: contracts match exact
-// substrings, so a rewrap would break the check.
+// Filing invariants contract-pinned in retro.md (#801). Single-line bullets on
+// purpose: contracts match exact substrings, so a rewrap would break the check.
 const SHARED_FILING_INVARIANTS = [
   '- **Opt-in** — file only when `selfReport.file` is `true`; after that, no approval per issue: sanitization + dedup + caps are the safeguards.',
   "- **Upstream only** — `arcadeai-labs/safeword`, never the host project's tracker.",
@@ -853,6 +850,8 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/session-lint-check.ts',
     '.safeword/scripts/bisect-test-pollution.sh',
     '.safeword/scripts/bisect-zombie-processes.sh',
+    '.safeword/guides/self-report-filing.md',
+    '.safeword/guides/verification-lanes-guide.md',
     // Legacy Codex assets are intentionally absent. Generic maintenance must
     // preserve them until explicit, proof-gated migration finalization.
   ],
@@ -1564,9 +1563,7 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     //
     // The marker carries an "(owned dirs)" suffix the pre-EYRK34 block lacks, so an
     // existing install re-applies on upgrade and picks up the broadened excludes
-    // (.codex/ + wholesale namespace roots). The stable
-    // "# Safeword - managed prettier exclusions" header substring is preserved so
-    // stale-config-scan still detects the block.
+    // (.codex/ + wholesale namespace roots).
     '.prettierignore': {
       operation: 'append',
       // ctx factory + rerender (issue #293): a custom paths.projectRoot is excluded,
@@ -1645,14 +1642,8 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
       // Shared session-token rule (FG6V57); sanitizeToken stays for non-session fields.
       requires: SESSION_TOKEN_RULE,
     },
-    'packages/cli/templates/guides/self-report-filing.md': {
-      // Shared filing invariants with retro.md (#801): the two guides carried
-      // independently hand-tuned Rules blocks that silently forked. The exact
-      // bullet text below must appear in BOTH guides — edit them together.
-      requires: SHARED_FILING_INVARIANTS,
-    },
     'packages/cli/templates/guides/retro.md': {
-      // See self-report-filing.md contract above (#801).
+      // Filing invariants contract (#801).
       requires: SHARED_FILING_INVARIANTS,
     },
     'packages/cli/templates/hooks/lib/quality.ts': {

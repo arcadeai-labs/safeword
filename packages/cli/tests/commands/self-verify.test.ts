@@ -234,18 +234,17 @@ describe('3293WH: upgrade self-verify (advisories only)', () => {
     async () => {
       dir = createTemporaryDirectory();
       await createConfiguredProject(dir);
-      // Both namespace roots present → upgrade converges them automatically
-      // before the post-install health check runs.
+      // Both namespace roots present → install surfaces the zero-exit advisory
+      // once without failing or mutating user namespace directories.
       mkdirSync(nodePath.join(dir, '.safeword-project'), { recursive: true });
 
       const result = await runCli(['install'], { cwd: dir });
       const output = result.stdout + result.stderr;
 
       expect(result.exitCode).toBe(0);
-      expect(occurrences(output, 'Both .project/ and .safeword-project/ exist')).toBe(0);
-      expect(output).toContain('Project namespace merged into .project');
+      expect(occurrences(output, 'Both .project/ and .safeword-project/ exist')).toBe(1);
       expect(existsSync(nodePath.join(dir, '.project'))).toBe(true);
-      expect(existsSync(nodePath.join(dir, '.safeword-project'))).toBe(false);
+      expect(existsSync(nodePath.join(dir, '.safeword-project'))).toBe(true);
       expect(output).toContain(HEALTHY_LINE);
     },
     TIMEOUT_SETUP * 2,

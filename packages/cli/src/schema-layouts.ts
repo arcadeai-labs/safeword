@@ -32,9 +32,6 @@ export const PROJECT_GUIDE_FILES: Readonly<Record<string, { readonly template: s
   '.safeword/guides/architecture-guide.md': {
     template: 'guides/architecture-guide.md',
   },
-  '.safeword/guides/self-report-filing.md': {
-    template: 'guides/self-report-filing.md',
-  },
   '.safeword/guides/retro.md': {
     template: 'guides/retro.md',
   },
@@ -67,9 +64,6 @@ export const PROJECT_GUIDE_FILES: Readonly<Record<string, { readonly template: s
   },
   '.safeword/guides/testing-guide.md': {
     template: 'guides/testing-guide.md',
-  },
-  '.safeword/guides/verification-lanes-guide.md': {
-    template: 'guides/verification-lanes-guide.md',
   },
   '.safeword/guides/zombie-process-cleanup.md': {
     template: 'guides/zombie-process-cleanup.md',

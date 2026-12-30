@@ -172,12 +172,7 @@ When('safeword setup reconciles only the project state', function (this: Feature
 });
 
 When('safeword upgrade reconciles only the project state', function (this: FeatureSurfacesWorld) {
-  this.result = runSafeword(this.temporaryDirectory, [
-    'install',
-    '--agents',
-    'none',
-    '--no-migrate-namespace',
-  ]);
+  this.result = runSafeword(this.temporaryDirectory, ['install', '--agents', 'none']);
   assertCommandSucceeded(this.result);
 });
 
