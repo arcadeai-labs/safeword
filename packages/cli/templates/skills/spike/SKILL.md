@@ -1,6 +1,6 @@
 ---
 name: spike
-description: Run a bounded disposable experiment to resolve one build-only technical uncertainty before production planning. Use only when explicitly invoked.
+description: Run a bounded disposable experiment to resolve one build-only technical uncertainty before the implementation plan is written. Use only when explicitly invoked.
 disable-model-invocation: true
 ---
 
@@ -14,16 +14,16 @@ checkpoint offer is not invocation; wait for the user to choose it.
 
 ## Eligibility gate
 
-Use a spike only after behavior is validated, when documentation and repository
-code cannot settle a kill-risk, failure would change the plan, and a bounded
-executable proof can answer it.
+Use a spike only after behavior is validated and candidate approaches are
+compared, when documentation and repository code cannot settle a kill-risk,
+failure would change the plan, and a bounded executable proof can answer it.
 
 Otherwise route the uncertainty before writing experimental code:
 
 - answerable from documentation or code → research it;
 - dependent on user-only knowledge → `/elicit`;
 - a choice among researchable alternatives → `/figure-it-out`;
-- known implementation work → continue to `plan-implementation`.
+- known implementation work → continue `plan-implementation`.
 
 ## Charter
 
@@ -50,9 +50,9 @@ complete.
 ## Isolation
 
 Inspect the repository root, current worktrees, branch, and status. Validated
-scenario and ticket-state changes must be included in one commit. If there are
-uncommitted validated scenarios or ticket state, name the affected files and
-stop: do not record `PRE_SPIKE_BASE`, and do not create a spike branch or
+scenario and ticket-state changes, including the draft `impl-plan.md`, must be
+included in one commit. If there are uncommitted validated scenarios or ticket
+state, name the affected files and stop: do not record `PRE_SPIKE_BASE`, and do not create a spike branch or
 worktree.
 
 Once that state is committed, record the current production commit as
@@ -61,9 +61,13 @@ sibling worktree from that exact commit; never reuse an existing path or branch.
 Before running the proof, verify the spike worktree is at `PRE_SPIKE_BASE` and
 contains the exact validated scenario and ticket-state files from that commit.
 
+Do not edit any file in the ticket's folder in the spike worktree, including the
+draft `impl-plan.md`: that binds the planning ticket there, and its planning
+freeze then blocks experimental code. Report results in the handoff instead.
+
 Keep every experimental commit in the spike worktree. After classifying the
 result, create the fresh production worktree from `PRE_SPIKE_BASE`. Run
-`plan-implementation` there: create `impl-plan.md`, map the structured handoff,
+`plan-implementation` there: complete the draft `impl-plan.md` from the handoff,
 commit the plan and ticket state, and review the plan. Only then begin production
 implementation in that same worktree.
 
@@ -105,9 +109,9 @@ Return a concise report:
 - Production consequences:
 ```
 
-Return this structured handoff to the BDD orchestrator. Do not assume
-`impl-plan.md` exists yet: `plan-implementation` creates it, maps every handoff
-value to its documented destination, and never reuses experimental code.
+Return this structured handoff to the BDD orchestrator. `plan-implementation`
+maps every handoff value to its documented destination in the draft
+`impl-plan.md`, and never reuses experimental code.
 
 Stop and report instead of widening scope when the budget expires, user-only
 knowledge or external authority is required, the experiment grows beyond one

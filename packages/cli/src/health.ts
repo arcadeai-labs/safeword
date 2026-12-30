@@ -183,8 +183,9 @@ function findPersonaIssues(cwd: string): string[] {
 /**
  * Both-namespace-roots advisory (ticket 9MMWS7): both `.project/` and
  * `.safeword-project/` present means a migration was left half-finished (or
- * the dirs were created independently). Zero-exit nudge naming the finishing
- * action; silent on any single root — declining migration is never a nag.
+ * the dirs were created independently). Zero-exit nudge naming the manual
+ * cleanup; silent on any single root — legacy `.safeword-project/` continues
+ * working read-only without nagging.
  */
 function findNamespaceAdvisories(cwd: string): string[] {
   if (
@@ -192,7 +193,7 @@ function findNamespaceAdvisories(cwd: string): string[] {
     isDirectory(nodePath.join(cwd, '.safeword-project'))
   ) {
     return [
-      'Both .project/ and .safeword-project/ exist — safeword reads .project/. Run `safeword project install` to merge them automatically; authored collisions are archived under .safeword/namespace-migration-conflicts-v1/.',
+      'Both .project/ and .safeword-project/ exist — safeword reads .project/. Merge or remove .safeword-project/ manually so project knowledge stays in one place.',
     ];
   }
   return [];

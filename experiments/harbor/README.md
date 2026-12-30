@@ -74,7 +74,9 @@ uv run --locked python -m delivery.run jobs/release-agy agy --comparison jobs/ag
 ```
 
 A run passes when the hidden checks pass, the feature ticket is closed and the
-other provider approved at least one review. Each part is reported separately.
+other provider approved at least one review. Pass `--task voucher` to run the
+second full-build fixture (`voucher/instruction.md`) instead of the default
+`reservation` task. Each part is reported separately.
 Every stop gets an approval automatically, so nobody has to answer. Budgets are
 estimated at API prices and default to $3. A passing build has cost about
 $5 to $9. A run that hits its budget before passing is inconclusive.

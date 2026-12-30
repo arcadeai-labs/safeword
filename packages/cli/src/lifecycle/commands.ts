@@ -182,10 +182,6 @@ async function installProjectSurface(
     codexSelected: agents.includes('codex'),
     offline: invocation.offline,
     noModify: invocation.options.modify === false,
-    migrateNamespace:
-      typeof invocation.options.migrateNamespace === 'boolean'
-        ? invocation.options.migrateNamespace
-        : undefined,
     progress: invocation.progress,
     schema: projectSchema,
   });
@@ -249,12 +245,7 @@ function invalidProfileInstall(message: string, code = 'CLI_ARGUMENT_INVALID'): 
 }
 
 function hasProjectOnlyInstallOptions(options: CommandInvocation['options']): boolean {
-  return (
-    options.scope !== undefined ||
-    options.modify === false ||
-    typeof options.migrateNamespace === 'boolean' ||
-    options.repairVersionMarker === true
-  );
+  return options.scope !== undefined || options.modify === false;
 }
 
 function profileInstallSelection(
@@ -294,7 +285,7 @@ function profileInstallSelection(
     return {
       ok: false,
       result: invalidProfileInstall(
-        'Project-only options (--scope, --no-modify, --migrate-namespace, --repair-version-marker) cannot be combined with --profile.',
+        'Project-only options (--scope, --no-modify) cannot be combined with --profile.',
       ),
     };
   }
@@ -628,14 +619,7 @@ function lifecyclePlanResult(
 }
 
 function installReplayFlags(options: SetupPlanOptions): string {
-  return [
-    options.noModify === true ? '--no-modify' : undefined,
-    options.migrateNamespace === true ? '--migrate-namespace' : undefined,
-    options.migrateNamespace === false ? '--no-migrate-namespace' : undefined,
-  ]
-    .filter(flag => flag !== undefined)
-    .map(flag => ` ${flag}`)
-    .join('');
+  return options.noModify === true ? ' --no-modify' : '';
 }
 
 function lifecycleScope(
@@ -715,9 +699,6 @@ export async function planLifecycle(invocation: CommandInvocation): Promise<CliR
   const installOptions: SetupPlanOptions = {
     installAgents: explicitProjectAgents(agents),
     noModify: invocation.options.modify === false,
-    ...(typeof invocation.options.migrateNamespace === 'boolean' && {
-      migrateNamespace: invocation.options.migrateNamespace,
-    }),
   };
   const prepared =
     operation === 'install'
