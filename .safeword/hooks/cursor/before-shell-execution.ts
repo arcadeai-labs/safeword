@@ -27,7 +27,6 @@ import {
   decideFromGate,
   requiresFailClosedShellGate,
   runClaudeHook,
-  toCursorDecision,
 } from './gate-adapter.ts';
 
 const SHELL_GATE_TIMEOUT_MS = 8_000;
