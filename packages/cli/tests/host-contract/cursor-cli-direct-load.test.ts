@@ -65,7 +65,7 @@ function fixture() {
     XDG_CONFIG_HOME: nodePath.join(root, 'config'),
   };
   delete env.GROK_HOME;
-  env.SAFEWORD_GROK_LAUNCH_VERSION = targets.cursorCli.version;
+  env.SAFEWORD_GROK_LAUNCH_VERSION = targets.grokCli.version;
   function deliver(
     event: 'SessionStart' | 'PreToolUse',
     cwd: string,

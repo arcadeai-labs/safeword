@@ -111,8 +111,11 @@ describe('run identity normalization (WHFTDK)', () => {
     expect(cursorPluginRuntime({ SAFEWORD_AGENT_RUNTIME: 'grok' })).toBe('grok');
   });
 
-  it('keeps Cursor for Cursor-plugin hooks when the runtime env is not grok', () => {
-    expect(cursorPluginRuntime({})).toBe('cursor');
+  it('selects Grok for Cursor-plugin hooks when the runtime env is unset', () => {
+    expect(cursorPluginRuntime({})).toBe('grok');
+  });
+
+  it('keeps an explicit historical cursor runtime on Cursor-plugin hooks', () => {
     expect(cursorPluginRuntime({ SAFEWORD_AGENT_RUNTIME: 'cursor' })).toBe('cursor');
   });
 
@@ -152,11 +155,29 @@ describe('run identity normalization (WHFTDK)', () => {
     expect(getRunStorageKey(identity)).toBe('grok-grok-conversation');
   });
 
-  it('normalizes Cursor conversation_id and generation_id into durable and turn keys', () => {
+  it('treats a conversation_id payload as Grok when no runtime is declared', () => {
     const identity = resolveRunIdentity({
-      conversation_id: 'cursor-conversation',
+      conversation_id: 'grok-conversation',
       generation_id: 'generation-7',
     });
+
+    expect(identity).toEqual({
+      runtime: 'grok',
+      sessionKey: 'grok-conversation',
+      turnKey: 'generation-7',
+      source: 'input.conversation_id',
+    });
+    expect(getRunStorageKey(identity)).toBe('grok-grok-conversation');
+  });
+
+  it('normalizes an explicit historical Cursor conversation_id into durable and turn keys', () => {
+    const identity = resolveRunIdentity(
+      {
+        conversation_id: 'cursor-conversation',
+        generation_id: 'generation-7',
+      },
+      { runtime: 'cursor', env: {} },
+    );
 
     expect(identity).toEqual({
       runtime: 'cursor',

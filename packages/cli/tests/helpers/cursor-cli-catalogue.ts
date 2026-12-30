@@ -267,7 +267,7 @@ export class CursorCliCatalogueActor {
 
   async prepare(host: string, version: string, runtime: string): Promise<void> {
     assert.equal(host, 'Grok Build');
-    assert.equal(version, hostReleases.cursorCli.version);
+    assert.equal(version, hostReleases.grokCli.version);
     assert.equal(runtime, 'CLI');
     assert.ok(nodePath.isAbsolute(this.executable));
     const actualVersion = await command(this.executable, ['--version']);

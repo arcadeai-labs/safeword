@@ -60,7 +60,7 @@ it('observes installed project policy through its real observer-wrapped hooks ac
         session_id: `session-${turn}`,
         generation_id: `generation-${turn}`,
         tool_use_id: `tool-${turn}`,
-        cursor_version: hostReleases.cursorIde.version,
+        cursor_version: hostReleases.grokIde.version,
         workspace_roots: [this.workspace],
         command,
       };
@@ -111,7 +111,7 @@ it('observes installed project policy through its real observer-wrapped hooks ac
       canonical,
     );
     await expect(
-      actor.prepare('Grok Build', hostReleases.cursorIde.version, 'IDE', 'project-hooks'),
+      actor.prepare('Grok Build', hostReleases.grokIde.version, 'IDE', 'project-hooks'),
     ).rejects.toThrow('SOURCE_READY');
     for (const path of [
       nodePath.join(actor.runDirectory, 'candidate'),
@@ -179,7 +179,7 @@ it('observes installed project policy through its real observer-wrapped hooks ac
             }
           : { extension }),
         workspace: actor.workspace,
-        version: hostReleases.cursorIde.version,
+        version: hostReleases.grokIde.version,
         command: records[0]?.input.command ?? '',
         observer,
       };

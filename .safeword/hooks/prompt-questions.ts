@@ -3,7 +3,7 @@
 // Injects propose-and-converge principles + phase-aware status reminder
 
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 
 import {
   deriveTddStep,
@@ -21,6 +21,7 @@ import {
   LOC_LIMIT,
   type QualityState,
   readCounters,
+  readSessionState,
   writeCounters,
 } from './lib/quality-state.ts';
 import { resolveSessionProjectDirectory } from './lib/project-directory.ts';
@@ -71,12 +72,13 @@ let parsedState: QualityState | undefined;
 let stateDirty = false;
 let derivationSucceeded = false;
 
-if (existsSync(stateFile)) {
+const loadedState = hasSessionId ? readSessionState(projectDirectory, input.session_id) : null;
+if (loadedState) {
   // The state file is shared by quality hooks; its on-disk shape is the
   // QualityState contract. Keep the runtime parse/error boundary below because
   // a stale or malformed file must never block the core prompt guidance.
   try {
-    parsedState = JSON.parse(readFileSync(stateFile, 'utf8')) as QualityState;
+    parsedState = loadedState;
 
     // A real UserPromptSubmit boundary consumes the quiet period after a
     // generic Stop review. Clear it before deriving this prompt's reminders so

@@ -32,12 +32,13 @@ function paths(context: LifecycleContext) {
   ).map(([directory, manifest]) => {
     const source = nodePath.join(distribution, directory);
     const { name } = JSON.parse(readFileSync(nodePath.join(source, manifest), 'utf8'));
-    if (typeof name !== 'string' || !['safeword', 'safeword-cursor'].includes(name))
+    if (typeof name !== 'string' || !['safeword', 'safeword-grok'].includes(name))
       throw new Error('Invalid Grok Build plugin name.');
     return { name, source, ...profileAsset(profile, nodePath.join('plugins', name)) };
   });
   return {
     packages,
+    legacy: profileAsset(profile, nodePath.join('plugins', 'safeword-cursor')),
     config: nodePath.join(profile, 'config.toml'),
     lock: nodePath.join(profile, CURSOR_CLI_PROFILE_LAYOUT.profileLock),
   };
@@ -77,9 +78,10 @@ function editSettings(before: string, names: string[], remove: boolean) {
     throw new Error('Check the Grok Build plugins table.');
   const enabled = plugins.enabled ?? [];
   if (!enabledNames(enabled)) throw new Error('Check the Grok Build enabled plugins list.');
+  const current = enabled.filter(name => name !== 'safeword-cursor');
   const list = remove
-    ? enabled.filter(name => !names.includes(name))
-    : [...new Set([...enabled, ...names])];
+    ? current.filter(name => !names.includes(name))
+    : [...new Set([...current, ...names])];
   if (isDeepStrictEqual(enabled, list)) return before;
   const after = updateList(
     before,
@@ -97,20 +99,27 @@ function editSettings(before: string, names: string[], remove: boolean) {
 }
 
 function inspect(context: LifecycleContext) {
-  const { packages, config } = paths(context);
+  const { packages, legacy, config } = paths(context);
   const before = existsSync(config) ? readFileSync(config, 'utf8') : '';
-  const digests = packages.map(pkg => pkg.inspect());
+  const packageDigests = packages.map(pkg => pkg.inspect());
+  const legacyDigest = legacy.inspect();
+  const digests = [...packageDigests, legacyDigest];
   const remove = context.operation === 'uninstall';
-  const names = packages.filter((_, index) => !remove || digests[index]).map(pkg => pkg.name);
+  const names = packages
+    .filter((_, index) => !remove || packageDigests[index])
+    .map(pkg => pkg.name);
   const after = editSettings(before, names, remove);
   const fingerprint = createHash('sha256')
     .update(JSON.stringify([config, before, digests]))
     .digest('hex');
   return {
     packages,
+    legacy,
     config,
     before,
     after,
+    packageDigests,
+    legacyDigest,
     digests,
     fingerprint: digests.some(Boolean) ? fingerprint : undefined,
   };
@@ -130,11 +139,11 @@ export function precondition(context: LifecycleContext) {
 
 export function observe(context: LifecycleContext) {
   try {
-    const { digests, before, after } = inspect(context);
+    const { packageDigests, legacyDigest, before, after } = inspect(context);
     if (context.operation === 'install' || context.operation === 'uninstall')
       return createResult({ state: 'healthy' });
     return needs(
-      digests.every(Boolean) && before === after
+      packageDigests.every(Boolean) && !legacyDigest && before === after
         ? 'Grok Build plugins are installed. Native protection is unverified.'
         : 'Run safeword install --agents=grok-build in this project.',
     );
@@ -163,14 +172,25 @@ function writeSettings(config: string, after: string) {
   });
 }
 
+function retireLegacyExtension(
+  legacy: ReturnType<typeof profileAsset>,
+  digest: string | undefined,
+) {
+  if (!digest) return false;
+  legacy.remove();
+  return true;
+}
+
 function updateProfile(context: LifecycleContext, remove: boolean) {
-  const { packages, config, before, after, digests, fingerprint } = inspect(context);
+  const { packages, legacy, config, before, after, digests, legacyDigest, fingerprint } =
+    inspect(context);
   if (remove && fingerprint !== context.observation)
     return needs('Grok Build changed. Preview removal again.');
   const changed = remove
     ? digests.some(Boolean)
     : packages.map(pkg => pkg.install(pkg.source)).some(Boolean);
+  const retired = retireLegacyExtension(legacy, legacyDigest);
   if (before !== after) writeSettings(config, after);
   if (remove) for (const pkg of packages) pkg.remove();
-  return createResult({ state: changed || before !== after ? 'changed' : 'healthy' });
+  return createResult({ state: changed || retired || before !== after ? 'changed' : 'healthy' });
 }

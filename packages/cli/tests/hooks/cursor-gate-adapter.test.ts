@@ -269,8 +269,8 @@ describe('Cursor gate adapter helpers (T3DV1K)', () => {
       }
     });
 
-    it('identifies Cursor when the shared gate runs without a Grok runtime', () => {
-      const temporaryDirectory = mkdtempSync(nodePath.join(tmpdir(), 'cursor-gate-runtime-'));
+    it('identifies Grok when the shared gate runs without a declared runtime', () => {
+      const temporaryDirectory = mkdtempSync(nodePath.join(tmpdir(), 'grok-gate-default-runtime-'));
       const hookPath = nodePath.join(temporaryDirectory, 'runtime.ts');
       writeFileSync(
         hookPath,
@@ -290,7 +290,7 @@ describe('Cursor gate adapter helpers (T3DV1K)', () => {
           },
         });
 
-        expect(result).toEqual({ stdout: 'cursor', failed: false, timedOut: false });
+        expect(result).toEqual({ stdout: 'grok', failed: false, timedOut: false });
       } finally {
         if (previous === undefined) delete process.env.SAFEWORD_AGENT_RUNTIME;
         else process.env.SAFEWORD_AGENT_RUNTIME = previous;

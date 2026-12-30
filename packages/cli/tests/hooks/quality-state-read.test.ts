@@ -115,6 +115,18 @@ describe('readSessionState', () => {
     expect(state?.activeTicket).toBe('HISTORICAL-GROK');
   });
 
+  it('reads a historical Cursor-scoped state file for a raw Grok conversation id', () => {
+    process.env.SAFEWORD_AGENT_RUNTIME = 'grok';
+    writeFileSync(
+      stateFile('cursor-same-session'),
+      JSON.stringify({ activeTicket: 'HISTORICAL-RAW-GROK' }),
+    );
+
+    const state = readSessionState(context.projectDirectory, 'same-session');
+
+    expect(state?.activeTicket).toBe('HISTORICAL-RAW-GROK');
+  });
+
   it('maps raw Cursor conversation ids to the Cursor-scoped state file', () => {
     process.env.SAFEWORD_AGENT_RUNTIME = 'cursor';
     writeFileSync(stateFile('cursor-conversation'), JSON.stringify({ activeTicket: 'RAW' }));

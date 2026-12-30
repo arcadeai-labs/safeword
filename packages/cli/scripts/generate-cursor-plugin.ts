@@ -30,14 +30,14 @@ await publishFreshDirectory(nodePath.resolve(values.output), async output => {
     writeFileSync(nodePath.join(output, relative), `${JSON.stringify(value, undefined, 2)}\n`);
   };
   writeJson(CURSOR_PLUGIN_LAYOUT.manifest, {
-    name: 'safeword-cursor',
+    name: 'safeword-grok',
     version: VERSION,
     hooks: `./${CURSOR_PLUGIN_LAYOUT.hooks}`,
   });
   const manifest = values['grok-cli'] ? grokCliHookManifest() : cursorPluginHookManifest();
   writeFileSync(nodePath.join(output, CURSOR_PLUGIN_LAYOUT.hooks), manifest);
   writeJson('package.json', {
-    name: 'safeword-cursor-plugin',
+    name: 'safeword-grok-plugin',
     version: VERSION,
     type: 'module',
   });

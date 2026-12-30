@@ -21,6 +21,7 @@ import {
   LOC_THRESHOLD,
   projectMetaPaths,
   type QualityState,
+  readSessionState,
   resolveQualityStateIdentity,
 } from './lib/quality-state.ts';
 import { getTicketInfo } from './lib/active-ticket.ts';
@@ -104,13 +105,8 @@ const stateFile = getStateFilePath(projectDirectory, resolveQualityStateIdentity
 
 // Load or create state
 function loadState(): QualityState {
-  if (existsSync(stateFile)) {
-    try {
-      return JSON.parse(readFileSync(stateFile, 'utf8'));
-    } catch {
-      // Corrupted file — reinitialize
-    }
-  }
+  const existing = readSessionState(projectDirectory, resolveQualityStateIdentity(input));
+  if (existing) return existing;
   return {
     locSinceCommit: 0,
     lastCommitHash: '',

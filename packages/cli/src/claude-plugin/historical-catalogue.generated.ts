@@ -78,9 +78,9 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/post-tool-lint.ts':
         'a1779513108c3f0dc6296bb765752507c65f3ff9c29af35e1e28878ace079f06',
       '.safeword/hooks/post-tool-quality.ts':
-        '05d0fd301e49e7c415b468ef5a0c04e560cbb9bbcf144a2efe0c867c889c33f6',
+        'c322c444b18d264259fc2dfedc69149fe6fdf86e302f23d91c7217b4f9ff28cf',
       '.safeword/hooks/post-tool-skill-nudge.ts':
-        'd71158796facccdd5cbf7b64f460b36ebef0b92c41ee3a2f2a09625483e7af39',
+        'f4d019b562b3de9256ff1a7e206e38650a6d13297d1908e61a8868792756c872',
       '.safeword/hooks/post-tool-sync-learnings.ts':
         '3efcdfd1a515457bdc53b65bb76fe40e420e1afc2bec0073f38edf39e927a65b',
       '.safeword/hooks/post-tool-work-log.ts':
@@ -96,7 +96,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/pre-tool-stale-main.ts':
         '6a7c2d75a9955f661f620ee20f4210bec09fa206625d84363cd0376fc56fdf5d',
       '.safeword/hooks/prompt-questions.ts':
-        '14bd7e4e05564c02d719c10f61f25f080a547a698ce682805d3c4fd6882d2183',
+        '61b913c86c189773e36ecc4d414f2b0c62ce60de968561fc83fec07481b8af4a',
       '.safeword/hooks/prompt-retro-nudge.ts':
         '78353d6f47adb0ed9969e83b40429d5792a98789dff67ec0bc4d5a024b1da457',
       '.safeword/hooks/scenario-handoff.ts':
@@ -108,7 +108,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/session-cleanup-quality.ts':
         'cfabcc1d6b07b9423f497d32624e99824631131c3749ae1d1ff615b054d49e64',
       '.safeword/hooks/session-compact-context.ts':
-        'a4510b6f43d2cc83d62d05341f5b74f881a7d393375aa679fc89c7d9567ee105',
+        '19573a751faf2495d69ecdebf8ebc503cc4c5a5a9fdec65ad6cf0b040b782496',
       '.safeword/hooks/session-dependency-readiness.ts':
         'c788a1b7719602fd328cc9560dcc215e4cd5263b761f8a57c631d049e0b992e1',
       '.safeword/hooks/session-safeword-context.ts':

@@ -71,7 +71,7 @@ function detectRuntime(
     nonEmptyString(input.conversation_id) !== null ||
     nonEmptyString(input.generation_id) !== null
   ) {
-    return 'cursor';
+    return 'grok';
   }
   if (nonEmptyString(input.turn_id) !== null) {
     return 'codex';
@@ -178,11 +178,11 @@ export function resolveRunIdentity(
   };
 }
 
-/** Cursor-plugin hooks serve Cursor Cloud and Grok Build; Grok sets the env first. */
+/** Shared plugin hooks serve current Grok Build sessions; historical cursor env still reads. */
 export function cursorPluginRuntime(
   env: Record<string, string | undefined> = process.env,
 ): 'cursor' | 'grok' {
-  return env[RUNTIME_ENV] === 'grok' ? 'grok' : 'cursor';
+  return env[RUNTIME_ENV] === 'cursor' ? 'cursor' : 'grok';
 }
 
 export function getRunStorageKey(identity: RunIdentity | null | undefined): string | null {

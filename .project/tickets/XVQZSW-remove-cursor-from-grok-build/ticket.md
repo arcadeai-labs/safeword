@@ -1,0 +1,48 @@
+---
+id: XVQZSW
+slug: remove-cursor-from-grok-build
+type: task
+phase: intake
+status: in_progress
+created: 2026-12-29T01:31:48.994Z
+last_modified: 2026-12-29T01:31:48.994Z
+---
+
+# Stop calling Grok Build sessions Cursor
+
+**Goal:** Treat local and cloud Grok Build sessions as Grok, rename Safeword-owned Cursor delivery names, and keep host-required .cursor paths plus historical cursor receipts
+
+**Why:** Cursor is now Grok Build, but Safeword still stamps Cloud as cursor and ships Grok through Cursor plugin names
+
+## Scope
+
+- Stamp local and cloud Grok Build sessions as `grok`.
+- Rename Safeword-owned Cursor delivery names that Grok users see: plugin name, source paths, and host-release keys.
+- Keep reading historical `cursor` stamps and in-flight Cursor-prefixed session state.
+- Keep host-required Grok Build paths that still use the Cursor name: `.cursor-plugin/plugin.json`, `.cursor/hooks.json`, `.cursor/environment.json`, and `${CURSOR_PLUGIN_ROOT}`.
+
+## Out of Scope
+
+- Rewriting historical receipts that already say `cursor`.
+- Changing Grok Build host contracts that still require `.cursor` paths.
+- Paid live Harbor trials.
+- Mass-renaming every internal test helper that still says cursor.
+
+## Done When
+
+- A current Grok Build local or cloud hook session resolves as runtime `grok`.
+- Review stamps for current Grok sessions record `grok`.
+- Historical `cursor` stamps still count for a current Grok session.
+- Safeword's Grok plugin is no longer named `safeword-cursor`.
+- Host-required `.cursor` paths still install where Grok Build reads them.
+
+## Tests
+
+- `packages/cli/tests/hooks/run-identity.test.ts`, `packages/cli/tests/hooks/cursor-gate-adapter.test.ts`, `packages/cli/tests/hooks/quality-state-read.test.ts`, `packages/cli/tests/cli-protocol/review-wiring.test.ts`, `packages/cli/tests/lifecycle/profile-only.test.ts`
+
+## Work Log
+
+<!-- Progress history, not part of the accepted contract: record scope, Out of Scope, Done When, decisions, and inline task Tests above; log failed attempts and bug root causes below so retries do not loop. -->
+
+- 2026-12-29T01:31:48.994Z Started: Created ticket XVQZSW
+- 2026-12-29T01:42:00.000Z Current Grok local and cloud sessions now stamp `grok` when the runtime env is unset; explicit historical `cursor` still reads. Shared gate reads also pick up in-flight `cursor-` session state. The Grok plugin is now `safeword-grok`, install retires leftover `safeword-cursor`, and host-release keys are `grokCli`/`grokIde`. Host-required `.cursor-plugin` and `.cursor` paths stay. Source directories `cursor-plugin`, `hooks/cursor`, and `/tmp/safeword-cursor-*` stashes are still named for Cursor. Identity, gate, quality-state, review-wiring, and profile-only tests passed. Ticket stays in intake.

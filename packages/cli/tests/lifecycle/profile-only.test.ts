@@ -148,7 +148,7 @@ it.each(['antigravity', 'grok-build', 'opencode'] as const)(
       antigravity: ['.gemini/config/plugins/safeword/plugin.json'],
       'grok-build': [
         'grok/plugins/safeword/plugin.json',
-        'grok/plugins/safeword-cursor/.cursor-plugin/plugin.json',
+        'grok/plugins/safeword-grok/.cursor-plugin/plugin.json',
       ],
       opencode: ['open/safeword/opencode-v2-plugin/index.js'],
     };
@@ -298,7 +298,7 @@ it('checks Grok Build planning against the installed plugin without a project sk
   mkdirSync(ticket, { recursive: true });
   writeFileSync(nodePath.join(ticket, 'ticket.md'), '---\nid: PLN123\n---\n');
   expect(existsSync(nodePath.join(a, '.safeword/skills'))).toBe(false);
-  const plugin = nodePath.join(home, 'grok/plugins/safeword-cursor');
+  const plugin = nodePath.join(home, 'grok/plugins/safeword-grok');
   const runtime = nodePath.join(plugin, 'runtime/cli.js');
   const check = () =>
     spawnSync(

@@ -31,7 +31,7 @@ function binding(profile: string, project: string, pkg: string) {
     schema_version: 1,
     machine: hostname(),
     runtime: 'CLI',
-    version: targets.cursorCli.version,
+    version: targets.grokCli.version,
     profile: realpathSync(profile),
     project: realpathSync(project),
     package: realpathSync(pkg),
@@ -160,7 +160,7 @@ function grokStartup(event: { session_id: string; cwd: string }, pkg: string): S
   // Grok supplies session and origin. Only the engineering launcher probes the build.
   const { GROK_PLUGIN_ROOT, GROK_SESSION_ID, GROK_WORKSPACE_ROOT } = process.env;
   if (
-    process.env.SAFEWORD_GROK_LAUNCH_VERSION !== targets.cursorCli.version ||
+    process.env.SAFEWORD_GROK_LAUNCH_VERSION !== targets.grokCli.version ||
     !GROK_PLUGIN_ROOT ||
     realpathSync(GROK_PLUGIN_ROOT) !== realpathSync(pkg) ||
     !GROK_SESSION_ID ||
@@ -181,10 +181,7 @@ function grokStartup(event: { session_id: string; cwd: string }, pkg: string): S
 function startupSession(raw: string, pkg: string): Startup | undefined {
   const event = JSON.parse(raw);
   if (event?.hook_event_name === 'SessionStart') return grokStartup(event, pkg);
-  if (
-    event?.cursor_version !== targets.cursorCli.version ||
-    event.hook_event_name !== 'sessionStart'
-  )
+  if (event?.cursor_version !== targets.grokCli.version || event.hook_event_name !== 'sessionStart')
     return undefined;
   const session = event.conversation_id ?? event.session_id;
   const workspace = singleWorkspace(event.workspace_roots);

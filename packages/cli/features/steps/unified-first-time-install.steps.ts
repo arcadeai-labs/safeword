@@ -700,12 +700,12 @@ When(
 
 function assertGrokProfile(world: UnifiedInstallWorld) {
   const profile = nodePath.join(requiredValue(world.fixtureRoot, 'fixture root'), '.grok');
-  for (const manifest of ['safeword/plugin.json', 'safeword-cursor/.cursor-plugin/plugin.json']) {
+  for (const manifest of ['safeword/plugin.json', 'safeword-grok/.cursor-plugin/plugin.json']) {
     assert.ok(existsSync(nodePath.join(profile, 'plugins', manifest)), manifest);
   }
   const settings = readFileSync(nodePath.join(profile, 'config.toml'), 'utf8');
   assert.match(settings, /"safeword"/u);
-  assert.match(settings, /"safeword-cursor"/u);
+  assert.match(settings, /"safeword-grok"/u);
 }
 
 Then(

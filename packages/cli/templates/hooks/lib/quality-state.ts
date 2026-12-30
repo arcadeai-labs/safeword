@@ -308,6 +308,9 @@ function readableStateFilePaths(
     }
     return [primary];
   }
+  if (process.env.SAFEWORD_AGENT_RUNTIME === 'grok' && sessionId.trim().length > 0) {
+    return [primary, sessionStatePathForKey(projectDirectory, `cursor-${sessionId}`)];
+  }
   return [primary];
 }
 
@@ -352,9 +355,12 @@ export function updateSessionState(
   try {
     mkdirSync(nodePath.dirname(stateFile), { recursive: true });
     let parsed: unknown = {};
-    if (existsSync(stateFile)) {
+    const sourceFile = readableStateFilePaths(projectDirectory, sessionId).find(path =>
+      existsSync(path),
+    );
+    if (sourceFile) {
       try {
-        parsed = JSON.parse(readFileSync(stateFile, 'utf8'));
+        parsed = JSON.parse(readFileSync(sourceFile, 'utf8'));
       } catch {
         // Recover to an empty root and replace it below.
       }
@@ -475,7 +481,10 @@ export function recordFailure(
   if (sessionId && (typeof sessionId !== 'string' || sessionId.trim().length > 0)) {
     const stateFile = getStateFilePath(projectDirectory, sessionId);
     try {
-      const state = JSON.parse(readFileSync(stateFile, 'utf8'));
+      const sourceFile =
+        readableStateFilePaths(projectDirectory, sessionId).find(path => existsSync(path)) ??
+        stateFile;
+      const state = JSON.parse(readFileSync(sourceFile, 'utf8'));
       const failures: FailureEntry[] = state.recentFailures ?? [];
       // Per-pattern dedup: keep entries for other patterns, then append this
       // one with a fresh timestamp. Bounds the array by distinct pattern
