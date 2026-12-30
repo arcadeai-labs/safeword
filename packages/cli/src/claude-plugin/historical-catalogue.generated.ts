@@ -116,7 +116,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/session-version.ts':
         '86dcaa6afab2b74c42328b6fccc974c9eec8d7faba8cdf4086c8d464aa1828a1',
       '.safeword/hooks/stop-quality.ts':
-        'e490b06e3ff84fee9f7cf3c88ce618ad7d1adff14eb0eb1570e8d685ae90499d',
+        '3183845c4b9976187a90a315ab5fec9a4549b3ed5987f5753cb11cb9f7c1f748',
       '.safeword/hooks/stop-retro-filing.ts':
         'e9c1d905b4f394d04a97e6892a8f8ecb9c44d067c31c86a39590c2e5b450c05a',
       '.safeword/hooks/stop-retro.ts':

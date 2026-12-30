@@ -118,7 +118,7 @@ it('requires a separate profile-wide confirmation and leaves both projects untou
   expect(installed()).toBe(true);
   expect(run(a, ...args, '--yes', '--plan', preview.data.plan.id).state).toBe('changed');
   expect(installed()).toBe(false);
-  expect(run(b, 'codex', 'bootstrap').data.reason).toBe('not-selected');
+  expect(run(b, 'codex', 'status').data.plugin.installed).toBe(false);
   for (const cwd of [a, b]) expect(selected(cwd).installAgents).toBe('codex');
 });
 it('keeps other selected agents and settings in the same checkout', () => {

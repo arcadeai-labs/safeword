@@ -20,7 +20,7 @@ import {
 
 const SAFEWORD_ROOT = nodePath.resolve(import.meta.dirname, '../../../..');
 const STOP_QUALITY = nodePath.join(SAFEWORD_ROOT, '.safeword/hooks/stop-quality.ts');
-const CODEX_STOP = nodePath.join(SAFEWORD_ROOT, '.safeword/hooks/codex/stop.ts');
+const CODEX_STOP = nodePath.resolve(import.meta.dirname, '../../templates/hooks/codex/stop.ts');
 const CURSOR_STOP = nodePath.join(SAFEWORD_ROOT, '.safeword/hooks/cursor/stop.ts');
 const ADVICE_MARKER = 'TypeScript errors reported by the configs covering your changes';
 

@@ -213,6 +213,12 @@ checkUsageLimit(lines);
 const ticketInfo = getCurrentTicketInfo(stateIdentity);
 const currentPhase = ticketInfo.phase;
 const sessionState = readSessionState(projectDir, stateIdentity);
+const hadTurnEdit = sessionState?.editedSinceLastStop === true;
+if (hadTurnEdit) {
+  updateSessionState(projectDir, stateIdentity, state => {
+    delete state.editedSinceLastStop;
+  });
+}
 
 // Artifact gates are phase/state-driven, not edit-activity-driven.
 checkCumulativeArtifacts(ticketInfo);
@@ -425,13 +431,6 @@ if (currentPhase === 'done') {
   }
 
   process.exit(0);
-}
-
-const hadTurnEdit = sessionState?.editedSinceLastStop === true;
-if (hadTurnEdit) {
-  updateSessionState(projectDir, stateIdentity, state => {
-    delete state.editedSinceLastStop;
-  });
 }
 
 if (stopHookActive || !hadTurnEdit) {
