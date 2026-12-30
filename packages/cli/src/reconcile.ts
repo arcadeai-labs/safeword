@@ -1461,7 +1461,10 @@ function isOwnedRerenderLine(
   expectedLine: string | undefined,
   definition: ResolvedTextPatch,
 ): boolean {
-  return line === expectedLine || definition.rerenderOwnedLinePattern?.test(line) === true;
+  return (
+    line === expectedLine ||
+    (expectedLine !== undefined && definition.rerenderOwnedLinePattern?.test(line) === true)
+  );
 }
 
 /**
@@ -1481,6 +1484,10 @@ function stripRerenderBlock(content: string, definition: ResolvedTextPatch): str
   let expected = 0;
   while (endIndex + 1 < lines.length) {
     const nextLine = lines[endIndex + 1] ?? '';
+    if (definition.rerenderRetiredLinePattern?.test(nextLine) === true) {
+      endIndex += 1;
+      continue;
+    }
     const expectedLine = blockLines[expected];
     if (!isOwnedRerenderLine(nextLine, expectedLine, definition)) break;
     endIndex += 1;

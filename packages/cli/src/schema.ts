@@ -164,6 +164,9 @@ export interface TextPatchDefinition {
   // this when ctx changes can replace (rather than only append) body lines, so
   // stale variants can still be removed without consuming following user lines.
   rerenderOwnedLinePattern?: RegExp;
+  // Optional recognizer for Safeword-owned lines retired from a shrunk block,
+  // consumed during rerender/unpatch without advancing the expected-line cursor.
+  rerenderRetiredLinePattern?: RegExp;
 }
 
 export interface ContractDefinition {
@@ -1549,9 +1552,16 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
       // line is still claimed by the exact in-order match.
       // eslint-disable-next-line security/detect-non-literal-regexp -- derived only from the source-controlled constant above
       rerenderOwnedLinePattern: new RegExp(
-        `^(?:${[...SAFEWORD_TRANSIENT_PATHS, ...RETIRED_TRANSIENT_PATHS]
-          .map(path => path.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`))
-          .join('|')})$`,
+        `^(?:${SAFEWORD_TRANSIENT_PATHS.map(path =>
+          path.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`),
+        ).join('|')})$`,
+        'u',
+      ),
+      // eslint-disable-next-line security/detect-non-literal-regexp -- derived only from the source-controlled constant above
+      rerenderRetiredLinePattern: new RegExp(
+        `^(?:${RETIRED_TRANSIENT_PATHS.map(path =>
+          path.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`),
+        ).join('|')})$`,
         'u',
       ),
       marker: '# Safeword - Local cache and transient state',
