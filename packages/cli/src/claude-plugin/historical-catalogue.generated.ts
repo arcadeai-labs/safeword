@@ -10,19 +10,19 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/audit/SKILL.md':
         '6c490ec887d494737febf34bf58b78cc3b06aeba8a34519fc4b8e898b2e7ec03',
       '.claude/skills/bdd/DISCOVERY.md':
-        'f7eaa16fec8943ad419e97364f60ffece3d9c7fd448a20192b06ab6f2406f965',
+        'f11fd98665062196f6a88a267dd9c5cc60aaaa6b2f4d44eb5d1339ef0aea95ec',
       '.claude/skills/bdd/DONE.md':
         'bef2813c257d1584c3e2f9d5a9545a6d52ac04f3705faef889d33bc550fa7786',
       '.claude/skills/bdd/PLAN_EXECUTION.md':
-        'd0bfc639940cf9f2d6bb3e64c75d7ad41f1b6f22b8a207f45a72d91d907ad8d3',
+        '6e6c9ac030af9af21f9db8b3bfdcc3fc8ff24dedaa6af6d0d175b67da4bd783d',
       '.claude/skills/bdd/PLAN_IMPLEMENTATION.md':
-        '98f3aea43e43e866f9f67d259f4d83944ac7b3a9627a4d0b7a339c5a490a6eef',
+        '74b5af05a29e33b2ced69d237976aa129c013abc77c941e19290abafabf7e83a',
       '.claude/skills/bdd/SCENARIO_GATE.md':
-        'e0c846d2de67e6db258549d05a034f82326dc455c8ebbf9f2a31c22d76cc8be9',
+        'd9eca81d7af97d727d2f579a5f1dff25fc1e34bccdd738720431680ae403bc3c',
       '.claude/skills/bdd/SCENARIOS.md':
         '3c9ae9aa12902cff9be68d1414bc215cb2b9f9ffec068c1921e9e77d06e700e5',
       '.claude/skills/bdd/SKILL.md':
-        '7bafd711b1c4652b5c7ac89daa44f1b3dc76d49bc47092538d42ba1d8d2792ca',
+        '45cabaaa40b27637e9e3a14afeb320587c8a5d846c8b5df76548a7722901f392',
       '.claude/skills/bdd/SPLITTING.md':
         'f6ef378b65c237aa0d6dc979bd01742e7d349b1ef59b24b2ffda5296ba61d26c',
       '.claude/skills/bdd/TDD.md':
@@ -66,7 +66,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/review-spec/SKILL.md':
         '2836d12a9d80cb2ace5960d531c691069f1f1906fa8cdf74e537a1b98b37c06c',
       '.claude/skills/spike/SKILL.md':
-        '905aab56037ad5a258bafa91cb2ebf05cff1acffbc9e1fd6f7a1f27230672f37',
+        'd490fa0c8fa7d0472e8d2880fe449fa6152a6d0689f7da51463c1e7392ea1392',
       '.claude/skills/testing/SKILL.md':
         '46e4ecd90d7aa7f3085f93c44b594c1cd973c290697ed964ab371a6f701642e4',
       '.claude/skills/verify/SKILL.md':
@@ -103,8 +103,6 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
         'a4510b6f43d2cc83d62d05341f5b74f881a7d393375aa679fc89c7d9567ee105',
       '.safeword/hooks/session-safeword-context.ts':
         '0c54231000694c482d4b2c92fa1bf55f4c6211910c310f2d29836cdb61719937',
-      '.safeword/hooks/session-version.ts':
-        '86dcaa6afab2b74c42328b6fccc974c9eec8d7faba8cdf4086c8d464aa1828a1',
       '.safeword/hooks/stop-quality.ts':
         '1dccd218cb445cb2bb8fe8c8db9a3c9c40335bbba56893d30ac945e75339c03a',
       '.safeword/hooks/stop-retro-filing.ts':
@@ -117,7 +115,6 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
         '98ed934c8e5cef5e3f94332b56968c980fde50fc79603e4dfe80ecaca49d77c0',
         '83138a5df5610b37cb9dfd291b69fada684446e4dbdda0ddbab5a7e1dbf7c1ff',
         '9dc99ba11055242f20b4f3c8944a382c2506931dcbdb6f99d97668b0afd70007',
-        '9ecd49f0d9143ba458f3db192dbe811184c6666ea3e74f9bf1d34d310dd0ba33',
         'd3086b18bd08c1fc5779951d6d2162bf15ca2ccfc9ac689b7f38007bf27a1bc8',
       ],
       UserPromptSubmit: [

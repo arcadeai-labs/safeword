@@ -18,7 +18,6 @@ const intended = [
     'bun',
     ' --agent=claude',
   ],
-  ['session.version-advice', 'session-version.ts', 'synchronous', undefined, 'bun', ''],
   ['session.compact-context', 'session-compact-context.ts', 'synchronous', 'compact', 'bun', ''],
 ] as const;
 function rows(current: RegistrationReport, id?: string) {
@@ -75,9 +74,9 @@ it.each([
     "hook.command = hook.command.replace(' --agent=claude', '');",
   ],
   ['condition', 'session.standing-context', "hook.if = 'Bash(never *)';"],
-  ['execution', 'session.version-advice', 'hook.async = true;'],
+  ['execution', 'session.dependencies', 'hook.async = true;'],
   ['rewake', 'session.auto-upgrade', 'delete hook.asyncRewake;'],
-  ['bypass', 'session.version-advice', "hook.command = 'true';"],
+  ['bypass', 'session.dependencies', "hook.command = 'true';"],
 ])('rejects actual session %s drift and restores exact adoption', (_name, id, edit) => {
   const { root, report } = registrationFixture('source');
   const path = nodePath.join(root, 'packages/cli/src/templates/config.ts');

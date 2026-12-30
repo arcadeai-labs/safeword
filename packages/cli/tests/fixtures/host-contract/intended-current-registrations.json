@@ -5,7 +5,6 @@
       { "target": "session-bun-check.sh", "interpreter": "bash" },
       { "target": "session-auto-upgrade.ts", "execution": "async-rewake" },
       { "target": "session-safeword-context.ts --agent=claude" },
-      { "target": "session-version.ts" },
       { "target": "session-compact-context.ts", "matcher": "compact" }
     ],
     "UserPromptSubmit": [

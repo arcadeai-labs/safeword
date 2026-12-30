@@ -123,7 +123,6 @@ export const SHARED_BEHAVIOR_BINDINGS: SharedBehaviorBinding[] = [
     [
       ['session.runtime-readiness', 'hooks/session-bun-check.sh', claudeHook],
       ['session.standing-context', 'hooks/session-safeword-context.ts', projectStartup],
-      ['session.version-advice', 'hooks/session-version.ts', claudeHook],
       ['session.compact-context', 'hooks/session-compact-context.ts', claudeHook],
     ] as const
   ).map(([id, owner, scope]) => ({

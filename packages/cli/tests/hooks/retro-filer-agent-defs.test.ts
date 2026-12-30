@@ -38,7 +38,7 @@ describe('filer ack procedure in shipped prompts (GH644A)', () => {
     'utf8',
   );
   const guideText = readFileSync(
-    nodePath.resolve(import.meta.dirname, '../../templates/guides/self-report-filing.md'),
+    nodePath.resolve(import.meta.dirname, '../../templates/guides/retro.md'),
     'utf8',
   );
 
@@ -113,7 +113,7 @@ describe('canonical spool dedupe contract (#1031)', () => {
   const mdText = readFileSync(nodePath.join(AGENTS_DIR, 'safeword-retro-filer.md'), 'utf8');
   const codexText = readFileSync(nodePath.join(PLUGIN_SKILLS_DIR, 'retro-filer/SKILL.md'), 'utf8');
   const guideText = readFileSync(
-    nodePath.resolve(import.meta.dirname, '../../templates/guides/self-report-filing.md'),
+    nodePath.resolve(import.meta.dirname, '../../templates/guides/retro.md'),
     'utf8',
   );
 

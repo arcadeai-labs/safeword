@@ -24,7 +24,6 @@ function projectType(over: Partial<ProjectType>): ProjectType {
     existingFormatter: false,
     existingPrettierConfig: false,
     existingEslintConfig: undefined,
-    legacyEslint: false,
     existingRuffConfig: undefined,
     existingMypyConfig: false,
     existingImportLinterConfig: false,

@@ -176,15 +176,16 @@ describe('session-level hooks follow the session pointer (#5467)', () => {
   });
 
   it('a SessionStart hook reports the edited repository after the session returns', () => {
-    writeFileSync(nodePath.join(repoB, '.safeword', 'version'), '9.9.9-edited\n');
+    writeFileSync(nodePath.join(repoB, 'package.json'), '{"name":"repo-b"}\n');
+    writeFileSync(nodePath.join(repoB, 'bun.lock'), '');
 
-    const result = runHook('session-version.ts', launch, {
+    const result = runHook('session-dependency-readiness.ts', launch, {
       session_id: sessionId,
       hook_event_name: 'SessionStart',
       cwd: launch,
     });
 
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain('v9.9.9-edited');
+    expect(result.stdout).toContain('bun ci');
   });
 });

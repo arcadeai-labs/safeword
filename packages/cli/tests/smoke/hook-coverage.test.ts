@@ -37,7 +37,6 @@ const EXEMPT_HOOKS: Record<string, string> = {
   'session-safeword-context.ts': SESSION_STARTUP,
   'session-codex-start.ts': SESSION_STARTUP,
   'session-cursor-auto-upgrade.ts': SESSION_STARTUP,
-  'session-version.ts': SESSION_STARTUP,
   'session-compact-context.ts': SESSION_STARTUP,
   'session-auto-upgrade.ts': SESSION_STARTUP,
   'session-cleanup-quality.ts': SESSION_STARTUP,
