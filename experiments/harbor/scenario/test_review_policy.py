@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from scenario.protocol import verdict
 from scenario.review_policy import configure, gates
+from scenario.run import native_review_policy
 
 
 class ReviewPolicyTest(unittest.TestCase):
@@ -74,3 +75,30 @@ class ReviewPolicyTest(unittest.TestCase):
                         result["outcome"] == "passed",
                         expected == "specialist_then_human",
                     )
+
+    def test_native_review_policy_detects_specialist_only_current_bundles(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for name, hook_bytes, expected in (
+                (
+                    "legacy.tar",
+                    b"// legacy two-review hook\n",
+                    {},
+                ),
+                (
+                    "specialist-first.tar",
+                    b"if (!specialistClearedBeforeGeneral()) deny();\n",
+                    {"policy": "specialist-first", "native": True},
+                ),
+                (
+                    "specialist-only.tar",
+                    b"const enteringReview = feature && exitedPhase === 'define-behavior';\n",
+                    {"policy": "specialist-only", "native": True},
+                ),
+            ):
+                bundle = root / name
+                with tarfile.open(bundle, "w") as archive:
+                    entry = tarfile.TarInfo("plugin/runtime/hooks/pre-tool-quality.ts")
+                    entry.size = len(hook_bytes)
+                    archive.addfile(entry, io.BytesIO(hook_bytes))
+                self.assertEqual(native_review_policy(bundle), expected)

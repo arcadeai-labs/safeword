@@ -90,6 +90,27 @@ describe('reviewer-scoped environment', () => {
     expect(environment).toEqual({ OPENAI_API_KEY: 'openai', CODEX_HOME: '/codex' });
   });
 
+  it('preserves CLAUDE_FORCE_OAUTH and strips blank ANTHROPIC_API_KEY for Claude OAuth reviews', () => {
+    const environment = reviewerEnvironment('claude', {
+      ANTHROPIC_API_KEY: '',
+      CLAUDE_CODE_OAUTH_TOKEN: 'claude-oauth',
+      CLAUDE_FORCE_OAUTH: '1',
+      CLAUDE_CONFIG_DIR: '/tmp/intake-claude',
+    });
+
+    expect(environment).toEqual({
+      CLAUDE_CODE_OAUTH_TOKEN: 'claude-oauth',
+      CLAUDE_FORCE_OAUTH: '1',
+      CLAUDE_CONFIG_DIR: '/tmp/intake-claude',
+    });
+    expect(
+      reviewerEnvironment('codex', {
+        OPENAI_API_KEY: 'openai',
+        CLAUDE_FORCE_OAUTH: '1',
+      }),
+    ).toEqual({ OPENAI_API_KEY: 'openai' });
+  });
+
   it('gives OpenCode only its vendor inputs and a deny-by-default execution profile', () => {
     const environment = reviewerEnvironment('opencode', {
       PATH: '/bin',

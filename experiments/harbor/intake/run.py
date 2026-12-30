@@ -243,6 +243,92 @@ def package_antigravity_plugin(repo: Path, sha: str, bundle: Path) -> None:
                     tar.addfile(info)
 
 
+def package_candidate_plugins(repo: Path, sha: str, bundle: Path) -> None:
+    """Build candidate Claude and Codex plugins from packages/cli at sha into bundle.tar."""
+    with TemporaryDirectory(prefix="harbor-candidate-plugins-") as temp:
+        root = Path(temp)
+        checkout = root / "checkout"
+        checkout.mkdir()
+        with subprocess.Popen(
+            [
+                "git",
+                "archive",
+                sha,
+                "package.json",
+                ".prettierrc",
+                ".claude-plugin/marketplace.json",
+                ".agents/plugins/marketplace.json",
+                "plugin/README.md",
+                "packages/cli",
+            ],
+            cwd=repo,
+            stdout=subprocess.PIPE,
+        ) as archive:
+            assert archive.stdout is not None
+            with tarfile.open(fileobj=archive.stdout, mode="r|*") as stream:
+                stream.extractall(checkout, filter="data")
+            if archive.wait() != 0:
+                raise RuntimeError(f"Could not archive candidate source from {sha}")
+        for rel in ("node_modules", "packages/cli/node_modules"):
+            source = repo / rel
+            target = checkout / rel
+            if source.exists() and not target.exists():
+                target.symlink_to(source)
+        cli_dir = checkout / "packages/cli"
+        dev = str(repo / "scripts/dev")
+        claude_out = root / "claude-plugin"
+        codex_out = root / "codex-plugin"
+        claude_out.mkdir()
+        shutil.copyfile(checkout / "plugin/README.md", claude_out / "README.md")
+        subprocess.run(
+            [dev, "bun", "scripts/generate-claude-plugin.ts", "--candidate"],
+            cwd=cli_dir,
+            env={
+                **os.environ,
+                "SAFEWORD_CLAUDE_GENERATED_PLUGIN_ROOT": str(claude_out),
+            },
+            check=True,
+        )
+        subprocess.run(
+            [
+                dev,
+                "bun",
+                "scripts/generate-codex-plugin.ts",
+                "--candidate",
+                str(codex_out),
+            ],
+            cwd=cli_dir,
+            check=True,
+        )
+        with tarfile.open(bundle, "w") as tar:
+            for rel_manifest in (
+                ".claude-plugin/marketplace.json",
+                ".agents/plugins/marketplace.json",
+            ):
+                src = checkout / rel_manifest
+                info = tar.gettarinfo(str(src), arcname=rel_manifest)
+                info.uid = info.gid = 0
+                info.uname = info.gname = ""
+                info.mtime = 0
+                with src.open("rb") as data:
+                    tar.addfile(info, data)
+            for src_root, prefix in (
+                (claude_out, "plugin"),
+                (codex_out, "packages/cli/codex-plugin"),
+            ):
+                for item in sorted(src_root.rglob("*")):
+                    rel_path = item.relative_to(src_root).as_posix()
+                    info = tar.gettarinfo(str(item), arcname=f"{prefix}/{rel_path}")
+                    info.uid = info.gid = 0
+                    info.uname = info.gname = ""
+                    info.mtime = 0
+                    if item.is_file():
+                        with item.open("rb") as data:
+                            tar.addfile(info, data)
+                    else:
+                        tar.addfile(info)
+
+
 def prepare(directory: Path, comparison: Path, revision: str, task: str) -> None:
     directory.parent.mkdir(parents=True, exist_ok=True)
     if directory.exists():
@@ -258,13 +344,16 @@ def prepare(directory: Path, comparison: Path, revision: str, task: str) -> None
         snapshot: ComparisonSnapshot = document(stage / "comparison.json")
         materialize_fixture(snapshot, stage / "fixture", task)
         bundle = stage / "bundle.tar"
-        with bundle.open("wb") as archive:
-            subprocess.run(
-                ["git", "archive", sha, *BUNDLE_PATHS],
-                cwd=repo,
-                stdout=archive,
-                check=True,
-            )
+        if os.getenv("SAFEWORD_EVAL_CANDIDATE_PLUGINS") == "1":
+            package_candidate_plugins(Path(repo), sha, bundle)
+        else:
+            with bundle.open("wb") as archive:
+                subprocess.run(
+                    ["git", "archive", sha, *BUNDLE_PATHS],
+                    cwd=repo,
+                    stdout=archive,
+                    check=True,
+                )
         if "antigravity" in snapshot["models"]:
             package_antigravity_plugin(Path(repo), sha, bundle)
         with bundle.open("rb") as stream:
@@ -321,8 +410,12 @@ def launch(
         expected_fixture = PAIRED_TASKS[policy]
         if document(directory / "build.json")["fixture"] != expected_fixture:
             raise ValueError(f"{policy} requires the {expected_fixture} fixture")
-    if not document(answer_key).get(policy) and not (
-        os.getenv("SAFEWORD_EVAL_DECISIONS") == "1" and decision_policy(policy)
+    if (
+        agent == "intake.agent:IntakeAgent"
+        and not document(answer_key).get(policy)
+        and not (
+            os.getenv("SAFEWORD_EVAL_DECISIONS") == "1" and decision_policy(policy)
+        )
     ):
         raise ValueError(f"Missing answer key for {policy}")
     env = dict(
