@@ -1,4 +1,8 @@
+import nodePath from 'node:path';
+
 import { type Document, isAlias, isScalar, parseDocument } from 'yaml';
+
+import { collectExecutableFeatureFiles, featureSourceFileName } from './feature-source.js';
 
 /** Decode ticket YAML while preserving opaque IDs that resemble numeric scalars. */
 export function parseTicketMetadata(content: string): {
@@ -46,4 +50,32 @@ export function ticketAnchor(entry: unknown): { phase: string; path: string } | 
   const pair = fields[0];
   if (!pair || fields.length !== 1 || typeof pair[1] !== 'string') return;
   return { phase: pair[0], path: pair[1] };
+}
+
+const ticketArtifacts = new Map([
+  ['define-behavior', 'spec.md'],
+  ['scenario-gate', 'test-definitions.md'],
+  ['plan-implementation', 'test-definitions.md'],
+  ['plan-execution', 'impl-plan.md'],
+  ['implement', 'execution-plan.md'],
+  ['verify', 'test-definitions.md'],
+  ['done', 'verify.md'],
+]);
+
+// Older tickets can still link to their evidence. Reading those links must
+// neither require new ones nor let another ticket's files count as progress.
+export function ownsTicketLink(
+  root: string,
+  directory: string,
+  { phase, path }: { phase: string; path: string },
+): boolean {
+  const folder = directory.split(nodePath.sep).join('/');
+  const artifact = ticketArtifacts.get(phase);
+  if (artifact && path === `${folder}/${artifact}`) return true;
+  if (phase !== 'scenario-gate' && phase !== 'plan-implementation') return false;
+  if (!path.endsWith('.feature') || path.startsWith('../')) return false;
+  const name = featureSourceFileName(root, nodePath.basename(directory));
+  return collectExecutableFeatureFiles(root, name).some(
+    file => nodePath.relative(root, file).split(nodePath.sep).join('/') === path,
+  );
 }

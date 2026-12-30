@@ -345,7 +345,7 @@
       ],
       [
         "packages/cli/tests/hooks/closeout-session-binding.test.ts",
-        "rejects missing host proof, foreign profiles, and repository mismatches"
+        "consumes and rejects expired or malformed bindings"
       ],
       [
         "packages/cli/tests/closeout-cleanup.test.ts",

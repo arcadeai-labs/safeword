@@ -19,7 +19,7 @@ import { SAFEWORD_SCHEMA } from '../src/schema.js';
 import { createProjectContext } from '../src/utils/context.js';
 import { createTemporaryDirectory, initGitRepo, removeTemporaryDirectory } from './helpers.js';
 
-const NAMESPACE_DIRECTORIES = ['learnings', 'tickets', 'tickets/completed', 'tmp'];
+const NAMESPACE_DIRECTORIES = ['tickets', 'tickets/completed', 'tmp'];
 
 // The transient patterns the per-root .gitignore must carry, leading-slash-anchored
 // so they match only the namespace-root file (not e.g. tickets/.../re-entry.md).
@@ -30,7 +30,6 @@ const ANCHORED_TRANSIENT_PATTERNS = [
   '/skill-invocations.log.approval-fence',
   '/skill-invocations.log.approval-lock',
   '/re-entry.md',
-  '/dependency-readiness.json',
   '/closeout-session-binding*.json',
 ];
 
@@ -143,7 +142,6 @@ describe('reconcile scaffolds at the resolved namespace root (N9S5XG)', () => {
 
     for (const piece of [
       'tickets/completed',
-      'learnings',
       'tmp',
       'principles.md',
       'glossary.md',
@@ -363,44 +361,6 @@ describe('reconcile scaffolds at the resolved namespace root (N9S5XG)', () => {
     if (existsSync(rootGitignore)) {
       expect(readFileSync(rootGitignore, 'utf8')).not.toContain('(auto-managed)');
     }
-  });
-
-  // Issue #273 Facet 2: the generated owned-paths module drives which files the
-  // auto-upgrade hook stages. A custom root must appear there, or its scaffolded
-  // files surface as untracked churn and block the clean-tree gate on upgrade.
-  it('TB1.AC4.configured_root_listed_in_owned_paths_module', async () => {
-    mkdirSync(nodePath.join(cwd, '.safeword'), { recursive: true });
-    writeFileSync(
-      nodePath.join(cwd, '.safeword', 'config.json'),
-      JSON.stringify({ paths: { projectRoot: 'team-ns' } }),
-    );
-
-    await runInstall();
-
-    const ownedPaths = readFileSync(
-      nodePath.join(cwd, '.safeword', 'hooks', 'lib', 'owned-paths.ts'),
-      'utf8',
-    );
-    expect(ownedPaths).toContain("'team-ns/'");
-  });
-
-  it('TB1.AC4.repo_root_namespace_adds_no_bare_prefix', async () => {
-    // projectRoot '.' must NOT inject a repo-root prefix — a bare './' or '' would
-    // make the auto-upgrade hook match (and stage) every file in the repo.
-    mkdirSync(nodePath.join(cwd, '.safeword'), { recursive: true });
-    writeFileSync(
-      nodePath.join(cwd, '.safeword', 'config.json'),
-      JSON.stringify({ paths: { projectRoot: '.' } }),
-    );
-
-    await runInstall();
-
-    const ownedPaths = readFileSync(
-      nodePath.join(cwd, '.safeword', 'hooks', 'lib', 'owned-paths.ts'),
-      'utf8',
-    );
-    expect(ownedPaths).not.toContain("'./'");
-    expect(ownedPaths).not.toMatch(/^[ \t]*'',?[ \t]*$/m);
   });
 
   it('TB1.AC4.upgrade_on_project_repo_stays_project', async () => {

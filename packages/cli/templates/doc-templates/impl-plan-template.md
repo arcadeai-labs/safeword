@@ -18,7 +18,8 @@ leave one blank. Fill each section, then delete the guidance comments.
 
 <!-- After the architecture glance, name the riskiest assumption this design rests on and the
 cheapest scenario that proves it — concrete and scenario-bound, not vacuous;
-if no single slice is load-bearing, say so. Then record how each
+if no single slice is load-bearing, say so. Record the spike decision on one line:
+`Spike: <offered | result | declined | not needed> — <reason>`. Then record how each
 scenario/behavior will be satisfied: which component or layer owns it, the
 primary proof (`unit`, `integration`, `E2E`, or `eval`) chosen by
 the installed testing guide's cheapest sufficient real-boundary rule, the reason that proof is

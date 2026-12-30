@@ -604,8 +604,6 @@ export const typescriptPackages = {
     shell: ['prettier-plugin-sh'],
     // Non-ESLint tools
     publishableLibrary: ['publint'],
-    // Legacy ESLint config compat (needed when extending .eslintrc.* configs)
-    legacyEslint: ['@eslint/eslintrc'],
     // Architecture + dead-code tools (used by /audit) — these scan JS APPLICATION
     // code/deps, so only for repos with real JS source, not a non-JS repo carrying
     // just the TS BDD lane (BE7C7B).

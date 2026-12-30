@@ -51,7 +51,7 @@ phase: implement # intake | define-behavior | scenario-gate | plan-implementatio
 **Update phase when:**
 
 - Completing a BDD phase → set next phase
-- Scenario-gate complete → offer the optional `/spike` checkpoint only for an eligible build-only kill-risk, then set `plan-implementation`
+- Scenario-gate complete → set `plan-implementation`
 - Implementation Plan reviewed and approved → set `plan-execution`
 - Execution Plan reviewed and current → set `implement`
 - Last GREEN → finish the outstanding refactor assessment and whole-change review in TDD.md, reconcile the plan and satisfy the review gates before setting `verify`

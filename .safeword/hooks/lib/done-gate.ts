@@ -19,7 +19,6 @@ import { existsSync, readFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { balancedFenceBodyLines } from './checkbox-transitions.js';
-import { formatDependencyRecovery, getDependencyReadiness } from './dependency-readiness.js';
 import { resolveNamespaceRoot } from './namespace-root.js';
 import { readSessionActiveTicket } from './quality-state.js';
 import type { RunIdentity } from './run-identity.js';
@@ -161,26 +160,18 @@ export function evaluateSessionDoneEvidence(
 /**
  * Evaluate whether a ticket has the evidence required to be marked done.
  *
- * Mirrors the Claude Stop gate's dependency/test/verify/scenario subset — deps
- * ready, tests green, verify.md present and in-scope, and (for features) all
- * scenarios complete — but returns a verdict instead of blocking, so the Cursor
- * edit gate can translate it into a `deny` decision. Tests run here ("full"
- * enforcement for this subset, ticket AKNWZK): the suite is the one piece of
- * evidence prose can't fake.
+ * Mirrors the Claude Stop gate's test/verify/scenario subset — tests green,
+ * verify.md present and in-scope, and (for features) all scenarios complete —
+ * but returns a verdict instead of blocking, so the Cursor edit gate can
+ * translate it into a `deny` decision. Tests run here ("full" enforcement for
+ * this subset, ticket AKNWZK): the suite is the one piece of evidence prose
+ * can't fake.
  */
 export function evaluateDoneEvidence(params: DoneEvidenceParams): DoneEvidenceVerdict {
   const { projectDir, ticketDir, ticketType } = params;
 
-  // 1. Dependencies must be installed, or a missing toolchain masquerades as a
-  //    test failure (the runner exits 127). A verification gate that cannot run
-  //    its check must not pass — fail closed with the install recovery.
-  const readiness = getDependencyReadiness(projectDir);
-  if (readiness.status === 'missing' || readiness.status === 'stale') {
-    return { ok: false, reason: formatDependencyRecovery(readiness) };
-  }
-
-  // 2. Tests are the authoritative external gate — they can't be gamed by prose.
-  //    skipped=true means no test command exists; verify.md (step 3) carries the
+  // 1. Tests are the authoritative external gate — they can't be gamed by prose.
+  //    skipped=true means no test command exists; verify.md (step 2) carries the
   //    evidence in that case.
   const testResult = runTests(projectDir, params.testPlanCli, params.requireExecutedTests);
   if (testResult.skipped && params.requireExecutedTests) {

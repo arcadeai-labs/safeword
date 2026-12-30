@@ -170,18 +170,6 @@ export interface QualityState {
   recentFailures: FailureEntry[];
   incrementedPatterns: string[];
   /**
-   * Files under `<namespace-root>/learnings/*.md` edited this session whose
-   * "novel claim — verify with /quality-review" nudge has not yet been shown.
-   * Append-only per-fingerprint; cleared atomically by prompt-questions when
-   * the nudge fires (entries move to `learningsNudgesAcknowledged`).
-   */
-  learningsNudgesPending?: string[];
-  /**
-   * Files whose nudge has already been shown this session. Append-only.
-   * Used by the setter to skip re-arming a file that was already nudged.
-   */
-  learningsNudgesAcknowledged?: string[];
-  /**
    * The BDD phase last surfaced for review. Dedups the per-phase review across
    * the PostToolUse trigger (autonomous-safe) and the Stop backstop, so each
    * phase boundary is reviewed once (ticket SXSCJQ).
@@ -194,13 +182,6 @@ export interface QualityState {
    * assistant reply (issue #1492).
    */
   stopQualityReviewAwaitingUserPrompt?: boolean;
-  /**
-   * HEAD sha at which the replan-on-resume heads-up last fired (ticket 153).
-   * Suppresses re-firing every turn while HEAD is unchanged; a new session has
-   * no marker and re-evaluates from the ticket's `last_modified`. Stored here —
-   * never by bumping `last_modified`, which is also the active-ticket mtime.
-   */
-  replanPromptedHead?: string;
   /**
    * Fingerprint of the steady-state prompt reminder last emitted for this session.
    * Suppresses repeating unchanged prompt guidance every turn while phase, TDD

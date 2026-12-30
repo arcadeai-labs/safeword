@@ -12,7 +12,6 @@ import { describe, expect, it } from 'vitest';
 import {
   countCompletedToolUsesCodex,
   countToolUsesCodex,
-  hasCompletedToolUseInCurrentCodexTurn,
   isSubstantial,
   resolveCodexSessionId,
   SUBSTANCE_THRESHOLD,
@@ -44,69 +43,11 @@ describe('native Codex custom tool pairs', () => {
     );
     expect(countToolUsesCodex(rollout)).toBe(1);
     expect(countCompletedToolUsesCodex(rollout)).toBe(1);
-    expect(hasCompletedToolUseInCurrentCodexTurn(rollout, 'current')).toBe(true);
-    expect(hasCompletedToolUseInCurrentCodexTurn(rollout)).toBe(false);
-  });
-
-  it.each([
-    ['incomplete', [customEvent('custom_tool_call')]],
-    ['orphan result', [customEvent('custom_tool_call_output')]],
-    [
-      'mismatched call',
-      [customEvent('custom_tool_call'), customEvent('custom_tool_call_output', 'other')],
-    ],
-    ['cross-kind', [customEvent('custom_tool_call'), customEvent('function_call_output')]],
-    [
-      'cross-turn',
-      [
-        customEvent('custom_tool_call', 'current-call', 'old'),
-        customEvent('custom_tool_call_output'),
-      ],
-    ],
-    [
-      'stale completed pair',
-      [
-        customEvent('custom_tool_call', 'old-call', 'old'),
-        customEvent('custom_tool_call_output', 'old-call', 'old'),
-      ],
-    ],
-    [
-      'old pair plus incomplete current',
-      [
-        customEvent('custom_tool_call', 'old-call', 'old'),
-        customEvent('custom_tool_call_output', 'old-call', 'old'),
-        customEvent('custom_tool_call'),
-      ],
-    ],
-  ])('does not borrow %s as current completed work', (_name, events) => {
-    expect(hasCompletedToolUseInCurrentCodexTurn(events.join('\n'), 'current')).toBe(false);
-  });
-
-  it('preserves the latest user boundary over the tag fallback', () => {
-    const rollout = [
-      customEvent('custom_tool_call'),
-      customEvent('custom_tool_call_output'),
-      JSON.stringify({ payload: { type: 'user_message' } }),
-    ].join('\n');
-    expect(hasCompletedToolUseInCurrentCodexTurn(rollout, 'current')).toBe(false);
   });
 
   it('recognizes native metadata tags on existing function pairs too', () => {
     const rollout = [customEvent('function_call'), customEvent('function_call_output')].join('\n');
     expect(countCompletedToolUsesCodex(rollout)).toBe(1);
-    expect(hasCompletedToolUseInCurrentCodexTurn(rollout, 'current')).toBe(true);
-  });
-
-  it('preserves an explicit turn tag over conflicting fallback metadata', () => {
-    const rollout = ['function_call', 'function_call_output']
-      .map(type => {
-        const entry = JSON.parse(customEvent(type));
-        entry.payload.turn_id = 'explicit';
-        return JSON.stringify(entry);
-      })
-      .join('\n');
-    expect(hasCompletedToolUseInCurrentCodexTurn(rollout, 'explicit')).toBe(true);
-    expect(hasCompletedToolUseInCurrentCodexTurn(rollout, 'current')).toBe(false);
   });
 
   it('requires matching tool kinds even when identities match', () => {
@@ -186,39 +127,6 @@ describe('countCompletedToolUsesCodex', () => {
     expect(countCompletedToolUsesCodex(events.map(event => JSON.stringify(event)).join('\n'))).toBe(
       3,
     );
-  });
-});
-
-describe('hasCompletedToolUseInCurrentCodexTurn', () => {
-  it('uses only completed tool pairs after the latest user-message boundary', () => {
-    const events = [
-      { payload: { type: 'function_call', call_id: 'old' } },
-      { payload: { type: 'function_call_output', call_id: 'old' } },
-      { payload: { type: 'user_message' } },
-      { payload: { type: 'function_call', call_id: 'current' } },
-      { payload: { type: 'function_call_output', call_id: 'current' } },
-    ];
-    expect(
-      hasCompletedToolUseInCurrentCodexTurn(events.map(event => JSON.stringify(event)).join('\n')),
-    ).toBe(true);
-    expect(
-      hasCompletedToolUseInCurrentCodexTurn(
-        events
-          .slice(0, 3)
-          .map(event => JSON.stringify(event))
-          .join('\n'),
-      ),
-    ).toBe(false);
-  });
-
-  it('falls back to exact turn tags without borrowing another turn', () => {
-    const events = ['old', 'current'].flatMap(turn_id => [
-      { type: 'function_call', call_id: turn_id, turn_id },
-      { type: 'function_call_output', call_id: turn_id, turn_id },
-    ]);
-    const rollout = events.map(event => JSON.stringify(event)).join('\n');
-    expect(hasCompletedToolUseInCurrentCodexTurn(rollout, 'current')).toBe(true);
-    expect(hasCompletedToolUseInCurrentCodexTurn(rollout, 'missing')).toBe(false);
   });
 });
 

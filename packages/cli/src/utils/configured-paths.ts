@@ -275,11 +275,6 @@ export function ticketDirectoriesForConfiguredRoot(
   return [nodePath.posix.join(projectRoot, 'tickets')];
 }
 
-/** Absolute learnings directory under the resolved namespace root. */
-export function resolveLearningsDirectory(cwd: string): string {
-  return nodePath.join(resolveNamespaceRoot(cwd), 'learnings');
-}
-
 /**
  * The resolved architecture narrative location (ticket BY7RNR, GitHub #848):
  * where the human-authored architecture document lives for nudges and prompts.

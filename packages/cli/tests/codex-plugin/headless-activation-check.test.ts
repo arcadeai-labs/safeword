@@ -13,15 +13,15 @@ import nodePath from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
-  DEFAULT_CODEX_ACTIVATION_CHECK_MODEL,
-  HeadlessCodexActivationCheckError,
-  runHeadlessCodexActivationCheck,
-} from '../../src/codex-plugin/headless-activation-check.js';
-import {
   type CodexHostProcessIdentity,
   writeCodexActivationMarker,
 } from '../../src/codex-plugin/profile-proof.js';
 import { testCliPath } from '../helpers.js';
+import {
+  DEFAULT_CODEX_ACTIVATION_CHECK_MODEL,
+  HeadlessCodexActivationCheckError,
+  runHeadlessCodexActivationCheck,
+} from '../helpers/headless-activation-check.js';
 import { enrollProject } from '../helpers/project-enrollment.js';
 
 const CLI_PATH = testCliPath;

@@ -127,19 +127,7 @@ For each changed config file, check:
 | Dead refs  | All referenced files/paths exist (skip URLs starting with http)           | error    |
 | Staleness  | Do not report date-only staleness in a diff audit; use a repository audit | n/a      |
 
-### 3. Learning Files Check
-
-Changed project learnings in the resolved namespace root's `learnings/*.md` must have a `Covers:` line on line 3 — the auto-generated `INDEX.md` is built from these lines, and files without them don't appear in the index. In a repository audit, check every learning as before.
-
-Flag each non-conforming file as:
-
-```text
-- [W006] Learning file missing Covers: — `{path}` (absent from INDEX.md)
-```
-
-If all files conform, skip this section.
-
-### 4. Test Quality Review
+### 3. Test Quality Review
 
 Review changed test files for quality issues, plus a changed source file's
 co-located test when present. Check them against the iron laws and anti-patterns
@@ -171,7 +159,7 @@ Test Quality:
 - [E] file.test.ts — Happy-path only: no error case tests for `processOrder()`
 ```
 
-### 5. Project Documentation Checks
+### 4. Project Documentation Checks
 
 **Docs source inventory:**
 
@@ -211,7 +199,7 @@ Test Quality:
 
 Review the changed area from the printed scope. For each significantly changed area, check if related docs, readmes, or guides need updating. Flag stale, missing, or contradictory impacted documentation as errors. Documentation drift is never a warning; date-only staleness with no changed-code contradiction is repository-audit context, not a diff finding.
 
-### 6. Principle Trace Integrity
+### 5. Principle Trace Integrity
 
 For the active ticket, when `impl-plan.md` declares project-principle alignment,
 resolve the source using `paths.principles` (default
@@ -230,7 +218,7 @@ or whether an experience was genuinely delightful—those are adversarial
 `quality-review` judgments. A plan with no declared applicable principle is not
 an audit finding.
 
-### 7. Namespace Domain Docs
+### 6. Namespace Domain Docs
 
 When a changed feature/spec or changed domain doc references them, reconcile the
 three namespace domain docs — `personas.md`, `surfaces.md`, `glossary.md` —
@@ -268,7 +256,6 @@ Report findings by severity with codes:
 - [W002] Structure: `AGENTS.md` missing recommended WHAT/WHY/HOW sections
 - [W003] Staleness: `README.md` last modified 45 days ago (12 commits since)
 - [W005] Stale config: `knip.json` — `lodash` can be removed from ignoreDependencies
-- [W006] Learning file missing Covers: — `<namespace-root>/learnings/foo.md` (absent from INDEX.md)
 - [W007] Stale .safeword/depcruise-config.cjs — run `safeword project sync-config` to refresh and commit
 - [W008] Empty domain doc: `surfaces.md` has no uncommented entries — fill from its template (BDD intake references degrade until filled)
 - [W009] Feature-directory resolver unavailable — E008 scanned root `features/` only

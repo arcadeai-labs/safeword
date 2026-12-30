@@ -1,12 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { isDeepStrictEqual } from 'node:util';
 
-import { beforePlanReconciliation } from '../../templates/hooks/lib/impl-plan.js';
+import { beforePlanReconciliation, parseImplPlan } from '../../templates/hooks/lib/impl-plan.js';
+import { parseJtbdSection } from '../../templates/hooks/lib/jtbd.js';
 import { sameTicketExceptWorkLog } from '../../templates/hooks/lib/markdown-structure.js';
-import { frontmatterOf, validateAnchor } from '../../templates/hooks/lib/phase-provenance.js';
-import { readConfiguredPath } from '../utils/configured-paths.js';
-import { createPhaseAnchorScope } from '../utils/feature-source.js';
-import { parseTicketMetadata, ticketAnchor } from '../utils/ticket-metadata.js';
+import { ownsTicketLink, parseTicketMetadata, ticketAnchor } from '../utils/ticket-metadata.js';
 
 export interface DeliveryTree {
   root: string;
@@ -47,12 +45,23 @@ function timestampProgress(before: unknown, after: unknown): boolean {
   return Date.parse(after) > Date.parse(before) && new Date(after).toISOString() === expected;
 }
 
+function matchesArtifact(path: string, content: string): boolean {
+  if (path.endsWith('/spec.md')) {
+    const jobs = parseJtbdSection(content);
+    return jobs.entries.length > 0 || jobs.skip !== null;
+  }
+  if (path.endsWith('/impl-plan.md')) return parseImplPlan(content).errors.length === 0;
+  if (path.endsWith('/verify.md')) return /^\*\*PR Scope:\*\*\s*\S/imu.test(content);
+  if (path.endsWith('.feature'))
+    return content.split('\n').some(line => /^Scenario(?: Outline)?:/u.test(line.trimStart()));
+  return content.trim() !== '';
+}
+
 // A new link can describe existing proof. It cannot replace a reviewed link or
 // point outside the committed artifacts owned by this ticket.
 function anchorProgress(
   before: unknown,
   after: unknown,
-  content: string,
   { root, folder, head }: DeliveryTree,
 ): boolean {
   if (isDeepStrictEqual(before, after)) return true;
@@ -62,20 +71,15 @@ function anchorProgress(
     !isDeepStrictEqual(before, after.slice(0, before.length))
   )
     return false;
-  const meta = frontmatterOf(content.replaceAll('\r\n', '\n'));
-  if (!meta) return false;
-  const scope = createPhaseAnchorScope(root, folder, readConfiguredPath(root, 'features'));
   const seen = new Set<string>();
   return after.every((entry: unknown, index: number) => {
     const anchor = ticketAnchor(entry);
     if (!anchor || seen.has(anchor.phase)) return false;
     seen.add(anchor.phase);
     if (index < before.length) return true;
-    // The hook and the ticket YAML must identify exactly the same artifact.
-    const result = validateAnchor(meta, anchor.phase, scope, path =>
-      path === anchor.path ? committedText(root, head, path) : undefined,
-    );
-    return result.kind === 'anchored';
+    if (!ownsTicketLink(root, folder, anchor)) return false;
+    const content = committedText(root, head, anchor.path);
+    return content !== undefined && matchesArtifact(anchor.path, content);
   });
 }
 
@@ -94,6 +98,6 @@ export function ticketProgress(
     isDeepStrictEqual(before.contract, after.contract) &&
     timestampProgress(before.modified, after.modified) &&
     sameTicketExceptWorkLog(before.body, after.body) &&
-    anchorProgress(before.anchors, after.anchors, current, tree)
+    anchorProgress(before.anchors, after.anchors, tree)
   );
 }
