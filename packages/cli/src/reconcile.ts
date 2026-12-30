@@ -5,6 +5,7 @@
  * This is the single source of truth for all file/dir/config operations.
  */
 
+import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync, readlinkSync, unlinkSync } from 'node:fs';
 import nodePath from 'node:path';
 
@@ -20,7 +21,7 @@ import type {
   SafewordSchema,
   TextPatchDefinition,
 } from './schema.js';
-import { PLANNING_CONTRACT_TEMPLATE_PATHS } from './schema.js';
+import { PLANNING_CONTRACT_TEMPLATE_PATHS, RETIRED_WORKFLOW_DIGESTS } from './schema.js';
 import { assertTestingCore } from './testing/shared-core.js';
 import {
   NAMESPACE_ROOT_LEGACY,
@@ -404,6 +405,20 @@ function planOmittedManagedRemoval(
   return { actions, removed };
 }
 
+// Validate at planning and execution so a later edit invalidates the removal.
+function permitsFileRemoval(cwd: string, path: string): boolean {
+  const digests = RETIRED_WORKFLOW_DIGESTS.get(path);
+  if (digests === undefined) return true;
+  const fullPath = nodePath.join(cwd, path);
+  const workflows = nodePath.dirname(fullPath);
+  if (!lstatIfExists(nodePath.dirname(workflows))?.isDirectory()) return false;
+  if (!lstatIfExists(workflows)?.isDirectory() || !lstatIfExists(fullPath)?.isFile()) return false;
+  const content = readFileSafe(fullPath);
+  if (content === undefined) return false;
+  const normalized = content.replaceAll('\r\n', '\n');
+  return digests.includes(createHash('sha256').update(normalized).digest('hex'));
+}
+
 function planExistingFilesRemoval(
   files: string[],
   cwd: string,
@@ -411,6 +426,7 @@ function planExistingFilesRemoval(
   const actions: Action[] = [];
   const removed: string[] = [];
   for (const filePath of files) {
+    if (!permitsFileRemoval(cwd, filePath)) continue;
     const fullPath = nodePath.join(cwd, filePath);
     const stat = lstatIfExists(fullPath);
     if (stat === undefined) continue;
@@ -1252,6 +1268,7 @@ function executeAction(action: Action, ctx: ProjectContext, result: ExecutionRes
 }
 
 function executeFileRemoval(cwd: string, path: string, result: ExecutionResult): void {
+  if (!permitsFileRemoval(cwd, path)) return;
   const fullPath = nodePath.join(cwd, path);
   const stat = lstatIfExists(fullPath);
   if (stat === undefined) return;
@@ -1484,6 +1501,12 @@ function stripRerenderBlock(content: string, definition: ResolvedTextPatch): str
   let expected = 0;
   while (endIndex + 1 < lines.length) {
     const nextLine = lines[endIndex + 1] ?? '';
+    if (definition.rerenderRetiredLinePattern?.test(nextLine) === true) {
+      endIndex += 1;
+      continue;
+    }
+    // A custom root changes paths, not the number of rules. After the last slot,
+    // a matching rule can belong to the customer. Retired lines are handled above.
     const expectedLine = blockLines[expected];
     if (!isOwnedRerenderLine(nextLine, expectedLine, definition)) break;
     endIndex += 1;

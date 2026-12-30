@@ -387,19 +387,23 @@ printf '%s\n' "\${value##*/}"
 
     it('reports completed kills before exiting after a later pgrep error', () => {
       const killLog = nodePath.join(temporaryDirectory, 'kill.log');
-      const result = spawnSync('/bin/bash', [SCRIPT_PATH, '--yes', String(MOCK_PORT)], {
-        cwd: temporaryDirectory,
-        encoding: 'utf8',
-        env: {
-          ...process.env,
-          ...mockCleanupEnvironment({
-            processDirectory: projectDirectory,
-          }),
-          MOCK_KILL_LOG: killLog,
-          MOCK_PGREP_ERROR_PATTERN: 'playwright',
-          MOCK_PGREP_EXIT_CODE: '2',
+      const result = spawnSync(
+        '/bin/bash',
+        [SCRIPT_PATH, '--yes', String(MOCK_PORT), 'playwright'],
+        {
+          cwd: temporaryDirectory,
+          encoding: 'utf8',
+          env: {
+            ...process.env,
+            ...mockCleanupEnvironment({
+              processDirectory: projectDirectory,
+            }),
+            MOCK_KILL_LOG: killLog,
+            MOCK_PGREP_ERROR_PATTERN: 'playwright',
+            MOCK_PGREP_EXIT_CODE: '2',
+          },
         },
-      });
+      );
 
       expect(result.status).toBe(2);
       expect(result.stderr).toContain("pgrep failed for pattern 'playwright'");
@@ -410,14 +414,20 @@ printf '%s\n' "\${value##*/}"
   });
 
   describe('explicit port override', () => {
-    it('uses provided port instead of auto-detection', () => {
-      createFile('vite.config.ts'); // Would normally detect 5173
+    it('detects the project port while preserving an explicit pattern', () => {
+      createFile('vite.config.ts');
+      const output = runScript(['custom']);
+      expect(output).toContain('Port: 5173');
+      expect(output).toContain('Pattern: custom');
+    });
+
+    it('uses provided port instead of auto-detection and skips pattern sweep', () => {
+      createFile('vite.config.ts'); // Would normally detect 5173 + vite
 
       const output = runScript(['8080']);
 
       expect(output).toContain('Port: 8080');
-      // Pattern still auto-detected
-      expect(output).toContain('Pattern: vite');
+      expect(output).not.toContain('Pattern:');
     });
 
     it('uses provided port and pattern', () => {
@@ -431,7 +441,26 @@ printf '%s\n' "\${value##*/}"
       const output = runScript(['00080']);
 
       expect(output).toContain('Port: 80');
-      expect(output).toContain('test port 1080');
+      expect(output).not.toContain('test port');
+    });
+
+    it('skips default playwright/chromium/electron sweep when an explicit port is passed without a pattern', () => {
+      const pgrepLog = nodePath.join(temporaryDirectory, 'pgrep.log');
+      const environment = {
+        ...mockCleanupEnvironment({
+          processDirectory: projectDirectory,
+          processCommand: '/usr/bin/playwright test',
+        }),
+        MOCK_PATTERN: 'playwright',
+        MOCK_PATTERN_PIDS: String(MOCK_SECOND_PID),
+        MOCK_PGREP_LOG: pgrepLog,
+      };
+
+      const output = runScriptRaw([String(MOCK_PORT)], environment);
+
+      expect(output).toContain(`Port ${MOCK_PORT}: 1 process(es)`);
+      expect(output).not.toContain("Pattern 'playwright'");
+      expect(existsSync(pgrepLog)).toBe(false);
     });
 
     it('does not derive a test port beyond the valid port range', () => {
@@ -605,15 +634,16 @@ printf '%s\n' "\${value##*/}"
     });
   });
 
-  describe('test port convention', () => {
-    it('shows test port = dev port + 1000', () => {
+  describe('no heuristic test port offset', () => {
+    it('does not probe dev port + 1000', () => {
       createFile('vite.config.ts');
 
       const output = runScript();
-      const expectedTestPort = MOCK_PORT + 1000;
+      const unconfiguredOffsetPort = MOCK_PORT + 1000;
 
       expect(output).toContain(`Port: ${MOCK_PORT}`);
-      expect(output).toContain(`test port ${expectedTestPort}`);
+      expect(output).not.toContain('test port');
+      expect(output).not.toContain(String(unconfiguredOffsetPort));
     });
   });
 

@@ -10,11 +10,10 @@ import { type CliResult, createResult } from '../cli-protocol/result.js';
 import { PLAN_LANE_NAMES, renderShellPlan, unavailablePlanMessage } from '../test-plan/render.js';
 import { type PlanKind, resolveTestPlan } from '../test-plan/resolve.js';
 
-type Format = 'human' | 'json' | 'sh';
+type Format = 'human' | 'sh';
 
 const TEST_PLAN_FORMATS: Readonly<Record<Format, true>> = {
   human: true,
-  json: true,
   sh: true,
 };
 
@@ -37,7 +36,6 @@ function rawTestPlanPresentation(
   plan: ReturnType<typeof resolveTestPlan>,
   kind: PlanKind,
 ): CliResult['presentation'] {
-  if (format === 'json') return { kind: 'raw', body: JSON.stringify(plan) };
   if (format === 'sh') return { kind: 'raw', body: renderShellPlan(plan, kind) };
   return undefined;
 }

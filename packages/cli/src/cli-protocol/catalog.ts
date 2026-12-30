@@ -207,13 +207,7 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
         flags: '--profile',
         description: 'Install selected plugins in the user profile without reconciling the project',
       },
-      claudeScopeOption(),
       { flags: '--no-modify', description: 'Do not edit the project ESLint configuration' },
-      {
-        flags: '--migrate-namespace',
-        description: 'Move the legacy project namespace to .project',
-      },
-      { flags: '--no-migrate-namespace', description: 'Keep the legacy project namespace' },
     ],
   }),
   command('plan', 'Preview reconciliation effects', 'plan', {
@@ -224,13 +218,7 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
         description: 'Preview user-profile install or removal without reconciling the project',
       },
       agentSelectionOption(),
-      claudeScopeOption(),
       { flags: '--no-modify', description: 'Do not plan an ESLint configuration edit' },
-      {
-        flags: '--migrate-namespace',
-        description: 'Plan moving the legacy project namespace to .project',
-      },
-      { flags: '--no-migrate-namespace', description: 'Keep the legacy project namespace' },
     ],
   }),
   command('doctor', 'Diagnose project configuration', 'observe', {
@@ -246,7 +234,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
       fixture: { argv: ['uninstall', '--offline'], environment: MACHINE_ENVIRONMENT },
       commandOptions: [
         agentSelectionOption(),
-        claudeScopeOption(),
         {
           flags: '--profile',
           description: 'Remove selected plugins for all projects, leaving repositories untouched',
@@ -266,7 +253,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
   command('project sync-config', 'Regenerate dependency-cruiser configuration', 'mutate', {
     commandOptions: [{ flags: '--check', description: 'Report drift without writing' }],
   }),
-  command('project sync-learnings', 'Refresh the project learning index', 'mutate'),
   command('project sync-tickets', 'Refresh project ticket indexes', 'mutate'),
   command('project test-plan', 'Describe repository test commands', 'observe', {
     syntax: 'test-plan [dir]',
@@ -279,7 +265,7 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
       {
         flags: '--format <format>',
         description:
-          'human, sh, or legacy raw json; sh must be evaluated to obtain lane status; use global --json for machine output',
+          'human or sh; sh must be evaluated to obtain lane status; use global --json for machine output',
         defaultValue: 'human',
       },
     ],
@@ -301,9 +287,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
     syntax: 'pr-ready [pull]',
     networkPolicy: 'declared',
     fixture: { argv: ['project', 'pr-ready', '--offline'], environment: MACHINE_ENVIRONMENT },
-  }),
-  command('project audit-scope', 'Print the packaged audit scope shell contract', 'observe', {
-    syntax: 'audit-scope',
   }),
   command('project record-skill-invocation', 'Record current-run workflow proof', 'mutate', {
     syntax: 'record-skill-invocation <skill> [session-id]',
@@ -497,18 +480,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
         argv: ['ticket', 'approve-plan', 'fixture', '--no-input'],
         environment: MACHINE_ENVIRONMENT,
       },
-    },
-  ),
-  command(
-    'ticket record-review-disposition',
-    'Decline one optional reviewed suggestion',
-    'mutate',
-    {
-      promptPolicy: 'confirm',
-      syntax: 'record-review-disposition <ticketId> <reviewId> <findingNumber>',
-      commandOptions: [
-        { flags: '--reason <reason>', description: 'Explain why the suggestion is declined' },
-      ],
     },
   ),
   command(
@@ -791,7 +762,7 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
     commandOptions: [
       {
         flags: '--format <format>',
-        description: 'human, issue, or legacy raw json; use global --json for machine output',
+        description: 'human or issue; use global --json for machine output',
         defaultValue: 'human',
       },
     ],

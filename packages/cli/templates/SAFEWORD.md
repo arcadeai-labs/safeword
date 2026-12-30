@@ -64,7 +64,7 @@ Before proceeding, run the **specificity self-test**: can you describe the behav
 - **Riskiest assumption** — and the cheapest way to test it before building.
 - **Request shape** — is this the problem, or someone's guess at the fix?
 
-Scale depth by blast radius — reversible, local work proceeds; irreversible or high-blast work resolves the open unknowns first. You're ready when your remaining questions are about edge-cases and trade-offs, not basics. When a feature's recorded Reversibility says one-way (data model, public API, or migration), intake offers a deeper **cold-start executability check** at exit (`.safeword/guides/cold-start-check.md`) — a context-free agent attempts to plan the work from the captured spec alone, surfacing what it couldn't reconstruct; runnable on demand too.
+Scale depth by blast radius — reversible, local work proceeds; irreversible or high-blast work resolves the open unknowns first. You're ready when your remaining questions are about edge-cases and trade-offs, not basics.
 
 **Project principles.** Before choosing scope or design, read the configured
 principles file (`paths.principles`, default `<namespace-root>/principles.md`)
@@ -160,17 +160,15 @@ Blog posts, tweets, marketing, and "I remember reading…" don't count for any t
 
 Read the matching guide when its trigger fires. For a feature ledger, go directly to **Test Definitions** in the planning guide. For proof scope, use **Planning and review** in the testing guide.
 
-| Trigger                                                             | Guide                                            |
-| ------------------------------------------------------------------- | ------------------------------------------------ |
-| Starting a feature/task OR writing specs/test-definitions           | `./.safeword/guides/planning-guide.md`           |
-| Choosing proof scope during planning, doing TDD, or a test failing  | `./.safeword/guides/testing-guide.md`            |
-| Deciding when a check runs (smoke, live, or release)                | `./.safeword/guides/verification-lanes-guide.md` |
-| Building or evaluating an AI/LLM feature                            | `./.safeword/guides/llm-evals-guide.md`          |
-| Making a significant structural/shared-contract decision or ADR     | `./.safeword/guides/architecture-guide.md`       |
-| Changing data contracts, ownership, lifecycle, or cross-system flow | `./.safeword/guides/data-architecture-guide.md`  |
-| Writing or updating CLAUDE.md, AGENTS.md, rules, or learnings       | `./.safeword/guides/context-files-guide.md`      |
-| Hit the same bug repeatedly or discovered an undocumented gotcha    | `./.safeword/guides/learning-extraction.md`      |
-| Process hanging, port in use, or zombie process suspected           | `./.safeword/guides/zombie-process-cleanup.md`   |
+| Trigger                                                                | Guide                                           |
+| ---------------------------------------------------------------------- | ----------------------------------------------- |
+| Starting a feature/task OR writing specs/test-definitions              | `./.safeword/guides/planning-guide.md`          |
+| Choosing proof scope, test cadence/lanes, doing TDD, or a test failing | `./.safeword/guides/testing-guide.md`           |
+| Building or evaluating an AI/LLM feature                               | `./.safeword/guides/llm-evals-guide.md`         |
+| Making a significant structural/shared-contract decision or ADR        | `./.safeword/guides/architecture-guide.md`      |
+| Changing data contracts, ownership, lifecycle, or cross-system flow    | `./.safeword/guides/data-architecture-guide.md` |
+| Writing or updating CLAUDE.md, AGENTS.md, rules, or learnings          | `./.safeword/guides/context-files-guide.md`     |
+| Process hanging, port in use, or zombie process suspected              | `./.safeword/guides/zombie-process-cleanup.md`  |
 
 ---
 
@@ -183,8 +181,6 @@ Read the matching guide when its trigger fires. For a feature ledger, go directl
 **Reviewer-as-customer pull requests.** Keep speculative work on a branch. Open a pull request only when the user asks, and as a Draft only for concrete CI, AI review, or a narrow human sanity check. Before writing a PR body, responding to review, or promoting a PR to Ready, run `/pr-readiness`: its seven current-head gates and reviewer-oriented description contract are the single source of truth. Missing evidence keeps the PR Draft. Mark a pull request Ready for review only when the user explicitly asks for that exact change; a request to push, publish, or open a pull request does not authorize Ready.
 
 **Worktree entry (all hosts).** At session start and after moving roots or creating a worktree, run `pwd && git rev-parse --show-toplevel && git branch --show-current && git rev-parse --short HEAD` before evidence gathering or edits. Do not guess a package directory or probe a speculative path. Work from the reported repository root; inspect `ARCHITECTURE.md` or the root workspace manifests once to find monorepo packages. If the path, repo root, branch, or commit is wrong, stop and fix the workspace before touching files.
-
-**Learnings.** Project-specific lessons live in `<namespace-root>/learnings/`. Before non-trivial work, scan `INDEX.md` or grep for your topic. When you solve something non-obvious, add `<slug>.md` with a `Covers:` line; `safeword project sync-learnings` regenerates the index.
 
 ---
 
@@ -210,8 +206,6 @@ When a gate blocks, the user can run `/explain` for a plain-English version of t
 Lead with the answer. Explain plainly what happened and why it matters. Give enough context for someone returning to the conversation. Explain unfamiliar terms only when they affect the decision. Keep short answers short.
 
 When there’s a useful next step, recommend one and say who will do it. If the user must decide, explain the tradeoff and ask one concrete question. If you can proceed, keep going. When the work is complete, say so and stop.
-
-When pausing work that someone will resume, put the next action on its own line starting with `Next:` so it can be saved for later. Make it understandable on its own.
 
 ### References and layout
 

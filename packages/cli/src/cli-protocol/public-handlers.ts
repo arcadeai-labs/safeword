@@ -10,7 +10,6 @@ import {
   codexStatusHandler,
 } from './codex-handlers.js';
 import type { CommandHandler, CommandInvocation } from './handler.js';
-import { withLegacyRawJsonGuidance } from './legacy-raw-json.js';
 import { onlineRequired } from './online-required.js';
 import { stringOption } from './option-values.js';
 import { type CliResult, createResult, invalidOperand } from './result.js';
@@ -277,30 +276,6 @@ async function syncConfigHandler(invocation: CommandInvocation): Promise<CliResu
   return syncedConfigResult(after, files);
 }
 
-async function syncLearningsHandler(invocation: CommandInvocation): Promise<CliResult> {
-  const { syncLearnings } = await import('../learning-sync/index.js');
-  const result = syncLearnings(invocation.cwd);
-  return createResult({
-    state: result.wrote ? 'changed' : 'healthy',
-    effects: {
-      files: result.wrote
-        ? [
-            {
-              kind: 'write',
-              target: nodePath.relative(invocation.cwd, result.indexPath),
-            },
-          ]
-        : [],
-    },
-    findings: result.skipped.map(skip => ({
-      code: 'LEARNING_SKIPPED',
-      message: `Skipped ${skip.fileName}: ${skip.reason}`,
-      severity: 'warning' as const,
-    })),
-    data: { command: 'project sync-learnings', entries: result.entries.length },
-  });
-}
-
 async function syncTicketsHandler(invocation: CommandInvocation): Promise<CliResult> {
   const { syncTickets } = await import('../ticket-sync/index.js');
   const result = syncTickets(invocation.cwd);
@@ -333,8 +308,7 @@ async function testPlanHandler(invocation: CommandInvocation): Promise<CliResult
   if (rawKind !== undefined && typeof rawKind !== 'string') {
     return invalidOperand('project test-plan', 'test-plan kind must be text.');
   }
-  const result = await observeTestPlan(invocation.cwd, rawKind, invocation.options);
-  return withLegacyRawJsonGuidance(result, invocation.options, 'project test-plan');
+  return observeTestPlan(invocation.cwd, rawKind, invocation.options);
 }
 
 async function namespaceRootHandler(invocation: CommandInvocation): Promise<CliResult> {
@@ -357,30 +331,6 @@ async function ticketApprovePlanHandler(invocation: CommandInvocation): Promise<
   }
   const { approvePlanResult } = await import('../commands/plan-approval.js');
   return approvePlanResult(invocation.cwd, ticket, { noInput: invocation.noInput });
-}
-
-async function recordReviewDispositionHandler(invocation: CommandInvocation): Promise<CliResult> {
-  const [ticketId, reviewId, findingNumber] = invocation.operands;
-  const reason = stringOption(invocation.options, 'reason');
-  if (
-    [ticketId, reviewId, findingNumber].some(value => typeof value !== 'string' || value === '') ||
-    reason === undefined ||
-    reason.trim() === ''
-  ) {
-    return invalidOperand(
-      'ticket record-review-disposition',
-      'Supply a ticket id, review id, one-based finding number, and --reason.',
-    );
-  }
-  const { recordReviewDisposition } = await import('../commands/review-disposition.js');
-  return recordReviewDisposition({
-    cwd: invocation.cwd,
-    ticketId: ticketId as string,
-    reviewId: reviewId as string,
-    findingNumber: findingNumber as string,
-    reason,
-    noInput: invocation.noInput,
-  });
 }
 
 async function planningContractCheckHandler(invocation: CommandInvocation): Promise<CliResult> {
@@ -465,11 +415,6 @@ async function reviewKnowledgeHandler(invocation: CommandInvocation): Promise<Cl
   return observeReviewKnowledge(invocation.cwd);
 }
 
-async function auditScopeHandler(): Promise<CliResult> {
-  const { observeAuditScope } = await import('../commands/audit-scope.js');
-  return observeAuditScope();
-}
-
 async function recordSkillInvocationHandler(invocation: CommandInvocation): Promise<CliResult> {
   const { runRecordSkillInvocation } = await import('../commands/record-skill-invocation.js');
   const skill = invocation.operands[0];
@@ -500,9 +445,6 @@ async function projectRuntimeHandler(invocation: CommandInvocation): Promise<Cli
     (!Array.isArray(rawArguments) || rawArguments.some(argument => typeof argument !== 'string'))
   )
     return invalidOperand('project runtime', 'runtime arguments must be text.');
-  if (helper === 'closeout-cleanup' && invocation.offline) {
-    return onlineRequired('project runtime closeout-cleanup');
-  }
   const { runProjectRuntime } = await import('../commands/project-runtime.js');
   return runProjectRuntime(invocation.cwd, helper, (rawArguments as string[] | undefined) ?? []);
 }
@@ -545,11 +487,9 @@ const HANDLERS: Readonly<Record<string, CommandHandler>> = {
   doctor: doctorHandler,
   uninstall: uninstallHandler,
   'project sync-config': syncConfigHandler,
-  'project sync-learnings': syncLearningsHandler,
   'project sync-tickets': syncTicketsHandler,
   'project test-plan': testPlanHandler,
   'project namespace-root': namespaceRootHandler,
-  'project audit-scope': auditScopeHandler,
   'project pr-ready': projectPrReadyHandler,
   'project record-skill-invocation': recordSkillInvocationHandler,
   'project runtime': projectRuntimeHandler,
@@ -591,7 +531,6 @@ const HANDLERS: Readonly<Record<string, CommandHandler>> = {
   },
   'ticket reconcile-parent': ticketReconcileParentHandler,
   'ticket approve-plan': ticketApprovePlanHandler,
-  'ticket record-review-disposition': recordReviewDispositionHandler,
   'ticket planning-contract-check': planningContractCheckHandler,
   'ticket delivery-checklist': deliveryChecklistHandler,
   'ticket execution-prerequisite': executionPrerequisiteHandler,

@@ -239,17 +239,6 @@ Feature: One coherent Safeword command model
         | retro-relay-retry                                              |
         | retro-relay-discard 00000000-0000-4000-8000-000000002251       |
 
-    @rejection
-    Scenario Outline: Legacy raw JSON remains compatible but is not advertised as canonical
-      Given historical raw JSON command "<command>"
-      When the user requests its legacy raw format
-      Then the legacy shape is preserved with compatibility guidance outside stdout
-      And help and capabilities identify global JSON as canonical
-      Examples:
-        | command           |
-        | project test-plan |
-        | retro signals     |
-
   @unified-first-time-install.TBU2.R6
   Rule: unified-first-time-install.TBU2.R6 — Every shipped alias remains executable but is excluded from the canonical quick path
 

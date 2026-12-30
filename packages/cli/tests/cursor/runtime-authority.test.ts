@@ -39,7 +39,7 @@ describe('Cursor runtime authority', () => {
   });
 
   it.each([
-    'bun "${CLAUDE_PLUGIN_ROOT}/runtime/cli.js" project audit-scope',
+    'bun "${CLAUDE_PLUGIN_ROOT}/runtime/cli.js" project runtime audit',
     'npx tsx "${CLAUDE_PLUGIN_ROOT}/runtime/cli.js"',
     'bunx safeword --config "$CODEX_HOME/config.toml"',
     'python3 .codex/helper.py',
