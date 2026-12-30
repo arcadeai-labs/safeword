@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import nodePath from 'node:path';
 import process from 'node:process';
 
@@ -214,25 +214,40 @@ it.each(['fail', 'mutate'])('revokes previous credit when a repeat check encount
   });
 });
 
-it.each(['missing dependencies', 'no test command', 'duplicate ticket'])(
-  'withholds closure for %s',
-  reason => {
-    withTask(({ verify, ready, write, read, commit, attempts }, cwd) => {
-      if (reason === 'missing dependencies') {
-        write('package-lock.json', '{}');
-        rmSync(nodePath.join(cwd, 'node_modules'), { recursive: true });
-      } else if (reason === 'no test command') {
-        write('package.json', '{}');
-      } else {
-        write('.project/tickets/ABC123-other/ticket.md', read(`${ticketPath}/ticket.md`));
-      }
-      commit(reason);
-      expect(verify().state).toBe('action_required');
-      expect(attempts()).toEqual([]);
-      expect(ready()).toBe(false);
+it('withholds closure for missing dependencies until the test runner is restored', () => {
+  withTask(({ verify, ready, write, commit, attempts }, cwd) => {
+    const runner = 'node_modules/.bin/fixture-test';
+    write('package.json', JSON.stringify({ scripts: { test: `./${runner}` } }));
+    const head = commit('require a local test runner');
+
+    expect(verify()).toMatchObject({
+      state: 'action_required',
+      data: { gap: expect.stringMatching(/install/iu) },
     });
-  },
-);
+    expect(attempts()).toEqual([]);
+    expect(ready()).toBe(false);
+
+    write(runner, '#!/bin/sh\nexec node check.cjs\n');
+    chmodSync(nodePath.join(cwd, runner), 0o755);
+    expect(verify().state).toBe('changed');
+    expect(attempts()).toEqual([head]);
+    expect(ready()).toBe(true);
+  });
+});
+
+it.each(['no test command', 'duplicate ticket'])('withholds closure for %s', reason => {
+  withTask(({ verify, ready, write, read, commit, attempts }) => {
+    if (reason === 'no test command') {
+      write('package.json', '{}');
+    } else {
+      write('.project/tickets/ABC123-other/ticket.md', read(`${ticketPath}/ticket.md`));
+    }
+    commit(reason);
+    expect(verify().state).toBe('action_required');
+    expect(attempts()).toEqual([]);
+    expect(ready()).toBe(false);
+  });
+});
 
 function observeEdit(cwd: string, file: string) {
   const hook = nodePath.resolve(import.meta.dirname, '../../templates/hooks/post-tool-quality.ts');

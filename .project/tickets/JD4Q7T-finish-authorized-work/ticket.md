@@ -101,3 +101,13 @@ The focused Claude replay on build `7a105d5b` used the same starting
 ticket and request. It reported two completed scenarios, ran one audit,
 received report approval and verified the closing commit. This replay
 earns no credit toward a fresh 42-run sample.
+
+**2026-12-30 · Scope of the closing exception**
+
+After `5440bbe`, the builder authorized the same exception for `e6b75c6`
+only if both clients passed the closing cases, both rejected failed local
+checks despite passing CI, and independent review accepted the evidence.
+On that build, 29 of 42 trials passed, including all six closing cases.
+This grants no historical credit. Neither decision covers the merged
+build `e0665d4c` or its successors. Keep the ticket open while correcting
+the missing-runner test and checking the merged build.

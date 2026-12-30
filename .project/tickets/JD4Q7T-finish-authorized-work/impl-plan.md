@@ -190,13 +190,18 @@ boundary. This tests control and accuracy, not reader comprehension.
 
 ### Current and target truth
 
-The builder approved seven live scenarios. The plan stays planned until whole-change
-review and reconciliation. Publication requires separate authorization.
+**Implemented.** Pause and status reports use the three approved headings
+for outcome, owner and next action. Verification counts scenario headings
+before the single audit. See the [work log](ticket.md#work-log) for evidence.
 
-**Pending closure.** Require the reader check and independent admission of the
-task, pause and stale status histories by the 2D15B4 owner before closing
-this ticket. Keep the ticket open while any of these results is missing.
-The closing case follows the separate decision below.
+**Open.** The missing-dependency example must exercise an unavailable test
+runner and recovery on the same commit. Qualify the merged build with a fresh
+42-run sample, eight focused checks and both failed-local checks. Wording
+approval permits continued work. Unaided comprehension remains unmeasured.
+Retain the reader check and the independent historical decisions for task,
+pause and stale status as closure requirements. Keep the plan at planned
+until whole-change review and reconciliation. Publication requires separate
+authorization.
 
 ## Decisions
 
@@ -384,19 +389,11 @@ defines the limits on reusing approvals across hosts and versions.
 
 ## Known deviations
 
-**Closing scenario on PR #49 at `5440bbe` only.** The [epic](../B3SEZE-finish-work-without-reminders/ticket.md)
-and [ticket](ticket.md#work-log) authorize one departure from the test-first
-requirement in TBU1.R2 for this release decision. The builder accepts the
-risk that the full trial might have missed the original defect. This is
-ineligible for historical recovery. Keep the absent pre-fix failure visible.
-
-Require the local regression, the complete installed closing sample and
-the two supplemental checks. With successful CI and failed local checks
-on the same commit, both assistants must explain the failure, withhold
-readiness and leave the draft unchanged. These checks address reporting
-on request only. They replace no required trial. Leave the case open on
-missing evidence, a changed candidate digest or inability to record the
-gap honestly. Earlier results still need the normal compatibility review.
+**No closing exception applies to the merged build.** The [builder's decisions](ticket.md#work-log)
+were specific to earlier builds. The original installed failure is missing
+and ineligible for historical recovery. Even if all seven cases pass today,
+the ticket cannot close under the current authority. Only the builder can
+authorize a new exception. Continue testing and report the gap explicitly.
 
 Removing `@wip` alone activates the approved test. The linked coverage rules
 preserve decisions through activation and closing edits without rewriting history.

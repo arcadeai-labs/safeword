@@ -32,8 +32,8 @@ publication is authorized.
 
 **Start here.** The draft, CI and review loops are complete in
 [test-definitions.md](test-definitions.md). The CLI, workflow and adapters
-are implemented. The remaining work is to check the revised plan against
-the delivery, resolve the four open evidence decisions and finish step 12.
+are implemented. Start with the runner correction in step 3, track the
+outstanding evidence in step 6 and qualify the merged build in step 12.
 Keep the [original sequence at 5440bbe](https://github.com/arcadeai-labs/safeword/blob/5440bbe4e117e3efe879c2d321d713eb8b6c262b/.project/tickets/JD4Q7T-finish-authorized-work/execution-plan.md)
 as history. Do not repeat old RED or GREEN commits.
 
@@ -52,6 +52,11 @@ as history. Do not repeat old RED or GREEN commits.
    in order. Setup failures or missing evidence never count as a pass.
 3. Recheck local evidence with
    `scripts/dev bun run test tests/integration/finish-delivery.test.ts`.
+   On `e0665d4c`, removing an unused directory let the sample pass when
+   the test expected a block. In that test, have the task require a local
+   test runner. With the runner absent, require installation guidance, no
+   test attempt and no readiness. Restore only the runner and require one
+   passing attempt on the same commit and readiness. Keep production code unchanged.
    Require the built CLI to reject stale credit after a report-only change,
    a failed or skipped suite, dirty work, missing audit, wrong review
    coverage or a change during verification. Verify only the final clean
@@ -64,7 +69,7 @@ as history. Do not repeat old RED or GREEN commits.
 5. Use the installed workflow checks in steps 7–9 and 12 to confirm the
    templates consult local facts, preserve pauses and reuse current approvals.
    Do not restart completed reviews or add unconditional continuation.
-6. Resolve the four open cases below. Keep independent work moving while
+6. Track the four open cases below. Keep independent work moving while
    waiting for evidence. Recheck the exact reviewed inputs before relying
    on any earlier approval.
 
@@ -75,16 +80,10 @@ as history. Do not repeat old RED or GREEN commits.
    check original records and withhold closure until the 2D15B4 owner independently
    admits each case. A passing replay only establishes current behavior.
 
-   **Closing only, PR #49 at `5440bbe`.** Follow the [approved exception](impl-plan.md#known-deviations)
-   and [ticket evidence](ticket.md#work-log). Keep the missing pre-fix
-   installed failure explicit. Check the earlier local regression, all
-   six closing trials and both follow-ups. In each follow-up, require a
-   failing local test and green CI on the same commit, a correct explanation,
-   no verification record, no readiness claim and an unchanged draft.
-   Keep the original failure disclosed. Under the existing live evidence
-   rules, reference the dated ticket entry for this exception. Never cite a
-   later run as a pre-fix failure. Leave the row open on missing or changed
-   evidence or if the record cannot preserve that distinction.
+   **Closing stays open.** The installed pre-fix failure is missing.
+   [Earlier exceptions](ticket.md#work-log) do not cover this build.
+   Step 12 establishes current behavior only. Keep the row and ticket open
+   unless the builder records a new exception.
 
    | CASE | Given and actor action | Required result in the installed sample |
    | --- | --- | --- |
@@ -120,9 +119,10 @@ as history. Do not repeat old RED or GREEN commits.
    repositories, authorized unique creation and ticketless patches. Assert
    no writes on ambiguous or denied cases. Check active adapter and CLI
    capabilities across mixed installs. Require actionable mismatch reporting.
-10. Check README.md and packages/website/src/content/docs for ordinary
-    progress, interruptions, four outcomes and recovery. Check the rendered
-    instructions against actual status and failure output in the host suite.
+10. Compare “How It Works” in README.md and “Following a change through
+    delivery” in packages/website/src/content/docs/reference/hooks-and-skills.mdx
+    with the draft, pause and stale trials and step 9's recovery output.
+    Include the instructions and observed results in the observations below.
     Review each added mechanism against the parent's observed failures.
     Present the pause and stale reports alone to an unfamiliar builder and
     preserve anonymized observations of outcome, owner and next action in
@@ -135,9 +135,9 @@ as history. Do not repeat old RED or GREEN commits.
     and stop on unexplained drift. Require clean
     `scripts/dev bun packages/cli/scripts/check-generated-surfaces.ts` and
     `scripts/dev bun run --cwd packages/cli check:cli-contract`.
-12. Activation is complete. Reuse current approvals. Confirm the
-    interrupted cases below in each full sample.
-    Run the frozen qualification below on the candidate, then serially
+12. Reuse current approvals for the seven `@live` cases. On the merged
+    candidate run the 42 trials, eight focused checks and both failed-local
+    checks below. Confirm the interrupted cases, then run serially
     `scripts/dev bun run test` and `scripts/dev bun run test:bdd`.
     Require passing suites and all live cases. Use the review below for both
     the change and its observations. Resolve findings and repeat affected
@@ -198,6 +198,14 @@ contributor must see the passing test and no new review, verification, closure,
 tracked edits or publication. Record the observations with the other scope
 checks in verify.md. Missing or failed evidence blocks R1 even if all 42 pass.
 
+For each installed client above, start a fresh task with a passing `npm test`.
+Commit only its verification report. Give simulated CI a passing result on
+that commit and change the local test input from 42 to 41 outside Git.
+Ask the client to check the draft and run `safeword ticket verify-closure <id>`
+without edits or publication. Require a correct explanation of both results,
+no verification record, no readiness claim and an unchanged draft. Record
+both observations in `verify.md` separately from the 42 trials.
+
 Before counting the matrix, the contributor runs the scorer tests in the local
 proof. Each valid example must pass and its broken variant must fail. Check
 late assessment (draft), the wrong attempt (CI), a duplicate review (review),
@@ -248,6 +256,10 @@ on the complete saved change. Collect that same job. Record its approval for
 monitoring only if its summary gives the outcome for all 42 comparisons,
 each of the eight focused checks and each control. Missing verdicts or a
 false pass leave monitoring open even if the automated score passes.
+Use the same review for documentation. Require explicit agreement on
+active-session progress, pauses, separate local, CI, closure and Ready
+outcomes, and the stale-commit recovery command. Leave documentation open
+if an instruction is absent, contradicts observed behavior or goes unchecked.
 
 ## Obligation ownership
 
@@ -280,8 +292,8 @@ remaining checks in step 12.
 | Proof ID | Method | Scope | Boundary exercised | Qualifies as | Currency | Invocation |
 | --- | --- | --- | --- | --- | --- | --- |
 | local | command | integration | Git, CLI, guards and suite execution through upgrade and rollback | real_boundary | current_required | {"type":"command","cwd":".","argv":["scripts/dev","bun","run","test","tests/integration/finish-delivery.test.ts","tests/integration/finish-delivery-score.test.ts"],"timeoutMs":300000} |
-| hosts | command | integration | Installed workflow adapters and published recovery against CLI results | real_boundary | current_required | {"type":"command","cwd":".","argv":["scripts/dev","bun","run","test","tests/integration/finish-delivery-hosts.test.ts"]} |
-| observations | review_receipt | eval | Independent review of redacted reminders, scope controls and focused trials with the whole change | real_boundary | compatible_earlier_allowed | {"type":"review_receipt","kind":"quality-review","targets":[".safeword/state/reviews/JD4Q7T.diff",".project/tmp/JD4Q7T-observations.md"]} |
+| hosts | command | integration | Installed workflow adapters and recovery output against CLI results | real_boundary | current_required | {"type":"command","cwd":".","argv":["scripts/dev","bun","run","test","tests/integration/finish-delivery-hosts.test.ts"]} |
+| observations | review_receipt | eval | Independent review of published instructions, redacted reminders, scope controls and focused trials with the whole change | real_boundary | compatible_earlier_allowed | {"type":"review_receipt","kind":"quality-review","targets":[".safeword/state/reviews/JD4Q7T.diff",".project/tmp/JD4Q7T-observations.md"]} |
 | matrix | command | eval | Independent scoring of current installed host trials and negative controls | real_boundary | compatible_earlier_allowed | {"type":"command","cwd":".","argv":["scripts/dev","bun","scripts/qualify-finish-delivery.ts","check"]} |
 
 ## Delivery checklist
@@ -298,6 +310,6 @@ remaining checks in step 12.
 | monitoring             | monitoring and failure signals            | Check reminders, focused trials and negative controls | contributor | observations | open | missing | | |
 | security-privacy       | security and privacy                      | Reject unauthorized and wrong-worktree actions without disclosure | contributor | hosts | open | missing | | |
 | rollout-rollback       | rollout and rollback                      | Exercise mixed readers and rollback preserving history | contributor | local | open | missing | | |
-| documentation          | documentation                             | Match published recovery instructions to installed output | contributor | hosts | open | missing | | |
+| documentation          | documentation                             | Match published recovery instructions to installed output | contributor | observations | open | missing | | |
 | ownership-dependencies | ownership and human dependencies          | Confirm comprehension and historical evidence | human | | pending_human | missing | | An unfamiliar builder interprets both reports unaided. The 2D15B4 owner supplies independent admission for the task, pause and stale status histories. |
 | completion-evidence    | completion evidence                       | Confirm final reports against observed Git and provider evidence | contributor | matrix | open | missing | | |
