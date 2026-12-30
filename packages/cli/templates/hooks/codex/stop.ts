@@ -39,7 +39,9 @@ import {
   readSessionActiveTicket,
   readSessionState,
   settleOwedDoneGate,
+  updateSessionState,
 } from '../lib/quality-state.ts';
+import { changedFilesSinceHead, evaluateImplementStopTypecheck } from '../lib/typecheck-gate.ts';
 import { recordRetroDebugEvent } from '../lib/retro-debug.ts';
 import { decideRetroFilingGate, formatCodexFilingDispatch } from '../lib/retro-filing-gate.ts';
 import { RETRO_CHILD_ENV, retroChildArgs } from '../lib/retro-extract.ts';
@@ -311,6 +313,26 @@ async function main(): Promise<string> {
   const completion = completeSessionDoneTicket(projectDirectory, input);
   if (completion.blockReason) {
     return JSON.stringify({ decision: 'block', reason: completion.blockReason });
+  }
+
+  if (
+    identity.sessionKey !== null &&
+    readSessionState(projectDirectory, identity)?.editedSinceLastStop === true
+  ) {
+    updateSessionState(projectDirectory, identity, state => {
+      delete state.editedSinceLastStop;
+    });
+    const typecheckAdvice = evaluateImplementStopTypecheck({
+      projectDirectory,
+      changedFiles: changedFilesSinceHead(projectDirectory),
+      phase: ticket?.phase,
+    });
+    if (typecheckAdvice.advice !== null) {
+      return JSON.stringify({
+        decision: 'block',
+        reason: `TypeScript errors reported by the configs covering your changes — advisory, not a block (fix now, or stop and address later). Some may sit in files you did not touch. The done gate still requires a clean typecheck.\n\n${typecheckAdvice.advice}`,
+      });
+    }
   }
 
   // A successful completion uses the advisory captured before status changed;

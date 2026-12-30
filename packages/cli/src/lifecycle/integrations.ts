@@ -816,6 +816,11 @@ const codex = defineIntegrationAdapter({
           guarantee: 'bounded_continuation',
         },
         {
+          behavior: 'typecheck.implement-advice',
+          disposition: 'implementation',
+          guarantee: 'observe',
+        },
+        {
           behavior: 'architecture.done-advice',
           disposition: 'implementation',
           guarantee: 'observe',
@@ -1220,7 +1225,7 @@ const cursor = defineIntegrationAdapter({
         },
         ...(
           [
-            ['review.stop-option', 'observe'],
+            ['typecheck.implement-advice', 'observe'],
             ['architecture.done-advice', 'observe'],
             ['retrospective.filing-decision', 'bounded_continuation'],
             ['retrospective.availability', 'observe'],

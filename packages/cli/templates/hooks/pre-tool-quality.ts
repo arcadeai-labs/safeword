@@ -49,14 +49,11 @@ import {
 import {
   detectPhaseAdvance,
   gatePhaseAdvance,
-  hashArtifact,
-  isReviewGateEnabled,
   isSatisfyingCoordinatorReviewStamp,
   isSatisfyingSkipStamp,
   reviewGateAppliesToPhase,
   parseReviewStamps,
   type ReviewStamp,
-  reviewGateForNextAsset,
   reviewScope,
 } from './lib/review-ledger.ts';
 import {
@@ -85,7 +82,7 @@ import {
   resolveToolProjectDirectory,
 } from './lib/project-directory.ts';
 import { reviewKindForPhase } from './lib/review-receipt.ts';
-import { checkStamps, verifiedStamps } from './lib/verify-stamp-claims.ts';
+import { checkStamps } from './lib/verify-stamp-claims.ts';
 import { evaluateTicketWrite, movesBack } from './lib/phase-provenance.ts';
 import { claudeScenarioEvent } from './lib/scenario-handoff.ts';
 import {
@@ -255,14 +252,6 @@ function deny(reason: string, remedy?: string, exposeReasonToUser = false): neve
 // by that exact string. Use the canonical form only for filesystem containment
 // and relative-path comparisons (`/var` and `/private/var` alias on macOS).
 const launchProjectDirectory = resolveLaunchDirectory();
-
-// Tier 1 (per-asset) is off unless `.safeword/config.json` sets `reviewGate: true`
-// — it is per-asset, so it has no phase to select on and stays all-or-nothing.
-// Tier 2 asks reviewGateAppliesTo() instead, which also honors a phase list.
-function isReviewGateOn(): boolean {
-  const configFile = nodePath.join(projectDirectory, '.safeword', 'config.json');
-  return isReviewGateEnabled(existsSync(configFile) ? readFileSync(configFile, 'utf8') : undefined);
-}
 
 // Whether the Tier 2 phase-exit gate enforces at THIS exit. `reviewGate: true`
 // (or an absent key) enforces everywhere; a phase list enforces only where it is
@@ -471,10 +460,6 @@ function recordedReviewStamps(): ReviewStamp[] {
   const logFile = reviewStampLog();
   if (!existsSync(logFile)) return [];
   return parseReviewStamps(readFileSync(logFile, 'utf8'));
-}
-
-function readReviewStamps(scope: string): ReviewStamp[] {
-  return verifiedStamps(recordedReviewStamps(), projectDirectory, scope);
 }
 
 /**
@@ -885,26 +870,6 @@ if (
         );
       }
     }
-
-    // Review gate (NMSD94, Tier 1) — DEFAULT-OFF: only fires when
-    // `.safeword/config.json` sets `reviewGate: true`. Scenarios require a review
-    // stamp bound to THIS ticket's spec.md at its CURRENT content (so a stale or
-    // cross-ticket review doesn't satisfy it). Inert until enabled, so it can't
-    // brick a workflow before the stamp-earning step ships.
-    if (isReviewGateOn()) {
-      const priorScope = reviewScope(
-        nodePath.basename(ticketDirectory),
-        'spec',
-        hashArtifact(specContent),
-      );
-      const stamps = readReviewStamps(priorScope);
-      if (!reviewGateForNextAsset(priorScope, stamps).ok) {
-        deny(
-          'spec.md has not been reviewed at its current content. Review it (or log a skip with a reason) before writing scenarios.',
-          'Run Product Plan review (or log a skip), then create test-definitions.md.',
-        );
-      }
-    }
   }
 }
 
@@ -1060,28 +1025,6 @@ if (isCanonicalTicketEdit) {
     assertPlanningContractCopy(nodePath.basename(ticketDirectory), 'plan-implementation');
     const verdict = evaluateManualExecutionPlanningEntry(ticketDirectory, { projectDirectory });
     if (!verdict.ok) deny(verdict.reason, verdict.remediation);
-
-    if (isReviewGateOn()) {
-      const planPath = nodePath.join(ticketDirectory, 'impl-plan.md');
-      const planContent = existsSync(planPath) ? readFileSync(planPath, 'utf8') : '';
-      const ticketScope = nodePath.basename(ticketDirectory);
-      const planScope = reviewScope(ticketScope, 'impl-plan', hashArtifact(planContent));
-      const reviewVerdict = reviewGateForNextAsset(planScope, readReviewStamps(planScope));
-      if (!reviewVerdict.ok) {
-        const planScopePrefix = `${ticketScope}:impl-plan@`;
-        const hasSupersededReview = recordedReviewStamps().some(
-          stamp => stamp.scope.startsWith(planScopePrefix) && stamp.scope !== planScope,
-        );
-        deny(
-          hasSupersededReview
-            ? 'The Implementation Plan changed after its recorded review, so that review is superseded and requires plan revalidation before it can authorize Execution Planning.'
-            : 'The current Implementation Plan has not passed its required review, so Execution Planning cannot begin.',
-          hasSupersededReview
-            ? 'Run Implementation Plan revalidation against the current impl-plan.md, record the new content-bound review stamp, then retry the transition.'
-            : 'Run the Implementation Plan review against the current impl-plan.md, record its content-bound review stamp, then retry the transition.',
-        );
-      }
-    }
   }
 }
 

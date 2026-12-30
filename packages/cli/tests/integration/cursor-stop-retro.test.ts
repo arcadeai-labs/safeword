@@ -16,7 +16,6 @@ import nodePath from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { cursorEditedMarkerPath } from '../../templates/hooks/lib/cursor-state.js';
-import { QUALITY_REVIEW_MESSAGE } from '../../templates/hooks/lib/quality.js';
 import { spoolDrafts } from '../../templates/hooks/lib/retro-draft-spool.js';
 import { FILER_AGENT_NAME } from '../../templates/hooks/lib/retro-filing-gate.js';
 import { hasNudged, sentinelPath } from '../../templates/hooks/lib/retro-trigger.js';
@@ -25,7 +24,6 @@ import {
   removeTemporaryDirectory,
   retroDraft,
   TIMEOUT_QUICK,
-  writeGateConfig,
   writeSelfReportConfig as writeConfig,
 } from '../helpers';
 
@@ -89,7 +87,6 @@ describe('cursor/stop.ts retro path (KHYXY4)', () => {
 
   beforeEach(() => {
     dir = createTemporaryDirectory();
-    writeGateConfig(dir, { stopQualityReview: true });
   });
   afterEach(() => {
     removeTemporaryDirectory(dir);
@@ -146,37 +143,6 @@ describe('cursor/stop.ts retro path (KHYXY4)', () => {
     expect(second).toEqual({});
   });
 
-  it('yields to the quality-review followup on an edit stop, leaving the retro sentinel unset', () => {
-    writeConfig(dir, { surface: true });
-    const transcript = writeTranscript(dir, 'big.jsonl', 8);
-    const id = freshConversation('coexist');
-    // Simulate an afterFileEdit this session by creating the marker the hook reads.
-    writeFileSync(markerPathFor(id), '1');
-
-    const result = runHook(dir, basePayload(id, transcript));
-
-    expect(result.status).toBe(0);
-    expect(JSON.parse(result.stdout).followup_message).toBe(QUALITY_REVIEW_MESSAGE);
-    // Retro never ran on the quality-review stop → its sentinel is untouched, so it
-    // can still fire on a later no-edit stop.
-    expect(hasNudged(id)).toBe(false);
-  });
-
-  it('fires retro on the later non-review stop after yielding to quality review', () => {
-    writeConfig(dir, { surface: true });
-    const transcript = writeTranscript(dir, 'big.jsonl', 8);
-    const id = freshConversation('coexist-later');
-    writeFileSync(markerPathFor(id), '1');
-
-    const reviewStop = runHook(dir, basePayload(id, transcript));
-    expect(JSON.parse(reviewStop.stdout).followup_message).toBe(QUALITY_REVIEW_MESSAGE);
-    rmSync(markerPathFor(id), { force: true });
-    const later = JSON.parse(runHook(dir, basePayload(id, transcript)).stdout);
-
-    expect(later.followup_message).toContain('guide');
-    expect(hasNudged(id)).toBe(true);
-  });
-
   it('emits no retro followup on a non-completed status', () => {
     writeConfig(dir, { surface: true });
     const transcript = writeTranscript(dir, 'big.jsonl', 8);
@@ -214,19 +180,6 @@ describe('cursor/stop.ts retro path (KHYXY4)', () => {
       expect(out.followup_message).toContain(FILER_AGENT_NAME);
       // Filing took the slot; the retro-available nudge did not burn its sentinel.
       expect(hasNudged(id)).toBe(false);
-    });
-
-    it('retro-filer-gate.SM1.AC1.quality_review_still_wins_an_edit_stop', () => {
-      writeConfig(dir, { surface: true, file: true });
-      const transcript = writeTranscript(dir, 'big.jsonl', 8);
-      const id = freshConversation('filingquality');
-      spoolDrafts(dir, id, [retroDraft('retro:aaaaaaaaaaaa')]);
-      writeFileSync(markerPathFor(id), '1');
-
-      const result = runHook(dir, basePayload(id, transcript));
-
-      expect(result.status).toBe(0);
-      expect(JSON.parse(result.stdout).followup_message).toBe(QUALITY_REVIEW_MESSAGE);
     });
 
     it('retro-filer-gate.SM1.AC1.silent_dispatch_when_selfReport_file_off', () => {

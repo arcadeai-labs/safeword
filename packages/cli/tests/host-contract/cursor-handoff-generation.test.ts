@@ -7,7 +7,6 @@ import nodePath from 'node:path';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 
 import { cursorEditedMarkerPath } from '../../templates/hooks/lib/cursor-state.js';
-import { QUALITY_REVIEW_MESSAGE } from '../../templates/hooks/lib/quality.js';
 import { createTypeScriptPackageJson } from '../helpers.js';
 import { prepareLegacyProject } from '../helpers/legacy-project.js';
 
@@ -38,7 +37,7 @@ afterAll(() => {
   if (fixture.project) rmSync(fixture.project, { recursive: true, force: true });
 });
 
-function given(enabled = true, review = false) {
+function given(enabled = true) {
   const id = `generation-${randomUUID()}`;
   const transcript = nodePath.join(fixture.project, `${id}.jsonl`);
   writeFileSync(transcript, `${JSON.stringify({ role: 'assistant', content: 'READY' })}\n`);
@@ -46,7 +45,6 @@ function given(enabled = true, review = false) {
     nodePath.join(fixture.project, '.safeword/config.json'),
     JSON.stringify({
       terminalHandoffCorrection: enabled,
-      stopQualityReview: review,
       selfReport: { capture: false, surface: false, file: false },
     }),
   );
@@ -120,19 +118,19 @@ for (const mode of ['project', 'native'] as const) {
     expect(existsSync(c.marker)).toBe(false);
     expect(stop(mode, c, 'later')).toEqual({});
   });
-  it(`${mode}: a foreign conversation cannot borrow an edit`, () => {
-    const c = given(false, true);
+  it(`${mode}: a foreign conversation cannot borrow an edit marker`, () => {
+    const c = given(false);
     edit(mode, c.id, 'current');
     expect(stop(mode, { ...c, id: `foreign-${c.id}` }, 'current')).toEqual({});
     expect(existsSync(c.marker)).toBe(true);
-    expect(stop(mode, c, 'current').followup_message).toBe(QUALITY_REVIEW_MESSAGE);
+    expect(stop(mode, c, 'current')).toEqual({});
     expect(existsSync(c.marker)).toBe(false);
   });
-  it(`${mode}: unknown edit identity still feeds presence-only quality review`, () => {
-    const c = given(false, true);
+  it(`${mode}: unknown generation identity still consumes the conversation edit marker`, () => {
+    const c = given(false);
     edit(mode, c.id, undefined);
     expect(existsSync(c.marker)).toBe(true);
-    expect(stop(mode, c, undefined).followup_message).toBe(QUALITY_REVIEW_MESSAGE);
+    expect(stop(mode, c, undefined)).toEqual({});
     expect(existsSync(c.marker)).toBe(false);
   });
   it(`${mode}: a continuation does not start a formatting turn`, () => {

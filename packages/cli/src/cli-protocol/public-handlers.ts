@@ -3,12 +3,7 @@ import nodePath from 'node:path';
 
 import { projectInstallAgents } from '../packs/config.js';
 import { type AgentSelectionError, parseAgentSelection } from './agent-selection.js';
-import {
-  codexBootstrapHandler,
-  codexCleanGuidanceHandler,
-  codexMutationHandler,
-  codexStatusHandler,
-} from './codex-handlers.js';
+import { codexMutationHandler, codexStatusHandler } from './codex-handlers.js';
 import type { CommandHandler, CommandInvocation } from './handler.js';
 import { withLegacyRawJsonGuidance } from './legacy-raw-json.js';
 import { onlineRequired } from './online-required.js';
@@ -608,13 +603,11 @@ const HANDLERS: Readonly<Record<string, CommandHandler>> = {
   'project lint-gherkin': lintGherkinHandler,
   'codex migrate': invocation => codexMutationHandler('codex migrate', invocation),
   'codex install': invocation => codexMutationHandler('codex install', invocation),
-  'codex bootstrap': codexBootstrapHandler,
   'codex status': codexStatusHandler,
   'claude install': claudeInstallHandler,
   'claude status': claudeStatusHandler,
   'claude cleanup': claudeCleanupHandler,
   'claude recover': claudeRecoverHandler,
-  'codex clean-guidance': codexCleanGuidanceHandler,
   'codex recover': invocation => codexMutationHandler('codex recover', invocation),
   'ticket list': ticketListHandler,
   'ticket pause': invocation => ticketSessionHandler('pause', invocation),
