@@ -9,6 +9,7 @@ import {
   removeTemporaryDirectory,
   runCli,
   runCliWithLiteralArguments,
+  runCliWithoutInstall,
 } from '../helpers.js';
 import { candidatePlugin } from '../helpers/claude-candidate.js';
 import { installFakeCodexRuntime } from '../helpers/fake-codex-runtime.js';
@@ -342,6 +343,27 @@ describe('plan and remove wiring', () => {
       expect(envelope.next_actions[0]?.command).toContain(expected);
     }
   });
+
+  it.each([['plan', 'install'], ['upgrade']])(
+    'reports preserved workflows in %s',
+    async (...command) => {
+      const directory = createTemporaryDirectory();
+      configureMinimalProject(directory);
+      const workflows = nodePath.join(directory, '.github/workflows');
+      mkdirSync(workflows, { recursive: true });
+      writeFileSync(nodePath.join(workflows, 'safeword-remote-tests.yml'), '# customized');
+      const result = await runCliWithoutInstall(
+        [...command, '--agents=none', '--json', '--no-input'],
+        { cwd: directory },
+      );
+      expect(JSON.parse(result.stdout).findings).toContainEqual(
+        expect.objectContaining({
+          code: 'RETIRED_WORKFLOWS_PRESERVED',
+          message: expect.stringContaining('remote tests'),
+        }),
+      );
+    },
+  );
 
   it('reports preserved workflows once in the preview and confirmed uninstall', async () => {
     const directory = createTemporaryDirectory();

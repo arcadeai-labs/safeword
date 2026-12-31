@@ -423,14 +423,16 @@ function matchesReviewTemplate(path: string, content: string): boolean {
   return RETIRED_REVIEW_WORKFLOWS.get(path)?.get(digest)?.split(' ').includes(version) ?? false;
 }
 
+function hasWorkflowDirectory(cwd: string): boolean {
+  const workflows = nodePath.dirname(nodePath.join(cwd, RETIRED_REMOTE_WORKFLOW));
+  return (
+    lstatIfExists(nodePath.dirname(workflows))?.isDirectory() === true &&
+    lstatIfExists(workflows)?.isDirectory() === true
+  );
+}
+
 function needsPreservation(cwd: string, path: string): boolean {
   const fullPath = nodePath.join(cwd, path);
-  const workflows = nodePath.dirname(fullPath);
-  for (const directory of [nodePath.dirname(workflows), workflows]) {
-    const parent = lstatIfExists(directory);
-    if (!parent) return false;
-    if (!parent.isDirectory()) return true;
-  }
   const stat = lstatIfExists(fullPath);
   if (!stat) return false;
   if (!stat.isFile()) return true;
@@ -446,6 +448,8 @@ function preserveReviewGroup(cwd: string): boolean {
 }
 
 export function preservedWorkflowGroups(cwd: string): string[] {
+  // Never follow a linked directory or claim its contents were inspected.
+  if (!hasWorkflowDirectory(cwd)) return [];
   const groups: string[] = [];
   if (preserveReviewGroup(cwd)) groups.push('PR review');
   if (needsPreservation(cwd, RETIRED_REMOTE_WORKFLOW)) groups.push('remote tests');
@@ -454,8 +458,11 @@ export function preservedWorkflowGroups(cwd: string): string[] {
 
 // Check again at execution in case any member changed after planning.
 function permitsFileRemoval(cwd: string, path: string): boolean {
-  if (path === RETIRED_REMOTE_WORKFLOW) return !needsPreservation(cwd, path);
-  return !RETIRED_REVIEW_WORKFLOWS.has(path) || !preserveReviewGroup(cwd);
+  if (path === RETIRED_REMOTE_WORKFLOW)
+    return hasWorkflowDirectory(cwd) && !needsPreservation(cwd, path);
+  if (RETIRED_REVIEW_WORKFLOWS.has(path))
+    return hasWorkflowDirectory(cwd) && !preserveReviewGroup(cwd);
+  return true;
 }
 
 function planExistingFilesRemoval(
