@@ -153,13 +153,10 @@ const reminderKey = createHash('sha256').update(steadyLines.join('\n')).digest('
 const suppressSteadyReminders =
   derivationSucceeded && parsedState?.lastPromptReminderKey === reminderKey;
 
-// A prompt ends the quiet period even if reminder derivation failed. Patch only
-// prompt fields because the reader hides paused tickets that resume still needs.
-const endQuietPeriod = parsedState?.stopQualityReviewAwaitingUserPrompt === true;
-if (endQuietPeriod || (derivationSucceeded && !suppressSteadyReminders)) {
+// Patch only prompt fields. The reader hides paused tickets that resume still needs.
+if (derivationSucceeded && !suppressSteadyReminders) {
   updateSessionState(projectDirectory, input.session_id, state => {
-    if (endQuietPeriod) state.stopQualityReviewAwaitingUserPrompt = false;
-    if (derivationSucceeded) state.lastPromptReminderKey = reminderKey;
+    state.lastPromptReminderKey = reminderKey;
   });
 }
 

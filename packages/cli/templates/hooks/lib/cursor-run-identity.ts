@@ -78,9 +78,12 @@ function cachePathForProject(projectDirectory: string, cacheFile: string): strin
   return nodePath.join(resolveNamespaceRoot(projectDirectory), cacheFile);
 }
 
+function executableName(token = ''): string {
+  return nodePath.basename(token.replaceAll('\\', '/')).replace(/\.exe$/iu, '');
+}
+
 function isBunExecutable(token: string | undefined): boolean {
-  if (token === undefined) return false;
-  return nodePath.basename(token) === 'bun';
+  return executableName(token) === 'bun';
 }
 
 function isInvocationHelperPath(token: string | undefined): boolean {
@@ -128,11 +131,36 @@ export function parseRecordSkillInvocationCommand(
   return undefined;
 }
 
-/** True when any segment of `command` runs write-review-stamp.ts under bun. */
+/** Match the CLI position, so a script receiving the same arguments cannot claim a stamp. */
+function runsPackagedStamp(words: readonly string[]): boolean {
+  const [runner = '', entry = ''] = words;
+  const executable = executableName(runner);
+  let index = 1;
+  if (executable === 'bun') {
+    if (
+      entry !== '$SAFEWORD_PLUGIN_RUNTIME' &&
+      !entry.replaceAll('\\', '/').endsWith('/runtime/cli.js')
+    )
+      return false;
+    index = 2;
+  } else if (executable === 'bunx') {
+    if (entry === '--bun') index++;
+    if (!/^safeword(?:@.+)?$/u.test(words[index] ?? '')) return false;
+    index++;
+  } else if (executable !== 'safeword') return false;
+  return (
+    words[index] === 'project' &&
+    words[index + 1] === 'runtime' &&
+    words[index + 2] === 'write-review-stamp'
+  );
+}
+
 export function commandInvokesWriteReviewStamp(command: string): boolean {
   return splitShellSegments(command).some(segment => {
     const words = commandWords(segment);
-    return isBunExecutable(words[0]) && isReviewStampHelperPath(words[1]);
+    return (
+      (isBunExecutable(words[0]) && isReviewStampHelperPath(words[1])) || runsPackagedStamp(words)
+    );
   });
 }
 

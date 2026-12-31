@@ -5,8 +5,8 @@
  * Exercises pre-tool-quality.ts against Bash tool calls that kill processes
  * by bare runtime name (`killall node`, `pkill -9 node`) — which on a
  * multi-project machine kills every project's dev servers and test runners,
- * not just this one's. The gate denies and points to the project-scoped
- * alternatives from zombie-process-cleanup.md.
+ * not just this one's. The gate denies and points to project-scoped
+ * alternatives (`cleanup-zombies.sh`, port-scoped `lsof`, path-scoped `pkill`).
  */
 
 import nodePath from 'node:path';

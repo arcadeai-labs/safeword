@@ -118,7 +118,7 @@ it('requires a separate profile-wide confirmation and leaves both projects untou
   expect(installed()).toBe(true);
   expect(run(a, ...args, '--yes', '--plan', preview.data.plan.id).state).toBe('changed');
   expect(installed()).toBe(false);
-  expect(run(b, 'codex', 'bootstrap').data.reason).toBe('not-selected');
+  expect(run(b, 'codex', 'status').data.plugin.installed).toBe(false);
   for (const cwd of [a, b]) expect(selected(cwd).installAgents).toBe('codex');
 });
 it('keeps other selected agents and settings in the same checkout', () => {
@@ -290,6 +290,17 @@ it('plans user-scoped Claude installation and only calls its native uninstaller 
   }
 });
 
+it('installs Grok packaged skills that stamp the Grok runtime on helper commands', () => {
+  const { a, home, run } = twoProjects('grok-build');
+  expect(run(a, 'install', '--agents=grok-build').state).toBe('changed');
+  const skill = readFileSync(
+    nodePath.join(home, 'grok/plugins/safeword/skills/quality-review/SKILL.md'),
+    'utf8',
+  );
+  expect(skill).toContain('SAFEWORD_AGENT_RUNTIME=grok bun "$SAFEWORD_PLUGIN_RUNTIME"');
+  expect(skill).not.toContain('SAFEWORD_AGENT_RUNTIME=antigravity');
+});
+
 it('checks Grok Build planning against the installed plugin without a project skill copy', () => {
   const { a, home, run } = twoProjects('grok-build');
   expect(run(a, 'install', '--agents=grok-build').state).toBe('changed');
@@ -306,7 +317,7 @@ it('checks Grok Build planning against the installed plugin without a project sk
       {
         cwd: a,
         encoding: 'utf8',
-        env: { PATH: process.env.PATH, HOME: home, SAFEWORD_AGENT_RUNTIME: 'cursor' },
+        env: { PATH: process.env.PATH, HOME: home, SAFEWORD_AGENT_RUNTIME: 'grok' },
       },
     );
   const result = check();

@@ -17,7 +17,6 @@ import {
   createTemporaryDirectory,
   initGitRepo,
   removeTemporaryDirectory,
-  writeGateConfig,
   writeTestFile,
 } from '../helpers';
 
@@ -51,7 +50,6 @@ function moveArchitectureFingerprint(cwd: string): void {
 
 function buildProject(phase: string, options: { architectureDrift?: boolean } = {}): string {
   const cwd = createTemporaryDirectory();
-  writeGateConfig(cwd, { stopQualityReview: true });
   initGitRepo(cwd);
   writeTestFile(cwd, '.safeword/SAFEWORD.md', '# Safeword\n');
   writeTestFile(cwd, 'ARCHITECTURE.md', '# Architecture\n\nHuman narrative.\n');
@@ -143,14 +141,13 @@ describe('Cursor stop review surface', () => {
     expect(JSON.parse(result.stdout)).toEqual({});
   });
 
-  it('still emits the generic follow-up outside implement phase', () => {
+  it('stays silent outside implement phase when no evidence advisory applies', () => {
     cwd = buildProject('scenario-gate');
 
     const result = runCursorStop(cwd);
-    const parsed = JSON.parse(result.stdout) as { followup_message?: string };
 
     expect(result.status).toBe(0);
-    expect(parsed.followup_message).toContain('Phase: implement');
+    expect(JSON.parse(result.stdout)).toEqual({});
   });
 
   it('includes the architecture drift nudge for done-phase work when the fingerprint moved', () => {

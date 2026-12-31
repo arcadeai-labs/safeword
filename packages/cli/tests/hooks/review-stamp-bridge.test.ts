@@ -97,6 +97,47 @@ describe('commandInvokesWriteReviewStamp (#630)', () => {
       false,
     );
   });
+
+  it('recognizes the packaged project runtime stamp helper', () => {
+    expect(
+      commandInvokesWriteReviewStamp(
+        'bun "$SAFEWORD_PLUGIN_RUNTIME" project runtime write-review-stamp -- spec',
+      ),
+    ).toBe(true);
+    expect(
+      commandInvokesWriteReviewStamp(
+        'SAFEWORD_AGENT_RUNTIME=grok bun "$SAFEWORD_PLUGIN_RUNTIME" project runtime write-review-stamp -- --phase implement',
+      ),
+    ).toBe(true);
+  });
+
+  it.each([
+    'safeword',
+    'bunx --bun safeword@latest',
+    'bun.exe "/path/plugin/runtime/cli.js"',
+    'bun "/home/Local User/plugin/runtime/cli.js"',
+  ])('recognizes the packaged stamp command under %s', runner => {
+    expect(
+      commandInvokesWriteReviewStamp(`${runner} project runtime write-review-stamp -- spec`),
+    ).toBe(true);
+  });
+
+  it.each(['bun run echo.ts', 'bun unrelated.js', 'bunx other-cli', 'safeword help'])(
+    'ignores stamp arguments passed to %s',
+    runner => {
+      expect(
+        commandInvokesWriteReviewStamp(`${runner} project runtime write-review-stamp -- spec`),
+      ).toBe(false);
+    },
+  );
+
+  it('does not match a packaged stamp command mentioned only in a string', () => {
+    expect(
+      commandInvokesWriteReviewStamp(
+        String.raw`echo "bun \"$SAFEWORD_PLUGIN_RUNTIME\" project runtime write-review-stamp -- spec"`,
+      ),
+    ).toBe(false);
+  });
 });
 
 describe('parseRecordSkillInvocationCommand (shared tokenizer, EDDABK follow-up)', () => {

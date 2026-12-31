@@ -253,7 +253,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
   command('project sync-config', 'Regenerate dependency-cruiser configuration', 'mutate', {
     commandOptions: [{ flags: '--check', description: 'Report drift without writing' }],
   }),
-  command('project sync-tickets', 'Refresh project ticket indexes', 'mutate'),
   command('project test-plan', 'Describe repository test commands', 'observe', {
     syntax: 'test-plan [dir]',
     commandOptions: [
@@ -371,11 +370,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
       ],
     },
   ),
-  command(
-    'codex bootstrap',
-    'Report legacy Codex startup hook status without installing',
-    'observe',
-  ),
   command('codex status', 'Report Codex plugin and migration state', 'observe'),
   command('claude status', 'Report Claude plugin and migration state', 'observe'),
   command(
@@ -396,20 +390,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
     'claude recover',
     'Restore recognized Claude state from its cleanup backup without replacing unrelated content',
     'mutate',
-  ),
-  command(
-    'codex clean-guidance',
-    'Deactivate exact legacy Safeword profile guidance, preserve unrelated content, and retain a recovery backup',
-    'destructive',
-    {
-      promptPolicy: 'confirm',
-      commandOptions: [
-        ...planConfirmationOptions({
-          confirm: 'Confirm cleanup of the observed exact revision',
-          plan: 'Identity of the exact profile-guidance cleanup plan',
-        }),
-      ],
-    },
   ),
   command(
     'codex recover',
@@ -766,9 +746,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
         defaultValue: 'human',
       },
     ],
-  }),
-  command('retro reconcile', 'Reconcile open retro findings', 'mutate', {
-    networkPolicy: 'declared',
   }),
   command(
     'retro-relay-retry',

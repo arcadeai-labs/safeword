@@ -1,8 +1,3 @@
-# Safeword - managed merge strategy for generated artifacts
-**/architecture.generated.md merge=union linguist-generated=true
-.project/tickets/INDEX.md merge=union linguist-generated=true
-.project/tickets/INDEX-completed.md merge=union linguist-generated=true
-
 # Generated delivery and dogfood mirrors remain tracked and parity-checked.
 .claude/skills/** linguist-generated=true
 .safeword/skills/** linguist-generated=true

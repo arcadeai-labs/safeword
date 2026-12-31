@@ -143,6 +143,7 @@ export async function executableRedGateHandler(invocation: CommandInvocation): P
 }
 
 function reviewRouteAuthor(value: unknown) {
+  if (value === 'grok-build') return 'grok';
   return REVIEW_ROUTE_AUTHORS.find(author => author === value);
 }
 
@@ -179,7 +180,7 @@ export async function reviewRoutesSetHandler(invocation: CommandInvocation): Pro
   ) {
     return invalidOperand(
       'review routes set',
-      'Provide --author and at least one --route; scope must be user or project.',
+      `Provide --author as ${REVIEW_AUTHOR_CHOICES}. Provide at least one --route and use scope user or project.`,
     );
   }
   const [{ parseRouteText }, { scopedConfigPath, setScopedReviewRoutes }] = await Promise.all([
@@ -297,7 +298,7 @@ export async function reviewRoutesResetHandler(invocation: CommandInvocation): P
   if (author === undefined || (scope !== 'user' && scope !== 'project'))
     return invalidOperand(
       'review routes reset',
-      'Provide --author; scope must be user or project.',
+      `Provide --author as ${REVIEW_AUTHOR_CHOICES}. Use scope user or project.`,
     );
   const { resetScopedReviewRoutes, scopedConfigPath } = await import('../review/preferences.js');
   let target: string;
@@ -680,7 +681,7 @@ export async function reviewContinueHandler(invocation: CommandInvocation): Prom
         {
           code: 'REVIEW_CONTINUATION_ORIGIN_UNVERIFIED',
           message:
-            'Cannot tell which agent is running this. Run `safeword review continue` from a Claude Code, Codex, Cursor, OpenCode, or Antigravity session.',
+            'Cannot tell which agent is running this. Run `safeword review continue` from a Claude Code, Codex, Cursor, OpenCode, Grok Build, or Antigravity session.',
           retryable: false,
         },
       ],

@@ -606,7 +606,12 @@ describe('cross-agent review public-command wiring', () => {
 
     expect(result.exitCode).toBe(1);
     expect(JSON.parse(result.stdout)).toMatchObject({
-      errors: [{ code: 'REVIEW_CONTINUATION_ORIGIN_UNVERIFIED' }],
+      errors: [
+        {
+          code: 'REVIEW_CONTINUATION_ORIGIN_UNVERIFIED',
+          message: expect.stringContaining('Grok Build'),
+        },
+      ],
     });
   });
 

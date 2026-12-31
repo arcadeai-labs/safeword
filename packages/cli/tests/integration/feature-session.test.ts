@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -74,6 +74,28 @@ it('pauses a feature for a ticketless patch and restores the gate in the same co
   switchWork('pause');
   expect(gate('author')).toBeUndefined();
   expect(gate('peer')).toContain('intake');
+  const file = path.join(root, 'application.py');
+  const content = 'n = 2\n';
+  writeFileSync(file, content);
+  for (const [hook, payload] of [
+    ['post-tool-quality', { tool_name: 'Write', tool_input: { file_path: file, content } }],
+    ['prompt-questions', { prompt: 'continue the patch' }],
+  ] as const) {
+    const result = spawnSync(
+      'bun',
+      [path.resolve(import.meta.dirname, `../../templates/hooks/${hook}.ts`)],
+      {
+        cwd: root,
+        env: { ...process.env, CLAUDE_PROJECT_DIR: root, SAFEWORD_AGENT_RUNTIME: 'claude' },
+        encoding: 'utf8',
+        input: JSON.stringify({ session_id: 'author', cwd: root, ...payload }),
+      },
+    );
+    expect(result.status, result.stderr).toBe(0);
+    const state = readFileSync(path.join(root, '.project/quality-state-author.json'), 'utf8');
+    expect(JSON.parse(state).activeTicket).toBe('FTR123');
+    expect(gate('author')).toBeUndefined();
+  }
   switchWork('resume');
   switchWork('resume');
   expect(gate('author')).toContain('intake');
