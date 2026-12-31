@@ -28,8 +28,7 @@ DRY_RUN=true
 DRY_RUN_EXPLICIT=false
 PORT=""
 PATTERN=""
-EXPLICIT_PORT=false
-EXPLICIT_PATTERN=false
+AUTO_DETECT=true
 
 for arg in "$@"; do
   case "$arg" in
@@ -54,8 +53,10 @@ for arg in "$@"; do
       echo "  --help       Show this help message"
       echo ""
       echo "Arguments:"
-      echo "  port         Port number (auto-detected if not provided)"
-      echo "  pattern      Additional process pattern to match"
+      echo "  With no targets, detect the framework and search for Playwright, Chromium and Electron."
+      echo "  Explicit targets disable auto-detection. Supply test ports explicitly."
+      echo "  port         Port number"
+      echo "  pattern      Process command-line pattern"
       echo ""
       echo "Examples:"
       echo "  $0                     # Preview (auto-detect port from config files)"
@@ -65,12 +66,11 @@ for arg in "$@"; do
       exit 0
       ;;
     *)
+      AUTO_DETECT=false
       if [ -z "$PORT" ] && [[ "$arg" =~ ^[0-9]+$ ]]; then
         PORT="$arg"
-        EXPLICIT_PORT=true
       elif [ -z "$PATTERN" ]; then
         PATTERN="$arg"
-        EXPLICIT_PATTERN=true
       fi
       ;;
   esac
@@ -111,13 +111,10 @@ detect_framework() {
   fi
 }
 
-# A pattern can narrow the sweep without overriding the project port.
-if [ "$EXPLICIT_PORT" = false ]; then
+if [ "$AUTO_DETECT" = true ]; then
   DETECTED_FRAMEWORK=$(detect_framework)
   PORT=${DETECTED_FRAMEWORK%%|*}
-  if [ "$EXPLICIT_PATTERN" = false ]; then
-    PATTERN=${DETECTED_FRAMEWORK#*|}
-  fi
+  PATTERN=${DETECTED_FRAMEWORK#*|}
 fi
 
 normalize_port() {
@@ -379,23 +376,15 @@ if [ -n "$PORT" ]; then
   cleanup_port "$PORT"
 fi
 
-# 2. Kill Playwright/test processes scoped to this project unless an explicit port was targeted
-if [ "$EXPLICIT_PORT" = false ]; then
+# Explicit targets replace the default browser and test-runner sweep.
+if [ "$AUTO_DETECT" = true ]; then
   cleanup_pattern "playwright"
   cleanup_pattern "chromium"
   cleanup_pattern "electron"
 fi
 
-# 3. Kill explicit or framework-specific processes scoped to this project
 if [ -n "$PATTERN" ]; then
-  if [ "$EXPLICIT_PORT" = true ]; then
-    cleanup_pattern "$PATTERN"
-  else
-    case "$PATTERN" in
-      playwright | chromium | electron) ;;
-      *) cleanup_pattern "$PATTERN" ;;
-    esac
-  fi
+  cleanup_pattern "$PATTERN"
 fi
 
 # 4. Wait for cleanup
