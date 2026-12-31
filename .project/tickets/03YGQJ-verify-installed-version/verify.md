@@ -4,14 +4,14 @@ Checked on 2026-12-31 UTC in the isolated checkout based on `e0d9bf14`.
 
 ## Verify Checklist
 
-**Test Suite:** ❌ 16 failures in the full CLI suite.
+**Test Suite:** ❌ The full CLI run had 16 failures. Fifteen passed on ordinary reruns. One passed only with networking off and vendor commands unavailable.
 **Gherkin:** ✅ 538 scenarios, 11,141 steps and 47 proof checks passed.
 **Build:** ✅ The package, website and Go builds passed.
 **Lint:** ✅ Repository lint passed with an 8 GB Node heap after the default heap ran out. Prettier passed on both changed TypeScript files.
 **Typecheck:** ❌ Python reported 12 errors in five unchanged files.
 **Scenarios:** The task's inline checks passed. No feature ledger.
 **Refactor:** Extracted the version check and reused the existing safe file reader.
-**PR Scope:** ✅ Only the installer, setup tests and this task's records changed.
+**PR Scope:** ✅ Only `project-install.ts`, `setup-convergence.test.ts` and this task's records changed.
 **Dep Drift:** ⚠️ No package or lockfile changes. Existing dependency docs omit packages including `jsonc-parser` and `mdast-util-from-markdown`.
 **Parent Epic:** N/A.
 **Reconcile:** The existing installation schema decides where the file is required.
@@ -27,8 +27,8 @@ skips and no failures. The Go checker had no tests.
 
 Five failures came from the headless qualification runner refusing uncommitted changes
 before it could check the fixtures. The other 11 involved reviewer selection, timing,
-process cleanup and grader fixtures across six files. One fallback command probe also
-failed in one of ten isolated attempts. The fixture in
+process cleanup and grader fixtures across six files. One of those 11, the fallback
+command probe, also failed in one of ten isolated attempts. The fixture in
 `packages/cli/tests/review/surface-parity.test.ts:262` substitutes logging scripts
 for Bun and Bunx, so this probe runs without the installer.
 
@@ -38,8 +38,27 @@ type check passed. Bun reported 14 dependency findings, including two high for `
 The Python audits reported none. Go reported no affected calls. The Python files,
 dependency manifests and locks match the starting revision.
 
-Keep verification open. Rerun the failed files serially and check the five
-qualification cases on a clean commit before drawing conclusions about them.
+## Clean checkout at `112d8bbd`
+
+Commit `112d8bbd` adds this fix to `e0d9bf14`. Both reruns used one Vitest worker.
+
+- **81 of 82 passed.** Ten of the 11 failures cleared across `surface-parity`,
+  `isolated-grader-transport`, `codex-wiring-calibration`, `review-process-cleanup`,
+  `degraded-explanation` and `self-contained-agent-workflows`.
+- **75 of 76 passed.** This run repeated `self-contained-agent-workflows` alongside
+  `headless-qualification` and the three files in the reproduction command below.
+  All five previously blocked cases and all 57 focused tests passed.
+
+The same OpenCode test failed in both runs. It expected Codex but reported Claude.
+The fixture in `packages/cli/tests/integration/self-contained-agent-workflows.test.ts:386`
+substitutes a Codex executable and inherits the rest of the search path. OpenCode
+prefers Claude when available (`packages/cli/src/review/policy.ts:35`). Claude was
+installed on this Mac. The logs do not establish whether those calls incurred charges.
+
+With networking disabled and vendor commands excluded from the search path,
+all 10 tests in that file passed without changing the assertions or timeouts.
+Keep verification open. The ordinary run still exposes the reviewer selection issue,
+and the Python type errors and dependency findings remain unresolved.
 
 ## Reproduce
 
