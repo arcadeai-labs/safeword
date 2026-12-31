@@ -413,12 +413,17 @@ printf '%s\n' "\${value##*/}"
     });
   });
 
-  describe('explicit port override', () => {
-    it('detects the project port while preserving an explicit pattern', () => {
+  describe('cleanup targets', () => {
+    it.each([['--dry-run'], ['--yes']])('targets only the supplied pattern with %s', flag => {
       createFile('vite.config.ts');
-      const output = runScript(['custom']);
-      expect(output).toContain('Port: 5173');
+      const log = nodePath.join(temporaryDirectory, 'pgrep.log');
+      const output = runScriptRaw([flag, 'custom'], {
+        ...mockCleanupEnvironment(),
+        MOCK_PGREP_LOG: log,
+      });
+      expect(output).not.toContain('Port:');
       expect(output).toContain('Pattern: custom');
+      expect(readFileSync(log, 'utf8').trim()).toBe('-f -- custom');
     });
 
     it('uses provided port instead of auto-detection and skips pattern sweep', () => {
@@ -430,8 +435,27 @@ printf '%s\n' "\${value##*/}"
       expect(output).not.toContain('Pattern:');
     });
 
-    it('uses provided port and pattern', () => {
-      const output = runScript(['9000', 'custom']);
+    it.each(['--dry-run', '--yes'])('keeps default searches with Vite in %s', flag => {
+      createFile('vite.config.ts');
+      const log = nodePath.join(temporaryDirectory, 'pgrep.log');
+      const output = runScriptRaw([flag], { ...mockCleanupEnvironment(), MOCK_PGREP_LOG: log });
+      expect(output).toContain('Port: 5173');
+      expect(
+        readFileSync(log, 'utf8')
+          .trim()
+          .split('\n')
+          .toSorted((a, b) => a.localeCompare(b)),
+      ).toEqual(['chromium', 'electron', 'playwright', 'vite'].map(pattern => `-f -- ${pattern}`));
+    });
+
+    it.each(['--dry-run', '--yes'])('uses only provided port and pattern in %s', flag => {
+      createFile('vite.config.ts');
+      const log = nodePath.join(temporaryDirectory, 'pgrep.log');
+      const output = runScriptRaw([flag, '9000', 'custom'], {
+        ...mockCleanupEnvironment(),
+        MOCK_PGREP_LOG: log,
+      });
+      expect(readFileSync(log, 'utf8').trim()).toBe('-f -- custom');
 
       expect(output).toContain('Port: 9000');
       expect(output).toContain('Pattern: custom');
@@ -444,7 +468,7 @@ printf '%s\n' "\${value##*/}"
       expect(output).not.toContain('test port');
     });
 
-    it('skips default playwright/chromium/electron sweep when an explicit port is passed without a pattern', () => {
+    it.each(['--dry-run', '--yes'])('skips pattern searches for port-only in %s', flag => {
       const pgrepLog = nodePath.join(temporaryDirectory, 'pgrep.log');
       const environment = {
         ...mockCleanupEnvironment({
@@ -456,7 +480,7 @@ printf '%s\n' "\${value##*/}"
         MOCK_PGREP_LOG: pgrepLog,
       };
 
-      const output = runScriptRaw([String(MOCK_PORT)], environment);
+      const output = runScriptRaw([flag, String(MOCK_PORT)], environment);
 
       expect(output).toContain(`Port ${MOCK_PORT}: 1 process(es)`);
       expect(output).not.toContain("Pattern 'playwright'");

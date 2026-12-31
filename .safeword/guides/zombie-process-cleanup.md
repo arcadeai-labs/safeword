@@ -44,7 +44,7 @@ when ports overlap.
 **Port convention:** Dev and test instances use different ports within the same project:
 
 - **Dev port**: Project's configured port (e.g., 3000, 5173, 8080) - manual testing
-- **Test port**: Dev port + 1000 (e.g., 4000, 6173, 9080) - Playwright managed
+- **Test port**: Supply the port configured for your tests explicitly (for example, 6173).
 
 See `development-workflow.md` → "E2E Testing with Persistent Dev Servers" for full port isolation strategy.
 
@@ -94,8 +94,8 @@ of claiming a successful kill.
 **Features:**
 
 - Auto-detects port from config files (vite.config.ts, next.config.js, etc.)
-- Checks dev port AND test port (port + 1000), then keeps only processes whose
-  working directory belongs to the current project
+- Uses automatic discovery only with no targets. An explicit port or pattern limits
+  cleanup to the supplied targets. See the [cleanup skill](../skills/cleanup-zombies/SKILL.md).
 - Finds pattern candidates by command line, then applies the same working-directory
   ownership check
 - Reports port owners it skipped because project ownership could not be verified
@@ -118,7 +118,7 @@ of claiming a successful kill.
 
 ```bash
 # Preview project-owned Playwright browsers and test runners
-./.safeword/scripts/cleanup-zombies.sh
+./.safeword/scripts/cleanup-zombies.sh playwright
 ```
 
 ### Vite Projects
