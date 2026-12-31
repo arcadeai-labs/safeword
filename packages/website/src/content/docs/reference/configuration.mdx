@@ -261,73 +261,6 @@ Keep each review packet to the smallest coherent set of artifacts that lets the 
 
 Desktop and managed cloud sessions reuse each CLI's existing authentication; Safeword does not copy API keys between vendors or expose credential values. OpenCode is a multi-provider runtime, so selecting it as a route makes the provider credentials already present in the caller's environment available to that OpenCode reviewer process. Install and sign in to at least one independent headless CLI for independent coverage. A model-specific route requires the runtime to advertise model selection. Planning results name the actual reviewer and classify achieved independence from verified identity and capability, rather than agent names alone. Machine results retain exact ordered-route evidence and `cross-agent`, `reduced`, `degraded`, or `none` independence so stamps and automation can enforce the configured policy.
 
-### Advisory pull request review
-
-The GitHub Actions advisory reviewer is default off. Enable it with a complete
-`prReview` block, then run `safeword install` to generate the router and reusable
-worker workflows:
-
-```json
-{
-  "prReview": {
-    "enabled": true,
-    "provider": "openai",
-    "model": "gpt-5.2",
-    "maxTotalBytes": 100000,
-    "requiredChecks": [{ "context": "ci" }]
-  }
-}
-```
-
-| Key                   | Meaning                                                                                                                                                         |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `enabled`             | Must be `true` before install generates the workflows.                                                                                                          |
-| `provider`            | Currently `openai`.                                                                                                                                             |
-| `model`               | Non-empty OpenAI Responses model name.                                                                                                                          |
-| `maxTotalBytes`       | Positive integer byte budget per model pass, filled in GitHub's file order. Text that fits in no pass is reported as missing evidence and forces `needs_human`. |
-| `maxPasses`           | Optional positive integer (default `8`): how many budget-sized model passes one review may use.                                                                 |
-| `requiredChecks`      | Exact check-run names or commit-status contexts. `[]` means no prerequisites; omission is an unconfigured, route-free result.                                   |
-| `generatedFilesCheck` | Optional name of a check in `requiredChecks` that validates generated files. When it passes, generated files count as covered instead of unreadable evidence.   |
-
-Create a GitHub environment named `safeword-pr-review-model` and store
-`OPENAI_API_KEY` there. Do not add deployment protection rules, a wait timer, or
-required reviewers: those controls would prevent the non-deployment inspection
-job from reading the secret. The inspection job is read-only and never checks
-out pull-request code; the separate publication jobs can only reconcile the
-ordinary issue comment and never receive the model secret.
-
-The same workflow publishes a `safeword/pr-readiness` commit status on every
-pull-request head. It runs without a model, a checkout, or a secret, and reports
-only whether the readiness evidence block in the description names the current
-head: `current` or `draft` pass; `stale`, `missing`, and a self-recorded
-`BLOCKED` gate fail. It never judges the gates themselves — four of the seven
-are the author's own attestations, and a checker that passed them would only
-record false compliance.
-
-The status refreshes on every head change, draft-state change, and body edit,
-and is serialized per pull request so the newest event wins.
-
-Safeword never modifies branch protection, and recommends against requiring this
-context. A required check that stops being reported leaves every pull request
-stuck on `Expected — waiting for status to be reported`, and this job only runs
-where `prReview.enabled` generates the workflow — so turning the reviewer off
-would jam merges repository-wide. Requiring a self-attestation also converts it
-into a formality: the check enforces freshness, never truth. Left unrequired it
-still catches what it was built for — real evidence that went stale on a later
-push.
-
-Each pull-request event samples prerequisites once. Pending or absent configured
-checks produce a visible non-run receipt and are reconsidered by the scheduled
-five-minute sweep; terminal prerequisite failure remains route-free. Every new
-head SHA is reviewed from scratch. Draft, closed, or merged state removes an
-existing route without creating a new receipt. A provider failure is terminal
-for that SHA and routes to a human; push a new SHA to request a fresh review.
-
-The workflow classifies recognized binary filename extensions as skipped. A
-missing GitHub patch for any other path is treated as unreadable text and fails
-closed. Runtime environment-secret scoping and event/sweep serialization remain
-a required disposable-repository release smoke before enabling this feature.
-
 ### Design approval gate
 
 With `designApprovalGate` off (the default), a current, independently reviewed Implementation Plan can advance to Execution Planning without a human checkpoint. Technical builders can require a human decision on the reviewed approach before Execution Planning:
@@ -349,8 +282,6 @@ apply their documented validation and defaults.
 | Key                                       | Default                   | Effect                                                                                                                                                                                            |
 | ----------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `autoUpgrade`                             | `true`                    | Grok Build and legacy Claude hooks announce each release once per project. Set `false`, `SAFEWORD_NO_AUTO_UPGRADE`, or `CI` to mute. Updates require an explicit install.                         |
-| `testExecution`                           | `local`                   | `local` or `remote-preferred` for `safeword project test`; a git-ignored `.safeword/config.local.json` can set a personal preference, and `--execution` overrides both.                           |
-| `remoteTest.setupCommand`                 | —                         | Setup command for the managed remote-test workflow (`safeword project test-execution remote setup`).                                                                                              |
 | `selfReport.capture` / `surface` / `file` | `true` / `true` / `false` | Capture sanitized Safeword failures and surface them at Stop. Set `file: true` to also post them and retro findings as public GitHub issues on `arcadeai-labs/safeword` from your GitHub account. |
 | `publicRetrospectiveCollection`           | `true`                    | Send sanitized retro findings to Safeword's collector. Toggle with `safeword project public-retros off\|on`.                                                                                      |
 | `projectUUID`                             | generated at install      | Random project identifier sent with public retros; contains no account or machine identity.                                                                                                       |

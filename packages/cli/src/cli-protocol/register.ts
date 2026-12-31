@@ -87,7 +87,6 @@ function configureValueParser(
       });
       return;
     }
-    case 'execution-mode-list':
     case 'review-route-list': {
       option.argParser((value: string, previous: string[] | undefined) => [
         ...(previous ?? []),

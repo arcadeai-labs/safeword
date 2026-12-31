@@ -196,11 +196,7 @@
     "packages/cli/templates/skills/testing/SKILL.md",
     "packages/cli/templates/skills/verify/SKILL.md",
     "packages/cli/templates/spec-template.md",
-    "packages/cli/templates/surfaces-template.md",
-    "packages/cli/templates/workflows/pr-review-publisher.yml",
-    "packages/cli/templates/workflows/pr-review-worker.yml",
-    "packages/cli/templates/workflows/pr-review.yml",
-    "packages/cli/templates/workflows/remote-tests.yml"
+    "packages/cli/templates/surfaces-template.md"
   ],
   "additions": [
     "packages/cli/templates/hooks/lib/child-exit.ts",
