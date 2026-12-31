@@ -590,8 +590,7 @@ const canonicalProjectDirectory = realpathSync(projectDirectory);
 //    documented in lib/bash-ledger-writes.ts; the done-gate is the backstop.
 // 2. Broad process-kill guard (ticket K4STDR, #773): killall/pkill targeting
 //    a bare shared-runtime name kills every project's processes on the
-//    machine, not just this one's. Denied with the project-scoped
-//    alternatives from zombie-process-cleanup.md.
+//    machine, not just this one's. Denied with project-scoped alternatives.
 // 3. Inspiration activation artifacts must be mutated through an edit payload
 //    whose proposed content can be reconstructed; shell writes are denied.
 // 4. REFACTOR commits must not touch test files (ticket J7VBGJ, Rule 2). The
@@ -721,7 +720,7 @@ if (tool === 'Bash') {
   if (processKill) {
     deny(
       `Broad process kill blocked: \`${processKill.command} ${processKill.target}\` matches by name across the whole machine, killing every project's ${processKill.target} processes (dev servers, test runners, other sessions), not just this project's. Use the project-scoped \`./.safeword/scripts/cleanup-zombies.sh\` instead.`,
-      `Project-scoped alternatives: \`./.safeword/scripts/cleanup-zombies.sh\` (auto-detects this project's processes; previews by default, --yes to kill), \`lsof -ti:<port> | xargs kill -9\` (port-scoped), or \`pkill -f "<pattern>.*$(pwd)"\` (path-scoped). See .safeword/guides/zombie-process-cleanup.md.`,
+      `Project-scoped alternatives: \`./.safeword/scripts/cleanup-zombies.sh\` (auto-detects this project's processes; previews by default, --yes to kill), \`lsof -ti:<port> | xargs kill -9\` (port-scoped), or \`pkill -f "<pattern>.*$(pwd)"\` (path-scoped).`,
     );
   }
   if (GIT_COMMIT_COMMAND.test(command)) {
