@@ -38,11 +38,7 @@ export interface CommandDefinition {
       readonly description: string;
       readonly defaultValue?: string;
       readonly valueKind?:
-        | 'claude-plugin-scope'
-        | 'execution-mode-list'
-        | 'plan-identity'
-        | 'review-route-list'
-        | 'review-route-scope';
+        'claude-plugin-scope' | 'plan-identity' | 'review-route-list' | 'review-route-scope';
       readonly hidden?: boolean;
     }[];
   };
@@ -284,53 +280,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
     fixture: { argv: ['project', 'verify', '--offline'], environment: MACHINE_ENVIRONMENT },
     syntax: 'verify',
   }),
-  command('project test', 'Run repository test commands', 'mutate', {
-    networkPolicy: 'declared',
-    fixture: { argv: ['project', 'test', '--offline'], environment: MACHINE_ENVIRONMENT },
-    syntax: 'test',
-    commandOptions: [
-      {
-        flags: '--lane <lane>',
-        description: 'done or full',
-        defaultValue: 'done',
-      },
-      {
-        flags: '--execution <mode>',
-        description: 'local or remote-preferred',
-        valueKind: 'execution-mode-list',
-      },
-      {
-        flags: '--prepare-remote',
-        description: 'Run the project remote-test setup command before tests',
-      },
-    ],
-  }),
-  command(
-    'project test-execution status',
-    'Show the effective test execution preference',
-    'observe',
-    {
-      syntax: 'status',
-    },
-  ),
-  command(
-    'project test-execution remote status',
-    'Show managed remote-test workflow status',
-    'observe',
-    { syntax: 'status' },
-  ),
-  command(
-    'project test-execution remote setup',
-    'Install the managed remote-test workflow',
-    'mutate',
-    { syntax: 'setup' },
-  ),
-  command(
-    'project test-execution remote disable',
-    'Remove the managed remote-test workflow',
-    'mutate',
-    { syntax: 'disable' },
-  ),
   command('project lint-gherkin', 'Validate executable feature files', 'observe', {
     syntax: 'lint-gherkin [files...]',
   }),
@@ -808,38 +757,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
       environment: MACHINE_ENVIRONMENT,
     },
   }),
-  command(
-    'review-pr inspect',
-    'Inspect bounded pull-request evidence as untrusted data',
-    'mutate',
-    {
-      networkPolicy: 'declared',
-      syntax: 'inspect <input>',
-      commandOptions: [
-        { flags: '--output <path>', description: 'Write the validated advisory result artifact' },
-      ],
-      fixture: {
-        argv: ['review-pr', 'inspect', 'fixture', '--output', 'fixture-output'],
-        environment: MACHINE_ENVIRONMENT,
-      },
-    },
-  ),
-  command('review-pr invalidate', 'Remove an obsolete advisory route', 'mutate', {
-    networkPolicy: 'declared',
-    fixture: { argv: ['review-pr', 'invalidate', '--offline'], environment: MACHINE_ENVIRONMENT },
-  }),
-  command('review-pr readiness', 'Publish readiness; verdict is in data.outcome', 'mutate', {
-    networkPolicy: 'declared',
-    fixture: { argv: ['review-pr', 'readiness', '--offline'], environment: MACHINE_ENVIRONMENT },
-  }),
-  command('review-pr publish', 'Publish a validated advisory result', 'mutate', {
-    networkPolicy: 'declared',
-    syntax: 'publish <result>',
-    fixture: {
-      argv: ['review-pr', 'publish', 'fixture'],
-      environment: MACHINE_ENVIRONMENT,
-    },
-  }),
   command('retro run', 'Extract and file session findings', 'mutate', {
     networkPolicy: 'declared',
     commandOptions: [
@@ -976,27 +893,12 @@ export const publicCommands = commandCatalog.filter(
 
 export const commandFamilies = [
   { route: 'project', description: 'Manage project-local Safeword state', visibility: 'public' },
-  {
-    route: 'project test-execution',
-    description: 'Manage test execution preferences',
-    visibility: 'public',
-  },
-  {
-    route: 'project test-execution remote',
-    description: 'Manage remote test execution',
-    visibility: 'public',
-  },
   { route: 'codex', description: 'Manage the Safeword Codex plugin', visibility: 'public' },
   { route: 'claude', description: 'Manage the Safeword Claude plugin', visibility: 'public' },
   { route: 'ticket', description: 'Manage project tickets', visibility: 'public' },
   { route: 'review', description: 'Run independent adversarial reviews', visibility: 'public' },
   { route: 'review gate', description: 'Check review admission gates', visibility: 'public' },
   { route: 'review routes', description: 'Manage ranked review routes', visibility: 'public' },
-  {
-    route: 'review-pr',
-    description: 'Inspect and publish pull request reviews',
-    visibility: 'public',
-  },
   {
     route: 'retro',
     description: 'Inspect and file Safeword runtime findings',

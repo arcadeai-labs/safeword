@@ -46,7 +46,7 @@ import type {
 import { CURSOR_HOOKS, RETIRED_REPLY_HOOK, SETTINGS_HOOKS } from './templates/config.js';
 import { AGENTS_MD_LINK, CLAUDE_MD_IMPORT_BLOCK } from './templates/content.js';
 import { SAFEWORD_ENROLLMENT_MARKER_CONTENT } from './utils/configured-paths.js';
-import { getTemplatesDirectory, readFile, readFileSafe } from './utils/fs.js';
+import { getTemplatesDirectory, readFile } from './utils/fs.js';
 import { filterOutEquivalentSafewordHooks, filterOutSafewordHooks } from './utils/hooks.js';
 import { LEGACY_MCP_SERVERS, MCP_SERVERS } from './utils/install.js';
 import { assignOrPrune } from './utils/json-merge.js';
@@ -629,58 +629,6 @@ function bddLaneFile(templatePath: string): ManagedFileDefinition {
   };
 }
 
-function prReviewEnabled(cwd: string): boolean {
-  const content = readFileSafe(nodePath.join(cwd, '.safeword', 'config.json'));
-  if (content === undefined) return false;
-
-  try {
-    const config = JSON.parse(content) as { prReview?: { enabled?: unknown } };
-    return config.prReview?.enabled === true;
-  } catch {
-    return false;
-  }
-}
-
-function normalizePrReviewWorkflowVersionPins(content: string): string {
-  const commandPrefix = 'npx --yes safeword@';
-  const segments = content.split(commandPrefix);
-  return segments
-    .map((segment, index) => {
-      if (index === 0) return segment;
-      const end = segment.search(/\s/u);
-      if (end === -1) return segment;
-      const version = segment.slice(0, end);
-      const coreIdentifiers = version.split('-', 1)[0]?.split('.') ?? [];
-      const isSemver =
-        coreIdentifiers.length === 3 &&
-        coreIdentifiers.every(identifier => {
-          const numeric = Number(identifier);
-          return Number.isSafeInteger(numeric) && numeric >= 0 && String(numeric) === identifier;
-        });
-      return isSemver ? `__SAFEWORD_VERSION__${segment.slice(end)}` : segment;
-    })
-    .join(commandPrefix);
-}
-
-function prReviewWorkflowFile(templatePath: string): ManagedFileDefinition {
-  const workflowContent = (): string =>
-    readFile(nodePath.join(getTemplatesDirectory(), templatePath))
-      .split('__SAFEWORD_VERSION__')
-      .join(VERSION);
-
-  return {
-    template: templatePath,
-    generator: (ctx: ProjectContext): string | undefined =>
-      prReviewEnabled(ctx.cwd) ? workflowContent() : undefined,
-    normalizeForUnmodifiedComparison: normalizePrReviewWorkflowVersionPins,
-    // These workflows fetch a pinned Safeword release from npm. Refresh those
-    // pins on upgrade while the workflow is still Safeword's own.
-    refreshWhileUnmodified: true,
-    removeIfUnmodified: workflowContent,
-    removeWhenGeneratorOmitted: true,
-  };
-}
-
 // Filing invariants contract-pinned in retro.md (#801). Single-line bullets on
 // purpose: contracts match exact substrings, so a rewrap would break the check.
 const SHARED_FILING_INVARIANTS = [
@@ -699,6 +647,51 @@ const SESSION_TOKEN_RULE = [String.raw`.replaceAll(/[^\w.-]/g, '_').slice(0, 80)
 
 /** Marker substring identifying a retired boundary-gate shim line (ZJMZ50). */
 const BOUNDARY_SHIM_MARKER = '# Safeword boundary gate';
+
+// Match only published scaffolds. Review workflows include the literal v3.0.3 or
+// v3.0.4 package pin. Remote workflow hashes come from the v1–14 release manifest.
+export const RETIRED_WORKFLOW_DIGESTS: ReadonlyMap<string, readonly string[]> = new Map([
+  [
+    '.github/workflows/safeword-pr-review.yml',
+    [
+      '10547ad37c50a36e2b84abba7a019586a2a4f0113872fe98d0f0aaccdaf5dd3c',
+      '91578f26e9c81c82ec83cd76a46aa761e07d3ca13704afab8638c8b28e653953',
+    ],
+  ],
+  [
+    '.github/workflows/safeword-pr-review-worker.yml',
+    [
+      '2e7a9155dbc829390a9d52cd0c2593ed062bf3c603d7bf1084ba2f03f071b671',
+      'a1dfeddd01f7ef3e2aa9efa024a30fdb20e4b30eefe2b00df81a901633d2f6df',
+    ],
+  ],
+  [
+    '.github/workflows/safeword-pr-review-publisher.yml',
+    [
+      '04e1ff87ab2eb989e88bd79bdf1180f0b2b606e4a904dc143ca0cc46be100aa2',
+      '1b05770bea311a82e0196e64200f9894c7ec70d6f63b9701ca232f71d920d715',
+    ],
+  ],
+  [
+    '.github/workflows/safeword-remote-tests.yml',
+    [
+      'ee9b263ac749f74cfa4423f4a8930f03a357e2d823c4ac271517e81c98fecd27',
+      'f5898559f4d57c39a7887e7061d50ebaa2cbaf86159d7c93555a6c32c6d909d9',
+      '20846fed2fa9d655c2bba660cd5f7f2fd712c34ac92523d6c40846e9a8477baf',
+      '7e591d3c3d786c197646386b66f51705c522700830f2d01cb1cd3e0737bddf6a',
+      'f2c0b4edf01017be6c34fadbf91457ee9ee8ce1c4de3e44f8e3ce08ffc971744',
+      'ee986693fddf819f1d37843a8964428b1e43a7196d70e70798ea42a9b17881b1',
+      '91b4bfc932a6c832730c7d57d32d6b89ae173fcc81028a5fc36d730857b5228a',
+      'a47cd767a6e1fb31afd165bd3ba07dfa26535277bde66610858f89a558b9d06a',
+      '77d3cf2b3b3b3252f809b94f9321f6f46e4678eecf8a06f2eb9d3307445ec6e0',
+      'b0fe6b6d8fed927e7d9683f8bba64f5bdb62118538579754ecfaaa8fc5656820',
+      '5dfede6aee873fab6d61ab3d9dccc653527f5f3eae95724f28fdf2740110741b',
+      '06334293ca35675e5fb3f42282c7a9a341345c4d88701356d8108ff56a35212e',
+      '9ca43d7204421ca4b50bec87e4c7e0b850616ddddc8db768da29047bd3f20bb2',
+      '34766cb2d91aaa1cffa3fb76982ccf704410f5421c9dc6af34d292c8e4fafef3',
+    ],
+  ],
+]);
 
 /** The canonical schema is plugin-only for Codex. */
 export const SAFEWORD_SCHEMA: SafewordSchema = {
@@ -752,6 +745,7 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
 
   // Files to delete on upgrade (renamed or removed in newer versions)
   deprecatedFiles: [
+    ...RETIRED_WORKFLOW_DIGESTS.keys(),
     '.safeword/hooks/session-reply-format.ts',
     '.safeword/templates/user-stories-template.md',
     // Consolidated into planning-guide.md and testing-guide.md (v0.8.0)
@@ -1323,14 +1317,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
       removeWhenGeneratorOmitted: true,
     },
 
-    // Explicit remote-test setup owns publication; ordinary reconciliation
-    // catalogues these bytes without installing them.
-    '.github/workflows/safeword-remote-tests.yml': {
-      template: 'workflows/remote-tests.yml',
-      generator: (): undefined => undefined,
-      dogfoodParity: true,
-    },
-
     // Package-owned Codex runtime adapters. Their generator intentionally
     // returns undefined: the plugin CLI executes them from the npm package,
     // never from a customer repository.
@@ -1344,16 +1330,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     'features/safeword-lane.feature': bddLaneFile('cucumber/safeword-lane.feature'),
     'steps/world.ts': bddLaneFile('cucumber/world.ts'),
     'steps/shared.steps.ts': bddLaneFile('cucumber/shared.steps.ts'),
-
-    // Default-off advisory PR review. Customers may customize managed workflow
-    // files after setup; reconciliation updates only unchanged template content.
-    '.github/workflows/safeword-pr-review.yml': prReviewWorkflowFile('workflows/pr-review.yml'),
-    '.github/workflows/safeword-pr-review-publisher.yml': prReviewWorkflowFile(
-      'workflows/pr-review-publisher.yml',
-    ),
-    '.github/workflows/safeword-pr-review-worker.yml': prReviewWorkflowFile(
-      'workflows/pr-review-worker.yml',
-    ),
 
     // TypeScript/JavaScript managed files (ESLint, tsconfig, Knip, Prettier configs)
     ...typescriptManagedFiles,
