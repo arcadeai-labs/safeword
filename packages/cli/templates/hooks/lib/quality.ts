@@ -58,13 +58,3 @@ export const QUALITY_REVIEW_MESSAGE = PHASE_EVIDENCE.implement;
 export function getQualityMessage(phase?: BddPhase | string, tddStep?: string | null): string {
   return getQualityEvidence(phase, tddStep);
 }
-
-/** Flag unresolved evidence for the optional phase review. */
-export function getDisqualificationMessage(options: {
-  recentRelevantFailure?: string;
-}): string | undefined {
-  if (options.recentRelevantFailure) {
-    return `Check the previously observed failure and report the evidence for ${options.recentRelevantFailure}.`;
-  }
-  return undefined;
-}

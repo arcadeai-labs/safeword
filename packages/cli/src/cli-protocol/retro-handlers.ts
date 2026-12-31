@@ -418,30 +418,3 @@ export async function retroRunHandler(invocation: CommandInvocation): Promise<Cl
   }
   return retroRunResult(execution, observedFileEffect(invocation.cwd, spoolPath, spoolBefore));
 }
-
-export async function retroReconcileHandler(invocation: CommandInvocation): Promise<CliResult> {
-  if (invocation.offline) return onlineRequired('retro reconcile');
-  const { executeRetroReconcile } = await import('../commands/retro.js');
-  invocation.progress?.start('Reconciling retro findings…');
-  let execution;
-  try {
-    execution = await executeRetroReconcile();
-  } catch (error: unknown) {
-    return retroFailure(error instanceof Error ? error.message : String(error));
-  }
-  if (!execution.ok) return retroFailure(execution.reason);
-  const changed = execution.result.flagged.length > 0;
-  return createResult({
-    state: changed ? 'changed' : 'healthy',
-    changed,
-    effects: {
-      network: [{ kind: 'retro-reconcile', target: 'GitHub', operation: 'read-write' }],
-    },
-    findings: execution.result.failed.map(issue => ({
-      code: 'RETRO_RECONCILE_PARTIAL_FAILURE',
-      message: `Retro issue ${issue} could not be reconciled.`,
-      severity: 'warning',
-    })),
-    data: { command: 'retro reconcile', result: execution.result },
-  });
-}

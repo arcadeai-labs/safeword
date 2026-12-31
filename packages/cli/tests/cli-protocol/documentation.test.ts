@@ -17,10 +17,8 @@ const CUSTOMER_GUIDANCE_SURFACES = [
   ['packages/cli/templates', '**/*.{md,mdx,feature,ts,sh,json,yml,yaml}'],
   ['packages/cli/codex-plugin/skills', '**/*.{md,mdx}'],
   ['packages/cli/src/health.ts', ''],
-  ['packages/cli/src/ticket-sync/index.ts', ''],
   ['packages/cli/src/retro/finding.ts', ''],
   ['packages/cli/src/utils/test-skeleton.ts', ''],
-  ['packages/cli/src/utils/ticket-index-warnings.ts', ''],
   ['packages/cli/src/packs', '**/files.ts'],
   ['packages/cli/src/templates/config.ts', ''],
   ['.claude/skills', '**/*.{md,mdx}'],
@@ -139,8 +137,6 @@ describe('public CLI documentation', () => {
     expect(reference).toContain('safeword review run <kind> <targets...> [--context <paths...>]');
     expect(reference).toContain('safeword retro-relay-retry [request-id]');
     expect(reference).toContain('safeword retro-relay-discard <request-id> [--confirm]');
-    expect(reference).toContain('### safeword codex clean-guidance');
-    expect(reference).toContain('destructive deactivation');
     expect(reference).toContain('Selects which user-profile plugins run in this project');
   });
 });

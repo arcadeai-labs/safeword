@@ -67,6 +67,39 @@ export function dedicatedRuntime(facts: NativeParent | undefined): 'CLI' | 'TUI'
   return cli ? 'CLI' : 'TUI';
 }
 
+function recordNativeActivation(
+  target: {
+    profile: string;
+    project: string;
+    packageDirectory: string;
+    version: string;
+    layout: typeof OPENCODE_V2_PLUGIN_LAYOUT;
+  },
+  session: string,
+  identity: ReturnType<typeof openCodeV2NativeBinding>,
+): boolean {
+  const { profile, project, packageDirectory, version, layout } = target;
+  const facts = readNativeParent();
+  const runtime = dedicatedRuntime(facts);
+  const current = readOpenCodeV2Enrollment(profile, project, packageDirectory, layout);
+  if (!current || !isDeepStrictEqual(identity, openCodeV2NativeBinding(current, version)))
+    return false;
+  publishConformanceAttempt(openCodeV2NativeStore(identity, layout.activation), {
+    identity,
+    runtime,
+    event: 'pre_tool',
+    observed_at: new Date().toISOString(),
+    session_id_sha256: hash(session),
+    outcome: runtime === 'unknown' ? 'unavailable' : 'observed',
+    // No prompts, full argv, credentials or customer tool inputs are retained.
+    origin_sha256:
+      facts &&
+      hash(JSON.stringify([facts.serverPid, facts.parentPid, facts.serverExecutable, runtime])),
+    ...(runtime === 'unknown' && { reason: 'dedicated-native-parent-unavailable' }),
+  });
+  return true;
+}
+
 /** The real enrolled tool event owns activation; controller fixtures cannot activate its target. */
 export function observeNativeActivation(
   target: {
@@ -77,29 +110,16 @@ export function observeNativeActivation(
     layout: typeof OPENCODE_V2_PLUGIN_LAYOUT;
   },
   session: string,
+  observedSessions?: Set<string>,
 ): void {
   const { profile, project, packageDirectory, version, layout } = target;
   try {
     const enrollment = readOpenCodeV2Enrollment(profile, project, packageDirectory, layout);
     if (!enrollment || !session) return;
     const identity = openCodeV2NativeBinding(enrollment, version);
-    const facts = readNativeParent();
-    const runtime = dedicatedRuntime(facts);
-    const current = readOpenCodeV2Enrollment(profile, project, packageDirectory, layout);
-    if (!current || !isDeepStrictEqual(identity, openCodeV2NativeBinding(current, version))) return;
-    publishConformanceAttempt(openCodeV2NativeStore(identity, layout.activation), {
-      identity,
-      runtime,
-      event: 'pre_tool',
-      observed_at: new Date().toISOString(),
-      session_id_sha256: hash(session),
-      outcome: runtime === 'unknown' ? 'unavailable' : 'observed',
-      // No prompts, full argv, credentials or customer tool inputs are retained.
-      origin_sha256:
-        facts &&
-        hash(JSON.stringify([facts.serverPid, facts.parentPid, facts.serverExecutable, runtime])),
-      ...(runtime === 'unknown' && { reason: 'dedicated-native-parent-unavailable' }),
-    });
+    const sessionKey = `${JSON.stringify(identity)}:${session}`;
+    if (observedSessions?.has(sessionKey)) return;
+    if (recordNativeActivation(target, session, identity)) observedSessions?.add(sessionKey);
   } catch (error) {
     // Observation failure cannot turn an unobserved host into an active one or bypass dispatch.
     console.error(
