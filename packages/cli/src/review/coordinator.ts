@@ -6,16 +6,17 @@ import type { ProgressReporter } from '../cli-protocol/handler.js';
 import { type CliResult, createResult, type Effect, type Finding } from '../cli-protocol/result.js';
 import { readFrontmatterScalar } from '../utils/frontmatter.js';
 import { retryCommand } from './command.js';
-import type {
-  RedExecutionAttestation,
-  ReviewAgent,
-  ReviewAuthor,
-  ReviewerOutput,
-  ReviewFailure,
-  ReviewKind,
-  ReviewPolicy,
-  SupportedReviewAuthor,
-  UnverifiedReviewerOutput,
+import {
+  isAuthorOnlyHost,
+  type RedExecutionAttestation,
+  type ReviewAgent,
+  type ReviewAuthor,
+  type ReviewerOutput,
+  type ReviewFailure,
+  type ReviewKind,
+  type ReviewPolicy,
+  type SupportedReviewAuthor,
+  type UnverifiedReviewerOutput,
 } from './contract.js';
 import { isolatedGraderScope } from './isolated-grader.js';
 import { prepareReviewPacket } from './packet.js';
@@ -1962,8 +1963,7 @@ async function runReviewCore(input: ReviewRunInput): Promise<CliResult> {
   const ranked = selectRankedReview(input, routes.author, configuredRoutes);
   if (ranked !== undefined)
     return runRankedRoutes({ input, author: routes.author, policy, ...ranked });
-  if (['cursor', 'antigravity', 'grok'].includes(routes.author))
-    return unsupportedAuthorResult({ author, policy });
+  if (isAuthorOnlyHost(routes.author)) return unsupportedAuthorResult({ author, policy });
   const reviewer = routes.preferred;
   const primaryModel = readPrimaryReviewerModel(input.cwd, reviewer);
 

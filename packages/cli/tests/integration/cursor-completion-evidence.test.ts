@@ -46,7 +46,7 @@ describe('Cursor completion evidence at the real adapter process', () => {
   });
 
   function run(overrides: Record<string, unknown> = {}): { followup_message?: string } {
-    const result = spawnSync('bun', [nodePath.join(cliRoot, 'templates/hooks/cursor/stop.ts')], {
+    const result = spawnSync('bun', [nodePath.join(cliRoot, 'templates/hooks/grok/stop.ts')], {
       cwd: directory,
       input: JSON.stringify({
         workspace_roots: [directory],

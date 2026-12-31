@@ -241,7 +241,7 @@ export default defineConfig({
     execFileSync(
       'bun',
       [
-        'scripts/generate-cursor-plugin.ts',
+        'scripts/generate-grok-plugin.ts',
         '--grok-cli',
         '--output',
         'dist/grok-extension',

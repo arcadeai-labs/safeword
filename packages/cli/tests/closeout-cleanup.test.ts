@@ -373,6 +373,7 @@ describe('closeout cleanup guard (93C14D TBU1.R2/R3)', () => {
     expect(retroAgentForRuntime('claude')).toBe('claude');
     expect(retroAgentForRuntime('codex')).toBe('codex');
     expect(retroAgentForRuntime('cursor')).toBe('cursor');
+    expect(retroAgentForRuntime('grok')).toBe('cursor');
   });
 
   // A failed `safeword retro run` exits 1 and writes its result to stderr, per
@@ -3017,33 +3018,36 @@ describe('closeout cleanup guard (93C14D TBU1.R2/R3)', () => {
     }
   });
 
-  it('accepts a real Cursor transcript only when its canonical path matches the bound id', () => {
-    const root = mkdtempSync(nodePath.join(tmpdir(), 'safeword-cursor-transcript-'));
-    const id = 'c2f6d84a-473f-47a3-824d-1107b75f23ce';
-    const directory = nodePath.join(root, 'agent-transcripts', id);
-    const transcript = nodePath.join(directory, `${id}.jsonl`);
-    mkdirSync(directory, { recursive: true });
-    writeFileSync(
-      transcript,
-      `${JSON.stringify({ role: 'user', message: { content: [{ type: 'text', text: 'hello' }] } })}\n`,
-    );
-
-    expect(
-      transcriptMatchesBinding(transcript, { runtime: 'cursor', id, projectRoot: root }, root),
-    ).toBe(true);
-    expect(
-      transcriptMatchesBinding(
+  it.each(['cursor', 'grok'] as const)(
+    'accepts a real Cursor transcript only when its canonical path matches the bound id (%s)',
+    runtime => {
+      const root = mkdtempSync(nodePath.join(tmpdir(), 'safeword-cursor-transcript-'));
+      const id = 'c2f6d84a-473f-47a3-824d-1107b75f23ce';
+      const directory = nodePath.join(root, 'agent-transcripts', id);
+      const transcript = nodePath.join(directory, `${id}.jsonl`);
+      mkdirSync(directory, { recursive: true });
+      writeFileSync(
         transcript,
-        { runtime: 'cursor', id: 'different-id', projectRoot: root },
-        root,
-      ),
-    ).toBe(false);
-    expect(
-      transcriptMatchesBinding(
-        nodePath.join(directory, 'subagents', `${id}.jsonl`),
-        { runtime: 'cursor', id, projectRoot: root },
-        root,
-      ),
-    ).toBe(false);
-  });
+        `${JSON.stringify({ role: 'user', message: { content: [{ type: 'text', text: 'hello' }] } })}\n`,
+      );
+
+      expect(transcriptMatchesBinding(transcript, { runtime, id, projectRoot: root }, root)).toBe(
+        true,
+      );
+      expect(
+        transcriptMatchesBinding(
+          transcript,
+          { runtime, id: 'different-id', projectRoot: root },
+          root,
+        ),
+      ).toBe(false);
+      expect(
+        transcriptMatchesBinding(
+          nodePath.join(directory, 'subagents', `${id}.jsonl`),
+          { runtime, id, projectRoot: root },
+          root,
+        ),
+      ).toBe(false);
+    },
+  );
 });

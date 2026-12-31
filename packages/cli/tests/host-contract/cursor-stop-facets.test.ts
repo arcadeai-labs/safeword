@@ -39,11 +39,11 @@ it('rejects whole adoption overlapping an explicitly partial composition', () =>
     oldRegistry = readFileSync(registry, 'utf8');
   writeFileSync(
     binding,
-    `${oldBinding}\nSHARED_BEHAVIOR_BINDINGS.push({id:'whole.stop',owner:'hooks/cursor/stop.ts',requireExplicitRoutes:true,trigger:'stop',guarantees:['observe']});\n`,
+    `${oldBinding}\nSHARED_BEHAVIOR_BINDINGS.push({id:'whole.stop',owner:'hooks/grok/stop.ts',requireExplicitRoutes:true,trigger:'stop',guarantees:['observe']});\n`,
   );
   writeFileSync(
     registry,
-    `${oldRegistry}\n(PRODUCTION_INTEGRATIONS.find(row=>row.id==='cursor')!.behaviorRoutes! as any[]).push({behavior:'whole.stop',event:'stop',trigger:'stop',guarantees:['observe'],execution:'synchronous',command:()=> 'bun ./.safeword/hooks/cursor/stop.ts'});\n`,
+    `${oldRegistry}\n(PRODUCTION_INTEGRATIONS.find(row=>row.id==='cursor')!.behaviorRoutes! as any[]).push({behavior:'whole.stop',event:'stop',trigger:'stop',guarantees:['observe'],execution:'synchronous',command:()=> 'bun ./.safeword/hooks/grok/stop.ts'});\n`,
   );
   const current = report();
   expect(current.findings, 'WHOLE_ADOPTION_COMPOSITION_OVERLAP_ACCEPTED').toContainEqual(
@@ -159,7 +159,7 @@ it.each([
 });
 it('rejects a completion decision bypass and repairs its actual owner relation', () => {
   const { root, report } = registrationFixture('source');
-  const path = nodePath.join(root, 'packages/cli/templates/hooks/cursor/stop.ts');
+  const path = nodePath.join(root, 'packages/cli/templates/hooks/grok/stop.ts');
   const original = readFileSync(path, 'utf8');
   writeFileSync(
     path,

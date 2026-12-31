@@ -14,8 +14,8 @@ import {
 import nodePath from 'node:path';
 
 import { reconcileGeneratedTree } from '../../scripts/generated-tree-differences.js';
-import { cursorPluginBindings, cursorPluginHookCommand } from '../../src/cursor-plugin/bindings.js';
 import { renderCursorCommandWrapper } from '../../src/cursor-wrappers.js';
+import { cursorPluginBindings, cursorPluginHookCommand } from '../../src/grok-plugin/bindings.js';
 import { readCanonicalCommandWrappers } from '../../src/host-contract/catalogue.js';
 import hostReleases from '../../src/lifecycle/host-releases.json' with { type: 'json' };
 import {

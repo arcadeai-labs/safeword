@@ -26,7 +26,7 @@ const CODEX_PRE_TOOL_QUALITY = nodePath.join(
 );
 const CURSOR_BEFORE_SHELL = nodePath.join(
   REPO_ROOT,
-  'packages/cli/templates/hooks/cursor/before-shell-execution.ts',
+  'packages/cli/templates/hooks/grok/before-shell-execution.ts',
 );
 const POST_TOOL_QUALITY = nodePath.join(
   REPO_ROOT,
@@ -38,7 +38,7 @@ const CODEX_POST_TOOL_QUALITY = nodePath.join(
 );
 const CURSOR_POST_TOOL_QUALITY = nodePath.join(
   REPO_ROOT,
-  'packages/cli/templates/hooks/cursor/post-tool-quality.ts',
+  'packages/cli/templates/hooks/grok/post-tool-quality.ts',
 );
 const temporaryDirectories: string[] = [];
 
@@ -79,7 +79,7 @@ function unfinishedProject(): string {
   );
   writeTestFile(
     directory,
-    '.project/quality-state-cursor-cursor-test.json',
+    '.project/quality-state-grok-cursor-test.json',
     JSON.stringify({ activeTicket: 'PY73VN' }),
   );
   execFileSync('git', ['add', '.'], { cwd: directory, stdio: 'ignore' });
@@ -128,7 +128,7 @@ function commitAll(directory: string, message: string): void {
 const SESSION_STATE_FILES = [
   'quality-state-claude-test.json',
   'quality-state-codex-codex-test.json',
-  'quality-state-cursor-cursor-test.json',
+  'quality-state-grok-cursor-test.json',
 ];
 
 function clearSessionBindings(directory: string): void {
@@ -247,7 +247,7 @@ function runHostPostTool(
   const stateFile = {
     'Claude Code': 'quality-state-claude-test.json',
     'OpenAI Codex': 'quality-state-codex-codex-test.json',
-    Cursor: 'quality-state-cursor-cursor-test.json',
+    Cursor: 'quality-state-grok-cursor-test.json',
   }[host];
   return JSON.parse(readFileSync(nodePath.join(directory, '.project', stateFile), 'utf8')) as {
     activeTicket?: string | null;

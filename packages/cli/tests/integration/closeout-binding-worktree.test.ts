@@ -365,7 +365,7 @@ describe('closeout binding follows the worktree closeout runs in (#5467)', () =>
   it('closeout run inside a worktree finds the binding the Cursor hook recorded', () => {
     repo();
 
-    const result = spawnSync('bun', [nodePath.join(HOOKS, 'cursor/before-shell-execution.ts')], {
+    const result = spawnSync('bun', [nodePath.join(HOOKS, 'grok/before-shell-execution.ts')], {
       cwd: primary,
       env: hostEnvironment(primary),
       input: JSON.stringify({
@@ -379,7 +379,7 @@ describe('closeout binding follows the worktree closeout runs in (#5467)', () =>
 
     expect(result.status, result.stderr).toBe(0);
     expect(readFreshCloseoutBinding({ projectDirectory: worktreeA })).toMatchObject({
-      runtime: 'cursor',
+      runtime: 'grok',
       id: 'cursor-conversation-a',
     });
   });

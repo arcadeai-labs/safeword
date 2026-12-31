@@ -49,7 +49,7 @@ function run(script: string) {
 it.each([
   ['stop-quality.ts', ''],
   ['codex/stop.ts', '{}'],
-  ['cursor/stop.ts', '{}'],
+  ['grok/stop.ts', '{}'],
 ])(
   '%s accepts a plain update after tool use without requesting a formatting turn',
   (script, silent) => {

@@ -38,7 +38,7 @@ last_modified: 2026-12-29T01:31:48.994Z
 
 ## Tests
 
-- `packages/cli/tests/hooks/run-identity.test.ts`, `packages/cli/tests/hooks/cursor-gate-adapter.test.ts`, `packages/cli/tests/hooks/quality-state-read.test.ts`, `packages/cli/tests/cli-protocol/review-wiring.test.ts`, `packages/cli/tests/lifecycle/profile-only.test.ts`
+- `packages/cli/tests/hooks/run-identity.test.ts`, `packages/cli/tests/hooks/cursor-gate-adapter.test.ts`, `packages/cli/tests/hooks/quality-state-read.test.ts`, `packages/cli/tests/cli-protocol/review-wiring.test.ts`, `packages/cli/tests/lifecycle/profile-only.test.ts`, `packages/cli/tests/hooks/cursor-state.test.ts`, `packages/cli/tests/commands/setup-cursor.test.ts`, `packages/cli/tests/closeout-cleanup.test.ts`
 
 ## Work Log
 
@@ -46,3 +46,5 @@ last_modified: 2026-12-29T01:31:48.994Z
 
 - 2026-12-29T01:31:48.994Z Started: Created ticket XVQZSW
 - 2026-12-29T01:42:00.000Z Current Grok local and cloud sessions now stamp `grok` when the runtime env is unset; explicit historical `cursor` still reads. Shared gate reads also pick up in-flight `cursor-` session state. The Grok plugin is now `safeword-grok`, install retires leftover `safeword-cursor`, and host-release keys are `grokCli`/`grokIde`. Host-required `.cursor-plugin` and `.cursor` paths stay. Source directories `cursor-plugin`, `hooks/cursor`, and `/tmp/safeword-cursor-*` stashes are still named for Cursor. Identity, gate, quality-state, review-wiring, and profile-only tests passed. Ticket stays in intake.
+- 2026-12-31T00:03:00.000Z Moved `src/cursor-plugin` to `src/grok-plugin`, `hooks/cursor` to `hooks/grok`, and `generate-cursor-plugin.ts` to `generate-grok-plugin.ts`. Harbor still builds older revisions through the former generator name. Session stashes now use `/tmp/safeword-grok-*` and fall back to `/tmp/safeword-cursor-*` for sessions upgraded midway. The legacy project install replaces former `hooks/cursor` files and `.cursor/hooks.json` entries; public installs leave an existing legacy install alone.
+- 2026-12-31T00:03:00.000Z Fixed two gaps from the earlier commits: closeout now validates `grok` transcripts and routes them to the `cursor` retro extractor, and a type guard restores review-routing narrowing. Moving `.safeword/hooks/cursor` before updating `.cursor/hooks.json` deadlocked the fail-closed hooks, so update both together. 73 targeted test files passed. Ticket stays in intake.

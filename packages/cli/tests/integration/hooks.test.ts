@@ -1852,7 +1852,7 @@ describe('Cursor auto-upgrade lock', () => {
         expect(lockPath).toBeDefined();
 
         try {
-          const result = spawnSync('bun', ['.safeword/hooks/cursor/pre-tool-quality.ts'], {
+          const result = spawnSync('bun', ['.safeword/hooks/grok/pre-tool-quality.ts'], {
             cwd: projectDirectory,
             input: JSON.stringify({
               workspace_roots: [projectDirectory],
@@ -1873,19 +1873,15 @@ describe('Cursor auto-upgrade lock', () => {
             agent_message: AUTO_UPGRADE_LOCK_MESSAGE,
           });
 
-          const shellResult = spawnSync(
-            'bun',
-            ['.safeword/hooks/cursor/before-shell-execution.ts'],
-            {
-              cwd: projectDirectory,
-              input: JSON.stringify({
-                workspace_roots: [projectDirectory],
-                conversation_id: 'conversation-1',
-                command: 'printf "changed" > .project/tickets/example.md',
-              }),
-              encoding: 'utf8',
-            },
-          );
+          const shellResult = spawnSync('bun', ['.safeword/hooks/grok/before-shell-execution.ts'], {
+            cwd: projectDirectory,
+            input: JSON.stringify({
+              workspace_roots: [projectDirectory],
+              conversation_id: 'conversation-1',
+              command: 'printf "changed" > .project/tickets/example.md',
+            }),
+            encoding: 'utf8',
+          });
 
           expect(shellResult.status, shellResult.stderr || shellResult.stdout).toBe(0);
           expect(JSON.parse(shellResult.stdout)).toEqual({

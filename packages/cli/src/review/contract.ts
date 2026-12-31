@@ -20,6 +20,13 @@ export const REVIEW_AUTHOR_CHOICES = new Intl.ListFormat('en-US', { type: 'disju
 );
 export type ReviewAuthor = (typeof REVIEW_AUTHORS)[number] | 'unknown';
 export type SupportedReviewAuthor = Exclude<ReviewAuthor, 'unknown'>;
+
+/** Authors whose own host cannot act as a reviewer. */
+export function isAuthorOnlyHost(
+  author: ReviewAuthor,
+): author is 'cursor' | 'antigravity' | 'grok' {
+  return ['cursor', 'antigravity', 'grok'].includes(author);
+}
 export type ReviewKind =
   | 'quality-review'
   | 'scenario-gate'

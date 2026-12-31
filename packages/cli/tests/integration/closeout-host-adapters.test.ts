@@ -249,7 +249,7 @@ function bindHostSession(input_: BindHostSessionInput): void {
   } else {
     hook = [
       'bun',
-      nodePath.join(repoRoot, 'packages/cli/templates/hooks/cursor/before-shell-execution.ts'),
+      nodePath.join(repoRoot, 'packages/cli/templates/hooks/grok/before-shell-execution.ts'),
     ];
     hookInput = {
       workspace_roots: [fixture.topic],
@@ -1740,7 +1740,7 @@ if (args[0] === 'project' && args[1] === 'test-plan') {
     const transcript = nodePath.join(directory, 'cursor.jsonl');
     const result = spawnSync(
       'bun',
-      [nodePath.join(repoRoot, 'packages/cli/templates/hooks/cursor/before-shell-execution.ts')],
+      [nodePath.join(repoRoot, 'packages/cli/templates/hooks/grok/before-shell-execution.ts')],
       {
         cwd: directory,
         input: JSON.stringify({
@@ -1756,7 +1756,7 @@ if (args[0] === 'project' && args[1] === 'test-plan') {
     expect(result.status, result.stderr).toBe(0);
     expect(JSON.parse(result.stdout)).toEqual({ permission: 'allow' });
     expect(readFreshCloseoutBinding({ projectDirectory: directory })).toEqual({
-      runtime: 'cursor',
+      runtime: 'grok',
       id: 'cursor-closeout-42',
       projectRoot: realpathSync(directory),
       transcriptPath: transcript,

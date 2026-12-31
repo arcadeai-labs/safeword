@@ -30,7 +30,7 @@ import {
 } from '../fixtures/inspiration.js';
 import { writeGateConfig } from '../helpers';
 
-const ADAPTER = nodePath.resolve(__dirname, '../../templates/hooks/cursor/pre-tool-quality.ts');
+const ADAPTER = nodePath.resolve(__dirname, '../../templates/hooks/grok/pre-tool-quality.ts');
 
 const TICKET_ID = 'CUR123';
 const TICKET_FOLDER = `${TICKET_ID}-cursor-gate`;
@@ -136,7 +136,7 @@ function inspirationSpec(withEvidence: boolean): string {
 /** Bind the ticket in session state, the way a prior ticket.md edit would have. */
 function seedActiveTicket(projectRoot: string): void {
   writeFileSync(
-    nodePath.join(projectRoot, '.project', `quality-state-cursor-${SESSION_ID}.json`),
+    nodePath.join(projectRoot, '.project', `quality-state-grok-${SESSION_ID}.json`),
     // `gate` is deliberately omitted (absent reads as falsy, like the real null);
     // the eslint config forbids literal null in test sources.
     JSON.stringify({

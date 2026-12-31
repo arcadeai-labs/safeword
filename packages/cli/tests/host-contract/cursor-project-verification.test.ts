@@ -141,7 +141,7 @@ it('observes installed project policy through its real observer-wrapped hooks ac
     expect(repaired.installation).toBe(baseline.installation);
     expect(repaired.runtimeSha256).toBeUndefined();
     expect(repaired.origin).toBe(
-      nodePath.join(actor.workspace, '.safeword/hooks/cursor/before-shell-execution.ts'),
+      nodePath.join(actor.workspace, '.safeword/hooks/grok/before-shell-execution.ts'),
     );
     expect(repaired.policyOrigin).toBe(
       nodePath.join(actor.workspace, '.safeword/hooks/lib/done-gate.ts'),

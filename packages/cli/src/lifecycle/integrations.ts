@@ -15,7 +15,7 @@ import {
   cursorPluginHookCommand,
   cursorPluginHookManifest,
   grokCliHookManifest,
-} from '../cursor-plugin/bindings.js';
+} from '../grok-plugin/bindings.js';
 import {
   type BehaviorRoute,
   type CallbackBoundaryRoute,
@@ -1198,7 +1198,7 @@ const cursor = defineIntegrationAdapter({
     {
       id: 'cursor.stop',
       envelope: {
-        owner: 'packages/cli/templates/hooks/cursor/stop.ts',
+        owner: 'packages/cli/templates/hooks/grok/stop.ts',
         localPolicyScopes: [
           '<module>',
           'emitRetroOrEmpty',
@@ -1208,7 +1208,7 @@ const cursor = defineIntegrationAdapter({
         reason:
           'Local workspace/status/loop/edit-marker and priority/output coordination. Five canonical decision facets retain separate guarantees; native transport forwards the selected schema-owned binding path and arguments.',
       },
-      delegate: 'hooks/cursor/stop.ts',
+      delegate: 'hooks/grok/stop.ts',
       event: 'stop',
       trigger: 'stop',
       loopLimit: 1,
@@ -1243,14 +1243,14 @@ const cursor = defineIntegrationAdapter({
     },
     {
       behavior: 'feedback.lint',
-      delegate: 'hooks/cursor/after-file-edit.ts',
+      delegate: 'hooks/grok/after-file-edit.ts',
       event: 'afterFileEdit',
       trigger: 'post_tool',
       guarantees: ['observe'],
     },
     ...[
-      { event: 'preToolUse', delegate: 'hooks/cursor/pre-tool-quality.ts', matcher: 'Write' },
-      { event: 'beforeShellExecution', delegate: 'hooks/cursor/before-shell-execution.ts' },
+      { event: 'preToolUse', delegate: 'hooks/grok/pre-tool-quality.ts', matcher: 'Write' },
+      { event: 'beforeShellExecution', delegate: 'hooks/grok/before-shell-execution.ts' },
     ].map(route => ({
       ...route,
       behavior: 'quality.pre-tool',
@@ -1266,7 +1266,7 @@ const cursor = defineIntegrationAdapter({
     },
     {
       behavior: 'feedback.quality',
-      delegate: 'hooks/cursor/post-tool-quality.ts',
+      delegate: 'hooks/grok/post-tool-quality.ts',
       matcher: 'Write|Shell',
       event: 'postToolUse',
       trigger: 'post_tool',
@@ -1277,7 +1277,7 @@ const cursor = defineIntegrationAdapter({
   nativeHandlerSources: [
     {
       family: 'cursor-native',
-      source: 'packages/cli/src/cursor-plugin/bindings.ts',
+      source: 'packages/cli/src/grok-plugin/bindings.ts',
       format: 'command-manifest',
       generate: cursorPluginHookManifest,
     },
@@ -1333,11 +1333,11 @@ const grokBuild = defineIntegrationAdapter({
   profile: {
     available: true,
     async preflight(context) {
-      const profile = await import('../cursor-plugin/grok-profile.js');
+      const profile = await import('../grok-plugin/grok-profile.js');
       return profile.observe(context);
     },
     async observePrecondition(context) {
-      const profile = await import('../cursor-plugin/grok-profile.js');
+      const profile = await import('../grok-plugin/grok-profile.js');
       return profile.precondition(context);
     },
   },
@@ -1354,15 +1354,15 @@ const grokBuild = defineIntegrationAdapter({
     conformance: { availability: 'unavailable' },
   },
   async install(context) {
-    const profile = await import('../cursor-plugin/grok-profile.js');
+    const profile = await import('../grok-plugin/grok-profile.js');
     return profile.reconcile(context);
   },
   async uninstall(context) {
-    const profile = await import('../cursor-plugin/grok-profile.js');
+    const profile = await import('../grok-plugin/grok-profile.js');
     return profile.reconcile(context);
   },
   async observe(context) {
-    const profile = await import('../cursor-plugin/grok-profile.js');
+    const profile = await import('../grok-plugin/grok-profile.js');
     return profile.observe(context);
   },
   effects(context) {

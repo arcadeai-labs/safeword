@@ -17,7 +17,7 @@ import {
   parseTicketType,
   runClaudeHook,
   toCursorDecision,
-} from '../../templates/hooks/cursor/gate-adapter.js';
+} from '../../templates/hooks/grok/gate-adapter.js';
 
 describe('Cursor gate adapter helpers (T3DV1K)', () => {
   describe('mapCursorToolName', () => {

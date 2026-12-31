@@ -432,9 +432,14 @@ function scopeLane(lane: GraphLane, applicable: boolean, reason: string): LaneDi
     ...(applicable && { disposition: 'implementation' as const }),
   };
 }
-function contentLane(path: string, lane: GraphLane, relations: GraphRelations): LaneDisposition {
+function sourceNamespace(path: string): string | undefined {
   const parts = path.slice(templatesPrefix.length).split('/');
-  const namespace = parts[0] === 'hooks' ? parts[1] : parts[0];
+  if (parts[0] !== 'hooks') return parts[0];
+  // Grok Build hook adapters serve the host whose contract token is still `cursor`.
+  return parts[1] === 'grok' ? 'cursor' : parts[1];
+}
+function contentLane(path: string, lane: GraphLane, relations: GraphRelations): LaneDisposition {
+  const namespace = sourceNamespace(path);
   if (relations.requirements.some(row => row.host === namespace))
     return scopeLane(
       lane,

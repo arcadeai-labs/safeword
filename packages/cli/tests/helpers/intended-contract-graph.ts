@@ -69,10 +69,10 @@ function intendedHookOwner(row: Registration): string {
     'session-auto-upgrade.ts': 'lib/auto-upgrade.ts',
     'session-cursor-auto-upgrade.ts': 'lib/auto-upgrade.ts',
     'post-tool-lint.ts': 'lib/lint.ts',
-    'cursor/after-file-edit.ts': 'lib/lint.ts',
-    'cursor/pre-tool-quality.ts': 'pre-tool-quality.ts',
-    'cursor/before-shell-execution.ts': 'pre-tool-quality.ts',
-    'cursor/post-tool-quality.ts': 'post-tool-quality.ts',
+    'grok/after-file-edit.ts': 'lib/lint.ts',
+    'grok/pre-tool-quality.ts': 'pre-tool-quality.ts',
+    'grok/before-shell-execution.ts': 'pre-tool-quality.ts',
+    'grok/post-tool-quality.ts': 'post-tool-quality.ts',
   };
   return `packages/cli/templates/hooks/${owners[file] ?? file}`;
 }

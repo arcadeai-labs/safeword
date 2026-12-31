@@ -95,27 +95,23 @@ describe('Legacy Cursor project schema', () => {
       expect(hooksConfig.hooks.stop).toBeDefined();
     });
 
-    it('should create Cursor hook scripts in .safeword/hooks/cursor/', () => {
+    it('should create Grok hook scripts in .safeword/hooks/grok/', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
       prepareLegacyProject(temporaryDirectory);
 
-      expect(fileExists(temporaryDirectory, '.safeword/hooks/cursor/after-file-edit.ts')).toBe(
-        true,
-      );
-      expect(fileExists(temporaryDirectory, '.safeword/hooks/cursor/stop.ts')).toBe(true);
-      expect(fileExists(temporaryDirectory, '.safeword/hooks/cursor/gate-adapter.ts')).toBe(true);
+      expect(fileExists(temporaryDirectory, '.safeword/hooks/grok/after-file-edit.ts')).toBe(true);
+      expect(fileExists(temporaryDirectory, '.safeword/hooks/grok/stop.ts')).toBe(true);
+      expect(fileExists(temporaryDirectory, '.safeword/hooks/grok/gate-adapter.ts')).toBe(true);
       expect(fileExists(temporaryDirectory, '.safeword/hooks/session-cursor-auto-upgrade.ts')).toBe(
         true,
       );
-      expect(fileExists(temporaryDirectory, '.safeword/hooks/cursor/pre-tool-quality.ts')).toBe(
+      expect(fileExists(temporaryDirectory, '.safeword/hooks/grok/pre-tool-quality.ts')).toBe(true);
+      expect(fileExists(temporaryDirectory, '.safeword/hooks/grok/before-shell-execution.ts')).toBe(
         true,
       );
-      expect(
-        fileExists(temporaryDirectory, '.safeword/hooks/cursor/before-shell-execution.ts'),
-      ).toBe(true);
-      expect(fileExists(temporaryDirectory, '.safeword/hooks/cursor/post-tool-quality.ts')).toBe(
+      expect(fileExists(temporaryDirectory, '.safeword/hooks/grok/post-tool-quality.ts')).toBe(
         true,
       );
     });
@@ -136,14 +132,14 @@ describe('Legacy Cursor project schema', () => {
         'bun ./.safeword/hooks/session-cursor-auto-upgrade.ts',
       );
       expect(hooksConfig.hooks.afterFileEdit[0].command).toBe(
-        'bun ./.safeword/hooks/cursor/after-file-edit.ts',
+        'bun ./.safeword/hooks/grok/after-file-edit.ts',
       );
-      expect(hooksConfig.hooks.stop[0].command).toBe('bun ./.safeword/hooks/cursor/stop.ts');
+      expect(hooksConfig.hooks.stop[0].command).toBe('bun ./.safeword/hooks/grok/stop.ts');
       // F2TKR3: no beforeSubmitPrompt gate — the phase gate lives at preToolUse
       // (path-aware, session-bound) to avoid the prompt-send catch-22.
       expect(hooksConfig.hooks.beforeSubmitPrompt).toBeUndefined();
       expect(hooksConfig.hooks.preToolUse[0].command).toBe(
-        'bun ./.safeword/hooks/cursor/pre-tool-quality.ts',
+        'bun ./.safeword/hooks/grok/pre-tool-quality.ts',
       );
       // preToolUse is scoped to the edit tool so it never spawns on reads/searches.
       expect(hooksConfig.hooks.preToolUse[0].matcher).toBe('Write');
@@ -151,11 +147,11 @@ describe('Legacy Cursor project schema', () => {
       expect(hooksConfig.hooks.preToolUse[0].timeout).toBe(40 * 60);
       expect(hooksConfig.hooks.stop[0].loop_limit).toBe(1);
       expect(hooksConfig.hooks.beforeShellExecution[0].command).toBe(
-        'bun ./.safeword/hooks/cursor/before-shell-execution.ts',
+        'bun ./.safeword/hooks/grok/before-shell-execution.ts',
       );
       expect(hooksConfig.hooks.beforeShellExecution[0].timeout).toBe(12);
       expect(hooksConfig.hooks.postToolUse[0].command).toBe(
-        'bun ./.safeword/hooks/cursor/post-tool-quality.ts',
+        'bun ./.safeword/hooks/grok/post-tool-quality.ts',
       );
       expect(hooksConfig.hooks.postToolUse[0].matcher).toBe('Write|Shell');
     });
@@ -192,7 +188,7 @@ describe('Legacy Cursor project schema', () => {
       expect(hooksConfig.hooks.preToolUse).toEqual([
         { command: 'node ./scripts/custom-pre-tool.js', matcher: 'Write' },
         {
-          command: 'bun ./.safeword/hooks/cursor/pre-tool-quality.ts',
+          command: 'bun ./.safeword/hooks/grok/pre-tool-quality.ts',
           matcher: 'Write',
           failClosed: true,
           timeout: 40 * 60,
@@ -213,7 +209,7 @@ describe('Legacy Cursor project schema', () => {
               beforeShellExecution: [
                 { command: 'node ./scripts/custom-shell-gate.js' },
                 {
-                  command: 'bun ./.safeword/hooks/cursor/before-shell-execution.ts',
+                  command: 'bun ./.safeword/hooks/grok/before-shell-execution.ts',
                   failClosed: true,
                 },
               ],
@@ -230,11 +226,40 @@ describe('Legacy Cursor project schema', () => {
       expect(hooksConfig.hooks.beforeShellExecution).toEqual([
         { command: 'node ./scripts/custom-shell-gate.js' },
         {
-          command: 'bun ./.safeword/hooks/cursor/before-shell-execution.ts',
+          command: 'bun ./.safeword/hooks/grok/before-shell-execution.ts',
           failClosed: true,
           timeout: 12,
         },
       ]);
+    });
+
+    it('moves hooks installed under the former hooks/cursor path to hooks/grok', () => {
+      createTypeScriptPackageJson(temporaryDirectory);
+      initGitRepo(temporaryDirectory);
+      prepareLegacyProject(temporaryDirectory);
+      const current = readTestFile(temporaryDirectory, '.cursor/hooks.json');
+      writeTestFile(
+        temporaryDirectory,
+        '.cursor/hooks.json',
+        current.replaceAll('/hooks/grok/', '/hooks/cursor/'),
+      );
+      for (const name of [
+        'after-file-edit',
+        'before-shell-execution',
+        'gate-adapter',
+        'post-tool-quality',
+        'pre-tool-quality',
+        'stop',
+      ]) {
+        writeTestFile(temporaryDirectory, `.safeword/hooks/cursor/${name}.ts`, '// former');
+      }
+
+      expect(legacyProjectResult(temporaryDirectory, 'upgrade').status).toBe(0);
+
+      expect(JSON.parse(readTestFile(temporaryDirectory, '.cursor/hooks.json'))).toEqual(
+        JSON.parse(current),
+      );
+      expect(fileExists(temporaryDirectory, '.safeword/hooks/cursor')).toBe(false);
     });
 
     it('should preserve user-authored Cursor hooks on reset', () => {
@@ -316,15 +341,15 @@ describe('Legacy Cursor project schema', () => {
       expect(fileExists(temporaryDirectory, '.cursor')).toBe(false);
     });
 
-    it('should remove .safeword/hooks/cursor/ on reset', () => {
+    it('should remove .safeword/hooks/grok/ on reset', () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
       prepareLegacyProject(temporaryDirectory);
-      expect(fileExists(temporaryDirectory, '.safeword/hooks/cursor')).toBe(true);
+      expect(fileExists(temporaryDirectory, '.safeword/hooks/grok')).toBe(true);
 
       expect(legacyProjectResult(temporaryDirectory, 'remove').status).toBe(0);
-      expect(fileExists(temporaryDirectory, '.safeword/hooks/cursor')).toBe(false);
+      expect(fileExists(temporaryDirectory, '.safeword/hooks/grok')).toBe(false);
     });
   });
 });

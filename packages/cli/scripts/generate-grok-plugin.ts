@@ -3,7 +3,7 @@ import nodePath from 'node:path';
 import { parseArgs } from 'node:util';
 
 import rootPackage from '../../../package.json' with { type: 'json' };
-import { cursorPluginHookManifest, grokCliHookManifest } from '../src/cursor-plugin/bindings.js';
+import { cursorPluginHookManifest, grokCliHookManifest } from '../src/grok-plugin/bindings.js';
 import { writePortableCoreCatalogue } from '../src/host-contract/portable-core.js';
 import { generateOwnedPathsModule } from '../src/owned-paths.js';
 import { CURSOR_PLUGIN_LAYOUT, PORTABLE_PLUGIN_LAYOUT, SAFEWORD_SCHEMA } from '../src/schema.js';
@@ -63,7 +63,7 @@ await publishFreshDirectory(nodePath.resolve(values.output), async output => {
   }
   // @ts-expect-error -- this generator executes under pinned Bun.
   const dispatcher = await Bun.build({
-    entrypoints: [nodePath.join(packageRoot, 'src/cursor-plugin/dispatch.ts')],
+    entrypoints: [nodePath.join(packageRoot, 'src/grok-plugin/dispatch.ts')],
     target: 'bun',
     format: 'esm',
     splitting: false,

@@ -292,11 +292,15 @@ def package_grok_plugin(repo: Path, sha: str, bundle: Path) -> None:
             cwd=cli_dir,
             check=True,
         )
+        generator = "scripts/generate-grok-plugin.ts"
+        if not (cli_dir / generator).exists():
+            # Revisions before the rename ship the generator under its Cursor name.
+            generator = "scripts/generate-cursor-plugin.ts"
         subprocess.run(
             [
                 dev,
                 "bun",
-                "scripts/generate-cursor-plugin.ts",
+                generator,
                 "--grok-cli",
                 "--output",
                 "dist/grok-extension",

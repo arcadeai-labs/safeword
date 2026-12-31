@@ -29,7 +29,7 @@ const CODEX_GATE_PATH = nodePath.resolve(
 );
 const CURSOR_GATE_PATH = nodePath.resolve(
   __dirname,
-  '../../templates/hooks/cursor/pre-tool-quality.ts',
+  '../../templates/hooks/grok/pre-tool-quality.ts',
 );
 const PACKAGED_CODEX_CLI = codexAsset('runtime/cli.js');
 const PACKAGED_CLI = nodePath.resolve(__dirname, '../../dist/cli.js');

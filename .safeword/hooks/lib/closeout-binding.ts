@@ -215,7 +215,7 @@ export function claimCodexCloseoutHandoff(input: {
 }
 
 export interface CloseoutBinding {
-  runtime: 'claude' | 'codex' | 'cursor';
+  runtime: (typeof CLOSEOUT_RUNTIMES)[number];
   id: string;
   projectRoot: string;
   transcriptPath?: string;

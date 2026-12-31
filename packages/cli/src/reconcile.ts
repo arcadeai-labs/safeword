@@ -56,7 +56,7 @@ const PLANNING_CONTRACT_TEMPLATES: ReadonlySet<string> = new Set(
  * Directories containing executable scripts that need chmod +x.
  * Used by both install and upgrade plans.
  */
-const CHMOD_PATHS = ['.safeword/hooks', '.safeword/hooks/cursor', '.safeword/scripts'];
+const CHMOD_PATHS = ['.safeword/hooks', '.safeword/hooks/grok', '.safeword/scripts'];
 
 /**
  * Prettier-related packages that should be skipped for projects with existing formatter.

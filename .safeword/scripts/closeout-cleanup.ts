@@ -891,7 +891,8 @@ type SafewordRunner = (
 ) => ProcessResult;
 
 export function retroAgentForRuntime(runtime: CloseoutBinding['runtime']): string {
-  return runtime;
+  // The retro extractor for Grok Build transcripts keeps its historical `cursor` name.
+  return runtime === 'grok' ? 'cursor' : runtime;
 }
 
 interface TranscriptMetadata {
@@ -932,7 +933,7 @@ export function transcriptMatchesBinding(
     return false;
   const expectedRoot = realpathSync(repositoryRoot);
   if (realpathSync(binding.projectRoot) !== expectedRoot) return false;
-  if (binding.runtime === 'cursor') {
+  if (retroAgentForRuntime(binding.runtime) === 'cursor') {
     const resolvedTranscript = realpathSync(transcriptPath);
     return (
       nodePath.basename(resolvedTranscript) === `${binding.id}.jsonl` &&

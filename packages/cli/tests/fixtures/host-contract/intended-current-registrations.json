@@ -49,11 +49,11 @@
       { "target": "session-safeword-context.ts --agent=cursor" },
       { "target": "session-cursor-auto-upgrade.ts" }
     ],
-    "preToolUse": [{ "target": "cursor/pre-tool-quality.ts", "matcher": "Write" }],
-    "beforeShellExecution": [{ "target": "cursor/before-shell-execution.ts" }],
-    "afterFileEdit": [{ "target": "cursor/after-file-edit.ts" }],
-    "postToolUse": [{ "target": "cursor/post-tool-quality.ts", "matcher": "Write|Shell" }],
-    "stop": [{ "target": "cursor/stop.ts" }]
+    "preToolUse": [{ "target": "grok/pre-tool-quality.ts", "matcher": "Write" }],
+    "beforeShellExecution": [{ "target": "grok/before-shell-execution.ts" }],
+    "afterFileEdit": [{ "target": "grok/after-file-edit.ts" }],
+    "postToolUse": [{ "target": "grok/post-tool-quality.ts", "matcher": "Write|Shell" }],
+    "stop": [{ "target": "grok/stop.ts" }]
   },
   "codex": {
     "SessionStart": { "target": "session-start", "matcher": "" },

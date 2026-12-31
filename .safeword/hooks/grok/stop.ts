@@ -11,7 +11,7 @@ import nodePath from 'node:path';
 
 import { architectureDocumentNudgeForProject } from '../lib/architecture-document-nudge.ts';
 import { architectureReviewReason } from '../lib/architecture-review-gate.ts';
-import { cursorEditedMarkerPath } from '../lib/cursor-state.ts';
+import { cursorEditedMarkerReadPath } from '../lib/cursor-state.ts';
 import { evaluateSessionDoneEvidence } from '../lib/done-gate.ts';
 import { QUALITY_REVIEW_MESSAGE } from '../lib/quality.ts';
 import { readSessionActiveTicket } from '../lib/quality-state.ts';
@@ -150,13 +150,13 @@ if ((input.loop_count ?? 0) === 0 && runIdentity.sessionKey !== null) {
   }
 }
 
-const markerFile = cursorEditedMarkerPath(input);
+const markerFile = cursorEditedMarkerReadPath(input);
 const hasSessionEdit = await Bun.file(markerFile).exists();
 
 if (hasSessionEdit) {
   // Clean up marker (best-effort; missing file or perm issue is non-fatal)
   await unlink(markerFile).catch(error => {
-    if (process.env.DEBUG) console.error('[cursor/stop] marker cleanup failed:', error);
+    if (process.env.DEBUG) console.error('[grok/stop] marker cleanup failed:', error);
   });
 
   const architectureNudge = architectureNudgeForDonePhase(process.cwd(), runIdentity);

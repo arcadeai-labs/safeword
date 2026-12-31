@@ -24,7 +24,7 @@ const GATE_PATH = nodePath.resolve(__dirname, '../../templates/hooks/pre-tool-qu
 const POST_TOOL_PATH = nodePath.resolve(__dirname, '../../templates/hooks/post-tool-quality.ts');
 const CURSOR_BEFORE_SHELL_PATH = nodePath.resolve(
   __dirname,
-  '../../templates/hooks/cursor/before-shell-execution.ts',
+  '../../templates/hooks/grok/before-shell-execution.ts',
 );
 const CODEX_PRE_TOOL_PATH = nodePath.resolve(
   __dirname,
@@ -564,7 +564,7 @@ describe('NMSD94 stamp-earning step (write-review-stamp.ts)', () => {
 
     it('Cursor: the pre-shell stash lets the stamp resolve the cursor-bound session ticket', () => {
       createSecondTicket();
-      bindRuntimeSessionTicket('cursor-conv-1');
+      bindRuntimeSessionTicket('grok-conv-1');
 
       runCursorBeforeShell('conv-1');
       const stamp = runStampWithoutRuntimeIdentity('spec');
@@ -610,7 +610,7 @@ describe('NMSD94 stamp-earning step (write-review-stamp.ts)', () => {
     });
 
     it('Cursor: help preserves the one-shot bridge identity for the next real stamp', () => {
-      bindRuntimeSessionTicket('cursor-conv-1');
+      bindRuntimeSessionTicket('grok-conv-1');
       runCursorBeforeShell('conv-1', `${STAMP_COMMAND} --help`);
 
       const help = runStampWithoutRuntimeIdentity('--help');
@@ -635,7 +635,7 @@ describe('NMSD94 stamp-earning step (write-review-stamp.ts)', () => {
 
     it('the stash is single-use: a second stamp without a new pre-shell event fails loudly', () => {
       createSecondTicket();
-      bindRuntimeSessionTicket('cursor-conv-1');
+      bindRuntimeSessionTicket('grok-conv-1');
 
       runCursorBeforeShell('conv-1');
       expect(runStampWithoutRuntimeIdentity('spec').status).toBe(0);
