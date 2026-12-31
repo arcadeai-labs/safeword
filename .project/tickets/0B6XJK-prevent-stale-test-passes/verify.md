@@ -16,7 +16,7 @@
 
 **Refactor:** The runner resolves the unit and acceptance commands together, checks the installation before cache reuse and checks again after successful execution.
 
-**PR Scope:** The earlier standalone changes are now combined with Grok, review coverage and reporting changes on `codex/grok-reconciled`. The isolated shop pilot is on `codex/isolated-proof-pilot`. Focused approvals below do not cover the entire combined branch.
+**PR Scope:** ✅ PR #119 covers installation freshness and the plan resolution needed to check the right directories. No piggybacked changes. Earlier combined-branch results below are historical.
 
 **Dep Drift:** `semver` 7.8.6 was already locked. The CLI declares it directly and adds `@types/semver` 7.8.0 for development. Bun reported the same eight moderate and four low advisories on the branch and main.
 
@@ -130,3 +130,11 @@ For override drift, pnpm records the effective settings, Bun records global pins
 On Yarn Classic 1.22.22 a transitive resolution and the child's original range shared one lock entry. Changing the resolution to a different version without reinstalling was refused. A direct dependency continued to use its own installed version. Only installed optional dependencies are checked. Missing optional packages may legitimately be omitted by the package manager. This does not validate every manifest edit against the lockfile in the absence of installed dependencies or add support for unrecorded bundled dependencies.
 
 A root with just React as an installed peer now refuses a stale copy on npm, pnpm and Bun. Bun also refused a stale auto-installed React peer of react-dom. When a parent provides a different locked peer than the hoisted copy, the checker verifies that provider first. This repository exercises that case with fdir and picomatch. npm 11 legitimately hoisted the parent-specific child pin above a conflicting global pin. For conflicting names, the check uses the two inventories and the installed version. It cannot reconstruct the winning parent-specific rule.
+
+## Standalone PR #119 after the main update
+
+Two delegated frontend cases reused stale dependencies before the fix. One ran
+a version check first and the other passed extra arguments to a different test
+script. Stop and ticket close now both request a clean installation without
+running the stale child. The focused CLI suite passed 350 tests in 16 files.
+TypeScript and all five generated surfaces passed. The full suite runs in CI.

@@ -1,17 +1,24 @@
 /**
- * Integration test for the implement-phase-stop typecheck gate wired into the
- * real stop-quality hook (ticket SW1SE5, test-definitions Rules 2-4). Spawns
- * `.safeword/hooks/stop-quality.ts` against a fixture TS project with an
- * uncommitted type error and asserts the error is surfaced as a soft (non-
- * blocking) advice, and not surfaced at the done phase.
+ * Integration test for the implement-phase-stop typecheck gate wired across
+ * Claude/Antigravity (stop-quality.ts), Codex (codex/stop.ts), and Cursor IDE
+ * (cursor/stop.ts) (ticket SW1SE5, Rules 2-4 + Stop parity).
  */
 
 import { execSync, spawnSync } from 'node:child_process';
-import { mkdirSync, realpathSync, symlinkSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import nodePath from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { cursorEditedMarkerPath } from '../../templates/hooks/lib/cursor-state.js';
 import {
   createTemporaryDirectory,
   initGitRepo,
@@ -21,6 +28,8 @@ import {
 
 const SAFEWORD_ROOT = nodePath.resolve(import.meta.dirname, '../../../..');
 const STOP_QUALITY = nodePath.join(SAFEWORD_ROOT, '.safeword/hooks/stop-quality.ts');
+const CODEX_STOP = nodePath.resolve(import.meta.dirname, '../../templates/hooks/codex/stop.ts');
+const CURSOR_STOP = nodePath.join(SAFEWORD_ROOT, '.safeword/hooks/cursor/stop.ts');
 const ADVICE_MARKER = 'TypeScript errors reported by the configs covering your changes';
 
 interface HookRun {
@@ -43,10 +52,8 @@ function buildProject(phase: string, state: Record<string, unknown> = {}): strin
     JSON.stringify({ compilerOptions: { strict: true, noEmit: true, skipLibCheck: true } }),
   );
   writeTestFile(cwd, '.gitignore', 'node_modules\n*.tsbuildinfo\nquality-state-*.json\n');
-  writeTestFile(cwd, '.safeword/.gitkeep', ''); // hook's "is this a safeword project?" guard
+  writeTestFile(cwd, '.safeword/.gitkeep', '');
   writeTestFile(cwd, 'src/app.ts', 'export const ok: string = "ok";\n');
-  // A task (not feature) so the feature-artifact gate doesn't fire first; the
-  // tsc gate is ticket-type-agnostic.
   writeTestFile(
     cwd,
     '.project/tickets/099-test/ticket.md',
@@ -55,9 +62,18 @@ function buildProject(phase: string, state: Record<string, unknown> = {}): strin
   writeTestFile(
     cwd,
     '.project/quality-state-test-session.json',
-    JSON.stringify({ activeTicket: '099', locSinceCommit: 0, locAtLastReview: 0, ...state }),
+    JSON.stringify({ activeTicket: '099', locSinceCommit: 0, editedSinceLastStop: true, ...state }),
   );
-  writeTestFile(cwd, 'transcript.jsonl', transcriptLine());
+  writeTestFile(
+    cwd,
+    '.project/quality-state-codex-test-session.json',
+    JSON.stringify({ activeTicket: '099', locSinceCommit: 0, editedSinceLastStop: true, ...state }),
+  );
+  writeTestFile(
+    cwd,
+    '.project/quality-state-cursor-test-session.json',
+    JSON.stringify({ activeTicket: '099', locSinceCommit: 0, ...state }),
+  );
 
   execSync('git add . && git commit -qm base', { cwd, stdio: 'pipe' });
 
@@ -66,23 +82,10 @@ function buildProject(phase: string, state: Record<string, unknown> = {}): strin
   return cwd;
 }
 
-function transcriptLine(): string {
-  return JSON.stringify({
-    type: 'assistant',
-    message: {
-      content: [
-        { type: 'tool_use', name: 'Edit', id: 'toolu_1' },
-        { type: 'text', text: 'Made changes.' },
-      ],
-    },
-  });
-}
-
 function runStop(cwd: string, stopHookActive = false): HookRun {
   const result = spawnSync('bun', [STOP_QUALITY], {
     input: JSON.stringify({
       session_id: 'test-session',
-      transcript_path: nodePath.join(cwd, 'transcript.jsonl'),
       last_assistant_message: 'Made changes.',
       stop_hook_active: stopHookActive,
     }),
@@ -94,9 +97,11 @@ function runStop(cwd: string, stopHookActive = false): HookRun {
   return { status: result.status, stdout: result.stdout ?? '' };
 }
 
-describe('stop-quality implement-stop typecheck gate (SW1SE5 Rules 2-4)', () => {
+describe('implement-stop typecheck gate across Stop-capable hosts (SW1SE5 Rules 2-4)', () => {
   let cwd = '';
+  const cursorMarker = cursorEditedMarkerPath({ conversation_id: 'test-session' });
   afterEach(() => {
+    rmSync(cursorMarker, { force: true });
     if (cwd) removeTemporaryDirectory(cwd);
     cwd = '';
   });
@@ -109,7 +114,6 @@ describe('stop-quality implement-stop typecheck gate (SW1SE5 Rules 2-4)', () => 
 
     const run = runStop(cwd);
 
-    // Soft: emitted as decision:block, process exits 0 (never a non-zero hard fail).
     expect(run.status).toBe(0);
     const parsed = JSON.parse(run.stdout) as { decision?: string; reason?: string };
     expect(parsed.decision).toBe('block');
@@ -118,13 +122,15 @@ describe('stop-quality implement-stop typecheck gate (SW1SE5 Rules 2-4)', () => 
     expect(parsed.reason).toMatch(/app\.ts/);
   });
 
-  it('still surfaces typecheck advice when an earlier generic review is awaiting a prompt', () => {
-    cwd = buildProject('implement', { stopQualityReviewAwaitingUserPrompt: true });
+  it('consumes editedSinceLastStop so a subsequent non-edit stop stays silent', () => {
+    cwd = buildProject('implement');
 
-    const run = runStop(cwd);
+    const first = runStop(cwd);
+    const second = runStop(cwd);
 
-    expect(run.status).toBe(0);
-    expect(run.stdout).toContain(ADVICE_MARKER);
+    expect(first.stdout).toContain(ADVICE_MARKER);
+    expect(second.status).toBe(0);
+    expect(second.stdout.trim()).toBe('');
   });
 
   it('allows the stop on the next cycle (stop_hook_active) — advisory, not a wall (Rule 3)', () => {
@@ -132,7 +138,6 @@ describe('stop-quality implement-stop typecheck gate (SW1SE5 Rules 2-4)', () => 
 
     const second = runStop(cwd, true);
 
-    // Bypass cycle: the hook exits 0 with no block, so the agent can stop.
     expect(second.status).toBe(0);
     expect(second.stdout.trim()).toBe('');
   });
@@ -144,4 +149,79 @@ describe('stop-quality implement-stop typecheck gate (SW1SE5 Rules 2-4)', () => 
 
     expect(run.stdout).not.toContain(ADVICE_MARKER);
   });
+
+  it('surfaces implement-phase typecheck advice on Codex Stop and clears editedSinceLastStop', () => {
+    cwd = buildProject('implement');
+
+    const first = spawnSync('bun', [CODEX_STOP], {
+      input: JSON.stringify({ session_id: 'test-session', cwd }),
+      cwd,
+      env: { ...process.env, CLAUDE_PROJECT_DIR: cwd },
+      encoding: 'utf8',
+      timeout: 60_000,
+    });
+    const second = spawnSync('bun', [CODEX_STOP], {
+      input: JSON.stringify({ session_id: 'test-session', cwd }),
+      cwd,
+      env: { ...process.env, CLAUDE_PROJECT_DIR: cwd },
+      encoding: 'utf8',
+      timeout: 60_000,
+    });
+
+    expect(first.status).toBe(0);
+    const parsed = JSON.parse(first.stdout) as { decision?: string; reason?: string };
+    expect(parsed.decision).toBe('block');
+    expect(parsed.reason).toContain(ADVICE_MARKER);
+    expect(parsed.reason).toMatch(/error TS/);
+    expect(JSON.parse(second.stdout)).toEqual({});
+  });
+
+  it('retains the edit when missing feature evidence preempts typecheck', () => {
+    cwd = buildProject('implement');
+    writeTestFile(
+      cwd,
+      '.project/tickets/099-test/ticket.md',
+      ['---', 'id: 099', 'status: in_progress', 'type: feature', 'phase: implement', '---'].join(
+        '\n',
+      ),
+    );
+    expect(runStop(cwd).stdout).toContain('requires test-definitions.md');
+    const state = readFileSync(
+      nodePath.join(cwd, '.project/quality-state-test-session.json'),
+      'utf8',
+    );
+    expect(JSON.parse(state).editedSinceLastStop).toBe(true);
+  });
+
+  it.each([
+    [0, true],
+    [1, true],
+    [0, false],
+  ] as const)(
+    'surfaces typecheck advice for a marked edit on Cursor Stop loop %i (bound %s)',
+    (loopCount, bound) => {
+      cwd = buildProject('implement');
+      if (!bound) rmSync(nodePath.join(cwd, '.project/quality-state-cursor-test-session.json'));
+      writeFileSync(cursorMarker, '');
+
+      const first = spawnSync('bun', [CURSOR_STOP], {
+        input: JSON.stringify({
+          workspace_roots: [cwd],
+          conversation_id: 'test-session',
+          status: 'completed',
+          loop_count: loopCount,
+        }),
+        cwd,
+        env: { ...process.env, SAFEWORD_AGENT_RUNTIME: 'cursor' },
+        encoding: 'utf8',
+        timeout: 60_000,
+      });
+
+      expect(existsSync(cursorMarker)).toBe(false);
+      expect(first.status).toBe(0);
+      const parsed = JSON.parse(first.stdout) as { followup_message?: string };
+      expect(parsed.followup_message).toContain(ADVICE_MARKER);
+      expect(parsed.followup_message).toMatch(/error TS/);
+    },
+  );
 });

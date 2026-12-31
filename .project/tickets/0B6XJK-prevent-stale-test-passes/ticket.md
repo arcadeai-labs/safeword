@@ -19,6 +19,11 @@ last_modified: 2026-12-30T22:33:21.202Z
 Check the JavaScript installation used by the resolved test and acceptance commands before the
 shared runner can reuse a pass or execute tests. Keep the check local and report a repair.
 
+A pnpm workspace file without a `packages` list selects the root alone. Independent
+projects in conventional folders such as `packages/*` need an explicit delegation
+or a workspace entry. A delegated script uses its target's installation even
+when a preceding command or trailing arguments prevent test deduplication.
+
 ## Out of Scope
 
 Per-command and startup hooks, shell parsing, changing the project installation, publishing,

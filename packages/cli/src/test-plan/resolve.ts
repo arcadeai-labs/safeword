@@ -476,25 +476,21 @@ const DELEGATION_SHAPES: readonly (readonly (string | symbol)[])[] = [
 ];
 
 /**
- * True when the step is a workspace delegation. With `target`, the whole step must match that
- * workspace's script: trailing arguments (`-- --changed`) can narrow the suite. Without it, any
- * workspace script counts, arguments included, since the step still runs workspace tests.
+ * Any script (including a filtered run) uses the target installation. Only an
+ * exact, unfiltered invocation of the selected script can replace a test lane.
  */
-function isDelegation(
-  step: readonly string[],
-  target?: { directories: readonly string[]; script: string },
-): boolean {
-  return DELEGATION_SHAPES.some(
+function delegationDirectory(step: readonly string[], script?: string): string | undefined {
+  const match = DELEGATION_SHAPES.find(
     shape =>
-      (target === undefined ? step.length >= shape.length : step.length === shape.length) &&
+      (script === undefined ? step.length >= shape.length : step.length === shape.length) &&
       shape.every((part, index) => {
+        if (part === TARGET) return true;
         const word = step[index] ?? '';
-        if (part === TARGET) return target?.directories.includes(word) ?? true;
-        if (part === SCRIPT)
-          return target === undefined ? !word.startsWith('-') : word === target.script;
+        if (part === SCRIPT) return script === undefined ? !word.startsWith('-') : word === script;
         return word === part;
       }),
   );
+  return match && step[match.indexOf(TARGET)];
 }
 
 /**
@@ -509,7 +505,7 @@ function alwaysReached(
   for (let previous = index - 1; previous >= 0; previous -= 1) {
     const operator = segments[previous]?.operatorAfter;
     if (operator === ';' || operator === '&') return true;
-    if (operator !== '&&' || !isDelegation(words[previous] ?? [])) return false;
+    if (operator !== '&&' || !delegationDirectory(words[previous] ?? [])) return false;
   }
   return true;
 }
@@ -542,12 +538,12 @@ function scriptDelegatesToWorkspace(
   relativeDirectory: string,
   script: string,
 ): boolean {
-  const target = { directories: [relativeDirectory, `./${relativeDirectory}`], script };
   const segments = parseShellCommandList(body);
   const words = segments.map(segment => commandWords(segment.command));
   const firstMove = segments.findIndex(segment => changesDirectory(segment.command));
   return segments.some((_segment, index) => {
-    const delegates = isDelegation(words[index] ?? [], target);
+    const directory = delegationDirectory(words[index] ?? [], script);
+    const delegates = directory === relativeDirectory || directory === `./${relativeDirectory}`;
     // A trailing `&` backgrounds the whole chain, so the script cannot fail with it.
     const failureFailsScript =
       segments.slice(index, -1).every(laterSegment => laterSegment.operatorAfter === '&&') &&
@@ -559,18 +555,22 @@ function scriptDelegatesToWorkspace(
   });
 }
 
-function rootScriptDelegatesToWorkspace(root: string, directory: string, kind: PlanKind): boolean {
-  const rootScripts = readRootScripts(root);
-  const workspaceScripts = readRootScripts(directory);
-  if (!rootScripts || !workspaceScripts) return false;
-  const rootScript = selectedJsScript(rootScripts, kind);
-  const workspaceScript = selectedJsScript(workspaceScripts, kind);
-  if (!rootScript || !workspaceScript) return false;
-  return scriptDelegatesToWorkspace(
-    rootScripts[rootScript] ?? '',
-    nodePath.relative(root, directory),
-    workspaceScript,
-  );
+function selectedScriptBody(root: string, kind: PlanKind): string | undefined {
+  const scripts = readRootScripts(root);
+  if (!scripts) return undefined;
+  const name = selectedJsScript(scripts, kind);
+  return name && scripts[name];
+}
+
+/** A conditional delegation still needs a fresh installation if it runs. */
+function delegatedInstallations(root: string, body: string): Set<string> {
+  const directories = new Set<string>();
+  for (const { command } of parseShellCommandList(body)) {
+    if (changesDirectory(command)) break;
+    const target = delegationDirectory(commandWords(command));
+    if (target) directories.add(nodePath.resolve(root, target));
+  }
+  return directories;
 }
 
 /** True when an indexed `file` contains `marker`. */
@@ -949,12 +949,14 @@ export function resolveTestPlan(root: string, options: ResolveOptions = {}): Pla
   // Lanes inside folders git ignores (build output, trial checkouts) are not the project's (#9867).
   const ignored = gitIgnoredPaths(root);
   const { candidates, directories, workspace: jsWorkspace } = javascriptProjects(root, ignored);
+  const rootBody = selectedScriptBody(root, kind);
   // A literal delegation can name an independent project outside conventional
   // folders. Check its installation without adding a second test invocation.
-  if (options.onDelegatedJavascript) {
+  if (options.onDelegatedJavascript && rootBody) {
+    const delegated = delegatedInstallations(root, rootBody);
     const planned = new Set(directories);
     for (const directory of candidates) {
-      if (!planned.has(directory) && rootScriptDelegatesToWorkspace(root, directory, kind))
+      if (!planned.has(directory) && delegated.has(nodePath.resolve(directory)))
         options.onDelegatedJavascript(directory);
     }
   }
@@ -962,7 +964,14 @@ export function resolveTestPlan(root: string, options: ResolveOptions = {}): Pla
     .filter(directory => {
       if (directory === root) return true;
       if (kind === 'deps') return !jsWorkspace;
-      if (!rootScriptDelegatesToWorkspace(root, directory, kind)) return true;
+      if (!rootBody) return true;
+      const scripts = readRootScripts(directory);
+      const script = scripts && selectedJsScript(scripts, kind);
+      if (
+        !script ||
+        !scriptDelegatesToWorkspace(rootBody, nodePath.relative(root, directory), script)
+      )
+        return true;
       if (!jsWorkspace) options.onDelegatedJavascript?.(directory);
       return false;
     })

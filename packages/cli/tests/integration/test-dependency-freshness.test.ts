@@ -255,15 +255,17 @@ it.each([
   { child: 'packages/a', workspaces: undefined },
   { child: 'custom/frontend', workspaces: undefined },
   { child: 'custom/frontend', workspaces: ['packages/*'] },
+  { child: 'custom/frontend', before: 'node --version && ' },
+  { child: 'custom/frontend', script: 'test:ci -- --changed' },
 ])(
   'checks the independent install of $child delegated to by the root (workspaces=$workspaces)',
-  ({ child, workspaces }) => {
+  ({ child, workspaces, before = '', script = 'test' }) => {
     write(
       'package.json',
       JSON.stringify({
         name: 'root',
         workspaces,
-        scripts: { test: `npm --prefix ${child} run test` },
+        scripts: { test: `${before}npm --prefix ${child} run ${script}` },
       }),
     );
     write('package-lock.json', '{}');
@@ -273,7 +275,7 @@ it.each([
       `${child}/package.json`,
       JSON.stringify({
         name: 'a',
-        scripts: { test: 'node ../../count.cjs' },
+        scripts: { test: 'node ../../count.cjs', 'test:ci': 'node ../../count.cjs' },
         dependencies: { 'fixture-lib': 'file:../../fixture-lib-1.0.0.tgz' },
       }),
     );
@@ -286,6 +288,7 @@ it.each([
       JSON.stringify({ name: 'fixture-lib', version: '0.9.0' }),
     );
     expect(closeTicket()).toContain('npm ci');
+    expect(stopSession()).toContain('npm ci');
     expect(read('.git/runs')).toBe('x');
     expect(existsSync(path.join(fixture.root, record))).toBe(false);
   },
