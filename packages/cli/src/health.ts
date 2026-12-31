@@ -27,7 +27,6 @@ import {
   SAFEWORD_TRANSIENT_ROOT_ENTRIES,
   type SafewordSchema,
 } from './schema.js';
-import { inspectTicketIndexConflicts, readTickets } from './ticket-sync/index.js';
 import { listArchitectureRecords } from './utils/architecture-records.js';
 import {
   type ConfiguredPathKey,
@@ -56,6 +55,7 @@ import {
 import { parseGlossary, validateGlossary } from './utils/glossary.js';
 import { header, info, listItem, success, warn } from './utils/output.js';
 import { parsePersonas, validatePersonas } from './utils/personas.js';
+import { readTickets } from './utils/read-tickets.js';
 import { toRepoRelativePath } from './utils/repo-path.js';
 import {
   buildCoverageReport,
@@ -68,7 +68,6 @@ import {
   type SurfaceCoverageReport,
 } from './utils/scenario-coverage.js';
 import { parseScenarios } from './utils/test-skeleton.js';
-import { buildIndexConflictListMessage } from './utils/ticket-index-warnings.js';
 import { formatTicketReference } from './utils/ticket-reference.js';
 import { findDanglingDependencies, findTicketsInCycles } from './utils/ticket-relations.js';
 import { WORKSPACE_ROOTS } from './utils/workspace-roots.js';
@@ -973,7 +972,6 @@ export async function checkHealth(
     ? []
     : findMissingPythonToolDeclarations(cwd, ctx);
   const coverageDiagnostics = findCoverageDiagnostics(cwd);
-  const ticketIndexConflicts = inspectTicketIndexConflicts(cwd);
   issues.push(...coverageDiagnostics.issues);
 
   return {
@@ -984,9 +982,6 @@ export async function checkHealth(
     latestVersion: undefined,
     issues,
     advisories: [
-      ...(ticketIndexConflicts.length === 0
-        ? []
-        : [buildIndexConflictListMessage(ticketIndexConflicts)]),
       ...findNamespaceAdvisories(cwd),
       ...CONFIGURED_KNOWLEDGE_KEYS.flatMap(key => findConfiguredKnowledgeAdvisories(cwd, key)),
       ...findLegacyEslintAdvisories(ctx.projectType),

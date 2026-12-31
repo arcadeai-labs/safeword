@@ -180,7 +180,6 @@ Read the matching guide when its trigger fires. For a feature ledger, go directl
 | Making a significant structural/shared-contract decision or ADR        | `./.safeword/guides/architecture-guide.md`      |
 | Changing data contracts, ownership, lifecycle, or cross-system flow    | `./.safeword/guides/data-architecture-guide.md` |
 | Writing or updating CLAUDE.md, AGENTS.md, rules, or learnings          | `./.safeword/guides/context-files-guide.md`     |
-| Process hanging, port in use, or zombie process suspected              | `./.safeword/guides/zombie-process-cleanup.md`  |
 
 ---
 

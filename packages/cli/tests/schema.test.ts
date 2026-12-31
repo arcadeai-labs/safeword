@@ -223,7 +223,6 @@ describe('Schema - Single Source of Truth', () => {
     it('ignores all generated transient files', async () => {
       const content = await renderedGitignore();
       for (const entry of [
-        '**/architecture.generated.md',
         '.safeword/.update-cache.json',
         '.safeword-project/quality-state*.json',
         '.safeword-project/failure-counts.json',
@@ -243,9 +242,9 @@ describe('Schema - Single Source of Truth', () => {
     // other way (typed, multiline, inline) are not discovered.
     it('ignores every state-file constant a hook declares', async () => {
       const text = await renderedGitignore();
-      // Ignored by its own `**/architecture.generated.md` rule; the test-pass record lives
-      // in the git directory (`git rev-parse --git-path`), never in the work tree.
-      const ignoredElsewhere = new Set(['architecture.generated.md', 'safeword-test-pass.json']);
+      // The test-pass record lives in the git directory (`git rev-parse --git-path`),
+      // never in the work tree.
+      const ignoredElsewhere = new Set(['safeword-test-pass.json']);
       const hookSources = [
         ...readdirSync(nodePath.join(import.meta.dirname, '../templates/hooks'), {
           recursive: true,

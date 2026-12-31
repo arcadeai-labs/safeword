@@ -1544,7 +1544,8 @@ function stripRerenderBlock(content: string, definition: ResolvedTextPatch): str
   let endIndex = startIndex;
   let expected = 0;
   while (endIndex + 1 < lines.length) {
-    const nextLine = lines[endIndex + 1] ?? '';
+    // Compare the rule without its CR while preserving customer line endings on disk.
+    const nextLine = (lines[endIndex + 1] ?? '').replace(/\r$/u, '');
     if (definition.rerenderRetiredLinePattern?.test(nextLine) === true) {
       endIndex += 1;
       continue;
