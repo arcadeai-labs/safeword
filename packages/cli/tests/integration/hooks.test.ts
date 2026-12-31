@@ -1241,6 +1241,25 @@ describe('E2E: Stop Hook', () => {
       expect(result.stderr).toContain('usage limit reached');
     });
 
+    it('detects short usage notices in large final records', () => {
+      const file = '.safeword/test-transcript.jsonl';
+      writeTestFile(
+        shared.projectDirectory,
+        file,
+        JSON.stringify({
+          type: 'assistant',
+          metadata: 'x'.repeat(8192),
+          message: { content: [{ type: 'text', text: '5-hour limit reached' }] },
+        }),
+      );
+      const result = runStopHook(
+        shared.projectDirectory,
+        nodePath.join(shared.projectDirectory, file),
+      );
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toContain('usage limit reached');
+    });
+
     it('does not false-positive on discussion of rate limits in normal response', () => {
       // Long response discussing rate limits — no edit tools, so no review
       const text =

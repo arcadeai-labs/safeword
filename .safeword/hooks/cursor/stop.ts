@@ -159,20 +159,18 @@ if (hasSessionEdit) {
     runIdentity.sessionKey === null
       ? undefined
       : readSessionActiveTicket(process.cwd(), runIdentity)?.phase;
-  if (phase === 'implement') {
-    const typecheckAdvice = evaluateImplementStopTypecheck({
-      projectDirectory: process.cwd(),
-      changedFiles: changedFilesSinceHead(process.cwd()),
-      phase,
-    });
-    if (typecheckAdvice.advice !== null) {
-      console.log(
-        JSON.stringify({
-          followup_message: `TypeScript errors reported by the configs covering your changes — advisory, not a block (fix now, or stop and address later). Some may sit in files you did not touch. The done gate still requires a clean typecheck.\n\n${typecheckAdvice.advice}`,
-        } satisfies StopOutput),
-      );
-      process.exit(0);
-    }
+  const typecheckAdvice = evaluateImplementStopTypecheck({
+    projectDirectory: process.cwd(),
+    changedFiles: changedFilesSinceHead(process.cwd()),
+    phase,
+  });
+  if (typecheckAdvice.advice !== null) {
+    console.log(
+      JSON.stringify({
+        followup_message: `TypeScript errors reported by the configs covering your changes — advisory, not a block (fix now, or stop and address later). Some may sit in files you did not touch. The done gate still requires a clean typecheck.\n\n${typecheckAdvice.advice}`,
+      } satisfies StopOutput),
+    );
+    process.exit(0);
   }
 
   const architectureNudge = architectureNudgeForDonePhase(process.cwd(), runIdentity);

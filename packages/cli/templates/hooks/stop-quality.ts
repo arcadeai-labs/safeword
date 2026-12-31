@@ -62,8 +62,8 @@ interface TranscriptMessage {
   };
 }
 
-/** Tail slice sufficient to inspect the final record for short usage-limit notices. */
-const MAX_TRANSCRIPT_TAIL_BYTES = 4 * 1024;
+/** Short usage notices can share a JSONL record with much larger metadata. */
+const MAX_TRANSCRIPT_TAIL_BYTES = 256 * 1024;
 const USAGE_LIMIT_PATTERN = /\b(usage limit reached|5-hour limit reached)\b/i;
 
 interface TicketInfo {
@@ -213,13 +213,15 @@ const ticketInfo = getCurrentTicketInfo(stateIdentity);
 const currentPhase = ticketInfo.phase;
 const sessionState = readSessionState(projectDir, stateIdentity);
 const hadTurnEdit = sessionState?.editedSinceLastStop === true;
-if (hadTurnEdit) {
+function consumeEdit(): void {
   updateSessionState(projectDir, stateIdentity, state => {
     delete state.editedSinceLastStop;
   });
 }
 
-// Artifact gates are phase/state-driven, not edit-activity-driven.
+// Done runs its own checks. Earlier phases keep the edit pending across hard blocks.
+if (hadTurnEdit && currentPhase === 'done') consumeEdit();
+
 checkCumulativeArtifacts(ticketInfo);
 checkParentProductPlan(ticketInfo);
 const implPlanReason = implPlanPrerequisiteReason(projectDir, ticketInfo);
@@ -438,6 +440,7 @@ const typecheckAdvice = evaluateImplementStopTypecheck({
   changedFiles: changedFilesSinceHead(projectDir),
   phase: currentPhase,
 });
+consumeEdit();
 if (typecheckAdvice.advice !== null) {
   softBlock(
     `TypeScript errors reported by the configs covering your changes — advisory, not a block (fix now, or stop and address later). Some may sit in files you did not touch. The done gate still requires a clean typecheck.\n\n${typecheckAdvice.advice}`,

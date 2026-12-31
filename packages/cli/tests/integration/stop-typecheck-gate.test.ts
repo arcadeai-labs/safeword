@@ -5,7 +5,15 @@
  */
 
 import { execSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import nodePath from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -168,10 +176,32 @@ describe('implement-stop typecheck gate across Stop-capable hosts (SW1SE5 Rules 
     expect(JSON.parse(second.stdout)).toEqual({});
   });
 
-  it.each([0, 1])(
-    'surfaces implement typecheck advice for a marked edit on Cursor Stop loop %i',
-    loopCount => {
+  it('retains the edit when missing feature evidence preempts typecheck', () => {
+    cwd = buildProject('implement');
+    writeTestFile(
+      cwd,
+      '.project/tickets/099-test/ticket.md',
+      ['---', 'id: 099', 'status: in_progress', 'type: feature', 'phase: implement', '---'].join(
+        '\n',
+      ),
+    );
+    expect(runStop(cwd).stdout).toContain('requires test-definitions.md');
+    const state = readFileSync(
+      nodePath.join(cwd, '.project/quality-state-test-session.json'),
+      'utf8',
+    );
+    expect(JSON.parse(state).editedSinceLastStop).toBe(true);
+  });
+
+  it.each([
+    [0, true],
+    [1, true],
+    [0, false],
+  ] as const)(
+    'surfaces typecheck advice for a marked edit on Cursor Stop loop %i (bound %s)',
+    (loopCount, bound) => {
       cwd = buildProject('implement');
+      if (!bound) rmSync(nodePath.join(cwd, '.project/quality-state-cursor-test-session.json'));
       writeFileSync(cursorMarker, '');
 
       const first = spawnSync('bun', [CURSOR_STOP], {
