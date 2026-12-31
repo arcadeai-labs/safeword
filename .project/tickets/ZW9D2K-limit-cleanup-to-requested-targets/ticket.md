@@ -2,8 +2,8 @@
 id: ZW9D2K
 slug: limit-cleanup-to-requested-targets
 type: task
-phase: verify
-status: in_progress
+phase: done
+status: done
 scope:
   - Use automatic discovery only when the user supplies no targets.
 out_of_scope:
