@@ -2,7 +2,7 @@
 id: A7M3QP
 slug: protect-customized-review-workflows
 type: task
-phase: implement
+phase: verify
 status: in_progress
 scope:
   - Group related files and explain retained workflows.
