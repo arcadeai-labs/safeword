@@ -376,6 +376,13 @@ function reviewedExecutionPlan(kind: ReviewKind, packet: ReviewPacket) {
 }
 
 function scenarioLedger(packet: ReviewPacket): ReviewPacketFile | undefined {
+  if (packet.kind === 'plan-execution') {
+    // Execution review also reads the ticket's ledger, but as context.
+    const plan = packet.logical_files[0];
+    if (!plan) return;
+    const ledger = nodePath.join(nodePath.dirname(plan.path), 'test-definitions.md');
+    return packet.context_files?.find(file => file.path === ledger);
+  }
   if (packet.kind !== 'scenario-gate') return;
   const ledgers = packet.logical_files.filter(
     file => nodePath.basename(file.path) === 'test-definitions.md',
@@ -404,12 +411,7 @@ function beforeScenarioProgress(packet: ReviewPacket, progress?: ProgressPoint):
   const { cwd, reviewedLedger: content } = progress;
   const ledger = scenarioLedger(packet);
   if (!ledger || !isBuilding(cwd, ledger.path)) return packet;
-  return {
-    ...packet,
-    logical_files: packet.logical_files.map(file =>
-      file === ledger ? { ...file, content } : file,
-    ),
-  };
+  return packetWithFilePreimage(cwd, packet, { path: ledger.path, content });
 }
 
 function reviewIdentity(
@@ -508,7 +510,7 @@ function deliveryPlanContext(
 }
 
 interface ProgressPoint {
-  /** The ledger as it may have been reviewed; scenario reviews only. */
+  /** The ledger as it may have been reviewed, before recording test progress. */
   readonly reviewedLedger?: string;
   readonly cwd: string;
   readonly keepRed: boolean;
@@ -1488,9 +1490,9 @@ function currentReviewIdentity(
   // Signed decisions restore their ledger with the ticket. Manual reviews still
   // need to account for recorded progress when undoing @wip removal.
   if (
-    !preimage?.filePreimage &&
-    record.kind === 'scenario-gate' &&
-    planningContractUse === 'currency'
+    planningContractUse === 'currency' &&
+    (record.kind === 'plan-execution' ||
+      (record.kind === 'scenario-gate' && !preimage?.filePreimage))
   )
     return scenarioProgressIdentity(cwd, record, identity, current);
   return executableProgressIdentity(cwd, record, identity, current);
