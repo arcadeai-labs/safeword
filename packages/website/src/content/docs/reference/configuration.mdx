@@ -233,7 +233,8 @@ completed by the author's own agent records reduced independence.
 Grok Build reviews use the built-in Claude/Codex chain unless explicit routes
 replace it. Set those routes with `--author grok` or `--author grok-build`, or
 with `crossAgentReviewRoutes.grok`. A historical `crossAgentReviewRoutes.cursor`
-list still applies to Grok Build when no `grok` list is present.
+list applies when that scope has no `grok` list. Project settings take priority,
+so a project's historical Cursor list also takes precedence over a personal Grok list.
 
 Planning fallback does not wait for an independent attempt: when no independent
 route can run, the same-agent route runs, and when no route completes the sealed

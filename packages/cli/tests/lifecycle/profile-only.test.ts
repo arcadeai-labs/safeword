@@ -317,7 +317,7 @@ it('checks Grok Build planning against the installed plugin without a project sk
       {
         cwd: a,
         encoding: 'utf8',
-        env: { PATH: process.env.PATH, HOME: home, SAFEWORD_AGENT_RUNTIME: 'cursor' },
+        env: { PATH: process.env.PATH, HOME: home, SAFEWORD_AGENT_RUNTIME: 'grok' },
       },
     );
   const result = check();

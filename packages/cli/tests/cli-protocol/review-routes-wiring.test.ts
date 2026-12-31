@@ -225,6 +225,27 @@ describe('review routes CLI wiring', () => {
     ).toMatchObject({ state: 'changed' });
   });
 
+  it('uses legacy Cursor project policy before a personal Grok preference', async () => {
+    const root = createTemporaryDirectory();
+    directories.push(root);
+    vi.stubEnv('XDG_CONFIG_HOME', nodePath.join(root, 'profile'));
+    const routes = ['review', 'routes'];
+    await invoke(root, [...routes, 'set', '--author', 'grok', '--route', 'codex']);
+    await invoke(root, [
+      ...routes,
+      'set',
+      '--scope',
+      'project',
+      '--author',
+      'cursor',
+      '--route',
+      'claude',
+    ]);
+    expect(await invoke(root, [...routes, 'list', '--author', 'grok'])).toMatchObject({
+      data: { source: 'project', routes: [{ reviewer: 'claude' }] },
+    });
+  });
+
   it('resolves each author independently across project and user scopes', async () => {
     const root = createTemporaryDirectory();
     directories.push(root);

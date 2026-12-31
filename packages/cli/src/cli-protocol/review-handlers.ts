@@ -681,7 +681,7 @@ export async function reviewContinueHandler(invocation: CommandInvocation): Prom
         {
           code: 'REVIEW_CONTINUATION_ORIGIN_UNVERIFIED',
           message:
-            'Cannot tell which agent is running this. Run `safeword review continue` from a Claude Code, Codex, Cursor, OpenCode, or Antigravity session.',
+            'Cannot tell which agent is running this. Run `safeword review continue` from a Claude Code, Codex, Cursor, OpenCode, Grok Build, or Antigravity session.',
           retryable: false,
         },
       ],
