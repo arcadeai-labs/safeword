@@ -111,3 +111,21 @@ On that build, 29 of 42 trials passed, including all six closing cases.
 This grants no historical credit. Neither decision covers the merged
 build `e0665d4c` or its successors. Keep the ticket open while correcting
 the missing-runner test and checking the merged build.
+
+**2026-12-31 · Why a local task asked for two more reviews**
+
+Claude closed the task on `15b917bc` but repeated the implementation review
+twice. The original reviewer had checked the ticket alongside the code.
+Safeword allowed a closing note only when the ticket was background for
+the review. Adding the verification report alone kept approval. Committing
+only the status change lost it.
+
+The fix reuses the same comparison for a task ticket reviewed with the
+implementation. In a replay of the blocked edit, both packaged hooks
+kept the approval. Both rejected it when the module returned 41 instead
+of 42. A review of ticket records alone still covers their exact contents.
+
+The first live run also exposed two setup mistakes. The review launcher
+lost the author's identity and the closing sample left review questions
+unanswered. Both clients passed both focused replays after those repairs.
+Neither partial run counts as a complete set of 42.

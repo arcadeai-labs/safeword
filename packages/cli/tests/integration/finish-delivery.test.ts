@@ -1439,6 +1439,37 @@ it('keeps approval when the reviewed task closes and withdraws it when scope cha
   });
 });
 
+it('keeps a task review covering both code and ticket through committed closing notes', () => {
+  withTask(({ read, write, commit, git }, cwd) => {
+    const ticket = `${ticketPath}/ticket.md`;
+    const open = read(ticket)
+      .replace('phase: done', 'phase: implement')
+      .replace('status: done', 'status: in_progress');
+    write(ticket, `${open}\nReturn a number.\n\n## Work Log\n\n- Fixed the export.\n`);
+    commit('prepare task review');
+    const review = qualityReview(cwd);
+    const records = review.run('--', ticket, `${ticketPath}/verify.md`);
+    expect(records.status).toBe('approved');
+    const approval = review.run('--context', 'check.cjs', '--', ticket, 'answer.cjs');
+    const status = () => review.status(approval.review_id).data.status;
+    expect(status()).toBe('approved');
+
+    const closing = read(ticket).replace('status: in_progress', 'status: done');
+    write(ticket, `${closing}- Verified the numeric answer.\n`);
+    expect(status()).toBe('stale');
+    commit('record the passing checks');
+    expect(status()).toBe('approved');
+    expect(review.status(records.review_id).data.status).toBe('stale');
+
+    write('answer.cjs', 'module.exports = 41;\n');
+    expect(status()).toBe('stale');
+    git('restore', 'answer.cjs');
+    write(ticket, read(ticket).replace('Return a number.', 'Return a string.'));
+    commit('change the requirement');
+    expect(status()).toBe('stale');
+  });
+});
+
 it('points an open task to its own checks without asking for a feature scenario', () => {
   withTask(({ read, write, commit, status, attempts, git }) => {
     const ticket = `${ticketPath}/ticket.md`;

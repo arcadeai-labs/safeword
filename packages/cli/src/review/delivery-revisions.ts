@@ -86,10 +86,14 @@ function changedPaths(root: string, from: string, to: string) {
 function allowsTicketProgress(current: string, folder: string, targets: ReadonlySet<string>) {
   const { metadata } = parseTicketMetadata(current);
   if (metadata.status !== 'done') return false;
-  return (
-    metadata.type === 'task' ||
-    (metadata.type === 'feature' && targets.size === 1 && targets.has(`${folder}/verify.md`))
-  );
+  if (metadata.type === 'task') {
+    // A task review can include its ticket. Reviews of the records alone stay exact.
+    return (
+      !targets.has(`${folder}/ticket.md`) ||
+      [...targets].some(path => !path.startsWith(`${folder}/`))
+    );
+  }
+  return metadata.type === 'feature' && targets.size === 1 && targets.has(`${folder}/verify.md`);
 }
 
 // Only the ticket may advance. The report and every other input must still match.
@@ -98,11 +102,13 @@ export function* closedTicketContext(
   context: ReadonlySet<string>,
   targets: ReadonlySet<string>,
 ) {
-  const tickets = [...context].filter(path => paths.posix.basename(path) === 'ticket.md');
+  const ticketsIn = (files: ReadonlySet<string>) =>
+    [...files].filter(path => isTicketFile(root, path, 'ticket.md'));
+  const background = ticketsIn(context);
+  const tickets = background.length > 0 ? background : ticketsIn(targets);
   const [file] = tickets;
   if (tickets.length !== 1 || !file) return;
   const folder = paths.posix.dirname(file);
-  if (paths.resolve(root, folder, '..') !== resolveTicketsDirectory(root)) return;
   const current = readFileSync(paths.resolve(root, file), 'utf8');
   if (!allowsTicketProgress(current, folder, targets)) return;
   if (gitText(root, ['status', '--porcelain', '--', file])) return;
