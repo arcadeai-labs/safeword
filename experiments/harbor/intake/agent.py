@@ -401,14 +401,14 @@ class IntakeAgent(BaseAgent):
         self, instruction: str, environment: BaseEnvironment, context: AgentContext
     ) -> None:
         env = environment
-        self.relay.mkdir(parents=True, exist_ok=True)
-        await self.checked(
-            env,
-            f"git status --porcelain --untracked-files=all > {LOG}/initial-worktree-status.txt",
-        )
         step = 1
         primary_error = None
         try:
+            self.relay.mkdir(parents=True, exist_ok=True)
+            await self.checked(
+                env,
+                f"git status --porcelain --untracked-files=all > {LOG}/initial-worktree-status.txt",
+            )
             while True:
                 output = f"{LOG}/{step:02}-{self.host}.jsonl"
                 invocation = self.author_command(instruction, output, step)

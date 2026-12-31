@@ -303,6 +303,15 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
                 self.commands = commands
                 self.logger = agent.logger
 
+    async def test_initial_status_failure_still_removes_the_trial_login(self) -> None:
+        with self.assertRaisesRegex(RuntimeError, "collection failed"):
+            await self.run_trial(
+                SimpleNamespace(return_code=0), "initial-worktree-status"
+            )
+        self.assertTrue(
+            any("rm -rf" in cmd and "/root/intake-grok" in cmd for cmd in self.commands)
+        )
+
     async def test_git_diagnostic_failure_still_collects_required_artifacts(
         self,
     ) -> None:
