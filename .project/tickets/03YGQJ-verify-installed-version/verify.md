@@ -1,8 +1,19 @@
 # Verify the installed Safeword version
 
-Checked on 2026-12-31 UTC in the isolated checkout based on `e0d9bf14`.
+## Focused recheck on 2026-12-31 UTC
+
+After rebasing onto `06f5c23c`, 53 of 55 tests passed. The two failures expected
+the retired cloud workflow to require a version file. Both now use copied Claude
+hooks, which still read the file. The installer and assertions are unchanged.
+
+All 55 tests across the three files below passed offline. Main removed two
+cloud workflow cases from `project-version-retirement.test.ts`, reducing the
+previous count of 57 to 55. CLI typechecking, ESLint, Prettier and the version
+sync check passed. The full suite was not repeated after the rebase.
 
 ## Verify Checklist
+
+**Before the rebase:** This checklist and the two runs below describe the earlier checkout based on `e0d9bf14`.
 
 **Test Suite:** ❌ The full CLI run had 16 failures. Fifteen passed on ordinary reruns. One passed only with networking off and vendor commands unavailable.
 **Gherkin:** ✅ 538 scenarios, 11,141 steps and 47 proof checks passed.
@@ -16,10 +27,10 @@ Checked on 2026-12-31 UTC in the isolated checkout based on `e0d9bf14`.
 **Parent Epic:** N/A.
 **Reconcile:** The existing installation schema decides where the file is required.
 **Experience:** Walked a contributor through offline setup. A successful install adds no steps. Recovering from a bad write is the hardest step. The error identifies the file and the result lists changes already made.
-**Surface Evidence:** All 57 focused tests passed across three files, including offline CLI installs and direct setup checks.
+**Surface Evidence:** Before rebasing, all 57 focused tests passed across three files.
 **Evidence limits:** No live editor, CI or published release test. The full local run exited 1.
 
-## Full local verification before commit
+### Full local verification before commit
 
 The CLI suite passed 12,374 tests, failed 16 and skipped 16. The relay passed 198
 with one skip. The collector passed all 153. Harbor ran 161 offline tests with six
@@ -38,7 +49,7 @@ type check passed. Bun reported 14 dependency findings, including two high for `
 The Python audits reported none. Go reported no affected calls. The Python files,
 dependency manifests and locks match the starting revision.
 
-## Clean checkout at `112d8bbd`
+### Clean checkout at `112d8bbd`
 
 Commit `112d8bbd` adds this fix to `e0d9bf14`. Both reruns used one Vitest worker.
 
@@ -71,7 +82,7 @@ The installer at `e0d9bf14` incorrectly accepted seven of eight offline cases wh
 was removed or replaced after setup wrote it. After the fix, all eight refused the faulty
 installation. A matching package dependency could not hide a missing required file.
 
-The cloud test workflow requires the file. With development sources at 0.1.0 and 999.0.0,
+Projects with copied Claude hooks require the file. With development sources at 0.1.0 and 999.0.0,
 the 3.0.4 installer recorded 3.0.4 and left the source versions alone. Plugin-only setups
 that omit the file by design still succeed, preserving the behavior of PZ3KSC.
 

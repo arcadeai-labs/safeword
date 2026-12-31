@@ -47,6 +47,20 @@ async function expectOfflineSetupSuccess(directory: string): Promise<void> {
   expect(result.exitCode).toBe(0);
 }
 
+function writeLegacyClaudeSettings(directory: string): string {
+  const settingsPath = nodePath.join(directory, '.claude/settings.json');
+  mkdirSync(nodePath.dirname(settingsPath), { recursive: true });
+  const hook = {
+    type: 'command',
+    command: 'bun "$CLAUDE_PROJECT_DIR"/.safeword/hooks/pre-tool-quality.ts',
+  };
+  writeFileSync(
+    settingsPath,
+    JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [hook] }] } }),
+  );
+  return settingsPath;
+}
+
 // `convergeSetup` runs the real setup adapters, and those reach the package
 // manager unless SAFEWORD_SKIP_INSTALL is set. These cases assert how setup
 // journals effects, never that a dependency actually installed, so letting them
@@ -134,10 +148,8 @@ describe('convergent setup', () => {
       mkdirSync(nodePath.dirname(marker));
       if (previousMarker === 'older') writeFileSync(marker, '0.1.0');
 
-      // Like this repository, the project runs cloud tests using the version file.
-      const workflow = nodePath.join(directory, '.github/workflows/safeword-remote-tests.yml');
-      mkdirSync(nodePath.dirname(workflow), { recursive: true });
-      writeFileSync(workflow, '');
+      // Copied Claude hooks still need the project version file.
+      writeLegacyClaudeSettings(directory);
       await expectOfflineSetupSuccess(directory);
       expect(readFileSync(marker, 'utf8').trim()).toBe(VERSION);
       expect(JSON.parse(readFileSync(source, 'utf8')).version).toBe(sourceVersion);
@@ -333,7 +345,7 @@ describe('convergent setup', () => {
 
   it('converges after a project-scoped Claude install records plugin enrollment', async () => {
     const directory = createTemporaryDirectory();
-    mkdirSync(nodePath.join(directory, '.claude'), { recursive: true });
+    const settingsPath = writeLegacyClaudeSettings(directory);
     mkdirSync(nodePath.join(directory, 'packages/a'), { recursive: true });
     mkdirSync(nodePath.join(directory, 'packages/b'), { recursive: true });
     mkdirSync(nodePath.join(directory, 'packages/c'), { recursive: true });
@@ -353,26 +365,6 @@ describe('convergent setup', () => {
         JSON.stringify({ name: `workspace-${name}`, private: true }),
       );
     }
-    // A 0.71-style project has legacy Claude hooks, so setup retains that
-    // delivery until the explicit cleanup transaction completes.
-    writeFileSync(
-      nodePath.join(directory, '.claude/settings.json'),
-      JSON.stringify({
-        hooks: {
-          PreToolUse: [
-            {
-              matcher: 'Bash',
-              hooks: [
-                {
-                  type: 'command',
-                  command: 'bun "$CLAUDE_PROJECT_DIR"/.safeword/hooks/pre-tool-quality.ts',
-                },
-              ],
-            },
-          ],
-        },
-      }),
-    );
     const arguments_ = [
       'install',
       '--json',
@@ -388,7 +380,6 @@ describe('convergent setup', () => {
 
     // Claude records project-scope enrollment in the same settings file while
     // preserving the existing legacy hook block.
-    const settingsPath = nodePath.join(directory, '.claude/settings.json');
     const settings = JSON.parse(readFileSync(settingsPath, 'utf8')) as Record<string, unknown>;
     writeFileSync(
       settingsPath,
