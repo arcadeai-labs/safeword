@@ -295,6 +295,43 @@ it.each([
   },
 );
 
+it.each(['frontend', 'frontend/packages/a'])('checks the owning workspace for %s', target => {
+  const test = target === 'frontend' ? 'test' : 'unit';
+  write(
+    'package.json',
+    JSON.stringify({ scripts: { test: `npm --prefix ${target} run ${test}` } }),
+  );
+  write('package-lock.json', '{}');
+  write(
+    'frontend/package.json',
+    JSON.stringify({
+      name: 'frontend',
+      workspaces: ['packages/*'],
+      scripts: { test: 'npm run unit -w a' },
+    }),
+  );
+  write('local/package.json', JSON.stringify({ name: 'fixture-lib', version: '1.0.0' }));
+  npm('pack', './local');
+  write(
+    'frontend/packages/a/package.json',
+    JSON.stringify({
+      name: 'a',
+      scripts: { unit: 'node ../../../count.cjs' },
+      dependencies: { 'fixture-lib': 'file:../../../fixture-lib-1.0.0.tgz' },
+    }),
+  );
+  write('count.cjs', "require('node:fs').appendFileSync('../../../.git/runs','x');");
+  npm('--prefix', 'frontend', 'install');
+  expect(closeTicket()).toBe('');
+  write(
+    'frontend/node_modules/fixture-lib/package.json',
+    JSON.stringify({ name: 'fixture-lib', version: '0.9.0' }),
+  );
+  expect(stopSession()).toContain('npm ci');
+  expect(closeTicket()).toContain('/frontend and retry');
+  expect(read('.git/runs')).toBe('x');
+});
+
 it('checks a shared installation once per plan, including on a cache hit', () => {
   requireVersion('1.0.0');
   const pkg = JSON.parse(read('package.json'));

@@ -318,7 +318,32 @@ function npmCheck(root: string, digest: ReturnType<typeof createHash>): Check {
   };
 }
 
-type BunLock = {
+type Catalogs<T = string> = {
+  catalog?: Record<string, T>;
+  catalogs?: Record<string, Record<string, T>>;
+};
+
+function catalogEntry<T>(source: Catalogs<T>, key: string, name: string): T | undefined {
+  if (key === 'default' && source.catalog) return source.catalog[name];
+  return source.catalogs?.[key]?.[name];
+}
+
+// The manifest keeps the same literal catalog: reference when its version changes.
+function requireCatalog(
+  dependency: Requirement,
+  settings: Catalogs,
+  lock: Catalogs<string | { specifier: string }>,
+): void {
+  if (dependency.parent !== undefined || !dependency.spec.startsWith('catalog:')) return;
+  const key = dependency.spec.slice('catalog:'.length) || 'default';
+  const requested = catalogEntry(settings, key, dependency.name);
+  const entry = catalogEntry(lock, key, dependency.name);
+  const locked = typeof entry === 'string' ? entry : entry?.specifier;
+  if (!requested || requested !== locked)
+    throw new Error(`Catalog ${key} does not match the lockfile for ${dependency.name}`);
+}
+
+type BunLock = Catalogs & {
   overrides?: Overrides;
   workspaces: Record<string, Manifest>;
   packages: Record<string, [string, (string | Manifest)?, (Manifest | string)?, ...unknown[]]>;
@@ -387,7 +412,8 @@ function bunCheck(root: string, digest: ReturnType<typeof createHash>): Check {
     allowTrailingComma: true,
   }) as BunLock;
   if (errors.length > 0) throw new Error('Invalid bun.lock');
-  const project = json(path.join(root, 'package.json')) as {
+  const project = json(path.join(root, 'package.json')) as Catalogs & {
+    workspaces?: Catalogs;
     overrides?: Overrides;
     resolutions?: Overrides;
   };
@@ -399,8 +425,10 @@ function bunCheck(root: string, digest: ReturnType<typeof createHash>): Check {
   ) {
     throw new Error('Bun overrides do not match the lockfile');
   }
+  const catalogs = { ...project, ...project.workspaces };
   return dependency => {
     const { name } = dependency;
+    requireCatalog(dependency, catalogs, lock);
     const key = bunPackageKey(lock, dependency);
     const [id, source, metadata] = lock.packages[key] ?? [];
     if (!id) throw new Error(`No locked version of ${name}`);
@@ -434,7 +462,7 @@ function bunCheck(root: string, digest: ReturnType<typeof createHash>): Check {
 }
 
 type PnpmImporter = Record<string, Record<string, { specifier: string; version: string }>>;
-type PnpmLock = {
+type PnpmLock = Catalogs<{ specifier: string; version: string }> & {
   overrides?: Record<string, string>;
   snapshots?: Record<string, Manifest>;
   importers: Record<string, PnpmImporter>;
@@ -490,11 +518,14 @@ function pnpmPin(dependency: Installed, overrides: Record<string, string>) {
   return overrides[name];
 }
 
-function pnpmOverrides(root: string, manifest: Manifest): Record<string, string> {
-  type Settings = { overrides?: Record<string, string> };
-  const { pnpm } = manifest as Manifest & { pnpm?: Settings };
-  const settings = readFileSafe(path.join(root, 'pnpm-workspace.yaml'));
-  const workspace = settings ? (YAML.parse(settings) as Settings | null)?.overrides : undefined;
+type PnpmSettings = Catalogs & { overrides?: Record<string, string> };
+
+function pnpmOverrides(
+  root: string,
+  manifest: Manifest,
+  workspace: PnpmSettings['overrides'],
+): Record<string, string> {
+  const { pnpm } = manifest as Manifest & { pnpm?: PnpmSettings };
   const legacy = pnpm?.overrides;
   if (!legacy && !workspace) return {};
   // pnpm 9 used package.json, 10 preferred it, and 11 ignores it.
@@ -522,7 +553,9 @@ function requirePnpmPackage(
 
 function pnpmCheck(root: string): Check {
   const manifest = json(path.join(root, 'package.json')) as Manifest;
-  const overrides = pnpmOverrides(root, manifest);
+  const settings = readFileSafe(path.join(root, 'pnpm-workspace.yaml'));
+  const workspace = (settings && (YAML.parse(settings) as PnpmSettings | null)) || {};
+  const overrides = pnpmOverrides(root, manifest, workspace.overrides);
   for (const [key, value] of Object.entries(overrides))
     overrides[key] = overrideValue(manifest, value);
   const lock = YAML.parse(readFileSync(path.join(root, 'pnpm-lock.yaml'), 'utf8')) as PnpmLock;
@@ -532,6 +565,7 @@ function pnpmCheck(root: string): Check {
   if (
     !isDeepStrictEqual(overrides, lock.overrides ?? {}) ||
     !isDeepStrictEqual(lock.overrides, receipt.overrides) ||
+    !isDeepStrictEqual(lock.catalogs, receipt.catalogs) ||
     !isDeepStrictEqual(lock.packages, receipt.packages) ||
     !isDeepStrictEqual(lock.snapshots, receipt.snapshots)
   ) {
@@ -539,6 +573,7 @@ function pnpmCheck(root: string): Check {
   }
   return dependency => {
     const { name, parent, spec } = dependency;
+    requireCatalog(dependency, workspace, lock);
     const resolution =
       parent === undefined
         ? pnpmVersion(withOverride(dependency, pnpmPin(dependency, overrides)), lock, receipt)
@@ -804,14 +839,42 @@ function unsupportedYarn(directory: string, runner: string): boolean {
   );
 }
 
+// A delegated folder can be a workspace or one of its members. Use the owning
+// installation's manager and lockfile, including in the suggested repair.
 function installationGroups(root: string, javascript: PlanEntry[], delegated: string[]) {
-  const workspace =
-    getWorkspacePatterns(root).length > 0 || existsSync(path.join(root, 'pnpm-workspace.yaml'));
-  const groups = workspace
-    ? new Map<string, string>([[root, detectPackageManager(root)]])
-    : new Map(javascript.map(entry => [entry.cwd, entry.runner]));
-  for (const child of delegated) groups.set(child, detectPackageManager(child));
-  return { workspace, groups };
+  const projects = new Map(javascript.map(entry => [entry.cwd, entry.runner]));
+  for (const directory of delegated) projects.set(directory, detectPackageManager(directory));
+
+  const workspaces = new Map<string, Set<string>>();
+  function workspace(directory: string): Set<string> {
+    const cached = workspaces.get(directory);
+    if (cached) return cached;
+    const declared =
+      getWorkspacePatterns(directory).length > 0 ||
+      existsSync(path.join(directory, 'pnpm-workspace.yaml'));
+    const members = new Set<string>(declared ? javascriptProjects(directory).directories : []);
+    workspaces.set(directory, members);
+    return members;
+  }
+
+  function installationRoot(directory: string): string {
+    for (let current = directory; ; current = path.dirname(current)) {
+      if (workspace(current).has(directory)) return current;
+      if (current === root || current === path.dirname(current)) return directory;
+    }
+  }
+
+  const installations = new Map<string, { runner: string; members: string[] }>();
+  for (const [directory, runner] of projects) {
+    const owner = installationRoot(directory);
+    if (installations.has(owner)) continue;
+    const members = workspace(owner);
+    installations.set(owner, {
+      runner: owner === directory ? runner : detectPackageManager(owner),
+      members: members.size > 0 ? [...members] : [owner],
+    });
+  }
+  return installations;
 }
 
 /** The root test may delegate to members omitted from the executable plan. Check them too. */
@@ -823,14 +886,13 @@ export function checkTestDependencies(
   const javascript = plan.filter(entry => entry.language === 'javascript' && entry.available);
   if (javascript.length === 0) return undefined;
   const digest = createHash('sha256');
-  const { workspace, groups } = installationGroups(root, javascript, delegated);
-  for (const [checkout, runner] of groups) {
+  const groups = installationGroups(root, javascript, delegated);
+  for (const [checkout, { runner, members }] of groups) {
     try {
       // Resolve direct and indirect packages against the same physical root, even via a symlink.
       const directory = realpathSync(checkout);
-      const members =
-        workspace && checkout === root ? javascriptProjects(directory).directories : [directory];
-      const required = members.flatMap(member => requirements(directory, member, runner));
+      const paths = members.map(member => path.resolve(directory, path.relative(checkout, member)));
+      const required = paths.flatMap(member => requirements(directory, member, runner));
       if (required.length === 0) continue;
       if (unsupportedYarn(directory, runner)) {
         return {
@@ -838,7 +900,7 @@ export function checkTestDependencies(
             "Cannot verify test dependencies in Yarn Plug'n'Play. Use a clean checkout with YARN_NODE_LINKER=node-modules yarn install --immutable and run verification with that linker.",
         };
       }
-      verifyTree(directory, runner, required, checker(directory, runner, members, digest), digest);
+      verifyTree(directory, runner, required, checker(directory, runner, paths, digest), digest);
     } catch (error) {
       return { error: dependencyFailure(checkout, runner, error) };
     }

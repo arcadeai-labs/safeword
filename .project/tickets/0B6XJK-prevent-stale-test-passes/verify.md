@@ -138,3 +138,9 @@ a version check first and the other passed extra arguments to a different test
 script. Stop and ticket close now both request a clean installation without
 running the stale child. The focused CLI suite passed 350 tests in 16 files.
 TypeScript and all five generated surfaces passed. The full suite runs in CI.
+
+Subsequent live checks reproduced a custom-only script in an independently
+installed child under packages and changed catalog ranges in clean pnpm 11.25.0
+and Bun 1.4.4 installations. Both managers accepted the initial install and the
+checker refused all four changes across default and named catalogs. The custom
+script case refused the stale child and recovered after npm ci.

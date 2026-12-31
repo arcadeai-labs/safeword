@@ -142,6 +142,39 @@ it('requires Node to resolve the recorded hoisted npm dependency or a recorded n
   expect(check('npm')).toHaveProperty('key');
 });
 
+it.each(['pnpm', 'bun'])('checks used %s catalog entries against the lock', runner => {
+  const app = { name: 'app', dependencies: { widget: 'catalog:tools' } };
+  const catalogs = { tools: { widget: '^1.0.0' } };
+  const configure = (widget: string) => {
+    const settings = { catalogs: { tools: { widget, unused: '2.0.0' } } };
+    if (runner === 'pnpm') write('pnpm-workspace.yaml', settings);
+    else write('package.json', { ...app, workspaces: { packages: [], ...settings } });
+  };
+  write('package.json', app);
+  if (runner === 'pnpm') {
+    const locked = { specifier: '^1.0.0', version: '1.2.0' };
+    const lock = {
+      ...pnpm,
+      catalogs: { tools: { widget: locked } },
+      importers: { '.': { dependencies: { widget: { ...locked, specifier: 'catalog:tools' } } } },
+    };
+    write('pnpm-lock.yaml', lock);
+    write('node_modules/.pnpm/lock.yaml', lock);
+  } else {
+    vi.stubEnv('BUN_INSTALL_CACHE_DIR', path.join(fixture.root, 'cache'));
+    write('cache/widget@1.2.0/package.json', { name: 'widget', version: '1.2.0' });
+    write('bun.lock', {
+      catalogs,
+      workspaces: { '': app },
+      packages: { widget: ['widget@1.2.0', '', {}] },
+    });
+  }
+  configure('^1.0.0');
+  expect(check(runner)).toHaveProperty('key');
+  configure('^2.0.0');
+  expect(check(runner)).toHaveProperty('error');
+});
+
 it('checks the pnpm local directory version against its source manifest', () => {
   const specifier = 'file:./local';
   const version = 'file:local';
