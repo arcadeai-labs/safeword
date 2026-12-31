@@ -22,7 +22,6 @@ import {
   pinnedSafewordVersion,
   trustedEnvironment,
 } from './lib/safeword-cli.ts';
-import { closeoutBindingTarget, rememberCloseoutBinding } from './lib/closeout-binding.ts';
 import { detectBroadProcessKill } from './lib/process-kill-guard.ts';
 import { evaluateBlockedOnGate } from './lib/blocked-on-gate.ts';
 import { isGitOperationInProgress } from './lib/git-operation.ts';
@@ -211,8 +210,8 @@ function readConfiguredPersonasPath(rawConfig: string): string | undefined {
     const configured = parsed.paths?.personas;
     return typeof configured === 'string' && configured.trim() !== '' ? configured : undefined;
   } catch {
-    // Malformed config.json is pre-tool-config-guard's concern; the JTBD gate
-    // degrades to the default personas path rather than blocking the edit.
+    // Malformed config.json degrades to the default personas path rather than
+    // blocking the edit.
     return undefined;
   }
 }
@@ -248,6 +247,52 @@ function deny(reason: string, remedy?: string, exposeReasonToUser = false): neve
     },
   };
   console.log(JSON.stringify(output));
+  process.exit(0);
+}
+
+// Protected quality/CI settings patterns (folded from pre-tool-config-guard.ts).
+// Checked on every allowed Claude edit so all deny gates still take precedence
+// while quality/CI config edits prompt the user for approval in one Bun spawn.
+const PROTECTED_CONFIG_PATTERNS: ReadonlyArray<{ pattern: RegExp; category: string }> = [
+  // ESLint configs
+  { pattern: /eslint\.config\.[mc]?[jt]s$/, category: 'ESLint config' },
+  { pattern: /\.eslintrc(?:\.(?:json|ya?ml|c?js|mjs))?$/, category: 'ESLint config' },
+  { pattern: /eslint-configs\/.*\.[jt]s$/, category: 'ESLint preset' },
+  // TypeScript configs
+  { pattern: /tsconfig.*\.json$/, category: 'TypeScript config' },
+  // Vitest/Jest configs
+  { pattern: /vitest\.config\.[mc]?[jt]s$/, category: 'Vitest config' },
+  { pattern: /jest\.config\.[mc]?[jt]s$/, category: 'Jest config' },
+  // Prettier configs
+  { pattern: /\.prettierrc(?:\.(?:json|ya?ml|c?js|mjs))?$/, category: 'Prettier config' },
+  { pattern: /prettier\.config\.[mc]?[jt]s$/, category: 'Prettier config' },
+  // CI workflows
+  { pattern: /\.github\/workflows\/.*\.ya?ml$/, category: 'CI workflow' },
+  { pattern: /\.gitlab-ci\.ya?ml$/, category: 'CI config' },
+];
+
+function allowEdit(): never {
+  if (
+    (process.env.SAFEWORD_AGENT_RUNTIME === undefined ||
+      process.env.SAFEWORD_AGENT_RUNTIME === 'claude') &&
+    requestedEditedFile !== '' &&
+    existsSync(nodePath.join(projectDirectory, '.safeword'))
+  ) {
+    for (const { pattern, category } of PROTECTED_CONFIG_PATTERNS) {
+      if (pattern.test(requestedEditedFile) || pattern.test(editedFile)) {
+        console.log(
+          JSON.stringify({
+            hookSpecificOutput: {
+              hookEventName: 'PreToolUse',
+              permissionDecision: 'ask',
+              permissionDecisionReason: `⚠️ The agent wants to change a settings file that controls your safety checks (${category}). Approving this could weaken those checks.\n\nFile: ${requestedEditedFile}\n\nPrefer fixing the code over loosening the settings. If this change is genuinely needed, the agent should explain why.`,
+            },
+          }),
+        );
+        process.exit(0);
+      }
+    }
+  }
   process.exit(0);
 }
 
@@ -698,26 +743,6 @@ if (tool === 'Bash') {
   if (GIT_COMMIT_COMMAND.test(command)) {
     enforceRefactorCommitGate(input.session_id);
   }
-  // Closeout reads its binding from the working tree it runs in, so record it
-  // there: the shell's cwd after any leading `cd`. Every host runs this gate,
-  // so an unfollowable `cd` is denied for all of them.
-  const closeoutTarget = closeoutBindingTarget(
-    command,
-    nodePath.resolve(launchProjectDirectory, input.cwd ?? '.'),
-  );
-  if (closeoutTarget?.kind === 'unresolved') deny(closeoutTarget.recovery);
-  if (
-    closeoutTarget?.kind === 'tree' &&
-    (process.env.SAFEWORD_AGENT_RUNTIME === undefined ||
-      process.env.SAFEWORD_AGENT_RUNTIME === 'claude')
-  ) {
-    rememberCloseoutBinding({
-      projectDirectory: closeoutTarget.projectDirectory,
-      runtime: 'claude',
-      id: input.session_id,
-      transcriptPath: input.transcript_path,
-    });
-  }
   if (scenarioContext) {
     console.log(
       JSON.stringify({
@@ -981,7 +1006,7 @@ const isCanonicalSpecEdit =
 // case, and these files are otherwise meta paths, so preserve the established
 // permissive behavior instead of manufacturing a transition from missing data.
 if ((isCanonicalTicketEdit || isCanonicalSpecEdit) && !hasReconstructableEdit(input.tool_input)) {
-  process.exit(0);
+  allowEdit();
 }
 
 interface CanonicalTicketEditContext {
@@ -1462,7 +1487,7 @@ if (
 // (After artifact prerequisite check, which targets files in .safeword-project/)
 // Project-relative match, NOT a substring of the absolute path — see isMetaPath.
 if (isMetaPath(editedFile, canonicalProjectDirectory)) {
-  process.exit(0);
+  allowEdit();
 }
 
 // ---------------------------------------------------------------------------
@@ -1473,7 +1498,7 @@ const sessionIdentity = resolveQualityStateIdentity(input);
 const state = readSessionState(projectDirectory, sessionIdentity);
 
 if (!state) {
-  process.exit(0);
+  allowEdit();
 }
 
 // ---------------------------------------------------------------------------
@@ -1504,7 +1529,7 @@ if (state.activeTicket) {
     (ticketInfo.phase === 'plan-implementation' || ticketInfo.phase === 'plan-execution')
   ) {
     if (isConfiguredArchitectureRecordEdit(editedFile, projectDirectory)) {
-      process.exit(0);
+      allowEdit();
     }
     recordFailure(projectDirectory, input.session_id, `${ticketInfo.phase}-code-freeze`);
     deny(
@@ -1596,11 +1621,11 @@ const currentHead = (() => {
 })();
 
 if (state.lastCommitHash !== currentHead) {
-  process.exit(0);
+  allowEdit();
 }
 
 if (!state.gate) {
-  process.exit(0);
+  allowEdit();
 }
 
 // LOC gate stands down during a git merge/rebase/cherry-pick/revert so it can't
@@ -1618,4 +1643,4 @@ Commit your progress before continuing.`);
 
 // Remaining gates (tdd:*, phase:*) are reminders via prompt hook, not hard blocks.
 // Exception: implement-without-test-definitions gate above (#128). See #109 / #114.
-process.exit(0);
+allowEdit();

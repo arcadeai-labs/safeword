@@ -1,5 +1,16 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -7,6 +18,7 @@ import { parse } from 'smol-toml';
 
 import { createResult } from '../cli-protocol/result.js';
 import { writeDurableFile } from '../codex-plugin/durable-write.js';
+import { writePortableCoreCatalogue } from '../host-contract/portable-core.js';
 import type { LifecycleContext } from '../lifecycle/integrations.js';
 import { profileAsset } from '../lifecycle/profile-assets.js';
 import {
@@ -16,6 +28,8 @@ import {
 } from '../schema.js';
 import { getTemplatesDirectory } from '../utils/fs.js';
 import { acquireProfileLock, releaseProfileLock } from '../utils/profile-lock.js';
+import { VERSION } from '../version.js';
+import { grokCliHookManifest } from './bindings.js';
 
 function paths(context: LifecycleContext) {
   const env = context.environment ?? process.env;
@@ -23,25 +37,53 @@ function paths(context: LifecycleContext) {
   const profile = env.GROK_HOME ?? (home && nodePath.join(home, '.grok'));
   if (!profile || !nodePath.isAbsolute(profile))
     throw new Error('Grok Build requires an absolute user profile directory.');
-  const distribution = nodePath.resolve(getTemplatesDirectory(), '..', 'dist');
-  const packages = (
-    [
-      ['grok-core', PORTABLE_PLUGIN_LAYOUT.manifest],
-      ['grok-extension', CURSOR_PLUGIN_LAYOUT.manifest],
-    ] as const
-  ).map(([directory, manifest]) => {
-    const source = nodePath.join(distribution, directory);
-    const { name } = JSON.parse(readFileSync(nodePath.join(source, manifest), 'utf8'));
-    if (typeof name !== 'string' || !['safeword', 'safeword-grok'].includes(name))
-      throw new Error('Invalid Grok Build plugin name.');
-    return { name, source, ...profileAsset(profile, nodePath.join('plugins', name)) };
-  });
+  const packages = (['safeword', 'safeword-grok'] as const).map(name => ({
+    name,
+    ...profileAsset(profile, nodePath.join('plugins', name)),
+  }));
   return {
     packages,
     legacy: profileAsset(profile, nodePath.join('plugins', 'safeword-cursor')),
     config: nodePath.join(profile, 'config.toml'),
     lock: nodePath.join(profile, CURSOR_CLI_PROFILE_LAYOUT.profileLock),
   };
+}
+
+function stageGrokPackages(stageRoot: string): Record<'safeword' | 'safeword-grok', string> {
+  const templates = getTemplatesDirectory();
+  const runtimeRoot = nodePath.resolve(templates, '..', 'dist', 'grok-runtime');
+  const cliRuntime = nodePath.join(runtimeRoot, nodePath.basename(CURSOR_PLUGIN_LAYOUT.runtime));
+  const dispatcherRuntime = nodePath.join(
+    runtimeRoot,
+    nodePath.basename(CURSOR_PLUGIN_LAYOUT.dispatcher),
+  );
+  const core = nodePath.join(stageRoot, 'grok-core');
+  writePortableCoreCatalogue(templates, core, VERSION);
+  const coreRuntime = nodePath.join(core, PORTABLE_PLUGIN_LAYOUT.runtime);
+  mkdirSync(nodePath.dirname(coreRuntime), { recursive: true });
+  copyFileSync(cliRuntime, coreRuntime);
+
+  const extension = nodePath.join(stageRoot, 'grok-extension');
+  for (const relative of ['.cursor-plugin', 'hooks', 'runtime'])
+    mkdirSync(nodePath.join(extension, relative), { recursive: true });
+  const writeJson = (relative: string, value: unknown): void => {
+    writeFileSync(nodePath.join(extension, relative), `${JSON.stringify(value, undefined, 2)}\n`);
+  };
+  writeJson(CURSOR_PLUGIN_LAYOUT.manifest, {
+    name: 'safeword-grok',
+    version: VERSION,
+    hooks: `./${CURSOR_PLUGIN_LAYOUT.hooks}`,
+  });
+  writeFileSync(nodePath.join(extension, CURSOR_PLUGIN_LAYOUT.hooks), grokCliHookManifest());
+  writeJson('package.json', {
+    name: 'safeword-grok-plugin',
+    version: VERSION,
+    type: 'module',
+  });
+  cpSync(templates, nodePath.join(extension, CURSOR_PLUGIN_LAYOUT.templates), { recursive: true });
+  copyFileSync(cliRuntime, nodePath.join(extension, CURSOR_PLUGIN_LAYOUT.runtime));
+  copyFileSync(dispatcherRuntime, nodePath.join(extension, CURSOR_PLUGIN_LAYOUT.dispatcher));
+  return { safeword: core, 'safeword-grok': extension };
 }
 
 function enabledNames(value: unknown): value is string[] {
@@ -186,9 +228,18 @@ function updateProfile(context: LifecycleContext, remove: boolean) {
     inspect(context);
   if (remove && fingerprint !== context.observation)
     return needs('Grok Build changed. Preview removal again.');
-  const changed = remove
-    ? digests.some(Boolean)
-    : packages.map(pkg => pkg.install(pkg.source)).some(Boolean);
+  let changed: boolean;
+  if (remove) {
+    changed = digests.some(Boolean);
+  } else {
+    const stageRoot = mkdtempSync(nodePath.join(tmpdir(), 'safeword-grok-'));
+    try {
+      const staged = stageGrokPackages(stageRoot);
+      changed = packages.map(pkg => pkg.install(staged[pkg.name])).some(Boolean);
+    } finally {
+      rmSync(stageRoot, { recursive: true, force: true });
+    }
+  }
   const retired = retireLegacyExtension(legacy, legacyDigest);
   if (before !== after) writeSettings(config, after);
   if (remove) for (const pkg of packages) pkg.remove();

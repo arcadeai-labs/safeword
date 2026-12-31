@@ -85,7 +85,7 @@ describe('formatRetroNudge (BNGK9W — a statement, never an imperative)', () =>
         "safeword-retro-filer subagent (or the live agent's GitHub access). This handoff uses " +
         "safeword's normal recovery lane for unfiled drafts; the filing path re-reads the spool " +
         'before reporting what ' +
-        'remains. The filing procedure is in .safeword/guides/self-report-filing.md.',
+        'remains. The filing procedure is in .safeword/guides/retro.md.',
     );
   });
 

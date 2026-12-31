@@ -95,14 +95,6 @@ import {
   installDependencies,
 } from '../utils/install.js';
 import {
-  executeNamespaceMigration,
-  type MigrationPlan,
-  NamespaceMergeIncompleteError,
-  NamespaceStructuralCollisionError,
-  planNamespaceMigration,
-  plannedNamespaceMigrationFiles,
-} from '../utils/namespace-migration.js';
-import {
   packageJsonSafewordVersionNeedsUpdate,
   stripDeadConfigVersion,
   syncPackageJsonSafewordVersion,
@@ -111,7 +103,6 @@ import {
   setupWorkspaceFormatScripts,
   workspacePackageJsonTargets,
 } from '../utils/setup-workspaces.js';
-import { scanStaleNamespaceConfigs } from '../utils/stale-config-scan.js';
 import {
   applyVendoredIgnoresPolicy,
   shouldEmitVendoredIgnoresNudge,
@@ -170,7 +161,6 @@ interface SetupAdapters {
   readonly configureArchitecture: typeof configureArchitecture;
   readonly configureWorkspaces: typeof setupWorkspaceFormatScripts;
   readonly configurePython: typeof configurePython;
-  readonly executeNamespaceMigration: typeof executeNamespaceMigration;
 }
 
 const EMPTY_LANGUAGES = {
@@ -185,7 +175,6 @@ const DEFAULT_SETUP_ADAPTERS: SetupAdapters = {
   configureArchitecture,
   configureWorkspaces: setupWorkspaceFormatScripts,
   configurePython,
-  executeNamespaceMigration,
 };
 
 const JAVASCRIPT_PACKAGE_FILES = [
@@ -441,26 +430,7 @@ function pythonObservationTargets(cwd: string): string[] {
 export interface SetupPlanOptions {
   readonly installAgents?: string;
   readonly codexSelected?: boolean;
-  readonly migrateNamespace?: boolean;
   readonly noModify?: boolean;
-}
-
-function shouldMigrateNamespace(plan: MigrationPlan, migrate: boolean | undefined): boolean {
-  return migrate !== false && (plan === 'offer' || plan === 'both-dirs');
-}
-
-function plannedNamespaceEffects(cwd: string, migrate: boolean): Effect[] {
-  if (!migrate) return [];
-  return [
-    { kind: 'move', target: '.safeword-project → .project' },
-    ...plannedNamespaceMigrationFiles(cwd).flatMap(change => [
-      { kind: 'delete', target: change.source },
-      { kind: 'create', target: change.destination },
-    ]),
-    ...(existsSync(nodePath.join(cwd, '.safeword/config.json'))
-      ? [{ kind: 'update', target: '.safeword/config.json' }]
-      : []),
-  ];
 }
 
 function plannedPackageJsonEffects(packageJsonMissing: boolean): Effect[] {
@@ -470,24 +440,6 @@ function plannedPackageJsonEffects(packageJsonMissing: boolean): Effect[] {
         { kind: 'update', target: 'package.json' },
       ]
     : [];
-}
-
-function retargetLegacyNamespace(effect: Effect): Effect {
-  return {
-    ...effect,
-    target: effect.target.replace(/^\.safeword-project(?=\/|$)/u, '.project'),
-  };
-}
-
-function plannedReconciliationEffects(effects: Effects, migrate: boolean): Effects {
-  if (!migrate) return effects;
-  return {
-    files: effects.files.map(effect => retargetLegacyNamespace(effect)),
-    packages: effects.packages.map(effect => retargetLegacyNamespace(effect)),
-    configuration: effects.configuration.map(effect => retargetLegacyNamespace(effect)),
-    network: effects.network.map(effect => retargetLegacyNamespace(effect)),
-    destructive: effects.destructive.map(effect => retargetLegacyNamespace(effect)),
-  };
 }
 
 function setupPlanningContext(
@@ -575,14 +527,7 @@ export async function createSetupPlan(
     schema,
     context,
   );
-  const migrateNamespace = shouldMigrateNamespace(
-    planNamespaceMigration(cwd),
-    options.migrateNamespace,
-  );
-  const reconciliationEffects = plannedReconciliationEffects(
-    reconciliation.plan.effects,
-    migrateNamespace,
-  );
+  const reconciliationEffects = reconciliation.plan.effects;
   const reconciliationPackages = reconciliationEffects.packages.length > 0;
   const compatibilityFiles = [
     ...(!configured ||
@@ -604,7 +549,6 @@ export async function createSetupPlan(
       files: uniqueEffects([
         ...plannedPackageJsonEffects(packageJsonMissing),
         ...plannedVersionMarkerEffects(cwd),
-        ...plannedNamespaceEffects(cwd, migrateNamespace),
         ...compatibilityFiles,
         ...plannedPackEffects(cwd),
         ...plannedArchitectureEffects(cwd),
@@ -758,40 +702,12 @@ async function convergeSetupValidated(
   const versionMarkerEffects: Effect[] = versionGate.repaired
     ? [{ kind: 'update', target: '.safeword/version' }]
     : [];
-  let namespaceMigration: NamespaceConvergence = { effects: [], findings: [] };
   let packageJsonCreated = false;
 
   try {
     const adapters = {
       ...DEFAULT_SETUP_ADAPTERS,
       ...options.adapters,
-    };
-    const namespaceTargets = [
-      '.safeword-project',
-      '.project',
-      '.safeword/config.json',
-      '.safeword/namespace-migration-conflicts-v1',
-    ];
-    const namespaceBefore = snapshotFiles(cwd, namespaceTargets);
-    try {
-      namespaceMigration = convergeNamespace(
-        cwd,
-        options.migrateNamespace,
-        adapters.executeNamespaceMigration,
-      );
-    } catch (error) {
-      namespaceMigration = {
-        effects: diffFileSnapshots(namespaceBefore, snapshotFiles(cwd, namespaceTargets)),
-        findings: [],
-      };
-      throw error;
-    }
-    namespaceMigration = {
-      ...namespaceMigration,
-      effects: uniqueEffects([
-        ...namespaceMigration.effects,
-        ...diffFileSnapshots(namespaceBefore, snapshotFiles(cwd, namespaceTargets)),
-      ]),
     };
     packageJsonCreated = ensurePackageJson(cwd, packageJsonWasMissing);
     options.progress?.start(
@@ -804,7 +720,6 @@ async function convergeSetupValidated(
       offline: options.offline === true,
       packageJsonCreated,
       noModify: options.noModify === true,
-      namespaceMigration,
       preliminaryFileEffects: versionMarkerEffects,
       adapters,
       schema: options.schema,
@@ -814,88 +729,8 @@ async function convergeSetupValidated(
       files: [
         ...versionMarkerEffects,
         ...(packageJsonCreated ? [{ kind: 'create', target: 'package.json' }] : []),
-        ...namespaceMigration.effects,
       ],
     });
-  }
-}
-
-interface NamespaceConvergence {
-  readonly effects: Effect[];
-  readonly findings: Finding[];
-}
-
-function convergeNamespace(
-  cwd: string,
-  migrate: boolean | undefined,
-  migrateNamespace: typeof executeNamespaceMigration,
-): NamespaceConvergence {
-  const plan = planNamespaceMigration(cwd);
-  if (plan !== 'offer' && plan !== 'both-dirs') {
-    const messages: Partial<Record<typeof plan, string>> = {
-      blocked: 'Namespace migration skipped: .project exists but is not a directory.',
-    };
-    const message = messages[plan];
-    return {
-      effects: [],
-      findings:
-        message === undefined
-          ? []
-          : [{ code: 'NAMESPACE_MIGRATION_BLOCKED', message, severity: 'warning' }],
-    };
-  }
-  if (!shouldMigrateNamespace(plan, migrate)) {
-    return {
-      effects: [],
-      findings: [
-        {
-          code: 'NAMESPACE_MIGRATION_AVAILABLE',
-          message:
-            'This project still uses .safeword-project because automatic namespace migration was explicitly disabled.',
-          severity: 'info',
-        },
-      ],
-    };
-  }
-  try {
-    const migration = migrateNamespace(cwd);
-    const staleConfigs = scanStaleNamespaceConfigs(cwd);
-    return {
-      effects: [{ kind: 'move', target: '.safeword-project → .project' }],
-      findings: [
-        {
-          code: 'NAMESPACE_MIGRATED',
-          message:
-            migration.method === 'merge'
-              ? `Project namespace merged into .project; ${migration.conflicts.length} conflicting file(s) were retained under .safeword/namespace-migration-conflicts-v1/.`
-              : 'Project namespace moved to .project.',
-          severity: 'info',
-        },
-        ...staleConfigs.map(target => ({
-          code: 'STALE_NAMESPACE_REFERENCE',
-          message: `${target} still references the old namespace (.safeword-project/ → .project/).`,
-          severity: 'warning' as const,
-        })),
-      ],
-    };
-  } catch (migrationError) {
-    if (
-      migrationError instanceof NamespaceStructuralCollisionError ||
-      migrationError instanceof NamespaceMergeIncompleteError
-    ) {
-      throw migrationError;
-    }
-    return {
-      effects: [],
-      findings: [
-        {
-          code: 'NAMESPACE_MIGRATION_FAILED',
-          message:
-            migrationError instanceof Error ? migrationError.message : String(migrationError),
-          severity: 'warning',
-        },
-      ],
-    };
   }
 }
 
@@ -1174,7 +1009,6 @@ interface SetupResultInput {
   readonly gitInitialized: boolean;
   readonly guidanceFindings: ReturnType<typeof setupGuidanceFindings>;
   readonly pythonSetup: PythonSetupResult;
-  readonly namespaceMigration: NamespaceConvergence;
   readonly completedEffects: CompletedSetupEffects;
   readonly claudeProjectPluginEnrolled: boolean;
 }
@@ -1250,13 +1084,11 @@ function setupResult(input: SetupResultInput): CliResult {
     gitInitialized,
     guidanceFindings,
     pythonSetup,
-    namespaceMigration,
     completedEffects,
     claudeProjectPluginEnrolled,
   } = input;
   const files = uniqueEffects([
     ...(packageJsonCreated ? [{ kind: 'create', target: 'package.json' }] : []),
-    ...namespaceMigration.effects,
     ...completedEffects.files,
   ]);
   const packages = uniqueEffects(completedEffects.packages);
@@ -1269,7 +1101,6 @@ function setupResult(input: SetupResultInput): CliResult {
     ...gitFindings(gitInitialized),
     ...eslintFindings(eslintPolicy),
     ...guidanceFindings,
-    ...namespaceMigration.findings,
     ...pythonFindings(pythonSetup),
   ];
   // Legacy protection remains active while a profile handoff is deferred.
@@ -1439,7 +1270,6 @@ interface ApplySetupInput {
   readonly offline: boolean;
   readonly packageJsonCreated: boolean;
   readonly noModify: boolean;
-  readonly namespaceMigration: NamespaceConvergence;
   readonly preliminaryFileEffects: readonly Effect[];
   readonly adapters: SetupAdapters;
   readonly schema?: SafewordSchema;
@@ -1557,14 +1387,7 @@ function applyProjectCodexSetup(
 }
 
 async function applySetup(cwd: string, input: ApplySetupInput): Promise<CliResult> {
-  const {
-    adapters,
-    configured,
-    namespaceMigration,
-    noModify,
-    packageJsonCreated,
-    preliminaryFileEffects,
-  } = input;
+  const { adapters, configured, noModify, packageJsonCreated, preliminaryFileEffects } = input;
   const context = createProjectContext(cwd);
   const operation = configured ? 'upgrade' : 'install';
   const setupSchema = input.schema ?? schemaForClaudeDelivery(cwd);
@@ -1655,7 +1478,6 @@ async function applySetup(cwd: string, input: ApplySetupInput): Promise<CliResul
         ...codexHandoffFindings,
       ],
       pythonSetup,
-      namespaceMigration,
       completedEffects,
       claudeProjectPluginEnrolled: projectClaudePluginEnrolled(cwd),
     });

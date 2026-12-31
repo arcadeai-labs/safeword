@@ -88,7 +88,6 @@ describe('Setup Command - Reconcile Integration', () => {
       expect(existsSync(nodePath.join(temporaryDirectory, '.safeword'))).toBe(true);
       expect(existsSync(nodePath.join(temporaryDirectory, '.safeword/hooks'))).toBe(true);
       expect(existsSync(nodePath.join(temporaryDirectory, '.safeword/guides'))).toBe(true);
-      expect(existsSync(nodePath.join(temporaryDirectory, '.project/learnings'))).toBe(true);
       expect(existsSync(nodePath.join(temporaryDirectory, '.project/tickets'))).toBe(true);
       expect(existsSync(nodePath.join(temporaryDirectory, '.project/tickets/completed'))).toBe(
         true,

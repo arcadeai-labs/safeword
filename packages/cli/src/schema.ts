@@ -34,9 +34,7 @@ import { CURSOR_RULE_WRAPPERS } from './cursor-wrappers.js';
 import {
   dirGlobExcludeMerge,
   durableNamespaceDirectories,
-  generateOwnedPathsModule,
   resolvedIgnoreDirectories,
-  resolvedNamespaceDirectory,
   resolvedNamespaceRootLabel,
 } from './owned-paths.js';
 import type {
@@ -169,6 +167,9 @@ export interface TextPatchDefinition {
   // this when ctx changes can replace (rather than only append) body lines, so
   // stale variants can still be removed without consuming following user lines.
   rerenderOwnedLinePattern?: RegExp;
+  // Optional recognizer for Safeword-owned lines retired from a shrunk block,
+  // consumed during rerender/unpatch without advancing the expected-line cursor.
+  rerenderRetiredLinePattern?: RegExp;
 }
 
 export interface ContractDefinition {
@@ -323,7 +324,6 @@ const CURSOR_COMMAND_WRAPPER_OWNED_FILES: Record<string, FileDefinition> = Objec
     'quality-review',
     'finish-review',
     'audit',
-    'closeout',
     'refactor',
     'retro',
     'spike',
@@ -350,7 +350,6 @@ const CURSOR_SHARED_SKILL_FILES = [
   'bdd/VERIFY.md',
   'brainstorm/SKILL.md',
   'cleanup-zombies/SKILL.md',
-  'closeout/SKILL.md',
   'debug/SKILL.md',
   'demand-research/SKILL.md',
   'elicit/SKILL.md',
@@ -422,12 +421,12 @@ const CODEX_RUNTIME_ASSETS: Record<string, ManagedFileDefinition> = Object.fromE
 /**
  * Transient state files safeword's hooks write under the *resolved namespace
  * root* every turn, as root-relative names (quality-state, failure-counts,
- * skill-invocations, re-entry, dependency-readiness). Single source for both
+ * skill-invocations, re-entry). Single source for both
  * the per-root `.gitignore` managed file (`NAMESPACE_GITIGNORE_CONTENT`) and the
  * repo-root `.gitignore` block (`SAFEWORD_TRANSIENT_PATHS`). Patterns are exact
- * filenames plus the `quality-state*` and per-worktree `closeout-session-binding*`
- * globs — never a bare `*` — so durable siblings (tickets/, learnings/,
- * principles.md, personas.md, glossary.md, surfaces.md) stay tracked.
+ * filenames plus the `quality-state*` glob — never a bare `*` — so durable
+ * siblings (tickets/, learnings/, principles.md, personas.md, glossary.md,
+ * surfaces.md) stay tracked.
  */
 const NAMESPACE_TRANSIENT_BASENAMES: readonly string[] = [
   'quality-state*.json',
@@ -436,9 +435,7 @@ const NAMESPACE_TRANSIENT_BASENAMES: readonly string[] = [
   'failure-counts.json',
   'skill-invocations.log',
   're-entry.md',
-  'dependency-readiness.json',
   'readiness-ticket.json',
-  'closeout-session-binding*.json',
   'codex-review-stamp-identity.json',
   'cursor-review-stamp-identity.json',
 ];
@@ -491,9 +488,12 @@ const GITIGNORE_BLOCK_PATHS: readonly string[] = ['node_modules/', ...SAFEWORD_T
  * the first one and strands every line after it outside the managed block.
  */
 const RETIRED_TRANSIENT_PATHS: readonly string[] = [
-  // Now one file per working tree (#5467).
   '.project/closeout-session-binding.json',
   '.safeword-project/closeout-session-binding.json',
+  '.project/closeout-session-binding*.json',
+  '.safeword-project/closeout-session-binding*.json',
+  '.project/dependency-readiness.json',
+  '.safeword-project/dependency-readiness.json',
   '.safeword/boundary-audit.jsonl',
 ];
 
@@ -554,7 +554,7 @@ function managedPrettierPaths(ctx: ProjectContext): string[] {
 
 // Header line of the managed .prettierignore block — also its marker (re-applied
 // and re-rendered against this exact string). The "(owned dirs)" suffix marks the
-// post-EYRK34 format; the stable prefix is what stale-config-scan detects.
+// post-EYRK34 format.
 const PRETTIER_EXCLUSIONS_HEADER = '# Safeword - managed prettier exclusions (owned dirs)';
 
 // Header line of the managed .gitattributes block — also its marker (re-applied and
@@ -669,11 +669,8 @@ function prReviewWorkflowFile(templatePath: string): ManagedFileDefinition {
   };
 }
 
-// Filing invariants shared word-for-word by the retro and self-report-filing
-// guides (#801). Both carry guide-specific nuance around them, so the guides
-// can't be collapsed into one — instead the shared bullets are contract-pinned
-// in both files below. Single-line bullets on purpose: contracts match exact
-// substrings, so a rewrap would break the check.
+// Filing invariants contract-pinned in retro.md (#801). Single-line bullets on
+// purpose: contracts match exact substrings, so a rewrap would break the check.
 const SHARED_FILING_INVARIANTS = [
   '- **Opt-in** — file only when `selfReport.file` is `true`; after that, no approval per issue: sanitization + dedup + caps are the safeguards.',
   "- **Upstream only** — `arcadeai-labs/safeword`, never the host project's tracker.",
@@ -722,7 +719,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.claude/agents',
     // Project-owned namespace directories. Safeword creates these when missing,
     // but uninstall must leave the resolved namespace byte-for-byte untouched.
-    '.safeword-project/learnings',
     '.safeword-project/tickets',
     '.safeword-project/tickets/completed',
     '.safeword-project/tmp',
@@ -856,8 +852,32 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/lib/architecture-staged-scope.ts',
     '.safeword/hooks/dependency-bootstrap.ts',
     '.safeword/hooks/session-lint-check.ts',
+    '.safeword/hooks/session-version.ts',
+    '.safeword/hooks/lib/auto-upgrade-lock.ts',
+    '.safeword/hooks/lib/owned-paths.ts',
     '.safeword/scripts/bisect-test-pollution.sh',
     '.safeword/scripts/bisect-zombie-processes.sh',
+    '.safeword/hooks/lib/closeout-binding.ts',
+    '.safeword/scripts/closeout-cleanup.ts',
+    '.claude/skills/closeout/SKILL.md',
+    '.safeword/skills/closeout/SKILL.md',
+    '.cursor/commands/closeout.md',
+    '.safeword/guides/cold-start-check.md',
+    '.safeword/guides/learning-extraction.md',
+    '.safeword/hooks/lib/learning-verification-stamps.ts',
+    '.safeword/hooks/post-tool-sync-learnings.ts',
+    '.safeword/hooks/post-tool-work-log.ts',
+    '.safeword/hooks/lib/dependency-readiness.ts',
+    '.safeword/hooks/session-dependency-readiness.ts',
+    '.safeword/hooks/pre-tool-dependency-readiness.ts',
+    '.safeword/hooks/post-tool-dependency-readiness.ts',
+    '.safeword/hooks/lib/replan.ts',
+    '.safeword/hooks/lib/replan-relevance.ts',
+    '.safeword/hooks/pre-tool-config-guard.ts',
+    '.safeword/hooks/pre-tool-stale-main.ts',
+    '.safeword/hooks/lib/branch-staleness.ts',
+    '.safeword/guides/self-report-filing.md',
+    '.safeword/guides/verification-lanes-guide.md',
     // Grok Build hook adapters moved from hooks/cursor to hooks/grok (XVQZSW)
     '.safeword/hooks/cursor/after-file-edit.ts',
     '.safeword/hooks/cursor/gate-adapter.ts',
@@ -886,6 +906,7 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     'typescript-eslint',
     // Replaced legacy packages
     'eslint-plugin-react', // replaced by @eslint-react/eslint-plugin
+    '@eslint/eslintrc', // ESLint 10 removed .eslintrc.*; migrate via @eslint/migrate-config
     'gherkin-lint',
   ],
 
@@ -909,6 +930,8 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/skills/ticket-system',
     '.claude/skills/tdd-review',
     '.safeword/skills/tdd-review',
+    '.claude/skills/closeout',
+    '.safeword/skills/closeout',
     '.safeword/logs',
     '.safeword/prompts',
     '.safeword/statusline',
@@ -977,9 +1000,7 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/lib/architecture-document-nudge.ts': {
       template: 'hooks/lib/architecture-document-nudge.ts',
     },
-    '.safeword/hooks/lib/branch-staleness.ts': { template: 'hooks/lib/branch-staleness.ts' },
     '.safeword/hooks/lib/blocked-on-gate.ts': { template: 'hooks/lib/blocked-on-gate.ts' },
-    '.safeword/hooks/lib/closeout-binding.ts': { template: 'hooks/lib/closeout-binding.ts' },
     '.safeword/hooks/lib/closest-base-ref.ts': { template: 'hooks/lib/closest-base-ref.ts' },
     '.safeword/hooks/lib/cursor-run-identity.ts': {
       template: 'hooks/lib/cursor-run-identity.ts',
@@ -995,9 +1016,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/lib/quality-state.ts': { template: 'hooks/lib/quality-state.ts' },
     '.safeword/hooks/lib/project-state.ts': { template: 'hooks/lib/project-state.ts' },
     '.safeword/hooks/lib/run-identity.ts': { template: 'hooks/lib/run-identity.ts' },
-    '.safeword/hooks/lib/dependency-readiness.ts': {
-      template: 'hooks/lib/dependency-readiness.ts',
-    },
     '.safeword/hooks/lib/done-gate.ts': { template: 'hooks/lib/done-gate.ts' },
     '.safeword/hooks/lib/ticket-close.ts': { template: 'hooks/lib/ticket-close.ts' },
     '.safeword/hooks/lib/jsonl-spool.ts': { template: 'hooks/lib/jsonl-spool.ts' },
@@ -1030,8 +1048,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/lib/product-plan-contract.ts': {
       template: 'hooks/lib/product-plan-contract.ts',
     },
-    '.safeword/hooks/lib/replan-relevance.ts': { template: 'hooks/lib/replan-relevance.ts' },
-    '.safeword/hooks/lib/replan.ts': { template: 'hooks/lib/replan.ts' },
     '.safeword/hooks/lib/review-ledger.ts': { template: 'hooks/lib/review-ledger.ts' },
     '.safeword/hooks/lib/review-receipt.ts': { template: 'hooks/lib/review-receipt.ts' },
     '.safeword/hooks/lib/read-receipt.ts': { template: 'hooks/lib/read-receipt.ts' },
@@ -1065,21 +1081,10 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/lib/skill-nudge.ts': { template: 'hooks/lib/skill-nudge.ts' },
     '.safeword/hooks/lib/test-runner.ts': { template: 'hooks/lib/test-runner.ts' },
     '.safeword/hooks/lib/auto-upgrade.ts': { template: 'hooks/lib/auto-upgrade.ts' },
-    '.safeword/hooks/lib/auto-upgrade-lock.ts': { template: 'hooks/lib/auto-upgrade-lock.ts' },
     '.safeword/hooks/lib/safeword-context.ts': { template: 'hooks/lib/safeword-context.ts' },
     '.safeword/hooks/lib/update-cache.ts': { template: 'hooks/lib/update-cache.ts' },
     '.safeword/hooks/lib/version.ts': { template: 'hooks/lib/version.ts' },
-    '.safeword/hooks/lib/learning-verification-stamps.ts': {
-      template: 'hooks/lib/learning-verification-stamps.ts',
-    },
     '.safeword/hooks/lib/readiness-pointer.ts': { template: 'hooks/lib/readiness-pointer.ts' },
-
-    // Generated at setup/upgrade from SAFEWORD_SCHEMA itself — the prefix list
-    // the auto-upgrade hook uses to decide which files to stage. See owned-paths.ts.
-    '.safeword/hooks/lib/owned-paths.ts': {
-      generator: (ctx): string =>
-        generateOwnedPathsModule(SAFEWORD_SCHEMA, resolvedNamespaceDirectory(ctx)),
-    },
 
     // Hooks - TypeScript with Bun runtime
     '.safeword/hooks/session-safeword-context.ts': {
@@ -1093,12 +1098,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     },
     '.safeword/hooks/session-cursor-auto-upgrade.ts': {
       template: 'hooks/session-cursor-auto-upgrade.ts',
-    },
-    '.safeword/hooks/session-dependency-readiness.ts': {
-      template: 'hooks/session-dependency-readiness.ts',
-    },
-    '.safeword/hooks/session-version.ts': {
-      template: 'hooks/session-version.ts',
     },
     '.safeword/hooks/session-compact-context.ts': {
       template: 'hooks/session-compact-context.ts',
@@ -1121,20 +1120,8 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/pre-tool-quality.ts': {
       template: 'hooks/pre-tool-quality.ts',
     },
-    '.safeword/hooks/pre-tool-stale-main.ts': {
-      template: 'hooks/pre-tool-stale-main.ts',
-    },
     '.safeword/hooks/write-review-stamp.ts': {
       template: 'hooks/write-review-stamp.ts',
-    },
-    '.safeword/hooks/pre-tool-config-guard.ts': {
-      template: 'hooks/pre-tool-config-guard.ts',
-    },
-    '.safeword/hooks/pre-tool-dependency-readiness.ts': {
-      template: 'hooks/pre-tool-dependency-readiness.ts',
-    },
-    '.safeword/hooks/post-tool-dependency-readiness.ts': {
-      template: 'hooks/post-tool-dependency-readiness.ts',
     },
     '.safeword/hooks/pre-tool-git-bare-fix.sh': {
       template: 'hooks/pre-tool-git-bare-fix.sh',
@@ -1150,12 +1137,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/stop-retro.ts': { template: 'hooks/stop-retro.ts' },
     '.safeword/hooks/scenario-handoff.ts': { template: 'hooks/scenario-handoff.ts' },
     '.safeword/hooks/lib/scenario-handoff.ts': { template: 'hooks/lib/scenario-handoff.ts' },
-    '.safeword/hooks/post-tool-sync-learnings.ts': {
-      template: 'hooks/post-tool-sync-learnings.ts',
-    },
-    '.safeword/hooks/post-tool-work-log.ts': {
-      template: 'hooks/post-tool-work-log.ts',
-    },
 
     // Retro filer subagent (GH628F, issue #628): the filing procedure lives in
     // the agent definition, dispatched by the per-harness stop gates. One
@@ -1206,9 +1187,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/scripts/audit.sh': { template: 'scripts/audit.sh' },
     '.safeword/scripts/cleanup-zombies.sh': {
       template: 'scripts/cleanup-zombies.sh',
-    },
-    '.safeword/scripts/closeout-cleanup.ts': {
-      template: 'scripts/closeout-cleanup.ts',
     },
 
     // Host-neutral skill materialization retained for Cursor's thin wrappers.
@@ -1279,7 +1257,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     // Skills auto-create /slash-commands, so separate commands are unnecessary
     '.claude/skills/lint/SKILL.md': { template: 'skills/lint/SKILL.md' },
     '.claude/skills/verify/SKILL.md': { template: 'skills/verify/SKILL.md' },
-    '.claude/skills/closeout/SKILL.md': { template: 'skills/closeout/SKILL.md' },
     '.claude/skills/audit/SKILL.md': { template: 'skills/audit/SKILL.md' },
     '.claude/skills/explain/SKILL.md': { template: 'skills/explain/SKILL.md' },
     '.claude/skills/review-spec/SKILL.md': {
@@ -1559,9 +1536,16 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
       // line is still claimed by the exact in-order match.
       // eslint-disable-next-line security/detect-non-literal-regexp -- derived only from the source-controlled constant above
       rerenderOwnedLinePattern: new RegExp(
-        `^(?:${[...SAFEWORD_TRANSIENT_PATHS, ...RETIRED_TRANSIENT_PATHS]
-          .map(path => path.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`))
-          .join('|')})$`,
+        `^(?:${SAFEWORD_TRANSIENT_PATHS.map(path =>
+          path.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`),
+        ).join('|')})$`,
+        'u',
+      ),
+      // eslint-disable-next-line security/detect-non-literal-regexp -- derived only from the source-controlled constant above
+      rerenderRetiredLinePattern: new RegExp(
+        `^(?:${RETIRED_TRANSIENT_PATHS.map(path =>
+          path.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`),
+        ).join('|')})$`,
         'u',
       ),
       marker: '# Safeword - Local cache and transient state',
@@ -1574,9 +1558,7 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     //
     // The marker carries an "(owned dirs)" suffix the pre-EYRK34 block lacks, so an
     // existing install re-applies on upgrade and picks up the broadened excludes
-    // (.codex/ + wholesale namespace roots). The stable
-    // "# Safeword - managed prettier exclusions" header substring is preserved so
-    // stale-config-scan still detects the block.
+    // (.codex/ + wholesale namespace roots).
     '.prettierignore': {
       operation: 'append',
       // ctx factory + rerender (issue #293): a custom paths.projectRoot is excluded,
@@ -1655,14 +1637,8 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
       // Shared session-token rule (FG6V57); sanitizeToken stays for non-session fields.
       requires: SESSION_TOKEN_RULE,
     },
-    'packages/cli/templates/guides/self-report-filing.md': {
-      // Shared filing invariants with retro.md (#801): the two guides carried
-      // independently hand-tuned Rules blocks that silently forked. The exact
-      // bullet text below must appear in BOTH guides — edit them together.
-      requires: SHARED_FILING_INVARIANTS,
-    },
     'packages/cli/templates/guides/retro.md': {
-      // See self-report-filing.md contract above (#801).
+      // Filing invariants contract (#801).
       requires: SHARED_FILING_INVARIANTS,
     },
     'packages/cli/templates/hooks/lib/quality.ts': {

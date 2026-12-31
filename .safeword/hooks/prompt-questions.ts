@@ -12,17 +12,12 @@ import {
   getTicketInfo,
 } from './lib/active-ticket.ts';
 import { READINESS_POINTER, shouldSurfaceReadiness } from './lib/readiness-pointer.ts';
-import { evaluateReplan } from './lib/replan.ts';
 import type { BddPhase } from './lib/quality.ts';
 import {
-  ESCALATION_THRESHOLD,
   type FailureEntry,
   getStateFilePath,
-  LOC_LIMIT,
   type QualityState,
-  readCounters,
   readSessionState,
-  writeCounters,
 } from './lib/quality-state.ts';
 import { resolveSessionProjectDirectory } from './lib/project-directory.ts';
 
@@ -151,22 +146,6 @@ if (loadedState) {
             reminderLines.push(`- ${injection}`);
           }
         }
-
-        // Replan-on-resume (ticket 153): if commits since the ticket's
-        // last_modified touched paths it references, surface an opt-in heads-up.
-        // Records the prompted HEAD in session state so it fires at most once
-        // per HEAD advance (not last_modified — that is the active-ticket mtime).
-        const replan = evaluateReplan(
-          projectDirectory,
-          ticketInfo.folder ?? '',
-          ticketInfo.type,
-          parsedState.replanPromptedHead,
-        );
-        if (replan) {
-          oneShotLines.push(`- ${replan.line}`);
-          parsedState.replanPromptedHead = replan.headSha;
-          stateDirty = true;
-        }
       } else {
         reminderLines.push(
           '- No active ticket. Classify (patch/task/feature/epic) before starting. For features, run `/bdd`.',
@@ -174,24 +153,6 @@ if (loadedState) {
       }
     } else {
       reminderLines.push('- No active ticket. Classify (patch/task/feature/epic) before starting.');
-    }
-
-    // One-shot reminder: verify novel research claims before building on them.
-    // Atomic move pending → acknowledged so the setter's dedup still works
-    // after the nudge has been shown (ticket 4N5Y28).
-    const rawPending: unknown[] = Array.isArray(parsedState.learningsNudgesPending)
-      ? parsedState.learningsNudgesPending
-      : [];
-    const pending = rawPending.filter((value): value is string => typeof value === 'string');
-    if (pending.length > 0) {
-      const files = pending.map(f => f.split('/').pop() ?? f).join(', ');
-      oneShotLines.push(
-        `- Novel claim detected in ${files} — verify with /quality-review before building on it.`,
-      );
-      parsedState.learningsNudgesAcknowledged ??= [];
-      parsedState.learningsNudgesAcknowledged.push(...pending);
-      parsedState.learningsNudgesPending = [];
-      stateDirty = true;
     }
 
     derivationSucceeded = true;
@@ -217,30 +178,6 @@ if (loadedState) {
 // motivating first-turn / pre-classify case is covered.
 if (shouldSurfaceReadiness(effectivePhase)) {
   reminderLines.push(`- ${READINESS_POINTER}`);
-}
-
-// Layer 3: Cross-session escalation suggestion from counter file
-try {
-  const counters = readCounters(projectDirectory);
-  let countersUpdated = false;
-
-  for (const [pattern, counter] of Object.entries(counters)) {
-    const sinceLastSuggestion = counter.count - (counter.countAtLastSuggestion ?? 0);
-    if (counter.count >= ESCALATION_THRESHOLD && sinceLastSuggestion >= ESCALATION_THRESHOLD) {
-      const suggestion = getEscalationSuggestion(pattern, counter.count);
-      if (suggestion) {
-        oneShotLines.push(`- ${suggestion}`);
-        counter.countAtLastSuggestion = counter.count;
-        countersUpdated = true;
-      }
-    }
-  }
-
-  if (countersUpdated) {
-    writeCounters(projectDirectory, counters);
-  }
-} catch {
-  // Counter file missing or corrupted — skip escalation
 }
 
 const steadyLines = [...anchors, ...reminderLines];
@@ -300,17 +237,4 @@ function getFailureInjection(failures: FailureEntry[], phase: string): string | 
   };
 
   return messages[failure.pattern] ?? `(Previous failure: ${failure.pattern})`;
-}
-
-/** Get escalation suggestion for a repeated failure pattern. */
-function getEscalationSuggestion(pattern: string, count: number): string | null {
-  const suggestions: Record<string, string> = {
-    'loc-exceeded': `Commit whenever the change works during implement phase — the LOC gate blocks edits at ${LOC_LIMIT} uncommitted lines.`,
-    'done-gate-tests-failed': 'Run /verify before attempting to mark a ticket done.',
-  };
-
-  const suggestion = suggestions[pattern];
-  if (!suggestion) return null;
-
-  return `Pattern "${pattern}" has fired ${count} times across sessions. Consider adding to CLAUDE.md: "${suggestion}"`;
 }

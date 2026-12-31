@@ -235,21 +235,10 @@ export default defineConfig({
     __SAFEWORD_PUBLIC_RETRO_ORIGIN__: JSON.stringify(PUBLIC_RETRO_ORIGIN),
   },
   onSuccess() {
-    for (const directory of ['dist/grok-core', 'dist/grok-extension'])
+    for (const directory of ['dist/grok-core', 'dist/grok-extension', 'dist/grok-runtime'])
       rmSync(directory, { recursive: true, force: true });
     execFileSync('bun', ['scripts/build-antigravity-runtime.ts'], { stdio: 'inherit' });
-    execFileSync(
-      'bun',
-      [
-        'scripts/generate-grok-plugin.ts',
-        '--grok-cli',
-        '--output',
-        'dist/grok-extension',
-        '--core-output',
-        'dist/grok-core',
-      ],
-      { stdio: 'inherit' },
-    );
+    execFileSync('bun', ['scripts/build-grok-runtime.ts'], { stdio: 'inherit' });
     // The OpenCode profile copies this entry without sibling tsup chunks or node_modules.
     execFileSync('bun', ['scripts/build-opencode-dispatcher.ts'], { stdio: 'inherit' });
     rmSync('dist/opencode/dispatcher.js.map', { force: true });

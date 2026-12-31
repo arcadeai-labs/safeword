@@ -17,7 +17,6 @@ import { ESLint } from 'eslint';
 import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
 
-import { generateOwnedPathsModule } from '../src/owned-paths.js';
 import { recommendedTypeScript } from '../src/presets/typescript/eslint-configs/recommended-typescript.js';
 import { SAFEWORD_SCHEMA } from '../src/schema.js';
 
@@ -47,11 +46,6 @@ interface InstalledTemplate {
   templatePath: string;
 }
 
-interface MaterializedTemplates {
-  ownedPathsTarget: string;
-  templatePaths: string[];
-}
-
 const shippedTypeScriptTemplates: InstalledTemplate[] = [
   ...Object.entries(SAFEWORD_SCHEMA.ownedFiles),
   ...Object.entries(SAFEWORD_SCHEMA.managedFiles),
@@ -63,23 +57,18 @@ const shippedTypeScriptTemplates: InstalledTemplate[] = [
 // This floor blocks a vacuous ESLint run if schema discovery regresses while
 // allowing deliberate additions. It is not a census: schema/parity validation
 // remains responsible for catching a removal offset by a new template.
-const MIN_SHIPPED_TYPESCRIPT_TEMPLATE_COUNT = 106;
+const MIN_SHIPPED_TYPESCRIPT_TEMPLATE_COUNT = 104;
 
-function materializeInstalledTemplates(directory: string): MaterializedTemplates {
-  const templatePaths = shippedTypeScriptTemplates.map(({ destinationPath, templatePath }) => {
+function materializeInstalledTemplates(directory: string): string[] {
+  return shippedTypeScriptTemplates.map(({ destinationPath, templatePath }) => {
     const target = nodePath.join(directory, destinationPath);
     mkdirSync(nodePath.dirname(target), { recursive: true });
     cpSync(nodePath.join(templatesDirectory, templatePath), target);
     return target;
   });
-  const ownedPathsTarget = nodePath.join(directory, '.safeword', 'hooks', 'lib', 'owned-paths.ts');
-  mkdirSync(nodePath.dirname(ownedPathsTarget), { recursive: true });
-  writeFileSync(ownedPathsTarget, generateOwnedPathsModule(SAFEWORD_SCHEMA));
-  templatePaths.push(ownedPathsTarget);
-  return { ownedPathsTarget, templatePaths };
 }
 
-function writeFixtureTypeScriptConfig(directory: string, ownedPathsTarget: string): void {
+function writeFixtureTypeScriptConfig(directory: string): void {
   writeFileSync(
     nodePath.join(directory, 'tsconfig.json'),
     `${JSON.stringify(
@@ -105,10 +94,7 @@ function writeFixtureTypeScriptConfig(directory: string, ownedPathsTarget: strin
           typeRoots: [nodePath.join(cliRoot, 'node_modules', '@types')],
           types: ['node', 'bun'],
         },
-        include: [
-          ...shippedTypeScriptTemplates.map(({ destinationPath }) => destinationPath),
-          ownedPathsTarget,
-        ],
+        include: shippedTypeScriptTemplates.map(({ destinationPath }) => destinationPath),
       },
       undefined,
       2,
@@ -122,8 +108,8 @@ function createInstalledTemplatesFixture(): {
   templatePaths: string[];
 } {
   const directory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-shipped-templates-'));
-  const { ownedPathsTarget, templatePaths } = materializeInstalledTemplates(directory);
-  writeFixtureTypeScriptConfig(directory, ownedPathsTarget);
+  const templatePaths = materializeInstalledTemplates(directory);
+  writeFixtureTypeScriptConfig(directory);
   return {
     cleanup: () => {
       rmSync(directory, { force: true, maxRetries: 3, recursive: true });

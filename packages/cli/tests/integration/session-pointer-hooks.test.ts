@@ -103,9 +103,17 @@ describe('session-level hooks follow the session pointer (#5467)', () => {
     expect(result.stdout.trim()).not.toBe('');
   });
 
-  it('session-compact-context restores the edited repository learnings pointer', () => {
-    mkdirSync(nodePath.join(repoB, '.project/learnings'), { recursive: true });
-    writeFileSync(nodePath.join(repoB, '.project/learnings/INDEX.md'), '# Learnings\n');
+  it('session-compact-context restores the edited repository active ticket context', () => {
+    const ticketDirectory = nodePath.join(repoB, '.project/tickets/ABC123-demo');
+    mkdirSync(ticketDirectory, { recursive: true });
+    writeFileSync(
+      nodePath.join(ticketDirectory, 'ticket.md'),
+      '---\nid: ABC123\nslug: demo\ntype: task\nphase: implement\nstatus: in_progress\n---\n\n# Demo\n\n**Goal:** Keep pointer active.\n',
+    );
+    writeFileSync(
+      nodePath.join(repoB, `.project/quality-state-${sessionId}.json`),
+      JSON.stringify({ activeTicket: 'ABC123' }),
+    );
 
     const result = runHook('session-compact-context.ts', launch, {
       session_id: sessionId,
@@ -113,7 +121,7 @@ describe('session-level hooks follow the session pointer (#5467)', () => {
     });
 
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain('Project learnings');
+    expect(result.stdout).toContain('Ticket: demo (ABC123)');
   });
 
   it('session-cleanup-quality cleans the edited repository stale state', () => {
@@ -173,18 +181,5 @@ describe('session-level hooks follow the session pointer (#5467)', () => {
     });
 
     expect(`${result.stdout}${result.stderr}`).toContain('v99.0.0 available');
-  });
-
-  it('a SessionStart hook reports the edited repository after the session returns', () => {
-    writeFileSync(nodePath.join(repoB, '.safeword', 'version'), '9.9.9-edited\n');
-
-    const result = runHook('session-version.ts', launch, {
-      session_id: sessionId,
-      hook_event_name: 'SessionStart',
-      cwd: launch,
-    });
-
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain('v9.9.9-edited');
   });
 });

@@ -26,11 +26,6 @@ import {
   rememberCodexReviewStampIdentity,
   rememberCodexRunIdentity,
 } from '../lib/cursor-run-identity.ts';
-import {
-  closeoutBindingTarget,
-  rememberCloseoutBinding,
-  resolveExactCodexTranscript,
-} from '../lib/closeout-binding.ts';
 import { installCrashCapture } from '../lib/self-report.ts';
 
 installCrashCapture('codex-pre-tool-quality', undefined, 'codex');
@@ -181,27 +176,6 @@ if (failedResult === undefined && commandInvokesWriteReviewStamp(input.tool_inpu
   rememberCodexReviewStampIdentity({
     projectDirectory: resolveProjectRoot(),
     id: input.session_id,
-  });
-}
-
-// Record the binding where closeout will read it: the working tree its command
-// runs in. The Claude gate above denies a closeout behind an unfollowable `cd`.
-const closeoutTarget =
-  failedResult === undefined
-    ? closeoutBindingTarget(
-        input.tool_input?.command ?? '',
-        nodePath.resolve(resolveProjectRoot(), input.cwd ?? '.'),
-      )
-    : undefined;
-if (closeoutTarget?.kind === 'tree') {
-  const transcriptPath = input.session_id
-    ? resolveExactCodexTranscript(input.session_id)
-    : undefined;
-  rememberCloseoutBinding({
-    projectDirectory: closeoutTarget.projectDirectory,
-    runtime: 'codex',
-    id: input.session_id,
-    transcriptPath,
   });
 }
 

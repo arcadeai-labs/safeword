@@ -4,13 +4,11 @@ import nodePath from 'node:path';
 
 import { buildSync } from 'esbuild';
 
-import { generateOwnedPathsModule } from '../owned-paths.js';
 import { normalizePluginBundle } from '../plugin-bundle.js';
 import {
   assertNativePluginRuntimeAuthority,
   bindProjectChecks,
 } from '../plugin-runtime-authority.js';
-import { SAFEWORD_SCHEMA } from '../schema.js';
 import { TESTING_CORE_LAYOUT } from '../schema-layouts.js';
 import { assertTestingCore } from '../testing/shared-core.js';
 import { claudeSkillSha256 } from './asset-integrity.js';
@@ -485,10 +483,6 @@ export function generateClaudePluginAssets(
     // resources feed native Claude workflows, while templates feed CLI commands
     // such as setup, ticket new, reconciliation, and remote-test planning.
     ...directoryAssets(templatesRoot, CANONICAL_TEMPLATE_ROOT),
-    {
-      relativePath: 'runtime/hooks/lib/owned-paths.ts',
-      content: generateOwnedPathsModule(SAFEWORD_SCHEMA),
-    },
     {
       relativePath: 'resources/SAFEWORD.md',
       content: adaptWorkflowText(readFileSync(nodePath.join(templatesRoot, 'SAFEWORD.md'), 'utf8')),

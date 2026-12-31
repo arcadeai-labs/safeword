@@ -36,16 +36,6 @@ if (input.session_id && readSessionState(projectDir, input.session_id)) {
   });
 }
 
-// Belt-and-suspenders for ticket #130: re-inject the learnings pointer after
-// compaction. session-safeword-context.ts re-injects the standing bootstrap;
-// this hook restores ticket and learning context.
-const learningsIndex = `${namespaceRoot}/learnings/INDEX.md`;
-if (existsSync(learningsIndex)) {
-  console.log(
-    `Project learnings: read \`${namespaceLabel}/learnings/INDEX.md\` before non-trivial work to avoid re-making previously-solved mistakes.`,
-  );
-}
-
 // Read the per-session state to find the ticket bound to this session.
 const state = readSessionState(projectDir, input.session_id);
 

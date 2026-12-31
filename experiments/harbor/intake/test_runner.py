@@ -358,6 +358,7 @@ class IntakeRunnerTest(unittest.TestCase):
                 "grok-plugin/templates/SAFEWORD.md",
                 "grok-plugin/dist/grok-core/skills/bdd/SKILL.md",
                 "grok-plugin/dist/grok-extension/.cursor-plugin/plugin.json",
+                "grok-plugin/dist/grok-runtime/cli.js",
             ):
                 self.assertTrue(bundle.getmember(path).isfile())
 

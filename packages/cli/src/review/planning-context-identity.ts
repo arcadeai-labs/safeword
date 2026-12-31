@@ -154,13 +154,7 @@ export function semanticMarkdownIdentity(content: string): string {
 }
 
 /** Ticket progress bookkeeping that never changes the accepted contract. */
-const TICKET_BOOKKEEPING_KEYS = new Set([
-  'phase',
-  'status',
-  'last_modified',
-  'review_dispositions',
-  'phase_anchors',
-]);
+const TICKET_BOOKKEEPING_KEYS = new Set(['phase', 'status', 'last_modified', 'phase_anchors']);
 
 /** Journal node types dropped from the Work Log; every other node type is retained. */
 const JOURNAL_NODE_TYPES = new Set(['list', 'paragraph', 'definition']);
@@ -228,23 +222,35 @@ function withoutJournal(nodes: readonly MarkdownNode[]): MarkdownNode[] {
   return [...retained, ...definitions];
 }
 
-export function semanticTicketIdentity(content: string, reviewKind?: string): string {
+export function semanticTicketIdentity(content: string, _reviewKind?: string): string {
   const { metadata, body } = parseTicketMetadata(content);
   const retained = Object.fromEntries(
     Object.entries(metadata).filter(([key]) => !TICKET_BOOKKEEPING_KEYS.has(key)),
   );
-  if (reviewKind !== undefined && Array.isArray(metadata.review_dispositions)) {
-    const matching = metadata.review_dispositions.filter(
-      value =>
-        value !== null &&
-        typeof value === 'object' &&
-        !Array.isArray(value) &&
-        (value as Record<string, unknown>).review_kind === reviewKind,
-    );
-    if (matching.length > 0) retained.review_dispositions = matching;
-  }
   const nodes = withoutJournal(parseMarkdown(withoutPhaseStamps(`${body}\n`)));
   return identity({ version: 1, metadata: retained, body: normalizeNodes(nodes) });
+}
+
+/**
+ * Tickets a general review read as context, so that logging progress keeps its approval. The phase
+ * still counts: the reviewer uses it to decide which evidence is due, so an approval at `implement`
+ * must not stand at `verify`. A file that cannot be compared as a ticket is left out, which keeps
+ * it bound to its exact bytes. A Product Plan review already compares its own ticket.
+ */
+export function generalReviewTicketIdentities(packet: ReviewPacket): ReadonlyMap<string, string> {
+  const identities = new Map<string, string>();
+  if (packet.kind !== 'quality-review' || packet.planning_context !== undefined) return identities;
+  const context = packet.context_files ?? [];
+  for (const { path, content } of context) {
+    if (nodePath.basename(path) !== 'ticket.md') continue;
+    try {
+      const { phase } = parseTicketMetadata(content).metadata;
+      identities.set(path, identity([phase, semanticTicketIdentity(content, packet.kind)]));
+    } catch {
+      // Not comparable as a ticket: leave it out.
+    }
+  }
+  return identities;
 }
 
 function headingText(node: MarkdownNode): string {

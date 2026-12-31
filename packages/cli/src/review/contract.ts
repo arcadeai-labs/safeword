@@ -1,4 +1,3 @@
-import type { ReviewDispositionContext } from './planning-accepted-boundary.js';
 import type { PlanningRoleContext } from './planning-role-context.js';
 export type ReviewAgent = 'claude' | 'codex' | 'opencode';
 export const REVIEW_AUTHORS = [
@@ -256,7 +255,6 @@ export interface ReviewPacket {
   /** Exact author/reviewer planning obligations carried through semantic review. */
   readonly planning_phase?: 'product-plan' | 'plan-implementation' | 'plan-execution';
   readonly planning_context?: PlanningRoleContext;
-  readonly review_disposition_context?: ReviewDispositionContext;
   readonly upstream_plan_contract?: PlanContractPair;
   readonly plan_contract?: PlanContractPair;
   /** Trusted normalized definition the plan-execution reviewer must retain exactly. */

@@ -10,7 +10,7 @@ import {
   normalizeReleaseAtom,
   parseGitHubRepo,
   snapshotBody,
-} from '../../src/upstream-monitor/index.js';
+} from '../../../../scripts/upstream-monitor/index.js';
 
 describe('upstream monitor source adapters', () => {
   it.each(['owner/repo/extra', 'owner/', '/repo'])(
