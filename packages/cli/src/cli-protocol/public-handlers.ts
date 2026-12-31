@@ -14,7 +14,6 @@ import { onlineRequired } from './online-required.js';
 import { stringOption } from './option-values.js';
 import { type CliResult, createResult, invalidOperand } from './result.js';
 import {
-  retroReconcileHandler,
   retroRelayDiscardHandler,
   retroRelayRetryHandler,
   retroRunHandler,
@@ -276,32 +275,6 @@ async function syncConfigHandler(invocation: CommandInvocation): Promise<CliResu
   return syncedConfigResult(after, files);
 }
 
-async function syncTicketsHandler(invocation: CommandInvocation): Promise<CliResult> {
-  const { syncTickets } = await import('../ticket-sync/index.js');
-  const result = syncTickets(invocation.cwd);
-  return createResult({
-    state: result.wrote ? 'changed' : 'healthy',
-    effects: {
-      files: result.wrote
-        ? [result.indexPath, result.completedIndexPath].map(target => ({
-            kind: 'write',
-            target: nodePath.relative(invocation.cwd, target),
-          }))
-        : [],
-    },
-    findings: result.skipped.map(skip => ({
-      code: 'TICKET_SKIPPED',
-      message: `Skipped ${skip.folder}: ${skip.reason}`,
-      severity: 'warning' as const,
-    })),
-    data: {
-      command: 'project sync-tickets',
-      active: result.active.length,
-      completed: result.completed.length,
-    },
-  });
-}
-
 async function testPlanHandler(invocation: CommandInvocation): Promise<CliResult> {
   const { observeTestPlan } = await import('../commands/test-plan.js');
   const rawKind = invocation.operands[0];
@@ -487,7 +460,6 @@ const HANDLERS: Readonly<Record<string, CommandHandler>> = {
   doctor: doctorHandler,
   uninstall: uninstallHandler,
   'project sync-config': syncConfigHandler,
-  'project sync-tickets': syncTicketsHandler,
   'project test-plan': testPlanHandler,
   'project namespace-root': namespaceRootHandler,
   'project pr-ready': projectPrReadyHandler,
@@ -547,7 +519,6 @@ const HANDLERS: Readonly<Record<string, CommandHandler>> = {
   'review cancel': reviewCancelHandler,
   'retro run': retroRunHandler,
   'retro signals': retroSignalsHandler,
-  'retro reconcile': retroReconcileHandler,
   'retro-relay-retry': retroRelayRetryHandler,
   'retro-relay-discard': retroRelayDiscardHandler,
   'hook scenario-handoff': () =>

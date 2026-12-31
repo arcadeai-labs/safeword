@@ -23,7 +23,6 @@ canonical commands below.
 | `doctor`                          | observe     | Diagnose project configuration                                                                                                                    |
 | `uninstall`                       | destructive | Deactivate Safeword in this project and preserve profile plugins. Recover with install. Use --profile to remove selected plugins for all projects |
 | `project sync-config`             | mutate      | Regenerate dependency-cruiser configuration                                                                                                       |
-| `project sync-tickets`            | mutate      | Refresh project ticket indexes                                                                                                                    |
 | `project test-plan`               | observe     | Describe repository test commands                                                                                                                 |
 | `project audit`                   | mutate      | Collect scoped project audit evidence                                                                                                             |
 | `project verify`                  | mutate      | Run verification lanes and report evidence gaps                                                                                                   |
@@ -66,7 +65,6 @@ canonical commands below.
 | `review routes reset`             | mutate      | Reset ranked review routes                                                                                                                        |
 | `retro run`                       | mutate      | Extract and file session findings                                                                                                                 |
 | `retro signals`                   | observe     | Inspect locally captured runtime signals                                                                                                          |
-| `retro reconcile`                 | mutate      | Reconcile open retro findings                                                                                                                     |
 | `retro-relay-retry`               | mutate      | List durable relay requests or rearm one dead letter without changing its identity                                                                |
 | `retro-relay-discard`             | destructive | Permanently discard one poisoned relay identity and its source reservation                                                                        |
 | `capabilities`                    | observe     | Describe the public machine interface                                                                                                             |
@@ -210,7 +208,6 @@ The **BDD acceptance lane is universal**: every project gets cucumber-js wired (
 
 ```bash
 safeword project sync-config [--check]
-safeword project sync-tickets
 safeword project test-plan [dir] [--kind <kind>] [--format human|json|sh]
 safeword project public-retros off|on
 safeword project lint-gherkin [files...]
@@ -226,7 +223,6 @@ safeword review run <kind> <targets...> [--context <paths...>]
 
 safeword retro run
 safeword retro signals
-safeword retro reconcile
 safeword retro-relay-retry [request-id]
 safeword retro-relay-discard <request-id> [--confirm]
 ```

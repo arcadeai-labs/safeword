@@ -2886,7 +2886,7 @@ describe('runRetro provenance capture (G19QG7)', () => {
 
 describe('retroReconcileCommand wiring (G19QG7 SM2.R1)', () => {
   it('retro-filing-provenance.SM2.R1.reconcile_cli_mode_flags_through_injected_tracker', async () => {
-    const { retroReconcileCommand } = await import('../../src/commands/retro.js');
+    const { retroReconcileCommand } = await import('../../scripts/retro-reconcile.js');
     const { RECONCILE_LABEL, RECONCILE_MARKER } = await import('../../src/retro/reconcile.js');
     const { renderLedger, emptyLedger } = await import('../../src/retro/ledger.js');
 
@@ -2933,7 +2933,7 @@ describe('retroReconcileCommand wiring (G19QG7 SM2.R1)', () => {
   // comment reads) would otherwise report success and look identical to a
   // healthy quiet day — total failure must redden the scheduled run.
   it('exits non-zero when every evaluated issue fails and nothing was flagged or skipped', async () => {
-    const { retroReconcileCommand } = await import('../../src/commands/retro.js');
+    const { retroReconcileCommand } = await import('../../scripts/retro-reconcile.js');
     const previousExitCode = process.exitCode;
 
     const tracker = {

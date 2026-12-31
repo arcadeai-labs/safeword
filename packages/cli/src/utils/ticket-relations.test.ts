@@ -10,7 +10,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  deriveBlocks,
   findDanglingDependencies,
   findTicketsInCycles,
   parseTicketIdList,
@@ -38,21 +37,6 @@ describe('parseTicketIdList', () => {
     expect(parseTicketIdList('[]')).toEqual([]);
     expect(parseTicketIdList('')).toEqual([]);
     expect(parseTicketIdList()).toEqual([]);
-  });
-});
-
-describe('deriveBlocks', () => {
-  it('inverts depends_on into blocks across the corpus', () => {
-    const nodes: TicketNode[] = [
-      { id: 'A', dependsOn: ['B', 'C'] },
-      { id: 'D', dependsOn: ['B'] },
-      { id: 'B', dependsOn: [] },
-      { id: 'C', dependsOn: [] },
-    ];
-    const blocks = deriveBlocks(nodes);
-    expect(blocks.get('B')).toEqual(['A', 'D']);
-    expect(blocks.get('C')).toEqual(['A']);
-    expect(blocks.get('A')).toBeUndefined();
   });
 });
 
