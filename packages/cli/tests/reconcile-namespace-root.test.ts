@@ -30,7 +30,6 @@ const ANCHORED_TRANSIENT_PATTERNS = [
   '/skill-invocations.log.approval-fence',
   '/skill-invocations.log.approval-lock',
   '/re-entry.md',
-  '/closeout-session-binding*.json',
 ];
 
 // Assert a per-root .gitignore carries every transient pattern, root-anchored,

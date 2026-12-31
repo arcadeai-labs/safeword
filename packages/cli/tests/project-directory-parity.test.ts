@@ -122,11 +122,10 @@ const LEGITIMATE: Record<string, string> = {
 };
 
 const PENDING: Record<string, string> = {
-  // Retro spool and closeout binding (#5467 PR 3).
+  // Retro spool (#5467 PR 3).
   'templates/hooks/stop-retro.ts': 'PR 3',
   'templates/hooks/prompt-retro-nudge.ts': 'PR 3',
   'templates/hooks/stop-retro-filing.ts': 'PR 3',
-  'templates/scripts/closeout-cleanup.ts': 'PR 3',
   'src/commands/retro.ts': 'PR 3',
   // CLI resolvers and the Codex/Cursor adapters (#5467 PR 4).
   'templates/hooks/run-review.ts': 'PR 4',

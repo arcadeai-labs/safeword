@@ -284,39 +284,6 @@ describe('generated Codex plugin catalogue', () => {
     }
   });
 
-  it('sources audit scope from the pinned bundled runtime instead of a project runtime', () => {
-    const fixture = mkdtempSync(nodePath.join(tmpdir(), 'safeword-codex-plugin-audit-scope-'));
-    const canonicalSkillsDirectory = nodePath.join(fixture, 'skills');
-    try {
-      mkdirSync(nodePath.join(canonicalSkillsDirectory, 'audit'), { recursive: true });
-      writeFileSync(
-        nodePath.join(canonicalSkillsDirectory, 'audit/SKILL.md'),
-        [
-          '---',
-          'name: audit',
-          'description: Audit changes',
-          '---',
-          '',
-          '```bash',
-          'source "$PROJECT_DIR/.safeword/hooks/lib/audit-scope.sh"',
-          'audit_scope_initialize "$PROJECT_DIR"',
-          '```',
-          '',
-        ].join('\n'),
-      );
-
-      const content =
-        generateCodexPluginAssets(canonicalSkillsDirectory, '1.2.3')[0]?.content ?? '';
-
-      expect(content).toContain(
-        'source /dev/stdin <<< "$(bun "$SAFEWORD_PLUGIN_RUNTIME" project audit-scope)"',
-      );
-      expect(content).not.toContain('.safeword/hooks/lib/audit-scope.sh');
-    } finally {
-      rmSync(fixture, { recursive: true, force: true });
-    }
-  });
-
   it('records skill invocation through the pinned bundled runtime instead of a project helper', () => {
     const fixture = mkdtempSync(nodePath.join(tmpdir(), 'safeword-codex-plugin-invocation-'));
     const canonicalSkillsDirectory = nodePath.join(fixture, 'skills');
@@ -352,10 +319,8 @@ describe('generated Codex plugin catalogue', () => {
   it('separates packaged helper flags from CLI options', () => {
     const assets = generateCodexPluginAssets(CANONICAL_SKILLS, '1.2.3');
     const cleanup = assets.find(asset => asset.relativePath === 'skills/cleanup-zombies/SKILL.md');
-    const closeout = assets.find(asset => asset.relativePath === 'skills/closeout/SKILL.md');
 
     expect(cleanup?.content).toContain('project runtime cleanup-zombies -- --yes');
-    expect(closeout?.content).toContain('project runtime closeout-cleanup -- --pr PR_NUMBER');
   });
 
   it('rewrites resolve-namespace-root.ts invocations to the pinned namespace-root subcommand', () => {

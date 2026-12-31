@@ -1475,6 +1475,12 @@ function stripRerenderBlock(content: string, definition: ResolvedTextPatch): str
   let expected = 0;
   while (endIndex + 1 < lines.length) {
     const nextLine = lines[endIndex + 1] ?? '';
+    if (definition.rerenderRetiredLinePattern?.test(nextLine) === true) {
+      endIndex += 1;
+      continue;
+    }
+    // A custom root changes paths, not the number of rules. After the last slot,
+    // a matching rule can belong to the customer. Retired lines are handled above.
     const expectedLine = blockLines[expected];
     if (!isOwnedRerenderLine(nextLine, expectedLine, definition)) break;
     endIndex += 1;

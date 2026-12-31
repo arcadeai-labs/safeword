@@ -269,7 +269,7 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
       {
         flags: '--format <format>',
         description:
-          'human, sh, or legacy raw json; sh must be evaluated to obtain lane status; use global --json for machine output',
+          'human or sh; sh must be evaluated to obtain lane status; use global --json for machine output',
         defaultValue: 'human',
       },
     ],
@@ -338,9 +338,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
     syntax: 'pr-ready [pull]',
     networkPolicy: 'declared',
     fixture: { argv: ['project', 'pr-ready', '--offline'], environment: MACHINE_ENVIRONMENT },
-  }),
-  command('project audit-scope', 'Print the packaged audit scope shell contract', 'observe', {
-    syntax: 'audit-scope',
   }),
   command('project record-skill-invocation', 'Record current-run workflow proof', 'mutate', {
     syntax: 'record-skill-invocation <skill> [session-id]',
@@ -534,18 +531,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
         argv: ['ticket', 'approve-plan', 'fixture', '--no-input'],
         environment: MACHINE_ENVIRONMENT,
       },
-    },
-  ),
-  command(
-    'ticket record-review-disposition',
-    'Decline one optional reviewed suggestion',
-    'mutate',
-    {
-      promptPolicy: 'confirm',
-      syntax: 'record-review-disposition <ticketId> <reviewId> <findingNumber>',
-      commandOptions: [
-        { flags: '--reason <reason>', description: 'Explain why the suggestion is declined' },
-      ],
     },
   ),
   command(
@@ -874,7 +859,7 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
     commandOptions: [
       {
         flags: '--format <format>',
-        description: 'human, issue, or legacy raw json; use global --json for machine output',
+        description: 'human or issue; use global --json for machine output',
         defaultValue: 'human',
       },
     ],

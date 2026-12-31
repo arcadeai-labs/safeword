@@ -245,11 +245,6 @@ function runLegacySessionGroup(boundary: string): SessionGroupResult & { directo
   cpSync(nodePath.join(REPO_ROOT, '.safeword'), nodePath.join(directory, '.safeword'), {
     recursive: true,
   });
-  mkdirSync(nodePath.join(directory, 'scripts'), { recursive: true });
-  cpSync(
-    nodePath.join(REPO_ROOT, 'scripts/session-node24.sh'),
-    nodePath.join(directory, 'scripts/session-node24.sh'),
-  );
   const settings = JSON.parse(
     readFileSync(nodePath.join(REPO_ROOT, '.claude/settings.json'), 'utf8'),
   ) as {
