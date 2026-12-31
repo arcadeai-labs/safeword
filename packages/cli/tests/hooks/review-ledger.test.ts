@@ -11,13 +11,10 @@ import {
   formatReviewStamp,
   gatePhaseAdvance,
   hashArtifact,
-  isReviewGateEnabled,
-  isStopQualityReviewEnabled,
   parseReviewStamps,
   readCrossAgentReviewPolicy,
   reviewGateAppliesToPhase,
   reviewGateForIndependentDesign,
-  reviewGateForNextAsset,
   reviewScope,
   type ReviewStamp,
 } from '../../templates/hooks/lib/review-ledger.js';
@@ -50,38 +47,6 @@ describe('independent design review gate', () => {
         { scope, skipReason: 'Reviewed by architecture owner' },
       ]),
     ).toEqual({ ok: true });
-  });
-});
-
-describe('reviewGateForNextAsset (TB1.AC1 — per-asset stamp gates the next asset)', () => {
-  it('unstamped_prior_blocks_next: denies, naming the unreviewed prior asset', () => {
-    const verdict = reviewGateForNextAsset('jtbd', []);
-    expect(verdict.ok).toBe(false);
-    if (!verdict.ok) expect(verdict.reason).toContain('jtbd');
-  });
-
-  it('stamped_prior_allows_next: a real review stamp for the prior asset allows', () => {
-    const stamps: ReviewStamp[] = [{ scope: 'jtbd' }];
-    expect(reviewGateForNextAsset('jtbd', stamps)).toEqual({ ok: true });
-  });
-
-  it('skip_stamp_allows_next: a non-empty skip stamp for the prior asset allows', () => {
-    const stamps: ReviewStamp[] = [{ scope: 'jtbd', skipReason: 'trivial — boilerplate' }];
-    expect(reviewGateForNextAsset('jtbd', stamps)).toEqual({ ok: true });
-  });
-
-  it('first_asset_not_gated: no prior asset (undefined) allows', () => {
-    expect(reviewGateForNextAsset(undefined, [])).toEqual({ ok: true });
-  });
-
-  it('stamp_for_other_asset_does_not_allow: a stamp keyed to a different asset denies', () => {
-    const stamps: ReviewStamp[] = [{ scope: 'acs' }];
-    expect(reviewGateForNextAsset('jtbd', stamps).ok).toBe(false);
-  });
-
-  it('empty_skip_reason_rejected (SM1.AC2): an empty skip reason does not satisfy the gate', () => {
-    const stamps: ReviewStamp[] = [{ scope: 'jtbd', skipReason: ' '.repeat(3) }];
-    expect(reviewGateForNextAsset('jtbd', stamps).ok).toBe(false);
   });
 });
 
@@ -208,15 +173,6 @@ describe('an independence claim must cite a review to satisfy a gate', () => {
 
   it('accepts the same stamp once it cites one', () => {
     expect(gatePhaseAdvance('scenario-gate', [{ ...uncited, reviewId: REVIEW_ID }])).toEqual({
-      ok: true,
-    });
-  });
-
-  it('gates the per-asset path on the same rule', () => {
-    const scope = reviewScope('PB1GMZ', 'spec', hashArtifact('spec body'));
-
-    expect(reviewGateForNextAsset(scope, [{ ...uncited, scope }]).ok).toBe(false);
-    expect(reviewGateForNextAsset(scope, [{ ...uncited, scope, reviewId: REVIEW_ID }])).toEqual({
       ok: true,
     });
   });
@@ -354,28 +310,6 @@ describe('formatReviewStamp (write a stamp the gate will read — inverse of par
   });
 });
 
-describe('isReviewGateEnabled (default-off rollout guard)', () => {
-  it('defaults to off when there is no config', () => {
-    expect(isReviewGateEnabled()).toBe(false);
-  });
-
-  it('defaults to off when the flag is absent', () => {
-    expect(isReviewGateEnabled('{}')).toBe(false);
-  });
-
-  it('is on only when reviewGate is explicitly true', () => {
-    expect(isReviewGateEnabled('{"reviewGate": true}')).toBe(true);
-  });
-
-  it('is off when reviewGate is false', () => {
-    expect(isReviewGateEnabled('{"reviewGate": false}')).toBe(false);
-  });
-
-  it('is off on malformed config (fail-safe)', () => {
-    expect(isReviewGateEnabled('not json {')).toBe(false);
-  });
-});
-
 describe('reviewGateAppliesToPhase (selective per-phase enforcement)', () => {
   it('applies to every phase when reviewGate is true', () => {
     expect(reviewGateAppliesToPhase('{"reviewGate": true}', 'implement')).toBe(true);
@@ -425,25 +359,6 @@ describe('reviewGateAppliesToPhase (selective per-phase enforcement)', () => {
   });
 });
 
-describe('isStopQualityReviewEnabled (Stop-time review, off by default)', () => {
-  it('is off when the key is absent, on no config, and on malformed config', () => {
-    expect(isStopQualityReviewEnabled('{}')).toBe(false);
-    expect(isStopQualityReviewEnabled()).toBe(false);
-    expect(isStopQualityReviewEnabled('not json {')).toBe(false);
-  });
-
-  it('is on only when stopQualityReview is explicitly true', () => {
-    expect(isStopQualityReviewEnabled('{"stopQualityReview": true}')).toBe(true);
-    expect(isStopQualityReviewEnabled('{"stopQualityReview": false}')).toBe(false);
-    expect(isStopQualityReviewEnabled('{"stopQualityReview": "yes"}')).toBe(false);
-  });
-
-  it('is independent of the review gate flag', () => {
-    expect(isStopQualityReviewEnabled('{"reviewGate": true}')).toBe(false);
-    expect(isReviewGateEnabled('{"stopQualityReview": true}')).toBe(false);
-  });
-});
-
 describe('readCrossAgentReviewPolicy', () => {
   it('defaults missing, malformed, and unknown configuration to prefer', () => {
     expect(readCrossAgentReviewPolicy()).toBe('prefer');
@@ -471,25 +386,27 @@ describe('reviewScope + hashArtifact (ticket-qualified, content-bound stamps)', 
   });
 
   it('cross-ticket: a stamp from another ticket does not satisfy this ticket', () => {
-    const stamps: ReviewStamp[] = [{ scope: reviewScope('OTHER', 'spec', 'h1') }];
-    const here = reviewScope('NMSD94', 'spec', 'h1');
-    expect(reviewGateForNextAsset(here, stamps).ok).toBe(false);
+    const stamps: ReviewStamp[] = [
+      { scope: reviewScope('OTHER', 'impl-plan', 'h1'), skipReason: 'reviewed' },
+    ];
+    const here = reviewScope('NMSD94', 'impl-plan', 'h1');
+    expect(reviewGateForIndependentDesign(here, stamps).ok).toBe(false);
   });
 
   it('stale-after-edit: a stamp for an older content hash does not satisfy the new content', () => {
-    const oldContent = 'spec v1';
-    const newContent = 'spec v2';
+    const oldContent = 'plan v1';
+    const newContent = 'plan v2';
     const stamps: ReviewStamp[] = [
-      { scope: reviewScope('NMSD94', 'spec', hashArtifact(oldContent)) },
+      { scope: reviewScope('NMSD94', 'impl-plan', hashArtifact(oldContent)), skipReason: 'ok' },
     ];
-    const now = reviewScope('NMSD94', 'spec', hashArtifact(newContent));
-    expect(reviewGateForNextAsset(now, stamps).ok).toBe(false);
+    const now = reviewScope('NMSD94', 'impl-plan', hashArtifact(newContent));
+    expect(reviewGateForIndependentDesign(now, stamps).ok).toBe(false);
   });
 
   it('matching ticket + artifact + content hash satisfies the gate', () => {
-    const content = 'spec v1';
-    const scope = reviewScope('NMSD94', 'spec', hashArtifact(content));
-    expect(reviewGateForNextAsset(scope, [{ scope }]).ok).toBe(true);
+    const content = 'plan v1';
+    const scope = reviewScope('NMSD94', 'impl-plan', hashArtifact(content));
+    expect(reviewGateForIndependentDesign(scope, [{ scope, skipReason: 'ok' }]).ok).toBe(true);
   });
 });
 

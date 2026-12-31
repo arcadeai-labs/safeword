@@ -5,7 +5,6 @@ import nodePath from 'node:path';
 import { expect } from 'vitest';
 
 import { cursorEditedMarkerPath } from '../../templates/hooks/lib/cursor-state.js';
-import { QUALITY_REVIEW_MESSAGE } from '../../templates/hooks/lib/quality.js';
 import { spoolDrafts } from '../../templates/hooks/lib/retro-draft-spool.js';
 import { FILER_AGENT_NAME } from '../../templates/hooks/lib/retro-filing-gate.js';
 import { hasNudged, sentinelPath } from '../../templates/hooks/lib/retro-trigger.js';
@@ -19,11 +18,10 @@ export function characterizeCursorStopOptions(
 ) {
   const temporary = nodePath.join(project, '.owned-runtime-tmp');
   mkdirSync(temporary);
-  const config = (review = false, surface = false, file = false) => {
+  const config = (surface = false, file = false) => {
     writeFileSync(
       nodePath.join(project, '.safeword/config.json'),
       JSON.stringify({
-        stopQualityReview: review,
         selfReport: { capture: false, surface, file },
       }),
     );
@@ -145,23 +143,19 @@ export function characterizeCursorStopOptions(
     config(false, false);
     expect(invoke(id)).toEqual({});
     expect(hasNudged(id, temporary)).toBe(false);
-    config(false, true);
+    config(true, false);
     expect(invoke(id).followup_message).toContain(transcript);
     expect(hasNudged(id, temporary)).toBe(true);
     expect(invoke(id)).toEqual({});
     rmSync(sentinelPath(id, temporary), { force: true });
-    config(true, true, true);
     spoolDrafts(project, id, [retroDraft('retro:aaaaaaaaaaaa')]);
-    writeFileSync(marker, '');
-    expect(invoke(id).followup_message).toBe(QUALITY_REVIEW_MESSAGE);
-    expect(hasNudged(id, temporary)).toBe(false);
-    config(false, true, true);
+    config(true, true);
     writeFileSync(marker, '');
     expect(invoke(id).followup_message).toContain(FILER_AGENT_NAME);
-    config(false, false, true);
+    config(false, true);
     expect(invoke(id).followup_message).toContain(FILER_AGENT_NAME);
     expect(hasNudged(id, temporary)).toBe(false);
-    config(false, false, false);
+    config(false, false);
     expect(invoke(id)).toEqual({});
     for (const status of ['aborted', 'error']) expect(invoke(id, { status })).toEqual({});
   } finally {

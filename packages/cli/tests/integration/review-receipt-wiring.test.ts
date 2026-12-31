@@ -27,7 +27,7 @@ import {
   createReviewReceiptReader,
   readReviewReceipt,
 } from '../../templates/hooks/lib/read-receipt.js';
-import { hashArtifact, reviewScope } from '../../templates/hooks/lib/review-ledger.js';
+import { reviewScope } from '../../templates/hooks/lib/review-ledger.js';
 import { receiptGateVerdict } from '../../templates/hooks/lib/review-receipt.js';
 import { expectHookAllow, expectHookDeny, type HookResult } from '../helpers';
 
@@ -516,7 +516,7 @@ describe('review-receipt wiring (pre-tool-quality gate ↔ review status --json)
 
   /** Append a ledger line directly — the bypass the write hook cannot police. */
   function handWriteStamp(reviewId: string, ticket = TICKET): void {
-    const scope = reviewScope(ticket, 'spec', hashArtifact(SPEC));
+    const scope = reviewScope(ticket, 'phase', 'plan-implementation');
     appendFileSync(
       nodePath.join(projectRoot, '.safeword-project', 'skill-invocations.log'),
       `2026-09-05T00:00:00Z sess-1 review:${scope} author:codex reviewer:claude independence:cross-agent review-id:${reviewId}\n`,
@@ -529,18 +529,22 @@ describe('review-receipt wiring (pre-tool-quality gate ↔ review status --json)
   }
 
   function runGate(): HookResult {
+    const ticketPath = nodePath.join(
+      projectRoot,
+      '.safeword-project',
+      'tickets',
+      TICKET,
+      'ticket.md',
+    );
     const result = spawnSync('bun', [GATE_PATH], {
       input: JSON.stringify({
         tool_name: 'Write',
         tool_input: {
-          file_path: nodePath.join(
-            projectRoot,
-            '.safeword-project',
-            'tickets',
-            TICKET,
-            'test-definitions.md',
+          file_path: ticketPath,
+          content: readFileSync(ticketPath, 'utf8').replace(
+            'phase: plan-implementation',
+            'phase: implement',
           ),
-          content: '# Test Definitions\n',
         },
       }),
       encoding: 'utf8',
@@ -567,8 +571,8 @@ describe('review-receipt wiring (pre-tool-quality gate ↔ review status --json)
       [
         '---',
         `id: ${TICKET}`,
-        'type: feature',
-        'phase: define-behavior',
+        'type: task',
+        'phase: plan-implementation',
         'status: in_progress',
         'last_modified: 2026-09-05T00:00:00.000Z',
         'scope:',
@@ -582,6 +586,7 @@ describe('review-receipt wiring (pre-tool-quality gate ↔ review status --json)
       ].join('\n'),
     );
     writeFileSync(nodePath.join(ticketDirectory, 'spec.md'), SPEC);
+    writeFileSync(nodePath.join(ticketDirectory, 'impl-plan.md'), '# Plan\n');
     writeFileSync(nodePath.join(ticketDirectory, 'dimensions.md'), 'skip: one obvious dimension');
     writeFileSync(
       nodePath.join(projectRoot, '.safeword-project', 'personas.md'),
@@ -604,45 +609,38 @@ describe('review-receipt wiring (pre-tool-quality gate ↔ review status --json)
     stubCoordinator(undefined);
     handWriteStamp('not-real');
 
-    expectHookDeny(runGate(), 'spec.md has not been reviewed');
+    expectHookDeny(runGate(), 'no independent review stamp');
   });
 
   it('refuses a hand-written stamp citing a review of different work', () => {
     stubCoordinator({
       ...approvedEnvelope,
-      review_targets: [`.safeword-project/tickets/${OTHER_TICKET}/spec.md`],
+      review_targets: [`.safeword-project/tickets/${OTHER_TICKET}/impl-plan.md`],
     });
     handWriteStamp(REVIEW_ID);
 
-    expectHookDeny(runGate(), 'spec.md has not been reviewed');
+    expectHookDeny(runGate(), 'no independent review stamp');
   });
 
   it('refuses a hand-written stamp citing a stale review', () => {
     stubCoordinator({
       ...approvedEnvelope,
       status: 'stale',
-      review_targets: [`.safeword-project/tickets/${TICKET}/spec.md`],
     });
     handWriteStamp(REVIEW_ID);
 
-    expectHookDeny(runGate(), 'spec.md has not been reviewed');
+    expectHookDeny(runGate(), 'no independent review stamp');
   });
 
   it('allows a stamp the coordinator actually witnesses — the deny above is not vacuous', () => {
-    stubCoordinator({
-      ...approvedEnvelope,
-      review_targets: [`.safeword-project/tickets/${TICKET}/spec.md`],
-    });
+    stubCoordinator(approvedEnvelope);
     handWriteStamp(REVIEW_ID);
 
     expectHookAllow(runGate());
   });
 
   it('does not verify coordinator claims from unrelated historical scopes', () => {
-    stubCoordinator({
-      ...approvedEnvelope,
-      review_targets: [`.safeword-project/tickets/${TICKET}/spec.md`],
-    });
+    stubCoordinator(approvedEnvelope);
     for (let index = 0; index < 25; index += 1) {
       handWriteStamp(`unrelated-${index}`, `OLD-${index}`);
     }
@@ -653,10 +651,7 @@ describe('review-receipt wiring (pre-tool-quality gate ↔ review status --json)
   });
 
   it('looks up a repeated receipt only once within a gate invocation', () => {
-    stubCoordinator({
-      ...approvedEnvelope,
-      review_targets: [`.safeword-project/tickets/${TICKET}/spec.md`],
-    });
+    stubCoordinator(approvedEnvelope);
     for (let index = 0; index < 25; index += 1) handWriteStamp(REVIEW_ID);
 
     expectHookAllow(runGate());

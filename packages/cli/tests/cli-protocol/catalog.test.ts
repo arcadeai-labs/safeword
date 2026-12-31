@@ -119,12 +119,10 @@ describe('CLI command catalog', () => {
       'project public-retros',
       'project namespace-root',
       'codex migrate',
-      'codex bootstrap',
       'codex status',
       'claude status',
       'claude cleanup',
       'claude recover',
-      'codex clean-guidance',
       'codex recover',
       'ticket pause',
       'ticket resume',
@@ -264,9 +262,6 @@ describe('CLI command catalog', () => {
         .map(definition => [definition.name, definition.description]),
     );
     expect(destructiveDescriptions.uninstall).toMatch(/Deactivate.*preserve.*recover/iu);
-    expect(destructiveDescriptions['codex clean-guidance']).toMatch(
-      /Deactivate.*preserve.*recovery backup/iu,
-    );
     expect(destructiveDescriptions['claude cleanup']).toMatch(/Deactivate.*recoverable backup/iu);
   });
 });
