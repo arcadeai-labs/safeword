@@ -253,6 +253,7 @@ it('checks a hoisted dependency and rejects a workspace-local copy shadowing it'
 
 it.each([
   { child: 'packages/a', workspaces: undefined },
+  { child: 'packages/a', script: 'unit' },
   { child: 'custom/frontend', workspaces: undefined },
   { child: 'custom/frontend', workspaces: ['packages/*'] },
   { child: 'custom/frontend', before: 'node --version && ' },
@@ -275,7 +276,7 @@ it.each([
       `${child}/package.json`,
       JSON.stringify({
         name: 'a',
-        scripts: { test: 'node ../../count.cjs', 'test:ci': 'node ../../count.cjs' },
+        scripts: { [script.split(' ', 1)[0] ?? 'test']: 'node ../../count.cjs' },
         dependencies: { 'fixture-lib': 'file:../../fixture-lib-1.0.0.tgz' },
       }),
     );

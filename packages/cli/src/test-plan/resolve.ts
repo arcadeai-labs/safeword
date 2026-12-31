@@ -563,14 +563,22 @@ function selectedScriptBody(root: string, kind: PlanKind): string | undefined {
 }
 
 /** A conditional delegation still needs a fresh installation if it runs. */
-function delegatedInstallations(root: string, body: string): Set<string> {
+function delegatedInstallations(
+  root: string,
+  body: string,
+  projects: ReturnType<typeof javascriptProjects>,
+): string[] {
   const directories = new Set<string>();
   for (const { command } of parseShellCommandList(body)) {
     if (changesDirectory(command)) break;
     const target = delegationDirectory(commandWords(command));
     if (target) directories.add(nodePath.resolve(root, target));
   }
-  return directories;
+  // Conventional folders can contain independent projects with only a custom script.
+  const shared = new Set(projects.workspace ? projects.directories : [root]);
+  return projects.candidates.filter(
+    directory => !shared.has(directory) && directories.has(nodePath.resolve(directory)),
+  );
 }
 
 /** True when an indexed `file` contains `marker`. */
@@ -948,17 +956,12 @@ export function resolveTestPlan(root: string, options: ResolveOptions = {}): Pla
   const installedPacks = readInstalledPacks(root);
   // Lanes inside folders git ignores (build output, trial checkouts) are not the project's (#9867).
   const ignored = gitIgnoredPaths(root);
-  const { candidates, directories, workspace: jsWorkspace } = javascriptProjects(root, ignored);
+  const projects = javascriptProjects(root, ignored);
+  const { directories, workspace: jsWorkspace } = projects;
   const rootBody = selectedScriptBody(root, kind);
-  // A literal delegation can name an independent project outside conventional
-  // folders. Check its installation without adding a second test invocation.
   if (options.onDelegatedJavascript && rootBody) {
-    const delegated = delegatedInstallations(root, rootBody);
-    const planned = new Set(directories);
-    for (const directory of candidates) {
-      if (!planned.has(directory) && delegated.has(nodePath.resolve(directory)))
-        options.onDelegatedJavascript(directory);
-    }
+    for (const directory of delegatedInstallations(root, rootBody, projects))
+      options.onDelegatedJavascript(directory);
   }
   const javascript = directories
     .filter(directory => {
@@ -967,13 +970,9 @@ export function resolveTestPlan(root: string, options: ResolveOptions = {}): Pla
       if (!rootBody) return true;
       const scripts = readRootScripts(directory);
       const script = scripts && selectedJsScript(scripts, kind);
-      if (
-        !script ||
-        !scriptDelegatesToWorkspace(rootBody, nodePath.relative(root, directory), script)
-      )
-        return true;
-      if (!jsWorkspace) options.onDelegatedJavascript?.(directory);
-      return false;
+      return (
+        !script || !scriptDelegatesToWorkspace(rootBody, nodePath.relative(root, directory), script)
+      );
     })
     .map(directory => resolveJs(directory, kind, isAvailable, jsWorkspace ? root : directory));
   const pythonDirectories = directoriesWithAnyManifest(root, pythonProjectMarkers(kind), ignored);
