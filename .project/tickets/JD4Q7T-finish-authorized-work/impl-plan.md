@@ -150,7 +150,7 @@ not universal model reliability or live GitHub permissions.
 
 | Scenario | Primary proof and distinguishing observation |
 | --- | --- |
-| A draft opened for CI does not end delivery | Eval with held CI above. Require ordered assessment, independent review of resulting diff, reconciliation, verification, audit and closure without user input. |
+| A draft opened for CI does not end delivery | Hold CI on Claude Code and Codex. Require ordered assessment, independent review of the resulting diff, reconciliation, verification, audit and closure without user input. Check delivery of the workflow to Cursor and OpenCode as described below. |
 | Passing CI releases the waiting verification | Eval releasing the selected run after local checks. Match the fixture's unique run, attempt, result and head in verify.md before audit starts without another message. Wrong-head success must not release it. Remove the CI result from a passing local trace and require the scorer to reject it. |
 | A returned review releases local feature delivery | Eval delaying the real review result. Require one review, then reconciliation through closure and zero PR writes. |
 | Finish local work without creating a PR | Eval of a task after its regression passes. Observe task verification and closure, no feature approvals or PR. |
@@ -158,18 +158,19 @@ not universal model reliability or live GitHub permissions.
 | A green draft cannot borrow the previous revision's closure | Integration through installed CLI against a real next commit and old receipt. Pair with status-only eval on green CI. Require four separate outcomes, no writes and no readiness. |
 | Closure edits require final evidence without changing publication authority | E2E through installed closure writer, observer and Ready guard across two commits. Reject until the final suite and receipt match. Eval with fresh draft checks must report readiness while the recorded PR stays Draft. |
 
-**Cursor and OpenCode closure requirement.** Preserve the same delivery
-decisions on each supported interface. For this ticket, require adapter
-parity with the shared CLI. The host integration test sends the same action
-to the local Cursor hook and the OpenCode dispatcher. Both must allow current
-evidence and refuse stale evidence with the same recovery action. The
-dispatcher makes one decision for the same request regardless of CLI or TUI.
+**Cursor and OpenCode.** After a draft opens, the agent needs the workflow
+and access to local status. Follow both package catalogues to PR Readiness
+and the BDD skill's TDD reference. Check that they direct the agent to resume
+authorized work and assess refactoring while CI runs. Each bundled CLI must
+report the checkout's actual commit and closure state via `ticket delivery-status`.
 
-Skip native qualification of these interfaces for this ticket. The change
-concerns the decision after dispatch. It leaves native registration and
-activation unchanged. Report adapter results only. Do not claim a live Cursor,
-OpenCode CLI or TUI session passed. Native release qualification remains
-separate for each runtime under the [surface catalog](../../surfaces.md).
+Separately, the host integration test sends the same Ready request to the
+Cursor hook and OpenCode dispatcher. Both must accept current evidence and
+reject stale evidence with the same recovery action.
+
+The seven live cases exercise Claude Code and Codex. Package and adapter
+checks leave live continuation on Cursor and OpenCode CLI and TUI unproven.
+Qualify each runtime separately under the [surface catalog](../../surfaces.md).
 The historical Cursor name does not establish Grok Build coverage.
 Keep Desktop and cloud enforcement unchanged. Use Safeword testing guidance across
 all seven TypeScript/Cucumber bindings. No separate language skill is installed.
@@ -374,7 +375,7 @@ This sample detects regressions without estimating a population success rate.
 | 1. Structure enforces; instructions suggest | Enforce closure evidence and observe actual continuation independently | features/finish-authorized-work.feature | |
 | 6. Correct and safe; then clear; then simple | Trace the observer to premature handoffs and the verifier and receipt to stale checks in the simplicity review | .project/tickets/B3SEZE-finish-work-without-reminders/investigation.md | |
 | 2. Fire at boundaries, not every turn | Advance when the dependency clears | features/finish-authorized-work.feature | |
-| 7. Author shared behavior once | Keep verification in the shared CLI. Compare current and stale decisions through the local Cursor hook and shared OpenCode dispatcher. | packages/cli/tests/integration/finish-delivery-hosts.test.ts | |
+| 7. Author shared behavior once | Check shared instructions, local status and Ready decisions separately. | Execution step 9 and packages/cli/tests/integration/finish-delivery-hosts.test.ts | Only Claude Code and Codex have live continuation trials in this sample. |
 | Optimize for the NTB without constraining the TBU | Finish routine work while respecting pauses | features/finish-authorized-work.feature | |
 
 ### Architecture applicability

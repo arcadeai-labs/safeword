@@ -112,7 +112,13 @@ as history. Do not repeat old RED or GREEN commits.
    Send the same Ready request to both plugin adapters, the local Cursor
    hook and the OpenCode dispatcher shared by CLI and TUI. Allow current
    evidence. After a new commit require denial and the CLI recovery action.
-   Report adapter parity only. This does not qualify native runtimes.
+   For draft continuation, build the Cursor portable core and OpenCode V2
+   package in temporary directories. Follow each catalogue to PR Readiness
+   and BDD's TDD reference. Check the instructions to resume authorized work
+   and assess refactoring during CI. Compare each bundled CLI's offline
+   `ticket delivery-status` with Git HEAD and local closure. Include both
+   results in the existing observations. A missing instruction or wrong result
+   fails the package check. Live continuation on these hosts remains unproven.
    Keep wait, pause and narrow requests in the installed sample. Check
    unavailable dependencies in the CLI suite. Retain advisory Desktop/cloud
    behavior. Cover conflicting bindings, unrelated archives, duplicate names, wrong
