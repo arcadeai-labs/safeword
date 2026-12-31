@@ -42,7 +42,11 @@ import {
   resolveLaunchDirectory,
   resolveToolProjectDirectory,
 } from './lib/project-directory.ts';
-import { installCrashCapture } from './lib/self-report.ts';
+import {
+  buildRetroFrictionNudge,
+  captureSkipOverride,
+  installCrashCapture,
+} from './lib/self-report.ts';
 
 const crashCapture = installCrashCapture('post-tool-quality');
 
@@ -51,6 +55,7 @@ interface HookInput {
   cwd?: string;
   tool_name?: string;
   tool_input?: {
+    command?: string;
     file_path?: string;
     notebook_path?: string;
     old_string?: string;
@@ -58,6 +63,8 @@ interface HookInput {
     content?: string;
     edits?: Array<{ old_string?: string; new_string?: string }>;
   };
+  tool_response?: unknown;
+  tool_output?: unknown;
 }
 
 const launchProjectDirectory = resolveLaunchDirectory();
@@ -430,7 +437,37 @@ if (
   reviewMessage = [reviewMessage, context].filter(Boolean).join('\n\n');
 }
 
-const additionalContext = [reviewMessage, commitReminder].filter(Boolean).join('\n\n');
+let retroNudge: string | undefined;
+if (editedFile !== '' && isNamespacePath(canonicalEditedFile, 'tickets/', projectDirectory)) {
+  const proposedText = [
+    input.tool_input?.new_string,
+    input.tool_input?.content,
+    ...(input.tool_input?.edits?.map(entry => entry.new_string) ?? []),
+  ]
+    .filter((value): value is string => typeof value === 'string')
+    .join('\n');
+  const skipMatch = /\bskip:\s*([^\r\n]+)/iu.exec(proposedText);
+  if (skipMatch?.[1]?.trim()) {
+    captureSkipOverride(projectDirectory, nodePath.basename(editedFile), skipMatch[1].trim());
+    retroNudge = buildRetroFrictionNudge(projectDirectory);
+  }
+} else if (
+  (input.tool_name === 'Bash' || input.tool_name === 'Shell') &&
+  typeof input.tool_input?.command === 'string' &&
+  /\bsafeword\b/u.test(input.tool_input.command) &&
+  !/\bsafeword\s+retro\b/u.test(input.tool_input.command)
+) {
+  const rawOutput = JSON.stringify(input.tool_response ?? input.tool_output ?? '');
+  if (
+    /"state":\s*"(?:failed|action_required)"|CLI_ARGUMENT_INVALID|exit_code":\s*[1-9]/u.test(
+      rawOutput,
+    )
+  ) {
+    retroNudge = buildRetroFrictionNudge(projectDirectory);
+  }
+}
+
+const additionalContext = [reviewMessage, commitReminder, retroNudge].filter(Boolean).join('\n\n');
 if (additionalContext) {
   console.log(
     JSON.stringify({

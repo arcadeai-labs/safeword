@@ -1341,36 +1341,27 @@ esac
     const projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-codex-hook-'));
     directories.push(projectDirectory);
     const sessionId = 'prompt-parity-session';
-    const spoolDirectory = nodePath.join(projectDirectory, '.safeword', 'retro-drafts');
-    markSafewordProject(projectDirectory, { selfReport: { file: true } });
-    mkdirSync(spoolDirectory, { recursive: true });
-    writeFileSync(
-      nodePath.join(spoolDirectory, `${sessionId}.jsonl`),
-      `${JSON.stringify({
-        signature: 'retro:prompt-parity',
-        title: 'Prompt parity',
-        body: 'Sanitized finding.',
-        labels: ['bug'],
-      })}\n`,
-    );
+    markSafewordProject(projectDirectory, { retro: true });
 
-    const runPromptHook = () =>
-      runCodexHook(projectDirectory, 'user-prompt-submit', {
-        hook_event_name: 'UserPromptSubmit',
-        session_id: sessionId,
-      });
-
-    const first = runPromptHook();
+    const first = runCodexHook(projectDirectory, 'user-prompt-submit', {
+      hook_event_name: 'UserPromptSubmit',
+      session_id: sessionId,
+      prompt: 'why did safeword block this edit?',
+    });
     expect(first.status, first.stderr).toBe(0);
     const firstOutput = JSON.parse(first.stdout) as {
       hookSpecificOutput?: { additionalContext?: unknown; hookEventName?: unknown };
     };
     expect(firstOutput.hookSpecificOutput?.hookEventName).toBe('UserPromptSubmit');
     expect(String(firstOutput.hookSpecificOutput?.additionalContext)).toContain(
-      "Safeword's retro spooled 1 unfiled finding",
+      'safeword retro record',
     );
 
-    const second = runPromptHook();
+    const second = runCodexHook(projectDirectory, 'user-prompt-submit', {
+      hook_event_name: 'UserPromptSubmit',
+      session_id: sessionId,
+      prompt: 'fix the typo in README',
+    });
     expect(second.status, second.stderr).toBe(0);
     const secondOutput = JSON.parse(second.stdout) as {
       hookSpecificOutput?: { additionalContext?: unknown };

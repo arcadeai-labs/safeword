@@ -37,12 +37,9 @@ it('accounts both exact Cursor Stop compositions without closing the facet/lane 
       'completion.session-evidence',
       'review.stop-option',
       'architecture.done-advice',
-      'retrospective.filing-decision',
-      'retrospective.availability',
     ]);
     expect(row.local_policy_scopes).toEqual([
       '<module>',
-      'emitRetroOrEmpty',
       'isAutomatedEvidenceRun',
       'architectureNudgeForDonePhase',
     ]);
@@ -53,7 +50,7 @@ it('accounts both exact Cursor Stop compositions without closing the facet/lane 
       ),
     ).toBe(false);
   }
-  expect(report.data.handler_facets).toHaveLength(18);
+  expect(report.data.handler_facets).toHaveLength(13);
   expect(
     report.findings.filter((finding: { severity: string }) => finding.severity === 'error'),
   ).toEqual([]);
@@ -136,7 +133,7 @@ it('names an omitted outer disposition instead of relying on a permanently unkno
     broken.data.handler_facets.filter(
       (row: { composition_id: string }) => row.composition_id === 'cursor.stop',
     ),
-  ).toHaveLength(10);
+  ).toHaveLength(6);
   writeFileSync(path, original);
   expect(runContractRepoCheck(root).status).toBe(0);
 });

@@ -304,7 +304,7 @@ beforeAll(() => {
     'explain',
     'testing',
     'debug',
-    'retro-filer',
+    'retro',
     'lint',
     'refactor',
     'review-spec',

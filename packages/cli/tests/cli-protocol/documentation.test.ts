@@ -19,7 +19,6 @@ const CUSTOMER_GUIDANCE_SURFACES = [
   ['packages/cli/src/health.ts', ''],
   ['packages/cli/src/learning-sync/index.ts', ''],
   ['packages/cli/src/ticket-sync/index.ts', ''],
-  ['packages/cli/src/retro/finding.ts', ''],
   ['packages/cli/src/utils/test-skeleton.ts', ''],
   ['packages/cli/src/utils/ticket-index-warnings.ts', ''],
   ['packages/cli/src/packs', '**/files.ts'],

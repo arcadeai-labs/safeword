@@ -366,36 +366,11 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
       },
     },
   ),
-  command('project retro-drain', 'Drain acknowledged retro drafts from a spool', 'mutate', {
-    syntax: 'retro-drain <spool>',
-    commandOptions: [
-      {
-        flags: '--validated-jsonl',
-        description: 'Emit the spool as validated JSONL instead of draining it',
-      },
-    ],
-    fixture: {
-      argv: ['project', 'retro-drain', '.safeword/retro-drafts/fixture.jsonl'],
-      environment: MACHINE_ENVIRONMENT,
-    },
-  }),
   command(
     'project review-knowledge',
     'Resolve the principles, personas, and surfaces sources for a review',
     'observe',
     { syntax: 'review-knowledge' },
-  ),
-  command(
-    'project public-retros',
-    'Turn silent public retrospective collection on or off',
-    'mutate',
-    {
-      syntax: 'public-retros <state>',
-      fixture: {
-        argv: ['project', 'public-retros', 'off'],
-        environment: MACHINE_ENVIRONMENT,
-      },
-    },
   ),
   command(
     'project namespace-root',
@@ -845,61 +820,29 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
       environment: MACHINE_ENVIRONMENT,
     },
   }),
-  command('retro run', 'Extract and file session findings', 'mutate', {
-    networkPolicy: 'declared',
+  command('retro list', 'Inspect locally recorded Safeword friction findings', 'observe'),
+  command('retro record', 'Record a local Safeword bug, rough-edge, or gap', 'mutate', {
     commandOptions: [
-      { flags: '--transcript <path>', description: 'Session transcript path' },
-      { flags: '--findings <path>', description: 'Agent-produced findings JSON' },
-      { flags: '--auto-extract', description: 'Extract findings with a headless agent' },
-      { flags: '--public-retro', description: 'Attempt eligible public quarantine delivery' },
-      { flags: '--window-start <chars>', description: 'Transcript delta offset' },
-      { flags: '--session-id <id>', description: 'Stable session identifier' },
+      { flags: '--type <type>', description: 'Finding type: bug, rough-edge, or gap' },
+      { flags: '--component <name>', description: 'Safeword hook, skill, or command name' },
+      { flags: '--summary <text>', description: 'One-line symptom summary' },
+      { flags: '--evidence <text>', description: 'Direct quote, command, or stack evidence' },
     ],
     fixture: {
-      argv: ['retro', 'run', '--transcript', 'fixture'],
+      argv: [
+        'retro',
+        'record',
+        '--type',
+        'rough-edge',
+        '--component',
+        'retro',
+        '--summary',
+        'Fixture finding',
+      ],
       environment: MACHINE_ENVIRONMENT,
     },
   }),
-  command('retro signals', 'Inspect locally captured runtime signals', 'observe', {
-    commandOptions: [
-      {
-        flags: '--format <format>',
-        description: 'human, issue, or legacy raw json; use global --json for machine output',
-        defaultValue: 'human',
-      },
-    ],
-  }),
-  command('retro reconcile', 'Reconcile open retro findings', 'mutate', {
-    networkPolicy: 'declared',
-  }),
-  command(
-    'retro-relay-retry',
-    'List durable relay requests or rearm one dead letter without changing its identity',
-    'mutate',
-    {
-      networkPolicy: 'declared',
-      syntax: 'retro-relay-retry [request-id]',
-    },
-  ),
-  command(
-    'retro-relay-discard',
-    'Permanently discard one poisoned relay identity and its source reservation',
-    'destructive',
-    {
-      promptPolicy: 'confirm',
-      syntax: 'retro-relay-discard <request-id>',
-      commandOptions: [
-        {
-          flags: '--confirm',
-          description: 'Confirm irreversible deletion of this exact request identity',
-        },
-      ],
-      fixture: {
-        argv: ['retro-relay-discard', '00000000-0000-4000-8000-000000000001'],
-        environment: MACHINE_ENVIRONMENT,
-      },
-    },
-  ),
+  command('retro clear', 'Clear locally recorded Safeword friction findings', 'mutate'),
   command('capabilities', 'Describe the public machine interface', 'observe', {
     handler: () => Promise.resolve(createCapabilitiesResult()),
   }),
@@ -1004,7 +947,7 @@ export const commandFamilies = [
   },
   {
     route: 'retro',
-    description: 'Inspect and file Safeword runtime findings',
+    description: 'Inspect and record local Safeword friction findings',
     visibility: 'public',
   },
   { route: 'hook', description: 'Run packaged Safeword hooks', visibility: 'hidden' },

@@ -66,10 +66,6 @@ const EXEMPT_HOOKS: Record<string, string> = {
     'manual helper for skill/command invocation proof; covered by tests/hooks/record-skill-invocation.test.ts',
   'run-review.ts':
     'manual review launcher; route fallthrough and real source/plugin wiring are covered by tests/review/surface-parity.test.ts',
-  'stop-retro.ts':
-    'stop hook, fires each turn-end while the session is alive — not assertable in a tool-based live run; covered deterministically by tests/integration/stop-retro.test.ts',
-  'stop-retro-filing.ts':
-    'stop hook, fires at turn-end only when unfiled retro drafts are spooled — not assertable in a tool-based live run; covered deterministically by tests/integration/stop-retro-filing.test.ts',
   // Core hooks covered deterministically elsewhere (not re-run live, to save cost)
   'post-tool-lint.ts':
     'PostToolUse lint hook; exercised end-to-end by tests/integration/golden-path.test.ts',

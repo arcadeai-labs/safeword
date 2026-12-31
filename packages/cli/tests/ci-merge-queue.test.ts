@@ -24,16 +24,7 @@ function workflow(name: string) {
 
 const ci = workflow('ci.yml');
 const common = ['dogfood-parity', 'cli-contract', 'opencode-conformance'];
-const full = [
-  'dependency-audit',
-  'go-lint-context',
-  'host-contract-tests',
-  'test',
-  'lint',
-  'relay-inputs',
-  'collector-inputs',
-  'worker-inputs',
-];
+const full = ['dependency-audit', 'go-lint-context', 'host-contract-tests', 'test', 'lint'];
 const queue = ['queue-tests'];
 
 describe('merge queue', () => {

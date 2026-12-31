@@ -441,8 +441,8 @@ describe('quality-review regressions for the public CLI boundary', () => {
     });
   });
 
-  it('gives canonical retro leaves options parsed by the retained family alias', async () => {
-    const definition = findCommandDefinition('retro run');
+  it('gives canonical retro leaves options parsed by the command family', async () => {
+    const definition = findCommandDefinition('retro record');
     const originalHandler = Object.getOwnPropertyDescriptor(definition, 'handler');
     Object.defineProperty(definition, 'handler', {
       configurable: true,
@@ -463,11 +463,13 @@ describe('quality-review regressions for the public CLI boundary', () => {
         'node',
         'safeword',
         'retro',
-        'run',
-        '--transcript',
-        'session.jsonl',
-        '--findings',
-        'findings.json',
+        'record',
+        '--type',
+        'rough-edge',
+        '--component',
+        'retro',
+        '--summary',
+        'Option forwarding check',
         '--json',
         '--no-input',
       ]);
@@ -478,8 +480,9 @@ describe('quality-review regressions for the public CLI boundary', () => {
     expect(JSON.parse(stdout.join(''))).toMatchObject({
       state: 'healthy',
       data: {
-        transcript: 'session.jsonl',
-        findings: 'findings.json',
+        type: 'rough-edge',
+        component: 'retro',
+        summary: 'Option forwarding check',
       },
     });
   });

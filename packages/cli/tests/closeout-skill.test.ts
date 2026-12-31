@@ -152,42 +152,9 @@ describe('closeout retrospective boundary (93C14D NTB1.R2)', () => {
   it('keeps every retrospective outcome advisory for repository cleanup', () => {
     const skill = canonicalSkill();
 
-    expect(skill).toContain('safeword retro run --json --auto-extract');
-    expect(skill).toContain('agent_filing_needed');
-    expect(skill).toContain('empty filing spool');
-    expect(skill).toContain('authenticated preview');
-    expect(skill).toContain('invoke the `/retro-filer` skill');
-    expect(skill).toMatch(/missing.*expired.*binding/i);
-    expect(skill).toMatch(/authenticated\s+current\s+`CODEX_THREAD_ID`/i);
-    expect(skill).toMatch(/no\s+newest-session\s+fallback/i);
-    const advisoryPolicy = normalizedParagraphContaining(
-      skill,
-      'Repository cleanup does not depend',
-    );
-    expect(advisoryPolicy).toContain(
-      'Repository cleanup does not depend on a complete retrospective.',
-    );
-    expect(advisoryPolicy).toContain('A missing binding');
-    expect(advisoryPolicy).toContain('incomplete retrospective');
-    expect(advisoryPolicy).toContain('extraction failure');
-    expect(advisoryPolicy).toContain('identity mismatch is advisory');
-
-    const filingPolicy = normalizedParagraphContaining(skill, 'Filing failure or pending drafts');
-    expect(filingPolicy).toContain('advisory for repository cleanup too');
-    expect(filingPolicy).toContain('do not let retrospective state authorize or block cleanup');
-  });
-
-  it('wires the authenticated preview field to the shipped Codex filer skill', () => {
-    const skill = canonicalSkill();
-    const generatedFiler = generateCodexPluginAssets(canonicalSkillsDirectory, cliVersion).find(
-      asset => asset.relativePath === 'internal/retro-filer/SKILL.md',
-    );
-
-    expect(skill).toContain('plan.retro.spoolPath');
-    expect(skill).toContain('`/retro-filer`');
-    expect(generatedFiler?.content).toContain('name: retro-filer');
-    expect(generatedFiler?.content).toContain('`retro.spoolPath` field');
-    expect(generatedFiler?.content).toMatch(/never accept\s+a caller-nominated path/u);
+    expect(skill).toContain('safeword retro record');
+    expect(skill).toContain('retros.jsonl');
+    expect(skill).toContain('Repository cleanup does not depend on retrospective state');
   });
 });
 
@@ -230,7 +197,7 @@ describe('closeout cleanup and reporting (93C14D NTB1.R1/TBU1.R2/R3)', () => {
 });
 
 describe('closeout host entry points (93C14D TBU1.R4)', () => {
-  it.each(['closeout-binding.ts', 'retro-draft-spool.ts'])(
+  it.each(['closeout-binding.ts'])(
     'keeps generated plugin runtime %s aligned with its canonical hook library',
     filename => {
       const generated = readFileSync(
@@ -276,17 +243,11 @@ describe('closeout host entry points (93C14D TBU1.R4)', () => {
       nodePath.join(candidatePlugin, 'skills/closeout/SKILL.md'),
       'utf8',
     );
-    for (const marker of [
-      'Repository cleanup does not depend on a complete retrospective.',
-      'Filing failure or pending drafts are advisory for repository cleanup too',
-    ]) {
-      expect(pluginSkill).toContain(marker);
-    }
+    expect(pluginSkill).toContain('Repository cleanup does not depend on retrospective state');
     expect(pluginSkill).toContain(
       'bun "${CLAUDE_PLUGIN_ROOT}"/resources/scripts/closeout-cleanup.ts --pr PR_NUMBER',
     );
     expect(pluginSkill).toContain('run `/safeword:verify`');
-    expect(pluginSkill).toContain('invoke the `/safeword:retro-filer` skill');
   });
 
   it('seals the Claude plugin closeout skill through inventory and identity digests', () => {

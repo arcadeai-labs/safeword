@@ -107,12 +107,6 @@ export const CURSOR_RULE_WRAPPERS: readonly CursorRuleWrapper[] = [
     skill: 'testing',
   },
   {
-    name: 'safeword-retro-filer',
-    alwaysApply: false,
-    referencePath: '.safeword/skills/retro-filer/SKILL.md',
-    skill: 'retro-filer',
-  },
-  {
     name: 'bdd-core',
     alwaysApply: false,
     frontmatterOrder: 'description-first',

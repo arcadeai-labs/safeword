@@ -28,19 +28,7 @@ Feature: Close completed sessions safely
       Then it reports verification, merge state and commit, retro, remote branch, local branch, worktree, and no unresolved items
 
   @close-completed-sessions-safely.NTB1.R2
-  Rule: close-completed-sessions-safely.NTB1.R2 — Retrospective capture is mandatory evidence but never strands repository cleanup
-
-    @surface.claude-code @surface.openai-codex @surface.cursor
-    Scenario Outline: Retro extraction runs in the bound host runtime
-      Given the closeout command is bound to a "<host>" session and its exact transcript
-      When closeout runs the mandatory retrospective
-      Then it selects the "<extractor>" headless extractor
-
-      Examples:
-        | host          | extractor    |
-        | Claude Code   | Claude Code  |
-        | OpenAI Codex  | OpenAI Codex |
-        | Cursor        | Cursor Agent |
+  Rule: close-completed-sessions-safely.NTB1.R2 — Retrospective capture is advisory evidence and never strands repository cleanup
 
     @surface.claude-code @surface.openai-codex @surface.cursor
     Scenario: Retro subprocess failures remain visible while cleanup continues
@@ -77,12 +65,6 @@ Feature: Close completed sessions safely
         | pending drafts in the spool   | drain the filing spool             |
 
     @surface.claude-code @surface.openai-codex @surface.cursor
-    Scenario: Filing completed retro drafts resumes without re-extraction
-      Given retrospective extraction completed and left filing drafts for the bound session
-      When the user files every pending draft and closeout resumes
-      Then it treats the retrospective as complete without re-running extraction and validates cleanup
-
-    @surface.claude-code @surface.openai-codex @surface.cursor
     Scenario: A request to skip retro does not hide its advisory state
       Given retro is incomplete
       When the user asks closeout to skip retro
@@ -106,16 +88,11 @@ Feature: Close completed sessions safely
       Then it runs each verification lane and the retrospective once before applying cleanup
 
     @surface.claude-code @surface.openai-codex @surface.cursor
-    Scenario Outline: Changed evidence invalidates the matching cached prerequisite
+    Scenario: Changed evidence invalidates the matching cached prerequisite
       Given the exact clean merged head has completed closeout evidence
-      And "<change>" changes after its snapshot
+      And "the working tree" changes after its snapshot
       When closeout resumes
-      Then it does not reuse the cached "<prerequisite>" and does not clean up until it passes again
-
-      Examples:
-        | change                      | prerequisite   |
-        | the working tree             | verification   |
-        | the bound session transcript | retrospective  |
+      Then it does not reuse the cached "verification" and does not clean up until it passes again
 
     @surface.claude-code @surface.openai-codex @surface.cursor
     Scenario: A local merge-command error after remote success is partial success
@@ -172,21 +149,6 @@ Feature: Close completed sessions safely
       When closeout refreshes the retrospective and applies the preview
       Then cleanup completes with the previewed exact targets
       And the incomplete retrospective is reported as an advisory
-
-    @surface.claude-code @surface.openai-codex @surface.cursor
-    Scenario Outline: Every transcript mutation invalidates the retrospective snapshot
-      Given an authorized cleanup preview bound to the exact transcript bytes
-      And the transcript is changed by "<mutation>"
-      When closeout reaches apply
-      Then it refreshes the retrospective before any cleanup and proceeds only from the refreshed result
-
-      Examples:
-        | mutation                         |
-        | metadata-only appended records   |
-        | mixed host and user records       |
-        | reordered existing records        |
-        | truncated existing records        |
-        | an ambiguous unclassified record  |
 
   @close-completed-sessions-safely.TBU1.R1
   Rule: close-completed-sessions-safely.TBU1.R1 — Merge actions never exceed the authority explicitly granted by the user

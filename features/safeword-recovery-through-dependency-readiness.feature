@@ -17,7 +17,7 @@ Feature: Safeword recovery through dependency readiness
         | missing   | FOO=bar bunx safeword@latest install                       |
         | stale     | bunx safeword@latest status --json                         |
         | stale     | bunx --bun safeword@latest doctor                          |
-        | stale     | bunx --bun safeword@0.82.0 retro run --transcript session.jsonl --auto-extract |
+        | stale     | bunx --bun safeword@0.82.0 retro list                       |
         | missing   | bunx safeword@latest plan --offline                        |
         | missing   | bunx safeword@latest --cwd . install                       |
         | stale     | bunx safeword@latest --cwd=. install                       |

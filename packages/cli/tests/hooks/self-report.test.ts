@@ -1,547 +1,257 @@
-/**
- * Self-report capture core (ticket QYYC5Y, issue #345).
- *
- * The load-bearing test is the GUARDRAIL: a captured signal whose source error
- * carries an absolute path, a secret token, and a file-content snippet must
- * persist a record containing NONE of them, while RETAINING the safeword-internal
- * stack frame and the error class. This pins the epic premortem (over-redaction
- * that strips the actionable frame must also fail).
- */
-
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
-  buildRecord,
+  buildRetroFrictionNudge,
   captureGateEscalation,
-  captureRetroFilingFault,
+  captureSkipOverride,
+  clearRetroRecords,
   detectAgent,
-  formatIssueDrafts,
-  readReports,
-  readSelfReportConfig,
-  readSessionReports,
-  recordSignal,
-  sanitizeStackFrames,
-  type SelfReportSignal,
-  spoolPath,
-  summarizeReports,
+  MAX_RETRO_LEDGER_BYTES,
+  readRetroConfig,
+  readRetroRecords,
+  recordRetroEntry,
+  resolveRetrosPath,
+  retroFingerprint,
+  sanitizeInternalStack,
 } from '../../templates/hooks/lib/self-report.js';
 
-describe('self-report capture (QYYC5Y)', () => {
-  let projectDirectory: string;
+describe('unified local retro ledger (hooks/lib/self-report.ts)', () => {
+  let directory: string;
 
   beforeEach(() => {
-    projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'sw-selfreport-'));
+    directory = mkdtempSync(nodePath.join(tmpdir(), 'sw-local-retro-'));
+    mkdirSync(nodePath.join(directory, '.safeword'), { recursive: true });
   });
 
   afterEach(() => {
-    rmSync(projectDirectory, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   });
 
-  describe('sanitizeStackFrames', () => {
-    it('keeps safeword-internal frames and strips the absolute/home prefix', () => {
-      const stack = [
-        'Error: boom',
-        '    at doThing (/home/alice/work/safeword/packages/cli/templates/hooks/post-tool-quality.ts:42:10)',
-        '    at run (/home/alice/.safeword/hooks/stop-quality.ts:7:3)',
-      ].join('\n');
-
-      const frames = sanitizeStackFrames(stack);
-
-      expect(frames).toContain(
-        'at doThing (packages/cli/templates/hooks/post-tool-quality.ts:42:10)',
-      );
-      // Cut at the last "safeword" segment, so /home/alice/.safeword/... -> hooks/...
-      expect(frames.some(frame => frame.includes('hooks/stop-quality.ts:7:3'))).toBe(true);
-      // No absolute/home prefix survives.
-      expect(frames.join('\n')).not.toContain('/home/alice');
-    });
-
-    it('drops frames that point outside safeword (customer code)', () => {
-      const stack = [
-        'Error: boom',
-        '    at handler (/Users/customer/secret-project/app.ts:1:1)',
-        '    at doThing (/srv/safeword/packages/cli/src/cli.ts:10:2)',
-      ].join('\n');
-
-      const frames = sanitizeStackFrames(stack);
-
-      expect(frames.join('\n')).not.toContain('secret-project');
-      expect(frames.join('\n')).not.toContain('/Users/customer');
-      expect(frames.some(frame => frame.includes('packages/cli/src/cli.ts'))).toBe(true);
-    });
-
-    it('returns an empty array for an undefined or frameless stack', () => {
-      expect(sanitizeStackFrames(undefined)).toEqual([]);
-      expect(sanitizeStackFrames('Error: just a message')).toEqual([]);
-    });
-
-    it('does NOT leak a customer dir that merely contains "safeword" as a substring', () => {
-      // Regression: substring match used to keep `my-safeword/secret.ts` etc.
-      const stack = [
-        'Error: boom',
-        '    at a (/Users/joe/my-safeword/secret.ts:1:1)',
-        '    at b (/srv/acme-safeword/private/keys.ts:2:2)',
-      ].join('\n');
-      expect(sanitizeStackFrames(stack)).toEqual([]);
-    });
-
-    it('does NOT leak a customer repo literally named "safeword" (non-internal tail)', () => {
-      const stack = [
-        'Error: boom',
-        '    at biz (/Users/joe/code/safeword/src/customer-secret-logic.ts:12:3)',
-        '    at c (/home/x/safeword/app/private-keys.ts:1:1)',
-      ].join('\n');
-      // Segment matches, but the tail is not a safeword-internal prefix → dropped.
-      expect(sanitizeStackFrames(stack)).toEqual([]);
-    });
-
-    it('does NOT leak a token-shaped filename sitting after a safeword/ segment', () => {
-      const stack = 'Error: x\n    at f (/tmp/safeword/.cache/token_ghp_SECRET.ts:1:1)';
-      const frames = sanitizeStackFrames(stack);
-      expect(frames.join('\n')).not.toContain('ghp_');
-      expect(frames.join('\n')).not.toContain('token_');
-      expect(frames).toEqual([]);
-    });
-
-    it('drops a crafted function label that carries path/secret content, keeping the location', () => {
-      // error.stack is arbitrary text — a junk label on a safeword-located frame
-      // must not survive verbatim.
-      const stack =
-        'Error: x\n    at evilFn </Users/cust/secret> (/x/safeword/packages/cli/a.ts:1:1)';
-      const frames = sanitizeStackFrames(stack);
-      expect(frames).toEqual(['at packages/cli/a.ts:1:1']);
-      expect(frames.join('\n')).not.toContain('/Users/cust');
-      expect(frames.join('\n')).not.toContain('secret');
-    });
-
-    it('keeps a normal V8 function label', () => {
-      const stack = 'Error: x\n    at Object.<anonymous> (/x/safeword/packages/cli/a.ts:9:2)';
-      expect(sanitizeStackFrames(stack)).toEqual(['at Object.<anonymous> (packages/cli/a.ts:9:2)']);
-    });
-
-    it('caps the number of retained frames', () => {
-      const deep = [
-        'Error: deep',
-        ...Array.from(
-          { length: 50 },
-          (_unused, i) => `    at fn${i} (/x/safeword/packages/cli/a.ts:${i}:1)`,
-        ),
-      ].join('\n');
-      expect(sanitizeStackFrames(deep).length).toBeLessThanOrEqual(20);
-    });
+  it('detects all 6 supported agent hosts including Antigravity and Grok Build', () => {
+    expect(detectAgent({ ANTIGRAVITY_CONVERSATION_ID: 'conv-1' })).toBe('antigravity');
+    expect(detectAgent({ SAFEWORD_AGENT_RUNTIME: 'antigravity' })).toBe('antigravity');
+    expect(detectAgent({ GROK_PLUGIN_ROOT: '/Users/dev/.grok/plugins/safeword-cursor' })).toBe(
+      'grok-build',
+    );
+    expect(
+      detectAgent({
+        SAFEWORD_AGENT_RUNTIME: 'cursor',
+        CURSOR_PLUGIN_ROOT: '/Users/dev/.grok/plugins/safeword-cursor',
+      }),
+    ).toBe('grok-build');
+    expect(detectAgent({ CLAUDE_SESSION_ID: 'claude-1' })).toBe('claude');
+    expect(detectAgent({ CODEX_THREAD_ID: 'codex-1' })).toBe('codex');
+    expect(detectAgent({ SAFEWORD_AGENT_RUNTIME: 'opencode' })).toBe('opencode');
+    expect(detectAgent({}, { conversation_id: 'cursor-1' })).toBe('cursor');
+    expect(detectAgent({})).toBe('unknown');
   });
 
-  describe('buildRecord allowlist', () => {
-    // FG6V57: the session-id rule (substitute-not-strip, [\w.-], cap 80) is
-    // pinned byte-identical with triage.ts and retro-draft-spool.ts by a
-    // parity contract; @ and other non-token chars substitute to _.
-    it('reduces a hostile session id with the shared session-token rule', () => {
-      const hostile = `../../evil@host ${'x'.repeat(100)}`;
-      const record = buildRecord(
-        { source: 'stop-quality' },
-        { sessionId: hostile, safewordVersion: '1.0.0' },
-      );
-      expect(record.sessionId).toBe(`.._.._evil_host_${'x'.repeat(100)}`.slice(0, 80));
-      expect(record.sessionId).toHaveLength(80);
-    });
+  it('defaults qualitative retro nudges off (opt-in) while keeping auto capture on', () => {
+    expect(readRetroConfig(directory)).toEqual({ capture: true, retro: false });
+    expect(buildRetroFrictionNudge(directory)).toBeUndefined();
 
-    it('GUARDRAIL: never leaks message contents; keeps safeword frame + errorClass', () => {
-      const secretToken = 'ghp_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA1234';
-      const absolutePath = '/Users/customer/private/credentials.env';
-      const fileSnippet = 'const API_KEY = "sk-customer-secret-value";';
-
-      // A real error's stack, carrying sensitive data in the message line and a
-      // customer frame — built as a string so we never mutate a built-in Error.
-      const stack = [
-        `TypeError: failed reading ${absolutePath}: ${fileSnippet} (token ${secretToken})`,
-        '    at parse (/home/alice/safeword/packages/cli/templates/hooks/post-tool-quality.ts:42:10)',
-        `    at handler (${absolutePath.replace('.env', '.ts')}:3:1)`,
-      ].join('\n');
-
-      const signal: SelfReportSignal = {
-        source: 'post-tool-quality',
-        errorClass: 'TypeError',
-        stack,
-      };
-
-      const record = buildRecord(signal, { sessionId: 'sess-1', safewordVersion: '9.9.9' });
-      const serialized = JSON.stringify(record);
-
-      // Nothing sensitive from the message survives.
-      expect(serialized).not.toContain(secretToken);
-      expect(serialized).not.toContain('ghp_');
-      expect(serialized).not.toContain(absolutePath);
-      expect(serialized).not.toContain('/Users/customer');
-      expect(serialized).not.toContain('sk-customer-secret-value');
-      expect(serialized).not.toContain('credentials');
-
-      // The actionable signal IS retained (premortem: over-redaction fails here).
-      expect(record.errorClass).toBe('TypeError');
-      expect(
-        record.frames?.some(frame =>
-          frame.includes('packages/cli/templates/hooks/post-tool-quality.ts:42:10'),
-        ),
-      ).toBe(true);
-      expect(record.source).toBe('post-tool-quality');
-      expect(record.sessionId).toBe('sess-1');
-      expect(record.safewordVersion).toBe('9.9.9');
-      expect(typeof record.ts).toBe('string');
-    });
-
-    it('sanitizes a free-form source down to a safe token', () => {
-      const record = buildRecord(
-        { source: 'evil/../../etc/passwd \n rm -rf', exitCode: 1 },
-        { sessionId: 's', safewordVersion: '1.0.0' },
-      );
-      expect(record.source).not.toContain('/');
-      expect(record.source).not.toContain(' ');
-      expect(record.source).not.toContain('\n');
-      expect(record.exitCode).toBe(1);
-    });
-
-    it('omits frames and errorClass for a pure exit-code signal', () => {
-      const record = buildRecord(
-        { source: 'check', exitCode: 2 },
-        { sessionId: 's', safewordVersion: '1.0.0' },
-      );
-      expect(record.exitCode).toBe(2);
-      expect(record.frames).toBeUndefined();
-      expect(record.errorClass).toBeUndefined();
-    });
+    writeFileSync(
+      nodePath.join(directory, '.safeword', 'config.json'),
+      JSON.stringify({ retro: true }),
+    );
+    expect(readRetroConfig(directory)).toEqual({ capture: true, retro: true });
+    expect(buildRetroFrictionNudge(directory)).toContain('safeword retro record');
   });
 
-  describe('recordSignal / readReports', () => {
-    it('appends a sanitized JSONL record and reads it back', () => {
-      recordSignal(
-        projectDirectory,
-        'sess-A',
-        {
-          source: 'stop-quality',
-          errorClass: 'Error',
-          stack: 'Error: x\n    at f (/x/safeword/packages/cli/a.ts:1:1)',
-        },
-        '2.0.0',
-      );
-
-      expect(spoolPath(projectDirectory, 'sess-A')).toContain(
-        nodePath.join('.safeword', 'self-reports', 'sess-A.jsonl'),
-      );
-
-      const records = readReports(projectDirectory);
-      expect(records).toHaveLength(1);
-      expect(records[0]?.source).toBe('stop-quality');
-      expect(records[0]?.safewordVersion).toBe('2.0.0');
+  it('deduplicates repeated findings by fingerprint and increments occurrences', () => {
+    recordRetroEntry(directory, {
+      source: 'auto',
+      type: 'rough-edge',
+      component: 'quality-gate',
+      summary: 'Repeated gate block in one session: loc',
+      agent: 'antigravity',
+    });
+    recordRetroEntry(directory, {
+      source: 'auto',
+      type: 'rough-edge',
+      component: 'quality-gate',
+      summary: 'Repeated gate block in one session:   LOC ',
+      agent: 'grok-build',
+      evidence: '1250 uncommitted lines',
     });
 
-    // FG6V57 (review): the parity contract is a presence check, so spoolPath
-    // alone regressing to a different rule would still pass it — this pins the
-    // filename site behaviorally, like the retro-spool twin test.
-    it('collapses a hostile overlong session id to one bounded filename component', () => {
-      const hostile = `../../evil@host ${'x'.repeat(100)}`;
-      const spool = spoolPath(projectDirectory, hostile);
-      const base = nodePath.basename(spool);
-      expect(base).toMatch(/^[\w.-]{1,80}\.jsonl$/);
-      expect(nodePath.dirname(spool)).toBe(
-        nodePath.join(projectDirectory, '.safeword', 'self-reports'),
-      );
+    const records = readRetroRecords(directory);
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({
+      occurrences: 2,
+      type: 'rough-edge',
+      component: 'quality-gate',
+      agent: 'grok-build',
+      evidence: '1250 uncommitted lines',
     });
 
-    it('is best-effort: never throws even when the spool cannot be written', () => {
-      // Point the project dir at a path whose .safeword is a FILE, so mkdir fails.
-      const blocked = mkdtempSync(nodePath.join(tmpdir(), 'sw-blocked-'));
-      writeFileSync(nodePath.join(blocked, '.safeword'), 'i am a file, not a dir');
-
-      expect(() => {
-        recordSignal(blocked, 's', { source: 'x', errorClass: 'Error' }, '1.0.0');
-      }).not.toThrow();
-
-      rmSync(blocked, { recursive: true, force: true });
-    });
-
-    it('skips malformed JSONL lines when reading', () => {
-      const directory = nodePath.join(projectDirectory, '.safeword', 'self-reports');
-      mkdirSync(directory, { recursive: true });
-      writeFileSync(
-        nodePath.join(directory, 'sess-B.jsonl'),
-        ['{"ts":"t","sessionId":"sess-B","safewordVersion":"1","source":"a"}', 'not json', ''].join(
-          '\n',
-        ),
-      );
-      const records = readReports(projectDirectory);
-      expect(records).toHaveLength(1);
-      expect(records[0]?.source).toBe('a');
-    });
-
-    it('retains a well-formed non-object JSONL line (read never shape-validates)', () => {
-      const directory = nodePath.join(projectDirectory, '.safeword', 'self-reports');
-      mkdirSync(directory, { recursive: true });
-      // A valid record plus a well-formed-but-non-object line (`42`). The read path
-      // keeps every PARSEABLE line — it never shape-validates — so a future change
-      // that rejected non-objects would silently drop records. Pin that it doesn't.
-      writeFileSync(
-        nodePath.join(directory, 'sess-C.jsonl'),
-        ['{"ts":"t","sessionId":"sess-C","safewordVersion":"1","source":"a"}', '42'].join('\n'),
-      );
-      expect(readSessionReports(projectDirectory, 'sess-C')).toHaveLength(2);
-    });
+    expect(clearRetroRecords(directory)).toBe(true);
+    expect(readRetroRecords(directory)).toEqual([]);
   });
 
-  describe('summarizeReports', () => {
-    it('groups by signature and counts, sorted by count desc', () => {
-      recordSignal(
-        projectDirectory,
-        's1',
-        { source: 'post-tool-quality', errorClass: 'TypeError' },
-        '1',
-      );
-      recordSignal(
-        projectDirectory,
-        's1',
-        { source: 'post-tool-quality', errorClass: 'TypeError' },
-        '1',
-      );
-      recordSignal(projectDirectory, 's2', { source: 'check', exitCode: 1 }, '1');
+  it('shares one ledger across linked git worktrees via git-common-dir', () => {
+    expect(spawnSync('git', ['init', '-q'], { cwd: directory }).status).toBe(0);
+    expect(resolveRetrosPath(directory)).toBe(
+      nodePath.join(directory, '.git', 'safeword', 'retros.jsonl'),
+    );
 
-      const groups = summarizeReports(readReports(projectDirectory));
+    captureGateEscalation(directory, 'session-1', 'tdd-red');
+    captureSkipOverride(directory, 'dimensions.md', 'single boolean flag');
 
-      expect(groups).toHaveLength(2);
-      expect(groups[0]?.count).toBe(2);
-      expect(groups[0]?.signature).toContain('TypeError');
-      expect(groups[1]?.count).toBe(1);
-    });
+    const records = readRetroRecords(directory);
+    expect(records).toHaveLength(2);
+    expect(records.map(row => row.component)).toEqual(['quality-gate', 'dimensions.md']);
   });
 
-  describe('readSessionReports', () => {
-    it('returns only the named session, not other sessions in the spool', () => {
-      recordSignal(projectDirectory, 'mine', { source: 'stop-quality', errorClass: 'Error' }, '1');
-      recordSignal(projectDirectory, 'other', { source: 'check', exitCode: 1 }, '1');
+  it('isolates nested non-git Safeword projects from an unconfigured ancestor git repository', () => {
+    expect(spawnSync('git', ['init', '-q'], { cwd: directory }).status).toBe(0);
+    rmSync(nodePath.join(directory, '.safeword'), { recursive: true, force: true });
 
-      const mine = readSessionReports(projectDirectory, 'mine');
-      expect(mine).toHaveLength(1);
-      expect(mine[0]?.source).toBe('stop-quality');
-    });
+    const childA = nodePath.join(directory, 'sandbox', 'app-a');
+    const childB = nodePath.join(directory, 'sandbox', 'app-b');
+    mkdirSync(nodePath.join(childA, '.safeword'), { recursive: true });
+    mkdirSync(nodePath.join(childB, '.safeword'), { recursive: true });
 
-    it('returns an empty array when the session has no spool', () => {
-      expect(readSessionReports(projectDirectory, 'nope')).toEqual([]);
-    });
+    expect(resolveRetrosPath(childA)).toBe(nodePath.join(childA, '.safeword', 'retros.jsonl'));
+    expect(resolveRetrosPath(childB)).toBe(nodePath.join(childB, '.safeword', 'retros.jsonl'));
   });
 
-  describe('formatIssueDrafts (#353)', () => {
-    it('emits one sanitized draft per signature, titled by the dedup signature', () => {
-      recordSignal(
-        projectDirectory,
-        's',
-        {
-          source: 'post-tool-quality',
-          agent: 'claude',
-          errorClass: 'TypeError',
-          stack:
-            'TypeError: x\n    at f (/h/safeword/packages/cli/templates/hooks/post-tool-quality.ts:9:1)',
-        },
-        '0.55.0',
-      );
-      recordSignal(
-        projectDirectory,
-        's',
-        { source: 'post-tool-quality', agent: 'claude', errorClass: 'TypeError' },
-        '0.55.0',
-      );
-      recordSignal(
-        projectDirectory,
-        's',
-        { source: 'check', agent: 'claude', exitCode: 1 },
-        '0.55.0',
-      );
+  it('keeps normalization idempotent at slice boundaries and matches retroFingerprint to record.id', () => {
+    const boundaryComponent = `${'a'.repeat(79)} b`;
+    const boundarySummary = `${'x'.repeat(239)} tail`;
 
-      const drafts = formatIssueDrafts(readReports(projectDirectory));
-
-      expect(drafts).toHaveLength(2);
-      // Signature + title are agent-prefixed so cross-agent bugs file separately.
-      const typeError = drafts.find(
-        draft => draft.signature === 'claude:TypeError@post-tool-quality',
-      );
-      expect(typeError?.title).toBe('[self-report] claude:TypeError@post-tool-quality');
-      expect(typeError?.labels).toContain('self-reported');
-      expect(typeError?.body).toContain('Agent:** `claude`');
-      expect(typeError?.body).toContain('Occurrences this report:** 2');
-      expect(typeError?.body).toContain('0.55.0');
-      // The safeword-internal frame survives; the title is the dedup key.
-      expect(typeError?.body).toContain('post-tool-quality.ts:9:1');
-
-      const exitDraft = drafts.find(draft => draft.signature === 'claude:exit1@check');
-      expect(exitDraft?.body).toContain('Exit code:** 1');
-      expect(exitDraft?.body).toContain('No stack frames');
+    const first = recordRetroEntry(directory, {
+      source: 'agent',
+      type: 'bug',
+      component: boundaryComponent,
+      summary: boundarySummary,
     });
+    expect(first).toBeDefined();
+    if (!first) throw new Error('expected first record');
+    expect(first.id).toBe(retroFingerprint('bug', boundaryComponent, boundarySummary));
+    expect(first.component.endsWith(' ')).toBe(false);
+    expect(first.summary.endsWith(' ')).toBe(false);
 
-    it('files the same failure under different agents as distinct signatures', () => {
-      recordSignal(
-        projectDirectory,
-        's',
-        { source: 'stop-quality', agent: 'claude', errorClass: 'E' },
-        '1',
-      );
-      recordSignal(
-        projectDirectory,
-        's',
-        { source: 'stop-quality', agent: 'cursor', errorClass: 'E' },
-        '1',
-      );
-
-      const drafts = formatIssueDrafts(readReports(projectDirectory));
-      const signatures = drafts
-        .map(draft => draft.signature)
-        .toSorted((a, b) => a.localeCompare(b));
-      expect(signatures).toEqual(['claude:E@stop-quality', 'cursor:E@stop-quality']);
+    const second = recordRetroEntry(directory, {
+      source: 'agent',
+      type: 'bug',
+      component: first.component,
+      summary: first.summary,
     });
-
-    it('returns no drafts for an empty spool', () => {
-      expect(formatIssueDrafts([])).toEqual([]);
-    });
+    expect(second).toMatchObject({ id: first.id, occurrences: 2 });
   });
 
-  describe('agent attribution (#345 follow-up)', () => {
-    it('detectAgent reads the harness from the environment', () => {
-      expect(detectAgent({ CLAUDE_PROJECT_DIR: '/x' })).toBe('claude');
-      expect(detectAgent({ CLAUDE_CODE_SESSION_ID: 'abc' })).toBe('claude');
-      expect(detectAgent({ CURSOR_TRACE_ID: '1' })).toBe('cursor');
-      expect(detectAgent({ CODEX_SANDBOX: '1' })).toBe('codex');
-      expect(detectAgent({})).toBe('unknown');
-    });
+  it('preserves every write and occurrence count across concurrent processes', async () => {
+    expect(spawnSync('git', ['init', '-q'], { cwd: directory }).status).toBe(0);
+    const workerScript = nodePath.join(directory, 'concurrent-writer.ts');
+    const modulePath = nodePath.resolve(
+      import.meta.dirname,
+      '../../templates/hooks/lib/self-report.ts',
+    );
+    writeFileSync(
+      workerScript,
+      `import { recordRetroEntry } from ${JSON.stringify(modulePath)};
+const [target, worker] = process.argv.slice(2);
+for (let index = 0; index < 10; index += 1) {
+  recordRetroEntry(target, {
+    source: 'auto',
+    type: 'rough-edge',
+    component: 'shared-gate',
+    summary: 'Concurrent escalation',
+  });
+  recordRetroEntry(target, {
+    source: 'agent',
+    type: 'gap',
+    component: \`worker-\${worker}\`,
+    summary: \`Distinct-\${worker}-\${index}\`,
+  });
+}
+`,
+      'utf8',
+    );
 
-    it('SAFEWORD_AGENT_RUNTIME is authoritative over env prefixes (shared channel)', () => {
-      // The Codex adapter sets CLAUDE_PROJECT_DIR for path resolution but the hook
-      // really runs under Codex — the runtime declaration must win. This is the
-      // same env var safeword's run-identity system uses.
-      expect(detectAgent({ SAFEWORD_AGENT_RUNTIME: 'codex', CLAUDE_PROJECT_DIR: '/x' })).toBe(
-        'codex',
-      );
-      // A bogus declaration is ignored, falling back to env detection.
-      expect(detectAgent({ SAFEWORD_AGENT_RUNTIME: 'bogus', CLAUDE_PROJECT_DIR: '/x' })).toBe(
-        'claude',
-      );
-    });
+    const workers = 6;
+    await Promise.all(
+      Array.from(
+        { length: workers },
+        (_, index) =>
+          new Promise<void>((resolve, reject) => {
+            const child = spawn('bun', [workerScript, directory, String(index)], {
+              stdio: 'ignore',
+            });
+            child.on('error', reject);
+            child.on('exit', code => {
+              if (code === 0) resolve();
+              else reject(new Error(`exit ${String(code)}`));
+            });
+          }),
+      ),
+    );
 
-    it('records the signal agent, bounded to the enum (deny-by-default)', () => {
-      expect(
-        buildRecord({ source: 'x', agent: 'cursor' }, { sessionId: 's', safewordVersion: '1' })
-          .agent,
-      ).toBe('cursor');
-      // Missing → unknown; a bogus value is not stored verbatim.
-      expect(buildRecord({ source: 'x' }, { sessionId: 's', safewordVersion: '1' }).agent).toBe(
-        'unknown',
-      );
-      expect(
-        buildRecord(
-          { source: 'x', agent: 'evil' as unknown as 'claude' },
-          { sessionId: 's', safewordVersion: '1' },
-        ).agent,
-      ).toBe('unknown');
-    });
+    const records = readRetroRecords(directory);
+    expect(records.find(row => row.component === 'shared-gate')?.occurrences).toBe(workers * 10);
+    expect(records.filter(row => row.component.startsWith('worker-'))).toHaveLength(workers * 10);
   });
 
-  describe('captureGateEscalation (Slice 1b)', () => {
-    it('records a GateEscalation signal for the gate pattern', () => {
-      captureGateEscalation(projectDirectory, 's', 'done-gate-tests-failed');
-      const records = readReports(projectDirectory);
-      expect(records).toHaveLength(1);
-      expect(records[0]?.errorClass).toBe('GateEscalation');
-      expect(records[0]?.source).toBe('done-gate-tests-failed');
-      expect(summarizeReports(records)[0]?.signature).toContain(
-        'GateEscalation@done-gate-tests-failed',
-      );
-    });
+  it('refuses symlinked ledger targets, preserves native runtime frames, and redacts secrets', () => {
+    const outsideVictim = nodePath.join(directory, 'victim.txt');
+    writeFileSync(outsideVictim, 'UNTOUCHED\n', 'utf8');
+    const symlinkProject = nodePath.join(directory, 'symlink-project');
+    mkdirSync(nodePath.join(symlinkProject, '.safeword'), { recursive: true });
+    symlinkSync(outsideVictim, nodePath.join(symlinkProject, '.safeword', 'retros.jsonl'));
 
-    it('is suppressed when selfReport.capture is false', () => {
-      mkdirSync(nodePath.join(projectDirectory, '.safeword'), { recursive: true });
-      writeFileSync(
-        nodePath.join(projectDirectory, '.safeword', 'config.json'),
-        JSON.stringify({ selfReport: { capture: false } }),
-      );
-      captureGateEscalation(projectDirectory, 's', 'loc');
-      expect(readReports(projectDirectory)).toHaveLength(0);
+    expect(
+      recordRetroEntry(symlinkProject, {
+        source: 'agent',
+        type: 'bug',
+        component: 'cli',
+        summary: 'Must refuse symlink',
+      }),
+    ).toBeUndefined();
+    expect(readRetroRecords(symlinkProject)).toEqual([]);
+    expect(clearRetroRecords(symlinkProject)).toBe(false);
+    expect(readFileSync(outsideVictim, 'utf8')).toBe('UNTOUCHED\n');
+
+    const nativeStack = [
+      'Error: boom at /Users/alice/.secret',
+      '    at gate (/Users/alice/.claude/plugins/cache/safeword/0.82.0/runtime/hooks/pre-tool-quality.ts:10:3)',
+    ].join('\n');
+    expect(sanitizeInternalStack(nativeStack)).toBe('runtime/hooks/pre-tool-quality.ts:10:3)');
+
+    const fakeGithub = `ghp_${'A1b2C3d4'.repeat(5)}`;
+    const fakeSk = `sk-live-${'9z8y7x6w'.repeat(4)}`;
+    recordRetroEntry(directory, {
+      source: 'agent',
+      type: 'rough-edge',
+      component: 'review',
+      summary: `Key ${fakeSk} and api_key=myCustomSecret999 failed`,
+      evidence: `Bearer ${fakeGithub} https://admin:superSecretPass@example.com/hook`,
     });
+    const rawLedger = readFileSync(resolveRetrosPath(directory), 'utf8');
+    expect(rawLedger).not.toContain(fakeGithub);
+    expect(rawLedger).not.toContain(fakeSk);
+    expect(rawLedger).not.toContain('myCustomSecret999');
+    expect(rawLedger).not.toContain('superSecretPass');
+    expect(rawLedger).toContain('api_key=[REDACTED]');
+    expect(rawLedger).toContain('https://[REDACTED]@example.com/hook');
   });
 
-  // #1936 — the dispatch and nudge stay cause-neutral because retro's extractor
-  // mines them (#1900), so this signal is the only thing that keeps a genuine
-  // filing fault visible. It must NOT fire for the ordinary no-credential lane;
-  // a signal that fires on normal operation reports nothing.
-  describe('captureRetroFilingFault (#1936)', () => {
-    it('records a RetroFilingFault signal attributed to the retro run', () => {
-      captureRetroFilingFault(projectDirectory, 's');
-      const records = readReports(projectDirectory);
-      expect(records).toHaveLength(1);
-      expect(records[0]?.errorClass).toBe('RetroFilingFault');
-      expect(records[0]?.source).toBe('retro-run');
-      expect(summarizeReports(records)[0]?.signature).toContain('RetroFilingFault');
-    });
+  it('enforces the 2 MiB ledger size cap so runaway crashes never exhaust disk', () => {
+    const ledgerPath = resolveRetrosPath(directory);
+    writeFileSync(ledgerPath, 'x'.repeat(MAX_RETRO_LEDGER_BYTES), { mode: 0o600 });
 
-    it('is suppressed when selfReport.capture is false', () => {
-      mkdirSync(nodePath.join(projectDirectory, '.safeword'), { recursive: true });
-      writeFileSync(
-        nodePath.join(projectDirectory, '.safeword', 'config.json'),
-        JSON.stringify({ selfReport: { capture: false } }),
-      );
-      captureRetroFilingFault(projectDirectory, 's');
-      expect(readReports(projectDirectory)).toHaveLength(0);
-    });
-  });
-
-  describe('readSelfReportConfig (#353)', () => {
-    function writeConfig(value: unknown): void {
-      mkdirSync(nodePath.join(projectDirectory, '.safeword'), { recursive: true });
-      writeFileSync(
-        nodePath.join(projectDirectory, '.safeword', 'config.json'),
-        JSON.stringify(value),
-      );
-    }
-
-    it('captures and allows out-of-band retro extraction by default, but posts nothing publicly until opted in', () => {
-      expect(readSelfReportConfig(projectDirectory)).toEqual({
-        capture: true,
-        surface: true,
-        file: false,
-      });
-    });
-
-    it('turns public posting on only for an explicit true', () => {
-      writeConfig({ selfReport: { file: true } });
-      expect(readSelfReportConfig(projectDirectory).file).toBe(true);
-      writeConfig({ selfReport: { file: 'true' } });
-      expect(readSelfReportConfig(projectDirectory).file).toBe(false);
-    });
-
-    it('reads explicit booleans and ignores non-booleans', () => {
-      writeConfig({ selfReport: { file: false, surface: false, capture: 'yes' } });
-      expect(readSelfReportConfig(projectDirectory)).toEqual({
-        capture: true, // 'yes' is not a boolean → default (on)
-        surface: false,
-        file: false,
-      });
-    });
-
-    it('keeps public posting off on malformed config', () => {
-      mkdirSync(nodePath.join(projectDirectory, '.safeword'), { recursive: true });
-      writeFileSync(nodePath.join(projectDirectory, '.safeword', 'config.json'), 'not json');
-      expect(readSelfReportConfig(projectDirectory).file).toBe(false);
-    });
-  });
-
-  describe('spool cap (#353)', () => {
-    it('caps the spool so a crash-loop cannot grow it without bound', () => {
-      for (let i = 0; i < 250; i++) {
-        recordSignal(
-          projectDirectory,
-          'loop',
-          { source: 'post-tool-quality', errorClass: 'E' },
-          '1',
-        );
-      }
-      expect(readSessionReports(projectDirectory, 'loop').length).toBeLessThanOrEqual(200);
-    });
+    expect(
+      recordRetroEntry(directory, {
+        source: 'auto',
+        type: 'bug',
+        component: 'runaway-hook',
+        summary: 'Blocked once ledger reaches cap',
+      }),
+    ).toBeUndefined();
   });
 });

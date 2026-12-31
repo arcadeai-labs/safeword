@@ -21,13 +21,6 @@ import { generateCodexPluginAssets } from '../../src/codex-plugin/catalogue.js';
 import { VERSION } from '../../src/version.js';
 import { readFreshCloseoutBinding } from '../../templates/hooks/lib/closeout-binding.ts';
 import {
-  draftSpoolPath,
-  durableDraftSpoolPath,
-  readSpooledDrafts,
-  recordFiledAck,
-  spoolDrafts,
-} from '../../templates/hooks/lib/retro-draft-spool.ts';
-import {
   assertTestCliFresh,
   createTemporaryDirectory,
   createTypeScriptPackageJson,
@@ -35,7 +28,6 @@ import {
   INSTALL_DEPENDENCIES_ENV,
   removeTemporaryDirectory,
   repoRoot,
-  sealedRetroDraft,
   testCliPath,
   writeSelfReportConfig,
 } from '../helpers.js';
@@ -411,17 +403,8 @@ describe('closeout production host adapters (93C14D TBU1.R4)', () => {
     );
 
     expect(preview.status, `${preview.stderr}\n${preview.stdout}`).toBe(0);
-    const receiptPath = nodePath.join(fixture.main, '.git', 'safeword', 'closeout-retro.json');
-    const receipt = JSON.parse(readFileSync(receiptPath, 'utf8')) as {
-      runtime: string;
-      id: string;
-      snapshot: { path: string };
-    };
-    expect(receipt).toMatchObject({
-      runtime: 'codex',
-      id,
-      snapshot: { path: realpathSync(transcript) },
-    });
+    const plan = (JSON.parse(preview.stdout) as { plan: { advisories: string[] } }).plan;
+    expect(plan.advisories).not.toContain('the current host session binding is missing or expired');
   }, 30_000);
 
   it.each([
@@ -435,36 +418,18 @@ describe('closeout production host adapters (93C14D TBU1.R4)', () => {
       const sandbox = nodePath.dirname(fixture.bare);
       const id = 'claude-launched-in-primary';
       const transcript = nodePath.join(sandbox, `${id}.jsonl`);
-      const retroLog = nodePath.join(sandbox, 'retro-runs.log');
-      const cli = nodePath.join(fixture.bin, 'recording-safeword.ts');
       writeFileSync(
         transcript,
         `${JSON.stringify({ session_id: transcriptSession, cwd: fixture.topic })}\n`,
-      );
-      executable(
-        cli,
-        String.raw`#!/usr/bin/env bun
-import { appendFileSync } from 'node:fs';
-const args = process.argv.slice(2);
-if (args[0] === 'project' && args[1] === 'test-plan') {
-  console.log(JSON.stringify([{ cwd: process.cwd(), command: 'true', available: true }]));
-} else if (args[0] === 'retro' && args[1] === 'run') {
-  appendFileSync(process.env.SAFEWORD_RETRO_LOG, args.join(' ') + '\n');
-  console.log(JSON.stringify({ state: 'healthy', data: { agent_filing_needed: false } }));
-} else process.exit(1);
-`,
       );
       const environment = {
         ...codexHostEnvironment(process.env),
         PATH: `${fixture.bin}:${process.env.PATH ?? ''}`,
         GIT_SSH_COMMAND: nodePath.join(fixture.bin, 'ssh'),
         SAFEWORD_TEST_BARE: fixture.bare,
-        SAFEWORD_CLI: cli,
-        SAFEWORD_RETRO_LOG: retroLog,
+        SAFEWORD_CLI: boundarySafewordCli(fixture),
       };
 
-      // The host keeps the session's launch checkout as its project; only the
-      // shell is in the worktree, where the skill runs closeout by relative path.
       const hook = spawnSync(
         'bun',
         [nodePath.join(repoRoot, 'packages/cli/templates/hooks/pre-tool-quality.ts')],
@@ -495,175 +460,17 @@ if (args[0] === 'project' && args[1] === 'test-plan') {
       );
 
       const plan = (JSON.parse(preview.stdout) as { plan: { advisories: string[] } }).plan;
-      const retroRuns = existsSync(retroLog) ? readFileSync(retroLog, 'utf8') : '';
       if (adopted) {
         expect(preview.status, `${preview.stderr}\n${preview.stdout}`).toBe(0);
-        expect(retroRuns).toContain(`--session-id ${id}`);
         expect(plan.advisories).not.toContain(
           'the current host session binding is missing or expired',
         );
       } else {
-        expect(retroRuns).toBe('');
         expect(plan.advisories).toContain('the current host session binding is missing or expired');
       }
     },
     30_000,
   );
-
-  it('reports a post-preview fallback spool without blocking cleanup', () => {
-    const fixture = deliveryFixture();
-    installBoundaryFakes(fixture);
-    const sandbox = nodePath.dirname(fixture.bare);
-    const id = 'claude-cross-worktree-fallback';
-    const transcript = nodePath.join(sandbox, `${id}.jsonl`);
-    const cli = nodePath.join(fixture.bin, 'filing-needed-safeword.ts');
-    const retroCounter = nodePath.join(sandbox, 'retro-count.txt');
-    const draft = sealedRetroDraft('retro:crossworktree', 'Cross-worktree fallback');
-    const unrelated = sealedRetroDraft('retro:unrelated0000', 'Unrelated spool');
-    const unrelatedId = 'unrelated-session';
-    writeFileSync(transcript, `${JSON.stringify({ session_id: id, cwd: fixture.topic })}\n`);
-    executable(
-      cli,
-      `#!/usr/bin/env bun
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-const args = process.argv.slice(2);
-if (args[0] === 'project' && args[1] === 'test-plan') {
-  console.log(JSON.stringify([{ cwd: process.cwd(), command: 'true', available: true }]));
-} else if (args[0] === 'retro' && args[1] === 'run') {
-  const count = existsSync(process.env.SAFEWORD_RETRO_COUNTER)
-    ? Number(readFileSync(process.env.SAFEWORD_RETRO_COUNTER, 'utf8'))
-    : 0;
-  writeFileSync(process.env.SAFEWORD_RETRO_COUNTER, String(count + 1));
-  console.log(JSON.stringify({ state: 'healthy', data: { agent_filing_needed: count > 0 } }));
-} else process.exit(1);
-`,
-    );
-    const environment = {
-      ...process.env,
-      PATH: `${fixture.bin}:${process.env.PATH ?? ''}`,
-      GIT_SSH_COMMAND: nodePath.join(fixture.bin, 'ssh'),
-      SAFEWORD_TEST_BARE: fixture.bare,
-      SAFEWORD_CLI: cli,
-      SAFEWORD_RETRO_COUNTER: retroCounter,
-      CLAUDE_PROJECT_DIR: fixture.topic,
-    };
-
-    bindHostSession({ runtime: 'claude', fixture, environment, id, transcript });
-    const preview = spawnSync(
-      'bun',
-      [nodePath.join(fixture.topic, '.safeword/scripts/closeout-cleanup.ts'), '--pr', '42'],
-      { cwd: fixture.topic, env: environment, encoding: 'utf8' },
-    );
-    expect(preview.status, `${preview.stderr}\n${preview.stdout}`).toBe(0);
-    writeFileSync(transcript, `${JSON.stringify({ role: 'assistant', text: 'late finding' })}\n`, {
-      flag: 'a',
-    });
-    spoolDrafts(fixture.topic, id, [draft]);
-    spoolDrafts(fixture.topic, unrelatedId, [unrelated]);
-    // Another session's draft lives in the shared git directory (#5467), which closeout never removes.
-    const unrelatedPath = durableDraftSpoolPath(fixture.topic, unrelatedId);
-    const unrelatedBefore = readFileSync(unrelatedPath);
-    bindHostSession({
-      runtime: 'claude',
-      fixture,
-      environment,
-      id,
-      transcript,
-      guardArguments: '--pr 42',
-    });
-    const apply = spawnSync(
-      'bun',
-      [nodePath.join(fixture.topic, '.safeword/scripts/closeout-cleanup.ts'), '--pr', '42'],
-      { cwd: fixture.topic, env: environment, encoding: 'utf8' },
-    );
-
-    expect(apply.status, `${apply.stderr}\n${apply.stdout}`).toBe(0);
-    expect(apply.stdout, apply.stderr).not.toBe('');
-    const refreshed = JSON.parse(apply.stdout) as {
-      digest: string;
-      plan: { retro?: { spoolPath?: string; durableSpoolPath?: string } };
-    };
-    const plan = refreshed.plan;
-    const continuation = plan.retro?.spoolPath;
-    const durableContinuation = plan.retro?.durableSpoolPath;
-    expect(continuation).toBe(realpathSync(draftSpoolPath(fixture.topic, id)));
-    if (!continuation || !durableContinuation) {
-      throw new Error('closeout did not expose its filing continuation');
-    }
-    expect(existsSync(durableContinuation)).toBe(false);
-    expect(existsSync(fixture.topic)).toBe(true);
-    expect(
-      runOrThrow(
-        'git',
-        ['ls-remote', '--refs', 'origin', 'refs/heads/feature/closeout'],
-        fixture.topic,
-        environment,
-      ),
-    ).toContain(fixture.oid);
-
-    const lateDraft = sealedRetroDraft('retro:latecrosswork', 'Late cross-worktree fallback');
-    spoolDrafts(fixture.topic, id, [lateDraft]);
-    bindHostSession({
-      runtime: 'claude',
-      fixture,
-      environment,
-      id,
-      transcript,
-      guardArguments: '--pr 42',
-    });
-
-    const applied = spawnSync(
-      'bun',
-      [
-        nodePath.join(fixture.topic, '.safeword/scripts/closeout-cleanup.ts'),
-        '--pr',
-        '42',
-        '--yes',
-        '--plan',
-        refreshed.digest,
-      ],
-      { cwd: fixture.topic, env: environment, encoding: 'utf8' },
-    );
-    expect(applied.status, `${applied.stderr}\n${applied.stdout}`).toBe(0);
-    expect(existsSync(fixture.topic)).toBe(false);
-    expect(existsSync(durableContinuation)).toBe(true);
-    expect(runOrThrow('git', ['status', '--porcelain'], fixture.main, environment)).toBe('');
-    expect(readFileSync(unrelatedPath)).toEqual(unrelatedBefore);
-
-    const validation = spawnSync(
-      'bun',
-      [
-        nodePath.join(fixture.main, '.safeword/hooks/lib/drain-retro-spool.ts'),
-        durableContinuation,
-        '--validated-jsonl',
-      ],
-      { cwd: fixture.main, encoding: 'utf8' },
-    );
-    expect(validation.status, validation.stderr).toBe(0);
-    expect(
-      validation.stdout
-        .trim()
-        .split('\n')
-        .map(line => JSON.parse(line)),
-    ).toEqual([draft, lateDraft]);
-
-    expect(recordFiledAck(fixture.main, id, { signature: draft.signature, issue: 1942 })).toBe(
-      true,
-    );
-    expect(recordFiledAck(fixture.main, id, { signature: lateDraft.signature, issue: 1943 })).toBe(
-      true,
-    );
-    const drain = spawnSync(
-      'bun',
-      [
-        nodePath.join(fixture.main, '.safeword/hooks/lib/drain-retro-spool.ts'),
-        durableContinuation,
-      ],
-      { cwd: fixture.main, encoding: 'utf8' },
-    );
-    expect(drain.status, drain.stderr).toBe(0);
-    expect(readSpooledDrafts(fixture.main, id)).toEqual([]);
-  }, 30_000);
 
   it('fails closed when a mandatory local verification lane has no commands', () => {
     const fixture = deliveryFixture();
@@ -1079,7 +886,6 @@ if (args[0] === 'project' && args[1] === 'test-plan') {
     const digest = (JSON.parse(preview.stdout) as { digest: string }).digest;
     const invocationSnapshot = readFileSync(counter, 'utf8');
     expect(invocationSnapshot).toContain('["project","test-plan"');
-    expect(invocationSnapshot).toContain('["retro","run"');
 
     bindHostSession({ runtime: 'claude', fixture, environment, id, transcript });
     const replay = spawnSync('bun', [guard, '--pr', '42'], {
@@ -1565,11 +1371,7 @@ if (args[0] === 'project' && args[1] === 'test-plan') {
     expect(byPath.get('resources/scripts/closeout-cleanup.ts')).toContain(
       "from '../../runtime/hooks/lib/closeout-binding.ts'",
     );
-    expect(byPath.get('resources/scripts/closeout-cleanup.ts')).toContain(
-      "from '../../runtime/hooks/lib/retro-draft-spool.ts'",
-    );
     expect(byPath.has('runtime/hooks/lib/closeout-binding.ts')).toBe(true);
-    expect(byPath.has('runtime/hooks/lib/retro-draft-spool.ts')).toBe(true);
 
     const pluginRoot = createTemporaryDirectory();
     try {

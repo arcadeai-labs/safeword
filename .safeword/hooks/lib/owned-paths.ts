@@ -11,7 +11,6 @@ export const SAFEWORD_PATHS: readonly string[] = [
   '.github/',
   '.gitignore',
   '.golangci.yml',
-  '.husky/',
   '.importlinter',
   '.jscpd.json',
   '.markdownlint-cli2.jsonc',

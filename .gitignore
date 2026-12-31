@@ -69,10 +69,10 @@ node_modules/
 **/architecture.generated.md
 .safeword/.update-cache.json
 .safeword/config.local.json
+.safeword/retros.jsonl
 .safeword/retro-attempts/
 .safeword/retro-drafts/
 .safeword/self-reports/
-.safeword/boundary-audit.jsonl
 .safeword/claude-plugin/
 .safeword/state/reviews/
 .safeword/state/conformance-runs-v1/

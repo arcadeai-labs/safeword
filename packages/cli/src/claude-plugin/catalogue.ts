@@ -119,7 +119,6 @@ function adaptClaudeSkill(content: string): string {
         () => '`bun "${CLAUDE_PLUGIN_ROOT}/runtime/cli.js" ticket split ',
       )
       .replaceAll('`/verify`', '`/safeword:verify`')
-      .replaceAll('`/retro-filer`', '`/safeword:retro-filer`')
       .replaceAll(
         '!`PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}" && ',
         '!`',

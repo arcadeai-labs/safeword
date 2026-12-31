@@ -81,11 +81,6 @@ import {
   ReconcileExecutionError,
   type ReconcileResult,
 } from '../reconcile.js';
-import {
-  ensurePublicRetroProjectConfig,
-  publicRetroConfigNeedsUpdate,
-  validatePublicRetroProjectConfig,
-} from '../retro/public-config.js';
 import type { SafewordSchema } from '../schema.js';
 import { PLANNING_CONTRACT_TEMPLATE_PATHS } from '../schema.js';
 import { createProjectContext } from '../utils/context.js';
@@ -241,7 +236,6 @@ function configNeedsCompatibilityUpdate(
 ): boolean {
   try {
     if (installAgentsNeedUpdate(cwd, installAgents)) return true;
-    if (publicRetroConfigNeedsUpdate(cwd)) return true;
     // Creating the manifest can introduce a language pack during reconciliation.
     if (packageJsonMissing) return true;
     if (getMissingPacks(cwd).length > 0) return true;
@@ -534,7 +528,7 @@ export async function createSetupPlan(
     configNeedsCompatibilityUpdate(cwd, packageJsonMissing, options.installAgents)
       ? [plannedFileEffect(cwd, '.safeword/config.json')]
       : []),
-    ...(publicRetroConfigNeedsUpdate(cwd)
+    ...(configNeedsCompatibilityUpdate(cwd, packageJsonMissing, options.installAgents)
       ? [{ kind: 'update' as const, target: '.safeword/config.json' }]
       : []),
     ...plannedOwnershipRecordEffects(cwd, schema, reconciliationEffects.packages),
@@ -681,7 +675,6 @@ export async function convergeSetup(
 ): Promise<CliResult> {
   let packageJsonWasMissing: boolean;
   try {
-    validatePublicRetroProjectConfig(cwd);
     packageJsonWasMissing = packageJsonNeedsCreation(cwd);
   } catch (error) {
     return setupFailure(error, {});
@@ -1207,7 +1200,6 @@ function applyCompatibilityMigrations(
     stripDeadConfigVersion(nodePath.join(cwd, '.safeword')),
   );
   observeFileStage(cwd, ['.safeword/config.json'], completedEffects, () => {
-    ensurePublicRetroProjectConfig(cwd);
     rememberProjectInstallAgents(cwd, installAgents);
   });
 }

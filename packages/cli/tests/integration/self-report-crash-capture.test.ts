@@ -52,13 +52,13 @@ describe('installCrashCapture (QYYC5Y)', () => {
 
     const records = readReports(directory);
     expect(records).toHaveLength(1);
-    expect(records[0]?.source).toBe('crashy-hook');
-    expect(records[0]?.errorClass).toBe('TypeError');
+    expect(records[0]?.component).toBe('crashy-hook');
+    expect(records[0]?.summary).toContain('TypeError');
     // The error message ("kaboom") is never stored, and the fixture's own frame
     // (outside safeword) is dropped — a real hook crash retains its safeword
-    // frames; this throwaway fixture has none, so frames are absent here.
+    // frames; this throwaway fixture has none, so evidence is absent here.
     expect(JSON.stringify(records[0])).not.toContain('kaboom');
-    expect(records[0]?.frames).toBeUndefined();
+    expect(records[0]?.evidence).toBeUndefined();
   });
 
   it('attributes the crash to the explicitly-passed agent (cursor/codex hooks)', () => {
@@ -82,7 +82,7 @@ describe('installCrashCapture (QYYC5Y)', () => {
     const records = readReports(directory);
     expect(records).toHaveLength(1);
     expect(records[0]?.agent).toBe('cursor');
-    expect(records[0]?.source).toBe('cursor-after-file-edit');
+    expect(records[0]?.component).toBe('cursor-after-file-edit');
   });
 
   it('records a crash in the project the hook resolved to, once it knows it (#5467)', () => {

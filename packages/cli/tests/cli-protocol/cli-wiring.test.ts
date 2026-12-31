@@ -9,9 +9,9 @@ import {
 } from '../helpers/fake-codex-runtime.js';
 
 describe('predictable CLI wiring', () => {
-  it.each([['retro-relay-retry'], ['retro-relay-discard', '00000000-0000-4000-8000-000000002251']])(
-    'renders %s through the public machine envelope',
-    async (...command) => {
+  it.each([[['retro', 'list']], [['retro', 'clear']]])(
+    'renders %j through the public machine envelope',
+    async command => {
       const directory = createTemporaryDirectory();
       const result = await runCli([
         ...command,
@@ -31,7 +31,7 @@ describe('predictable CLI wiring', () => {
         data?: { command?: string };
       };
       expect(envelope.schema_version).toBe(1);
-      expect(envelope.data?.command).toBe(command[0]);
+      expect(envelope.data?.command).toBe(command.join(' '));
       expect(['healthy', 'action_required']).toContain(envelope.state);
     },
   );

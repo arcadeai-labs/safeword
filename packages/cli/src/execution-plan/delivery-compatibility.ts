@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
-import { redactKnownSecrets, scrubSecrets } from '../retro/egress.js';
 import type { ExecutionPlanDeliveryDefinition } from '../review/contract.js';
 
 const MAX_COMPATIBILITY_DIFF_BYTES = 256 * 1024;
@@ -51,9 +50,18 @@ function git(projectRoot: string, args: readonly string[]) {
   });
 }
 
-async function containsDetectedSecret(value: string): Promise<boolean> {
-  const providerRedacted = await redactKnownSecrets(value);
-  return providerRedacted !== value || scrubSecrets(providerRedacted) !== providerRedacted;
+const DETECTED_SECRET_PATTERNS: readonly RegExp[] = [
+  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/u,
+  /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,}\b/u,
+  /\bgithub_pat_\w{40,}\b/u,
+  /\bsk-[\w-]{20,}\b/u,
+  /\bAKIA[0-9A-Z]{16}\b/u,
+  /\bxox[baprs]-[A-Za-z0-9-]{20,}\b/u,
+  /\bBearer\s+[\w.~+/=-]{20,}\b/u,
+];
+
+function containsDetectedSecret(value: string): boolean {
+  return DETECTED_SECRET_PATTERNS.some(pattern => pattern.test(value));
 }
 
 function diffExclusions(
@@ -121,7 +129,7 @@ function renderRequest(input: {
 }
 
 /** Build the exact ignored packet that an independent compatibility review judges. */
-export async function createDeliveryCompatibilityRequest(input: {
+export function createDeliveryCompatibilityRequest(input: {
   readonly projectRoot: string;
   readonly executionPlanPath: string;
   readonly reviewLedgerPath: string;
@@ -141,11 +149,11 @@ export async function createDeliveryCompatibilityRequest(input: {
     input.reviewLedgerPath,
   );
   if (exclusions === undefined) {
-    return {
+    return Promise.resolve({
       ok: false,
       code: 'compatibility_diff_unavailable',
       message: 'Safeword could not contain the compatibility diff to this project.',
-    };
+    });
   }
   const ancestor = git(input.projectRoot, [
     'merge-base',
@@ -154,11 +162,11 @@ export async function createDeliveryCompatibilityRequest(input: {
     input.reviewedRevision,
   ]);
   if (ancestor.status !== 0) {
-    return {
+    return Promise.resolve({
       ok: false,
       code: 'compatibility_review_stale',
       message: 'The producing revision is not an ancestor of the reviewed revision.',
-    };
+    });
   }
   const range = [input.producingRevision, input.reviewedRevision] as const;
   const pathspec = ['--', '.', ...exclusions];
@@ -178,18 +186,18 @@ export async function createDeliveryCompatibilityRequest(input: {
     rendered.stdout === '' ||
     Buffer.byteLength(rendered.stdout) > MAX_COMPATIBILITY_DIFF_BYTES
   ) {
-    return {
+    return Promise.resolve({
       ok: false,
       code: 'compatibility_diff_unavailable',
       message: 'The complete compatibility diff is empty, binary, unavailable, or too large.',
-    };
+    });
   }
-  if (await containsDetectedSecret(`${input.reason}\n${rendered.stdout}`)) {
-    return {
+  if (containsDetectedSecret(`${input.reason}\n${rendered.stdout}`)) {
+    return Promise.resolve({
       ok: false,
       code: 'compatibility_sensitive_content',
       message: 'The compatibility request contains content that matches a secret detector.',
-    };
+    });
   }
   const reasonDigest = sha256(input.reason);
   const request = renderRequest({ ...input, reasonDigest, diff: rendered.stdout });
@@ -198,12 +206,12 @@ export async function createDeliveryCompatibilityRequest(input: {
   const path = nodePath.join(directory, `delivery-compatibility-${requestDigest}.md`);
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   writeFileSync(path, request, { mode: 0o600 });
-  return {
+  return Promise.resolve({
     ok: true,
     path,
     relativePath: nodePath.relative(input.projectRoot, path),
     requestDigest,
     reasonDigest,
     reviewedRevision: input.reviewedRevision,
-  };
+  });
 }

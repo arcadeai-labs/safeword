@@ -69,8 +69,8 @@ describe('CLI crash capture (5XXQQZ / #720)', () => {
 
     const records = readReports(directory);
     expect(records).toHaveLength(1);
-    expect(records[0]?.source).toBe('doctor');
-    expect(records[0]?.errorClass).toBe('TypeError');
+    expect(records[0]?.component).toBe('cli:doctor');
+    expect(records[0]?.summary).toContain('TypeError');
     // ...but the raw message never reaches the sanitized spool.
     expect(JSON.stringify(records[0])).not.toContain('kaboom');
     expect(JSON.stringify(records[0])).not.toContain('/home/secret');
@@ -95,8 +95,8 @@ describe('CLI crash capture (5XXQQZ / #720)', () => {
     expect(result.status).toBe(1);
     const records = readReports(directory);
     expect(records).toHaveLength(1);
-    expect(records[0]?.source).toBe('status');
-    expect(records[0]?.errorClass).toBe('RangeError');
+    expect(records[0]?.component).toBe('cli:status');
+    expect(records[0]?.summary).toContain('RangeError');
     expect(JSON.stringify(records[0])).not.toContain('kaboom');
   });
 

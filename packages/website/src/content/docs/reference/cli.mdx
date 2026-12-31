@@ -38,9 +38,7 @@ canonical commands below.
 | `project audit-scope`                   | observe     | Print the packaged audit scope shell contract                                                                                                     |
 | `project record-skill-invocation`       | mutate      | Record current-run workflow proof                                                                                                                 |
 | `project runtime`                       | destructive | Run an allowlisted packaged helper with the helper arguments after --                                                                             |
-| `project retro-drain`                   | mutate      | Drain acknowledged retro drafts from a spool                                                                                                      |
 | `project review-knowledge`              | observe     | Resolve the principles, personas, and surfaces sources for a review                                                                               |
-| `project public-retros`                 | mutate      | Turn silent public retrospective collection on or off                                                                                             |
 | `project namespace-root`                | observe     | Print the resolved project-knowledge namespace root                                                                                               |
 | `codex migrate`                         | destructive | Deactivate proven legacy Codex hooks after creating a recovery backup                                                                             |
 | `codex bootstrap`                       | observe     | Report legacy Codex startup hook status without installing                                                                                        |
@@ -76,11 +74,9 @@ canonical commands below.
 | `review-pr invalidate`                  | mutate      | Remove an obsolete advisory route                                                                                                                 |
 | `review-pr readiness`                   | mutate      | Publish readiness; verdict is in data.outcome                                                                                                     |
 | `review-pr publish`                     | mutate      | Publish a validated advisory result                                                                                                               |
-| `retro run`                             | mutate      | Extract and file session findings                                                                                                                 |
-| `retro signals`                         | observe     | Inspect locally captured runtime signals                                                                                                          |
-| `retro reconcile`                       | mutate      | Reconcile open retro findings                                                                                                                     |
-| `retro-relay-retry`                     | mutate      | List durable relay requests or rearm one dead letter without changing its identity                                                                |
-| `retro-relay-discard`                   | destructive | Permanently discard one poisoned relay identity and its source reservation                                                                        |
+| `retro list`                            | observe     | Inspect locally recorded Safeword friction findings                                                                                               |
+| `retro record`                          | mutate      | Record a local Safeword bug, rough-edge, or gap                                                                                                   |
+| `retro clear`                           | mutate      | Clear locally recorded Safeword friction findings                                                                                                 |
 | `capabilities`                          | observe     | Describe the public machine interface                                                                                                             |
 
 {/* safeword:generated-cli-commands:end */}

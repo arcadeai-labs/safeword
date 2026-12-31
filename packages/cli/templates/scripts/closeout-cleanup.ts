@@ -3,11 +3,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import {
-  appendFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
-  readdirSync,
   realpathSync,
   renameSync,
   statSync,
@@ -16,19 +14,8 @@ import {
 } from 'node:fs';
 import nodePath from 'node:path';
 
-import {
-  type CloseoutBinding,
-  readFreshCloseoutBinding,
-  resolveExactCodexTranscript,
-} from '../hooks/lib/closeout-binding.ts';
-import {
-  mergeSpoolFile,
-  readAcks,
-  readSpooledDrafts,
-  stageRetroSpool,
-} from '../hooks/lib/retro-draft-spool.ts';
+import { type CloseoutBinding, readFreshCloseoutBinding } from '../hooks/lib/closeout-binding.ts';
 import { resolveRunIdentity } from '../hooks/lib/run-identity.ts';
-import { readSelfReportConfig } from '../hooks/lib/self-report.ts';
 
 export const POST_MERGE_VERIFICATION_KINDS = ['verify', 'build', 'typecheck', 'bdd'] as const;
 export const VERIFICATION_COMMAND_TIMEOUT_MS = 60 * 60 * 1000;
@@ -841,21 +828,6 @@ function json<T>(result: ProcessResult): T | undefined {
   }
 }
 
-/**
- * Reads a safeword CLI result. The CLI writes its result to stdout when the
- * command succeeds and to stderr when it fails (state `failed`, exit 1), so a
- * failed run still carries its own diagnosis. Unlike `json`, which serves
- * external tools whose failures carry no structured result, this reads the
- * failure channel too.
- */
-function safewordResult<T>(result: ProcessResult): T | undefined {
-  try {
-    return JSON.parse(result.status === 0 ? result.stdout : result.stderr) as T;
-  } catch {
-    return undefined;
-  }
-}
-
 function resolveRepositoryRoot(cwd: string): string | undefined {
   const result = git(cwd, 'rev-parse', '--show-toplevel');
   return result.status === 0 ? result.stdout.trim() || undefined : undefined;
@@ -882,16 +854,6 @@ function runSafeword(
 ): ProcessResult {
   const [command, ...prefix] = safewordCliCommand(root);
   return run(command, [...prefix, ...arguments_], root, { env });
-}
-
-type SafewordRunner = (
-  root: string,
-  arguments_: string[],
-  env?: Record<string, string | undefined>,
-) => ProcessResult;
-
-export function retroAgentForRuntime(runtime: CloseoutBinding['runtime']): string {
-  return runtime;
 }
 
 interface TranscriptMetadata {
@@ -975,156 +937,6 @@ export function transcriptMatchesBinding(
   }
 }
 
-function resolveTranscript(binding: CloseoutBinding, root: string): string | undefined {
-  const candidate =
-    binding.transcriptPath ??
-    (binding.runtime === 'codex' ? resolveExactCodexTranscript(binding.id) : undefined);
-  return candidate && transcriptMatchesBinding(candidate, binding, root) ? candidate : undefined;
-}
-
-interface RetroFailureInput {
-  complete: boolean;
-  errorText: string;
-  processStatus: number;
-  agentFilingNeeded: boolean | undefined;
-  pendingDrafts: number;
-}
-
-export function classifyRetroFailure(
-  input: RetroFailureInput,
-): CloseoutObservation['retro']['failure'] {
-  if (input.complete) return undefined;
-  if (/extract/iu.test(input.errorText)) return 'extraction';
-  if (input.agentFilingNeeded === true || input.pendingDrafts > 0) return 'filing';
-  if (input.processStatus !== 0) return 'extraction';
-  return 'unknown';
-}
-
-const MAX_RETRO_EXTRACTION_WINDOWS = 3;
-
-export function runBoundRetro(
-  root: string,
-  binding: CloseoutBinding,
-  runner: SafewordRunner = runSafeword,
-): CloseoutObservation['retro'] {
-  return runBoundRetroWindows(root, binding, runner, MAX_RETRO_EXTRACTION_WINDOWS);
-}
-
-function runBoundRetroWindows(
-  root: string,
-  binding: CloseoutBinding,
-  runner: SafewordRunner,
-  windowsRemaining: number,
-): CloseoutObservation['retro'] {
-  const transcript = resolveTranscript(binding, root);
-  if (!transcript) return { bound: false, complete: false, pendingDrafts: 0, evidenceHash: '' };
-  const cached = readRetroReceipt(root, binding, transcript);
-  if (cached) {
-    const cachedObservation = retroObservationFromReceipt(root, binding, cached);
-    if (
-      !cachedObservation.complete ||
-      !hasMeaningfulTranscriptGrowth(transcript, cached.snapshot, binding.runtime)
-    ) {
-      return cachedObservation;
-    }
-  }
-  const snapshot = transcriptSnapshot(transcript);
-  const sealedPath = sealedTranscriptPath(root);
-  if (!sealedPath || !writePrivateTranscript(sealedPath, snapshot.content)) {
-    return {
-      bound: true,
-      complete: false,
-      pendingDrafts: 0,
-      evidenceHash: snapshot.digest,
-      failure: 'extraction',
-    };
-  }
-  let retro: ProcessResult;
-  try {
-    retro = runner(
-      root,
-      [
-        'retro',
-        'run',
-        '--json',
-        '--auto-extract',
-        '--transcript',
-        sealedPath,
-        '--session-id',
-        binding.id,
-        ...(cached ? ['--window-start', String(cached.snapshot.utf16Length)] : []),
-      ],
-      { SAFEWORD_RETRO_AGENT: retroAgentForRuntime(binding.runtime) },
-    );
-  } finally {
-    if (existsSync(sealedPath)) unlinkSync(sealedPath);
-  }
-  const result = safewordResult<{
-    state?: string;
-    data?: { agent_filing_needed?: boolean };
-    errors?: { message?: string }[];
-  }>(retro);
-  const pendingDraftRecords = draftsAwaitingFiling(root, binding.id);
-  const pendingDrafts = pendingDraftRecords.length;
-  const agentFilingNeeded = result?.data?.agent_filing_needed;
-  const successful =
-    retro.status === 0 &&
-    (result?.state === 'healthy' || result?.state === 'changed') &&
-    typeof agentFilingNeeded === 'boolean';
-  const transcriptAdvanced = hasMeaningfulTranscriptGrowth(
-    transcript,
-    snapshot.receipt,
-    binding.runtime,
-  );
-  const complete =
-    successful && agentFilingNeeded === false && pendingDrafts === 0 && !transcriptAdvanced;
-  // When a failed run's structured result was read from stderr, that stderr is
-  // the result itself: classify from its error messages alone, so a field name
-  // in the body can never pass for a description of what failed.
-  const failedWithResult = retro.status !== 0 && result !== undefined;
-  const errorText = [
-    result?.errors?.map(error => error.message ?? '').join('\n'),
-    failedWithResult ? undefined : retro.stderr,
-  ]
-    .filter(Boolean)
-    .join('\n');
-  const failure =
-    successful && agentFilingNeeded === false && pendingDrafts === 0 && transcriptAdvanced
-      ? 'growth'
-      : classifyRetroFailure({
-          complete,
-          errorText,
-          processStatus: retro.status,
-          agentFilingNeeded: result?.data?.agent_filing_needed,
-          pendingDrafts,
-        });
-  if (successful && (!agentFilingNeeded || pendingDrafts > 0)) {
-    writeRetroReceipt(root, {
-      runtime: binding.runtime,
-      id: binding.id,
-      projectRoot: realpathSync(binding.projectRoot),
-      snapshot: snapshot.receipt,
-      agentFilingNeeded,
-      pendingDrafts,
-      pendingDraftSignatures: pendingDraftRecords.map(draft => draft.signature),
-      recordedAt: new Date().toISOString(),
-    });
-  }
-  if (successful && agentFilingNeeded === false && pendingDrafts === 0 && transcriptAdvanced) {
-    if (windowsRemaining > 1) {
-      return runBoundRetroWindows(root, binding, runner, windowsRemaining - 1);
-    }
-  }
-  return {
-    bound: true,
-    complete,
-    pendingDrafts,
-    evidenceHash: snapshot.digest,
-    ...stagedSpool(root, binding.id, pendingDrafts),
-    ...(failure === undefined ? {} : { failure }),
-  };
-}
-
 interface TestPlanEntry {
   cwd: string;
   command: string;
@@ -1138,30 +950,6 @@ interface VerificationReceipt {
   version: 1;
   headOid: string;
   stateHash: string;
-  recordedAt: string;
-}
-
-interface TranscriptSnapshot {
-  path: string;
-  byteLength: number;
-  utf16Length: number;
-  digest: string;
-}
-
-interface SealedTranscriptSnapshot extends TranscriptSnapshot {
-  content: Buffer;
-  receipt: TranscriptSnapshot;
-}
-
-interface RetroReceipt {
-  version: 2;
-  runtime: CloseoutBinding['runtime'];
-  id: string;
-  projectRoot: string;
-  snapshot: TranscriptSnapshot;
-  agentFilingNeeded: boolean;
-  pendingDrafts: number;
-  pendingDraftSignatures: string[];
   recordedAt: string;
 }
 
@@ -1183,249 +971,6 @@ function verificationReceiptPath(root: string): string | undefined {
   return closeoutReceiptPath(root, 'closeout-verification.json');
 }
 
-function retroReceiptPath(root: string): string | undefined {
-  return closeoutReceiptPath(root, 'closeout-retro.json');
-}
-
-function transcriptSnapshot(path: string): SealedTranscriptSnapshot {
-  const content = readFileSync(path);
-  const lastNewline = content.lastIndexOf(0x0a);
-  const sealed = content.subarray(0, lastNewline + 1);
-  const receipt = {
-    path: realpathSync(path),
-    byteLength: sealed.byteLength,
-    utf16Length: sealed.toString('utf8').length,
-    digest: createHash('sha256').update(sealed).digest('hex'),
-  };
-  return {
-    ...receipt,
-    content: Buffer.from(sealed),
-    receipt,
-  };
-}
-
-function hasMeaningfulTranscriptGrowth(
-  path: string,
-  snapshot: TranscriptSnapshot,
-  runtime: CloseoutBinding['runtime'],
-): boolean {
-  const current = transcriptSnapshot(path);
-  if (current.byteLength <= snapshot.byteLength) return false;
-  // Claude and Cursor transcript records are not Codex lifecycle envelopes;
-  // conservatively re-extract any growth on those host-native formats.
-  if (runtime !== 'codex') return true;
-  const activeTurnId = codexTurnId(
-    current.content.subarray(0, snapshot.byteLength).toString('utf8'),
-  );
-  const appended = current.content.subarray(snapshot.byteLength).toString('utf8');
-  const records = codexRecords(appended);
-  if (!records) return true;
-  const sameTurnCommentary = new Set(
-    records.flatMap(record => {
-      const text = sameTurnMessageText(record, activeTurnId);
-      return text === undefined ? [] : [text];
-    }),
-  );
-  const commentaryEvents = new Set(
-    records.flatMap(record => {
-      const message =
-        record.type === 'event_msg' &&
-        record.payload?.type === 'agent_message' &&
-        record.payload.phase === 'commentary' &&
-        typeof record.payload.message === 'string'
-          ? record.payload.message
-          : undefined;
-      return message === undefined ? [] : [message];
-    }),
-  );
-  return records.some(record => {
-    const payloadType = typeof record.payload?.type === 'string' ? record.payload.type : '';
-    const toolLifecycle =
-      record.type === 'response_item' &&
-      [
-        'custom_tool_call',
-        'custom_tool_call_output',
-        'function_call',
-        'function_call_output',
-      ].includes(payloadType);
-    const sameTurnBookkeeping = isSameTurnBookkeeping(record, activeTurnId);
-    const hostLifecycle = record.type === 'event_msg' && record.payload?.type === 'token_count';
-    const sameTurnReasoningCompletion =
-      activeTurnId !== undefined &&
-      record.type === 'event_msg' &&
-      record.payload?.type === 'item_completed' &&
-      record.payload.turn_id === activeTurnId &&
-      record.payload.item?.type === 'Reasoning';
-    const tokenUsage = record.type === 'token_usage_record';
-    // Codex currently writes an event and canonical response with identical text.
-    // If that host invariant changes, fail closed and re-extract the unmatched record.
-    const commentary = sameTurnMessageText(record, activeTurnId);
-    const pairedCommentary = commentary !== undefined && commentaryEvents.has(commentary);
-    const duplicateCommentary =
-      record.type === 'event_msg' &&
-      record.payload?.type === 'agent_message' &&
-      record.payload.phase === 'commentary' &&
-      typeof record.payload.message === 'string' &&
-      sameTurnCommentary.has(record.payload.message);
-    return !(
-      toolLifecycle ||
-      sameTurnBookkeeping ||
-      hostLifecycle ||
-      sameTurnReasoningCompletion ||
-      tokenUsage ||
-      pairedCommentary ||
-      duplicateCommentary
-    );
-  });
-}
-
-interface CodexTranscriptRecord {
-  type?: unknown;
-  payload?: {
-    type?: unknown;
-    role?: unknown;
-    phase?: unknown;
-    message?: unknown;
-    content?: unknown;
-    turn_id?: unknown;
-    item?: { type?: unknown };
-    internal_chat_message_metadata_passthrough?: { turn_id?: unknown };
-  };
-}
-
-function codexRecords(content: string): CodexTranscriptRecord[] | undefined {
-  const records: CodexTranscriptRecord[] = [];
-  try {
-    for (const line of content.split('\n').filter(Boolean)) {
-      records.push(JSON.parse(line) as CodexTranscriptRecord);
-    }
-    return records;
-  } catch {
-    return undefined;
-  }
-}
-
-function isSameTurnBookkeeping(
-  record: CodexTranscriptRecord,
-  activeTurnId: string | undefined,
-): boolean {
-  const payload = record.payload;
-  if (
-    activeTurnId === undefined ||
-    record.type !== 'response_item' ||
-    payload?.internal_chat_message_metadata_passthrough?.turn_id !== activeTurnId
-  ) {
-    return false;
-  }
-  return (
-    payload.type === 'reasoning' || (payload.type === 'message' && payload.role === 'developer')
-  );
-}
-
-function sameTurnMessageText(
-  record: CodexTranscriptRecord,
-  activeTurnId: string | undefined,
-): string | undefined {
-  const payload = record.payload;
-  if (
-    activeTurnId === undefined ||
-    record.type !== 'response_item' ||
-    payload?.internal_chat_message_metadata_passthrough?.turn_id !== activeTurnId ||
-    payload?.type !== 'message' ||
-    payload.role !== 'assistant' ||
-    payload.phase !== 'commentary' ||
-    !Array.isArray(payload.content)
-  ) {
-    return undefined;
-  }
-  return payload.content
-    .flatMap(item => {
-      if (typeof item !== 'object' || item === null) return [];
-      const content = item as { type?: unknown; text?: unknown };
-      return content.type === 'output_text' && typeof content.text === 'string'
-        ? [content.text]
-        : [];
-    })
-    .join('');
-}
-
-function codexTurnId(content: string): string | undefined {
-  for (const line of content.split('\n').filter(Boolean).toReversed()) {
-    try {
-      const record = JSON.parse(line) as {
-        type?: unknown;
-        payload?: { internal_chat_message_metadata_passthrough?: { turn_id?: unknown } };
-      };
-      const turnId = record.payload?.internal_chat_message_metadata_passthrough?.turn_id;
-      if (record.type === 'response_item' && typeof turnId === 'string' && turnId.trim() !== '') {
-        return turnId;
-      }
-    } catch {
-      return undefined;
-    }
-  }
-  return undefined;
-}
-
-function snapshotStillMatches(snapshot: TranscriptSnapshot): boolean {
-  try {
-    const content = readFileSync(snapshot.path);
-    const prefix = content.subarray(0, snapshot.byteLength);
-    return (
-      content.byteLength >= snapshot.byteLength &&
-      prefix.toString('utf8').length === snapshot.utf16Length &&
-      createHash('sha256').update(prefix).digest('hex') === snapshot.digest
-    );
-  } catch {
-    return false;
-  }
-}
-
-function readRetroReceipt(
-  root: string,
-  binding: CloseoutBinding,
-  transcript: string,
-  now = new Date(),
-): RetroReceipt | undefined {
-  const path = retroReceiptPath(root);
-  if (!path || !existsSync(path)) return undefined;
-  try {
-    const receipt = JSON.parse(readFileSync(path, 'utf8')) as Partial<RetroReceipt>;
-    const recordedAt =
-      typeof receipt.recordedAt === 'string' ? Date.parse(receipt.recordedAt) : Number.NaN;
-    return receipt.version === 2 &&
-      receipt.runtime === binding.runtime &&
-      receipt.id === binding.id &&
-      typeof receipt.projectRoot === 'string' &&
-      receipt.projectRoot === realpathSync(binding.projectRoot) &&
-      typeof receipt.snapshot?.path === 'string' &&
-      receipt.snapshot?.path === realpathSync(transcript) &&
-      typeof receipt.snapshot.byteLength === 'number' &&
-      Number.isInteger(receipt.snapshot.byteLength) &&
-      receipt.snapshot.byteLength >= 0 &&
-      typeof receipt.snapshot.utf16Length === 'number' &&
-      Number.isInteger(receipt.snapshot.utf16Length) &&
-      receipt.snapshot.utf16Length >= 0 &&
-      typeof receipt.snapshot.digest === 'string' &&
-      typeof receipt.agentFilingNeeded === 'boolean' &&
-      Number.isInteger(receipt.pendingDrafts) &&
-      (receipt.pendingDrafts ?? -1) >= 0 &&
-      Array.isArray(receipt.pendingDraftSignatures) &&
-      receipt.pendingDraftSignatures.length === receipt.pendingDrafts &&
-      receipt.pendingDraftSignatures.every(
-        signature => typeof signature === 'string' && signature.length > 0,
-      ) &&
-      Number.isFinite(recordedAt) &&
-      recordedAt <= now.getTime() &&
-      now.getTime() - recordedAt <= VERIFICATION_RECEIPT_MAX_AGE_MS &&
-      snapshotStillMatches(receipt.snapshot)
-      ? (receipt as RetroReceipt)
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 function writePrivateReceipt(path: string | undefined, receipt: object): boolean {
   if (!path) return false;
   const temporaryPath = `${path}.${process.pid}.${randomUUID()}.tmp`;
@@ -1441,58 +986,6 @@ function writePrivateReceipt(path: string | undefined, receipt: object): boolean
     if (existsSync(temporaryPath)) unlinkSync(temporaryPath);
     return false;
   }
-}
-
-function sealedTranscriptPath(root: string): string | undefined {
-  const receipt = retroReceiptPath(root);
-  const directory = receipt
-    ? nodePath.dirname(receipt)
-    : nodePath.join(root, '.safeword', '.closeout');
-  return nodePath.join(directory, `closeout-transcript.${process.pid}.${randomUUID()}.jsonl`);
-}
-
-function writePrivateTranscript(path: string, content: Buffer): boolean {
-  try {
-    mkdirSync(nodePath.dirname(path), { recursive: true });
-    writeFileSync(path, content, { flag: 'wx', mode: 0o600 });
-    return true;
-  } catch {
-    if (existsSync(path)) unlinkSync(path);
-    return false;
-  }
-}
-
-function writeRetroReceipt(root: string, receipt: Omit<RetroReceipt, 'version'>): boolean {
-  return writePrivateReceipt(retroReceiptPath(root), { version: 2, ...receipt });
-}
-
-function retroObservationFromReceipt(
-  root: string,
-  binding: CloseoutBinding,
-  receipt: RetroReceipt,
-): CloseoutObservation['retro'] {
-  const sessionId = binding.id;
-  const pendingDrafts = draftsAwaitingFiling(root, sessionId).length;
-  const acknowledgedSignatures = new Set(readAcks(root, sessionId).map(ack => ack.signature));
-  const capturedDraftsAcknowledged =
-    receipt.pendingDraftSignatures.length > 0 &&
-    receipt.pendingDraftSignatures.every(signature => acknowledgedSignatures.has(signature)) &&
-    pendingDrafts === 0;
-  // A receipt from before the project turned posting off still lists drafts nobody will file.
-  const complete =
-    !readSelfReportConfig(root).file ||
-    (pendingDrafts === 0 &&
-      (receipt.pendingDraftSignatures.length > 0
-        ? capturedDraftsAcknowledged
-        : !receipt.agentFilingNeeded));
-  return {
-    bound: true,
-    complete,
-    pendingDrafts,
-    evidenceHash: receipt.snapshot.digest,
-    ...stagedSpool(root, sessionId, pendingDrafts),
-    failure: complete ? undefined : 'filing',
-  };
 }
 
 function readVerificationReceipt(
@@ -2015,23 +1508,6 @@ function observeMutableCleanupTargets(root: string, pr: string): MutableCleanupT
   };
 }
 
-export function retroForMergedPullRequest(
-  root: string,
-  binding: CloseoutBinding,
-  pullRequests: PullRequestIdentity[],
-  runRetro: typeof runBoundRetro = runBoundRetro,
-): CloseoutObservation['retro'] {
-  if (pullRequests.length !== 1 || pullRequests[0]?.state !== 'MERGED') {
-    return {
-      bound: true,
-      complete: false,
-      pendingDrafts: 0,
-      evidenceHash: 'pull-request-not-confirmed-merged',
-    };
-  }
-  return runRetro(root, binding);
-}
-
 async function observeCloseout(
   root: string,
   pr: string,
@@ -2046,6 +1522,10 @@ async function observeCloseout(
   const defaultBranch =
     json<{ defaultBranchRef?: { name?: string } }>(defaultBranchResult)?.defaultBranchRef?.name ??
     '';
+  const bound =
+    binding !== undefined &&
+    (binding.transcriptPath === undefined ||
+      transcriptMatchesBinding(binding.transcriptPath, binding, root));
   return {
     ...mutableTargets,
     defaultBranch,
@@ -2060,8 +1540,8 @@ async function observeCloseout(
             headOid: expectedOid,
             stateHash: unobservableWorkingStateHash(expectedOid),
           },
-    retro: binding
-      ? retroForMergedPullRequest(root, binding, mutableTargets.pullRequests)
+    retro: bound
+      ? { bound: true, complete: true, pendingDrafts: 0, evidenceHash: 'local-retro-ledger' }
       : { bound: false, complete: false, pendingDrafts: 0, evidenceHash: '' },
   };
 }
@@ -2090,68 +1570,6 @@ function reobserveCleanupTargets(
   };
 }
 
-/** Unfiled drafts, or none when the project has not opted in to filing them. */
-function draftsAwaitingFiling(
-  root: string,
-  sessionId: string,
-): ReturnType<typeof readSpooledDrafts> {
-  return readSelfReportConfig(root).file ? readSpooledDrafts(root, sessionId) : [];
-}
-
-/** The staged working copy to hand the filer, when drafts are pending and staging succeeded. */
-function stagedSpool(
-  root: string,
-  sessionId: string,
-  pendingDrafts: number,
-): { spoolPath?: string } {
-  if (pendingDrafts === 0) return {};
-  const staged = stageRetroSpool(root, sessionId);
-  return staged === undefined ? {} : { spoolPath: realpathSync(staged) };
-}
-
-function preserveRetroSpool(plan: CleanupPlan): string | undefined {
-  const removal = plan.operations.find(operation => operation.kind === 'remove-worktree');
-  if (!removal) return undefined;
-  const sourceDirectory = nodePath.join(removal.path, '.safeword/retro-drafts');
-  const targetDirectory = nodePath.join(removal.cwd, '.safeword/retro-drafts');
-  if (sourceDirectory === targetDirectory || !existsSync(sourceDirectory)) return undefined;
-  try {
-    const commonDirectory = git(removal.cwd, 'rev-parse', '--git-common-dir');
-    if (commonDirectory.status !== 0) return 'retrospective spool exclusion could not be resolved';
-    const excludePath = nodePath.join(
-      nodePath.resolve(removal.cwd, commonDirectory.stdout.trim()),
-      'info/exclude',
-    );
-    mkdirSync(nodePath.dirname(excludePath), { recursive: true });
-    const exclusion = '/.safeword/retro-drafts/';
-    const exclusions = existsSync(excludePath) ? readFileSync(excludePath, 'utf8') : '';
-    if (!exclusions.split('\n').includes(exclusion)) {
-      const separator = exclusions.length > 0 && !exclusions.endsWith('\n') ? '\n' : '';
-      appendFileSync(excludePath, `${separator}${exclusion}\n`);
-    }
-    mkdirSync(targetDirectory, { recursive: true });
-    for (const entry of readdirSync(sourceDirectory, { withFileTypes: true })) {
-      if (!entry.isFile()) continue;
-      const source = nodePath.join(sourceDirectory, entry.name);
-      const target = nodePath.join(targetDirectory, entry.name);
-      // Spools and ledgers merge, so records only this checkout holds survive.
-      if (entry.name.endsWith('.jsonl')) {
-        mergeSpoolFile(source, target);
-        continue;
-      }
-      const bytes = readFileSync(source);
-      if (!existsSync(target) || !readFileSync(target).equals(bytes)) {
-        const temporary = `${target}.${randomUUID()}.tmp`;
-        writeFileSync(temporary, bytes, { flag: 'wx', mode: 0o600 });
-        renameSync(temporary, target);
-      }
-    }
-    return undefined;
-  } catch (error) {
-    return `retrospective spool preservation failed: ${String(error)}`;
-  }
-}
-
 function argumentValue(name: string): string | undefined {
   const index = process.argv.indexOf(name);
   return index >= 0 ? process.argv[index + 1] : undefined;
@@ -2178,11 +1596,6 @@ if (import.meta.main) {
     process.exit(2);
   }
   const survivingRoot = plan.operations[0]?.cwd ?? root;
-  const spoolFailure = preserveRetroSpool(plan);
-  if (spoolFailure) {
-    console.error(`closeout blocked: ${spoolFailure}`);
-    process.exit(2);
-  }
   process.chdir(survivingRoot);
   let firstObservation = true;
   const result = applyCleanupPlan({

@@ -526,8 +526,6 @@ const claude = defineIntegrationAdapter({
             'synchronous',
           ],
           ['quality.stop', 'Stop', 'stop', 'reject_action', 'synchronous'],
-          ['retrospective.filing', 'Stop', 'stop', 'bounded_continuation', 'synchronous'],
-          ['retrospective.extract', 'Stop', 'stop', 'observe', 'background'],
         ] as const
       ).map(([behavior, event, trigger, guarantee, execution]) => ({
         behavior,
@@ -800,7 +798,7 @@ const codex = defineIntegrationAdapter({
           'readProjectTextFile',
         ],
         reason:
-          'Local native/legacy precedence and packaged-before-project continuation arbitration. Packaged codex/stop.ts orchestrates extraction through canonical retro trigger/child arguments; completion/architecture/filing facets retain their own guarantees.',
+          'Local native/legacy precedence and packaged-before-project continuation arbitration. Completion and architecture facets retain their own guarantees.',
       },
       event: 'Stop',
       trigger: 'stop',
@@ -819,11 +817,6 @@ const codex = defineIntegrationAdapter({
           behavior: 'architecture.done-advice',
           disposition: 'implementation',
           guarantee: 'observe',
-        },
-        {
-          behavior: 'retrospective.filing-decision',
-          disposition: 'implementation',
-          guarantee: 'bounded_continuation',
         },
       ],
     },
@@ -1199,12 +1192,7 @@ const cursor = defineIntegrationAdapter({
       id: 'cursor.stop',
       envelope: {
         owner: 'packages/cli/templates/hooks/cursor/stop.ts',
-        localPolicyScopes: [
-          '<module>',
-          'emitRetroOrEmpty',
-          'isAutomatedEvidenceRun',
-          'architectureNudgeForDonePhase',
-        ],
+        localPolicyScopes: ['<module>', 'isAutomatedEvidenceRun', 'architectureNudgeForDonePhase'],
         reason:
           'Local workspace/status/loop/edit-marker and priority/output coordination. Five canonical decision facets retain separate guarantees; native transport forwards the selected schema-owned binding path and arguments.',
       },
@@ -1222,8 +1210,6 @@ const cursor = defineIntegrationAdapter({
           [
             ['review.stop-option', 'observe'],
             ['architecture.done-advice', 'observe'],
-            ['retrospective.filing-decision', 'bounded_continuation'],
-            ['retrospective.availability', 'observe'],
           ] as const
         ).map(([behavior, guarantee]) => ({
           behavior,

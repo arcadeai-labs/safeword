@@ -134,7 +134,7 @@ describe('a plugin project without a version file', () => {
 
     captureGateEscalation(cwd, 'session', 'location');
 
-    expect(readReports(cwd).map(report => report.safewordVersion)).toEqual(['7.7.7']);
+    expect(readReports(cwd).map(report => report.version)).toEqual(['7.7.7']);
   });
 
   it.each([

@@ -91,41 +91,15 @@ cleanup must resume from a surviving worktree after the topic worktree is gone.
 After the topic worktree is gone, a missing, stale, malformed, dirty-state, or
 wrong-head receipt blocks interrupted cleanup resumption.
 
-## 4. Capture retrospective learning without making it cleanup authority
+## 4. Capture local retrospective learning without making it cleanup authority
 
-After merge is independently confirmed, invoke the cleanup guard in preview
-mode. Its host hook supplies a short-lived, single-consumer binding to this exact
-session (and Cursor transcript). Codex Desktop may instead supply its authenticated
-current `CODEX_THREAD_ID`, consistent with SafeWord's other Codex identity bridges.
-A missing or expired binding or identity is advisory for repository cleanup; there is
-no newest-session fallback and callers cannot nominate another receipt, session,
-transcript, or spool. Report the missing evidence without treating it as authority over
-the worktree or branches.
+If `.safeword/config.json` enables `"retro": true` and any unrecorded Safeword `bug`, `rough-edge`, or `gap` surfaced during this session, record up to 3 local findings before cleanup:
 
-The guard runs `safeword retro run --json --auto-extract` itself and accepts only a
-successful result whose `data.agent_filing_needed` is `false` and whose derived
-current session has an empty filing spool. Zero substantial findings and every
-finding successfully filed are both complete outcomes.
+```sh
+safeword retro record --type < bug | rough-edge | gap > --component < name > --summary "<symptom>" --evidence "<quote or command>"
+```
 
-Each successful run seals the last complete JSONL record from one immutable
-transcript read. If preview reporting appends more complete records, apply
-validates the sealed byte prefix and runs retro only over the bounded appended
-window before advancing the receipt. A partial trailing record is neither
-sealed nor lost; mutation or truncation of the sealed prefix fails closed.
-
-Repository cleanup does not depend on a complete retrospective. A missing binding, an
-incomplete retrospective, extraction failure, malformed output, or identity mismatch is
-advisory: report it and continue evaluating cleanup from fresh repository evidence.
-
-Filing failure or pending drafts are advisory for repository cleanup too. Report the
-exact recovery action and the risk that deleting the worktree could discard captured
-but unfiled learning, but do not let retrospective state authorize or block cleanup.
-
-When the authenticated preview reports pending drafts and includes
-`plan.retro.spoolPath`, invoke the `/retro-filer` skill with that exact
-path, then rerun the preview. This is the closeout recovery continuation: the
-guard derived the path from its short-lived host-session binding, so do not
-substitute, discover, or accept a caller-provided spool path.
+Local retro entries write directly to Git's shared common directory (`<git-common-dir>/safeword/retros.jsonl`), so removing a linked topic worktree never loses captured findings. Repository cleanup does not depend on retrospective state: any missing session binding or unrecorded note is advisory only.
 
 ## 5. Preview, confirm, and apply exact cleanup
 

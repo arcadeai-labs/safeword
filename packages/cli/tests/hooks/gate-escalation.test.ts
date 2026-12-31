@@ -49,8 +49,9 @@ describe('gate-escalation self-report (Slice 1b)', () => {
 
     const records = readReports(projectDirectory);
     expect(records).toHaveLength(1);
-    expect(records[0]?.errorClass).toBe('GateEscalation');
-    expect(records[0]?.source).toBe('loc');
+    expect(records[0]?.type).toBe('rough-edge');
+    expect(records[0]?.component).toBe('quality-gate');
+    expect(records[0]?.summary).toContain('loc');
 
     // Firing again past the threshold does not re-emit (bounded to the crossing).
     fireInSession(`s${ESCALATION_THRESHOLD + 1}`, 'loc');

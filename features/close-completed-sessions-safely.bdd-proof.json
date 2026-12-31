@@ -13,23 +13,6 @@
       "packages/cli/tests/closeout-skill.test.ts",
       "reports every durable final state and every unresolved recovery action"
     ],
-    "Retro extraction runs in the bound host runtime": [
-      [
-        "packages/cli/tests/closeout-cleanup.test.ts",
-        "passes the bound %s runtime to the real retro command boundary",
-        "claude"
-      ],
-      [
-        "packages/cli/tests/closeout-cleanup.test.ts",
-        "passes the bound %s runtime to the real retro command boundary",
-        "codex"
-      ],
-      [
-        "packages/cli/tests/closeout-cleanup.test.ts",
-        "passes the bound %s runtime to the real retro command boundary",
-        "cursor"
-      ]
-    ],
     "Retro subprocess failures remain visible while cleanup continues": [
       "packages/cli/tests/closeout-cleanup.test.ts",
       "%s is advisory for cleanup",
@@ -42,7 +25,7 @@
       ],
       [
         "packages/cli/tests/closeout-cleanup.test.ts",
-        "reuses a completed extraction after acknowledged filing drains its pending drafts"
+        "keeps the cleanup authorization stable when only transcript evidence advances"
       ]
     ],
     "Incomplete retro is reported while repository cleanup continues": [
@@ -67,10 +50,6 @@
         "pending drafts"
       ]
     ],
-    "Filing completed retro drafts resumes without re-extraction": [
-      "packages/cli/tests/closeout-cleanup.test.ts",
-      "reuses a completed extraction after acknowledged filing drains its pending drafts"
-    ],
     "A request to skip retro does not hide its advisory state": [
       "packages/cli/tests/closeout-skill.test.ts",
       "keeps every retrospective outcome advisory for repository cleanup"
@@ -84,15 +63,8 @@
       "reuses one exact-head verification and retrospective snapshot from preview through apply"
     ],
     "Changed evidence invalidates the matching cached prerequisite": [
-      [
-        "packages/cli/tests/integration/closeout-host-adapters.test.ts",
-        "invalidates an earlier receipt before a later exact-head verification fails"
-      ],
-      [
-        "packages/cli/tests/closeout-cleanup.test.ts",
-        "reruns extraction after %s change the bound transcript bytes",
-        "truncated existing records"
-      ]
+      "packages/cli/tests/integration/closeout-host-adapters.test.ts",
+      "invalidates an earlier receipt before a later exact-head verification fails"
     ],
     "A local merge-command error after remote success is partial success": [
       "packages/cli/tests/closeout-skill.test.ts",
@@ -100,7 +72,8 @@
     ],
     "An unconfirmed merge result stops safely": [
       "packages/cli/tests/closeout-cleanup.test.ts",
-      "does not run retrospective work before the exact pull request is confirmed merged"
+      "%s blocks deletion when pull request identity is unsafe",
+      "unmerged pull request"
     ],
     "Closeout guidance documents every simultaneous unresolved item": [
       "packages/cli/tests/closeout-skill.test.ts",
@@ -125,33 +98,6 @@
     "Appended session friction remains advisory during cleanup": [
       "packages/cli/tests/closeout-cleanup.test.ts",
       "reports transcript growth as advisory without changing cleanup authorization"
-    ],
-    "Every transcript mutation invalidates the retrospective snapshot": [
-      [
-        "packages/cli/tests/closeout-cleanup.test.ts",
-        "reruns extraction after %s change the bound transcript bytes",
-        "metadata-only appended records"
-      ],
-      [
-        "packages/cli/tests/closeout-cleanup.test.ts",
-        "reruns extraction after %s change the bound transcript bytes",
-        "mixed host and user records"
-      ],
-      [
-        "packages/cli/tests/closeout-cleanup.test.ts",
-        "reruns extraction after %s change the bound transcript bytes",
-        "reordered existing records"
-      ],
-      [
-        "packages/cli/tests/closeout-cleanup.test.ts",
-        "reruns extraction after %s change the bound transcript bytes",
-        "truncated existing records"
-      ],
-      [
-        "packages/cli/tests/closeout-cleanup.test.ts",
-        "reruns extraction after %s change the bound transcript bytes",
-        "an ambiguous unclassified record"
-      ]
     ],
     "Explicit authority bounds the merge action": [
       "packages/cli/tests/closeout-skill.test.ts",

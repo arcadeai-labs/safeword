@@ -48,14 +48,6 @@ export const SHARED_BEHAVIOR_BINDINGS: SharedBehaviorBinding[] = [
     guarantees: ['observe'],
   },
   {
-    id: 'retrospective.extract',
-    scope: claudeHook,
-    requireExplicitRoutes: true,
-    owner: 'hooks/stop-retro.ts',
-    trigger: 'stop',
-    guarantees: ['observe'],
-  },
-  {
     id: 'git.repair-bare-state',
     scope: claudeHook,
     requireExplicitRoutes: true,
@@ -103,13 +95,6 @@ export const SHARED_BEHAVIOR_BINDINGS: SharedBehaviorBinding[] = [
         { hosts: ['antigravity'], reason: 'Portable Stop may request one follow-up.' },
       ],
       ['quality.stop', 'hooks/stop-quality.ts', 'stop', 'reject_action', claudeHook],
-      [
-        'retrospective.filing',
-        'hooks/stop-retro-filing.ts',
-        'stop',
-        'bounded_continuation',
-        claudeHook,
-      ],
     ] as const
   ).map(([id, owner, trigger, guarantee, scope]) => ({
     id,
@@ -202,20 +187,6 @@ export const SHARED_BEHAVIOR_BINDINGS: SharedBehaviorBinding[] = [
         'architectureDocumentNudgeForProject',
         'observe',
         sharedStop,
-      ],
-      [
-        'retrospective.filing-decision',
-        'retro-filing-gate',
-        'decideRetroFilingGate',
-        'bounded_continuation',
-        sharedStop,
-      ],
-      [
-        'retrospective.availability',
-        'retro-trigger',
-        'decideRetroAvailableNudge',
-        'observe',
-        editorStop,
       ],
     ] as const
   ).map(([id, file, entrypoint, guarantee, scope]) => ({

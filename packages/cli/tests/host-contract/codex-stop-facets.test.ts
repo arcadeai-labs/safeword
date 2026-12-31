@@ -20,7 +20,6 @@ type Facet = {
 const intended = [
   ['completion.session-evidence', 'hooks/lib/done-gate.ts', 'bounded_continuation'],
   ['architecture.done-advice', 'hooks/lib/architecture-document-nudge.ts', 'observe'],
-  ['retrospective.filing-decision', 'hooks/lib/retro-filing-gate.ts', 'bounded_continuation'],
 ] as const;
 const roots: string[] = [];
 afterEach(() => {

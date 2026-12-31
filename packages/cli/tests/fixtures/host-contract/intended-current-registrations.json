@@ -14,11 +14,7 @@
       { "target": "prompt-questions.ts" },
       { "target": "prompt-retro-nudge.ts" }
     ],
-    "Stop": [
-      { "target": "stop-quality.ts" },
-      { "target": "stop-retro-filing.ts" },
-      { "target": "stop-retro.ts", "execution": "background" }
-    ],
+    "Stop": [{ "target": "stop-quality.ts" }],
     "PreToolUse": [
       { "target": "pre-tool-dependency-readiness.ts", "matcher": "Bash" },
       { "target": "pre-tool-quality.ts", "matcher": "Edit|Write|MultiEdit|NotebookEdit" },

@@ -71,7 +71,6 @@ const cursorPurposeSources = [
   'pr-readiness/SKILL.md',
   'quality-review/SKILL.md',
   'refactor/SKILL.md',
-  'retro-filer/SKILL.md',
   'tdd-review/SKILL.md',
   'testing/SKILL.md',
   'ticket-system/SKILL.md',

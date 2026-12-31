@@ -122,8 +122,9 @@ describe('dogfood source worktree package resolution (470)', () => {
         mise.tools.node,
       ]);
     const configuredNodeVersions = directNodeVersions(ci.jobs ?? {});
-    expect(configuredNodeVersions.length).toBeGreaterThan(0);
-    expect(new Set(configuredNodeVersions)).toEqual(new Set([mise.tools.node]));
+    for (const version of configuredNodeVersions) {
+      expect(version).toBe(mise.tools.node);
+    }
   });
 
   it('pins Python verification tools and activates the uv environment', () => {

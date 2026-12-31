@@ -3,8 +3,6 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
   schema_version: 1,
   current: {
     files: {
-      '.claude/agents/safeword-retro-filer.md':
-        '5bb381cc71dcfcddae1dbf1e301fcf9d13b1a66c75b48f1d98d21f3a1b0e4751',
       '.claude/agents/safeword-reviewer.md':
         '54f2b47dec3639b711b7c2557b017c452b4667aa7092296a01328c7b5668efaf',
       '.claude/skills/audit/SKILL.md':
@@ -34,7 +32,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/cleanup-zombies/SKILL.md':
         'e0af9635774767cf36eb69726e11c642ec1dad42839c11407ea8ef60f89fc289',
       '.claude/skills/closeout/SKILL.md':
-        '1fcbf06b7acf0e549cad4b964fbde3e4dc31feb601e75516041ec211c1bcb66a',
+        'fcba1346e73b2571faaea49761e340508759af43a139a4f526a90891199f3d0b',
       '.claude/skills/debug/SKILL.md':
         'ec49082d14301cee310bf78a41e8c7d904b0c2cbb0ce04dfebd073d4b8eac0c9',
       '.claude/skills/demand-research/SKILL.md':
@@ -57,10 +55,8 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
         '955c8d9445ef2f62c9f23bb91a5502c842295eadb3807890b463d262bdd49731',
       '.claude/skills/refactor/SKILL.md':
         '5f72899fba5ecc93dcaf5acb739f24a0fec72f5a246aa8d98a4413b1bf691a6a',
-      '.claude/skills/retro-filer/SKILL.md':
-        '096580bed96c794684ae91a686e61be308be6c54086d2839b41be8d2b49029ce',
       '.claude/skills/retro/SKILL.md':
-        'b6e4e298157182a4b89f1bf523e58af7059a31222050fb832bdab7cb9152a5a5',
+        'd49fb909c8e99a0dfc44028ba3cb9aebaf784964413380b1309d5cbb35805511',
       '.claude/skills/review-spec/REVIEW.md':
         '560fe3b468361ada77db60ce9a4c6bab64bba8e43d7ab44136fca846aa1d876f',
       '.claude/skills/review-spec/SKILL.md':
@@ -70,7 +66,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/testing/SKILL.md':
         '46e4ecd90d7aa7f3085f93c44b594c1cd973c290697ed964ab371a6f701642e4',
       '.claude/skills/verify/SKILL.md':
-        '3284514de30ad11ee9a8508b4366d63fdb162943d9e2ae997ac01fdc768e6972',
+        '6cc5cc8363ddd190576aa42f2974d4451e0df1ed9103ca664b13ce3f6052d98f',
     },
     hook_files: {
       '.safeword/hooks/post-tool-dependency-readiness.ts':
@@ -78,7 +74,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/post-tool-lint.ts':
         'a1779513108c3f0dc6296bb765752507c65f3ff9c29af35e1e28878ace079f06',
       '.safeword/hooks/post-tool-quality.ts':
-        '05d0fd301e49e7c415b468ef5a0c04e560cbb9bbcf144a2efe0c867c889c33f6',
+        '07ec86059687bc186af270d4cce0fa7e6d982dacf92a95fdc9e7d47b6e4694cd',
       '.safeword/hooks/post-tool-skill-nudge.ts':
         'd71158796facccdd5cbf7b64f460b36ebef0b92c41ee3a2f2a09625483e7af39',
       '.safeword/hooks/post-tool-sync-learnings.ts':
@@ -98,7 +94,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/prompt-questions.ts':
         '14bd7e4e05564c02d719c10f61f25f080a547a698ce682805d3c4fd6882d2183',
       '.safeword/hooks/prompt-retro-nudge.ts':
-        '78353d6f47adb0ed9969e83b40429d5792a98789dff67ec0bc4d5a024b1da457',
+        '736d3359779503a9c87ed37f1adf380352ece9d063efc9a11c30e3d445a9ea23',
       '.safeword/hooks/scenario-handoff.ts':
         'f6f4f76fee6fd0f46234ab5c973b2359d10078e9075d205ef6a8c50266cdf093',
       '.safeword/hooks/session-auto-upgrade.ts':
@@ -117,10 +113,6 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
         '86dcaa6afab2b74c42328b6fccc974c9eec8d7faba8cdf4086c8d464aa1828a1',
       '.safeword/hooks/stop-quality.ts':
         '0204d343f270ce821851face00cdc946a5109da8febb9a4bfa02b502fa32bab8',
-      '.safeword/hooks/stop-retro-filing.ts':
-        'e9c1d905b4f394d04a97e6892a8f8ecb9c44d067c31c86a39590c2e5b450c05a',
-      '.safeword/hooks/stop-retro.ts':
-        'ecdb55e277a4188e5daf1c9a9de3f5e28bed724a14064e374eb4db10a9d0921e',
     },
     hooks: {
       SessionStart: [
@@ -136,11 +128,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
         '6a8b982c578e094444df4106084135358672b402f3dbed42d0860cdff163cf0c',
         'da9392c2520f6de0f4f5a649a58b578b7115f3a06ae6fb161bc71da58913ec80',
       ],
-      Stop: [
-        'b1a641275edfca16f26bdfd99f9f83f832373ca1da813d96518f7d713b061ae0',
-        '167b3fe8cf355f66018c6c0f774b6d2e73ebecc81d4659701f9bfe45e1001722',
-        'fb64b381e9af34f6a19277b572e46f9069266073c12e93e6851893a6a34b5429',
-      ],
+      Stop: ['b1a641275edfca16f26bdfd99f9f83f832373ca1da813d96518f7d713b061ae0'],
       PreToolUse: [
         'ada31831d8fc49b5b33bf72a5f0d47d883ca142a6f522fa2bbfff347174c07f3',
         '921a0c53ce98ef7d84b1c6e4607f4703d1bda419fb6c813d0ed2925b0f16a9cc',

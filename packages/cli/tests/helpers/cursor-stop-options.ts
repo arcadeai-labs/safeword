@@ -6,10 +6,6 @@ import { expect } from 'vitest';
 
 import { cursorEditedMarkerPath } from '../../templates/hooks/lib/cursor-state.js';
 import { QUALITY_REVIEW_MESSAGE } from '../../templates/hooks/lib/quality.js';
-import { spoolDrafts } from '../../templates/hooks/lib/retro-draft-spool.js';
-import { FILER_AGENT_NAME } from '../../templates/hooks/lib/retro-filing-gate.js';
-import { hasNudged, sentinelPath } from '../../templates/hooks/lib/retro-trigger.js';
-import { retroDraft } from '../helpers.js';
 
 /** Actual installed commands; fixtures are ordinary domain state, never admitted proof. */
 export function characterizeCursorStopOptions(
@@ -144,28 +140,14 @@ export function characterizeCursorStopOptions(
   try {
     config(false, false);
     expect(invoke(id)).toEqual({});
-    expect(hasNudged(id, temporary)).toBe(false);
-    config(false, true);
-    expect(invoke(id).followup_message).toContain(transcript);
-    expect(hasNudged(id, temporary)).toBe(true);
-    expect(invoke(id)).toEqual({});
-    rmSync(sentinelPath(id, temporary), { force: true });
-    config(true, true, true);
-    spoolDrafts(project, id, [retroDraft('retro:aaaaaaaaaaaa')]);
+    config(true, false, false);
     writeFileSync(marker, '');
     expect(invoke(id).followup_message).toBe(QUALITY_REVIEW_MESSAGE);
-    expect(hasNudged(id, temporary)).toBe(false);
-    config(false, true, true);
-    writeFileSync(marker, '');
-    expect(invoke(id).followup_message).toContain(FILER_AGENT_NAME);
-    config(false, false, true);
-    expect(invoke(id).followup_message).toContain(FILER_AGENT_NAME);
-    expect(hasNudged(id, temporary)).toBe(false);
     config(false, false, false);
+    writeFileSync(marker, '');
     expect(invoke(id)).toEqual({});
     for (const status of ['aborted', 'error']) expect(invoke(id, { status })).toEqual({});
   } finally {
     rmSync(marker, { force: true });
-    rmSync(sentinelPath(id, temporary), { force: true });
   }
 }

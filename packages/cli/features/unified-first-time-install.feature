@@ -229,15 +229,16 @@ Feature: One coherent Safeword command model
         | plan      |
         | uninstall |
 
-    Scenario Outline: Every public relay recovery command renders the same machine contract
-      Given the public relay recovery command "<command>"
+    Scenario Outline: Every local retro command renders the same machine contract
+      Given the local retro command "<command>"
       When the user requests global JSON output
       Then stdout contains one versioned result envelope and no prose
-      And capabilities lists the relay recovery command
+      And capabilities lists the local retro command
       Examples:
-        | command                                                        |
-        | retro-relay-retry                                              |
-        | retro-relay-discard 00000000-0000-4000-8000-000000002251       |
+        | command                                                           |
+        | retro list                                                        |
+        | retro record --type rough-edge --component retro --summary Check  |
+        | retro clear                                                       |
 
     @rejection
     Scenario Outline: Legacy raw JSON remains compatible but is not advertised as canonical
@@ -248,7 +249,6 @@ Feature: One coherent Safeword command model
       Examples:
         | command           |
         | project test-plan |
-        | retro signals     |
 
   @unified-first-time-install.TBU2.R6
   Rule: unified-first-time-install.TBU2.R6 — Every shipped alias remains executable but is excluded from the canonical quick path
