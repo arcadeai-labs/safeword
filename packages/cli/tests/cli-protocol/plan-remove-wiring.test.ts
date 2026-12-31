@@ -9,6 +9,7 @@ import {
   removeTemporaryDirectory,
   runCli,
   runCliWithLiteralArguments,
+  runCliWithoutInstall,
 } from '../helpers.js';
 import { candidatePlugin } from '../helpers/claude-candidate.js';
 import { installFakeCodexRuntime } from '../helpers/fake-codex-runtime.js';
@@ -340,6 +341,48 @@ describe('plan and remove wiring', () => {
       };
 
       expect(envelope.next_actions[0]?.command).toContain(expected);
+    }
+  });
+
+  it.each([['plan', 'install'], ['upgrade']])(
+    'reports preserved workflows in %s',
+    async (...command) => {
+      const directory = createTemporaryDirectory();
+      configureMinimalProject(directory);
+      const workflows = nodePath.join(directory, '.github/workflows');
+      mkdirSync(workflows, { recursive: true });
+      writeFileSync(nodePath.join(workflows, 'safeword-remote-tests.yml'), '# customized');
+      const result = await runCliWithoutInstall(
+        [...command, '--agents=none', '--json', '--no-input'],
+        { cwd: directory },
+      );
+      expect(JSON.parse(result.stdout).findings).toContainEqual(
+        expect.objectContaining({
+          code: 'RETIRED_WORKFLOWS_PRESERVED',
+          message: expect.stringContaining('remote tests'),
+        }),
+      );
+    },
+  );
+
+  it('reports preserved workflows once in the preview and confirmed uninstall', async () => {
+    const directory = createTemporaryDirectory();
+    configureMinimalProject(directory);
+    const workflows = nodePath.join(directory, '.github/workflows');
+    mkdirSync(workflows, { recursive: true });
+    writeFileSync(nodePath.join(workflows, 'safeword-pr-review.yml'), '# customized');
+    const args = ['uninstall', '--agents=none', '--json', '--no-input', '--cwd', directory];
+    const preview = await runCliWithLiteralArguments(args, { cwd: directory });
+    const { data } = JSON.parse(preview.stdout);
+    const applied = await runCliWithLiteralArguments([...args, '--yes', '--plan', data.plan.id], {
+      cwd: directory,
+    });
+    expect(applied.exitCode).toBe(0);
+    for (const result of [preview, applied]) {
+      const { findings } = JSON.parse(result.stdout);
+      expect(
+        findings.filter((item: { code: string }) => item.code === 'RETIRED_WORKFLOWS_PRESERVED'),
+      ).toHaveLength(1);
     }
   });
 
