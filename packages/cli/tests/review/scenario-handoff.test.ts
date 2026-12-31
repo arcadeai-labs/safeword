@@ -1341,6 +1341,10 @@ it('defers a launch-checkout reminder while Claude presents approval in a linked
   vi.stubEnv('SAFEWORD_REVIEW_KEY_ROOT', join(sandbox, 'state'));
   vi.stubEnv('XDG_STATE_HOME', join(sandbox, 'state'));
   const { review, ticket } = setupReviewProject(active);
+  appendFileSync(
+    join(active, '.project/tickets/AAA111-first/test-definitions.md'),
+    '- [ ] Reviewed example\n',
+  );
   const specialist = await review('scenario-gate');
 
   const hooks = nodePath.join(candidatePlugin, 'runtime/hooks');
@@ -1365,14 +1369,13 @@ it('defers a launch-checkout reminder while Claude presents approval in a linked
     ).hookSpecificOutput.additionalContext as string;
   const prepared = status();
   const brief = prepared.split('End with this exact block:\n\n', 2)[1] ?? '';
-  const reply = `Approve scenarios ${specialist}`;
   expect(brief).toContain('Approve these scenarios and start planning?');
-  expect(
-    hook('scenario-handoff.ts', { hook_event_name: 'Stop', last_assistant_message: brief }),
-  ).toBe('');
+  expect(hook('stop-quality.ts', { hook_event_name: 'Stop', last_assistant_message: brief })).toBe(
+    '',
+  );
   expect(status()).toContain('already presented');
   expect(
-    hook('scenario-handoff.ts', { hook_event_name: 'UserPromptSubmit', prompt: reply }),
+    hook('scenario-handoff.ts', { hook_event_name: 'UserPromptSubmit', prompt: 'yes' }),
   ).toContain('already accepted');
   expect(readFileSync(join(active, ticket), 'utf8').match(/Human decision:/g)).toHaveLength(1);
   expect(status()).toContain('already accepted');

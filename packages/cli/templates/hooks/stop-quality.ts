@@ -278,7 +278,13 @@ if (architectureReason) hardBlockDone(architectureReason);
 // exhausted before a boundary, review conservatively instead of pretending the
 // recent window can be attributed to this turn. A byte-truncated tail retains
 // the prior bounded fallback. The done phase always falls through to its gate.
-if (currentPhase !== 'done' && !detectEditsToReview(lines)) process.exit(0);
+// Advance scenario-handoff state unconditionally first so a prepared approval
+// question transitions to 'presented' (or displaces if stale) even on non-edit
+// turns or when stopQualityReview is disabled.
+const scenarioQuestionPresented = presentedScenarioQuestion();
+if (currentPhase !== 'done' && (scenarioQuestionPresented || !detectEditsToReview(lines))) {
+  process.exit(0);
+}
 
 /**
  * Check last transcript line for usage limit phrases.
@@ -812,5 +818,4 @@ recordStopReviewState(
 if (disqual) {
   softBlock(`${getQualityMessage(currentPhase, tddStep)}\n\n${disqual}`);
 }
-if (presentedScenarioQuestion()) process.exit(0);
 softBlock(getQualityMessage(currentPhase, tddStep));
