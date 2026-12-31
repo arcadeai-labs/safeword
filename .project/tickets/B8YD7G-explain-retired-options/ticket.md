@@ -2,8 +2,8 @@
 id: B8YD7G
 slug: explain-retired-options
 type: task
-phase: verify
-status: in_progress
+phase: done
+status: done
 scope:
   - Help users migrate removed lifecycle flags in text and JSON.
 out_of_scope:
