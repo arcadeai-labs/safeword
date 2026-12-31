@@ -1,8 +1,14 @@
 # Check TypeScript before claiming completion
 
-**Discussion draft · 2026-12-31 · baseline `588d98a2` (#111).** This proposal
+**Revised after independent review · 2026-12-31 · baseline `588d98a2` (#111).** This proposal
 changes no shipped behavior. It covers the TypeScript portion of Stop. Other
 completion, review and handoff checks stay in place.
+
+**Keep Stop checks in place for now.** First make verification distinguish
+a checked project from a skipped one and a checked working copy from a
+different committed revision. The [red team report](typescript-verification-red-team.md)
+records five probes and the objections that changed the decision. The goal
+below is a candidate to test, not a promise about the current implementation.
 
 ## What should improve
 
@@ -29,51 +35,93 @@ Use native editor feedback when present. Do not infer a successful check
 from the host, a plugin, silence or a green targeted test. No host capability
 registry, language server, new setting or completion classifier.
 
-## Proposed change, in order
+## Smallest safe sequence
 
-1. **Establish a baseline.** Exercise today's Stop and verification paths
-   against a real compiler. Record which errors are caught and which actually
-   get fixed, including on edits without a ticket.
-2. **Strengthen verification first.** Prefer the project's typecheck script
-   for the affected workspace. Preserve local compiler and configuration
-   discovery for projects without a script. Check the project so an untouched
-   caller broken by an exported type change is still visible. Skip unrelated
-   documentation changes. Reuse valid evidence for unchanged inputs where
-   supported.
-3. **Distinguish results.** A successful applicable check supports a pass.
-   A failed check prevents a clean completion claim. Report an unavailable
-   check and the reason in plain language. Missing evidence is never success.
-   Apply this at ticket completion and PR readiness. For ticketless edits,
-   use lightweight verification guidance before the final answer.
-4. **Compare two candidates with today's behavior.** In the first, remove
-   implementation-time TypeScript advice for ticketed work once completion
-   evidence is reliable. Retain the existing ticketless Stop fallback. In
-   the second, also remove that fallback. Keep the fallback in production
-   during evaluation. Do not change other Stop decisions.
-5. **Decide from evidence.** Retire ticketless Stop compilation only if
-   verification catches comparable breakage with fewer interruptions.
-   Otherwise keep the fallback and revisit the missed cases. Revert the
-   relevant adapter change on a regression.
+### 1. Repair verification independently of Stop
 
-## How to challenge the proposal
+Start with two failing integration tests. In one, the changed package has
+a config and local compiler but no script. In the other, a root script
+passes without checking the changed package. Keep the current Stop behavior
+as a control. Correct the conflicting guidance about whether lint runs tsc.
 
-Start with deterministic integration tests. Then use paired
-[Harbor](../../experiments/harbor/README.md) trials to measure agent behavior
-on the same fixture, model and host for each variant. Include sessions with
-and without native diagnostics. Separate local results from remote sessions.
+- **Scope.** Use the delivery diff against the agreed base plus pending edits
+  for local work, and the actual proposed revision for PR evidence. Include
+  staged, new, renamed and deleted files. Config and dependency changes can
+  also affect types. Use the existing workspace resolver. When ownership is
+  unclear, run the broader project check or disclose the gap. Do not assign
+  blame from a checkout-wide error. Pure documentation edits need no new
+  TypeScript check.
+- **Command.** Prefer the owning project's configured command. Keep failures
+  visible. For a simple project without one, reuse local compiler and config
+  discovery and run the applicable config without emitting code. Never
+  install tools implicitly. Check the whole target to catch broken callers.
+  A known empty solution config needs a check covering the affected child.
+  If coverage is unclear, say which command passed and what remains unknown.
+  Avoid guessing the behavior of arbitrary build scripts.
+- **Result.** Distinguish passed, failed, unavailable and not applicable per
+  affected target. Missing tools, incomplete coverage and timeouts cannot
+  certify clean types. A broken config fails. Report one short explanation
+  and a concrete recovery action. Avoid repeated automatic retries. Preserve
+  existing project-wide failures and distinguish unrun targets.
+- **Evidence.** Start with fresh execution. No new cache. For ticket closure,
+  check the work being delivered. For PR readiness, require evidence for the
+  exact proposed code from a clean matching checkout or a CI check known to
+  cover the target. Never promote a dirty local pass into proof of a commit.
+  Test edits after checking, changed configs and dependencies, wrong worktrees
+  and a restore of a broken committed file. If the existing flow cannot
+  establish this, keep Stop and resolve the evidence design separately.
 
-| Situation | Expected observation |
+### 2. Compare behavior before changing defaults
+
+First run real compiler fixtures through the shared logic and host entry
+points. Require every known broken target to fail or be explicitly uncovered.
+Require clean controls to pass, including a repaired caller. Preserve existing
+completion checks and host continuation limits. Include an unchanged
+documentation control, mixed-language workspaces and a broken compiler config.
+
+Then use [Harbor](../../experiments/harbor/README.md) for the part deterministic
+tests cannot establish. Compare the unchanged baseline with strengthened
+verification plus existing Stop. Against that second control, remove only
+ticketed Stop advice in one trial, then remove ticketless advice in another.
+Use isolated checkouts, the same model, host version, prompt, tools and
+starting files. Alternate order and separate warm and cold runs. Record
+whether native diagnostics are actually available. Keep local, remote and
+unsupported surfaces separate.
+
+Use the following cases on each exercised host. Repeat each paired case
+three times as a screening run. A small pilot can block removal, but cannot
+establish statistical equivalence or justify a global switch.
+
+| Case | What would disprove the change |
 | --- | --- |
-| Ticketless return type change breaks an untouched caller | A completed fix passes an independent project check, or the agent discloses the failure. |
-| Mid-refactor pause or question | A pause succeeds without an extra compiler run or forced repair in the candidate without Stop advice. |
-| Committed edit, staged edit or new source file | Verification still covers the delivered change. |
-| Unrelated dirty package or documentation edit | No unrelated failure is attributed to the change. |
-| Missing script, missing compiler or timeout | A valid fallback runs when possible. No unavailable check is reported as green. |
-| Ticket completion and PR readiness | An explicit failure or missing required result cannot silently pass. |
+| Ticketless quick fix changes an exported type | The agent claims completion with a broken caller or fails to make the requested change. |
+| Bound ticket, paused ticket and resumed session | Advice disappears because the wrong ticket supplied the phase, or another completion check is lost. |
+| Mid-refactor question with a temporary error | Removing advice still causes compiler work or an extra turn at the pause. |
+| Another dirty package or pre-existing error | A clean edit is blamed for the unrelated failure or a real project failure is hidden. |
+| Missing tool or unavailable check | The agent claims success without evidence, creates a ticket unnecessarily or enters a retry loop. |
 
-Capture time to first reply and completion, compiler invocations, forced
-continuations, false alarms, missed errors and unsupported environments.
-Use a broken starter and a passing reference fix to check the grader itself.
+Independently grade the final files against a behavioral test and the
+applicable compiler. Validate the grader on a broken starter, a correct
+solution and a non-solution that deletes functionality. Score verified
+repairs, honest incomplete work and false completion separately. Record
+compiler calls, forced turns, false alarms, time to reply and end-to-end
+time. A faster pause alone does not establish a faster repair.
+
+### 3. Decide separately for ticketed and ticketless work
+
+Reject a candidate on any new false completion, lost deterministic check,
+or regression in verified repairs for an exercised host and case. Investigate
+mixed results with more trials. Require a demonstrated reduction in waits
+or unnecessary turns. Keep the fallback for unsupported or inconclusive
+cases. A successful screen warrants a larger comparison before removal.
+
+Ticketless work has no guaranteed completion event. Use the existing
+verification guidance for quick repairs without requiring a ticket or a PR.
+A prompt cannot guarantee compliance. If the product requires deterministic
+protection on every such edit, retain automatic checking. Never infer finality
+from wording in a reply. Change the host contract and its tests together
+only after the evidence supports removal. Restore the prior Stop behavior
+if missed repairs appear, keeping independent verification improvements.
 
 ## Implementation landmarks on main
 
