@@ -32,7 +32,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/brainstorm/SKILL.md':
         'fe99638bd1621cbd5fe3780a8d39023d4b175e3be2aef2e60d0ebe7558848f2e',
       '.claude/skills/cleanup-zombies/SKILL.md':
-        'e0af9635774767cf36eb69726e11c642ec1dad42839c11407ea8ef60f89fc289',
+        'de8c30b9cf55c122b399f103609fecacd7650cad29007774d4d10a1889a6c89e',
       '.claude/skills/debug/SKILL.md':
         'ec49082d14301cee310bf78a41e8c7d904b0c2cbb0ce04dfebd073d4b8eac0c9',
       '.claude/skills/demand-research/SKILL.md':

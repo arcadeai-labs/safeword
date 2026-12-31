@@ -12,36 +12,24 @@ Kill zombie processes (dev servers, Playwright browsers, test runners) for the c
 
 ## Instructions
 
-Run the cleanup script — it previews what would be killed (nothing dies without
-explicit consent; the preview-first ritual is script-enforced):
+Preview the requested targets. Before killing anything, confirm the preview with the user and repeat the **same arguments** with `--yes`. The script rechecks project ownership before signaling.
+
+- With no targets, the script detects the framework port and pattern and checks Playwright, Chromium and Electron.
+- With a port, a command-line pattern, or both, it searches only those targets. A port and a pattern are separate searches. Supply any test port explicitly.
 
 ```bash
+# Default preview
 ./.safeword/scripts/cleanup-zombies.sh
-```
 
-If the preview looks correct, confirm the kill with `--yes`:
+# Only Playwright
+./.safeword/scripts/cleanup-zombies.sh playwright
 
-```bash
-./.safeword/scripts/cleanup-zombies.sh --yes
-```
+# Only the test port
+./.safeword/scripts/cleanup-zombies.sh 6173
 
-## What It Does
-
-1. **Auto-detects framework** - Finds port from vite.config.ts, next.config.js, etc. (checks root, `packages/*/`, `apps/*/` for monorepos)
-2. **Checks project-owned port processes** - Inspects the dev port and in-range test port (port + 1000), reporting owners it skips when project ownership cannot be verified
-3. **Checks project-owned test processes** - Inspects Playwright, Chromium, and Electron matches whose working directory is inside this project
-4. **Revalidates before signaling** - Only kills processes whose current working directory still belongs to this project
-
-## Manual Override
-
-If auto-detection fails or you need a specific port:
-
-```bash
-# Explicit port (preview, then add --yes to kill)
-./.safeword/scripts/cleanup-zombies.sh 5173
-
-# Port + additional pattern
-./.safeword/scripts/cleanup-zombies.sh --yes 5173 "electron"
+# Port plus pattern, before and after confirmation
+./.safeword/scripts/cleanup-zombies.sh 5173 electron
+./.safeword/scripts/cleanup-zombies.sh --yes 5173 electron
 ```
 
 ## When to Use
