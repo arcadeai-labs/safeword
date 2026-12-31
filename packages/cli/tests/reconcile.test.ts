@@ -1075,35 +1075,38 @@ describe('Reconcile - Reconciliation Engine', () => {
   });
 
   describe('reconcile() - upgrade mode', () => {
-    it('retires only unchanged workflow files and preserves custom files and links', async () => {
-      const { reconcile } = await import('../src/reconcile.js');
-      const { SAFEWORD_SCHEMA } = await import('../src/schema.js');
-      createPackageJson();
-      const workflows = nodePath.join(temporaryDirectory, '.github/workflows');
-      mkdirSync(workflows, { recursive: true });
-      const publisher = nodePath.join(workflows, 'safeword-pr-review-publisher.yml');
-      const original = readFileSync(
-        nodePath.join(import.meta.dirname, 'fixtures/retired/publisher.yml.txt'),
-        'utf8',
-      );
-      const linkTarget = nodePath.join(temporaryDirectory, 'publisher.yml');
-      writeFileSync(linkTarget, original);
-      const custom = ['pr-review', 'pr-review-worker', 'remote-tests'].map(name =>
-        nodePath.join(workflows, `safeword-${name}.yml`),
-      );
-      for (const file of custom) writeFileSync(file, '# Customer workflow\n');
-      symlinkSync(linkTarget, publisher);
-      await reconcile(SAFEWORD_SCHEMA, 'upgrade', createContext());
-      for (const file of custom) expect(readFileSync(file, 'utf8')).toBe('# Customer workflow\n');
-      expect(lstatSync(publisher).isSymbolicLink()).toBe(true);
-      rmSync(publisher);
-      writeFileSync(publisher, `${original}# customized\n`);
-      await reconcile(SAFEWORD_SCHEMA, 'upgrade', createContext());
-      expect(readFileSync(publisher, 'utf8')).toBe(`${original}# customized\n`);
-      writeFileSync(publisher, original);
-      await reconcile(SAFEWORD_SCHEMA, 'upgrade', createContext());
-      expect(existsSync(publisher)).toBe(false);
-    });
+    it.each(['upgrade', 'uninstall'] as const)(
+      '%s retires only unchanged workflow files and preserves custom files and links',
+      async operation => {
+        const { reconcile } = await import('../src/reconcile.js');
+        const { SAFEWORD_SCHEMA } = await import('../src/schema.js');
+        createPackageJson();
+        const workflows = nodePath.join(temporaryDirectory, '.github/workflows');
+        mkdirSync(workflows, { recursive: true });
+        const publisher = nodePath.join(workflows, 'safeword-pr-review-publisher.yml');
+        const original = readFileSync(
+          nodePath.join(import.meta.dirname, 'fixtures/retired/publisher.yml.txt'),
+          'utf8',
+        );
+        const linkTarget = nodePath.join(temporaryDirectory, 'publisher.yml');
+        writeFileSync(linkTarget, original);
+        const custom = ['pr-review', 'pr-review-worker', 'remote-tests'].map(name =>
+          nodePath.join(workflows, `safeword-${name}.yml`),
+        );
+        for (const file of custom) writeFileSync(file, '# Customer workflow\n');
+        symlinkSync(linkTarget, publisher);
+        await reconcile(SAFEWORD_SCHEMA, operation, createContext());
+        for (const file of custom) expect(readFileSync(file, 'utf8')).toBe('# Customer workflow\n');
+        expect(lstatSync(publisher).isSymbolicLink()).toBe(true);
+        rmSync(publisher);
+        writeFileSync(publisher, `${original}# customized\n`);
+        await reconcile(SAFEWORD_SCHEMA, operation, createContext());
+        expect(readFileSync(publisher, 'utf8')).toBe(`${original}# customized\n`);
+        writeFileSync(publisher, original);
+        await reconcile(SAFEWORD_SCHEMA, operation, createContext());
+        expect(existsSync(publisher)).toBe(false);
+      },
+    );
 
     it('rechecks a retired workflow before applying a pending removal', async () => {
       const { executeReconciliationActions } = await import('../src/reconcile.js');

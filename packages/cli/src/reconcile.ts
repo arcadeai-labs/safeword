@@ -915,6 +915,11 @@ function computeUninstallPlan(
   const removableOwnedPaths = Object.keys(schema.ownedFiles).filter(
     filePath => filePath !== 'cucumber.mjs' || ctx.projectType.scaffoldBddLane,
   );
+  // A retired workflow can still run after uninstall. Only include paths in this
+  // delivery schema, with the same content checks used during upgrades.
+  removableOwnedPaths.push(
+    ...schema.deprecatedFiles.filter(path => RETIRED_WORKFLOW_DIGESTS.has(path)),
+  );
   const ownedFiles = planExistingFilesRemoval(removableOwnedPaths, ctx.cwd);
   actions.push(...ownedFiles.actions);
   wouldRemove.push(...ownedFiles.removed);
