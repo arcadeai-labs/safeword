@@ -113,6 +113,39 @@ export function configureCliOutput(program: Command, config: OutputConfiguration
   for (const command of program.commands) configureCliOutput(command, config);
 }
 
+// Scope these hints to the command that rejected the flag. Review routes and
+// the legacy Claude installer still accept --scope.
+function migrationHint(command: string, message: string): string | undefined {
+  const option = /^error: unknown option '([^'=]+)(?=['=])/u.exec(message)?.[1];
+  if (option === '--scope') {
+    return command === 'uninstall'
+      ? 'Uninstall affects this project by default. Omit --scope, or use --profile with explicit --agents for profile removal.'
+      : 'Omit --scope for a normal install. Plugins install in your user profile. Use --agents=none for project files only.';
+  }
+  if (command === 'uninstall') return undefined;
+  if (option === '--no-migrate-namespace') {
+    return 'Omit --no-migrate-namespace. Safeword keeps the existing namespace.';
+  }
+  if (option === '--migrate-namespace') {
+    return 'Automatic migration was removed. Omit --migrate-namespace to keep your files in place. To move them, relocate the directory and set paths.projectRoot in .safeword/config.json.';
+  }
+  return undefined;
+}
+
+function configureMigrationHints(program: Command): () => string {
+  let hint: string | undefined;
+  for (const command of program.commands) {
+    if (!['install', 'upgrade', 'uninstall'].includes(command.name())) continue;
+    command.configureOutput({
+      outputError(message, write) {
+        hint = migrationHint(command.name(), message);
+        write(hint ? `${message}${hint}\n` : message);
+      },
+    });
+  }
+  return () => (hint ? `\n${hint}` : '');
+}
+
 export async function runCli(argv: readonly string[]): Promise<void> {
   installCliCrashCapture();
   const machineOutput = machineOutputRequested(argv.slice(2));
@@ -123,6 +156,7 @@ export async function runCli(argv: readonly string[]): Promise<void> {
     },
   });
 
+  const hintSuffix = configureMigrationHints(program);
   try {
     await program.parseAsync([...argv]);
   } catch (parseError: unknown) {
@@ -134,7 +168,7 @@ export async function runCli(argv: readonly string[]): Promise<void> {
         errors: [
           {
             code: 'CLI_ARGUMENT_INVALID',
-            message: parseError.message,
+            message: parseError.message + hintSuffix(),
             retryable: false,
           },
         ],

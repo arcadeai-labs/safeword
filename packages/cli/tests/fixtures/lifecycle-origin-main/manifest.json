@@ -1,18 +1,18 @@
 {
   "originMainCommit": "f22e2997ba8ef68d3d198ca2d937bfbf35fdab87",
-  "templatesSha256": "a4875be161b46714324e5b7daa3b1a2a6fbb8533a60c64f4d855dc06009209a1",
+  "templatesSha256": "7a1c64e15458a73777c4a216ba097696cacba626dff63028b1f3e47886adda11",
   "fixtures": {
-    "claude-install": "5192b2bdf0eb1520a49dd3a380ac23906517e07f9fb6694715f12562cc2127b7",
-    "claude-check": "a78aed3d53aee200f788636af9c9e928ee654a3288e388ecb58865955d9ed071",
-    "claude-upgrade": "07df9ca3f5049b2cad7e6776b80f2f5848735c441520180191de9e20178aa901",
-    "claude-uninstall": "65d46089a9fda19fe8967eb9fbce0888cf92c7d72b1187b593fdebb1ab8f7020",
-    "codex-install": "86a74d64e16b420fe03e52fbc18b83844697485869ef700386e89f14591cee0a",
-    "codex-check": "d71b00529d9236c682b387c3f69908c69583b0d60294fed2bfa2cd7f6fd8191c",
-    "codex-upgrade": "437285892fc4e49e8db38849160a1d479ce6b3a4263042a1d9dfcb6853625387",
-    "codex-uninstall": "9f440ccbc5daa86dea9d30884502c3387b45cb47639cf459b1b2f90b7e5d4493",
-    "grok-build-install": "65ad50688e7897ad73aa23f01d3e75f4b3c106df28eee813a10d95d95d5d392e",
-    "grok-build-check": "83d3d6554bf4ed935d66f46e43469cda82e04ea2158c9b645c76885b93b20f27",
-    "grok-build-upgrade": "15c900618faf2ab2fabc09f98b7d286c4874d6dc00ac3193ae38488de02337d9",
-    "grok-build-uninstall": "ac24db8ee98202abd128b0eefd7dffac593ea370cbae250cf42800fe3797638b"
+    "claude-install": "cfdf8cb0d313d5358fbe65b34d3e09bc3c5341a4abe98a01a3c1004c2021ec1a",
+    "claude-check": "d67ed0cf6974b879fcc5fffe4a4c0694b1869bb91a7a6a8fbc0c770211a19c17",
+    "claude-upgrade": "6ed3026c65ad2009bb4224e4ac1ddfb74043cf9f90321bbe2fb8cb2c08d01e22",
+    "claude-uninstall": "06e12a5825dba15efa76e08ab214229b20498f03aa0e9cb01659533aae8d7163",
+    "codex-install": "2f5a208e59fa2e0088606491b02b985f3106abef1a28c1d71724879f39eea7b8",
+    "codex-check": "bf47bd11522c2160fa0edf7b0f39bc8b601d072654b0109ec25742f48ae05a3c",
+    "codex-upgrade": "39fdbd974d6edfb95a19554296d808bb5a76e9e7fa1862a0fdbc9f8f7e6531e5",
+    "codex-uninstall": "6bae22971209b4edd942cbe602a1b89d04dd87713ed51c24cdd95ea03ef94b24",
+    "grok-build-install": "c6a2ef9ed794d4d74c8cc0d47cb640a582c14774630c92c230509c1c86f2e0ea",
+    "grok-build-check": "3280ab176e124fe654b5b7226c3f075c95a203d07d63ef06c137da25daf3688e",
+    "grok-build-upgrade": "b6d2fc391759a4da7448713df9ccff6c7fb8afaffc46a46cb27d142787d99cf1",
+    "grok-build-uninstall": "8566f2e0e3b90c034235d9c9a84c6e52b40ee00305ec97d18b19695fc21fc951"
   }
 }

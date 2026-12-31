@@ -172,9 +172,6 @@ describe('Codex plugin release contract', () => {
         { cwd: root, encoding: 'utf8' },
       );
       expect(generation.status, generation.stderr).toBe(0);
-      expect(existsSync(nodePath.join(output, 'templates/hooks/lib/closeout-binding.ts'))).toBe(
-        true,
-      );
       for (const [relativePath] of Object.values(PROJECT_RUNTIME_HELPERS)) {
         expect(existsSync(nodePath.join(output, relativePath)), relativePath).toBe(true);
       }
@@ -202,23 +199,6 @@ describe('Codex plugin release contract', () => {
       });
       expect(preview.status, preview.stderr).toBe(0);
       expect(preview.stdout).toContain('DRY RUN (default) - no processes will be killed');
-
-      const closeout = spawnSync(
-        'bun',
-        [runtime, '--json', 'project', 'runtime', 'closeout-cleanup', '--'],
-        { cwd: project, encoding: 'utf8' },
-      );
-      expect(closeout.status).toBe(2);
-      expect(JSON.parse(closeout.stdout)).toMatchObject({
-        errors: [
-          {
-            code: 'PROJECT_RUNTIME_FAILED',
-            message: expect.stringContaining(
-              'closeout blocked: repository and a positive numeric --pr are required.',
-            ),
-          },
-        ],
-      });
     } finally {
       rmSync(fixture, { recursive: true, force: true });
     }
@@ -292,7 +272,6 @@ describe('Codex plugin release contract', () => {
           'templates/spec-template.md',
           'templates/skills/bdd/SKILL.md',
           'templates/hooks/pre-tool-quality.ts',
-          'templates/workflows/remote-tests.yml',
         ]) {
           expect(existsSync(nodePath.join(output, relativePath))).toBe(true);
         }

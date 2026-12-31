@@ -17,16 +17,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { publicHandler } from '../../src/cli-protocol/public-handlers.js';
 import { applyCodexFinalization } from '../../src/codex-plugin/finalization.js';
+import {
+  automaticallyMigrateLegacyCodex,
+  removeLegacyCodexHooks,
+} from '../../src/codex-plugin/operations.js';
 import { acquireCodexProfileLock } from '../../src/codex-plugin/profile-lock.js';
 import {
   CODEX_PLUGIN_HOOK_EVENTS,
   recordCodexHookProof,
   writeCodexActivationMarker,
 } from '../../src/codex-plugin/profile-proof.js';
-import {
-  automaticallyMigrateLegacyCodex,
-  removeLegacyCodexHooks,
-} from '../../src/commands/migrate-codex-plugin.js';
 import { SAFEWORD_SCHEMA } from '../../src/schema.js';
 import { createTemporaryDirectory, removeTemporaryDirectory, runCli } from '../helpers';
 import { installFakeCodexRuntime } from '../helpers/fake-codex-runtime.js';

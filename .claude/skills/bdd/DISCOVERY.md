@@ -156,8 +156,7 @@ observable outcome when no honest metric exists. A restated template prompt
 is not a threshold. Rewrite it until the claimed outcome could be disproven.
 
 Record whether the work is a one-way door (data model, public API, or
-migration) or two-way in Reversibility. The intake-exit cold-start offer reads
-this field.
+migration) or two-way in Reversibility.
 
 Use `/demand-research` only when Why now contains an unresolved,
 decision-critical demand claim or the user explicitly requests demand research.
@@ -312,8 +311,7 @@ Approve when the remaining findings are suggestions.
 
 Derive `scope`, `out_of_scope`, and `done_when` from accepted product decisions.
 For a child, present Contribution and Rules, then
-local scope: two confirmations, not one per Rule. Under YOLO mode, record the
-auto-decision in the work log instead of pausing.
+local scope: two confirmations, not one per Rule.
 
 Before requesting intake review for a child, run:
 
@@ -324,11 +322,7 @@ safeword ticket reconcile-parent <ticket-id>
 A second run is idempotent. If the parent changes after intake, review the
 changed contract and rerun with `--accept`; never accept drift invisibly.
 
-Implementation design happens in the `plan-implementation` phase. Offer the
-cold-start check only when the recorded Reversibility says one-way, including a
-data model, public API, or migration. Do not re-judge it at exit. A missing or
-`skip:` Reversibility means no offer. Under YOLO, auto-run it, log the decision
-in the work log, and record returned gaps as `defer:`.
+Implementation design happens in the `plan-implementation` phase.
 
 ## Understanding
 

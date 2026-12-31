@@ -5,7 +5,7 @@
  */
 
 import { execSync, spawnSync } from 'node:child_process';
-import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -168,26 +168,30 @@ describe('implement-stop typecheck gate across Stop-capable hosts (SW1SE5 Rules 
     expect(JSON.parse(second.stdout)).toEqual({});
   });
 
-  it('surfaces implement-phase typecheck advice on Cursor Stop when an edit marker is present', () => {
-    cwd = buildProject('implement');
-    writeFileSync(cursorMarker, '');
+  it.each([0, 1])(
+    'surfaces implement typecheck advice for a marked edit on Cursor Stop loop %i',
+    loopCount => {
+      cwd = buildProject('implement');
+      writeFileSync(cursorMarker, '');
 
-    const first = spawnSync('bun', [CURSOR_STOP], {
-      input: JSON.stringify({
-        workspace_roots: [cwd],
-        conversation_id: 'test-session',
-        status: 'completed',
-        loop_count: 0,
-      }),
-      cwd,
-      env: { ...process.env, SAFEWORD_AGENT_RUNTIME: 'cursor' },
-      encoding: 'utf8',
-      timeout: 60_000,
-    });
+      const first = spawnSync('bun', [CURSOR_STOP], {
+        input: JSON.stringify({
+          workspace_roots: [cwd],
+          conversation_id: 'test-session',
+          status: 'completed',
+          loop_count: loopCount,
+        }),
+        cwd,
+        env: { ...process.env, SAFEWORD_AGENT_RUNTIME: 'cursor' },
+        encoding: 'utf8',
+        timeout: 60_000,
+      });
 
-    expect(first.status).toBe(0);
-    const parsed = JSON.parse(first.stdout) as { followup_message?: string };
-    expect(parsed.followup_message).toContain(ADVICE_MARKER);
-    expect(parsed.followup_message).toMatch(/error TS/);
-  });
+      expect(existsSync(cursorMarker)).toBe(false);
+      expect(first.status).toBe(0);
+      const parsed = JSON.parse(first.stdout) as { followup_message?: string };
+      expect(parsed.followup_message).toContain(ADVICE_MARKER);
+      expect(parsed.followup_message).toMatch(/error TS/);
+    },
+  );
 });

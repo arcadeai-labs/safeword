@@ -20,16 +20,13 @@ import { intakeShellWriteTargets } from '../lib/intake-write-targets.ts';
 import { resolveToolProjectDirectory } from '../lib/project-directory.ts';
 import { awaitsIntakeApproval, readSessionActiveTicket } from '../lib/quality-state.ts';
 import { resolveRunIdentity } from '../lib/run-identity.ts';
-import { closeoutBindingTarget, rememberCloseoutBinding } from '../lib/closeout-binding.ts';
 import { stashCursorShellCwd, stashCursorTranscript } from '../lib/cursor-state.ts';
-import { AUTO_UPGRADE_LOCK_MESSAGE, isAutoUpgradeLockActive } from '../lib/auto-upgrade-lock.ts';
 import {
   type ClaudeGateInput,
   type CursorShellInput,
   decideFromGate,
   requiresFailClosedShellGate,
   runClaudeHook,
-  toCursorDecision,
 } from './gate-adapter.ts';
 
 const SHELL_GATE_TIMEOUT_MS = 8_000;
@@ -77,11 +74,6 @@ stashCursorTranscript(input);
 // postToolUse carries no cwd, so remember where this command runs for it (#5392).
 stashCursorShellCwd(input);
 
-if (isAutoUpgradeLockActive({ projectDir: process.cwd() })) {
-  process.stdout.write(JSON.stringify(toCursorDecision(AUTO_UPGRADE_LOCK_MESSAGE)) + '\n');
-  process.exit(0);
-}
-
 // The stamp helper's process env has no run identity on Cursor; stash the
 // conversation id right before the command runs (mirrors the proof bridge,
 // separate cache — #630).
@@ -90,27 +82,6 @@ function stashReviewStampIdentity(): void {
   rememberCursorReviewStampIdentity({
     projectDirectory: process.cwd(),
     id: input.conversation_id,
-  });
-}
-
-// Closeout reads its binding from the working tree it runs in: the shell's cwd
-// after any leading `cd`. One it cannot follow is denied before anything runs.
-const closeoutTarget = closeoutBindingTarget(
-  command,
-  nodePath.resolve(process.cwd(), input.cwd ?? '.'),
-);
-if (closeoutTarget?.kind === 'unresolved') {
-  process.stdout.write(JSON.stringify(toCursorDecision(closeoutTarget.recovery)) + '\n');
-  process.exit(0);
-}
-
-function stashCloseoutBinding(): void {
-  if (closeoutTarget?.kind !== 'tree') return;
-  rememberCloseoutBinding({
-    projectDirectory: closeoutTarget.projectDirectory,
-    runtime: 'cursor',
-    id: input.conversation_id,
-    transcriptPath: input.transcript_path,
   });
 }
 
@@ -124,7 +95,6 @@ function stashAllowedCommandIdentities(): void {
     });
   }
   stashReviewStampIdentity();
-  stashCloseoutBinding();
 }
 
 const needsFailClosedGate =

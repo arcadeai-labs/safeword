@@ -1,10 +1,6 @@
-import { existsSync } from 'node:fs';
-import nodePath from 'node:path';
-
 import { schemaForClaudeDelivery } from '../claude-plugin/delivery-schema.js';
 import { schemaForCodexDelivery } from '../codex-plugin/delivery-schema.js';
 import { legacyCodexEventIsViable } from '../codex-plugin/legacy-authority.js';
-import { generateOwnedPathsModule, resolvedNamespaceDirectory } from '../owned-paths.js';
 import {
   filterSchemaPaths,
   isCursorProjectPath,
@@ -14,29 +10,10 @@ import {
   schemaForProjectSurfaces,
   schemaForSharedAgentRuntime,
 } from '../schema.js';
-import { REMOTE_WORKFLOW_PATH } from '../test-execution/remote-workflow-state.js';
 import { PROJECT_HANDBOOK_PATH, PROJECT_VERSION_PATH } from '../utils/configured-paths.js';
 
 function isLegacyClaudePath(path: string): boolean {
   return path === '.claude' || path.startsWith('.claude/');
-}
-
-function withSelectedOwnedPaths(schema: SafewordSchema): SafewordSchema {
-  const path = '.safeword/hooks/lib/owned-paths.ts';
-  if (schema.ownedFiles[path] === undefined) return schema;
-  // Hooks must recognize every Safeword-owned project path, including a
-  // previously selected Cursor delivery that the current plan is removing.
-  const ownershipSchema = schemaForProjectSurfaces(SAFEWORD_SCHEMA, ['core', 'cursor']);
-  return {
-    ...schema,
-    ownedFiles: {
-      ...schema.ownedFiles,
-      [path]: {
-        generator: ctx =>
-          generateOwnedPathsModule(ownershipSchema, resolvedNamespaceDirectory(ctx)),
-      },
-    },
-  };
 }
 
 function hasLegacyClaudeDelivery(schema: SafewordSchema): boolean {
@@ -110,10 +87,8 @@ function projectDeliveryActive(
 }
 
 /** Retire the handbook copy and version file where nothing reads them, so neither goes stale. */
-function withoutUnreadProjectFiles(cwd: string, schema: SafewordSchema): SafewordSchema {
-  // An installed cloud test workflow reads the version file to pick its Safeword.
-  const versionRead = existsSync(nodePath.join(cwd, REMOTE_WORKFLOW_PATH));
-  const unread = [PROJECT_HANDBOOK_PATH, ...(versionRead ? [] : [PROJECT_VERSION_PATH])];
+function withoutUnreadProjectFiles(schema: SafewordSchema): SafewordSchema {
+  const unread = [PROJECT_HANDBOOK_PATH, PROJECT_VERSION_PATH];
   return {
     ...schema,
     ownedFiles: Object.fromEntries(
@@ -132,7 +107,7 @@ export function projectLifecycleSchema(
   if (operation === 'uninstall' && agents.length === 0) {
     // Project-only removal must not claim host files just because their names
     // match a former integration's templates.
-    return withSelectedOwnedPaths(schemaForProjectSurfaces(SAFEWORD_SCHEMA, ['core']));
+    return schemaForProjectSurfaces(SAFEWORD_SCHEMA, ['core']);
   }
   const claudeDeliverySchema = schemaForClaudeDelivery(cwd);
   const selected = new Set(agents);
@@ -154,10 +129,11 @@ export function projectLifecycleSchema(
   // workflow assets. Cursor is the only selected host whose declared authority
   // remains project-delivered; an observed legacy Claude install keeps its
   // runtime until the migration proves replacement.
-  const lifecycleSchema = withSelectedOwnedPaths(
-    schemaForSharedAgentRuntime(surfaceSchema, sharedRuntimeNeeded(selected, legacyClaudeActive)),
+  const lifecycleSchema = schemaForSharedAgentRuntime(
+    surfaceSchema,
+    sharedRuntimeNeeded(selected, legacyClaudeActive),
   );
   return operation === 'uninstall' || projectDeliveryActive(cwd, selected, legacyClaudeInstalled)
     ? lifecycleSchema
-    : withoutUnreadProjectFiles(cwd, lifecycleSchema);
+    : withoutUnreadProjectFiles(lifecycleSchema);
 }

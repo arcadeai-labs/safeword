@@ -14,7 +14,6 @@ Quick actions you type in your agent. Cursor keeps the short command names below
 | `/audit`           | Find dead code and architecture drift                           |
 | `/bdd`             | Start BDD workflow (includes TDD)                               |
 | `/cleanup-zombies` | Clean current-project zombie processes                          |
-| `/closeout`        | Safely clean up a merged delivery session                       |
 | `/debug`           | Start structured debugging workflow                             |
 | `/demand-research` | Test whether a proposed product bet has credible demand         |
 | `/explain`         | Plain-English version of a block, verdict, or current state     |
@@ -140,43 +139,6 @@ Frontier models already write most core-language idioms unaided, so treat this a
 
 Skills are structured workflows that activate based on what you're asking for. Claude Code and Codex use their Safeword plugins' scoped skills; Cursor uses project rules and commands. When you say "debug this test failure" or "refactor this function", your agent follows the relevant methodology instead of jumping straight to code changes.
 
-### Closing a completed local delivery
-
-Use `/closeout` in Claude Code or Cursor, or `$safeword:closeout` in Codex, after
-a pull request is ready to finish. Closeout verifies the current PR head,
-observes hosted checks and reviews, and merges only when the current request
-explicitly grants normal or administrative merge authority. Invoking the skill
-by itself grants no merge authority.
-
-After GitHub confirms the exact PR head is merged, closeout attempts the current
-session's retrospective without borrowing another session's receipt. Missing
-identity, incomplete extraction, malformed retro output, filing failures, and
-pending drafts are all advisory for cleanup. The result still reports when
-cleanup could discard captured but unfiled learning. The
-cleanup guard previews a digest-bound plan before applying it and
-removes only the exact linked worktree, remote branch, and local branch—in that
-order. Dirty, locked, protected, changed, default, main, ambiguous, or otherwise
-unverifiable targets are preserved and reported with recovery actions.
-Transcript growth between preview and apply refreshes retrospective capture
-without invalidating authorization for unchanged cleanup targets.
-
-The dependency audit is a delivery-readiness gate and must pass before merge.
-After merge, closeout rechecks the immutable head's verification, build,
-typecheck, and BDD lanes, but does not rerun mutable dependency intelligence
-that could make an already-merged head impossible to clean up later.
-
-Claude Code and Cursor bind closeout to the session captured by their hooks.
-Codex uses the same hook binding when available; in Codex Desktop it can use the
-authenticated `CODEX_THREAD_ID` supplied by the host when the one-shot hook
-bridge is unavailable. Missing or expired identity is reported as advisory for
-cleanup and never permits borrowing a different session.
-
-If cleanup is interrupted after removing the topic worktree, the guard can
-resume from a surviving worktree using a private verification receipt in Git's
-shared common directory. It creates that receipt only after every applicable
-post-merge lane passes on a clean exact PR head, accepts it for 24 hours, and
-rejects stale, malformed, dirty-state, or wrong-head proof.
-
 | Skill                 | Triggers on                                                                                                         |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | BDD Orchestration     | "add", "implement", "build", "feature", "iteration", "story", "phase", "resume", "continue" (includes TDD workflow) |
@@ -192,7 +154,7 @@ rejects stale, malformed, dirty-state, or wrong-head proof.
 | PR Readiness          | Creating or rewriting a PR description, marking it ready, responding to review                                      |
 | Review Spec           | Authoring or reviewing a ticket's `.feature` scenarios                                                              |
 | Verify                | Finishing a ticket, checking acceptance criteria                                                                    |
-| Closeout, Retro       | Wrapping up a merged delivery; running a retrospective                                                              |
+| Retro                 | Running a session retrospective on demand                                                                           |
 | Lint, Cleanup Zombies | Style violations after implementation; blocked ports or hanging processes                                           |
 
 `explain` and `spike` run only when you invoke them. `testing`, `finish-review`, and `retro-filer` are internal: other workflows run them, and they are hidden from Claude's slash menu.

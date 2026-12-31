@@ -6,7 +6,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 
 import { getActiveTicket, getTicketInfo, resolveStopPhase } from './lib/active-ticket.ts';
-import { formatDependencyRecovery, getDependencyReadiness } from './lib/dependency-readiness.ts';
 import { checkFeatureScenarios, checkVerifyArtifact } from './lib/done-gate.ts';
 import { findNextWork, updateTicketStatus } from './lib/hierarchy.ts';
 import {
@@ -308,14 +307,11 @@ function softBlock(reason: string): never {
 if (currentPhase === 'done') {
   const isFeature = ticketInfo.type === 'feature';
 
-  const readiness = getDependencyReadiness(projectDir);
-  if (readiness.status === 'missing' || readiness.status === 'stale') {
-    recordFailure(projectDir, stateIdentity, 'done-gate-deps-missing');
-    hardBlockDone(formatDependencyRecovery(readiness));
-  }
-
+  // Run tests directly — authoritative external gate, cannot be gamed by prose.
+  // An empty test plan leaves verification to the ticket report below.
   const testResult = runTests(projectDir);
   if (!testResult.skipped && !testResult.passed) {
+    // Surface a missing-toolchain cause (exit 127), not a misleading red-test verdict.
     if (testResult.toolchainMissing) {
       recordFailure(projectDir, stateIdentity, 'done-gate-toolchain-missing');
       hardBlockDone(

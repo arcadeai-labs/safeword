@@ -18,11 +18,6 @@ import process from 'node:process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
-  acquireAutoUpgradeLock,
-  AUTO_UPGRADE_LOCK_MESSAGE,
-  releaseAutoUpgradeLock,
-} from '../../templates/hooks/lib/auto-upgrade-lock.js';
-import {
   createTemporaryDirectory,
   createTypeScriptPackageJson,
   fileExists,
@@ -32,7 +27,6 @@ import {
   readTestFile,
   realBunExecutable,
   removeTemporaryDirectory,
-  TIMEOUT_SETUP_HOOK,
   writeTestFile,
 } from '../helpers';
 import { prepareLegacyProject } from '../helpers/legacy-project.js';
@@ -490,37 +484,6 @@ describe('E2E: SessionStart Hooks', () => {
           removeTemporaryDirectory(home);
         }
       });
-    });
-  });
-
-  describe('session-version.ts', () => {
-    it('outputs version message for safeword project', () => {
-      const output = execSync('bun .safeword/hooks/session-version.ts', {
-        cwd: shared.projectDirectory,
-        env: { ...process.env, CLAUDE_PROJECT_DIR: shared.projectDirectory },
-        encoding: 'utf8',
-      });
-
-      expect(output).toContain('Safeword');
-      expect(output).toContain('installed');
-      expect(output).toMatch(/v\d+\.\d+\.\d+/); // Version format
-    });
-
-    it('exits silently for non-safeword project', () => {
-      const nonSafewordDirectory = createTemporaryDirectory();
-      try {
-        // Run in a directory without .safeword
-        const output = execSync('bun .safeword/hooks/session-version.ts', {
-          cwd: shared.projectDirectory, // Script is here
-          env: { ...process.env, CLAUDE_PROJECT_DIR: nonSafewordDirectory }, // But points to non-safeword dir
-          encoding: 'utf8',
-        });
-
-        // Should output nothing (silent exit)
-        expect(output.trim()).toBe('');
-      } finally {
-        removeTemporaryDirectory(nonSafewordDirectory);
-      }
     });
   });
 });
@@ -1591,71 +1554,4 @@ describe('session-cursor-auto-upgrade.ts', () => {
     expect(result.stdout).toBe('');
     expect(result.stderr).toBe('');
   });
-});
-
-describe('Cursor auto-upgrade lock', () => {
-  it(
-    'blocks Cursor writes and shell commands while silent auto-upgrade is running',
-    () => {
-      const projectDirectory = createTemporaryDirectory();
-
-      try {
-        createTypeScriptPackageJson(projectDirectory);
-        initGitRepo(projectDirectory);
-        prepareLegacyProject(projectDirectory);
-
-        const lockPath = acquireAutoUpgradeLock({ projectDir: projectDirectory });
-        expect(lockPath).toBeDefined();
-
-        try {
-          const result = spawnSync('bun', ['.safeword/hooks/cursor/pre-tool-quality.ts'], {
-            cwd: projectDirectory,
-            input: JSON.stringify({
-              workspace_roots: [projectDirectory],
-              conversation_id: 'conversation-1',
-              tool_name: 'Write',
-              tool_input: {
-                file_path: nodePath.join(projectDirectory, 'src/index.ts'),
-                content: 'export const value = 1;\n',
-              },
-            }),
-            encoding: 'utf8',
-          });
-
-          expect(result.status, result.stderr || result.stdout).toBe(0);
-          expect(JSON.parse(result.stdout)).toEqual({
-            permission: 'deny',
-            user_message: AUTO_UPGRADE_LOCK_MESSAGE,
-            agent_message: AUTO_UPGRADE_LOCK_MESSAGE,
-          });
-
-          const shellResult = spawnSync(
-            'bun',
-            ['.safeword/hooks/cursor/before-shell-execution.ts'],
-            {
-              cwd: projectDirectory,
-              input: JSON.stringify({
-                workspace_roots: [projectDirectory],
-                conversation_id: 'conversation-1',
-                command: 'printf "changed" > .project/tickets/example.md',
-              }),
-              encoding: 'utf8',
-            },
-          );
-
-          expect(shellResult.status, shellResult.stderr || shellResult.stdout).toBe(0);
-          expect(JSON.parse(shellResult.stdout)).toEqual({
-            permission: 'deny',
-            user_message: AUTO_UPGRADE_LOCK_MESSAGE,
-            agent_message: AUTO_UPGRADE_LOCK_MESSAGE,
-          });
-        } finally {
-          releaseAutoUpgradeLock({ lockPath });
-        }
-      } finally {
-        removeTemporaryDirectory(projectDirectory);
-      }
-    },
-    TIMEOUT_SETUP_HOOK,
-  );
 });

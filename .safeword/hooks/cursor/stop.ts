@@ -1,9 +1,7 @@
 #!/usr/bin/env bun
 // Safeword: Cursor adapter for stop hook
 // Checks for marker file from afterFileEdit to determine if files were modified
-// Uses followup_message to inject quality review prompt into conversation.
-// Suppresses phases where the next step is agent-owned execution, not a human
-// review stop: ordinary implement work and verify entry.
+// Report implementation type errors once per marked edit, including edits on a continuation.
 
 import { existsSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
@@ -157,11 +155,11 @@ if (hasSessionEdit) {
     if (process.env.DEBUG) console.error('[cursor/stop] marker cleanup failed:', error);
   });
 
-  if ((input.loop_count ?? 0) === 0) {
-    const phase =
-      runIdentity.sessionKey === null
-        ? undefined
-        : readSessionActiveTicket(process.cwd(), runIdentity)?.phase;
+  const phase =
+    runIdentity.sessionKey === null
+      ? undefined
+      : readSessionActiveTicket(process.cwd(), runIdentity)?.phase;
+  if (phase === 'implement') {
     const typecheckAdvice = evaluateImplementStopTypecheck({
       projectDirectory: process.cwd(),
       changedFiles: changedFilesSinceHead(process.cwd()),

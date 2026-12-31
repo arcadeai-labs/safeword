@@ -324,11 +324,9 @@ Given(/^a configured project has no `\.codex\/config\.toml`$/, function (this: S
 });
 
 When('safeword upgrade reconciles the project', function (this: SafewordWorld) {
-  this.result = runSafeword(
-    this.temporaryDirectory,
-    ['install', '--no-migrate-namespace', '--no-modify'],
-    { fakeCodexBin: this.fakeCodexBin },
-  );
+  this.result = runSafeword(this.temporaryDirectory, ['install', '--no-modify'], {
+    fakeCodexBin: this.fakeCodexBin,
+  });
   assertCliSuccess(this.result);
 });
 

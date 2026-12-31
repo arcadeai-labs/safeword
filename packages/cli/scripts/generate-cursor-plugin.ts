@@ -5,8 +5,7 @@ import { parseArgs } from 'node:util';
 import rootPackage from '../../../package.json' with { type: 'json' };
 import { cursorPluginHookManifest, grokCliHookManifest } from '../src/cursor-plugin/bindings.js';
 import { writePortableCoreCatalogue } from '../src/host-contract/portable-core.js';
-import { generateOwnedPathsModule } from '../src/owned-paths.js';
-import { CURSOR_PLUGIN_LAYOUT, PORTABLE_PLUGIN_LAYOUT, SAFEWORD_SCHEMA } from '../src/schema.js';
+import { CURSOR_PLUGIN_LAYOUT, PORTABLE_PLUGIN_LAYOUT } from '../src/schema.js';
 import { VERSION } from '../src/version.js';
 import { generateTestingCore } from './generate-testing-core.js';
 import { buildPluginCliBundle, normalizePluginCliBundle } from './lib/build-plugin-cli-bundle.js';
@@ -45,10 +44,6 @@ await publishFreshDirectory(nodePath.resolve(values.output), async output => {
     nodePath.join(packageRoot, 'templates'),
     nodePath.join(output, CURSOR_PLUGIN_LAYOUT.templates),
     { recursive: true },
-  );
-  writeFileSync(
-    nodePath.join(output, CURSOR_PLUGIN_LAYOUT.templates, 'hooks/lib/owned-paths.ts'),
-    generateOwnedPathsModule(SAFEWORD_SCHEMA),
   );
   const cli = await buildPluginCliBundle(packageRoot, rootPackage.packageManager, 'Cursor');
   writeFileSync(nodePath.join(output, CURSOR_PLUGIN_LAYOUT.runtime), cli);

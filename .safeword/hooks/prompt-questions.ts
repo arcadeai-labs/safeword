@@ -12,7 +12,6 @@ import {
   getTicketInfo,
 } from './lib/active-ticket.ts';
 import { READINESS_POINTER, shouldSurfaceReadiness } from './lib/readiness-pointer.ts';
-import { evaluateReplan } from './lib/replan.ts';
 import type { BddPhase } from './lib/quality.ts';
 import { type FailureEntry, getStateFilePath, type QualityState } from './lib/quality-state.ts';
 import { resolveSessionProjectDirectory } from './lib/project-directory.ts';
@@ -133,22 +132,6 @@ if (existsSync(stateFile)) {
             reminderLines.push(`- ${injection}`);
           }
         }
-
-        // Replan-on-resume (ticket 153): if commits since the ticket's
-        // last_modified touched paths it references, surface an opt-in heads-up.
-        // Records the prompted HEAD in session state so it fires at most once
-        // per HEAD advance (not last_modified — that is the active-ticket mtime).
-        const replan = evaluateReplan(
-          projectDirectory,
-          ticketInfo.folder ?? '',
-          ticketInfo.type,
-          parsedState.replanPromptedHead,
-        );
-        if (replan) {
-          oneShotLines.push(`- ${replan.line}`);
-          parsedState.replanPromptedHead = replan.headSha;
-          stateDirty = true;
-        }
       } else {
         reminderLines.push(
           '- No active ticket. Classify (patch/task/feature/epic) before starting. For features, run `/bdd`.',
@@ -156,24 +139,6 @@ if (existsSync(stateFile)) {
       }
     } else {
       reminderLines.push('- No active ticket. Classify (patch/task/feature/epic) before starting.');
-    }
-
-    // One-shot reminder: verify novel research claims before building on them.
-    // Atomic move pending → acknowledged so the setter's dedup still works
-    // after the nudge has been shown (ticket 4N5Y28).
-    const rawPending: unknown[] = Array.isArray(parsedState.learningsNudgesPending)
-      ? parsedState.learningsNudgesPending
-      : [];
-    const pending = rawPending.filter((value): value is string => typeof value === 'string');
-    if (pending.length > 0) {
-      const files = pending.map(f => f.split('/').pop() ?? f).join(', ');
-      oneShotLines.push(
-        `- Novel claim detected in ${files} — verify with /quality-review before building on it.`,
-      );
-      parsedState.learningsNudgesAcknowledged ??= [];
-      parsedState.learningsNudgesAcknowledged.push(...pending);
-      parsedState.learningsNudgesPending = [];
-      stateDirty = true;
     }
 
     derivationSucceeded = true;

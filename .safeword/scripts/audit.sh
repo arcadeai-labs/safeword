@@ -474,30 +474,6 @@ EOF
   exit 0
 fi
 
-if [ "$1" = "learnings" ]; then
-  NS_ROOT="$(bun "$hooks/resolve-namespace-root.ts" "$PROJECT_DIR")" || exit $?
-
-  learning_is_in_audit_scope() {
-    [ "$AUDIT_SCOPE_MODE" = "repository" ] && return 0
-    learning_path="${1#"$PROJECT_DIR"/}"
-    audit_scope_path_changed "$learning_path"
-  }
-
-  if [ -d "$NS_ROOT/learnings" ]; then
-    for f in "$NS_ROOT"/learnings/*.md; do
-      [ -e "$f" ] || continue
-      [ "$(basename "$f")" = "INDEX.md" ] && continue
-      learning_is_in_audit_scope "$f" || continue
-      line3=$(sed -n '3p' "$f")
-      case "$line3" in
-        Covers:*) ;;
-        *) echo "[W006] Missing Covers: line on line 3 — $f" ;;
-      esac
-    done
-  fi
-  exit 0
-fi
-
 if [ "$1" = "principles" ]; then
   # principle-trace-check — E010 objective trace integrity only.
   TICKET_PATH="$(bun "$hooks/resolve-verify-ticket.ts" "$PROJECT_DIR")"

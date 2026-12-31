@@ -154,13 +154,7 @@ export function semanticMarkdownIdentity(content: string): string {
 }
 
 /** Ticket progress bookkeeping that never changes the accepted contract. */
-const TICKET_BOOKKEEPING_KEYS = new Set([
-  'phase',
-  'status',
-  'last_modified',
-  'review_dispositions',
-  'phase_anchors',
-]);
+const TICKET_BOOKKEEPING_KEYS = new Set(['phase', 'status', 'last_modified', 'phase_anchors']);
 
 /** Journal node types dropped from the Work Log; every other node type is retained. */
 const JOURNAL_NODE_TYPES = new Set(['list', 'paragraph', 'definition']);
@@ -228,21 +222,11 @@ function withoutJournal(nodes: readonly MarkdownNode[]): MarkdownNode[] {
   return [...retained, ...definitions];
 }
 
-export function semanticTicketIdentity(content: string, reviewKind?: string): string {
+export function semanticTicketIdentity(content: string, _reviewKind?: string): string {
   const { metadata, body } = parseTicketMetadata(content);
   const retained = Object.fromEntries(
     Object.entries(metadata).filter(([key]) => !TICKET_BOOKKEEPING_KEYS.has(key)),
   );
-  if (reviewKind !== undefined && Array.isArray(metadata.review_dispositions)) {
-    const matching = metadata.review_dispositions.filter(
-      value =>
-        value !== null &&
-        typeof value === 'object' &&
-        !Array.isArray(value) &&
-        (value as Record<string, unknown>).review_kind === reviewKind,
-    );
-    if (matching.length > 0) retained.review_dispositions = matching;
-  }
   const nodes = withoutJournal(parseMarkdown(withoutPhaseStamps(`${body}\n`)));
   return identity({ version: 1, metadata: retained, body: normalizeNodes(nodes) });
 }

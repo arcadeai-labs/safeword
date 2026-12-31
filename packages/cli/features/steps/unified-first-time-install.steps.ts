@@ -66,7 +66,6 @@ interface UnifiedInstallWorld extends SafewordWorld {
   relayRecoveryCommand?: string;
   profileOnlyAlias?: string;
   irrelevantAliasOption?: string;
-  historicalCommand?: string;
   humanInstallSummary?: boolean;
   compatibilityAlias?: string;
   compatibilityCanonical?: string;
@@ -1189,7 +1188,6 @@ Then('each specialized operation retains its own behavior and effect policy', ()
     'claude recover': 'mutate',
     'codex recover': 'destructive',
     'project sync-config': 'mutate',
-    'project sync-learnings': 'mutate',
     'project sync-tickets': 'mutate',
   };
   for (const [name, effectClass] of Object.entries(expectedPolicies)) {
@@ -1706,51 +1704,6 @@ Then(
     const envelope = JSON.parse(trimmed) as { schema_version?: number; ok?: boolean };
     assert.equal(envelope.schema_version, 1);
     assert.equal(typeof envelope.ok, 'boolean');
-  },
-);
-
-Given(
-  'historical raw JSON command {string}',
-  function (this: UnifiedInstallWorld, command: string) {
-    initializeHosts(this);
-    this.historicalCommand = command;
-  },
-);
-
-When('the user requests its legacy raw format', function (this: UnifiedInstallWorld) {
-  const command = requiredValue(this.historicalCommand, 'historical command');
-  runRawCommand(this, [...command.split(' '), '--format', 'json'], false);
-});
-
-Then(
-  'the legacy shape is preserved with compatibility guidance outside stdout',
-  function (this: UnifiedInstallWorld) {
-    const raw = JSON.parse(this.result.stdout) as Record<string, unknown>;
-    assert.equal(raw.schema_version, undefined);
-    assert.match(this.result.stderr, /legacy raw JSON.*--json/iu);
-  },
-);
-
-Then(
-  'help and capabilities identify global JSON as canonical',
-  function (this: UnifiedInstallWorld) {
-    const project = requiredValue(this.projectRoot, 'project root');
-    const environment = fixtureProcessEnvironment(this);
-    const help = spawnSync(process.execPath, [CLI_PATH, '--help'], {
-      cwd: project,
-      encoding: 'utf8',
-      env: environment,
-    });
-    assert.match(help.stdout, /--json\s+Write one versioned result envelope as JSON/u);
-    const capabilities = spawnSync(
-      process.execPath,
-      [CLI_PATH, 'capabilities', '--json', '--cwd', project],
-      { cwd: project, encoding: 'utf8', env: environment },
-    );
-    const envelope = JSON.parse(capabilities.stdout) as {
-      data?: { machine_output?: { canonical_option?: string } };
-    };
-    assert.equal(envelope.data?.machine_output?.canonical_option, '--json');
   },
 );
 
