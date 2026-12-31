@@ -23,8 +23,8 @@ A pnpm workspace file without a `packages` list selects the root alone. Independ
 projects in conventional folders such as `packages/*` need an explicit delegation
 or a workspace entry. A delegated script uses its target's installation even
 when a preceding command or trailing arguments prevent test deduplication.
-The existing parser recognizes explicit directory and script forms such as
-`npm --prefix frontend run test`. Shell wrappers, computed directories and
+The selected root script can delegate with explicit directory and script forms such as
+`npm --prefix frontend run test`. Indirect delegation through another script, computed directories and
 shorthand such as `npm --prefix frontend test` remain outside that parser.
 
 ## Out of Scope

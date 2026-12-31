@@ -1477,6 +1477,24 @@ describe('resolveTestPlan — root scripts that chain workspace runs (#9868)', (
     ).toEqual(['', 'packages/api', 'packages/cli', 'packages/web']);
   });
 
+  it('checks later root delegations after a process-local directory change', () => {
+    const root = makeRepo({
+      'package.json': JSON.stringify({
+        scripts: { test: 'env -C temp node --version && npm --prefix custom/ui run unit' },
+      }),
+      'custom/ui/package.json': JSON.stringify({ scripts: { unit: 'node tests.js' } }),
+    });
+    const installs: string[] = [];
+    resolveTestPlan(root, {
+      kind: 'verify',
+      isToolAvailable: allTools,
+      onDelegatedJavascript: directory => {
+        installs.push(directory);
+      },
+    });
+    expect(installs).toEqual([nodePath.join(root, 'custom/ui')]);
+  });
+
   it('keeps every lane after the script changes directory', () => {
     expect(
       workspaceLanes(

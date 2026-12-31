@@ -512,18 +512,16 @@ function alwaysReached(
 
 const DIRECTORY_COMMANDS = new Set(['cd', 'pushd', 'popd']);
 
-/**
- * True when a step moves the shell (`cd`, `pushd`, `popd`) or runs its command elsewhere
- * (`env -C dir`, `env --chdir=dir`). A workspace path after such a step no longer names the
- * package the plan would run, so it cannot stand in for that lane.
- */
-function changesDirectory(command: string): boolean {
+// A shell move affects later commands. An env wrapper changes only its child.
+function directoryChange(command: string): 'shell' | 'child' | undefined {
   const words = parseShellWords(command);
   const commandIndex = commandWordIndex(words);
-  if (DIRECTORY_COMMANDS.has(words[commandIndex] ?? '')) return true;
-  return words
-    .slice(0, commandIndex)
-    .some(word => word.startsWith('--chdir') || /^-[^-]*C/.test(word));
+  if (DIRECTORY_COMMANDS.has(words[commandIndex] ?? '')) return 'shell';
+  if (
+    words.slice(0, commandIndex).some(word => word.startsWith('--chdir') || /^-[^-]*C/.test(word))
+  )
+    return 'child';
+  return undefined;
 }
 
 /**
@@ -540,7 +538,7 @@ function scriptDelegatesToWorkspace(
 ): boolean {
   const segments = parseShellCommandList(body);
   const words = segments.map(segment => commandWords(segment.command));
-  const firstMove = segments.findIndex(segment => changesDirectory(segment.command));
+  const firstMove = segments.findIndex(segment => directoryChange(segment.command) !== undefined);
   return segments.some((_segment, index) => {
     const directory = delegationDirectory(words[index] ?? [], script);
     const delegates = directory === relativeDirectory || directory === `./${relativeDirectory}`;
@@ -570,7 +568,9 @@ function delegatedInstallations(
 ): string[] {
   const directories = new Set<string>();
   for (const { command } of parseShellCommandList(body)) {
-    if (changesDirectory(command)) break;
+    const change = directoryChange(command);
+    if (change === 'shell') break;
+    if (change === 'child') continue;
     const target = delegationDirectory(commandWords(command));
     if (target) directories.add(nodePath.resolve(root, target));
   }
