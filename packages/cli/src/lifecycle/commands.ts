@@ -16,6 +16,7 @@ import {
 import { removeProject } from '../commands/remove.js';
 import type { observeOpenCodeV2Removal } from '../opencode/v2-profile.js';
 import { projectInstallAgents, rememberProjectInstallAgents } from '../packs/config.js';
+import { preservedWorkflowGroups } from '../reconcile.js';
 import { SAFEWORD_SCHEMA, type SafewordSchema } from '../schema.js';
 import { hasSafewordProjectMarker } from '../utils/configured-paths.js';
 import { canonicalDirectory } from '../utils/fs.js';
@@ -312,6 +313,23 @@ async function installProfileOnly(
   return combineInstallResults(agents, surfaces, true);
 }
 
+function reportPreservedWorkflows(cwd: string, result: CliResult): CliResult {
+  if (result.state === 'failed') return result;
+  const groups = preservedWorkflowGroups(cwd);
+  if (groups.length === 0) return result;
+  return {
+    ...result,
+    findings: [
+      ...result.findings,
+      {
+        code: 'RETIRED_WORKFLOWS_PRESERVED',
+        severity: 'warning',
+        message: `Kept unrecognized Safeword workflows (${groups.join(', ')}). They may still run. Review .github/workflows/ to disable or remove them.`,
+      },
+    ],
+  };
+}
+
 export async function installLifecycle(
   invocation: CommandInvocation,
   adapters: LifecycleInstallAdapters,
@@ -347,7 +365,10 @@ export async function installLifecycle(
     projectResult,
     adapters,
   );
-  return combineInstallResults(agents, [{ name: 'project', result: projectResult }, ...surfaces]);
+  return reportPreservedWorkflows(
+    invocation.cwd,
+    combineInstallResults(agents, [{ name: 'project', result: projectResult }, ...surfaces]),
+  );
 }
 
 interface PreparedLifecycle {
@@ -669,7 +690,10 @@ export async function planLifecycle(invocation: CommandInvocation): Promise<CliR
           install: installOptions,
         })
       : await prepareLifecycle(invocation.cwd, 'uninstall', agents);
-  return lifecyclePlanResult(operation, prepared, installOptions);
+  return reportPreservedWorkflows(
+    invocation.cwd,
+    lifecyclePlanResult(operation, prepared, installOptions),
+  );
 }
 
 function openCodeUninstallRefusal(prepared: PreparedLifecycle): CliResult | undefined {
@@ -879,7 +903,10 @@ export async function uninstallLifecycle(invocation: CommandInvocation): Promise
   const prepared = await prepareLifecycle(invocation.cwd, 'uninstall', agents, {
     full,
   });
-  return applyUninstallRequest(invocation, prepared);
+  return reportPreservedWorkflows(
+    invocation.cwd,
+    await applyUninstallRequest(invocation, prepared),
+  );
 }
 
 function applyUninstallRequest(

@@ -631,49 +631,71 @@ const SESSION_TOKEN_RULE = [String.raw`.replaceAll(/[^\w.-]/g, '_').slice(0, 80)
 /** Marker substring identifying a retired boundary-gate shim line (ZJMZ50). */
 const BOUNDARY_SHIM_MARKER = '# Safeword boundary gate';
 
-// Match only published scaffolds. Review workflows include the literal v3.0.3 or
-// v3.0.4 package pin. Remote workflow hashes come from the v1–14 release manifest.
-export const RETIRED_WORKFLOW_DIGESTS: ReadonlyMap<string, readonly string[]> = new Map([
+// A review workflow calls its worker and triggers the publisher. Remove them together.
+// Each digest maps an npm template to its published pins. The earliest caller has no pin.
+export const RETIRED_REVIEW_WORKFLOWS: ReadonlyMap<string, ReadonlyMap<string, string>> = new Map([
   [
     '.github/workflows/safeword-pr-review.yml',
-    [
-      '10547ad37c50a36e2b84abba7a019586a2a4f0113872fe98d0f0aaccdaf5dd3c',
-      '91578f26e9c81c82ec83cd76a46aa761e07d3ca13704afab8638c8b28e653953',
-    ],
+    new Map([
+      ['3e2ae31bb283ca74e56cebd3516db352bc90fe35a4898f20529bafeba747f621', ''],
+      [
+        'c2d7b7b36ae72b255104cd0b2720c8708b4d4e01348d912622431041d643d881',
+        '0.85.0 1.0.0-rc.1 1.0.0-rc.2 1.0.0-rc.3 1.0.0-rc.4 1.0.0-rc.5 1.0.0 1.1.0 1.2.0 2.0.0-rc.1',
+      ],
+      ['f3c00e2ee4b4e01500cb05652287c7ffc225afa486b89addeab32d1c4995f652', '2.0.1'],
+      [
+        '13858f5401adf722598eebe6b172e73dbffb0763ce44c230ce83cc4821176d40',
+        '2.1.1 3.0.0 3.0.1 3.0.2 3.0.3 3.0.4',
+      ],
+    ]),
   ],
   [
     '.github/workflows/safeword-pr-review-worker.yml',
-    [
-      '2e7a9155dbc829390a9d52cd0c2593ed062bf3c603d7bf1084ba2f03f071b671',
-      'a1dfeddd01f7ef3e2aa9efa024a30fdb20e4b30eefe2b00df81a901633d2f6df',
-    ],
+    new Map([
+      ['29163e83788c47af8e3cb9fc212478f376a611655c6cbfed5e477c20e49c607e', '0.78.8 0.79.0'],
+      [
+        '10bc3975dae08ad2f5991a0dc7d06594b3c6241cb1d6a6c2d3f225dfdd853ad9',
+        '0.79.1 0.79.2 0.79.3 0.79.4 0.79.5 0.79.6 0.80.0 0.80.1 0.81.0 0.81.1 0.82.0 0.82.1 0.82.2 0.82.3 0.82.4 0.82.5 0.82.6 0.83.0 0.83.1 0.85.0 1.0.0-rc.1 1.0.0-rc.2 1.0.0-rc.3 1.0.0-rc.4 1.0.0-rc.5',
+      ],
+      [
+        'f03e0e570921b230384d73ff549e9fd461dc5598e301be9319a9c5ce4a14177b',
+        '1.0.0 1.1.0 1.2.0 2.0.0-rc.1',
+      ],
+      ['ac47e1b6364adc3b509b533ebc1c00895852d5b4cf5a4a184491eff8792bfb2b', '2.0.1'],
+      [
+        '962ee45632084b53a8d35c864f5966a52807d6aa44057193bf59718ed2dde73e',
+        '2.1.1 3.0.0 3.0.1 3.0.2 3.0.3 3.0.4',
+      ],
+    ]),
   ],
   [
     '.github/workflows/safeword-pr-review-publisher.yml',
-    [
-      '04e1ff87ab2eb989e88bd79bdf1180f0b2b606e4a904dc143ca0cc46be100aa2',
-      '1b05770bea311a82e0196e64200f9894c7ec70d6f63b9701ca232f71d920d715',
-    ],
+    new Map([
+      [
+        '45d8b7dafaa98f3febbc47ce14f53f2f345aef33420c5e59959b88c6498e8c20',
+        '0.78.8 0.79.0 0.79.1 0.79.2 0.79.3 0.79.4 0.79.5 0.79.6 0.80.0 0.80.1 0.81.0 0.81.1 0.82.0 0.82.1 0.82.2 0.82.3 0.82.4 0.82.5 0.82.6 0.83.0 0.83.1 0.85.0 1.0.0-rc.1 1.0.0-rc.2 1.0.0-rc.3 1.0.0-rc.4 1.0.0-rc.5 1.0.0 1.1.0 1.2.0 2.0.0-rc.1 2.0.1 2.1.1 3.0.0 3.0.1 3.0.2 3.0.3 3.0.4',
+      ],
+    ]),
   ],
-  [
-    '.github/workflows/safeword-remote-tests.yml',
-    [
-      'ee9b263ac749f74cfa4423f4a8930f03a357e2d823c4ac271517e81c98fecd27',
-      'f5898559f4d57c39a7887e7061d50ebaa2cbaf86159d7c93555a6c32c6d909d9',
-      '20846fed2fa9d655c2bba660cd5f7f2fd712c34ac92523d6c40846e9a8477baf',
-      '7e591d3c3d786c197646386b66f51705c522700830f2d01cb1cd3e0737bddf6a',
-      'f2c0b4edf01017be6c34fadbf91457ee9ee8ce1c4de3e44f8e3ce08ffc971744',
-      'ee986693fddf819f1d37843a8964428b1e43a7196d70e70798ea42a9b17881b1',
-      '91b4bfc932a6c832730c7d57d32d6b89ae173fcc81028a5fc36d730857b5228a',
-      'a47cd767a6e1fb31afd165bd3ba07dfa26535277bde66610858f89a558b9d06a',
-      '77d3cf2b3b3b3252f809b94f9321f6f46e4678eecf8a06f2eb9d3307445ec6e0',
-      'b0fe6b6d8fed927e7d9683f8bba64f5bdb62118538579754ecfaaa8fc5656820',
-      '5dfede6aee873fab6d61ab3d9dccc653527f5f3eae95724f28fdf2740110741b',
-      '06334293ca35675e5fb3f42282c7a9a341345c4d88701356d8108ff56a35212e',
-      '9ca43d7204421ca4b50bec87e4c7e0b850616ddddc8db768da29047bd3f20bb2',
-      '34766cb2d91aaa1cffa3fb76982ccf704410f5421c9dc6af34d292c8e4fafef3',
-    ],
-  ],
+]);
+
+export const RETIRED_REMOTE_WORKFLOW = '.github/workflows/safeword-remote-tests.yml';
+// Remote workflow hashes come from the v1–14 release manifest.
+export const REMOTE_WORKFLOW_DIGESTS = new Set([
+  'ee9b263ac749f74cfa4423f4a8930f03a357e2d823c4ac271517e81c98fecd27',
+  'f5898559f4d57c39a7887e7061d50ebaa2cbaf86159d7c93555a6c32c6d909d9',
+  '20846fed2fa9d655c2bba660cd5f7f2fd712c34ac92523d6c40846e9a8477baf',
+  '7e591d3c3d786c197646386b66f51705c522700830f2d01cb1cd3e0737bddf6a',
+  'f2c0b4edf01017be6c34fadbf91457ee9ee8ce1c4de3e44f8e3ce08ffc971744',
+  'ee986693fddf819f1d37843a8964428b1e43a7196d70e70798ea42a9b17881b1',
+  '91b4bfc932a6c832730c7d57d32d6b89ae173fcc81028a5fc36d730857b5228a',
+  'a47cd767a6e1fb31afd165bd3ba07dfa26535277bde66610858f89a558b9d06a',
+  '77d3cf2b3b3b3252f809b94f9321f6f46e4678eecf8a06f2eb9d3307445ec6e0',
+  'b0fe6b6d8fed927e7d9683f8bba64f5bdb62118538579754ecfaaa8fc5656820',
+  '5dfede6aee873fab6d61ab3d9dccc653527f5f3eae95724f28fdf2740110741b',
+  '06334293ca35675e5fb3f42282c7a9a341345c4d88701356d8108ff56a35212e',
+  '9ca43d7204421ca4b50bec87e4c7e0b850616ddddc8db768da29047bd3f20bb2',
+  '34766cb2d91aaa1cffa3fb76982ccf704410f5421c9dc6af34d292c8e4fafef3',
 ]);
 
 /** The canonical schema is plugin-only for Codex. */
@@ -728,7 +750,8 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
 
   // Files to delete on upgrade (renamed or removed in newer versions)
   deprecatedFiles: [
-    ...RETIRED_WORKFLOW_DIGESTS.keys(),
+    ...RETIRED_REVIEW_WORKFLOWS.keys(),
+    RETIRED_REMOTE_WORKFLOW,
     '.safeword/hooks/session-reply-format.ts',
     '.safeword/templates/user-stories-template.md',
     // Consolidated into planning-guide.md and testing-guide.md (v0.8.0)
