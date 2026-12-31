@@ -86,11 +86,6 @@ function isSatisfyingStamp(stamp: ReviewStamp): boolean {
   return true;
 }
 
-/** Whether the ledger holds a satisfying review stamp for `id` (an asset or a phase). */
-function hasSatisfyingStamp(id: string, stamps: readonly ReviewStamp[]): boolean {
-  return stamps.some(stamp => stamp.scope === id && isSatisfyingStamp(stamp));
-}
-
 /** Whether a phase stamp records a cited coordinator review, at any achieved independence. */
 export function isSatisfyingCoordinatorReviewStamp(id: string, stamp: ReviewStamp): boolean {
   return (
@@ -122,23 +117,6 @@ function hasSatisfyingPhaseStamp(id: string, stamps: readonly ReviewStamp[]): bo
             stamp.reviewer !== undefined &&
             stamp.author !== stamp.reviewer))),
   );
-}
-
-/**
- * Per-asset gate (TB1.AC1): authoring the next asset is allowed only when the
- * prior asset carries a satisfying review stamp. The first asset (no prior) is
- * never gated.
- */
-export function reviewGateForNextAsset(
-  priorScope: string | undefined,
-  stamps: readonly ReviewStamp[],
-): GateVerdict {
-  if (priorScope === undefined) return { ok: true };
-  if (hasSatisfyingStamp(priorScope, stamps)) return { ok: true };
-  return {
-    ok: false,
-    reason: `"${priorScope}" has not been reviewed — review it (or log a skip with a reason) before authoring the next asset`,
-  };
 }
 
 /** The opt-in architecture gate requires a cited design review (any achieved independence) or a reasoned skip. */
@@ -184,24 +162,6 @@ const REVIEW_LINE =
   /(?:^|\s)review:(\S+)(?:\s+model:(\S+))?(?:\s+author:(claude|codex|cursor|grok|opencode|antigravity))?(?:\s+reviewer:(claude|codex|cursor|grok|opencode|antigravity))?(?:\s+independence:(cross-agent|reduced|degraded|none))?(?:\s+review-id:(\S+))?(?:\s+skip:(.+))?$/;
 
 /**
- * Tier 1 (the per-asset inline stamp) is OFF unless `.safeword/config.json` sets
- * `reviewGate: true`. It is per-asset, so it has no phase to select on and stays
- * all-or-nothing; a phase list turns on Tier 2 only. Fail-safe to off on
- * missing/malformed config — Tier 1 is a cheap, gameable floor, so a missed
- * stamp costs far less than blocking every asset by accident.
- *
- * Tier 2's default moved the other way (see {@link reviewGateAppliesToPhase}).
- * The original rollout guard shipped it inert so a self-applying blocking gate
- * could not brick the dogfood or customers, "enabled deliberately once the
- * stamp-earning step is in place". That step landed in #3769 — a stamp now cites
- * the review that produced it — and this ticket made every exit satisfiable by a
- * real review, so the guard has served its purpose.
- */
-export function isReviewGateEnabled(rawConfig?: string): boolean {
-  return configFlagIsTrue(rawConfig, 'reviewGate');
-}
-
-/**
  * Whether the Tier 2 phase-exit review gate applies to the phase being left.
  *
  * ON at every exit by default — including when `.safeword/config.json` has no
@@ -209,7 +169,6 @@ export function isReviewGateEnabled(rawConfig?: string): boolean {
  * narrows or disables it deliberately:
  *
  * - absent or `true` — every phase exit needs an independent review stamp.
- *   `true` additionally turns on Tier 1 ({@link isReviewGateEnabled}).
  * - `["define-behavior", "scenario-gate"]` — only the listed exits. For features, either name selects the single specialist at scenario exit. The
  *   selective posture ticket 2VCSZY sketched as "option c", for buying review
  *   where judgment is load-bearing while skipping exits that machine evidence
@@ -240,28 +199,12 @@ export function reviewGateAppliesToPhase(rawConfig: string | undefined, phase: s
   }
 }
 
-/**
- * Whether the Stop-time quality review still runs. OFF unless
- * `.safeword/config.json` sets `stopQualityReview: true`.
- *
- * Measured over 13 concurrent sessions (~220 turn-ends), the Stop review
- * produced one intervention — a reply-format correction — and never a code
- * change. A Stop event has no relationship to the work: five filters stand
- * between the event and the check, and what survives them inspects the shape of
- * the reply rather than the change. Ticket KHL52X carries the measurement.
- *
- * Opting in requests a phase review. The independent evidence gates run either way.
- */
-export function isStopQualityReviewEnabled(rawConfig?: string): boolean {
-  return configFlagIsTrue(rawConfig, 'stopQualityReview');
-}
-
 const PHASE_FIELD = /^phase:\s*(\S+)/m;
 
 /**
  * Rollout guard for the architecture review gate (ticket MR5M3A): OFF unless
- * `.safeword/config.json` sets `architectureReviewGate: true`. Same default-off,
- * fail-safe-to-off-on-malformed posture as {@link isReviewGateEnabled}.
+ * `.safeword/config.json` sets `architectureReviewGate: true`. Default-off,
+ * fail-safe-to-off-on-malformed posture.
  */
 export function isArchitectureReviewGateEnabled(rawConfig?: string): boolean {
   return configFlagIsTrue(rawConfig, 'architectureReviewGate');

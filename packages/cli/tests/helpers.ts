@@ -1275,10 +1275,6 @@ export interface HookResult {
  * Write `.safeword/config.json` into a hook-integration fixture root, for the
  * gate flags rather than language packs (see `writeSafewordConfig` for those).
  *
- * The Stop-time quality review is off by default (ticket KHL52X), so a fixture
- * that asserts it fires has to switch it back on with
- * `{ stopQualityReview: true }`.
- *
  * MERGES rather than replaces: a fixture that ran `safeword setup` first already
  * has a config.json carrying installedPacks, and clobbering it would break
  * language detection for every other case in the file.

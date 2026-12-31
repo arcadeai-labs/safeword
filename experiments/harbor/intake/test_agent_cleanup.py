@@ -12,6 +12,20 @@ from intake.agy_auth import login, run_agy_script
 
 
 class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
+    def test_grok_checks_enabled_plugins_instead_of_matching_profile_text(self) -> None:
+        from intake.agent import grok_extension
+
+        for name in ("safeword-grok", "safeword-cursor"):
+            config = f'[plugins]\nenabled = ["safeword", "{name}"]'
+            self.assertEqual(grok_extension(config), name)
+        for value in (
+            '["safeword"] # safeword-grok',
+            '["safeword-grok"]',
+            '"safeword-grok"',
+        ):
+            with self.assertRaisesRegex(RuntimeError, "enable"):
+                grok_extension(f"[plugins]\nenabled = {value}")
+
     def test_grok_sessions_identify_as_grok(self) -> None:
         with TemporaryDirectory() as directory:
             root = Path(directory)

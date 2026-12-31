@@ -48,14 +48,11 @@ import {
 import {
   detectPhaseAdvance,
   gatePhaseAdvance,
-  hashArtifact,
-  isReviewGateEnabled,
   isSatisfyingCoordinatorReviewStamp,
   isSatisfyingSkipStamp,
   reviewGateAppliesToPhase,
   parseReviewStamps,
   type ReviewStamp,
-  reviewGateForNextAsset,
   reviewScope,
 } from './lib/review-ledger.ts';
 import {
@@ -84,7 +81,7 @@ import {
   resolveToolProjectDirectory,
 } from './lib/project-directory.ts';
 import { reviewKindForPhase } from './lib/review-receipt.ts';
-import { checkStamps, verifiedStamps } from './lib/verify-stamp-claims.ts';
+import { checkStamps } from './lib/verify-stamp-claims.ts';
 import { evaluateTicketWrite, movesBack } from './lib/phase-provenance.ts';
 import { claudeScenarioEvent } from './lib/scenario-handoff.ts';
 import {
@@ -301,14 +298,6 @@ function allowEdit(): never {
 // and relative-path comparisons (`/var` and `/private/var` alias on macOS).
 const launchProjectDirectory = resolveLaunchDirectory();
 
-// Tier 1 (per-asset) is off unless `.safeword/config.json` sets `reviewGate: true`
-// — it is per-asset, so it has no phase to select on and stays all-or-nothing.
-// Tier 2 asks reviewGateAppliesTo() instead, which also honors a phase list.
-function isReviewGateOn(): boolean {
-  const configFile = nodePath.join(projectDirectory, '.safeword', 'config.json');
-  return isReviewGateEnabled(existsSync(configFile) ? readFileSync(configFile, 'utf8') : undefined);
-}
-
 // Whether the Tier 2 phase-exit gate enforces at THIS exit. `reviewGate: true`
 // (or an absent key) enforces everywhere; a phase list enforces only where it is
 // named (2VCSZY's selective posture).
@@ -519,10 +508,6 @@ function recordedReviewStamps(): ReviewStamp[] {
   return parseReviewStamps(readFileSync(logFile, 'utf8'));
 }
 
-function readReviewStamps(scope: string): ReviewStamp[] {
-  return verifiedStamps(recordedReviewStamps(), projectDirectory, scope);
-}
-
 /**
  * REFACTOR commit gate: if the active ticket is in `phase: implement` and the
  * current TDD step (parsed from test-definitions.md) is REFACTOR, inspect
@@ -606,8 +591,7 @@ const canonicalProjectDirectory = realpathSync(projectDirectory);
 //    documented in lib/bash-ledger-writes.ts; the done-gate is the backstop.
 // 2. Broad process-kill guard (ticket K4STDR, #773): killall/pkill targeting
 //    a bare shared-runtime name kills every project's processes on the
-//    machine, not just this one's. Denied with the project-scoped
-//    alternatives from zombie-process-cleanup.md.
+//    machine, not just this one's. Denied with project-scoped alternatives.
 // 3. Inspiration activation artifacts must be mutated through an edit payload
 //    whose proposed content can be reconstructed; shell writes are denied.
 // 4. REFACTOR commits must not touch test files (ticket J7VBGJ, Rule 2). The
@@ -737,7 +721,7 @@ if (tool === 'Bash') {
   if (processKill) {
     deny(
       `Broad process kill blocked: \`${processKill.command} ${processKill.target}\` matches by name across the whole machine, killing every project's ${processKill.target} processes (dev servers, test runners, other sessions), not just this project's. Use the project-scoped \`./.safeword/scripts/cleanup-zombies.sh\` instead.`,
-      `Project-scoped alternatives: \`./.safeword/scripts/cleanup-zombies.sh\` (auto-detects this project's processes; previews by default, --yes to kill), \`lsof -ti:<port> | xargs kill -9\` (port-scoped), or \`pkill -f "<pattern>.*$(pwd)"\` (path-scoped). See .safeword/guides/zombie-process-cleanup.md.`,
+      `Project-scoped alternatives: \`./.safeword/scripts/cleanup-zombies.sh\` (auto-detects this project's processes; previews by default, --yes to kill), \`lsof -ti:<port> | xargs kill -9\` (port-scoped), or \`pkill -f "<pattern>.*$(pwd)"\` (path-scoped).`,
     );
   }
   if (GIT_COMMIT_COMMAND.test(command)) {
@@ -911,26 +895,6 @@ if (
         );
       }
     }
-
-    // Review gate (NMSD94, Tier 1) — DEFAULT-OFF: only fires when
-    // `.safeword/config.json` sets `reviewGate: true`. Scenarios require a review
-    // stamp bound to THIS ticket's spec.md at its CURRENT content (so a stale or
-    // cross-ticket review doesn't satisfy it). Inert until enabled, so it can't
-    // brick a workflow before the stamp-earning step ships.
-    if (isReviewGateOn()) {
-      const priorScope = reviewScope(
-        nodePath.basename(ticketDirectory),
-        'spec',
-        hashArtifact(specContent),
-      );
-      const stamps = readReviewStamps(priorScope);
-      if (!reviewGateForNextAsset(priorScope, stamps).ok) {
-        deny(
-          'spec.md has not been reviewed at its current content. Review it (or log a skip with a reason) before writing scenarios.',
-          'Run Product Plan review (or log a skip), then create test-definitions.md.',
-        );
-      }
-    }
   }
 }
 
@@ -1086,28 +1050,6 @@ if (isCanonicalTicketEdit) {
     assertPlanningContractCopy(nodePath.basename(ticketDirectory), 'plan-implementation');
     const verdict = evaluateManualExecutionPlanningEntry(ticketDirectory, { projectDirectory });
     if (!verdict.ok) deny(verdict.reason, verdict.remediation);
-
-    if (isReviewGateOn()) {
-      const planPath = nodePath.join(ticketDirectory, 'impl-plan.md');
-      const planContent = existsSync(planPath) ? readFileSync(planPath, 'utf8') : '';
-      const ticketScope = nodePath.basename(ticketDirectory);
-      const planScope = reviewScope(ticketScope, 'impl-plan', hashArtifact(planContent));
-      const reviewVerdict = reviewGateForNextAsset(planScope, readReviewStamps(planScope));
-      if (!reviewVerdict.ok) {
-        const planScopePrefix = `${ticketScope}:impl-plan@`;
-        const hasSupersededReview = recordedReviewStamps().some(
-          stamp => stamp.scope.startsWith(planScopePrefix) && stamp.scope !== planScope,
-        );
-        deny(
-          hasSupersededReview
-            ? 'The Implementation Plan changed after its recorded review, so that review is superseded and requires plan revalidation before it can authorize Execution Planning.'
-            : 'The current Implementation Plan has not passed its required review, so Execution Planning cannot begin.',
-          hasSupersededReview
-            ? 'Run Implementation Plan revalidation against the current impl-plan.md, record the new content-bound review stamp, then retry the transition.'
-            : 'Run the Implementation Plan review against the current impl-plan.md, record its content-bound review stamp, then retry the transition.',
-        );
-      }
-    }
   }
 }
 

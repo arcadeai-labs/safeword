@@ -132,12 +132,18 @@ describe('NMSD94 stamp-earning step (write-review-stamp.ts)', () => {
   }
 
   function runGate(targetTicketDirectory: string = ticketDirectory): HookResult {
+    const ticketFile = nodePath.join(targetTicketDirectory, 'ticket.md');
+    const prior = readFileSync(ticketFile, 'utf8');
+    const proposed = prior
+      .replace('type: feature', 'type: task')
+      .replace('phase: define-behavior', 'phase: verify');
+    writeFileSync(ticketFile, proposed);
     const result = spawnSync('bun', [GATE_PATH], {
       input: JSON.stringify({
         tool_name: 'Write',
         tool_input: {
-          file_path: nodePath.join(targetTicketDirectory, 'test-definitions.md'),
-          content: '# Test Definitions\n',
+          file_path: ticketFile,
+          content: proposed.replace('phase: verify', 'phase: done'),
         },
       }),
       encoding: 'utf8',
@@ -197,10 +203,10 @@ describe('NMSD94 stamp-earning step (write-review-stamp.ts)', () => {
     rmSync(projectRoot, { recursive: true, force: true });
   });
 
-  it('earns a stamp the gate accepts: deny → stamp spec → allow', () => {
-    expectHookDeny(runGate(), 'not been reviewed');
+  it('earns a stamp the gate accepts: deny → stamp phase → allow', () => {
+    expectHookDeny(runGate(), 'no independent review stamp');
 
-    const stamp = runStamp('spec');
+    const stamp = runStamp('--phase', 'verify', '--skip', 'trivial task');
     expect(stamp.status).toBe(0);
     expect(stamp.stdout).toContain('✓');
 
@@ -223,16 +229,20 @@ describe('NMSD94 stamp-earning step (write-review-stamp.ts)', () => {
     writeFileSync(nodePath.join(worktreeTicket, 'dimensions.md'), 'skip: one obvious dimension');
     writeFileSync(nodePath.join(worktree, '.safeword-project', 'personas.md'), PERSONAS);
 
-    expectHookDeny(runGate(worktreeTicket), 'not been reviewed');
+    expectHookDeny(runGate(worktreeTicket), 'no independent review stamp');
 
     // The host leaves CLAUDE_PROJECT_DIR at the launch checkout; the agent's
     // shell sits in the worktree.
-    const result = spawnSync('bun', [STAMP_PATH, '--ticket', 'WT0001', 'spec'], {
-      cwd: worktree,
-      encoding: 'utf8',
-      stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...process.env, CLAUDE_PROJECT_DIR: projectRoot, CLAUDE_SESSION_ID: 'sess-1' },
-    });
+    const result = spawnSync(
+      'bun',
+      [STAMP_PATH, '--ticket', 'WT0001', '--phase', 'verify', '--skip', 'worktree task'],
+      {
+        cwd: worktree,
+        encoding: 'utf8',
+        stdio: ['pipe', 'pipe', 'pipe'],
+        env: { ...process.env, CLAUDE_PROJECT_DIR: projectRoot, CLAUDE_SESSION_ID: 'sess-1' },
+      },
+    );
 
     expect(result.stderr + result.stdout).toContain('✓');
     expectHookAllow(runGate(worktreeTicket));
@@ -266,7 +276,7 @@ describe('NMSD94 stamp-earning step (write-review-stamp.ts)', () => {
   });
 
   it('a --skip stamp clears the gate and records its reason', () => {
-    const stamp = runStamp('spec', '--skip', 'trivial boilerplate spec');
+    const stamp = runStamp('--phase', 'verify', '--skip', 'trivial boilerplate spec');
     expect(stamp.status).toBe(0);
     expect(readLog()).toContain('skip:trivial boilerplate spec');
     expectHookAllow(runGate());
@@ -330,12 +340,16 @@ describe('NMSD94 stamp-earning step (write-review-stamp.ts)', () => {
     expect(readLog()).toContain(`review:${reviewScope(TICKET_ID, 'phase', 'define-behavior')}`);
   });
 
-  it('a stale stamp (spec edited after stamping) no longer satisfies the gate', () => {
+  it('updates the content-bound hash when an artifact is edited after stamping', () => {
     runStamp('spec');
-    expectHookAllow(runGate());
-    // Edit the spec — the prior stamp's content hash is now stale.
-    writeFileSync(nodePath.join(ticketDirectory, 'spec.md'), `${SPEC}\nedited.\n`);
-    expectHookDeny(runGate(), 'not been reviewed');
+    const firstScope = reviewScope(TICKET_ID, 'spec', hashArtifact(SPEC));
+    expect(readLog()).toContain(`review:${firstScope}`);
+    const edited = `${SPEC}\nedited.\n`;
+    writeFileSync(nodePath.join(ticketDirectory, 'spec.md'), edited);
+    runStamp('spec');
+    const secondScope = reviewScope(TICKET_ID, 'spec', hashArtifact(edited));
+    expect(secondScope).not.toBe(firstScope);
+    expect(readLog()).toContain(`review:${secondScope}`);
   });
 
   it('a newline in the skip reason cannot inject a second stamp line', () => {

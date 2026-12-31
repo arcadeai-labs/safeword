@@ -1,6 +1,7 @@
 import json
 import os
 import shlex
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +31,17 @@ CLI_BINARIES = {
     "antigravity": "agy",
     "grok": "grok",
 }
+
+
+def grok_extension(config: str) -> str:
+    plugins = tomllib.loads(config).get("plugins")
+    enabled = plugins.get("enabled") if isinstance(plugins, dict) else None
+    if isinstance(enabled, list) and "safeword" in enabled:
+        # Older revisions installed the extension under its Cursor name.
+        for name in ("safeword-grok", "safeword-cursor"):
+            if name in enabled:
+                return name
+    raise RuntimeError("Grok Build did not enable the Safeword profile plugins")
 
 
 class IntakeAgent(BaseAgent):
@@ -133,7 +145,7 @@ class IntakeAgent(BaseAgent):
                 ],
                 "grok": [
                     f"{GROK_HOME}/plugins/safeword/skills/bdd/SKILL.md",
-                    f"{GROK_HOME}/plugins/safeword-grok/.cursor-plugin/plugin.json",
+                    "",  # Resolve the enabled extension after installation.
                 ],
             }
             skill, guide = paths[self.host]
@@ -220,22 +232,12 @@ class IntakeAgent(BaseAgent):
                     env,
                     f"GROK_HOME={GROK_HOME} SAFEWORD_NO_AUTO_UPGRADE=1 bun {runtime} install --agents=grok-build --no-input --offline",
                 )
-                # Older revisions installed the extension under its Cursor name.
-                extension = "safeword-grok"
-                if await self.checked(env, f"test -r {guide} || echo missing"):
-                    extension = "safeword-cursor"
-                    guide = (
-                        f"{GROK_HOME}/plugins/{extension}/.cursor-plugin/plugin.json"
-                    )
-                    details["guide"] = guide
-                await check_plugin_files()
-                enabled = await self.checked(
-                    env, f"grep -q {extension} {GROK_HOME}/config.toml && echo enabled"
+                extension = grok_extension(
+                    await self.checked(env, f"cat {GROK_HOME}/config.toml")
                 )
-                if enabled != "enabled":
-                    raise RuntimeError(
-                        "Grok Build did not enable the Safeword profile plugins"
-                    )
+                guide = f"{GROK_HOME}/plugins/{extension}/.cursor-plugin/plugin.json"
+                details["guide"] = guide
+                await check_plugin_files()
             else:
                 await self.checked(
                     env, f"bun {runtime} install --agents none --no-input --offline"
@@ -252,7 +254,7 @@ class IntakeAgent(BaseAgent):
                     )
                 await self.checked(
                     env,
-                    f"node -e 'const fs=require(\"node:fs\"),p=\"/app/.safeword/config.json\",c=JSON.parse(fs.readFileSync(p,\"utf8\"));c.installAgents={json.dumps(self.host)};fs.writeFileSync(p,JSON.stringify(c,null,2)+\"\\n\");'",
+                    f'node -e \'const fs=require("node:fs"),p="/app/.safeword/config.json",c=JSON.parse(fs.readFileSync(p,"utf8"));c.installAgents={json.dumps(self.host)};fs.writeFileSync(p,JSON.stringify(c,null,2)+"\\n");\'',
                 )
             await env.upload_file(
                 self.bundle / "comparison.json", f"{LOG}/comparison.json"
@@ -319,7 +321,8 @@ class IntakeAgent(BaseAgent):
             details.update(status="setup_failure", reason=str(error))
             for operation in (
                 lambda: self.checked(
-                    env, f"rm -f {CODEX_HOME}/auth.json && rm -rf {AGY_HOME} {GROK_HOME}"
+                    env,
+                    f"rm -f {CODEX_HOME}/auth.json && rm -rf {AGY_HOME} {GROK_HOME}",
                 ),
                 lambda: self.record(env, "setup-evidence.json", details),
             ):
@@ -447,9 +450,7 @@ class IntakeAgent(BaseAgent):
                     if latest.get("session_id"):
                         self.grok_session = latest["session_id"]
                     if latest.get("is_error"):
-                        raise RuntimeError(
-                            "Grok invocation failed; see trial trace"
-                        )
+                        raise RuntimeError("Grok invocation failed; see trial trace")
                     message = latest.get("result")
                 else:
                     messages = [
@@ -479,7 +480,8 @@ class IntakeAgent(BaseAgent):
         finally:
             try:
                 await self.checked(
-                    env, f"rm -f {CODEX_HOME}/auth.json && rm -rf {AGY_HOME} {GROK_HOME}"
+                    env,
+                    f"rm -f {CODEX_HOME}/auth.json && rm -rf {AGY_HOME} {GROK_HOME}",
                 )
                 try:
                     await self.checked(

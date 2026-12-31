@@ -1,22 +1,17 @@
 #!/usr/bin/env bun
 // Safeword: Cursor adapter for stop hook
 // Checks for marker file from afterFileEdit to determine if files were modified
-// Uses followup_message to inject quality review prompt into conversation.
-// Suppresses phases where the next step is agent-owned execution, not a human
-// review stop: ordinary implement work and verify entry.
+// Report implementation type errors once per marked edit, including edits on a continuation.
 
 import { existsSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
-import nodePath from 'node:path';
 
 import { architectureDocumentNudgeForProject } from '../lib/architecture-document-nudge.ts';
 import { architectureReviewReason } from '../lib/architecture-review-gate.ts';
 import { cursorEditedMarkerReadPath } from '../lib/cursor-state.ts';
 import { evaluateSessionDoneEvidence } from '../lib/done-gate.ts';
-import { QUALITY_REVIEW_MESSAGE } from '../lib/quality.ts';
 import { readSessionActiveTicket } from '../lib/quality-state.ts';
 import { decideRetroFilingGate } from '../lib/retro-filing-gate.ts';
-import { isStopQualityReviewEnabled } from '../lib/review-ledger.ts';
 import { cursorPluginRuntime, resolveRunIdentity } from '../lib/run-identity.ts';
 import { installCrashCapture, readSelfReportConfig } from '../lib/self-report.ts';
 import {
@@ -24,6 +19,7 @@ import {
   decideRetroAvailableNudge,
   resolveCursorSessionId,
 } from '../lib/retro-trigger.ts';
+import { changedFilesSinceHead, evaluateImplementStopTypecheck } from '../lib/typecheck-gate.ts';
 
 installCrashCapture('cursor-stop', undefined, cursorPluginRuntime());
 
@@ -159,40 +155,37 @@ if (hasSessionEdit) {
     if (process.env.DEBUG) console.error('[grok/stop] marker cleanup failed:', error);
   });
 
+  const phase =
+    runIdentity.sessionKey === null
+      ? undefined
+      : readSessionActiveTicket(process.cwd(), runIdentity)?.phase;
+  const typecheckAdvice = evaluateImplementStopTypecheck({
+    projectDirectory: process.cwd(),
+    changedFiles: changedFilesSinceHead(process.cwd()),
+    phase,
+  });
+  if (typecheckAdvice.advice !== null) {
+    console.log(
+      JSON.stringify({
+        followup_message: `TypeScript errors reported by the configs covering your changes — advisory, not a block (fix now, or stop and address later). Some may sit in files you did not touch. The done gate still requires a clean typecheck.\n\n${typecheckAdvice.advice}`,
+      } satisfies StopOutput),
+    );
+    process.exit(0);
+  }
+
   const architectureNudge = architectureNudgeForDonePhase(process.cwd(), runIdentity);
   if (isAutomatedEvidenceRun(process.cwd(), runIdentity) && architectureNudge === null) {
     console.log('{}');
     process.exit(0);
   }
 
-  // Parity with Claude's stop hook (KHL52X): the Stop-time quality review is off
-  // unless `stopQualityReview: true`. The architecture-drift advisory is evidence,
-  // not judgment, so it still takes the stop on its own when present.
-  const cursorStopReviewOn = isStopQualityReviewEnabled(
-    await Bun.file(nodePath.join(process.cwd(), '.safeword', 'config.json'))
-      .text()
-      .catch(() => undefined),
-  );
-  if (!cursorStopReviewOn && architectureNudge === null) {
+  if (architectureNudge === null) {
     emitRetroOrEmpty(input);
     process.exit(0);
   }
 
-  // Quality review (with the architecture-drift advisory when present) takes this
-  // stop; retro yields and its sentinel is untouched, so retro can still fire on a
-  // later non-review stop. Accepted trade-off: a session that edits on EVERY stop
-  // never reaches the retro branch and is starved that session — the occurrence
-  // ledger still dedupes across sessions and the next session's first no-edit stop
-  // fires it. One followup_message per stop is a hard Cursor constraint, so retro
-  // can't ride alongside this one.
-  const followupMessage = [architectureNudge, cursorStopReviewOn ? QUALITY_REVIEW_MESSAGE : null]
-    .filter(Boolean)
-    .join('\n\n');
-  const output: StopOutput = {
-    followup_message: followupMessage,
-  };
-  console.log(JSON.stringify(output));
+  console.log(JSON.stringify({ followup_message: architectureNudge } satisfies StopOutput));
 } else {
-  // No edits this stop → quality review does not fire → retro may.
+  // No edits this stop → retro may fire.
   emitRetroOrEmpty(input);
 }

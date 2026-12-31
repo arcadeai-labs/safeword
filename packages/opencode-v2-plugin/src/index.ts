@@ -199,10 +199,12 @@ export default Plugin.define({
       !readOpenCodeV2Enrollment(profile, project, packageRoot, layout)
     )
       return;
+    const observedActivations = new Set<string>();
     await context.tool.hook('execute.before', async event => {
       observeNativeActivation(
         { profile, project, packageDirectory: packageRoot, version: context.app.version, layout },
         event.sessionID,
+        observedActivations,
       );
       await dispatch(project, {
         cwd: toolWorkingDirectory(project, event.tool, event.input),
