@@ -1739,28 +1739,47 @@ describe('cross-agent review public-command wiring', () => {
     }
   });
 
-  it('routes Grok-authored implementation work to headless Claude', async () => {
+  it.each(['claude', 'codex'] as const)(
+    'routes Grok-authored implementation work to an available %s reviewer',
+    async reviewer => {
+      const directory = createTestDirectory();
+      const target = nodePath.join(directory, 'review-input.md');
+      const log = nodePath.join(directory, 'review.log');
+      writeFileSync(target, 'bounded review input\n');
+      const bin = installFakeReviewer(directory, reviewer);
+
+      const result = await runQualityReview(directory, bin, 'grok');
+
+      expect(result.exitCode, result.stdout).toBe(0);
+      expect(JSON.parse(result.stdout)).toMatchObject({
+        state: 'healthy',
+        data: {
+          command: 'review run',
+          status: 'approved',
+          author_agent: 'grok',
+          assigned_reviewer: reviewer,
+          actual_reviewer: reviewer,
+          independence: 'cross-agent',
+        },
+      });
+      expect(readFileSync(log, 'utf8')).toBe(`${reviewer}\n`);
+    },
+  );
+
+  it('keeps Grok blocked when neither independent reviewer is available', async () => {
     const directory = createTestDirectory();
-    const target = nodePath.join(directory, 'review-input.md');
-    const log = nodePath.join(directory, 'review.log');
-    writeFileSync(target, 'bounded review input\n');
-    const bin = installFakeReviewer(directory, 'claude');
-
+    writeFileSync(nodePath.join(directory, 'review-input.md'), 'bounded review input\n');
+    const bin = installFakeReviewer(directory, 'opencode');
     const result = await runQualityReview(directory, bin, 'grok');
-
-    expect(result.exitCode, result.stdout).toBe(0);
+    expect(result.exitCode, result.stdout).toBe(2);
     expect(JSON.parse(result.stdout)).toMatchObject({
-      state: 'healthy',
-      data: {
-        command: 'review run',
-        status: 'approved',
-        author_agent: 'grok',
-        assigned_reviewer: 'claude',
-        actual_reviewer: 'claude',
-        independence: 'cross-agent',
-      },
+      state: 'action_required',
+      findings: expect.arrayContaining([
+        expect.objectContaining({ code: 'REVIEW_ROUTES_EXHAUSTED' }),
+      ]),
+      data: { status: 'blocked', author_agent: 'grok', independence: 'none' },
     });
-    expect(readFileSync(log, 'utf8')).toBe('claude\n');
+    expect(existsSync(nodePath.join(directory, 'review.log'))).toBe(false);
   });
 
   it.each(['prefer', 'require'] as const)(

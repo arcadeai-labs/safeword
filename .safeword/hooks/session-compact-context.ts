@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { getTicketInfo } from './lib/active-ticket.ts';
-import { readSessionState, updateSessionState } from './lib/quality-state.ts';
+import { sessionStateFiles, readSessionState, updateSessionState } from './lib/quality-state.ts';
 import { resolveNamespaceRoot } from './lib/namespace-root.ts';
 import { resolveSessionProjectDirectory } from './lib/project-directory.ts';
 
@@ -30,7 +30,7 @@ const ticketsDir = `${namespaceRoot}/tickets`;
 
 // Re-arm the prompt reminder after compaction so the next user prompt restores
 // phase/behavioral anchors even when the active ticket phase did not change.
-if (input.session_id && readSessionState(projectDir, input.session_id)) {
+if (input.session_id && existsSync(sessionStateFiles(projectDir, input.session_id).source)) {
   updateSessionState(projectDir, input.session_id, current => {
     delete current.lastPromptReminderKey;
   });

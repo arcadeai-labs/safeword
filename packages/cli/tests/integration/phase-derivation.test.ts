@@ -219,6 +219,24 @@ describe('Phase Derivation (#124)', () => {
   // Rule: Prompt hook derives phase from ticket file, not cache
   // =========================================================================
   describe('Prompt hook derives phase from ticket file', () => {
+    it('keeps a paused ticket out of reminders without losing the binding needed to resume', () => {
+      createTicket(projectDirectory, '099', 'paused');
+      writeState(projectDirectory, baseState({ activeTicket: '099' }));
+      writeTestFile(
+        projectDirectory,
+        '.safeword-project/quality-state.pause-test-session.json',
+        '"099"',
+      );
+
+      const output = runPromptHook(projectDirectory);
+
+      expect(output).toContain('No active ticket');
+      expect(readState(projectDirectory)).toMatchObject({
+        activeTicket: '099',
+        lastPromptReminderKey: expect.any(String),
+      });
+    });
+
     it('1.1: reads phase from ticket.md via activeTicket binding', () => {
       createTicket(projectDirectory, '099', 'test-ticket', { phase: 'implement' });
       writeState(projectDirectory, baseState({ activeTicket: '099' }));

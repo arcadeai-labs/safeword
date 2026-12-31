@@ -275,24 +275,51 @@ function legacyStateFilePath(projectDirectory: string, sessionId: string): strin
   return nodePath.join(resolveNamespaceRoot(projectDirectory), `quality-state-${sessionId}.json`);
 }
 
+interface StateFiles {
+  source: string;
+  destination: string;
+}
+
+/** Grok used the Cursor key before the host split. Read it only until the first
+ * Grok write. Always use the normalized key, even for a raw adapter session id. */
+export function sessionStateFiles(
+  projectDirectory: string,
+  sessionId: string | RunIdentity | undefined,
+): StateFiles {
+  const destination = getStateFilePath(projectDirectory, sessionId);
+  const runtime = isRunIdentity(sessionId) ? sessionId.runtime : process.env.SAFEWORD_AGENT_RUNTIME;
+  if (runtime === 'grok' && !existsSync(destination)) {
+    const key = stateStorageKey(sessionId);
+    if (key.startsWith('grok-')) {
+      const source = sessionStatePathForKey(projectDirectory, key.replace(/^grok-/u, 'cursor-'));
+      if (existsSync(source)) return { source, destination };
+    }
+  }
+  return { source: destination, destination };
+}
+
+/** Preserve a pending pause when a partial update first creates the Grok copy. */
+export function writeSessionState(files: StateFiles, state: Partial<QualityState>): void {
+  const { source, destination } = files;
+  if (
+    source !== destination &&
+    state.activeTicket &&
+    isFeatureSessionPaused(source, state.activeTicket)
+  ) {
+    writeFileSync(featurePausePath(destination), JSON.stringify(state.activeTicket));
+  }
+  writeFileSync(destination, JSON.stringify(state, null, 2));
+}
+
 function readableStateFilePaths(
   projectDirectory: string,
   sessionId: string | RunIdentity,
 ): string[] {
-  const primary = getStateFilePath(projectDirectory, sessionId);
-  if (isRunIdentity(sessionId)) {
-    if (sessionId.runtime === 'claude' && sessionId.sessionKey) {
-      return [primary, legacyStateFilePath(projectDirectory, sessionId.sessionKey)];
-    }
-    if (sessionId.runtime === 'grok' && sessionId.sessionKey) {
-      return [primary, sessionStatePathForKey(projectDirectory, `cursor-${sessionId.sessionKey}`)];
-    }
-    return [primary];
+  const { source } = sessionStateFiles(projectDirectory, sessionId);
+  if (isRunIdentity(sessionId) && sessionId.runtime === 'claude' && sessionId.sessionKey) {
+    return [source, legacyStateFilePath(projectDirectory, sessionId.sessionKey)];
   }
-  if (process.env.SAFEWORD_AGENT_RUNTIME === 'grok' && sessionId.trim().length > 0) {
-    return [primary, sessionStatePathForKey(projectDirectory, `cursor-${sessionId}`)];
-  }
-  return [primary];
+  return [source];
 }
 
 /**
@@ -332,16 +359,13 @@ export function updateSessionState(
   mutate: (state: Partial<QualityState>) => void,
 ): void {
   if (!sessionId) return;
-  const stateFile = getStateFilePath(projectDirectory, sessionId);
+  const files = sessionStateFiles(projectDirectory, sessionId);
   try {
-    mkdirSync(nodePath.dirname(stateFile), { recursive: true });
+    mkdirSync(nodePath.dirname(files.destination), { recursive: true });
     let parsed: unknown = {};
-    const sourceFile = readableStateFilePaths(projectDirectory, sessionId).find(path =>
-      existsSync(path),
-    );
-    if (sourceFile) {
+    if (existsSync(files.source)) {
       try {
-        parsed = JSON.parse(readFileSync(sourceFile, 'utf8'));
+        parsed = JSON.parse(readFileSync(files.source, 'utf8'));
       } catch {
         // Recover to an empty root and replace it below.
       }
@@ -349,7 +373,7 @@ export function updateSessionState(
     const state: Partial<QualityState> =
       typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? parsed : {};
     mutate(state);
-    writeFileSync(stateFile, JSON.stringify(state, null, 2));
+    writeSessionState(files, state);
   } catch {
     // Best effort — a state write failure must not crash the hook.
   }
@@ -460,12 +484,9 @@ export function recordFailure(
 ): void {
   // Write to session state (recentFailures)
   if (sessionId && (typeof sessionId !== 'string' || sessionId.trim().length > 0)) {
-    const stateFile = getStateFilePath(projectDirectory, sessionId);
+    const files = sessionStateFiles(projectDirectory, sessionId);
     try {
-      const sourceFile =
-        readableStateFilePaths(projectDirectory, sessionId).find(path => existsSync(path)) ??
-        stateFile;
-      const state = JSON.parse(readFileSync(sourceFile, 'utf8'));
+      const state = JSON.parse(readFileSync(files.source, 'utf8'));
       const failures: FailureEntry[] = state.recentFailures ?? [];
       // Per-pattern dedup: keep entries for other patterns, then append this
       // one with a fresh timestamp. Bounds the array by distinct pattern
@@ -504,7 +525,7 @@ export function recordFailure(
       }
       state.incrementedPatterns = incremented;
 
-      writeFileSync(stateFile, JSON.stringify(state, null, 2));
+      writeSessionState(files, state);
     } catch {
       // Best effort — don't crash hooks on state write failure
     }

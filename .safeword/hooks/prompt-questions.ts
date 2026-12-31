@@ -3,7 +3,7 @@
 // Injects propose-and-converge principles + phase-aware status reminder
 
 import { createHash } from 'node:crypto';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 
 import {
   deriveTddStep,
@@ -13,12 +13,7 @@ import {
 } from './lib/active-ticket.ts';
 import { READINESS_POINTER, shouldSurfaceReadiness } from './lib/readiness-pointer.ts';
 import type { BddPhase } from './lib/quality.ts';
-import {
-  type FailureEntry,
-  getStateFilePath,
-  type QualityState,
-  readSessionState,
-} from './lib/quality-state.ts';
+import { type FailureEntry, readSessionState, updateSessionState } from './lib/quality-state.ts';
 import { resolveSessionProjectDirectory } from './lib/project-directory.ts';
 
 interface HookInput {
@@ -62,27 +57,11 @@ let effectivePhase: string | undefined;
 
 // Phase-aware reminder from quality state (compressed cognitive state — one line)
 const hasSessionId = typeof input.session_id === 'string' && input.session_id.trim().length > 0;
-const stateFile = getStateFilePath(projectDirectory, input.session_id);
-let parsedState: QualityState | undefined;
-let stateDirty = false;
+const parsedState = hasSessionId ? readSessionState(projectDirectory, input.session_id) : undefined;
 let derivationSucceeded = false;
 
-const loadedState = hasSessionId ? readSessionState(projectDirectory, input.session_id) : null;
-if (loadedState) {
-  // The state file is shared by quality hooks; its on-disk shape is the
-  // QualityState contract. Keep the runtime parse/error boundary below because
-  // a stale or malformed file must never block the core prompt guidance.
+if (parsedState) {
   try {
-    parsedState = loadedState;
-
-    // A real UserPromptSubmit boundary consumes the quiet period after a
-    // generic Stop review. Clear it before deriving this prompt's reminders so
-    // the following edited-work turn is eligible for normal review again.
-    if (parsedState.stopQualityReviewAwaitingUserPrompt === true) {
-      parsedState.stopQualityReviewAwaitingUserPrompt = false;
-      stateDirty = true;
-    }
-
     if (parsedState.activeTicket) {
       // Derive phase from ticket file (not cache) — freshness check
       const ticketInfo = getTicketInfo(projectDirectory, parsedState.activeTicket);
@@ -158,17 +137,6 @@ if (loadedState) {
     derivationSucceeded = true;
   } catch {
     // State file corrupted or unreadable — skip reminder, keep core principles
-  } finally {
-    // A reminder failure after the boundary is observed must not keep the
-    // session in its quiet period. Keep the prompt hook best-effort if the
-    // final state write itself fails.
-    if (!derivationSucceeded && stateDirty && parsedState !== undefined) {
-      try {
-        writeFileSync(stateFile, JSON.stringify(parsedState, null, 2));
-      } catch {
-        // State write failed — preserve core prompt guidance
-      }
-    }
   }
 }
 
@@ -183,20 +151,16 @@ if (shouldSurfaceReadiness(effectivePhase)) {
 const steadyLines = [...anchors, ...reminderLines];
 const reminderKey = createHash('sha256').update(steadyLines.join('\n')).digest('hex').slice(0, 16);
 const suppressSteadyReminders =
-  hasSessionId && derivationSucceeded && parsedState?.lastPromptReminderKey === reminderKey;
+  derivationSucceeded && parsedState?.lastPromptReminderKey === reminderKey;
 
-if (hasSessionId && derivationSucceeded && parsedState !== undefined) {
-  if (parsedState.lastPromptReminderKey !== reminderKey) {
-    parsedState.lastPromptReminderKey = reminderKey;
-    stateDirty = true;
-  }
-  if (stateDirty) {
-    try {
-      writeFileSync(stateFile, JSON.stringify(parsedState, null, 2));
-    } catch {
-      // State write failed — preserve core prompt guidance
-    }
-  }
+// A prompt ends the quiet period even if reminder derivation failed. Patch only
+// prompt fields because the reader hides paused tickets that resume still needs.
+const endQuietPeriod = parsedState?.stopQualityReviewAwaitingUserPrompt === true;
+if (endQuietPeriod || (derivationSucceeded && !suppressSteadyReminders)) {
+  updateSessionState(projectDirectory, input.session_id, state => {
+    if (endQuietPeriod) state.stopQualityReviewAwaitingUserPrompt = false;
+    if (derivationSucceeded) state.lastPromptReminderKey = reminderKey;
+  });
 }
 
 const outputLines = suppressSteadyReminders

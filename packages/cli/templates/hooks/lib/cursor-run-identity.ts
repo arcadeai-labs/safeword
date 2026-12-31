@@ -19,13 +19,18 @@ const REVIEW_STAMP_CACHE_KEY = 'review-stamp';
 
 const DEFAULT_MAX_AGE_MS = 5 * 60 * 1000;
 
-interface ShellRunIdentityCache {
+interface ShellBinding {
   id: string;
+  runtime?: 'cursor' | 'grok';
+}
+
+interface ShellRunIdentityCache extends ShellBinding {
   skillName: string;
   recordedAt: string;
 }
 
 interface RememberShellRunIdentityInput {
+  runtime?: ShellBinding['runtime'];
   projectDirectory: string;
   cacheFile: string;
   id: string | undefined;
@@ -152,6 +157,7 @@ function rememberShellRunIdentity(input: RememberShellRunIdentityInput): boolean
       cachePath,
       JSON.stringify({
         id,
+        runtime: input.runtime,
         skillName,
         recordedAt: (input.now ?? new Date()).toISOString(),
       }),
@@ -164,7 +170,9 @@ function rememberShellRunIdentity(input: RememberShellRunIdentityInput): boolean
   }
 }
 
-function readFreshShellRunIdentity(input: ReadFreshShellRunIdentityInput): string | undefined {
+function readFreshShellRunIdentity(
+  input: ReadFreshShellRunIdentityInput,
+): ShellBinding | undefined {
   const cachePath = cachePathForProject(input.projectDirectory, input.cacheFile);
   if (!existsSync(cachePath)) return undefined;
 
@@ -181,7 +189,9 @@ function readFreshShellRunIdentity(input: ReadFreshShellRunIdentityInput): strin
     const maxAgeMs = input.maxAgeMs ?? DEFAULT_MAX_AGE_MS;
     if (nowMs - recordedAtMs > maxAgeMs) return undefined;
 
-    return id;
+    if (parsed.runtime !== undefined && parsed.runtime !== 'cursor' && parsed.runtime !== 'grok')
+      return undefined;
+    return { id, runtime: parsed.runtime };
   } catch {
     return undefined;
   } finally {
@@ -206,7 +216,7 @@ export function readFreshCursorRunIdentity(input: ReadFreshRunIdentityInput): st
     skillName: input.skillName,
     now: input.now,
     maxAgeMs: input.maxAgeMs,
-  });
+  })?.id;
 }
 
 export function rememberCodexRunIdentity(input: RememberCodexRunIdentityInput): boolean {
@@ -227,7 +237,7 @@ export function readFreshCodexRunIdentity(input: ReadFreshRunIdentityInput): str
     skillName: input.skillName,
     now: input.now,
     maxAgeMs: input.maxAgeMs,
-  });
+  })?.id;
 }
 
 interface RememberReviewStampIdentityInput {
@@ -243,12 +253,13 @@ interface ReadFreshReviewStampIdentityInput {
 }
 
 export function rememberCursorReviewStampIdentity(
-  input: RememberReviewStampIdentityInput,
+  input: RememberReviewStampIdentityInput & { runtime: 'cursor' | 'grok' },
 ): boolean {
   return rememberShellRunIdentity({
     projectDirectory: input.projectDirectory,
     cacheFile: CURSOR_REVIEW_STAMP_IDENTITY_CACHE,
     id: input.id,
+    runtime: input.runtime,
     skillName: REVIEW_STAMP_CACHE_KEY,
     now: input.now,
   });
@@ -256,7 +267,7 @@ export function rememberCursorReviewStampIdentity(
 
 export function readFreshCursorReviewStampIdentity(
   input: ReadFreshReviewStampIdentityInput,
-): string | undefined {
+): ShellBinding | undefined {
   return readFreshShellRunIdentity({
     projectDirectory: input.projectDirectory,
     cacheFile: CURSOR_REVIEW_STAMP_IDENTITY_CACHE,
@@ -286,5 +297,5 @@ export function readFreshCodexReviewStampIdentity(
     skillName: REVIEW_STAMP_CACHE_KEY,
     now: input.now,
     maxAgeMs: input.maxAgeMs,
-  });
+  })?.id;
 }

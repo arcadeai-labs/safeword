@@ -189,10 +189,25 @@ describe('review-stamp identity caches (#630)', () => {
   it('keeps Codex and Cursor caches separate', () => {
     const projectDirectory = project();
     rememberCodexReviewStampIdentity({ projectDirectory, id: 'codex-sess' });
-    rememberCursorReviewStampIdentity({ projectDirectory, id: 'conv-1' });
+    rememberCursorReviewStampIdentity({ projectDirectory, id: 'conv-1', runtime: 'cursor' });
 
-    expect(readFreshCursorReviewStampIdentity({ projectDirectory })).toBe('conv-1');
+    expect(readFreshCursorReviewStampIdentity({ projectDirectory })).toEqual({
+      id: 'conv-1',
+      runtime: 'cursor',
+    });
     expect(readFreshCodexReviewStampIdentity({ projectDirectory })).toBe('codex-sess');
+  });
+
+  it('accepts a single pre-upgrade conversation but rejects an unrecognized runtime', () => {
+    const projectDirectory = project();
+    const file = nodePath.join(projectDirectory, '.project', 'cursor-review-stamp-identity.json');
+    const old = { id: 'conv', skillName: 'review-stamp', recordedAt: new Date().toISOString() };
+    writeFileSync(file, JSON.stringify(old));
+    expect(readFreshCursorReviewStampIdentity({ projectDirectory })).toMatchObject({ id: 'conv' });
+    expect(readFreshCursorReviewStampIdentity({ projectDirectory })).toBeUndefined();
+    writeFileSync(file, JSON.stringify({ ...old, runtime: 'codex' }));
+    expect(readFreshCursorReviewStampIdentity({ projectDirectory })).toBeUndefined();
+    expect(existsSync(file)).toBe(false);
   });
 
   it('expires a stale stash', () => {

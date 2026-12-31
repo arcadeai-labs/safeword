@@ -81,6 +81,7 @@ function stashReviewStampIdentity(): void {
   if (!commandInvokesWriteReviewStamp(command)) return;
   rememberCursorReviewStampIdentity({
     projectDirectory: process.cwd(),
+    runtime: cursorPluginRuntime(),
     id: input.conversation_id,
   });
 }

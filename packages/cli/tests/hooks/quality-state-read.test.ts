@@ -12,9 +12,11 @@ import nodePath from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  featurePausePath,
   getStateFilePath,
   readSessionState,
   recordFailure,
+  updateSessionState,
 } from '../../templates/hooks/lib/quality-state.js';
 import { resolveRunIdentity } from '../../templates/hooks/lib/run-identity.js';
 import { createTemporaryDirectory, removeTemporaryDirectory } from '../helpers.js';
@@ -40,6 +42,10 @@ afterEach(() => {
 
 const stateFile = (sessionId: string): string =>
   nodePath.join(context.projectDirectory, '.project', `quality-state-${sessionId}.json`);
+
+function readStoredState(key: string): { activeTicket?: string } {
+  return JSON.parse(readFileSync(stateFile(key), 'utf8'));
+}
 
 describe('readSessionState', () => {
   it('returns the parsed state when the per-session file exists', () => {
@@ -115,16 +121,56 @@ describe('readSessionState', () => {
     expect(state?.activeTicket).toBe('HISTORICAL-GROK');
   });
 
-  it('reads a historical Cursor-scoped state file for a raw Grok conversation id', () => {
+  it('keeps an in-flight Grok binding on raw reads and the first partial update', () => {
     process.env.SAFEWORD_AGENT_RUNTIME = 'grok';
-    writeFileSync(
-      stateFile('cursor-same-session'),
-      JSON.stringify({ activeTicket: 'HISTORICAL-RAW-GROK' }),
-    );
+    const legacy = { activeTicket: 'TICKET', locSinceCommit: 75 };
+    writeFileSync(stateFile('cursor-conv'), JSON.stringify(legacy));
 
-    const state = readSessionState(context.projectDirectory, 'same-session');
+    expect(readSessionState(context.projectDirectory, 'conv')).toMatchObject(legacy);
+    updateSessionState(context.projectDirectory, 'conv', state => {
+      state.lastCommitHash = 'abc';
+    });
+    const identity = resolveRunIdentity({ conversation_id: 'conv' }, { runtime: 'grok' });
+    expect(readSessionState(context.projectDirectory, identity)).toMatchObject({
+      ...legacy,
+      lastCommitHash: 'abc',
+    });
+    expect(readStoredState('cursor-conv')).toEqual(legacy);
+    expect(readStoredState('grok-conv')).toMatchObject(legacy);
+  });
 
-    expect(state?.activeTicket).toBe('HISTORICAL-RAW-GROK');
+  it('records a Grok failure without dropping a historical ticket or modifying Cursor state', () => {
+    process.env.SAFEWORD_AGENT_RUNTIME = 'grok';
+    const legacy = { activeTicket: 'TICKET' };
+    writeFileSync(stateFile('cursor-conv'), JSON.stringify(legacy));
+    recordFailure(context.projectDirectory, 'conv', 'loc-exceeded');
+
+    expect(readSessionState(context.projectDirectory, 'conv')).toMatchObject({
+      ...legacy,
+      recentFailures: [expect.objectContaining({ pattern: 'loc-exceeded' })],
+    });
+    expect(readStoredState('cursor-conv')).toEqual(legacy);
+  });
+
+  it('keeps a paused ticket paused across the first Grok state write', () => {
+    process.env.SAFEWORD_AGENT_RUNTIME = 'grok';
+    writeFileSync(stateFile('cursor-conv'), JSON.stringify({ activeTicket: 'PAUSED' }));
+    writeFileSync(featurePausePath(stateFile('cursor-conv')), JSON.stringify('PAUSED'));
+    expect(readSessionState(context.projectDirectory, 'conv')?.activeTicket).toBeNull();
+
+    updateSessionState(context.projectDirectory, 'conv', state => {
+      state.locSinceCommit = 20;
+    });
+    expect(readSessionState(context.projectDirectory, 'conv')?.activeTicket).toBeNull();
+    expect(readStoredState('grok-conv').activeTicket).toBe('PAUSED');
+  });
+
+  it('prefers newer Grok state and keeps raw Claude sessions separate', () => {
+    writeFileSync(stateFile('cursor-conv'), JSON.stringify({ activeTicket: 'OLD' }));
+    expect(readSessionState(context.projectDirectory, 'grok-conv')).toBeNull();
+    process.env.SAFEWORD_AGENT_RUNTIME = 'grok';
+    writeFileSync(stateFile('grok-conv'), JSON.stringify({ activeTicket: 'NEW' }));
+    expect(readSessionState(context.projectDirectory, 'conv')?.activeTicket).toBe('NEW');
   });
 
   it('maps raw Cursor conversation ids to the Cursor-scoped state file', () => {

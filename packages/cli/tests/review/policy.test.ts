@@ -47,18 +47,20 @@ describe('review route policy', () => {
     },
   );
 
-  it('routes Cursor through independent reviewers without inventing a Cursor CLI', () => {
-    expect(reviewRoutePlan('cursor')).toEqual({
-      author: 'cursor',
-      preferred: 'claude',
-      independentFallback: 'codex',
-    });
-    const routes = builtInReviewRoutes(project({}), 'cursor');
-    expect(routes.every(route => route.independence === 'cross-agent')).toBe(true);
-    expect(routes[0]?.reviewer).toBe('claude');
-    expect(routes.at(-1)?.reviewer).toBe('codex');
-    expect(reviewRoutePlan('unknown')).toBeUndefined();
-  });
+  it.each(['cursor', 'antigravity', 'grok'] as const)(
+    'routes %s only through independent reviewer CLIs',
+    author => {
+      expect(reviewRoutePlan(author)).toEqual({
+        author,
+        preferred: 'claude',
+        independentFallback: 'codex',
+      });
+      const routes = builtInReviewRoutes(project({}), author);
+      expect(routes.every(route => route.independence === 'cross-agent')).toBe(true);
+      expect(routes[0]?.reviewer).toBe('claude');
+      expect(routes.at(-1)?.reviewer).toBe('codex');
+    },
+  );
 
   it('uses an ordered reviewer and model list as the complete route authority', () => {
     const cwd = project({

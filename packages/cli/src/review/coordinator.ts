@@ -1945,7 +1945,7 @@ function runAfterPrimaryFailure(
   });
 }
 
-// eslint-disable-next-line complexity -- The Cursor author is routed through planning only; legacy non-planning dispatch remains separate.
+// eslint-disable-next-line complexity -- After ranked routes, legacy dispatch requires a reviewer CLI for the author.
 async function runReviewCore(input: ReviewRunInput): Promise<CliResult> {
   const author = resolveRunIdentity({}, { env: process.env }).runtime;
   const policy = readReviewPolicy(input.cwd);
@@ -2120,7 +2120,7 @@ function selectRankedReview(
   return { routes, planning, ...(productPlan && { prepared: productPacket }) };
 }
 
-/** Planning and Antigravity authors use the built-in chain unless configured. */
+/** Planning reviews and all Antigravity and Grok reviews use ranked routes by default. */
 function rankedRoutes(
   cwd: string,
   author: SupportedReviewAuthor,

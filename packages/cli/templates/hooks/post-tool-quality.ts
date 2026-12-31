@@ -13,7 +13,8 @@ import { finalizeReadinessReceipt } from './lib/pr-readiness-guard.ts';
 import { getQualityMessage } from './lib/quality.ts';
 import {
   awaitsIntakeApproval,
-  getStateFilePath,
+  sessionStateFiles,
+  writeSessionState,
   featureSwitchHint,
   stateStorageKey,
   LOC_LIMIT,
@@ -21,7 +22,6 @@ import {
   LOC_THRESHOLD,
   projectMetaPaths,
   type QualityState,
-  readSessionState,
   resolveQualityStateIdentity,
 } from './lib/quality-state.ts';
 import { getTicketInfo } from './lib/active-ticket.ts';
@@ -127,12 +127,17 @@ if (isEditTool(input.tool_name ?? '') && editedFile !== '') {
 
 // Stop resolves the same identity, so both hooks address one binding even when
 // Codex Desktop omits session_id (#5633).
-const stateFile = getStateFilePath(projectDirectory, resolveQualityStateIdentity(input));
+const stateFiles = sessionStateFiles(projectDirectory, resolveQualityStateIdentity(input));
 
 // Load or create state
 function loadState(): QualityState {
-  const existing = readSessionState(projectDirectory, resolveQualityStateIdentity(input));
-  if (existing) return existing;
+  if (existsSync(stateFiles.source)) {
+    try {
+      return JSON.parse(readFileSync(stateFiles.source, 'utf8'));
+    } catch {
+      // Corrupted file — reinitialize
+    }
+  }
   return {
     locSinceCommit: 0,
     lastCommitHash: '',
@@ -144,14 +149,14 @@ function loadState(): QualityState {
 }
 
 function saveState(state: QualityState): void {
-  if (!existsSync(stateFile)) {
+  if (!existsSync(stateFiles.destination)) {
     ensureTransientStateIgnore(
       projectDirectory,
-      nodePath.basename(stateFile),
+      nodePath.basename(stateFiles.destination),
       '/quality-state-*.json',
     );
   }
-  writeFileSync(stateFile, JSON.stringify(state, null, 2));
+  writeSessionState(stateFiles, state);
 }
 
 function getHeadHash(): string {
