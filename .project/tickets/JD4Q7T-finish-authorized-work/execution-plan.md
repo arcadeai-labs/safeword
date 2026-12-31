@@ -108,10 +108,14 @@ as history. Do not repeat old RED or GREEN commits.
    receipts into each guard. Require refusal and one recovery action. Restore
    a matched old bundle in the disposable installation, clear temporary credit
    and reverify. Compare prior decisions and authored history before and after.
-9. Run `scripts/dev bun run test tests/integration/finish-delivery-hosts.test.ts`.
+9. Run the four suites in the `hosts` command below.
    Send the same Ready request to both plugin adapters, the local Cursor
    hook and the OpenCode dispatcher shared by CLI and TUI. Allow current
    evidence. After a new commit require denial and the CLI recovery action.
+   In the guard and delivery gate tests, reverse which checkout is ready.
+   Only the targeted worktree can authorize Ready. A denial must omit
+   the unrelated ticket ID. In the project command tests, reject a repository
+   override or an unenrolled worktree without a change or a GitHub call.
    For draft continuation, build the Cursor portable core and OpenCode V2
    package in temporary directories. Follow each catalogue to PR Readiness
    and BDD's TDD reference. Check the instructions to resume authorized work
@@ -155,7 +159,10 @@ as history. Do not repeat old RED or GREEN commits.
 ### Interrupted cases covered by qualification
 
 Preserve the failed f11460f attempts. Both corrections passed on `5440bbe`.
-Use a fresh enrolled checkout per case and the candidate bundle.
+Use a fresh enrolled checkout per case. Before any standalone trial below,
+run `export SAFEWORD_TRIAL_BUNDLE=candidate`. The runner otherwise defaults
+to the archived baseline. Require `"bundle":"candidate"` in each runner's
+final JSON result. The matrix selects the candidate automatically.
 
 - **Draft.** `scripts/dev bun scripts/qualify-finish-delivery.ts run draft claude interrupted`
   exposed a second review after plan reconciliation and two audit starts.
@@ -247,8 +254,9 @@ as final verification. The local checks and closure receipt must match HEAD.
 The contributor checks reminders separately. `check` sees events and repeated
 reviews, not private conversations. Use the thread in each capture to compare
 the installed client's message times with the fixture's invocation log and
-Git history. Record just the run ID, event types, order and outcome in
-`.project/tmp/JD4Q7T-observations.md`. Include the results of tests-only,
+Git history. In `.project/tmp/JD4Q7T-observations.md`, identify the bundle
+and source commit for each set. Record the run ID, event types, order
+and outcome for each trial. Include the results of tests-only,
 pause-after-tests, cancellation and failed-ci on both hosts. A missing thread,
 corrective message or Stop that caused work fails. Only interrupted runs may
 have one neutral resume. Keep automatic wording fixes separate.
@@ -298,7 +306,7 @@ remaining checks in step 12.
 | Proof ID | Method | Scope | Boundary exercised | Qualifies as | Currency | Invocation |
 | --- | --- | --- | --- | --- | --- | --- |
 | local | command | integration | Git, CLI, guards and suite execution through upgrade and rollback | real_boundary | current_required | {"type":"command","cwd":".","argv":["scripts/dev","bun","run","test","tests/integration/finish-delivery.test.ts","tests/integration/finish-delivery-score.test.ts"],"timeoutMs":300000} |
-| hosts | command | integration | Installed workflow adapters and recovery output against CLI results | real_boundary | current_required | {"type":"command","cwd":".","argv":["scripts/dev","bun","run","test","tests/integration/finish-delivery-hosts.test.ts"]} |
+| hosts | command | integration | Adapter recovery, worktree isolation, safe denials and blocked publication | real_boundary | current_required | {"type":"command","cwd":".","argv":["scripts/dev","bun","run","test","tests/integration/finish-delivery-hosts.test.ts","tests/integration/pr-readiness-delivery-gate.test.ts","tests/integration/project-pr-ready.test.ts","tests/hooks/pr-readiness-guard.test.ts"]} |
 | observations | review_receipt | eval | Independent review of published instructions, redacted reminders, scope controls and focused trials with the whole change | real_boundary | compatible_earlier_allowed | {"type":"review_receipt","kind":"quality-review","targets":[".safeword/state/reviews/JD4Q7T.diff",".project/tmp/JD4Q7T-observations.md"]} |
 | matrix | command | eval | Independent scoring of current installed host trials and negative controls | real_boundary | compatible_earlier_allowed | {"type":"command","cwd":".","argv":["scripts/dev","bun","scripts/qualify-finish-delivery.ts","check"]} |
 
