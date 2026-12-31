@@ -290,6 +290,17 @@ it('plans user-scoped Claude installation and only calls its native uninstaller 
   }
 });
 
+it('installs Grok packaged skills that stamp the Grok runtime on helper commands', () => {
+  const { a, home, run } = twoProjects('grok-build');
+  expect(run(a, 'install', '--agents=grok-build').state).toBe('changed');
+  const skill = readFileSync(
+    nodePath.join(home, 'grok/plugins/safeword/skills/quality-review/SKILL.md'),
+    'utf8',
+  );
+  expect(skill).toContain('SAFEWORD_AGENT_RUNTIME=grok bun "$SAFEWORD_PLUGIN_RUNTIME"');
+  expect(skill).not.toContain('SAFEWORD_AGENT_RUNTIME=antigravity');
+});
+
 it('checks Grok Build planning against the installed plugin without a project skill copy', () => {
   const { a, home, run } = twoProjects('grok-build');
   expect(run(a, 'install', '--agents=grok-build').state).toBe('changed');
