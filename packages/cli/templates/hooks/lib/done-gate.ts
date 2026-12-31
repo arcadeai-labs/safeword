@@ -148,6 +148,7 @@ export function evaluateDoneEvidence(params: DoneEvidenceParams): DoneEvidenceVe
   //    evidence in that case.
   const testResult = runTests(projectDir);
   if (!testResult.skipped && !testResult.passed) {
+    if (testResult.dependenciesInvalid) return { ok: false, reason: testResult.output };
     if (testResult.toolchainMissing) {
       return {
         ok: false,

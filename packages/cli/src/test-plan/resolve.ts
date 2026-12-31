@@ -19,6 +19,7 @@ import nodePath from 'node:path';
 import process from 'node:process';
 
 import { parse } from 'smol-toml';
+import YAML from 'yaml';
 
 import {
   commandWordIndex,
@@ -53,6 +54,8 @@ export interface ResolveOptions {
   kind?: PlanKind;
   /** Injected for tests; defaults to a real `command -v` probe. */
   isToolAvailable?: (tool: string) => boolean;
+  /** A root script owns execution, but the child may have its own installation. */
+  onDelegatedJavascript?: (directory: string) => void;
 }
 
 type ToolProbe = (tool: string) => boolean;
@@ -221,22 +224,34 @@ function cargoDependencyTablePaths(table: unknown, manifestDirectory: string): s
   });
 }
 
-function javascriptProjectDirectories(root: string, ignored: ReadonlySet<string>): string[] {
-  const declaredPatterns = getWorkspacePatterns(root);
-  const patterns =
-    declaredPatterns.length > 0 ? declaredPatterns : WORKSPACE_ROOTS.map(name => `${name}/*`);
-  return unignoredManifestDirectories(root, 'package.json', ignored).filter(directory => {
+// Only undeclared workspaces use conventional folders. An empty pnpm list means root only.
+function javascriptWorkspacePatterns(root: string): string[] | undefined {
+  const config = nodePath.join(root, 'pnpm-workspace.yaml');
+  if (existsSync(config)) {
+    const workspace = YAML.parse(readFileSync(config, 'utf8')) as { packages?: string[] } | null;
+    return workspace?.packages ?? [];
+  }
+  const patterns = getWorkspacePatterns(root);
+  return patterns.length > 0 ? patterns : undefined;
+}
+
+export function javascriptProjects(root: string, ignored = gitIgnoredPaths(root)) {
+  const declared = javascriptWorkspacePatterns(root);
+  const patterns = declared ?? WORKSPACE_ROOTS.map(name => `${name}/*`);
+  const included = patterns.filter(pattern => !pattern.startsWith('!'));
+  const excluded = patterns
+    .filter(pattern => pattern.startsWith('!'))
+    .map(pattern => pattern.slice(1));
+  const candidates = unignoredManifestDirectories(root, 'package.json', ignored);
+  const directories = candidates.filter(directory => {
     if (directory === root) return true;
     const relative = nodePath.relative(root, directory);
-    const included = patterns.filter(pattern => !pattern.startsWith('!'));
-    const excluded = patterns
-      .filter(pattern => pattern.startsWith('!'))
-      .map(pattern => pattern.slice(1));
     return (
       included.some(pattern => matchesWorkspacePattern(relative, pattern)) &&
       excluded.every(pattern => !matchesWorkspacePattern(relative, pattern))
     );
   });
+  return { candidates, directories, workspace: declared !== undefined };
 }
 
 function pythonProjectMarkers(kind: PlanKind): readonly string[] {
@@ -933,30 +948,25 @@ export function resolveTestPlan(root: string, options: ResolveOptions = {}): Pla
   const installedPacks = readInstalledPacks(root);
   // Lanes inside folders git ignores (build output, trial checkouts) are not the project's (#9867).
   const ignored = gitIgnoredPaths(root);
-  const declaredJavascriptPatterns = getWorkspacePatterns(root);
-  const isDeclaredJavascriptWorkspace = (directory: string): boolean =>
-    directory !== root &&
-    declaredJavascriptPatterns.some(
-      pattern =>
-        !pattern.startsWith('!') &&
-        matchesWorkspacePattern(nodePath.relative(root, directory), pattern),
-    );
-  const javascript = javascriptProjectDirectories(root, ignored)
-    .filter(
-      directory =>
-        directory === root ||
-        (kind === 'deps'
-          ? !isDeclaredJavascriptWorkspace(directory)
-          : !rootScriptDelegatesToWorkspace(root, directory, kind)),
-    )
-    .map(directory =>
-      resolveJs(
-        directory,
-        kind,
-        isAvailable,
-        isDeclaredJavascriptWorkspace(directory) ? root : directory,
-      ),
-    );
+  const { candidates, directories, workspace: jsWorkspace } = javascriptProjects(root, ignored);
+  // A literal delegation can name an independent project outside conventional
+  // folders. Check its installation without adding a second test invocation.
+  if (options.onDelegatedJavascript) {
+    const planned = new Set(directories);
+    for (const directory of candidates) {
+      if (!planned.has(directory) && rootScriptDelegatesToWorkspace(root, directory, kind))
+        options.onDelegatedJavascript(directory);
+    }
+  }
+  const javascript = directories
+    .filter(directory => {
+      if (directory === root) return true;
+      if (kind === 'deps') return !jsWorkspace;
+      if (!rootScriptDelegatesToWorkspace(root, directory, kind)) return true;
+      if (!jsWorkspace) options.onDelegatedJavascript?.(directory);
+      return false;
+    })
+    .map(directory => resolveJs(directory, kind, isAvailable, jsWorkspace ? root : directory));
   const pythonDirectories = directoriesWithAnyManifest(root, pythonProjectMarkers(kind), ignored);
   const python = pythonDirectories.map(directory =>
     resolvePython(

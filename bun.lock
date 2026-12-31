@@ -48,6 +48,7 @@
         "eslint-plugin-unicorn": "74.0.0",
         "jsonc-parser": "3.3.1",
         "mdast-util-from-markdown": "^2.1.0",
+        "semver": "7.8.6",
         "smol-toml": "1.9.1",
         "typescript-eslint": "8.76.0",
         "yaml": "^2.9.1",
@@ -61,6 +62,7 @@
         "@types/estree": "^1.0.11",
         "@types/mdast": "^4",
         "@types/node": "^26.6.12",
+        "@types/semver": "7.8.0",
         "@vitest/coverage-v8": "^5.1.2",
         "@vitest/eslint-plugin": "1.6.28",
         "ajv": "^8.17.1",
@@ -1125,6 +1127,8 @@
     "@types/normalize-package-data": ["@types/normalize-package-data@2.4.4", "", {}, "sha512-37i+OaWTh9qeK4LSHPsyRC7NahnGotNuZvjLSgcPzblpHB3rrCJxAOgI5gCdKm7coonsaX1Of0ILiTcnZjbfxA=="],
 
     "@types/sax": ["@types/sax@1.2.7", "", { "dependencies": { "@types/node": "*" } }, "sha512-rO73L89PJxeYM3s3pPPjiPgVVcymqU490g0YO5n5By0k2Erzj6tay/4lr1CHAAU4JyOWd1rpQ8bCf6cZfHU96A=="],
+
+    "@types/semver": ["@types/semver@7.8.0", "", {}, "sha512-1mAINjtQCXXeLkJ9ehXkwOcBpqtLxiVtKhpUf83DdRNdQKV0iXZpaHYqRr7nj+wvxuJzoAmAwXI+sCNMv1CzLQ=="],
 
     "@types/trusted-types": ["@types/trusted-types@2.0.7", "", {}, "sha512-ScaPdn1dQczgbl0QFTeTOmVHFULt394XJgOQNoyVhZ6r2vLnMLJfBPd53SB52T/3G36VI1/g2MZaX0cwDuXsfw=="],
 

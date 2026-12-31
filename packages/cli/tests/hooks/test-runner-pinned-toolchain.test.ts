@@ -235,6 +235,22 @@ describe('test runner with a mise-pinned project', () => {
     expect(output).toContain('are not trusted');
   });
 
+  it('explains the fallback even when dependency validation prevents the suite from running', () => {
+    installFakeMise([{ file: 'mise.toml', tools: ['bun'] }], 'fails');
+    writeFileSync(
+      path.join(project, 'package.json'),
+      JSON.stringify({
+        scripts: { test: 'node print-path.cjs' },
+        dependencies: { missing: '1.0.0' },
+      }),
+    );
+    const result = runTests(project);
+    expect(result.dependenciesInvalid).toBe(true);
+    expect(result.output).toContain('are not trusted');
+    expect(result.output).toContain('npm ci');
+    expect(result.output).not.toContain('tests ran');
+  });
+
   it('still says why the pin was not applied when the project has no tests to run', () => {
     installFakeMise([{ file: 'mise.toml', tools: ['bun'] }], 'fails');
     writeFileSync(path.join(project, 'package.json'), JSON.stringify({ scripts: {} }));
