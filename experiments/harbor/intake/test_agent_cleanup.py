@@ -123,14 +123,14 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
 
         with TemporaryDirectory() as directory:
             output = Path(directory) / "auth.json"
-            captured: dict[str, object] = {}
+            captured: list[str] = []
 
             class FakeProc:
                 returncode = 0
                 args = ("docker", "run")
 
                 def __init__(self, args: list[str]) -> None:
-                    captured["args"] = args
+                    captured.extend(args)
                     mount = next(
                         item for item in args if item.endswith(":/work")
                     ).removesuffix(":/work")
@@ -147,7 +147,8 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
 
             with (
                 patch(
-                    "intake.grok_auth.ensure_auth_image", return_value="grok-auth:2.0.25"
+                    "intake.grok_auth.ensure_auth_image",
+                    return_value="grok-auth:2.0.25",
                 ),
                 patch("intake.grok_auth.subprocess.Popen", side_effect=FakeProc),
             ):
@@ -155,21 +156,21 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
 
             self.assertEqual(output.read_text(), '{"token":"fixture"}\n')
             self.assertEqual(output.stat().st_mode & 0o777, 0o600)
-            inner = str(list(captured["args"])[-1])  # type: ignore[arg-type]
+            inner = captured[-1]
             self.assertIn("grok login --device-auth", inner)
             self.assertIn(f"chown {os.getuid()}:{os.getgid()} /work/auth.json", inner)
 
     def test_agy_login_restores_host_ownership_and_writes_0600_archive(self) -> None:
         with TemporaryDirectory() as directory:
             output = Path(directory) / "auth.tar"
-            captured: dict[str, object] = {}
+            captured: list[str] = []
 
             class FakeProc:
                 returncode = 0
                 args = ("docker", "run")
 
                 def __init__(self, args: list[str]) -> None:
-                    captured["args"] = args
+                    captured.extend(args)
                     mount = next(
                         item for item in args if item.endswith(":/work")
                     ).removesuffix(":/work")
@@ -194,7 +195,7 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
 
             self.assertEqual(output.read_bytes(), b"tar-bytes")
             self.assertEqual(output.stat().st_mode & 0o777, 0o600)
-            inner = str(list(captured["args"])[-1])  # type: ignore[arg-type]
+            inner = captured[-1]
             self.assertIn(f"chown {os.getuid()}:{os.getgid()} /work/auth.tar", inner)
             self.assertIn(f"chown -R {os.getuid()}:{os.getgid()} /work", inner)
 

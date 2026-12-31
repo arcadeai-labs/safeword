@@ -132,16 +132,21 @@ class IntakeAgent(BaseAgent):
                     f"{ANTIGRAVITY}/skills/bdd/references/DISCOVERY.md",
                 ],
                 "grok": [
-                    f"{GROK}/dist/grok-core/skills/bdd/SKILL.md",
-                    f"{GROK}/dist/grok-extension/.cursor-plugin/plugin.json",
+                    f"{GROK_HOME}/plugins/safeword/skills/bdd/SKILL.md",
+                    f"{GROK_HOME}/plugins/safeword-grok/.cursor-plugin/plugin.json",
                 ],
             }
             skill, guide = paths[self.host]
-            for path in (skill, guide):
-                await self.checked(
-                    env,
-                    f"test -r {path} || {{ echo 'missing_plugin_reference: {path}' >&2; exit 1; }}",
-                )
+
+            async def check_plugin_files() -> None:
+                for path in (skill, guide):
+                    await self.checked(
+                        env,
+                        f"test -r {path} || {{ echo 'missing_plugin_reference: {path}' >&2; exit 1; }}",
+                    )
+
+            if self.host != "grok":
+                await check_plugin_files()
             details["skill"], details["guide"] = skill, guide
             runtime = self.runtime
             details["runtime_sha256"] = (
@@ -215,8 +220,17 @@ class IntakeAgent(BaseAgent):
                     env,
                     f"GROK_HOME={GROK_HOME} SAFEWORD_NO_AUTO_UPGRADE=1 bun {runtime} install --agents=grok-build --no-input --offline",
                 )
+                # Older revisions installed the extension under its Cursor name.
+                extension = "safeword-grok"
+                if await self.checked(env, f"test -r {guide} || echo missing"):
+                    extension = "safeword-cursor"
+                    guide = (
+                        f"{GROK_HOME}/plugins/{extension}/.cursor-plugin/plugin.json"
+                    )
+                    details["guide"] = guide
+                await check_plugin_files()
                 enabled = await self.checked(
-                    env, f"grep -q safeword {GROK_HOME}/config.toml && echo enabled"
+                    env, f"grep -q {extension} {GROK_HOME}/config.toml && echo enabled"
                 )
                 if enabled != "enabled":
                     raise RuntimeError(

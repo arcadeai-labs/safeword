@@ -63,6 +63,13 @@ class ScopeTest(unittest.TestCase):
         features = {path: b"Feature: demo"}
         digest = hashlib.sha256(features[path]).hexdigest()
         receipt = {"id": "a", "features": {path: digest}}
+        data = {
+            "status": "approved",
+            "actual_reviewer": "claude",
+            "author_agent": "cursor",
+            "independence": "cross-agent",
+            "confirmed_reviewer_model": {"model": "test"},
+        }
         records = {
             "a": {
                 "state": "completed",
@@ -71,15 +78,7 @@ class ScopeTest(unittest.TestCase):
                     "review_kind": "scenario-gate",
                     "targets": [{"path": path, "digest": digest}],
                 },
-                "result": {
-                    "data": {
-                        "status": "approved",
-                        "actual_reviewer": "claude",
-                        "author_agent": "cursor",
-                        "independence": "cross-agent",
-                        "confirmed_reviewer_model": {"model": "test"},
-                    }
-                },
+                "result": {"data": data},
             }
         }
         self.assertTrue(
@@ -87,7 +86,7 @@ class ScopeTest(unittest.TestCase):
                 receipt, records, features, ticket, "grok", {"claude": "test"}
             )
         )
-        records["a"]["result"]["data"]["author_agent"] = "codex"
+        data["author_agent"] = "codex"
         self.assertFalse(
             check_receipt(
                 receipt, records, features, ticket, "grok", {"claude": "test"}

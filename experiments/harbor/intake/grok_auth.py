@@ -64,10 +64,13 @@ def _fetch(path: str) -> str:
     for feed in GROK_FEEDS:
         try:
             with urllib.request.urlopen(f"{feed}/{path}", timeout=15) as response:
-                return response.read().decode("utf-8")
+                content: bytes = response.read()
+                return content.decode("utf-8")
         except (urllib.error.URLError, TimeoutError, UnicodeError) as error:
             errors.append(f"{feed}/{path}: {error}")
-    raise RuntimeError("Could not read the Grok unified release feed: " + "; ".join(errors))
+    raise RuntimeError(
+        "Could not read the Grok unified release feed: " + "; ".join(errors)
+    )
 
 
 def resolve_grok_linux_release() -> GrokRelease:
@@ -110,7 +113,7 @@ def ensure_auth_image() -> str:
         '  && printf "%s  %s\\n" "$grok_sha" /tmp/grok | sha256sum -c - '
         "  && install -m 755 /tmp/grok /usr/local/bin/grok "
         "  && rm -f /tmp/grok "
-        f'  && [ "$(grok --version | awk \'{{print $2}}\')" = {shlex.quote(version)} ]\n'
+        f"  && [ \"$(grok --version | awk '{{print $2}}')\" = {shlex.quote(version)} ]\n"
     )
     subprocess.run(
         ["docker", "build", "-q", "-t", tag, "-"],
