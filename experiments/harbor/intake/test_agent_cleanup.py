@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import subprocess
@@ -241,22 +242,36 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("evidence unavailable", caught.exception.__notes__[0])
 
     async def test_setup_error_removes_the_grok_login(self) -> None:
+        for error in (RuntimeError("setup failed"), asyncio.CancelledError()):
+            agent = Mock(
+                spec=IntakeAgent,
+                host="grok",
+                expected="fixture",
+                checked=AsyncMock(side_effect=[None, error, None]),
+                record=AsyncMock(),
+            )
+            with self.assertRaises(type(error)) as raised:
+                await IntakeAgent.setup(agent, AsyncMock())
+            self.assertIs(raised.exception, error)
+            self.assertRegex(
+                agent.checked.await_args_list[-1].args[1],
+                r"rm -rf .*?/root/intake-grok(?:\s|$)",
+            )
+
+    def test_grok_follow_up_needs_the_original_session(self) -> None:
         agent = Mock(
             spec=IntakeAgent,
             host="grok",
+            grok_session=None,
             expected="fixture",
-            checked=AsyncMock(side_effect=[None, RuntimeError("setup failed"), None]),
-            record=AsyncMock(),
+            budget=3,
         )
-        env = AsyncMock()
-        with self.assertRaisesRegex(RuntimeError, "setup failed"):
-            await IntakeAgent.setup(agent, env)
-        self.assertTrue(
-            any(
-                "/root/intake-grok" in call.args[1]
-                for call in agent.checked.await_args_list
-                if len(call.args) > 1
-            )
+        with self.assertRaisesRegex(RuntimeError, "session"):
+            IntakeAgent.author_invocation(agent, "reply", "output", 2)
+        agent.grok_session = "current-id"
+        self.assertIn(
+            "--resume current-id",
+            IntakeAgent.author_invocation(agent, "reply", "output", 2),
         )
 
     async def run_trial(
@@ -294,6 +309,9 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
         await self.run_trial(SimpleNamespace(return_code=0), "git diff HEAD")
         self.assertTrue(
             any("workflow-artifacts.tar.gz" in cmd for cmd in self.commands)
+        )
+        self.assertTrue(
+            any("rm -rf" in cmd and "/root/intake-grok" in cmd for cmd in self.commands)
         )
         self.logger.warning.assert_called()
 

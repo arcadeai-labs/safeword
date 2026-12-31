@@ -317,7 +317,7 @@ class IntakeAgent(BaseAgent):
             details["reviewer_model"] = self.snapshot["models"][provider]
             details["status"] = "ready"
             await self.record(env, "setup-evidence.json", details)
-        except Exception as error:
+        except BaseException as error:
             details.update(status="setup_failure", reason=str(error))
             for operation in (
                 lambda: self.checked(
@@ -360,11 +360,13 @@ class IntakeAgent(BaseAgent):
             supervisor = f"node {LOG}/supervise-antigravity.mjs"
             args = f"60 {LOG}/comparison.json {self.budget} {Q(self.expected)}"
         elif self.host == "grok":
-            resume = (
-                f"--resume {Q(self.grok_session)} "
-                if step > 1 and self.grok_session
-                else ""
-            )
+            resume = ""
+            if step > 1:
+                if not self.grok_session:
+                    raise RuntimeError(
+                        "Cannot resume Grok Build without its session ID"
+                    )
+                resume = f"--resume {Q(self.grok_session)} "
             command = (
                 f"{prefix}grok --no-auto-update --always-approve --disable-web-search "
                 f"--model {Q(self.expected)} --output-format streaming-messages-json "

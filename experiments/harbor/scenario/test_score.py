@@ -58,7 +58,7 @@ class ScopeTest(unittest.TestCase):
         self.assertFalse(approved({path: b"edited"}, ticket))
         self.assertFalse(approved(features, "other-ticket.md"))
 
-    def test_grok_gate_accepts_the_cursor_runtime_author(self) -> None:
+    def test_grok_gate_accepts_current_and_legacy_runtime_authors(self) -> None:
         path, ticket = "features/demo.feature", ".project/tickets/a/ticket.md"
         features = {path: b"Feature: demo"}
         digest = hashlib.sha256(features[path]).hexdigest()
@@ -81,11 +81,13 @@ class ScopeTest(unittest.TestCase):
                 "result": {"data": data},
             }
         }
-        self.assertTrue(
-            check_receipt(
-                receipt, records, features, ticket, "grok", {"claude": "test"}
+        for author in ("grok", "cursor"):
+            data["author_agent"] = author
+            self.assertTrue(
+                check_receipt(
+                    receipt, records, features, ticket, "grok", {"claude": "test"}
+                )
             )
-        )
         data["author_agent"] = "codex"
         self.assertFalse(
             check_receipt(
