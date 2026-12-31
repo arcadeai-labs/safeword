@@ -380,7 +380,7 @@ function scenarioLedger(packet: ReviewPacket): ReviewPacketFile | undefined {
     // Execution review also reads the ticket's ledger, but as context.
     const plan = packet.logical_files[0];
     if (!plan) return;
-    const ledger = nodePath.join(nodePath.dirname(plan.path), 'test-definitions.md');
+    const ledger = nodePath.posix.join(nodePath.posix.dirname(plan.path), 'test-definitions.md');
     return packet.context_files?.find(file => file.path === ledger);
   }
   if (packet.kind !== 'scenario-gate') return;
@@ -411,7 +411,7 @@ function beforeScenarioProgress(packet: ReviewPacket, progress?: ProgressPoint):
   const { cwd, reviewedLedger: content } = progress;
   const ledger = scenarioLedger(packet);
   if (!ledger || !isBuilding(cwd, ledger.path)) return packet;
-  return packetWithFilePreimage(cwd, packet, { path: ledger.path, content });
+  return packetWithFilePreimage(cwd, packet, { path: nodePath.normalize(ledger.path), content });
 }
 
 function reviewIdentity(
