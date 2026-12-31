@@ -2362,8 +2362,7 @@ describe('runRetro transport selection (BNGK9W — spool → try-REST → drain 
     expect(outcome.agentFilingNeeded).toBe(false);
   });
 
-  it('retro-transcript-mining.TB1.AC1.findings_are_not_posted_until_the_project_opts_in', async () => {
-    rmSync(nodePath.join(projectDirectory, '.safeword', 'config.json'));
+  async function expectLocalDraftsOnly(): Promise<void> {
     const transport = new FakeGitHub();
     const search = vi.spyOn(transport, 'searchBySignature');
 
@@ -2377,6 +2376,20 @@ describe('runRetro transport selection (BNGK9W — spool → try-REST → drain 
     expect(search).not.toHaveBeenCalled();
     expect(transport.calls.createIssue).toBe(0);
     expect(readSpooledDrafts(projectDirectory, 'sess-a')).toHaveLength(2);
+  }
+
+  it('retro-transcript-mining.TB1.AC1.findings_are_not_posted_until_the_project_opts_in', async () => {
+    rmSync(nodePath.join(projectDirectory, '.safeword', 'config.json'));
+    await expectLocalDraftsOnly();
+  });
+
+  it.each([
+    ['malformed config', '{'],
+    ['string opt-in', JSON.stringify({ selfReport: { file: 'true' } })],
+    ['explicit opt-out', JSON.stringify({ selfReport: { file: false } })],
+  ])('keeps both findings local with %s', async (_label, config) => {
+    writeFileSync(nodePath.join(projectDirectory, '.safeword', 'config.json'), config);
+    await expectLocalDraftsOnly();
   });
 
   it('retains tracker-filed drafts when their acknowledgement cannot be persisted', async () => {

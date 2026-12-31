@@ -1,8 +1,10 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+import { executeRetroCommand } from '../../src/commands/retro.js';
+import { readReports } from '../../templates/hooks/lib/self-report.js';
 import { createTemporaryDirectory, runCli, writeSelfReportConfig } from '../helpers.js';
 
 function installFakeGitHubCli(directory: string): { bin: string; log: string } {
@@ -65,30 +67,35 @@ function githubEnvironment(
   };
 }
 
+function retroFixture() {
+  const directory = createTemporaryDirectory();
+  writeSelfReportConfig(directory, { file: true });
+  const transcript = nodePath.join(directory, 'transcript.jsonl');
+  const findings = nodePath.join(directory, 'findings.json');
+  writeFileSync(transcript, '{"type":"user","message":"the gate omitted its source"}\n');
+  writeFileSync(
+    findings,
+    JSON.stringify([
+      {
+        category: 'rough-edge',
+        title: 'Coverage gate message omits file and number',
+        safeword_surface: 'hooks/stop-quality.ts',
+        what_happened: 'The coverage gate blocked with no file and no number.',
+        why_friction: 'I could not tell the user how to unblock.',
+        repro: 'safeword check after an edit that drops coverage',
+      },
+    ]),
+  );
+
+  return { directory, transcript, findings };
+}
+
 describe('configured public-command wiring', () => {
   it('drives retro run through extraction, egress, triage, and recoverable spooling', async () => {
     const command = ['retro', 'run'] as const;
     {
-      const directory = createTemporaryDirectory();
-      writeSelfReportConfig(directory, { file: true });
+      const { directory, transcript, findings } = retroFixture();
       const github = installFakeGitHubCli(directory);
-      const transcript = nodePath.join(directory, 'transcript.jsonl');
-      const findings = nodePath.join(directory, 'findings.json');
-      writeFileSync(transcript, '{"type":"user","message":"the gate omitted its source"}\n');
-      writeFileSync(
-        findings,
-        JSON.stringify([
-          {
-            category: 'rough-edge',
-            title: 'Coverage gate message omits file and number',
-            safeword_surface: 'hooks/stop-quality.ts',
-            what_happened: 'The coverage gate blocked with no file and no number.',
-            why_friction: 'I could not tell the user how to unblock.',
-            repro: 'safeword check after an edit that drops coverage',
-          },
-        ]),
-      );
-
       const result = await runCli(
         [
           ...command,
@@ -138,7 +145,36 @@ describe('configured public-command wiring', () => {
       expect(
         existsSync(nodePath.join(directory, '.safeword/retro-drafts/configured-wiring.jsonl')),
       ).toBe(true);
+      expect(readReports(directory)).toEqual([]);
     }
+  });
+
+  it('records an authenticated filing fault through the real retro command', async () => {
+    const { directory, transcript, findings } = retroFixture();
+    const send = vi.fn<typeof fetch>((_input, init) =>
+      Promise.resolve(
+        init?.method === 'POST' ? new Response(undefined, { status: 500 }) : Response.json([]),
+      ),
+    );
+    vi.stubEnv('GITHUB_TOKEN', 'local-fixture');
+    vi.stubGlobal('fetch', send);
+    try {
+      await executeRetroCommand({ transcript, findings, sessionId: 'failed-filing' }, directory);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+    expect(send).toHaveBeenCalledWith(
+      expect.stringMatching(/\/issues$/u),
+      expect.objectContaining({ method: 'POST' }),
+    );
+    expect(readReports(directory)).toEqual([
+      expect.objectContaining({
+        errorClass: 'RetroFilingFault',
+        sessionId: 'failed-filing',
+        source: 'retro-run',
+      }),
+    ]);
   });
 
   it('saves retro findings and makes no GitHub call until the project opts in', async () => {

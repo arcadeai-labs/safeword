@@ -1468,8 +1468,11 @@ async function executeRetroCliCommand(
   const transport = restTransport ?? unavailableTransport();
 
   const harness = resolveRetroHarness(autoExtractAgent, detectAgent);
+  // Manual Grok runs supply findings without an extractor. The collector still uses
+  // the Cursor harness, which requires a matching project, conversation and transcript.
+  const runtime = process.env.SAFEWORD_AGENT_RUNTIME;
   const publicRetro = resolvePublicRetroRoute({
-    agent: autoExtractAgent,
+    agent: runtime === 'grok' || runtime === 'cursor' ? 'cursor' : autoExtractAgent,
     enabled: options.publicRetro === true,
     environment: process.env,
     projectDirectory,

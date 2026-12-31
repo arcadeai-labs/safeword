@@ -47,49 +47,60 @@ comes up empty.
 
 - **Grok Build:** Grok Build delivers `transcript_path` only in hook payloads (never env), so the
   safeword Grok Build hooks stash it to `/tmp/safeword-grok-transcript-<key>` on every edit
-  and shell command. `/retro` itself runs a shell command, so THIS conversation's stash is
-  the freshest — read the newest one. The `safeword-cursor-` fallback covers a session
-  that started before the rename:
+  and shell command. Run this Bash lookup from the project directory. It accepts a
+  single matching conversation, including one started before the Grok rename.
 
   ```bash
-  f=$(ls -t /tmp/safeword-grok-transcript-* 2> /dev/null | head -1)
-  [ -n "$f" ] || f=$(ls -t /tmp/safeword-cursor-transcript-* 2> /dev/null | head -1)
-  transcript=$([ -n "$f" ] && cat "$f")
-  key=${f##*/safeword-grok-transcript-}
-  key=${key##*/safeword-cursor-transcript-}
-  session=$([ -n "$key" ] && cat "/tmp/safeword-grok-conversation-$key" 2> /dev/null)
-  [ -n "$session" ] || [ -z "$key" ] || session=$(cat "/tmp/safeword-cursor-conversation-$key" 2> /dev/null)
+  transcript= session=
+  for f in /tmp/safeword-grok-transcript-* /tmp/safeword-cursor-transcript-*; do
+    project=${f/-transcript-/-project-}
+    conversation=${f/-transcript-/-conversation-}
+    [[ -f "$project" && -O "$project" && ! -L "$project" ]] || continue
+    [[ "$(< "$project")" -ef . ]] || continue
+    [[ -f "$f" && -O "$f" && ! -L "$f" && -s "$f" ]] || continue
+    [[ -f "$conversation" && -O "$conversation" && ! -L "$conversation" && -s "$conversation" ]] || continue
+    if [[ -n "$session" ]]; then
+      transcript= session=
+      break
+    fi
+    transcript=$(< "$f")
+    session=$(< "$conversation")
+  done
   ```
 
-  If either stash is absent (a session with no edits or shell commands yet), **ask the
-  user for the transcript path or conversation id** rather than guessing. Public delivery
-  proceeds only when the CLI can bind that transcript and conversation to the current
-  project using the paired hook state; a mismatch silently keeps the existing private
-  recovery path.
+  If either value is empty, **ask the user for the current transcript path and
+  conversation id** before reading a transcript. Public delivery proceeds only when
+  the CLI can bind that transcript and conversation to the current project using
+  the paired hook state. A mismatch keeps findings on the private recovery path.
 
 Echo the resolved path back to the user before proceeding, so a wrong path is caught
 before anything is filed.
 
 ## 2. Produce findings — pick one
 
-- **Hands-off (Claude only):** let the CLI extract out-of-band via an isolated headless
-  session. This spawns a `claude -p` subprocess, so it needs the `claude` CLI on PATH —
-  on **Codex / Grok Build** (no `claude` binary) prefer the in-context path below.
+- **Hands-off (Claude only)** runs an isolated headless session. It requires the
+  `claude` CLI on PATH. Set `transcript` to the resolved path.
 
   ```bash
-  safeword retro run --transcript < path > --auto-extract
+  safeword retro run --transcript "$transcript" --auto-extract
   ```
 
-- **In-context (any harness):** extract the friction yourself following
-  the packaged retro procedure (fresh-context read of the transcript → structured findings
-  JSON), then hand them off:
+- **In-context** uses the packaged retro procedure to read the transcript in fresh
+  context and write structured findings. Set `findings` to that JSON file's path.
+
+  **Grok Build** requires the runtime setting below so the CLI checks the paired
+  `transcript` and `session` from step 1 before public delivery.
+
+  ```bash
+  SAFEWORD_AGENT_RUNTIME=grok safeword retro run --public-retro --transcript "$transcript" --findings "$findings" --session-id "$session"
+  ```
+
+  **Claude Code and Codex** use the following command. Omit `--public-retro` and
+  `--session-id` when no stable session identity is available.
 
   ```bash
   safeword retro run --public-retro --transcript <path> --findings <findings.json> --session-id <session-id>
   ```
-
-  On Grok Build, use the paired `transcript` and `session` values resolved above. Claude and
-  Codex may omit `--public-retro` when no stable session identity is available.
 
 Optional: `--session-id <id>` for stable ledger attribution across fires;
 `--window-start <chars>` to digest only the transcript from an offset (delta mode).
