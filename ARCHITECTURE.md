@@ -205,10 +205,6 @@ The approval owner binds new human decisions to the exact plan and its authentic
 
 ### [Restart-Bound Codex Plugin Activation](.project/architecture/restart-bound-codex-plugin-activation.md)
 
-### [Advisory PR Review as a Split-Privilege Evidence Pipeline](.project/architecture/advisory-pr-review-as-a-split-privilege-evidence-pipeline.md)
-
-### [Deterministic Readiness Evidence Status](.project/architecture/deterministic-readiness-evidence-status.md)
-
 #### [Local delivery completion extension](.project/architecture/local-delivery-completion.md)
 
 ### [Transactional Claude Marketplace Ref Replacement](.project/architecture/transactional-claude-marketplace-ref-replacement.md)
@@ -224,7 +220,7 @@ The approval owner binds new human decisions to the exact plan and its authentic
 ## References
 
 - [Host contracts](.project/architecture-decisions/shared-host-contracts.md)
-- Language Pack Spec: `packages/cli/src/packs/LANGUAGE_PACK_SPEC.md`
+- [Language Pack Spec](.project/architecture/language-pack-spec.md)
 - Ruff docs: https://docs.astral.sh/ruff/
 - golangci-lint docs: https://golangci-lint.run/
 - SQLFluff docs: https://docs.sqlfluff.com/

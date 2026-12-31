@@ -273,18 +273,7 @@ Feature: Approve coherent Implementation Plans
         | prose that omits the retrieval date | blocked by the structural check with the missing retrieval date named |
 
   @plan-implementability.TBU1.G1C9PP.R14
-  Rule: plan-implementability.TBU1.G1C9PP.R14 — Decision discovery is scope-bounded and covers the consequential trust, operation, approval, and recovery needs of every accepted persona
-
-    Scenario Outline: Discovery respects and updates scope only with user authority
-      Given discovery has surfaced an out-of-scope capability with <scope_decision>
-      When Implementation Planning converges
-      Then <scope_result>
-
-      Examples:
-        | scope_decision | scope_result |
-        | no user-supplied scope-change approval | the capability remains outside the accepted plan |
-        | typed scope-change authority bound to this ticket, session, and proposed scope | the capability enters this ticket's accepted consumer boundary |
-        | only an agent-authored assertion with no externally supplied user authority | the capability remains outside the accepted plan |
+  Rule: plan-implementability.TBU1.G1C9PP.R14 — Decision discovery covers the consequential trust, operation, approval, and recovery needs of every accepted persona
 
     Scenario Outline: Persona consequence coverage controls approach approval
       Given the accepted Product Plan includes a persona who must <persona_need> and the Implementation Plan <coverage_state>

@@ -68,6 +68,17 @@ describe('retired .gitattributes merge=union block cleanup', () => {
     expect(existsSync(nodePath.join(cwd, '.gitattributes'))).toBe(false);
   });
 
+  it.each(['upgrade', 'uninstall'] as const)('preserves customer CRLF rules on %s', async mode => {
+    const file = nodePath.join(cwd, '.gitattributes');
+    const before = '*.png binary\r\n';
+    const after = 'docs/tickets/INDEX.md merge=union linguist-generated=true\r\n';
+    writeFileSync(file, before + LEGACY_DEFAULT_BLOCK.replaceAll('\n', '\r\n') + after);
+
+    await reconcile(SAFEWORD_SCHEMA, mode, createProjectContext(cwd));
+
+    expect(readFileSync(file, 'utf8')).toBe(before + after);
+  });
+
   it("strips the legacy block while preserving a consumer's own .gitattributes rules", async () => {
     const customerRule = 'docs/tickets/INDEX.md merge=union linguist-generated=true';
     writeFileSync(

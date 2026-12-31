@@ -39,18 +39,6 @@ describe('quality-review regressions for the public CLI boundary', () => {
     expect(() => publicHandler('toString')).toThrow('No typed public handler registered');
   });
 
-  it('reports a missing review publication path as invalid input', async () => {
-    const directory = createTemporaryDirectory();
-    const result = await runCli(['review-pr', 'publish', '--json', '--cwd', directory], {
-      cwd: directory,
-    });
-
-    expect(result.exitCode).toBe(1);
-    expect(JSON.parse(result.stdout)).toMatchObject({
-      errors: [{ code: 'CLI_ARGUMENT_INVALID' }],
-    });
-  });
-
   it('rejects an unsafe relay retry identity at the public boundary', async () => {
     const directory = createTemporaryDirectory();
     const result = await runCli(['retro-relay-retry', '../outside', '--json', '--cwd', directory], {

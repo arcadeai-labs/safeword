@@ -317,7 +317,7 @@ Given('a Safeword project can be upgraded', function (this: MigrationWorld) {
 });
 
 When('the builder upgrades Safeword', function (this: MigrationWorld) {
-  this.migrationResult = runCli(['install', '--no-migrate-namespace'], worldDirectory(this), {
+  this.migrationResult = runCli(['install'], worldDirectory(this), {
     SAFEWORD_SKIP_INSTALL: '1',
   });
 });

@@ -6,11 +6,6 @@
 
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../templates/hooks/lib/dependency-readiness.js', () => ({
-  getDependencyReadiness: () => ({ status: 'ready', reason: 'install_artifact_current' }),
-  formatDependencyRecovery: () => 'install dependencies',
-}));
-
 vi.mock('../../templates/hooks/lib/test-runner.js', () => ({
   runTests: () => ({
     passed: false,

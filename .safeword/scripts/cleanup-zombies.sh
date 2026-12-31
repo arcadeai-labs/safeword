@@ -28,6 +28,7 @@ DRY_RUN=true
 DRY_RUN_EXPLICIT=false
 PORT=""
 PATTERN=""
+AUTO_DETECT=true
 
 for arg in "$@"; do
   case "$arg" in
@@ -52,8 +53,10 @@ for arg in "$@"; do
       echo "  --help       Show this help message"
       echo ""
       echo "Arguments:"
-      echo "  port         Port number (auto-detected if not provided)"
-      echo "  pattern      Additional process pattern to match"
+      echo "  With no targets, detect the framework and search for Playwright, Chromium and Electron."
+      echo "  Explicit targets disable auto-detection. Check each port in a separate run."
+      echo "  port         Port number"
+      echo "  pattern      Process command-line pattern"
       echo ""
       echo "Examples:"
       echo "  $0                     # Preview (auto-detect port from config files)"
@@ -62,11 +65,19 @@ for arg in "$@"; do
       echo "  $0 --yes 5173 electron # Port 5173 + electron processes"
       exit 0
       ;;
+    "")
+      echo "Error: cleanup target must not be empty." >&2
+      exit 2
+      ;;
     *)
+      AUTO_DETECT=false
       if [ -z "$PORT" ] && [[ "$arg" =~ ^[0-9]+$ ]]; then
         PORT="$arg"
-      elif [ -z "$PATTERN" ]; then
+      elif [ -z "$PATTERN" ] && ! [[ "$arg" =~ ^[0-9]+$ ]]; then
         PATTERN="$arg"
+      else
+        echo "Error: supply at most one port and one pattern per run." >&2
+        exit 2
       fi
       ;;
   esac
@@ -107,20 +118,10 @@ detect_framework() {
   fi
 }
 
-# Use auto-detection if not provided
-DETECTED_FRAMEWORK=""
-if [ -z "$PORT" ] || [ -z "$PATTERN" ]; then
+if [ "$AUTO_DETECT" = true ]; then
   DETECTED_FRAMEWORK=$(detect_framework)
-fi
-
-DETECTED_PORT=${DETECTED_FRAMEWORK%%|*}
-DETECTED_PATTERN=${DETECTED_FRAMEWORK#*|}
-
-if [ -z "$PORT" ]; then
-  PORT=$DETECTED_PORT
-fi
-if [ -z "$PATTERN" ]; then
-  PATTERN=$DETECTED_PATTERN
+  PORT=${DETECTED_FRAMEWORK%%|*}
+  PATTERN=${DETECTED_FRAMEWORK#*|}
 fi
 
 normalize_port() {
@@ -140,13 +141,9 @@ normalize_port() {
   printf '%s\n' "$normalized"
 }
 
-TEST_PORT=""
 if [ -n "$PORT" ]; then
   if ! PORT=$(normalize_port "$PORT"); then
     exit 2
-  fi
-  if [ "$PORT" -le 64535 ]; then
-    TEST_PORT=$((PORT + 1000))
   fi
 fi
 
@@ -163,9 +160,7 @@ done
 
 echo "Cleanup zombies for: $PROJECT_NAME"
 echo "   Directory: $PROJECT_DIR"
-if [ -n "$TEST_PORT" ]; then
-  echo "   Port: $PORT (+ test port $TEST_PORT)"
-elif [ -n "$PORT" ]; then
+if [ -n "$PORT" ]; then
   echo "   Port: $PORT"
 fi
 [ -n "$PATTERN" ] && echo "   Pattern: $PATTERN"
@@ -297,6 +292,9 @@ cleanup_port() {
   pids=$(lsof -ti:"$port" 2> /dev/null || true)
 
   for pid in $pids; do
+    if process_is_cleanup_ancestor "$pid"; then
+      continue
+    fi
     if process_belongs_to_project "$pid"; then
       project_pids+=("$pid")
     else
@@ -386,23 +384,18 @@ report_skipped_processes() {
 # 1. Kill by port (dev server)
 if [ -n "$PORT" ]; then
   cleanup_port "$PORT"
-
-  # Also kill test port (dev port + 1000) when it remains in range.
-  if [ -n "$TEST_PORT" ]; then
-    cleanup_port "$TEST_PORT"
-  fi
 fi
 
-# 2. Kill Playwright/test processes scoped to this project
-cleanup_pattern "playwright"
-cleanup_pattern "chromium"
-cleanup_pattern "electron"
+# Explicit targets replace the default browser and test-runner sweep.
+if [ "$AUTO_DETECT" = true ]; then
+  cleanup_pattern "playwright"
+  cleanup_pattern "chromium"
+  cleanup_pattern "electron"
+fi
 
-# 3. Kill framework-specific processes scoped to this project
-case "$PATTERN" in
-  "" | playwright | chromium | electron) ;;
-  *) cleanup_pattern "$PATTERN" ;;
-esac
+if [ -n "$PATTERN" ]; then
+  cleanup_pattern "$PATTERN"
+fi
 
 # 4. Wait for cleanup
 if [ "$DRY_RUN" = false ] && [ "$KILLED_COUNT" -gt 0 ]; then

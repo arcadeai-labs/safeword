@@ -10,7 +10,6 @@ import {
   codexStatusHandler,
 } from './codex-handlers.js';
 import type { CommandHandler, CommandInvocation } from './handler.js';
-import { withLegacyRawJsonGuidance } from './legacy-raw-json.js';
 import { onlineRequired } from './online-required.js';
 import { stringOption } from './option-values.js';
 import { type CliResult, createResult, invalidOperand } from './result.js';
@@ -25,9 +24,6 @@ import {
   reviewAdvanceIntakeHandler,
   reviewCancelHandler,
   reviewContinueHandler,
-  reviewPrInspectHandler,
-  reviewPrPublicationHandler,
-  reviewPrReadinessHandler,
   reviewRoutesListHandler,
   reviewRoutesResetHandler,
   reviewRoutesSetHandler,
@@ -234,12 +230,7 @@ async function planHandler(invocation: CommandInvocation): Promise<CliResult> {
 
 async function uninstallHandler(invocation: CommandInvocation): Promise<CliResult> {
   const { uninstallLifecycle } = await import('../lifecycle/commands.js');
-  const result = await uninstallLifecycle(invocation);
-  if (invocation.options.profile === true) return result;
-  if (result.state !== 'healthy' && result.state !== 'changed') return result;
-  const { remoteWorkflowUninstallFinding } = await import('../commands/test-execution.js');
-  const finding = remoteWorkflowUninstallFinding(invocation.cwd);
-  return finding === undefined ? result : { ...result, findings: [...result.findings, finding] };
+  return uninstallLifecycle(invocation);
 }
 
 async function syncConfigHandler(invocation: CommandInvocation): Promise<CliResult> {
@@ -284,38 +275,13 @@ async function syncConfigHandler(invocation: CommandInvocation): Promise<CliResu
   return syncedConfigResult(after, files);
 }
 
-async function syncLearningsHandler(invocation: CommandInvocation): Promise<CliResult> {
-  const { syncLearnings } = await import('../learning-sync/index.js');
-  const result = syncLearnings(invocation.cwd);
-  return createResult({
-    state: result.wrote ? 'changed' : 'healthy',
-    effects: {
-      files: result.wrote
-        ? [
-            {
-              kind: 'write',
-              target: nodePath.relative(invocation.cwd, result.indexPath),
-            },
-          ]
-        : [],
-    },
-    findings: result.skipped.map(skip => ({
-      code: 'LEARNING_SKIPPED',
-      message: `Skipped ${skip.fileName}: ${skip.reason}`,
-      severity: 'warning' as const,
-    })),
-    data: { command: 'project sync-learnings', entries: result.entries.length },
-  });
-}
-
 async function testPlanHandler(invocation: CommandInvocation): Promise<CliResult> {
   const { observeTestPlan } = await import('../commands/test-plan.js');
   const rawKind = invocation.operands[0];
   if (rawKind !== undefined && typeof rawKind !== 'string') {
     return invalidOperand('project test-plan', 'test-plan kind must be text.');
   }
-  const result = await observeTestPlan(invocation.cwd, rawKind, invocation.options);
-  return withLegacyRawJsonGuidance(result, invocation.options, 'project test-plan');
+  return observeTestPlan(invocation.cwd, rawKind, invocation.options);
 }
 
 async function namespaceRootHandler(invocation: CommandInvocation): Promise<CliResult> {
@@ -338,30 +304,6 @@ async function ticketApprovePlanHandler(invocation: CommandInvocation): Promise<
   }
   const { approvePlanResult } = await import('../commands/plan-approval.js');
   return approvePlanResult(invocation.cwd, ticket, { noInput: invocation.noInput });
-}
-
-async function recordReviewDispositionHandler(invocation: CommandInvocation): Promise<CliResult> {
-  const [ticketId, reviewId, findingNumber] = invocation.operands;
-  const reason = stringOption(invocation.options, 'reason');
-  if (
-    [ticketId, reviewId, findingNumber].some(value => typeof value !== 'string' || value === '') ||
-    reason === undefined ||
-    reason.trim() === ''
-  ) {
-    return invalidOperand(
-      'ticket record-review-disposition',
-      'Supply a ticket id, review id, one-based finding number, and --reason.',
-    );
-  }
-  const { recordReviewDisposition } = await import('../commands/review-disposition.js');
-  return recordReviewDisposition({
-    cwd: invocation.cwd,
-    ticketId: ticketId as string,
-    reviewId: reviewId as string,
-    findingNumber: findingNumber as string,
-    reason,
-    noInput: invocation.noInput,
-  });
 }
 
 async function planningContractCheckHandler(invocation: CommandInvocation): Promise<CliResult> {
@@ -446,11 +388,6 @@ async function reviewKnowledgeHandler(invocation: CommandInvocation): Promise<Cl
   return observeReviewKnowledge(invocation.cwd);
 }
 
-async function auditScopeHandler(): Promise<CliResult> {
-  const { observeAuditScope } = await import('../commands/audit-scope.js');
-  return observeAuditScope();
-}
-
 async function recordSkillInvocationHandler(invocation: CommandInvocation): Promise<CliResult> {
   const { runRecordSkillInvocation } = await import('../commands/record-skill-invocation.js');
   const skill = invocation.operands[0];
@@ -481,9 +418,6 @@ async function projectRuntimeHandler(invocation: CommandInvocation): Promise<Cli
     (!Array.isArray(rawArguments) || rawArguments.some(argument => typeof argument !== 'string'))
   )
     return invalidOperand('project runtime', 'runtime arguments must be text.');
-  if (helper === 'closeout-cleanup' && invocation.offline) {
-    return onlineRequired('project runtime closeout-cleanup');
-  }
   const { runProjectRuntime } = await import('../commands/project-runtime.js');
   return runProjectRuntime(invocation.cwd, helper, (rawArguments as string[] | undefined) ?? []);
 }
@@ -506,32 +440,6 @@ async function retroDrainHandler(invocation: CommandInvocation): Promise<CliResu
   return runRetroDrain(invocation.cwd, spool, invocation.options);
 }
 
-async function testExecutionStatusHandler(invocation: CommandInvocation): Promise<CliResult> {
-  const { observeTestExecutionStatus } = await import('../commands/test-execution.js');
-  return observeTestExecutionStatus(invocation.cwd);
-}
-
-async function remoteWorkflowStatusHandler(invocation: CommandInvocation): Promise<CliResult> {
-  const { observeRemoteWorkflowStatus } = await import('../commands/test-execution.js');
-  return observeRemoteWorkflowStatus(invocation.cwd);
-}
-
-async function remoteWorkflowSetupHandler(invocation: CommandInvocation): Promise<CliResult> {
-  const { setupManagedRemoteWorkflow } = await import('../commands/test-execution.js');
-  return setupManagedRemoteWorkflow(invocation.cwd);
-}
-
-async function remoteWorkflowDisableHandler(invocation: CommandInvocation): Promise<CliResult> {
-  const { disableManagedRemoteWorkflow } = await import('../commands/test-execution.js');
-  return disableManagedRemoteWorkflow(invocation.cwd);
-}
-
-async function projectTestHandler(invocation: CommandInvocation): Promise<CliResult> {
-  if (invocation.offline) return onlineRequired('project test');
-  const { runProjectTests } = await import('../commands/test-execution.js');
-  return runProjectTests(invocation.cwd, invocation.options, { json: invocation.json === true });
-}
-
 async function lintGherkinHandler(invocation: CommandInvocation): Promise<CliResult> {
   const { observeGherkinLint } = await import('../commands/lint-gherkin.js');
   const rawFiles = invocation.operands[0];
@@ -552,10 +460,8 @@ const HANDLERS: Readonly<Record<string, CommandHandler>> = {
   doctor: doctorHandler,
   uninstall: uninstallHandler,
   'project sync-config': syncConfigHandler,
-  'project sync-learnings': syncLearningsHandler,
   'project test-plan': testPlanHandler,
   'project namespace-root': namespaceRootHandler,
-  'project audit-scope': auditScopeHandler,
   'project pr-ready': projectPrReadyHandler,
   'project record-skill-invocation': recordSkillInvocationHandler,
   'project runtime': projectRuntimeHandler,
@@ -572,11 +478,6 @@ const HANDLERS: Readonly<Record<string, CommandHandler>> = {
     const { runProjectChecks } = await import('../commands/project-checks.js');
     return runProjectChecks(invocation.cwd, 'verify');
   },
-  'project test': projectTestHandler,
-  'project test-execution status': testExecutionStatusHandler,
-  'project test-execution remote status': remoteWorkflowStatusHandler,
-  'project test-execution remote setup': remoteWorkflowSetupHandler,
-  'project test-execution remote disable': remoteWorkflowDisableHandler,
   'project lint-gherkin': lintGherkinHandler,
   'codex migrate': invocation => codexMutationHandler('codex migrate', invocation),
   'codex install': invocation => codexMutationHandler('codex install', invocation),
@@ -602,7 +503,6 @@ const HANDLERS: Readonly<Record<string, CommandHandler>> = {
   },
   'ticket reconcile-parent': ticketReconcileParentHandler,
   'ticket approve-plan': ticketApprovePlanHandler,
-  'ticket record-review-disposition': recordReviewDispositionHandler,
   'ticket planning-contract-check': planningContractCheckHandler,
   'ticket delivery-checklist': deliveryChecklistHandler,
   'ticket execution-prerequisite': executionPrerequisiteHandler,
@@ -617,10 +517,6 @@ const HANDLERS: Readonly<Record<string, CommandHandler>> = {
   'review routes list': reviewRoutesListHandler,
   'review routes reset': reviewRoutesResetHandler,
   'review cancel': reviewCancelHandler,
-  'review-pr inspect': reviewPrInspectHandler,
-  'review-pr invalidate': invocation => reviewPrPublicationHandler('invalidate', invocation),
-  'review-pr publish': invocation => reviewPrPublicationHandler('publish', invocation),
-  'review-pr readiness': reviewPrReadinessHandler,
   'retro run': retroRunHandler,
   'retro signals': retroSignalsHandler,
   'retro-relay-retry': retroRelayRetryHandler,

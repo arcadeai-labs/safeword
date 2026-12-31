@@ -5,7 +5,6 @@ import {
   mkdirSync,
   readFileSync,
   readlinkSync,
-  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -16,7 +15,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { convergeSetup } from '../../src/lifecycle/project-install.js';
 import { SAFEWORD_SCHEMA } from '../../src/schema.js';
-import { executeNamespaceMigration } from '../../src/utils/namespace-migration.js';
 import { createTemporaryDirectory, runCliWithoutInstall } from '../helpers.js';
 import { installFakeCodexRuntime } from '../helpers/fake-codex-runtime.js';
 
@@ -533,80 +531,39 @@ describe('convergent setup', () => {
     );
   });
 
-  it('journals a namespace move when the later migration stage fails', async () => {
+  it('refuses a dangling manifest symlink during missing-manifest preflight', async () => {
     const directory = createTemporaryDirectory();
-    mkdirSync(nodePath.join(directory, '.safeword'), { recursive: true });
-    mkdirSync(nodePath.join(directory, '.safeword-project'), { recursive: true });
-    writeFileSync(nodePath.join(directory, '.safeword/version'), '0.69.0');
-    writeFileSync(nodePath.join(directory, '.safeword-project/keep.md'), 'keep\n');
-    writeFileSync(nodePath.join(directory, 'package.json'), JSON.stringify({ name: 'fixture' }));
-
-    const result = await convergeSetup(directory, {
-      migrateNamespace: true,
-      noModify: true,
-      adapters: {
-        executeNamespaceMigration: cwd => {
-          renameSync(nodePath.join(cwd, '.safeword-project'), nodePath.join(cwd, '.project'));
-          throw new Error('config rewrite failed');
-        },
-      },
-    });
-
-    expect(result.findings).toContainEqual(
-      expect.objectContaining({ code: 'NAMESPACE_MIGRATION_FAILED' }),
-    );
-    expect(result.effects.files).toContainEqual({
-      kind: 'create',
-      target: '.project/keep.md',
-    });
-    expect(result.effects.files).toContainEqual({
-      kind: 'delete',
-      target: '.safeword-project/keep.md',
-    });
-  });
-
-  it('refuses a manifest symlink introduced after the missing-manifest preflight', async () => {
-    const directory = createTemporaryDirectory();
-    const externalManifest = nodePath.join(createTemporaryDirectory(), 'package.json');
+    const missingTarget = nodePath.join(createTemporaryDirectory(), 'missing-package.json');
     const manifest = nodePath.join(directory, 'package.json');
-    const externalContent = `${JSON.stringify({ name: 'external', private: true })}\n`;
     mkdirSync(nodePath.join(directory, '.safeword'), { recursive: true });
-    mkdirSync(nodePath.join(directory, '.safeword-project'), { recursive: true });
     writeFileSync(nodePath.join(directory, '.safeword/version'), '0.69.0');
-    writeFileSync(nodePath.join(directory, '.safeword-project/keep.md'), 'keep\n');
-    writeFileSync(externalManifest, externalContent);
+    symlinkSync(missingTarget, manifest);
 
     const result = await convergeSetup(directory, {
-      migrateNamespace: true,
       noModify: true,
       offline: true,
-      adapters: {
-        executeNamespaceMigration: cwd => {
-          const migration = executeNamespaceMigration(cwd);
-          symlinkSync(externalManifest, manifest);
-          return migration;
-        },
-      },
     });
 
     expect(result.state).toBe('failed');
     expect(result.errors).toContainEqual(
-      expect.objectContaining({ code: 'SETUP_FAILED', message: expect.stringContaining('EEXIST') }),
+      expect.objectContaining({
+        code: 'SETUP_FAILED',
+        message: expect.stringContaining('dangling symbolic link'),
+      }),
     );
     expect(lstatSync(manifest).isSymbolicLink()).toBe(true);
-    expect(readlinkSync(manifest)).toBe(externalManifest);
-    expect(readFileSync(externalManifest, 'utf8')).toBe(externalContent);
+    expect(readlinkSync(manifest)).toBe(missingTarget);
     expect(result.effects.files).not.toContainEqual({ kind: 'create', target: 'package.json' });
   });
 
-  it('refuses a downgrade before migrating the legacy namespace', async () => {
+  it('refuses a downgrade before changing the project', async () => {
     const directory = createTemporaryDirectory();
     mkdirSync(nodePath.join(directory, '.safeword'), { recursive: true });
     mkdirSync(nodePath.join(directory, '.safeword-project'), { recursive: true });
     writeFileSync(nodePath.join(directory, '.safeword/version'), '999.0.0');
     writeFileSync(nodePath.join(directory, 'package.json'), JSON.stringify({ name: 'future' }));
 
-    const result = await convergeSetup(directory, { migrateNamespace: true, noModify: true });
+    const result = await convergeSetup(directory, { noModify: true });
 
     expect(result.state).toBe('failed');
     expect(result.errors).toContainEqual(
@@ -626,7 +583,7 @@ describe('convergent setup', () => {
       writeFileSync(nodePath.join(directory, '.safeword/version'), projectVersion);
       writeFileSync(nodePath.join(directory, 'package.json'), JSON.stringify({ name: 'future' }));
 
-      const result = await convergeSetup(directory, { migrateNamespace: true, noModify: true });
+      const result = await convergeSetup(directory, { noModify: true });
 
       expect(result.state).toBe('failed');
       expect(result.errors).toContainEqual(

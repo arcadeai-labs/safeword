@@ -1,6 +1,6 @@
 {
   "integration": "codex",
   "operation": "install",
-  "result_sha256": "40cd8a8dcc10b18f365f5678b231946d1b706555797ed82505f0b49e741796e2",
-  "tree_sha256": "fad2adb14feff6728e2c85c749b8c18ca57252455343ce39605c58f2f6f026ed"
+  "result_sha256": "7210040509b126a949a88308d47e16ba3639bd6c5f224074245184ad462aee2c",
+  "tree_sha256": "64acde5cd3cebb05b76e34fd665983aaf52ddc587c4a23bd2b697a36fe98fedd"
 }

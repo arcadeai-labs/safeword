@@ -7,25 +7,24 @@ import { registrationFixture, type RegistrationReport } from './registration-fix
 
 // Independent intended owner/selection oracle; not obtained from the integration registry.
 const intended = [
-  ['dependencies.pre-tool', 'pre-tool-dependency-readiness.ts', 'Bash', undefined, 'reject_action'],
   [
-    'config.approval-request',
-    'pre-tool-config-guard.ts',
+    'quality.pre-tool',
+    'pre-tool-quality.ts',
     'Edit|Write|MultiEdit|NotebookEdit',
     undefined,
-    'observe',
+    'reject_action',
   ],
-  ['git.stale-branch-warning', 'pre-tool-stale-main.ts', 'Bash', 'Bash(git checkout*)', 'observe'],
-  ['git.stale-branch-warning', 'pre-tool-stale-main.ts', 'Bash', 'Bash(git switch*)', 'observe'],
+  ['quality.pre-tool', 'pre-tool-quality.ts', 'Bash', undefined, 'reject_action'],
+  ['git.repair-bare-state', 'pre-tool-git-bare-fix.sh', 'Bash', 'Bash(git *)', 'observe'],
 ] as const;
 function selected(current: RegistrationReport) {
-  return current.data.behavior_adoptions.filter(row =>
-    intended.some(([id]) => id === row.behavior_id),
+  return current.data.behavior_adoptions.filter(
+    row => row.host === 'claude' && intended.some(([id]) => id === row.behavior_id),
   );
 }
 it('adopts each intended pre-tool selection in both Claude deliveries', () => {
   const current = registrationFixture('all').report();
-  expect(selected(current), 'PRE_TOOL_SHARED_FAMILY_ADOPTION_MISSING').toHaveLength(8);
+  expect(selected(current), 'PRE_TOOL_SHARED_FAMILY_ADOPTION_MISSING').toHaveLength(6);
   for (const [id, owner, matcher, condition, guarantee] of intended)
     for (const family of ['legacy', 'claude-native']) {
       const matching = selected(current).filter(row => {
@@ -59,80 +58,72 @@ it.each([
     'missing owner',
     'HOST_CONTRACT_BINDING_OWNER_MISSING',
     'binding',
-    "SHARED_BEHAVIOR_BINDINGS.find(row => row.id === 'dependencies.pre-tool')!.owner = 'hooks/missing-owner.ts';",
-    'dependencies.pre-tool',
+    "SHARED_BEHAVIOR_BINDINGS.find(row => row.id === 'git.repair-bare-state')!.owner = 'hooks/missing-owner.sh';",
+    'git.repair-bare-state',
     2,
   ],
   [
     'second owner',
     'HOST_CONTRACT_BINDING_OWNER_CONFLICT',
     'binding',
-    "SHARED_BEHAVIOR_BINDINGS.push({...SHARED_BEHAVIOR_BINDINGS.find(row => row.id === 'dependencies.pre-tool')!});",
-    'dependencies.pre-tool',
+    "SHARED_BEHAVIOR_BINDINGS.push({...SHARED_BEHAVIOR_BINDINGS.find(row => row.id === 'git.repair-bare-state')!});",
+    'git.repair-bare-state',
     2,
   ],
   [
     'matcher',
     'HOST_CONTRACT_BINDING_ADOPTION_MISSING',
     'settings',
-    "for (const group of SETTINGS_HOOKS.PreToolUse) if (group.hooks.some(hook => hook.command.includes('/pre-tool-config-guard.ts'))) group.matcher = 'Read';",
-    'config.approval-request',
-    2,
-  ],
-  [
-    'checkout condition',
-    'HOST_CONTRACT_BINDING_ADOPTION_MISSING',
-    'settings',
-    "for (const group of SETTINGS_HOOKS.PreToolUse) for (const hook of group.hooks) if (hook.command.includes('/pre-tool-stale-main.ts') && hook.if === 'Bash(git checkout*)') hook.if = 'Bash(git reset*)';",
-    'git.stale-branch-warning',
+    "for (const group of SETTINGS_HOOKS.PreToolUse) if (group.matcher === 'Bash' && group.hooks.some(hook => hook.command.includes('/pre-tool-quality.ts'))) group.matcher = 'Read';",
+    'quality.pre-tool',
     4,
   ],
   [
-    'switch removal',
+    'unexpected condition',
     'HOST_CONTRACT_BINDING_ADOPTION_MISSING',
     'settings',
-    "for (const group of SETTINGS_HOOKS.PreToolUse) group.hooks = group.hooks.filter(hook => !(hook.command.includes('/pre-tool-stale-main.ts') && hook.if === 'Bash(git switch*)'));",
-    'git.stale-branch-warning',
+    "for (const group of SETTINGS_HOOKS.PreToolUse) if (group.matcher === 'Bash') for (const hook of group.hooks) if (hook.command.includes('/pre-tool-quality.ts')) hook.if = 'Bash(git reset*)';",
+    'quality.pre-tool',
     4,
   ],
   [
     'background',
     'HOST_CONTRACT_BINDING_ADOPTION_MISSING',
     'settings',
-    "for (const group of SETTINGS_HOOKS.PreToolUse) for (const hook of group.hooks) if (hook.command.includes('/pre-tool-config-guard.ts')) hook.async = true;",
-    'config.approval-request',
-    2,
+    "for (const group of SETTINGS_HOOKS.PreToolUse) if (group.matcher === 'Bash') for (const hook of group.hooks) if (hook.command.includes('/pre-tool-quality.ts')) hook.async = true;",
+    'quality.pre-tool',
+    4,
   ],
   [
     'rewake',
     'HOST_CONTRACT_BINDING_ADOPTION_MISSING',
     'settings',
-    "for (const group of SETTINGS_HOOKS.PreToolUse) for (const hook of group.hooks) if (hook.command.includes('/pre-tool-config-guard.ts')) hook.asyncRewake = true;",
-    'config.approval-request',
-    2,
+    "for (const group of SETTINGS_HOOKS.PreToolUse) if (group.matcher === 'Bash') for (const hook of group.hooks) if (hook.command.includes('/pre-tool-quality.ts')) hook.asyncRewake = true;",
+    'quality.pre-tool',
+    4,
   ],
   [
     'bypass',
     'HOST_CONTRACT_BINDING_ADOPTION_MISSING',
     'settings',
-    "for (const group of SETTINGS_HOOKS.PreToolUse) for (const hook of group.hooks) if (hook.command.includes('/pre-tool-dependency-readiness.ts')) hook.command = 'true';",
-    'dependencies.pre-tool',
+    "for (const group of SETTINGS_HOOKS.PreToolUse) for (const hook of group.hooks) if (hook.command.includes('/pre-tool-git-bare-fix.sh')) hook.command = 'true';",
+    'git.repair-bare-state',
     2,
   ],
   [
     'event',
     'HOST_CONTRACT_BINDING_ADOPTION_MISSING',
     'settings',
-    "const index = SETTINGS_HOOKS.PreToolUse.findIndex(group => group.hooks.some(hook => hook.command.includes('/pre-tool-config-guard.ts'))); SETTINGS_HOOKS.PostToolUse.push(...SETTINGS_HOOKS.PreToolUse.splice(index, 1));",
-    'config.approval-request',
+    "const index = SETTINGS_HOOKS.PreToolUse.findIndex(group => group.hooks.some(hook => hook.command.includes('/pre-tool-git-bare-fix.sh'))); SETTINGS_HOOKS.PostToolUse.push(...SETTINGS_HOOKS.PreToolUse.splice(index, 1));",
+    'git.repair-bare-state',
     2,
   ],
   [
     'duplicate',
     'HOST_CONTRACT_BINDING_ADOPTION_DUPLICATE',
     'settings',
-    "SETTINGS_HOOKS.PreToolUse.push(structuredClone(SETTINGS_HOOKS.PreToolUse.find(group => group.hooks.some(hook => hook.command.includes('/pre-tool-config-guard.ts')))!));",
-    'config.approval-request',
+    "SETTINGS_HOOKS.PreToolUse.push(structuredClone(SETTINGS_HOOKS.PreToolUse.find(group => group.hooks.some(hook => hook.command.includes('/pre-tool-git-bare-fix.sh')))!));",
+    'git.repair-bare-state',
     2,
   ],
 ])(
@@ -154,7 +145,6 @@ it.each([
         metadata: expect.objectContaining({ behavior_id: id }),
       }),
     );
-    // A broken selection cannot be silently replaced by another registration.
     const rows = selected(changed).filter(row => row.behavior_id === id);
     expect(rows.length).toBeLessThan(count);
     if (target === 'settings')
@@ -178,7 +168,7 @@ it('reports actual registrations orphaned by removing the explicit family routes
     path,
     `${original}
 const routes = PRODUCTION_INTEGRATIONS.find(row => row.id === 'claude')!.behaviorRoutes! as BehaviorRoute[];
-for (let index = routes.length - 1; index >= 0; index--) if (routes[index]?.behavior === 'config.approval-request') routes.splice(index, 1);
+for (let index = routes.length - 1; index >= 0; index--) if (routes[index]?.behavior === 'git.repair-bare-state') routes.splice(index, 1);
 `,
   );
   const changed = report();
@@ -188,13 +178,11 @@ for (let index = routes.length - 1; index >= 0; index--) if (routes[index]?.beha
       metadata: expect.objectContaining({
         host: 'claude',
         event: 'PreToolUse',
-        handler_path: 'hooks/pre-tool-config-guard.ts',
+        handler_path: 'hooks/pre-tool-git-bare-fix.sh',
       }),
     }),
   );
-  expect(selected(changed).filter(row => row.behavior_id === 'config.approval-request')).toEqual(
-    [],
-  );
+  expect(selected(changed).filter(row => row.behavior_id === 'git.repair-bare-state')).toEqual([]);
   writeFileSync(path, original);
-  expect(selected(report())).toHaveLength(8);
+  expect(selected(report())).toHaveLength(6);
 });

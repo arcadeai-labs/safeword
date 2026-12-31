@@ -73,7 +73,7 @@ describe('packaged project runtime', () => {
 
     const result = await runProjectRuntime(
       project,
-      'closeout-cleanup',
+      'resolve-verify-ticket',
       [],
       (_runtime, _args, options) => {
         childEnvironment = options.env;

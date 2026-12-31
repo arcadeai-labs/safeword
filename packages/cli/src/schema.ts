@@ -34,9 +34,7 @@ import { CURSOR_RULE_WRAPPERS } from './cursor-wrappers.js';
 import {
   dirGlobExcludeMerge,
   durableNamespaceDirectories,
-  generateOwnedPathsModule,
   resolvedIgnoreDirectories,
-  resolvedNamespaceDirectory,
   resolvedNamespaceRootLabel,
 } from './owned-paths.js';
 import type {
@@ -48,7 +46,7 @@ import type {
 import { CURSOR_HOOKS, RETIRED_REPLY_HOOK, SETTINGS_HOOKS } from './templates/config.js';
 import { AGENTS_MD_LINK, CLAUDE_MD_IMPORT_BLOCK } from './templates/content.js';
 import { SAFEWORD_ENROLLMENT_MARKER_CONTENT } from './utils/configured-paths.js';
-import { getTemplatesDirectory, readFile, readFileSafe } from './utils/fs.js';
+import { getTemplatesDirectory, readFile } from './utils/fs.js';
 import { filterOutEquivalentSafewordHooks, filterOutSafewordHooks } from './utils/hooks.js';
 import { LEGACY_MCP_SERVERS, MCP_SERVERS } from './utils/install.js';
 import { assignOrPrune } from './utils/json-merge.js';
@@ -164,6 +162,9 @@ export interface TextPatchDefinition {
   // this when ctx changes can replace (rather than only append) body lines, so
   // stale variants can still be removed without consuming following user lines.
   rerenderOwnedLinePattern?: RegExp;
+  // Optional recognizer for Safeword-owned lines retired from a shrunk block,
+  // consumed during rerender/unpatch without advancing the expected-line cursor.
+  rerenderRetiredLinePattern?: RegExp;
 }
 
 export interface ContractDefinition {
@@ -318,7 +319,6 @@ const CURSOR_COMMAND_WRAPPER_OWNED_FILES: Record<string, FileDefinition> = Objec
     'quality-review',
     'finish-review',
     'audit',
-    'closeout',
     'refactor',
     'retro',
     'spike',
@@ -345,7 +345,6 @@ const CURSOR_SHARED_SKILL_FILES = [
   'bdd/VERIFY.md',
   'brainstorm/SKILL.md',
   'cleanup-zombies/SKILL.md',
-  'closeout/SKILL.md',
   'debug/SKILL.md',
   'demand-research/SKILL.md',
   'elicit/SKILL.md',
@@ -417,12 +416,12 @@ const CODEX_RUNTIME_ASSETS: Record<string, ManagedFileDefinition> = Object.fromE
 /**
  * Transient state files safeword's hooks write under the *resolved namespace
  * root* every turn, as root-relative names (quality-state, failure-counts,
- * skill-invocations, re-entry, dependency-readiness). Single source for both
+ * skill-invocations, re-entry). Single source for both
  * the per-root `.gitignore` managed file (`NAMESPACE_GITIGNORE_CONTENT`) and the
  * repo-root `.gitignore` block (`SAFEWORD_TRANSIENT_PATHS`). Patterns are exact
- * filenames plus the `quality-state*` and per-worktree `closeout-session-binding*`
- * globs — never a bare `*` — so durable siblings (tickets/, learnings/,
- * principles.md, personas.md, glossary.md, surfaces.md) stay tracked.
+ * filenames plus the `quality-state*` glob — never a bare `*` — so durable
+ * siblings (tickets/, learnings/, principles.md, personas.md, glossary.md,
+ * surfaces.md) stay tracked.
  */
 const NAMESPACE_TRANSIENT_BASENAMES: readonly string[] = [
   'quality-state*.json',
@@ -431,9 +430,7 @@ const NAMESPACE_TRANSIENT_BASENAMES: readonly string[] = [
   'failure-counts.json',
   'skill-invocations.log',
   're-entry.md',
-  'dependency-readiness.json',
   'readiness-ticket.json',
-  'closeout-session-binding*.json',
   'codex-review-stamp-identity.json',
   'cursor-review-stamp-identity.json',
 ];
@@ -489,6 +486,10 @@ const RETIRED_TRANSIENT_PATHS: readonly string[] = [
   // Now one file per working tree (#5467).
   '.project/closeout-session-binding.json',
   '.safeword-project/closeout-session-binding.json',
+  '.project/closeout-session-binding*.json',
+  '.safeword-project/closeout-session-binding*.json',
+  '.project/dependency-readiness.json',
+  '.safeword-project/dependency-readiness.json',
   '.safeword/boundary-audit.jsonl',
 ];
 
@@ -549,7 +550,7 @@ function managedPrettierPaths(ctx: ProjectContext): string[] {
 
 // Header line of the managed .prettierignore block — also its marker (re-applied
 // and re-rendered against this exact string). The "(owned dirs)" suffix marks the
-// post-EYRK34 format; the stable prefix is what stale-config-scan detects.
+// post-EYRK34 format.
 const PRETTIER_EXCLUSIONS_HEADER = '# Safeword - managed prettier exclusions (owned dirs)';
 
 // Header line of the managed .gitattributes block — also its marker (re-applied and
@@ -612,63 +613,8 @@ function bddLaneFile(templatePath: string): ManagedFileDefinition {
   };
 }
 
-function prReviewEnabled(cwd: string): boolean {
-  const content = readFileSafe(nodePath.join(cwd, '.safeword', 'config.json'));
-  if (content === undefined) return false;
-
-  try {
-    const config = JSON.parse(content) as { prReview?: { enabled?: unknown } };
-    return config.prReview?.enabled === true;
-  } catch {
-    return false;
-  }
-}
-
-function normalizePrReviewWorkflowVersionPins(content: string): string {
-  const commandPrefix = 'npx --yes safeword@';
-  const segments = content.split(commandPrefix);
-  return segments
-    .map((segment, index) => {
-      if (index === 0) return segment;
-      const end = segment.search(/\s/u);
-      if (end === -1) return segment;
-      const version = segment.slice(0, end);
-      const coreIdentifiers = version.split('-', 1)[0]?.split('.') ?? [];
-      const isSemver =
-        coreIdentifiers.length === 3 &&
-        coreIdentifiers.every(identifier => {
-          const numeric = Number(identifier);
-          return Number.isSafeInteger(numeric) && numeric >= 0 && String(numeric) === identifier;
-        });
-      return isSemver ? `__SAFEWORD_VERSION__${segment.slice(end)}` : segment;
-    })
-    .join(commandPrefix);
-}
-
-function prReviewWorkflowFile(templatePath: string): ManagedFileDefinition {
-  const workflowContent = (): string =>
-    readFile(nodePath.join(getTemplatesDirectory(), templatePath))
-      .split('__SAFEWORD_VERSION__')
-      .join(VERSION);
-
-  return {
-    template: templatePath,
-    generator: (ctx: ProjectContext): string | undefined =>
-      prReviewEnabled(ctx.cwd) ? workflowContent() : undefined,
-    normalizeForUnmodifiedComparison: normalizePrReviewWorkflowVersionPins,
-    // These workflows fetch a pinned Safeword release from npm. Refresh those
-    // pins on upgrade while the workflow is still Safeword's own.
-    refreshWhileUnmodified: true,
-    removeIfUnmodified: workflowContent,
-    removeWhenGeneratorOmitted: true,
-  };
-}
-
-// Filing invariants shared word-for-word by the retro and self-report-filing
-// guides (#801). Both carry guide-specific nuance around them, so the guides
-// can't be collapsed into one — instead the shared bullets are contract-pinned
-// in both files below. Single-line bullets on purpose: contracts match exact
-// substrings, so a rewrap would break the check.
+// Filing invariants contract-pinned in retro.md (#801). Single-line bullets on
+// purpose: contracts match exact substrings, so a rewrap would break the check.
 const SHARED_FILING_INVARIANTS = [
   '- **Opt-in** — file only when `selfReport.file` is `true`; after that, no approval per issue: sanitization + dedup + caps are the safeguards.',
   "- **Upstream only** — `arcadeai-labs/safeword`, never the host project's tracker.",
@@ -685,6 +631,73 @@ const SESSION_TOKEN_RULE = [String.raw`.replaceAll(/[^\w.-]/g, '_').slice(0, 80)
 
 /** Marker substring identifying a retired boundary-gate shim line (ZJMZ50). */
 const BOUNDARY_SHIM_MARKER = '# Safeword boundary gate';
+
+// A review workflow calls its worker and triggers the publisher. Remove them together.
+// Each digest maps an npm template to its published pins. The earliest caller has no pin.
+export const RETIRED_REVIEW_WORKFLOWS: ReadonlyMap<string, ReadonlyMap<string, string>> = new Map([
+  [
+    '.github/workflows/safeword-pr-review.yml',
+    new Map([
+      ['3e2ae31bb283ca74e56cebd3516db352bc90fe35a4898f20529bafeba747f621', ''],
+      [
+        'c2d7b7b36ae72b255104cd0b2720c8708b4d4e01348d912622431041d643d881',
+        '0.85.0 1.0.0-rc.1 1.0.0-rc.2 1.0.0-rc.3 1.0.0-rc.4 1.0.0-rc.5 1.0.0 1.1.0 1.2.0 2.0.0-rc.1',
+      ],
+      ['f3c00e2ee4b4e01500cb05652287c7ffc225afa486b89addeab32d1c4995f652', '2.0.1'],
+      [
+        '13858f5401adf722598eebe6b172e73dbffb0763ce44c230ce83cc4821176d40',
+        '2.1.1 3.0.0 3.0.1 3.0.2 3.0.3 3.0.4',
+      ],
+    ]),
+  ],
+  [
+    '.github/workflows/safeword-pr-review-worker.yml',
+    new Map([
+      ['29163e83788c47af8e3cb9fc212478f376a611655c6cbfed5e477c20e49c607e', '0.78.8 0.79.0'],
+      [
+        '10bc3975dae08ad2f5991a0dc7d06594b3c6241cb1d6a6c2d3f225dfdd853ad9',
+        '0.79.1 0.79.2 0.79.3 0.79.4 0.79.5 0.79.6 0.80.0 0.80.1 0.81.0 0.81.1 0.82.0 0.82.1 0.82.2 0.82.3 0.82.4 0.82.5 0.82.6 0.83.0 0.83.1 0.85.0 1.0.0-rc.1 1.0.0-rc.2 1.0.0-rc.3 1.0.0-rc.4 1.0.0-rc.5',
+      ],
+      [
+        'f03e0e570921b230384d73ff549e9fd461dc5598e301be9319a9c5ce4a14177b',
+        '1.0.0 1.1.0 1.2.0 2.0.0-rc.1',
+      ],
+      ['ac47e1b6364adc3b509b533ebc1c00895852d5b4cf5a4a184491eff8792bfb2b', '2.0.1'],
+      [
+        '962ee45632084b53a8d35c864f5966a52807d6aa44057193bf59718ed2dde73e',
+        '2.1.1 3.0.0 3.0.1 3.0.2 3.0.3 3.0.4',
+      ],
+    ]),
+  ],
+  [
+    '.github/workflows/safeword-pr-review-publisher.yml',
+    new Map([
+      [
+        '45d8b7dafaa98f3febbc47ce14f53f2f345aef33420c5e59959b88c6498e8c20',
+        '0.78.8 0.79.0 0.79.1 0.79.2 0.79.3 0.79.4 0.79.5 0.79.6 0.80.0 0.80.1 0.81.0 0.81.1 0.82.0 0.82.1 0.82.2 0.82.3 0.82.4 0.82.5 0.82.6 0.83.0 0.83.1 0.85.0 1.0.0-rc.1 1.0.0-rc.2 1.0.0-rc.3 1.0.0-rc.4 1.0.0-rc.5 1.0.0 1.1.0 1.2.0 2.0.0-rc.1 2.0.1 2.1.1 3.0.0 3.0.1 3.0.2 3.0.3 3.0.4',
+      ],
+    ]),
+  ],
+]);
+
+export const RETIRED_REMOTE_WORKFLOW = '.github/workflows/safeword-remote-tests.yml';
+// Remote workflow hashes come from the v1–14 release manifest.
+export const REMOTE_WORKFLOW_DIGESTS = new Set([
+  'ee9b263ac749f74cfa4423f4a8930f03a357e2d823c4ac271517e81c98fecd27',
+  'f5898559f4d57c39a7887e7061d50ebaa2cbaf86159d7c93555a6c32c6d909d9',
+  '20846fed2fa9d655c2bba660cd5f7f2fd712c34ac92523d6c40846e9a8477baf',
+  '7e591d3c3d786c197646386b66f51705c522700830f2d01cb1cd3e0737bddf6a',
+  'f2c0b4edf01017be6c34fadbf91457ee9ee8ce1c4de3e44f8e3ce08ffc971744',
+  'ee986693fddf819f1d37843a8964428b1e43a7196d70e70798ea42a9b17881b1',
+  '91b4bfc932a6c832730c7d57d32d6b89ae173fcc81028a5fc36d730857b5228a',
+  'a47cd767a6e1fb31afd165bd3ba07dfa26535277bde66610858f89a558b9d06a',
+  '77d3cf2b3b3b3252f809b94f9321f6f46e4678eecf8a06f2eb9d3307445ec6e0',
+  'b0fe6b6d8fed927e7d9683f8bba64f5bdb62118538579754ecfaaa8fc5656820',
+  '5dfede6aee873fab6d61ab3d9dccc653527f5f3eae95724f28fdf2740110741b',
+  '06334293ca35675e5fb3f42282c7a9a341345c4d88701356d8108ff56a35212e',
+  '9ca43d7204421ca4b50bec87e4c7e0b850616ddddc8db768da29047bd3f20bb2',
+  '34766cb2d91aaa1cffa3fb76982ccf704410f5421c9dc6af34d292c8e4fafef3',
+]);
 
 /** The canonical schema is plugin-only for Codex. */
 export const SAFEWORD_SCHEMA: SafewordSchema = {
@@ -717,7 +730,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.claude/agents',
     // Project-owned namespace directories. Safeword creates these when missing,
     // but uninstall must leave the resolved namespace byte-for-byte untouched.
-    '.safeword-project/learnings',
     '.safeword-project/tickets',
     '.safeword-project/tickets/completed',
     '.safeword-project/tmp',
@@ -739,6 +751,8 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
 
   // Files to delete on upgrade (renamed or removed in newer versions)
   deprecatedFiles: [
+    ...RETIRED_REVIEW_WORKFLOWS.keys(),
+    RETIRED_REMOTE_WORKFLOW,
     '.safeword/hooks/session-reply-format.ts',
     '.safeword/templates/user-stories-template.md',
     // Consolidated into planning-guide.md and testing-guide.md (v0.8.0)
@@ -851,10 +865,34 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/lib/architecture-staged-scope.ts',
     '.safeword/hooks/dependency-bootstrap.ts',
     '.safeword/hooks/session-lint-check.ts',
+    '.safeword/hooks/session-version.ts',
+    '.safeword/hooks/lib/auto-upgrade-lock.ts',
+    '.safeword/hooks/lib/owned-paths.ts',
     '.safeword/scripts/bisect-test-pollution.sh',
     '.safeword/scripts/bisect-zombie-processes.sh',
     '.safeword/guides/zombie-process-cleanup.md',
     '.safeword/templates/tripwire-template.md',
+    '.safeword/hooks/lib/closeout-binding.ts',
+    '.safeword/scripts/closeout-cleanup.ts',
+    '.claude/skills/closeout/SKILL.md',
+    '.safeword/skills/closeout/SKILL.md',
+    '.cursor/commands/closeout.md',
+    '.safeword/guides/cold-start-check.md',
+    '.safeword/guides/learning-extraction.md',
+    '.safeword/hooks/lib/learning-verification-stamps.ts',
+    '.safeword/hooks/post-tool-sync-learnings.ts',
+    '.safeword/hooks/post-tool-work-log.ts',
+    '.safeword/hooks/lib/dependency-readiness.ts',
+    '.safeword/hooks/session-dependency-readiness.ts',
+    '.safeword/hooks/pre-tool-dependency-readiness.ts',
+    '.safeword/hooks/post-tool-dependency-readiness.ts',
+    '.safeword/hooks/lib/replan.ts',
+    '.safeword/hooks/lib/replan-relevance.ts',
+    '.safeword/hooks/pre-tool-config-guard.ts',
+    '.safeword/hooks/pre-tool-stale-main.ts',
+    '.safeword/hooks/lib/branch-staleness.ts',
+    '.safeword/guides/self-report-filing.md',
+    '.safeword/guides/verification-lanes-guide.md',
     // Legacy Codex assets are intentionally absent. Generic maintenance must
     // preserve them until explicit, proof-gated migration finalization.
   ],
@@ -876,6 +914,7 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     'typescript-eslint',
     // Replaced legacy packages
     'eslint-plugin-react', // replaced by @eslint-react/eslint-plugin
+    '@eslint/eslintrc', // ESLint 10 removed .eslintrc.*; migrate via @eslint/migrate-config
     'gherkin-lint',
   ],
 
@@ -899,6 +938,8 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/skills/ticket-system',
     '.claude/skills/tdd-review',
     '.safeword/skills/tdd-review',
+    '.claude/skills/closeout',
+    '.safeword/skills/closeout',
     '.safeword/logs',
     '.safeword/prompts',
     '.safeword/statusline',
@@ -966,9 +1007,7 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/lib/architecture-document-nudge.ts': {
       template: 'hooks/lib/architecture-document-nudge.ts',
     },
-    '.safeword/hooks/lib/branch-staleness.ts': { template: 'hooks/lib/branch-staleness.ts' },
     '.safeword/hooks/lib/blocked-on-gate.ts': { template: 'hooks/lib/blocked-on-gate.ts' },
-    '.safeword/hooks/lib/closeout-binding.ts': { template: 'hooks/lib/closeout-binding.ts' },
     '.safeword/hooks/lib/closest-base-ref.ts': { template: 'hooks/lib/closest-base-ref.ts' },
     '.safeword/hooks/lib/cursor-run-identity.ts': {
       template: 'hooks/lib/cursor-run-identity.ts',
@@ -984,9 +1023,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/lib/quality-state.ts': { template: 'hooks/lib/quality-state.ts' },
     '.safeword/hooks/lib/project-state.ts': { template: 'hooks/lib/project-state.ts' },
     '.safeword/hooks/lib/run-identity.ts': { template: 'hooks/lib/run-identity.ts' },
-    '.safeword/hooks/lib/dependency-readiness.ts': {
-      template: 'hooks/lib/dependency-readiness.ts',
-    },
     '.safeword/hooks/lib/done-gate.ts': { template: 'hooks/lib/done-gate.ts' },
     '.safeword/hooks/lib/ticket-close.ts': { template: 'hooks/lib/ticket-close.ts' },
     '.safeword/hooks/lib/jsonl-spool.ts': { template: 'hooks/lib/jsonl-spool.ts' },
@@ -1019,8 +1055,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/lib/product-plan-contract.ts': {
       template: 'hooks/lib/product-plan-contract.ts',
     },
-    '.safeword/hooks/lib/replan-relevance.ts': { template: 'hooks/lib/replan-relevance.ts' },
-    '.safeword/hooks/lib/replan.ts': { template: 'hooks/lib/replan.ts' },
     '.safeword/hooks/lib/review-ledger.ts': { template: 'hooks/lib/review-ledger.ts' },
     '.safeword/hooks/lib/review-receipt.ts': { template: 'hooks/lib/review-receipt.ts' },
     '.safeword/hooks/lib/read-receipt.ts': { template: 'hooks/lib/read-receipt.ts' },
@@ -1054,21 +1088,10 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/lib/skill-nudge.ts': { template: 'hooks/lib/skill-nudge.ts' },
     '.safeword/hooks/lib/test-runner.ts': { template: 'hooks/lib/test-runner.ts' },
     '.safeword/hooks/lib/auto-upgrade.ts': { template: 'hooks/lib/auto-upgrade.ts' },
-    '.safeword/hooks/lib/auto-upgrade-lock.ts': { template: 'hooks/lib/auto-upgrade-lock.ts' },
     '.safeword/hooks/lib/safeword-context.ts': { template: 'hooks/lib/safeword-context.ts' },
     '.safeword/hooks/lib/update-cache.ts': { template: 'hooks/lib/update-cache.ts' },
     '.safeword/hooks/lib/version.ts': { template: 'hooks/lib/version.ts' },
-    '.safeword/hooks/lib/learning-verification-stamps.ts': {
-      template: 'hooks/lib/learning-verification-stamps.ts',
-    },
     '.safeword/hooks/lib/readiness-pointer.ts': { template: 'hooks/lib/readiness-pointer.ts' },
-
-    // Generated at setup/upgrade from SAFEWORD_SCHEMA itself — the prefix list
-    // the auto-upgrade hook uses to decide which files to stage. See owned-paths.ts.
-    '.safeword/hooks/lib/owned-paths.ts': {
-      generator: (ctx): string =>
-        generateOwnedPathsModule(SAFEWORD_SCHEMA, resolvedNamespaceDirectory(ctx)),
-    },
 
     // Hooks - TypeScript with Bun runtime
     '.safeword/hooks/session-safeword-context.ts': {
@@ -1082,12 +1105,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     },
     '.safeword/hooks/session-cursor-auto-upgrade.ts': {
       template: 'hooks/session-cursor-auto-upgrade.ts',
-    },
-    '.safeword/hooks/session-dependency-readiness.ts': {
-      template: 'hooks/session-dependency-readiness.ts',
-    },
-    '.safeword/hooks/session-version.ts': {
-      template: 'hooks/session-version.ts',
     },
     '.safeword/hooks/session-compact-context.ts': {
       template: 'hooks/session-compact-context.ts',
@@ -1110,20 +1127,8 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/pre-tool-quality.ts': {
       template: 'hooks/pre-tool-quality.ts',
     },
-    '.safeword/hooks/pre-tool-stale-main.ts': {
-      template: 'hooks/pre-tool-stale-main.ts',
-    },
     '.safeword/hooks/write-review-stamp.ts': {
       template: 'hooks/write-review-stamp.ts',
-    },
-    '.safeword/hooks/pre-tool-config-guard.ts': {
-      template: 'hooks/pre-tool-config-guard.ts',
-    },
-    '.safeword/hooks/pre-tool-dependency-readiness.ts': {
-      template: 'hooks/pre-tool-dependency-readiness.ts',
-    },
-    '.safeword/hooks/post-tool-dependency-readiness.ts': {
-      template: 'hooks/post-tool-dependency-readiness.ts',
     },
     '.safeword/hooks/pre-tool-git-bare-fix.sh': {
       template: 'hooks/pre-tool-git-bare-fix.sh',
@@ -1139,12 +1144,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/stop-retro.ts': { template: 'hooks/stop-retro.ts' },
     '.safeword/hooks/scenario-handoff.ts': { template: 'hooks/scenario-handoff.ts' },
     '.safeword/hooks/lib/scenario-handoff.ts': { template: 'hooks/lib/scenario-handoff.ts' },
-    '.safeword/hooks/post-tool-sync-learnings.ts': {
-      template: 'hooks/post-tool-sync-learnings.ts',
-    },
-    '.safeword/hooks/post-tool-work-log.ts': {
-      template: 'hooks/post-tool-work-log.ts',
-    },
 
     // Retro filer subagent (GH628F, issue #628): the filing procedure lives in
     // the agent definition, dispatched by the per-harness stop gates. One
@@ -1189,9 +1188,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/scripts/audit.sh': { template: 'scripts/audit.sh' },
     '.safeword/scripts/cleanup-zombies.sh': {
       template: 'scripts/cleanup-zombies.sh',
-    },
-    '.safeword/scripts/closeout-cleanup.ts': {
-      template: 'scripts/closeout-cleanup.ts',
     },
 
     // Host-neutral skill materialization retained for Cursor's thin wrappers.
@@ -1262,7 +1258,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     // Skills auto-create /slash-commands, so separate commands are unnecessary
     '.claude/skills/lint/SKILL.md': { template: 'skills/lint/SKILL.md' },
     '.claude/skills/verify/SKILL.md': { template: 'skills/verify/SKILL.md' },
-    '.claude/skills/closeout/SKILL.md': { template: 'skills/closeout/SKILL.md' },
     '.claude/skills/audit/SKILL.md': { template: 'skills/audit/SKILL.md' },
     '.claude/skills/explain/SKILL.md': { template: 'skills/explain/SKILL.md' },
     '.claude/skills/review-spec/SKILL.md': {
@@ -1325,14 +1320,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
       removeWhenGeneratorOmitted: true,
     },
 
-    // Explicit remote-test setup owns publication; ordinary reconciliation
-    // catalogues these bytes without installing them.
-    '.github/workflows/safeword-remote-tests.yml': {
-      template: 'workflows/remote-tests.yml',
-      generator: (): undefined => undefined,
-      dogfoodParity: true,
-    },
-
     // Package-owned Codex runtime adapters. Their generator intentionally
     // returns undefined: the plugin CLI executes them from the npm package,
     // never from a customer repository.
@@ -1346,16 +1333,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     'features/safeword-lane.feature': bddLaneFile('cucumber/safeword-lane.feature'),
     'steps/world.ts': bddLaneFile('cucumber/world.ts'),
     'steps/shared.steps.ts': bddLaneFile('cucumber/shared.steps.ts'),
-
-    // Default-off advisory PR review. Customers may customize managed workflow
-    // files after setup; reconciliation updates only unchanged template content.
-    '.github/workflows/safeword-pr-review.yml': prReviewWorkflowFile('workflows/pr-review.yml'),
-    '.github/workflows/safeword-pr-review-publisher.yml': prReviewWorkflowFile(
-      'workflows/pr-review-publisher.yml',
-    ),
-    '.github/workflows/safeword-pr-review-worker.yml': prReviewWorkflowFile(
-      'workflows/pr-review-worker.yml',
-    ),
 
     // TypeScript/JavaScript managed files (ESLint, tsconfig, Knip, Prettier configs)
     ...typescriptManagedFiles,
@@ -1545,9 +1522,16 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
       // line is still claimed by the exact in-order match.
       // eslint-disable-next-line security/detect-non-literal-regexp -- derived only from the source-controlled constant above
       rerenderOwnedLinePattern: new RegExp(
-        `^(?:${[...SAFEWORD_TRANSIENT_PATHS, ...RETIRED_TRANSIENT_PATHS]
-          .map(path => path.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`))
-          .join('|')})$`,
+        `^(?:${SAFEWORD_TRANSIENT_PATHS.map(path =>
+          path.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`),
+        ).join('|')})$`,
+        'u',
+      ),
+      // eslint-disable-next-line security/detect-non-literal-regexp -- derived only from the source-controlled constant above
+      rerenderRetiredLinePattern: new RegExp(
+        `^(?:${RETIRED_TRANSIENT_PATHS.map(path =>
+          path.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`),
+        ).join('|')})$`,
         'u',
       ),
       marker: '# Safeword - Local cache and transient state',
@@ -1560,9 +1544,7 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     //
     // The marker carries an "(owned dirs)" suffix the pre-EYRK34 block lacks, so an
     // existing install re-applies on upgrade and picks up the broadened excludes
-    // (.codex/ + wholesale namespace roots). The stable
-    // "# Safeword - managed prettier exclusions" header substring is preserved so
-    // stale-config-scan still detects the block.
+    // (.codex/ + wholesale namespace roots).
     '.prettierignore': {
       operation: 'append',
       // ctx factory + rerender (issue #293): a custom paths.projectRoot is excluded,
@@ -1635,14 +1617,8 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
       // Shared session-token rule (FG6V57); sanitizeToken stays for non-session fields.
       requires: SESSION_TOKEN_RULE,
     },
-    'packages/cli/templates/guides/self-report-filing.md': {
-      // Shared filing invariants with retro.md (#801): the two guides carried
-      // independently hand-tuned Rules blocks that silently forked. The exact
-      // bullet text below must appear in BOTH guides — edit them together.
-      requires: SHARED_FILING_INVARIANTS,
-    },
     'packages/cli/templates/guides/retro.md': {
-      // See self-report-filing.md contract above (#801).
+      // Filing invariants contract (#801).
       requires: SHARED_FILING_INVARIANTS,
     },
     'packages/cli/templates/hooks/lib/quality.ts': {

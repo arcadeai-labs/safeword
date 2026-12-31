@@ -12,7 +12,6 @@ import nodePath from 'node:path';
 import type { RetroCliOptions, RetroCommandExecution } from '../commands/retro.js';
 import { observedFileEffect, observeFile } from './file-snapshot.js';
 import type { CommandInvocation } from './handler.js';
-import { withLegacyRawJsonGuidance } from './legacy-raw-json.js';
 import { onlineRequired } from './online-required.js';
 import { numericOption, stringOption } from './option-values.js';
 import { type CliResult, createResult } from './result.js';
@@ -23,7 +22,7 @@ export async function retroSignalsHandler(invocation: CommandInvocation): Promis
   const records = readReports(invocation.cwd);
   const groups = summarizeReports(records);
   const format = stringOption(invocation.options, 'format') ?? 'human';
-  if (!['human', 'json', 'issue'].includes(format)) {
+  if (!['human', 'issue'].includes(format)) {
     return createResult({
       state: 'failed',
       errors: [
@@ -55,15 +54,8 @@ export async function retroSignalsHandler(invocation: CommandInvocation): Promis
       };
       break;
     }
-    case 'json': {
-      presentation = {
-        kind: 'raw',
-        body: JSON.stringify({ total: records.length, groups }, undefined, 2),
-      };
-      break;
-    }
   }
-  const result = createResult({
+  return createResult({
     state: 'healthy',
     presentation,
     data: {
@@ -73,7 +65,6 @@ export async function retroSignalsHandler(invocation: CommandInvocation): Promis
       ...(format === 'issue' && { issues: formatIssueDrafts(records) }),
     },
   });
-  return withLegacyRawJsonGuidance(result, invocation.options, 'retro signals');
 }
 
 function retroFailure(message: string): CliResult {

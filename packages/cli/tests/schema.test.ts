@@ -178,7 +178,6 @@ describe('Schema - Single Source of Truth', () => {
 
     it('should preserve project-owned namespace directories on uninstall', async () => {
       const { SAFEWORD_SCHEMA } = await import('../src/schema.js');
-      expect(SAFEWORD_SCHEMA.sharedDirs).toContain('.safeword-project/learnings');
       expect(SAFEWORD_SCHEMA.sharedDirs).toContain('.safeword-project/tickets');
       expect(SAFEWORD_SCHEMA.sharedDirs).toContain('.safeword-project/tickets/completed');
       expect(SAFEWORD_SCHEMA.sharedDirs).toContain('.safeword-project/tmp');
