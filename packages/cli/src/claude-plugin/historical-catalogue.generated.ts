@@ -50,7 +50,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/lint/SKILL.md':
         'f8bc868fb10a06ca46a22236309b9f0c3ffbd70eecc024d3c79de8ef0e42fd14',
       '.claude/skills/pr-readiness/SKILL.md':
-        '42fc32b8bef9a50d85c5d9ac81dcb3edab91f9d92c3e6bfe842fbabba2eed749',
+        '70b3fd35c3d436067fb205dd64de49a86676e63c0ad6a8ec33e0f49d3d42dc8c',
       '.claude/skills/quality-review/SKILL.md':
         '955c8d9445ef2f62c9f23bb91a5502c842295eadb3807890b463d262bdd49731',
       '.claude/skills/refactor/SKILL.md':
