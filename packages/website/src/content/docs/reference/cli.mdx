@@ -35,12 +35,10 @@ canonical commands below.
 | `project public-retros`           | mutate      | Turn silent public retrospective collection on or off                                                                                             |
 | `project namespace-root`          | observe     | Print the resolved project-knowledge namespace root                                                                                               |
 | `codex migrate`                   | destructive | Deactivate proven legacy Codex hooks after creating a recovery backup                                                                             |
-| `codex bootstrap`                 | observe     | Report legacy Codex startup hook status without installing                                                                                        |
 | `codex status`                    | observe     | Report Codex plugin and migration state                                                                                                           |
 | `claude status`                   | observe     | Report Claude plugin and migration state                                                                                                          |
 | `claude cleanup`                  | destructive | Deactivate verified legacy Claude assets while preserving a recoverable backup                                                                    |
 | `claude recover`                  | mutate      | Restore recognized Claude state from its cleanup backup without replacing unrelated content                                                       |
-| `codex clean-guidance`            | destructive | Deactivate exact legacy Safeword profile guidance, preserve unrelated content, and retain a recovery backup                                       |
 | `codex recover`                   | destructive | Restore backed-up legacy Codex state without replacing unrelated current content                                                                  |
 | `ticket pause`                    | mutate      | Pause feature work in one conversation                                                                                                            |
 | `ticket resume`                   | mutate      | Resume feature work in one conversation                                                                                                           |
@@ -405,20 +403,6 @@ and restart the Codex application before checking activation again. If the
 process transition completed but Safeword received no current lifecycle hook
 proof, status instead reports `plugin_installed_hook_activation_failed`; it does
 not ask for another restart and keeps protection unverified for that surface.
-
-### safeword codex clean-guidance
-
-Preview destructive deactivation of recognized legacy Safeword profile
-guidance while preserving unrelated profile content and a recovery backup:
-
-```bash
-bunx safeword@latest codex clean-guidance
-# Then run the exact --yes --plan <plan-id> command returned by the preview.
-```
-
-The command never treats a backup as proof that guidance is inactive. It
-requires exact-plan confirmation, reports what is deactivated and preserved,
-and advertises `safeword codex recover` as the recovery path.
 
 ### safeword codex migrate
 

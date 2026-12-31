@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   type BddPhase,
   GENERIC_REVIEW_EVIDENCE,
-  getDisqualificationMessage,
   getQualityMessage,
   QUALITY_REVIEW_MESSAGE,
 } from '../templates/hooks/lib/quality.js';
@@ -107,21 +106,6 @@ describe('Phase review evidence', () => {
       expect(message.toLowerCase()).toContain('no piggybacked work');
       expect(message.toLowerCase()).toContain('scenario coverage');
       expect(message.toLowerCase()).toContain('refactoring');
-    });
-  });
-
-  describe('Pending review evidence', () => {
-    it('returns explicit message naming the failure pattern when recentRelevantFailure is set', () => {
-      const result = getDisqualificationMessage({
-        recentRelevantFailure: 'loc-exceeded',
-      });
-      expect(result).toContain('loc-exceeded');
-      expect(result).toContain('report the evidence');
-    });
-
-    it('returns undefined when no failure pattern is set', () => {
-      const result = getDisqualificationMessage({});
-      expect(result).toBeUndefined();
     });
   });
 });

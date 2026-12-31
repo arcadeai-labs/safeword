@@ -177,12 +177,11 @@ export interface QualityState {
    */
   lastReviewedPhase?: string;
   /**
-   * The generic Stop quality review has already been surfaced for this session.
-   * A later idle Stop callback must stay silent until UserPromptSubmit clears
-   * this flag, preventing a stale review continuation from manufacturing an
-   * assistant reply (issue #1492).
+   * Set by PostToolUse on file edits and cleared by Stop after turn-end
+   * checks run, so non-edit follow-up turns skip turn-end typecheck advice
+   * without scanning large JSONL transcripts.
    */
-  stopQualityReviewAwaitingUserPrompt?: boolean;
+  editedSinceLastStop?: boolean;
   /**
    * Fingerprint of the steady-state prompt reminder last emitted for this session.
    * Suppresses repeating unchanged prompt guidance every turn while phase, TDD
@@ -416,7 +415,6 @@ export function getCounterFilePath(projectDirectory: string): string {
 export interface CounterEntry {
   count: number;
   lastSeen: string;
-  countAtLastSuggestion: number | null;
 }
 
 /** Read the counter file. Returns empty object if missing or corrupted. */
@@ -468,7 +466,7 @@ export function recordFailure(
 
         // Increment persistent counter
         const counters = readCounters(projectDirectory);
-        const entry = counters[pattern] ?? { count: 0, lastSeen: '', countAtLastSuggestion: null };
+        const entry = counters[pattern] ?? { count: 0, lastSeen: '' };
         entry.count += 1;
         entry.lastSeen = new Date().toISOString().slice(0, 10);
         counters[pattern] = entry;

@@ -191,6 +191,9 @@ function countLoc(): number {
 // --- Main ---
 
 const state = loadState();
+if (isEditTool(input.tool_name ?? '') && editedFile !== '') {
+  state.editedSinceLastStop = true;
+}
 const previousTicket = state.activeTicket;
 const currentHead = getHeadHash();
 
