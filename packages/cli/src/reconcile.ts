@@ -21,7 +21,12 @@ import type {
   SafewordSchema,
   TextPatchDefinition,
 } from './schema.js';
-import { PLANNING_CONTRACT_TEMPLATE_PATHS, RETIRED_WORKFLOW_DIGESTS } from './schema.js';
+import {
+  PLANNING_CONTRACT_TEMPLATE_PATHS,
+  REMOTE_WORKFLOW_DIGESTS,
+  RETIRED_REMOTE_WORKFLOW,
+  RETIRED_REVIEW_WORKFLOWS,
+} from './schema.js';
 import { assertTestingCore } from './testing/shared-core.js';
 import {
   NAMESPACE_ROOT_LEGACY,
@@ -405,18 +410,52 @@ function planOmittedManagedRemoval(
   return { actions, removed };
 }
 
-// Validate at planning and execution so a later edit invalidates the removal.
-function permitsFileRemoval(cwd: string, path: string): boolean {
-  const digests = RETIRED_WORKFLOW_DIGESTS.get(path);
-  if (digests === undefined) return true;
+function matchesReviewTemplate(path: string, content: string): boolean {
+  if (content.includes('__SAFEWORD_VERSION__')) return false;
+  const prefix = 'npx --yes safeword@';
+  const version = content.split(prefix, 2)[1]?.split(' ', 1)[0] ?? '';
+  // A second, different pin or any other edit still changes the template digest.
+  const template = content.replaceAll(
+    `${prefix}${version} `,
+    'npx --yes safeword@__SAFEWORD_VERSION__ ',
+  );
+  const digest = createHash('sha256').update(template).digest('hex');
+  return RETIRED_REVIEW_WORKFLOWS.get(path)?.get(digest)?.split(' ').includes(version) ?? false;
+}
+
+function needsPreservation(cwd: string, path: string): boolean {
   const fullPath = nodePath.join(cwd, path);
   const workflows = nodePath.dirname(fullPath);
-  if (!lstatIfExists(nodePath.dirname(workflows))?.isDirectory()) return false;
-  if (!lstatIfExists(workflows)?.isDirectory() || !lstatIfExists(fullPath)?.isFile()) return false;
-  const content = readFileSafe(fullPath);
-  if (content === undefined) return false;
-  const normalized = content.replaceAll('\r\n', '\n');
-  return digests.includes(createHash('sha256').update(normalized).digest('hex'));
+  for (const directory of [nodePath.dirname(workflows), workflows]) {
+    const parent = lstatIfExists(directory);
+    if (!parent) return false;
+    if (!parent.isDirectory()) return true;
+  }
+  const stat = lstatIfExists(fullPath);
+  if (!stat) return false;
+  if (!stat.isFile()) return true;
+  const content = readFileSafe(fullPath)?.replaceAll('\r\n', '\n');
+  if (content === undefined) return true;
+  return path === RETIRED_REMOTE_WORKFLOW
+    ? !REMOTE_WORKFLOW_DIGESTS.has(createHash('sha256').update(content).digest('hex'))
+    : !matchesReviewTemplate(path, content);
+}
+
+function preserveReviewGroup(cwd: string): boolean {
+  return RETIRED_REVIEW_WORKFLOWS.keys().some(path => needsPreservation(cwd, path));
+}
+
+export function preservedWorkflowGroups(cwd: string): string[] {
+  const groups: string[] = [];
+  if (preserveReviewGroup(cwd)) groups.push('PR review');
+  if (needsPreservation(cwd, RETIRED_REMOTE_WORKFLOW)) groups.push('remote tests');
+  return groups;
+}
+
+// Check again at execution in case any member changed after planning.
+function permitsFileRemoval(cwd: string, path: string): boolean {
+  if (path === RETIRED_REMOTE_WORKFLOW) return !needsPreservation(cwd, path);
+  return !RETIRED_REVIEW_WORKFLOWS.has(path) || !preserveReviewGroup(cwd);
 }
 
 function planExistingFilesRemoval(
@@ -918,7 +957,9 @@ function computeUninstallPlan(
   // A retired workflow can still run after uninstall. Only include paths in this
   // delivery schema, with the same content checks used during upgrades.
   removableOwnedPaths.push(
-    ...schema.deprecatedFiles.filter(path => RETIRED_WORKFLOW_DIGESTS.has(path)),
+    ...schema.deprecatedFiles.filter(
+      path => path === RETIRED_REMOTE_WORKFLOW || RETIRED_REVIEW_WORKFLOWS.has(path),
+    ),
   );
   const ownedFiles = planExistingFilesRemoval(removableOwnedPaths, ctx.cwd);
   actions.push(...ownedFiles.actions);

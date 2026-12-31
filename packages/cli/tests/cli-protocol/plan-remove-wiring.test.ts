@@ -343,6 +343,27 @@ describe('plan and remove wiring', () => {
     }
   });
 
+  it('reports preserved workflows once in the preview and confirmed uninstall', async () => {
+    const directory = createTemporaryDirectory();
+    configureMinimalProject(directory);
+    const workflows = nodePath.join(directory, '.github/workflows');
+    mkdirSync(workflows, { recursive: true });
+    writeFileSync(nodePath.join(workflows, 'safeword-pr-review.yml'), '# customized');
+    const args = ['uninstall', '--agents=none', '--json', '--no-input', '--cwd', directory];
+    const preview = await runCliWithLiteralArguments(args, { cwd: directory });
+    const { data } = JSON.parse(preview.stdout);
+    const applied = await runCliWithLiteralArguments([...args, '--yes', '--plan', data.plan.id], {
+      cwd: directory,
+    });
+    expect(applied.exitCode).toBe(0);
+    for (const result of [preview, applied]) {
+      const { findings } = JSON.parse(result.stdout);
+      expect(
+        findings.filter((item: { code: string }) => item.code === 'RETIRED_WORKFLOWS_PRESERVED'),
+      ).toHaveLength(1);
+    }
+  });
+
   it('defaults to the enrolled agents and leaves shared plugins alone', async () => {
     const directory = createTemporaryDirectory();
     configureMinimalProject(directory);

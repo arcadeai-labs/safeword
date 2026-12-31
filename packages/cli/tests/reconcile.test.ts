@@ -1104,7 +1104,22 @@ describe('Reconcile - Reconciliation Engine', () => {
         expect(readFileSync(publisher, 'utf8')).toBe(`${original}# customized\n`);
         writeFileSync(publisher, original);
         await reconcile(SAFEWORD_SCHEMA, operation, createContext());
+        expect(existsSync(publisher)).toBe(true);
+        for (const file of custom.slice(0, 2)) rmSync(file);
+        for (const edited of [
+          original.replace('safeword@3.0.4', 'safeword@3.0.2'),
+          original.replaceAll('safeword@3.0.4', 'safeword@99.0.0'),
+        ]) {
+          writeFileSync(publisher, edited);
+          await reconcile(SAFEWORD_SCHEMA, operation, createContext());
+          expect(readFileSync(publisher, 'utf8')).toBe(edited);
+        }
+        writeFileSync(publisher, original.replaceAll('safeword@3.0.4', 'safeword@3.0.2'));
+        await reconcile(SAFEWORD_SCHEMA, operation, createContext());
         expect(existsSync(publisher)).toBe(false);
+        expect(readFileSync(nodePath.join(workflows, 'safeword-remote-tests.yml'), 'utf8')).toBe(
+          '# Customer workflow\n',
+        );
       },
     );
 
