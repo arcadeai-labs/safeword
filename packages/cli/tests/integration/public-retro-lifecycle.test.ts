@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
@@ -170,19 +170,20 @@ it('ships Grok retro wiring with public delivery and paired conversation identit
   );
 });
 
-it('only selects a unique project-bound Grok transcript across both stash layouts', async () => {
+it('only selects a unique project-bound Grok transcript across both stash layouts', () => {
   const project = mkdtempSync(path.join(tmpdir(), 'retro-project-'));
   temporaryDirectories.push(project);
   const skill = readFileSync(path.join(CLI_PACKAGE, 'templates/skills/retro/SKILL.md'), 'utf8');
   const snippet = skill.split('**Grok Build:**', 2)[1]?.split('```bash', 2)[1]?.split('```', 1)[0];
   if (!snippet) throw new Error('Missing Grok transcript lookup');
-  const lookup = path.join(project, 'lookup.sh');
-  writeFileSync(
-    lookup,
-    `${snippet.replaceAll('/tmp/safeword-', './safeword-')}\nprintf '%s|%s' "$transcript" "$session"\n`,
-  );
-  const select = async () => {
-    const result = await runHook('/bin/bash', lookup, project, { PATH: '/usr/bin:/bin' }, '');
+  const lookup = `${snippet.replaceAll('/tmp/safeword-', './safeword-')}\nprintf '%s|%s' "$transcript" "$session"\n`;
+  const select = () => {
+    const result = spawnSync('/bin/bash', ['-c', lookup], {
+      cwd: project,
+      encoding: 'utf8',
+      env: { PATH: '/usr/bin:/bin' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
     expect(result).toMatchObject({ status: 0, stderr: '' });
     return result.stdout;
   };
@@ -193,15 +194,15 @@ it('only selects a unique project-bound Grok transcript across both stash layout
     writeFileSync(`${prefix}transcript-${id}`, `${id}.jsonl`);
   };
   stash('grok', 'other', path.dirname(project));
-  expect(await select()).toBe('|');
+  expect(select()).toBe('|');
   stash('cursor', 'legacy', project);
-  expect(await select()).toBe('legacy.jsonl|legacy');
+  expect(select()).toBe('legacy.jsonl|legacy');
   stash('grok', 'current', project);
-  expect(await select()).toBe('|');
+  expect(select()).toBe('|');
   rmSync(path.join(project, 'safeword-cursor-conversation-legacy'));
-  expect(await select()).toBe('current.jsonl|current');
+  expect(select()).toBe('current.jsonl|current');
   rmSync(path.join(project, 'safeword-grok-project-current'));
-  expect(await select()).toBe('|');
+  expect(select()).toBe('|');
 });
 
 it('ships manual retro with a project-toolchain-independent CLI carrier', () => {

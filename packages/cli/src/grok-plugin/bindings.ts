@@ -1,6 +1,8 @@
 import { CURSOR_PLUGIN_LAYOUT, SAFEWORD_SCHEMA } from '../schema.js';
 import { CURSOR_HOOKS } from '../templates/config.js';
 
+export const GROK_RUNTIME_COMMAND = 'SAFEWORD_AGENT_RUNTIME=grok bun "$SAFEWORD_PLUGIN_RUNTIME"';
+
 /** Projection mechanics only: existing declarations own events and shared policy. */
 export function cursorPluginBindings() {
   return Object.entries(CURSOR_HOOKS).flatMap(([event, hooks]) =>

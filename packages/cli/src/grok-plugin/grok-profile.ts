@@ -29,7 +29,7 @@ import {
 import { getTemplatesDirectory } from '../utils/fs.js';
 import { acquireProfileLock, releaseProfileLock } from '../utils/profile-lock.js';
 import { VERSION } from '../version.js';
-import { grokCliHookManifest } from './bindings.js';
+import { GROK_RUNTIME_COMMAND, grokCliHookManifest } from './bindings.js';
 
 function paths(context: LifecycleContext) {
   const env = context.environment ?? process.env;
@@ -58,7 +58,13 @@ function stageGrokPackages(stageRoot: string): Record<'safeword' | 'safeword-gro
     nodePath.basename(CURSOR_PLUGIN_LAYOUT.dispatcher),
   );
   const core = nodePath.join(stageRoot, 'grok-core');
-  writePortableCoreCatalogue(templates, core, VERSION);
+  writePortableCoreCatalogue(
+    templates,
+    core,
+    VERSION,
+    {},
+    { runtimeCommand: GROK_RUNTIME_COMMAND },
+  );
   const coreRuntime = nodePath.join(core, PORTABLE_PLUGIN_LAYOUT.runtime);
   mkdirSync(nodePath.dirname(coreRuntime), { recursive: true });
   copyFileSync(cliRuntime, coreRuntime);

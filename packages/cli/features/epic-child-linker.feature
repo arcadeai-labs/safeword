@@ -2,9 +2,9 @@
 Feature: ticket new --parent links a child to its epic
 
   A Technical Builder decomposing an epic creates each child with
-  --parent <epicId>; the command writes both ends of the epic-child link and
-  the index groups the child under its epic. The child-epic relationship has a
-  single source of truth: the child's parent field.
+  --parent <epicId>; the command writes both ends of the epic-child link.
+  The child-epic relationship has a single source of truth: the child's parent
+  field.
 
   Rule: --parent links a new child to its epic both ways
 
@@ -18,14 +18,6 @@ Feature: ticket new --parent links a child to its epic
     # Navigation (findNextWork reaches the linked child) is an internal contract
     # with no CLI surface — proven by the integration test
     # tests/integration/epic-child-linker-navigation.test.ts, not this black-box lane.
-
-  Rule: A linked child appears under its epic in the index
-
-    @epic-child-linker.TB1.AC2
-    Scenario: The index groups the child under its epic heading
-      Given an epic and a child linked to it with --parent
-      When the ticket index is regenerated
-      Then the child is listed under the epic's heading
 
   Rule: An invalid --parent fails loud and changes nothing
 

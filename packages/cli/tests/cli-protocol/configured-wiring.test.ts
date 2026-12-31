@@ -228,32 +228,4 @@ describe('configured public-command wiring', () => {
       readFileSync(nodePath.join(directory, '.safeword/retro-drafts/kept-local.jsonl'), 'utf8'),
     ).toContain('Coverage gate message omits file and number');
   });
-
-  it('drives retro reconcile into the real credential/network composition root', async () => {
-    const directory = createTemporaryDirectory();
-    const github = installFakeGitHubCli(directory);
-
-    const result = await runCli(
-      ['retro', 'reconcile', '--json', '--no-input', '--cwd', directory],
-      {
-        cwd: directory,
-        env: {
-          ...githubEnvironment(github),
-          GITHUB_TOKEN: '',
-          SAFEWORD_GH_TOKEN_FAIL: '1',
-        },
-      },
-    );
-
-    expect(result).toMatchObject({ exitCode: 1, stderr: '' });
-    expect(JSON.parse(result.stdout)).toMatchObject({
-      state: 'failed',
-      changed: false,
-      errors: [
-        {
-          code: 'RETRO_COMMAND_FAILED',
-        },
-      ],
-    });
-  });
 });

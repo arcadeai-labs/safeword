@@ -45,11 +45,11 @@ input or parser variations in lower-level tests rather than duplicating them.
 
 ## Related Guides
 
-| Need                             | Guide                                        |
-| -------------------------------- | -------------------------------------------- |
-| Design AI output evaluations     | `.safeword/guides/llm-evals-guide.md`        |
-| Clean up port conflicts/servers  | `.safeword/guides/zombie-process-cleanup.md` |
-| Scaffold an upstream pin monitor | `.safeword/templates/tripwire-template.md`   |
+| Need                             | Guide                                               |
+| -------------------------------- | --------------------------------------------------- |
+| Design AI output evaluations     | `.safeword/guides/llm-evals-guide.md`               |
+| Clean up port conflicts/servers  | `/cleanup-zombies`                                  |
+| Scaffold an upstream pin monitor | [Tripwire guidance](#upstream-workaround-tripwires) |
 
 ---
 
@@ -146,7 +146,6 @@ test(`adapter is still pinned to ${PINNED_VERSION} — see this file's header be
 
 Put the removal runbook in the test file header (the bug, the workaround, exact files
 to delete once fixed, or instructions to bump `PINNED_VERSION` if still unfixed).
-Scaffold: `.safeword/templates/tripwire-template.md`.
 
 ---
 

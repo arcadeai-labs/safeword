@@ -47,17 +47,40 @@ describe('review route policy', () => {
     },
   );
 
-  it('routes Cursor through independent reviewers without inventing a Cursor CLI', () => {
-    expect(reviewRoutePlan('cursor')).toEqual({
-      author: 'cursor',
+  it.each(['cursor', 'grok'] as const)('routes %s through independent reviewers', author => {
+    expect(reviewRoutePlan(author)).toEqual({
+      author,
       preferred: 'claude',
       independentFallback: 'codex',
     });
-    const routes = builtInReviewRoutes(project({}), 'cursor');
+    const routes = builtInReviewRoutes(project({}), author);
     expect(routes.every(route => route.independence === 'cross-agent')).toBe(true);
     expect(routes[0]?.reviewer).toBe('claude');
     expect(routes.at(-1)?.reviewer).toBe('codex');
     expect(reviewRoutePlan('unknown')).toBeUndefined();
+  });
+
+  it('lets a Grok author reuse historical Cursor route configuration', () => {
+    const cwd = project({
+      crossAgentReviewRoutes: { cursor: [{ reviewer: 'codex', model: 'model-a' }] },
+    });
+
+    expect(readConfiguredReviewRoutes(cwd, 'grok')).toEqual([
+      { reviewer: 'codex', model: 'model-a', independence: 'cross-agent' },
+    ]);
+  });
+
+  it('prefers an explicit Grok route list over historical Cursor routes', () => {
+    const cwd = project({
+      crossAgentReviewRoutes: {
+        cursor: [{ reviewer: 'claude' }],
+        grok: [{ reviewer: 'codex' }],
+      },
+    });
+
+    expect(readConfiguredReviewRoutes(cwd, 'grok')).toEqual([
+      { reviewer: 'codex', independence: 'cross-agent' },
+    ]);
   });
 
   it('uses an ordered reviewer and model list as the complete route authority', () => {
@@ -98,6 +121,15 @@ describe('review route policy', () => {
   ])('rejects invalid ordered route configuration %#', config => {
     expect(() => readConfiguredReviewRoutes(project(config), 'claude')).toThrow(
       'crossAgentReviewRoutes',
+    );
+  });
+
+  it('rejects a malformed Grok entry even with a valid historical Cursor route', () => {
+    const cwd = project(
+      JSON.parse('{"crossAgentReviewRoutes":{"grok":null,"cursor":[{"reviewer":"codex"}]}}'),
+    );
+    expect(() => readConfiguredReviewRoutes(cwd, 'grok')).toThrow(
+      '.grok must be a non-empty array',
     );
   });
 
