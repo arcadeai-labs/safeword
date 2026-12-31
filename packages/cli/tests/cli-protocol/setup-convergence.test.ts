@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { convergeSetup } from '../../src/lifecycle/project-install.js';
 import { SAFEWORD_SCHEMA } from '../../src/schema.js';
+import { VERSION } from '../../src/version.js';
 import { createTemporaryDirectory, runCliWithoutInstall } from '../helpers.js';
 import { installFakeCodexRuntime } from '../helpers/fake-codex-runtime.js';
 
@@ -63,6 +64,86 @@ afterEach(() => {
 });
 
 describe('convergent setup', () => {
+  it.each([
+    ['fresh', 'stale'],
+    ['fresh', 'missing'],
+    ['older', 'stale'],
+    ['older', 'missing'],
+    ['missing', 'stale'],
+    ['missing', 'missing'],
+    ['current', 'stale'],
+    ['current', 'missing'],
+  ])('fails when the version ends up wrong (%s project, %s marker)', async (start, fault) => {
+    const directory = createTemporaryDirectory();
+    const marker = nodePath.join(directory, '.safeword/version');
+    if (start !== 'fresh') {
+      mkdirSync(nodePath.dirname(marker));
+      if (start !== 'missing') writeFileSync(marker, start === 'current' ? VERSION : '0.1.0');
+    }
+    // A matching package dependency must not hide a missing file from copied hooks.
+    if (start === 'current') {
+      writeFileSync(
+        nodePath.join(directory, 'package.json'),
+        JSON.stringify({ name: 'fixture', devDependencies: { safeword: VERSION } }),
+      );
+    }
+
+    const result = await convergeSetup(directory, {
+      noModify: true,
+      offline: true,
+      adapters: {
+        // Simulate a filesystem change between reconciliation and the final health check.
+        configurePython: () => {
+          if (fault === 'missing') rmSync(marker);
+          else writeFileSync(marker, '0.1.0');
+          return {
+            tools: [],
+            attemptedTools: [],
+            installedTools: [],
+            attempted: false,
+            installed: false,
+          };
+        },
+      },
+    });
+
+    expect(result).toMatchObject({ ok: false, state: 'failed' });
+    expect(result.errors).toContainEqual(
+      expect.objectContaining({
+        code: 'SETUP_POSTCONDITION_FAILED',
+        message: expect.stringContaining('.safeword/version'),
+      }),
+    );
+    expect(result.effects.files).toContainEqual(
+      expect.objectContaining({ target: '.safeword/enrolled' }),
+    );
+    expect(existsSync(nodePath.join(directory, '.safeword/enrolled'))).toBe(true);
+  });
+
+  it.each([
+    ['0.1.0', 'missing'],
+    ['999.0.0', 'older'],
+  ])(
+    'records the installer version independently of source version %s',
+    async (sourceVersion, previousMarker) => {
+      const directory = createTemporaryDirectory();
+      const source = nodePath.join(directory, 'packages/cli/package.json');
+      mkdirSync(nodePath.dirname(source), { recursive: true });
+      writeFileSync(source, JSON.stringify({ name: 'safeword', version: sourceVersion }));
+      const marker = nodePath.join(directory, '.safeword/version');
+      mkdirSync(nodePath.dirname(marker));
+      if (previousMarker === 'older') writeFileSync(marker, '0.1.0');
+
+      // Like this repository, the project runs cloud tests using the version file.
+      const workflow = nodePath.join(directory, '.github/workflows/safeword-remote-tests.yml');
+      mkdirSync(nodePath.dirname(workflow), { recursive: true });
+      writeFileSync(workflow, '');
+      await expectOfflineSetupSuccess(directory);
+      expect(readFileSync(marker, 'utf8').trim()).toBe(VERSION);
+      expect(JSON.parse(readFileSync(source, 'utf8')).version).toBe(sourceVersion);
+    },
+  );
+
   it('persists fresh defaults before reconciliation can interrupt setup', async () => {
     const directory = createTemporaryDirectory();
     const result = await convergeSetup(directory, {

@@ -88,6 +88,7 @@ import {
 } from '../retro/public-config.js';
 import type { SafewordSchema } from '../schema.js';
 import { PLANNING_CONTRACT_TEMPLATE_PATHS } from '../schema.js';
+import { PROJECT_VERSION_PATH } from '../utils/configured-paths.js';
 import { createProjectContext } from '../utils/context.js';
 import {
   type DependencyInstallResult,
@@ -1486,16 +1487,26 @@ async function applySetup(cwd: string, input: ApplySetupInput): Promise<CliResul
       skipPythonToolChecks: !configured && pythonSetup.tools.length > 0 && !pythonSetup.installed,
       schema: setupSchema,
     });
-    return verifiedSetupResult(applied, health, configured);
+    return verifiedSetupResult(applied, health, {
+      wasConfigured: configured,
+      versionMismatch: installedVersionMismatch(cwd, setupSchema),
+    });
   } catch (setupError) {
     throw new SetupApplyError(setupError, completedEffects);
   }
 }
 
+function installedVersionMismatch(cwd: string, schema: SafewordSchema): boolean {
+  // Plugin-only installs can omit the file. Where it is required, read it
+  // directly because health.projectVersion can fall back to package.json.
+  if (schema.ownedFiles[PROJECT_VERSION_PATH] === undefined) return false;
+  return readProjectVersionFile(nodePath.join(cwd, PROJECT_VERSION_PATH), false) !== VERSION;
+}
+
 function verifiedSetupResult(
   applied: CliResult,
   health: HealthStatus,
-  wasConfigured: boolean,
+  { wasConfigured, versionMismatch }: { wasConfigured: boolean; versionMismatch: boolean },
 ): CliResult {
   const healthProblems = [
     ...health.issues,
@@ -1503,8 +1514,11 @@ function verifiedSetupResult(
     ...health.missingPacks.map(pack => `Missing language pack: ${pack}`),
     ...health.missingPythonTools.map(tool => `Missing Python tool: ${tool}`),
   ];
+  if (versionMismatch && !health.issues.includes(`Missing: ${PROJECT_VERSION_PATH}`)) {
+    healthProblems.push(`Expected ${PROJECT_VERSION_PATH} to record installer version ${VERSION}.`);
+  }
   if (!health.configured || healthProblems.length > 0) {
-    if (wasConfigured && health.configured) {
+    if (wasConfigured && health.configured && !versionMismatch) {
       return {
         ...applied,
         findings: [
