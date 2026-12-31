@@ -59,7 +59,4 @@ export const PROJECT_GUIDE_FILES: Readonly<Record<string, { readonly template: s
   '.safeword/guides/testing-guide.md': {
     template: 'guides/testing-guide.md',
   },
-  '.safeword/guides/zombie-process-cleanup.md': {
-    template: 'guides/zombie-process-cleanup.md',
-  },
 };

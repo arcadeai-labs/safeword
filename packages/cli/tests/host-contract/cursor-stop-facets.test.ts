@@ -8,7 +8,7 @@ import { registrationFixture, type RegistrationReport } from './registration-fix
 // Independent intended semantic owners, not production discovery output.
 const intended = [
   ['completion.session-evidence', 'hooks/lib/done-gate.ts', 'permitted_alternative'],
-  ['review.stop-option', 'hooks/lib/review-ledger.ts', 'implementation'],
+  ['typecheck.implement-advice', 'hooks/lib/typecheck-gate.ts', 'implementation'],
   ['architecture.done-advice', 'hooks/lib/architecture-document-nudge.ts', 'implementation'],
   ['retrospective.filing-decision', 'hooks/lib/retro-filing-gate.ts', 'implementation'],
   ['retrospective.availability', 'hooks/lib/retro-trigger.ts', 'implementation'],

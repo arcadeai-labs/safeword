@@ -107,7 +107,6 @@ describe('CLI command catalog', () => {
       'doctor',
       'uninstall',
       'project sync-config',
-      'project sync-tickets',
       'project test-plan',
       'project audit',
       'project verify',
@@ -120,12 +119,10 @@ describe('CLI command catalog', () => {
       'project public-retros',
       'project namespace-root',
       'codex migrate',
-      'codex bootstrap',
       'codex status',
       'claude status',
       'claude cleanup',
       'claude recover',
-      'codex clean-guidance',
       'codex recover',
       'ticket pause',
       'ticket resume',
@@ -150,7 +147,6 @@ describe('CLI command catalog', () => {
       'review routes reset',
       'retro run',
       'retro signals',
-      'retro reconcile',
       'retro-relay-retry',
       'retro-relay-discard',
       'capabilities',
@@ -264,9 +260,6 @@ describe('CLI command catalog', () => {
         .map(definition => [definition.name, definition.description]),
     );
     expect(destructiveDescriptions.uninstall).toMatch(/Deactivate.*preserve.*recover/iu);
-    expect(destructiveDescriptions['codex clean-guidance']).toMatch(
-      /Deactivate.*preserve.*recovery backup/iu,
-    );
     expect(destructiveDescriptions['claude cleanup']).toMatch(/Deactivate.*recoverable backup/iu);
   });
 });
