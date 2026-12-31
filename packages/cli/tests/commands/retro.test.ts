@@ -1,11 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { readRetroRecords } from '../../templates/hooks/lib/self-report.js';
+import { readRetroRecords, resolveRetrosPath } from '../../templates/hooks/lib/self-report.js';
 import { testCliPath, TIMEOUT_SYNC } from '../helpers.js';
 
 describe('safeword retro local CLI commands', () => {
@@ -85,6 +85,48 @@ describe('safeword retro local CLI commands', () => {
     expect(cleared.status).toBe(0);
     expect(JSON.parse(cleared.stdout).data.cleared).toBe(true);
     expect(readRetroRecords(directory)).toEqual([]);
+
+    const alreadyAbsent = runCli(['retro', 'clear', '--json']);
+    expect(alreadyAbsent.status).toBe(0);
+    expect(JSON.parse(alreadyAbsent.stdout)).toMatchObject({
+      ok: true,
+      state: 'healthy',
+      changed: false,
+      data: { cleared: false },
+    });
+  });
+
+  it('returns a retryable failure instead of healthy when clearing an existing ledger is blocked by contention', () => {
+    const seeded = runCli([
+      'retro',
+      'record',
+      '--json',
+      '--type',
+      'bug',
+      '--component',
+      'stop-quality',
+      '--summary',
+      'Still present under lock contention',
+    ]);
+    expect(seeded.status).toBe(0);
+
+    const ledgerPath = resolveRetrosPath(directory);
+    const lockPath = `${ledgerPath}.lock`;
+    writeFileSync(lockPath, `${String(process.pid)}\n`, { mode: 0o600 });
+    try {
+      const blocked = runCli(['retro', 'clear', '--json']);
+      expect(blocked.status).toBe(1);
+      expect(JSON.parse(blocked.stdout)).toMatchObject({
+        ok: false,
+        state: 'failed',
+        changed: false,
+        errors: [{ code: 'RETRO_CLEAR_FAILED', retryable: true }],
+        data: { cleared: false },
+      });
+      expect(readRetroRecords(directory)).toHaveLength(1);
+    } finally {
+      rmSync(lockPath, { force: true });
+    }
   });
 
   it('rejects invalid finding types without mutating the local ledger', () => {

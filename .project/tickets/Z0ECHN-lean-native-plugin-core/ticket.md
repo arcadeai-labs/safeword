@@ -20,9 +20,10 @@ done_when:
   - Customer project footprint under .safeword/ is reduced to config.json plus gitignored transient state/review receipts, with zero copied hook or skill trees
   - All 5 supported agent hosts pass native plugin installation, deterministic boundary-hook enforcement, synchronous cross-vendor review, and Harbor behavioral evaluations
 product_plan_contract: v1
-children: []
+children:
+  - M1LRTR
 created: 2026-12-30T18:54:50.120Z
-last_modified: 2026-12-30T18:56:00.000Z
+last_modified: 2026-12-31T22:45:00.000Z
 ---
 
 # Simplify Safeword into a lean native-plugin core for builders and maintainers

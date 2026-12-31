@@ -114,11 +114,30 @@ export async function retroRecordHandler(invocation: CommandInvocation): Promise
 }
 
 export async function retroClearHandler(invocation: CommandInvocation): Promise<CliResult> {
-  const { clearRetroRecords, resolveRetrosPath } =
+  const { clearRetroLedger, resolveRetrosPath } =
     await import('../../templates/hooks/lib/self-report.js');
   const ledgerPath = resolveRetrosPath(invocation.cwd);
+  const displayPath = nodePath.relative(invocation.cwd, ledgerPath) || ledgerPath;
   const before = observeFile(ledgerPath);
-  const cleared = clearRetroRecords(invocation.cwd);
+  const outcome = clearRetroLedger(invocation.cwd);
+  if (outcome === 'failed') {
+    return createResult({
+      state: 'failed',
+      errors: [
+        {
+          code: 'RETRO_CLEAR_FAILED',
+          message: 'Could not clear the local retro ledger.',
+          retryable: true,
+        },
+      ],
+      data: {
+        command: 'retro clear',
+        ledger_path: displayPath,
+        cleared: false,
+      },
+    });
+  }
+  const cleared = outcome === 'cleared';
   const files = observedFileEffect(invocation.cwd, ledgerPath, before);
   return createResult({
     state: cleared ? 'changed' : 'healthy',
@@ -126,7 +145,7 @@ export async function retroClearHandler(invocation: CommandInvocation): Promise<
     effects: { files },
     data: {
       command: 'retro clear',
-      ledger_path: nodePath.relative(invocation.cwd, ledgerPath) || ledgerPath,
+      ledger_path: displayPath,
       cleared,
     },
   });

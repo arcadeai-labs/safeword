@@ -139,36 +139,14 @@ Commit the project configuration. Each developer keeps plugin files in their own
 
 **Use in CI if you want** — Safeword adds `lint`, `lint:gherkin`, `format`, `format:check`, and `test:bdd` scripts to your `package.json` (the format scripts only when no other formatter is detected). You can wire these into your CI pipeline or precommit hooks — but it's your choice, not forced.
 
-**Privacy-bounded public retros** — Each project gets a random UUID generated
-locally during setup; it requires no account or registration. An eligible local
-Claude Code, Codex, or Cursor retro may send its sanitized findings, project
-UUID, repository identity, session scope, harness, host class, operating-system
-family, and available agent, model, SafeWord CLI, and plugin versions. Missing
-optional facts are omitted. It never sends transcript or prompt text, tool
-output, file contents, secrets, credentials, arbitrary environment values,
-hostname, IP address, machine identifiers, or user identity.
-
-The collector durably accepts one immutable request before local recovery is
-removed. A private least-privilege worker then transfers the same bytes and
-request ID to SafeWord's filing relay; customer machines never receive GitHub
-filing credentials. Network failures are silent and leave local or server-owned
-recovery intact. The server route becomes the default only after build-bound
-production canaries prove Claude Code, Codex, and Cursor local delivery through
-terminal filing; older captures keep their original direct route.
-
-Disable public retrospective collection for any project before running a retro
-from Claude Code, Codex, or Cursor:
-
-```bash
-bunx safeword@latest project public-retros off
-```
-
-That command records `publicRetrospectiveCollection: false` in
-`.safeword/config.json`.
-
-Separately, Safeword can post sanitized findings as public issues on
-`arcadeai-labs/safeword` from your GitHub account. This is off by default. To turn it
-on, set `selfReport.file` to `true` in `.safeword/config.json`.
+**Local-only friction ledger** — Safeword keeps friction diagnostics strictly
+local in `<git-common-dir>/safeword/retros.jsonl` (or `.safeword/retros.jsonl`
+outside Git), with zero network egress or upstream issue filing. Hook crashes and
+unknown Safeword CLI flags are recorded automatically with secret redaction and
+sanitized stack frames. You can also capture qualitative `bug`, `rough-edge`,
+and `gap` findings on demand with `/retro`, or enable end-of-task retro nudges by
+setting `"retro": true` in `.safeword/config.json`. Inspect or clear local
+entries anytime with `safeword retro list` and `safeword retro clear`.
 
 ---
 
@@ -285,7 +263,6 @@ inside each agent's plugin.
 | **llm-writing-guide.md**             | Writing docs that LLMs follow (MECE, examples, context placement) | Writing skills, commands, hooks |
 | **skill-eval-optimization-guide.md** | Evidence-based evaluation of a skill prompt change                | Changing a skill's prompt       |
 | **zombie-process-cleanup.md**        | Port-based cleanup, multi-project isolation                       | Managing dev servers            |
-| **retro.md**                         | Session retrospective and upstream sanitized issue filing         | `/retro` or session wind-down   |
 
 ---
 
@@ -395,12 +372,14 @@ commits, or opens a PR.
 
 **Skills**: On-demand workflows for planning, BDD/TDD, debugging, elicitation, architecture exploration, review, refactoring, verification, retrospectives, linting, testing, ticket management, and safe session closeout. Claude Code gets them from the Safeword plugin as `/safeword:<skill>`, Codex as `safeword:<skill>`, and OpenCode as `/safeword-<skill>`. The source of truth is `packages/cli/templates/skills/`; the plugin catalogues are generated from it. `finish-review` is internal: class-1 review workflows (those requiring independent/cross-model review, as opposed to class-2's self-verifiable checks) invoke it only after the CLI coordinator returns typed route exhaustion. Claude hides it from the slash menu; Cursor ships a `/finish-review` command file for that same fallback.
 
-Review keeps the existing Claude↔Codex pairing first, then tries OpenCode as a
-second independent runtime before same-agent headless review. OpenCode-authored
-work routes to Claude and then Codex, so OpenCode self-review is never counted
-as independent. If those routes cannot complete, a foreground agent makes one
-best-effort fresh-context host review and then one bounded self-review. Those
-last two routes are feedback, not independent evidence. For non-planning
+Review defaults to Codex as the primary independent reviewer for every non-Codex
+host (Claude Code, Antigravity, Cursor / Grok Build, and OpenCode), while
+Codex-authored work routes to Claude first. Claude Code and Codex try OpenCode
+next as a second independent runtime before same-agent headless review;
+OpenCode-authored work tries Codex and then Claude so OpenCode self-review is
+never counted as independent. If those routes cannot complete, a foreground agent
+makes one best-effort fresh-context host review and then one bounded self-review.
+Those last two routes are feedback, not independent evidence. For non-planning
 reviews they read the live worktree, so source integrity was not revalidated;
 the bundled Claude reviewer also supports Claude Code Cloud when no external
 agent CLI is available. Planning fallbacks instead use the coordinator's
@@ -438,11 +417,11 @@ Each planning approval establishes only its own phase; implementation,
 verification, human approval and merge authority remain separate. Codex Cloud
 and OpenCode Desktop guidance remains advisory.
 
-Cursor-authored planning work tries Claude and Codex as external reviewers;
-Cursor itself has no headless reviewer route. If those routes fail, the Cursor
-host can review the same sealed packet and record a reduced-independence
-receipt. A current receipt is still required at the phase gate. The retired
-`require` policy is read as `prefer`.
+Cursor- and Antigravity-authored planning work tries Codex and then Claude as
+external reviewers; neither host has a built-in headless reviewer route. If those
+routes fail, the host can review the same sealed packet and record a
+reduced-independence receipt. A current receipt is still required at the phase
+gate. The retired `require` policy is read as `prefer`.
 
 The continuation authenticates the saved job, packet, source currency, tier,
 and single-use submission. The fresh-context claim and current agent origin
@@ -477,7 +456,7 @@ the reasoned skip remains an auditable escape hatch.
 - `/testing` - Test writing guidance (Claude Code loads the skill automatically)
 - `/verify` - Verify ticket criteria (tests, build, lint, scenarios, dep drift)
 
-Claude Code and Codex also expose `brainstorm`, `elicit`, and `figure-it-out` as skills. `tdd-review`, `finish-review`, and `retro-filer` run inside
+Claude Code and Codex also expose `brainstorm`, `elicit`, and `figure-it-out` as skills. `tdd-review` and `finish-review` run inside
 other workflows rather than as user commands.
 
 Closeout can resume after its topic worktree has already been removed. The
@@ -488,11 +467,6 @@ data cannot strand cleanup of an immutable merged head. Claude Code and Cursor
 use hook-captured session identity, while Codex Desktop may use its authenticated
 `CODEX_THREAD_ID` when the one-shot hook bridge is unavailable. Missing, stale,
 malformed, dirty-state, or wrong-head proof blocks the remaining branch cleanup.
-If the bound transcript grows between preview and apply, closeout refreshes the
-retrospective while preserving authorization for unchanged cleanup targets.
-Every retrospective outcome is advisory for cleanup, including missing identity,
-incomplete extraction, malformed output, filing failures, and pending drafts. The
-result still reports when cleanup could discard captured but unfiled learning.
 
 **MCP Servers** (in `.mcp.json`): Auto-configured integrations
 

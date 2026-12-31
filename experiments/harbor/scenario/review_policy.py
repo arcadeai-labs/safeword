@@ -12,7 +12,7 @@ def expected_reviewer(host: str) -> str:
     canonical = "antigravity" if host == "agy" else host
     if canonical not in ("claude", "codex", "antigravity"):
         raise ValueError(f"Unsupported Harbor host: {host}")
-    return "codex" if canonical == "claude" else "claude"
+    return "claude" if canonical == "codex" else "codex"
 
 
 PHASES = (

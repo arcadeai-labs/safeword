@@ -1,9 +1,18 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   buildRetroFrictionNudge,
@@ -94,18 +103,51 @@ describe('unified local retro ledger (hooks/lib/self-report.ts)', () => {
     expect(readRetroRecords(directory)).toEqual([]);
   });
 
-  it('shares one ledger across linked git worktrees via git-common-dir', () => {
+  it('shares one ledger across linked git worktrees via git-common-dir and preserves unterminated final lines', () => {
     expect(spawnSync('git', ['init', '-q'], { cwd: directory }).status).toBe(0);
-    expect(resolveRetrosPath(directory)).toBe(
-      nodePath.join(directory, '.git', 'safeword', 'retros.jsonl'),
-    );
+    expect(
+      spawnSync(
+        'git',
+        [
+          '-c',
+          'user.name=Test',
+          '-c',
+          'user.email=test@example.invalid',
+          '-c',
+          'commit.gpgSign=false',
+          'commit',
+          '--allow-empty',
+          '-q',
+          '-m',
+          'init',
+        ],
+        { cwd: directory },
+      ).status,
+    ).toBe(0);
+    const linked = mkdtempSync(nodePath.join(tmpdir(), 'sw-local-retro-wt-'));
+    rmSync(linked, { recursive: true, force: true });
+    try {
+      expect(
+        spawnSync('git', ['worktree', 'add', '-q', '--detach', linked], { cwd: directory }).status,
+      ).toBe(0);
+      mkdirSync(nodePath.join(linked, '.safeword'), { recursive: true });
+      const primaryLedger = resolveRetrosPath(directory);
+      expect(primaryLedger).toBe(nodePath.join(directory, '.git', 'safeword', 'retros.jsonl'));
 
-    captureGateEscalation(directory, 'session-1', 'tdd-red');
-    captureSkipOverride(directory, 'dimensions.md', 'single boolean flag');
+      captureGateEscalation(directory, 'session-1', 'tdd-red');
+      expect(realpathSync(resolveRetrosPath(linked))).toBe(realpathSync(primaryLedger));
+      // Strip trailing newline to simulate an unterminated trailing record before linked-worktree append.
+      writeFileSync(primaryLedger, readFileSync(primaryLedger, 'utf8').trimEnd(), { mode: 0o600 });
+      captureSkipOverride(linked, 'dimensions.md', 'single boolean flag');
 
-    const records = readRetroRecords(directory);
-    expect(records).toHaveLength(2);
-    expect(records.map(row => row.component)).toEqual(['quality-gate', 'dimensions.md']);
+      const primaryRecords = readRetroRecords(directory);
+      const linkedRecords = readRetroRecords(linked);
+      expect(primaryRecords).toHaveLength(2);
+      expect(linkedRecords).toEqual(primaryRecords);
+      expect(primaryRecords.map(row => row.component)).toEqual(['quality-gate', 'dimensions.md']);
+    } finally {
+      rmSync(linked, { recursive: true, force: true });
+    }
   });
 
   it('isolates nested non-git Safeword projects from an unconfigured ancestor git repository', () => {
@@ -241,17 +283,119 @@ for (let index = 0; index < 10; index += 1) {
     expect(rawLedger).toContain('https://[REDACTED]@example.com/hook');
   });
 
-  it('enforces the 2 MiB ledger size cap so runaway crashes never exhaust disk', () => {
+  it('enforces the 2 MiB ledger size cap including boundary overshoot and concurrent writers', async () => {
     const ledgerPath = resolveRetrosPath(directory);
-    writeFileSync(ledgerPath, 'x'.repeat(MAX_RETRO_LEDGER_BYTES), { mode: 0o600 });
+    writeFileSync(ledgerPath, `${'x'.repeat(MAX_RETRO_LEDGER_BYTES - 12)}\n`, { mode: 0o600 });
 
     expect(
       recordRetroEntry(directory, {
         source: 'auto',
         type: 'bug',
         component: 'runaway-hook',
-        summary: 'Blocked once ledger reaches cap',
+        summary: 'Blocked when serialized payload would overshoot 2 MiB cap',
       }),
     ).toBeUndefined();
+    expect(statSync(ledgerPath).size).toBe(MAX_RETRO_LEDGER_BYTES - 11);
+
+    writeFileSync(ledgerPath, `${'x'.repeat(MAX_RETRO_LEDGER_BYTES - 900)}\n`, { mode: 0o600 });
+    const moduleUrl = new URL('../../templates/hooks/lib/self-report.ts', import.meta.url).href;
+    const workerScript = `
+      const { recordRetroEntry } = await import(${JSON.stringify(moduleUrl)});
+      const id = process.env.WORKER_ID;
+      let accepted = 0;
+      for (let i = 0; i < 4; i++) {
+        if (recordRetroEntry(process.env.TARGET_DIR, {
+          source: 'agent',
+          type: 'rough-edge',
+          component: 'cap-worker-' + id,
+          summary: 'Near-cap concurrent event ' + id + '-' + i + ' ' + 'y'.repeat(120),
+        })) accepted++;
+      }
+      process.stdout.write(String(accepted));
+    `;
+    const acceptedCounts = await Promise.all(
+      Array.from(
+        { length: 8 },
+        (_, index) =>
+          new Promise<number>((resolve, reject) => {
+            let stdout = '';
+            const child = spawn('bun', ['-e', workerScript], {
+              env: {
+                ...process.env,
+                TARGET_DIR: directory,
+                WORKER_ID: String(index),
+              },
+              stdio: ['ignore', 'pipe', 'inherit'],
+            });
+            child.stdout.on('data', chunk => {
+              stdout += String(chunk);
+            });
+            child.on('error', reject);
+            child.on('exit', code => {
+              if (code === 0) resolve(Number(stdout) || 0);
+              else reject(new Error(`exit ${String(code)}`));
+            });
+          }),
+      ),
+    );
+
+    const totalAccepted = acceptedCounts.reduce((sum, count) => sum + count, 0);
+    expect(totalAccepted).toBeGreaterThan(0);
+    expect(statSync(ledgerPath).size).toBeLessThanOrEqual(MAX_RETRO_LEDGER_BYTES);
+    expect(readRetroRecords(directory)).toHaveLength(totalAccepted);
+  });
+
+  it('rolls back partial short appends and refuses to return an existing record as a new capture', () => {
+    const first = recordRetroEntry(directory, {
+      source: 'agent',
+      type: 'bug',
+      component: 'short-write-check',
+      summary: 'Duplicate finding under partial write',
+    });
+    expect(first?.occurrences).toBe(1);
+
+    const ledgerPath = resolveRetrosPath(directory);
+    const initialContent = readFileSync(ledgerPath, 'utf8');
+    const realWriteSync = fs.writeSync.bind(fs);
+    let ledgerWriteCall = 0;
+    const spy = vi.spyOn(fs, 'writeSync').mockImplementation(((
+      fd: number,
+      buffer: NodeJS.ArrayBufferView | string,
+      offset?: number | null,
+      length?: number | null,
+      position?: number | null,
+    ) => {
+      const text = Buffer.isBuffer(buffer) ? buffer.toString('utf8') : '';
+      if (text.includes('"short-write-check"')) {
+        ledgerWriteCall += 1;
+        if (ledgerWriteCall === 1) {
+          return realWriteSync(fd, Buffer.from(text.slice(0, 12), 'utf8'), 0, 12);
+        }
+        return 0;
+      }
+      return realWriteSync(
+        fd,
+        buffer as NodeJS.ArrayBufferView,
+        offset ?? undefined,
+        length ?? undefined,
+        position ?? undefined,
+      );
+    }) as typeof fs.writeSync);
+
+    try {
+      const failedDuplicate = recordRetroEntry(directory, {
+        source: 'agent',
+        type: 'bug',
+        component: 'short-write-check',
+        summary: 'Duplicate finding under partial write',
+      });
+      expect(failedDuplicate).toBeUndefined();
+      expect(readFileSync(ledgerPath, 'utf8')).toBe(initialContent);
+      expect(readRetroRecords(directory)).toMatchObject([
+        { component: 'short-write-check', occurrences: 1 },
+      ]);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

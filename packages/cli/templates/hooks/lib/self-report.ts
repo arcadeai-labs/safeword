@@ -1,17 +1,18 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import {
+import fs, {
   closeSync,
   constants as fsConstants,
   existsSync,
   fstatSync,
+  ftruncateSync,
   lstatSync,
   mkdirSync,
   openSync,
   readFileSync,
-  rmSync,
+  readSync,
   statSync,
-  writeSync,
+  unlinkSync,
 } from 'node:fs';
 import nodePath from 'node:path';
 import process from 'node:process';
@@ -137,10 +138,19 @@ function ownsGitLedger(projectDirectory: string, toplevel: string): boolean {
 }
 
 export function resolveRetrosPath(projectDirectory: string): string {
+  const dotGit = nodePath.join(projectDirectory, '.git');
+  const dotGitStats = lstatSync(dotGit, { throwIfNoEntry: false });
+  if (
+    dotGitStats?.isDirectory() &&
+    !dotGitStats.isSymbolicLink() &&
+    existsSync(nodePath.join(dotGit, 'HEAD'))
+  ) {
+    return nodePath.join(dotGit, 'safeword', 'retros.jsonl');
+  }
   const result = spawnSync('git', ['rev-parse', '--show-toplevel', '--git-common-dir'], {
     cwd: projectDirectory,
     encoding: 'utf8',
-    timeout: 2000,
+    timeout: 5000,
   });
   if (result.status === 0) {
     const lines = result.stdout
@@ -198,6 +208,32 @@ function isSafeLedgerEntry(filePath: string): boolean {
   return stats.isFile() && !stats.isSymbolicLink() && stats.nlink === 1;
 }
 
+function readExactBytes(descriptor: number, byteLength: number): Buffer | undefined {
+  if (byteLength === 0) return Buffer.alloc(0);
+  const buffer = Buffer.alloc(byteLength);
+  let offset = 0;
+  while (offset < byteLength) {
+    const chunk = readSync(descriptor, buffer, offset, byteLength - offset, offset);
+    if (chunk <= 0) return undefined;
+    offset += chunk;
+  }
+  return buffer;
+}
+
+function writeAllBytes(descriptor: number, buffer: Buffer): boolean {
+  let offset = 0;
+  try {
+    while (offset < buffer.length) {
+      const written = fs.writeSync(descriptor, buffer, offset, buffer.length - offset);
+      if (written <= 0) return false;
+      offset += written;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function readSafeLedgerText(filePath: string): string | undefined {
   const directory = nodePath.dirname(filePath);
   if (!isSafeParentDirectory(directory, false) || !isSafeLedgerEntry(filePath)) return undefined;
@@ -207,7 +243,7 @@ function readSafeLedgerText(filePath: string): string | undefined {
     descriptor = openSync(filePath, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
     const opened = fstatSync(descriptor);
     if (!opened.isFile() || opened.nlink !== 1) return undefined;
-    return readFileSync(descriptor, 'utf8');
+    return readExactBytes(descriptor, opened.size)?.toString('utf8');
   } catch {
     return undefined;
   } finally {
@@ -237,10 +273,7 @@ function parseLedgerLine(line: string): RetroRecord | undefined {
   }
 }
 
-export function readRetroRecords(projectDirectory: string): RetroRecord[] {
-  const filePath = resolveRetrosPath(projectDirectory);
-  const content = readSafeLedgerText(filePath);
-  if (content === undefined) return [];
+function foldRetroText(content: string): RetroRecord[] {
   const folded = new Map<string, RetroRecord>();
   for (const line of content.split('\n')) {
     if (line.trim().length === 0) continue;
@@ -262,32 +295,167 @@ export function readRetroRecords(projectDirectory: string): RetroRecord[] {
   return [...folded.values()];
 }
 
+function readRetroRecordsFromPath(filePath: string): RetroRecord[] {
+  const content = readSafeLedgerText(filePath);
+  if (content === undefined) return [];
+  return foldRetroText(content);
+}
+
+export function readRetroRecords(projectDirectory: string): RetroRecord[] {
+  return readRetroRecordsFromPath(resolveRetrosPath(projectDirectory));
+}
+
 export const readReports = readRetroRecords;
 
-function appendRetroEvent(filePath: string, event: RetroRecord): boolean {
-  const directory = nodePath.dirname(filePath);
-  if (!isSafeParentDirectory(directory, true) || !isSafeLedgerEntry(filePath)) return false;
-  let descriptor: number | undefined;
+const LOCK_WAIT_BUFFER = new Int32Array(new SharedArrayBuffer(4));
+const LOCK_ACQUIRE_TIMEOUT_MS = 4000;
+const STALE_LOCK_CHECK_MS = 5000;
+const STALE_LOCK_FORCE_MS = 30_000;
+
+function isProcessAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
   try {
-    descriptor = openSync(
-      filePath,
-      fsConstants.O_WRONLY |
-        fsConstants.O_CREAT |
-        fsConstants.O_APPEND |
-        (fsConstants.O_NOFOLLOW ?? 0),
-      0o600,
-    );
-    const opened = fstatSync(descriptor);
-    if (!opened.isFile() || opened.nlink !== 1 || opened.size >= MAX_RETRO_LEDGER_BYTES) {
-      return false;
-    }
-    writeSync(descriptor, `${JSON.stringify(event)}\n`, undefined, 'utf8');
+    process.kill(pid, 0);
     return true;
-  } catch {
-    return false;
-  } finally {
-    if (descriptor !== undefined) closeSync(descriptor);
+  } catch (error) {
+    return (error as NodeJS.ErrnoException)?.code === 'EPERM';
   }
+}
+
+function tryBreakStaleLedgerLock(lockPath: string): boolean {
+  const stats = lstatSync(lockPath, { throwIfNoEntry: false });
+  if (stats === undefined) return true;
+  if (stats.isSymbolicLink() || !stats.isFile() || stats.nlink !== 1) return false;
+  const ageMs = Date.now() - stats.mtimeMs;
+  if (ageMs < STALE_LOCK_CHECK_MS) return true;
+  const rawPid = Number(readSafeLedgerText(lockPath)?.trim() ?? '');
+  if (ageMs >= STALE_LOCK_FORCE_MS || !isProcessAlive(rawPid)) {
+    try {
+      if (lstatSync(lockPath, { throwIfNoEntry: false })?.ino === stats.ino) {
+        unlinkSync(lockPath);
+      }
+    } catch {
+      // Another contender already removed the stale lock.
+    }
+  }
+  return true;
+}
+
+function withRetroLedgerLock<T>(
+  filePath: string,
+  createDirectory: boolean,
+  action: () => T,
+): T | undefined {
+  const directory = nodePath.dirname(filePath);
+  if (!isSafeParentDirectory(directory, createDirectory)) return undefined;
+  const lockPath = `${filePath}.lock`;
+  const deadline = Date.now() + LOCK_ACQUIRE_TIMEOUT_MS;
+  let ownedInode: number | undefined;
+
+  while (ownedInode === undefined) {
+    let lockFd: number | undefined;
+    try {
+      lockFd = openSync(
+        lockPath,
+        fsConstants.O_CREAT |
+          fsConstants.O_EXCL |
+          fsConstants.O_WRONLY |
+          (fsConstants.O_NOFOLLOW ?? 0),
+        0o600,
+      );
+      const lockStat = fstatSync(lockFd);
+      if (!lockStat.isFile() || lockStat.nlink !== 1) return undefined;
+      if (!writeAllBytes(lockFd, Buffer.from(`${String(process.pid)}\n`, 'utf8'))) {
+        try {
+          if (lstatSync(lockPath, { throwIfNoEntry: false })?.ino === lockStat.ino) {
+            unlinkSync(lockPath);
+          }
+        } catch {
+          // Ignore cleanup failure after partial lock write.
+        }
+        return undefined;
+      }
+      ownedInode = lockStat.ino;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code !== 'EEXIST') return undefined;
+      if (!tryBreakStaleLedgerLock(lockPath) || Date.now() >= deadline) return undefined;
+      Atomics.wait(LOCK_WAIT_BUFFER, 0, 0, 2);
+    } finally {
+      if (lockFd !== undefined) closeSync(lockFd);
+    }
+  }
+
+  try {
+    return action();
+  } finally {
+    try {
+      if (lstatSync(lockPath, { throwIfNoEntry: false })?.ino === ownedInode) {
+        unlinkSync(lockPath);
+      }
+    } catch {
+      // Lock was already cleaned up.
+    }
+  }
+}
+
+function appendAndVerifyRetroEvent(filePath: string, event: RetroRecord): RetroRecord | undefined {
+  const payload = `${JSON.stringify(event)}\n`;
+  if (Buffer.byteLength(payload, 'utf8') > MAX_RETRO_LEDGER_BYTES) return undefined;
+
+  return withRetroLedgerLock(filePath, true, () => {
+    if (!isSafeLedgerEntry(filePath)) return undefined;
+    let descriptor: number | undefined;
+    try {
+      descriptor = openSync(
+        filePath,
+        fsConstants.O_RDWR |
+          fsConstants.O_CREAT |
+          fsConstants.O_APPEND |
+          (fsConstants.O_NOFOLLOW ?? 0),
+        0o600,
+      );
+      const opened = fstatSync(descriptor);
+      if (!opened.isFile() || opened.nlink !== 1) {
+        return undefined;
+      }
+      const originalBytes = readExactBytes(descriptor, opened.size);
+      if (!originalBytes) return undefined;
+      const beforeCount =
+        foldRetroText(originalBytes.toString('utf8')).find(row => row.id === event.id)
+          ?.occurrences ?? 0;
+      const needsLeadingNewline =
+        originalBytes.length > 0 && originalBytes[originalBytes.length - 1] !== 0x0a;
+      const framedBuffer = Buffer.from(needsLeadingNewline ? `\n${payload}` : payload, 'utf8');
+      if (originalBytes.length + framedBuffer.length > MAX_RETRO_LEDGER_BYTES) {
+        return undefined;
+      }
+      if (!writeAllBytes(descriptor, framedBuffer)) {
+        try {
+          ftruncateSync(descriptor, originalBytes.length);
+        } catch {
+          // Best-effort rollback of partial trailing bytes.
+        }
+        return undefined;
+      }
+      const updatedBytes = readExactBytes(descriptor, originalBytes.length + framedBuffer.length);
+      const stored = updatedBytes
+        ? foldRetroText(updatedBytes.toString('utf8')).find(row => row.id === event.id)
+        : undefined;
+      if (stored?.occurrences !== beforeCount + 1) {
+        try {
+          ftruncateSync(descriptor, originalBytes.length);
+        } catch {
+          // Best-effort rollback when verified readback does not match.
+        }
+        return undefined;
+      }
+      return stored;
+    } catch {
+      return undefined;
+    } finally {
+      if (descriptor !== undefined) closeSync(descriptor);
+    }
+  });
 }
 
 function resolveCurrentVersion(
@@ -338,21 +506,38 @@ export function recordRetroEntry(
       ...(version && { version }),
     };
     const filePath = resolveRetrosPath(projectDirectory);
-    if (!appendRetroEvent(filePath, event)) return undefined;
-    return readRetroRecords(projectDirectory).find(candidate => candidate.id === id) ?? event;
+    return appendAndVerifyRetroEvent(filePath, event);
   } catch {
     return undefined;
   }
 }
 
-export function clearRetroRecords(projectDirectory: string): boolean {
+export type ClearRetroOutcome = 'cleared' | 'absent' | 'failed';
+
+export function clearRetroLedger(projectDirectory: string): ClearRetroOutcome {
   const filePath = resolveRetrosPath(projectDirectory);
   const directory = nodePath.dirname(filePath);
-  if (!isSafeParentDirectory(directory, false)) return false;
-  const stats = lstatSync(filePath, { throwIfNoEntry: false });
-  if (stats === undefined || !isSafeLedgerEntry(filePath)) return false;
-  rmSync(filePath, { force: true });
-  return true;
+  const directoryStats = lstatSync(directory, { throwIfNoEntry: false });
+  if (directoryStats === undefined) return 'absent';
+  if (!directoryStats.isDirectory() || directoryStats.isSymbolicLink()) return 'failed';
+
+  return (
+    withRetroLedgerLock<ClearRetroOutcome>(filePath, false, () => {
+      const stats = lstatSync(filePath, { throwIfNoEntry: false });
+      if (stats === undefined) return 'absent';
+      if (!isSafeLedgerEntry(filePath)) return 'failed';
+      try {
+        unlinkSync(filePath);
+        return 'cleared';
+      } catch (error) {
+        return (error as NodeJS.ErrnoException)?.code === 'ENOENT' ? 'absent' : 'failed';
+      }
+    }) ?? 'failed'
+  );
+}
+
+export function clearRetroRecords(projectDirectory: string): boolean {
+  return clearRetroLedger(projectDirectory) === 'cleared';
 }
 
 export function sanitizeInternalStack(stack: string | undefined): string | undefined {

@@ -16,17 +16,11 @@ The npm CLI supports Node, and the native plugin CLI bundles and hooks run under
 
 ## Monorepo Structure
 
-The CLI owns project configuration. Retrospective collection, transfer, and relay run in separate services with distinct credentials and data ownership.
+The CLI (`packages/cli`) owns project configuration, native plugin bundles, cross-agent review routing, and the local-only friction ledger (`<git-common-dir>/safeword/retros.jsonl`, with `.safeword/retros.jsonl` outside Git).
 
-[Package and service boundaries](.project/architecture/monorepo-structure.md)
+[Package boundaries and local friction ledger](.project/architecture/monorepo-structure.md)
 
-### [CLI-side retrospective flow](.project/architecture/monorepo-structure.md#cli-side-retrospective-flow)
-
-### [Public retrospective collector boundary](.project/architecture/monorepo-structure.md#public-retrospective-collector-boundary)
-
-### [Cutover-gated collector transfer worker boundary](.project/architecture/monorepo-structure.md#cutover-gated-collector-transfer-worker-boundary)
-
-### [Retro relay boundary](.project/architecture/monorepo-structure.md#retro-relay-boundary)
+### [Local friction ledger (`retros.jsonl`)](.project/architecture/monorepo-structure.md#local-friction-ledger-retrosjsonl)
 
 ## Human Architecture Decisions
 

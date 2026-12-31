@@ -2520,16 +2520,16 @@ describe('cross-agent review public-command wiring', () => {
   });
 
   async function expectOpenCodeAuthoredRoute(input: {
-    readonly claudeFails: boolean;
+    readonly codexFails: boolean;
     readonly expected: 'claude' | 'codex';
     readonly attempts: readonly string[];
   }): Promise<void> {
-    const { claudeFails, expected, attempts } = input;
+    const { codexFails, expected, attempts } = input;
     const { directory, bin, log } = qualityProject('claude', 'codex', 'opencode');
 
     const result = await runQualityReview(directory, bin, 'opencode', {
-      SAFEWORD_REVIEW_FAKE_FAILURE_AGENT: claudeFails ? 'claude' : '',
-      SAFEWORD_REVIEW_FAKE_FAILURE: claudeFails ? 'process' : '',
+      SAFEWORD_REVIEW_FAKE_FAILURE_AGENT: codexFails ? 'codex' : '',
+      SAFEWORD_REVIEW_FAKE_FAILURE: codexFails ? 'process' : '',
     });
 
     expect(result.exitCode, result.stdout).toBe(0);
@@ -2546,19 +2546,19 @@ describe('cross-agent review public-command wiring', () => {
     expect(readFileSync(log, 'utf8')).not.toContain('opencode');
   }
 
-  it('uses Claude first for OpenCode-authored work', async () => {
+  it('uses Codex first for OpenCode-authored work', async () => {
     await expectOpenCodeAuthoredRoute({
-      claudeFails: false,
-      expected: 'claude',
-      attempts: ['claude'],
+      codexFails: false,
+      expected: 'codex',
+      attempts: ['codex'],
     });
   });
 
-  it('uses Codex for OpenCode-authored work after Claude cannot complete', async () => {
+  it('uses Claude for OpenCode-authored work after Codex cannot complete', async () => {
     await expectOpenCodeAuthoredRoute({
-      claudeFails: true,
-      expected: 'codex',
-      attempts: ['claude', 'claude', 'codex'],
+      codexFails: true,
+      expected: 'claude',
+      attempts: ['codex', 'codex', 'claude'],
     });
   });
 

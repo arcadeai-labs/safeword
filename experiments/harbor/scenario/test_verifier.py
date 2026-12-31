@@ -785,7 +785,7 @@ class OrderedCheckpointTest(unittest.TestCase):
                         "assert stop_at_intake.ordered_approval({'id': 'r1'}, 'specialist-first', 't', 'rt', 'antigravity') is None\n"
                         "assert review_policy.expected_reviewer('claude') == 'codex'\n"
                         "assert review_policy.expected_reviewer('codex') == 'claude'\n"
-                        "assert review_policy.expected_reviewer('antigravity') == 'claude'\n"
+                        "assert review_policy.expected_reviewer('antigravity') == 'codex'\n"
                     ),
                 ],
                 cwd=base,
