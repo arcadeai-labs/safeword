@@ -2,8 +2,9 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import nodePath from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { finalizeReadinessReceipt } from '../../templates/hooks/lib/pr-readiness-guard.js';
 import {
   createTemporaryDirectory,
   initGitRepo,
@@ -66,7 +67,66 @@ describe('project pr-ready validation (#5511)', () => {
     expect(project.calls()).toEqual([]);
   });
 
-  it.each(['missing', 'stale'])('refuses a %s readiness receipt', kind => {
+  it.each(['unstaged', 'staged', 'untracked'])(
+    'cannot certify a commit by verifying and discarding a local fix (%s)',
+    kind => {
+      const project = fixture();
+      const cwd = project.delivery;
+      rmSync(nodePath.join(cwd, '.project/readiness-ticket.json'));
+      const file = kind === 'untracked' ? 'types.d.ts' : 'api.ts';
+      if (kind !== 'untracked') {
+        writeTestFile(cwd, file, 'export const value: string = 1;\n');
+        execFileSync('git', ['add', file], { cwd });
+        execFileSync('git', ['commit', '-qm', 'broken API'], { cwd });
+      }
+      writeTestFile(cwd, file, 'export const value: string = "fixed";\n');
+      if (kind === 'staged') execFileSync('git', ['add', file], { cwd });
+      const published = finalizeReadinessReceipt(cwd, 'READY');
+      if (kind === 'untracked') rmSync(nodePath.join(cwd, file));
+      else
+        execFileSync('git', ['restore', '--source=HEAD', '--staged', '--worktree', file], { cwd });
+
+      expect(project.run().status).toBe(2);
+      expect(project.calls()).toEqual([]);
+      expect(published).toBe(false);
+    },
+  );
+
+  it('cannot borrow a clean sibling checkout at the same commit through Git overrides', () => {
+    const project = fixture();
+    const cwd = project.delivery;
+    const sibling = nodePath.join(project.parent, 'sibling');
+    execFileSync('git', ['worktree', 'add', '-q', '--detach', sibling], { cwd });
+    const gitDirectory = execFileSync('git', ['rev-parse', '--absolute-git-dir'], {
+      cwd: sibling,
+      encoding: 'utf8',
+    }).trim();
+    writeTestFile(cwd, 'api.ts', 'export const value = "fixed";\n');
+    try {
+      vi.stubEnv('GIT_DIR', gitDirectory);
+      vi.stubEnv('GIT_WORK_TREE', sibling);
+      expect(finalizeReadinessReceipt(cwd, 'READY')).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('accepts a clean submodule but refuses a local fix inside it', () => {
+    const project = fixture();
+    const cwd = project.delivery;
+    execFileSync(
+      'git',
+      ['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', project.launch, 'lib'],
+      { cwd },
+    );
+    execFileSync('git', ['commit', '-qm', 'pin library'], { cwd });
+    expect(finalizeReadinessReceipt(cwd, 'READY')).toBe(true);
+
+    writeTestFile(cwd, 'lib/api.ts', 'export const value = "fixed";\n');
+    expect(finalizeReadinessReceipt(cwd, 'READY')).toBe(false);
+  });
+
+  it.each(['missing', 'stale', 'legacy'])('refuses a %s readiness receipt', kind => {
     const project = fixture();
     const receiptPath = nodePath.join(project.delivery, '.project/readiness-ticket.json');
     if (kind === 'missing') rmSync(receiptPath);
@@ -75,9 +135,9 @@ describe('project pr-ready validation (#5511)', () => {
         project.delivery,
         '.project/readiness-ticket.json',
         JSON.stringify({
-          schema_version: 1,
+          schema_version: kind === 'legacy' ? 1 : 2,
           ticket_id: 'READY',
-          head_sha: head(project.launch),
+          head_sha: head(kind === 'legacy' ? project.delivery : project.launch),
         }),
       );
     const result = project.run();
@@ -343,7 +403,7 @@ function receipt(directory: string): void {
     directory,
     '.project/readiness-ticket.json',
     JSON.stringify({
-      schema_version: 1,
+      schema_version: 2,
       ticket_id: 'READY',
       head_sha: head(directory),
     }),

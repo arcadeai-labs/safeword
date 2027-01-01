@@ -155,7 +155,9 @@ export interface QualityState {
   activeTicket: string | null;
   /** Most recently completed ticket, retained after activeTicket auto-clears. */
   recentCompletedTicket?: string;
-  /** True until the verified close commit receives an exact-HEAD receipt. */
+  /** Source observed at verification, or at closure if this session first sees the close. */
+  readinessSource?: { ticketId: string; tree?: string };
+  /** Only the next observed commit can complete a pending close. */
   readinessReceiptPending?: boolean;
   /**
    * Tickets this session closed (status edited from not-done to done) whose

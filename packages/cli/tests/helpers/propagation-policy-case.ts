@@ -191,24 +191,6 @@ export async function preparePropagationReadiness(
     );
   else {
     await execute('git', ['init', '--quiet'], { cwd: project });
-    await execute(
-      'git',
-      [
-        '-c',
-        'commit.gpgsign=false',
-        '-c',
-        'core.hooksPath=/dev/null',
-        '-c',
-        'user.name=Propagation fixture',
-        '-c',
-        'user.email=fixture@example.invalid',
-        'commit',
-        '--allow-empty',
-        '-qm',
-        'Owned propagation Given',
-      ],
-      { cwd: project },
-    );
   }
   const { ticket, content } = preparePropagationCompletion(
     project,
@@ -219,6 +201,26 @@ export async function preparePropagationReadiness(
   writeFileSync(
     nodePath.join(ticket, 'ticket.md'),
     content.replace('status: in_progress', 'status: done'),
+  );
+  // Verify the actual fixture commit, including the project test and config.
+  await execute('git', ['add', '--all'], { cwd: project });
+  await execute(
+    'git',
+    [
+      '-c',
+      'commit.gpgsign=false',
+      '-c',
+      'core.hooksPath=/dev/null',
+      '-c',
+      'user.name=Propagation fixture',
+      '-c',
+      'user.email=fixture@example.invalid',
+      'commit',
+      '--allow-empty',
+      '-qm',
+      'Owned propagation Given',
+    ],
+    { cwd: project },
   );
   // A retained installation must prove this Given's producer ran, not reuse
   // the prior turn's same-ticket/same-HEAD readiness record.

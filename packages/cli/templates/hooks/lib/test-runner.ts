@@ -19,7 +19,7 @@ import path from 'node:path';
 
 import { resolveNamespaceRoot } from './namespace-root.js';
 import { safewordCli } from './safeword-cli.js';
-import { projectEnvironment } from './project-directory.js';
+import { checkoutEnvironment, projectEnvironment } from './project-directory.js';
 
 type TestCommand = {
   /** Label for output/diagnostics (the runner or script name). */
@@ -413,7 +413,7 @@ function gitOutput(cwd: string, arguments_: string[], environment?: NodeJS.Proce
   const result = spawnSync('git', arguments_, {
     cwd,
     encoding: 'utf8',
-    env: environment ?? process.env,
+    env: environment ?? checkoutEnvironment(),
     // Room to list a large repository's index; the 1 MB default would fail it.
     maxBuffer: 256 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'ignore'],
@@ -457,6 +457,14 @@ function passFingerprint(cwd: string, commands: TestCommand[]): PassFingerprint 
   ]);
   if (recordPath === undefined) return undefined;
 
+  const contents = withSourceIndex(cwd, environment => workingTreeDigest(cwd, environment));
+  if (contents === undefined) return undefined;
+  const planned = commands.map(({ command, cwd: directory, kind }) => [command, directory, kind]);
+  const key = createHash('sha256').update(JSON.stringify({ contents, planned })).digest('hex');
+  return { recordPath, key };
+}
+
+function sourcePaths(cwd: string): string[] {
   // `:/` is the whole repository from any subdirectory; the exclusion is relative to cwd and
   // literal, so a configured root such as `*` names a folder rather than a pattern.
   // Compare real paths so a symlinked temp directory (macOS /var) still matches.
@@ -464,31 +472,21 @@ function passFingerprint(cwd: string, commands: TestCommand[]): PassFingerprint 
     realpathOrSelf(cwd),
     realpathOrSelf(resolveNamespaceRoot(cwd)),
   );
-  const pathspec =
-    namespaceRoot === '' || namespaceRoot.startsWith('..')
-      ? [':/']
-      : [':/', `:(exclude,literal)${namespaceRoot}`];
-  const forced = ignoredTrackedPathspecs(cwd, pathspec);
-  if (forced === undefined) return undefined;
-
-  const contents = workingTreeDigest(cwd, pathspec, forced);
-  if (contents === undefined) return undefined;
-  const planned = commands.map(({ command, cwd: directory, kind }) => [command, directory, kind]);
-  const key = createHash('sha256').update(JSON.stringify({ contents, planned })).digest('hex');
-  return { recordPath, key };
+  return namespaceRoot === '' || namespaceRoot.startsWith('..')
+    ? [':/']
+    : [':/', `:(exclude,literal)${namespaceRoot}`];
 }
 
-/**
- * Every fingerprinted file's mode, path and raw content hash. A scratch index (empty, so stale
- * index flags cannot hide an edit) lists the files git would commit; their bytes are then hashed
- * with `--no-filters`, so no attribute, line-ending rule or clean filter can make an edit look
- * unchanged. Undefined on any git failure, or when a submodule is present: git records a
- * submodule only by its commit, so uncommitted edits inside one would go unseen.
- */
-function workingTreeDigest(cwd: string, pathspec: string[], forced: string[]): string | undefined {
+function withSourceIndex(
+  cwd: string,
+  read: (environment: NodeJS.ProcessEnv) => string | undefined,
+): string | undefined {
+  const pathspec = sourcePaths(cwd);
+  const forced = ignoredTrackedPathspecs(cwd, pathspec);
+  if (forced === undefined) return undefined;
   const scratch = mkdtempSync(path.join(tmpdir(), 'safeword-fingerprint-'));
   try {
-    const environment = { ...process.env, GIT_INDEX_FILE: path.join(scratch, 'index') };
+    const environment = { ...checkoutEnvironment(), GIT_INDEX_FILE: path.join(scratch, 'index') };
     if (gitOutput(cwd, ['add', '--all', '--', ...pathspec], environment) === undefined) {
       return undefined;
     }
@@ -498,20 +496,58 @@ function workingTreeDigest(cwd: string, pathspec: string[], forced: string[]): s
     ) {
       return undefined;
     }
-    // Root-relative paths, hashed from the root, so a project below it resolves them correctly.
-    // `--show-cdup` is the root relative to cwd ('' at the root); this only resolves git's paths.
-    const cdup = gitOutput(cwd, ['rev-parse', '--show-cdup']);
-    const root = cdup === undefined ? undefined : path.resolve(cwd, cdup);
-    const entries = gitOutput(
-      cwd,
-      ['ls-files', '--stage', '--full-name', '-z', '--', ':/'],
-      environment,
-    );
-    if (root === undefined || entries === undefined) return undefined;
-    return rawContentDigest(root, entries.split('\0').filter(Boolean));
+    return read(environment);
   } finally {
     rmSync(scratch, { force: true, recursive: true });
   }
+}
+
+// A closing commit can include both the verified edits and ticket bookkeeping.
+// Compare Git trees so dropping an edit cannot transfer its pass to another commit.
+export function verificationTree(cwd: string): string | undefined {
+  return withSourceIndex(cwd, environment => {
+    // A gitlink records only the submodule commit. Check for local edits inside it too.
+    const check = ['diff-files', '--quiet', '--ignore-submodules=none'];
+    if (gitOutput(cwd, check, environment) === undefined) return undefined;
+    return gitOutput(cwd, ['write-tree'], environment);
+  });
+}
+
+export function matchesVerificationTree(cwd: string, tree: string, head: string): boolean {
+  if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u.test(tree)) return false;
+  return (
+    gitOutput(cwd, [
+      'diff',
+      '--quiet',
+      '--no-ext-diff',
+      '--ignore-submodules=none',
+      tree,
+      head,
+      '--',
+      ...sourcePaths(cwd),
+    ]) !== undefined
+  );
+}
+
+/**
+ * Every fingerprinted file's mode, path and raw content hash. A scratch index (empty, so stale
+ * index flags cannot hide an edit) lists the files git would commit; their bytes are then hashed
+ * with `--no-filters`, so no attribute, line-ending rule or clean filter can make an edit look
+ * unchanged. Undefined on any git failure, or when a submodule is present: git records a
+ * submodule only by its commit, so uncommitted edits inside one would go unseen.
+ */
+function workingTreeDigest(cwd: string, environment: NodeJS.ProcessEnv): string | undefined {
+  // Root-relative paths, hashed from the root, so a project below it resolves them correctly.
+  // `--show-cdup` is the root relative to cwd ('' at the root); this only resolves git's paths.
+  const cdup = gitOutput(cwd, ['rev-parse', '--show-cdup']);
+  const root = cdup === undefined ? undefined : path.resolve(cwd, cdup);
+  const entries = gitOutput(
+    cwd,
+    ['ls-files', '--stage', '--full-name', '-z', '--', ':/'],
+    environment,
+  );
+  if (root === undefined || entries === undefined) return undefined;
+  return rawContentDigest(root, entries.split('\0').filter(Boolean));
 }
 
 /**
@@ -532,6 +568,7 @@ function rawContentDigest(root: string, entries: string[]): string | undefined {
   const regular = parsed.filter(({ mode }) => mode !== '120000');
   const hashed = spawnSync('git', ['hash-object', '--no-filters', '--stdin-paths'], {
     cwd: root,
+    env: checkoutEnvironment(),
     encoding: 'utf8',
     input: regular.map(({ file }) => file).join('\n'),
     maxBuffer: 256 * 1024 * 1024,

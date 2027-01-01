@@ -42,6 +42,18 @@ export function projectEnvironment(
   return { ...environment, CLAUDE_PROJECT_DIR: projectDirectory };
 }
 
+// The selected checkout owns Git discovery, even if a parent process exported
+// another worktree's Git directory, index or configuration.
+export function checkoutEnvironment(
+  environment: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+  return Object.fromEntries(
+    Object.entries(environment).filter(
+      ([name]) => !name.startsWith('GIT_') && name !== 'CLAUDE_PROJECT_DIR',
+    ),
+  );
+}
+
 /**
  * The project a surface should read and write, by the rule above. `cwd` is
  * required so each caller states which working directory it means; the

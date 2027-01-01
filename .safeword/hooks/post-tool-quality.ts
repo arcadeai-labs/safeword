@@ -9,6 +9,7 @@ import nodePath from 'node:path';
 
 import { isGitOperationInProgress } from './lib/git-operation.ts';
 import { ensureTransientStateIgnore } from './lib/project-state.ts';
+import { verificationTree } from './lib/test-runner.ts';
 import { finalizeReadinessReceipt } from './lib/pr-readiness-guard.ts';
 import { getQualityMessage } from './lib/quality.ts';
 import {
@@ -37,6 +38,7 @@ import {
 } from './lib/namespace-root.ts';
 import {
   canonicalEditTarget,
+  checkoutEnvironment,
   isEditTool,
   recordSessionProject,
   resolveLaunchDirectory,
@@ -162,6 +164,7 @@ function getHeadHash(): string {
   try {
     return execSync('git rev-parse --short HEAD', {
       cwd: projectDirectory,
+      env: checkoutEnvironment(),
       encoding: 'utf8',
       stdio: ['pipe', 'pipe', 'pipe'],
     }).trim();
@@ -177,6 +180,7 @@ function countLoc(): number {
     const excludes = projectMetaPaths(projectDirectory).map(p => `:!${p}`);
     const diffStat = execFileSync('git', ['diff', '--stat', 'HEAD', '--', '.', ...excludes], {
       cwd: projectDirectory,
+      env: checkoutEnvironment(),
       encoding: 'utf8',
       stdio: ['pipe', 'pipe', 'pipe'],
     });
@@ -209,12 +213,13 @@ if (headChanged) {
   state.lastCommitHash = currentHead;
   state.gate = null;
   delete state.locAtLastReminder;
-  if (
-    state.readinessReceiptPending === true &&
-    state.recentCompletedTicket &&
-    finalizeReadinessReceipt(projectDirectory, state.recentCompletedTicket)
-  ) {
+  if (state.readinessReceiptPending) {
+    const source = state.readinessSource;
+    if (source?.tree && source.ticketId === state.recentCompletedTicket) {
+      finalizeReadinessReceipt(projectDirectory, source.ticketId, source.tree);
+    }
     state.readinessReceiptPending = false;
+    delete state.readinessSource;
   }
 }
 
@@ -293,6 +298,7 @@ function ticketStatusAtHead(ticketFile: string): string | undefined {
       ['show', `HEAD:${relativePath.split(nodePath.sep).join('/')}`],
       {
         cwd: projectDirectory,
+        env: checkoutEnvironment(),
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'ignore'],
       },
@@ -348,6 +354,7 @@ if (
       state.recentCompletedTicket === ticketId
     ) {
       delete state.recentCompletedTicket;
+      delete state.readinessSource;
       state.readinessReceiptPending = false;
     }
     if (ticketStatus === 'done' || ticketStatus === 'backlog') {
@@ -360,7 +367,12 @@ if (
         // than requiring a prior in-memory binding. The committed ticket must
         // actually be unfinished so merely observing an old done ticket cannot
         // bless an unrelated HEAD.
-        if (wasActiveTicket || completedSinceHead) state.readinessReceiptPending = true;
+        if (completedSinceHead || (wasActiveTicket && previousStatus === undefined)) {
+          if (state.readinessSource?.ticketId !== ticketId) {
+            state.readinessSource = { ticketId, tree: verificationTree(projectDirectory) };
+          }
+          state.readinessReceiptPending = true;
+        }
         // A real close owes Stop's done gate, which can no longer find the
         // ticket through activeTicket (#5546). It fails closed: only positive
         // evidence that the ticket was already done rules a close out.
@@ -406,6 +418,9 @@ if (
     if (id !== undefined) {
       if (status === 'in_progress') {
         if (type !== 'epic') state.activeTicket = id;
+        if (nodePath.basename(canonicalEditedFile) === 'verify.md') {
+          state.readinessSource = { ticketId: id, tree: verificationTree(projectDirectory) };
+        }
       } else if (status !== undefined && state.activeTicket === id) {
         state.activeTicket = null;
       }
@@ -422,11 +437,13 @@ const receiptTicket =
 if (
   receiptTicket &&
   completedVerifyTicket === receiptTicket &&
-  (state.activeTicket === null || state.activeTicket === receiptTicket) &&
-  finalizeReadinessReceipt(projectDirectory, receiptTicket)
+  (state.activeTicket === null || state.activeTicket === receiptTicket)
 ) {
-  state.recentCompletedTicket = receiptTicket;
-  state.readinessReceiptPending = false;
+  if (state.readinessReceiptPending) {
+    state.readinessSource = { ticketId: receiptTicket, tree: verificationTree(projectDirectory) };
+  } else if (finalizeReadinessReceipt(projectDirectory, receiptTicket)) {
+    state.recentCompletedTicket = receiptTicket;
+  }
 }
 
 saveState(state);
