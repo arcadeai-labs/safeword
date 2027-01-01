@@ -279,6 +279,14 @@ function legacyStateFilePath(projectDirectory: string, sessionId: string): strin
   return nodePath.join(resolveNamespaceRoot(projectDirectory), `quality-state-${sessionId}.json`);
 }
 
+/** Where releases before the Grok rename kept this conversation's state. */
+function formerCursorStateFilePath(projectDirectory: string, conversationId: string): string {
+  return getStateFilePath(
+    projectDirectory,
+    resolveRunIdentity({ conversation_id: conversationId }, { runtime: 'cursor' }),
+  );
+}
+
 function readableStateFilePaths(
   projectDirectory: string,
   sessionId: string | RunIdentity,
@@ -289,12 +297,12 @@ function readableStateFilePaths(
       return [primary, legacyStateFilePath(projectDirectory, sessionId.sessionKey)];
     }
     if (sessionId.runtime === 'grok' && sessionId.sessionKey) {
-      return [primary, sessionStatePathForKey(projectDirectory, `cursor-${sessionId.sessionKey}`)];
+      return [primary, formerCursorStateFilePath(projectDirectory, sessionId.sessionKey)];
     }
     return [primary];
   }
   if (process.env.SAFEWORD_AGENT_RUNTIME === 'grok' && sessionId.trim().length > 0) {
-    return [primary, sessionStatePathForKey(projectDirectory, `cursor-${sessionId}`)];
+    return [primary, formerCursorStateFilePath(projectDirectory, sessionId)];
   }
   return [primary];
 }

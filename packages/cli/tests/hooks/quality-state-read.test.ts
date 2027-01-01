@@ -130,6 +130,22 @@ describe('readSessionState', () => {
     expect(state?.activeTicket).toBe('HISTORICAL-RAW-GROK');
   });
 
+  it('finds historical Cursor state for an id that needs sanitizing', () => {
+    process.env.SAFEWORD_AGENT_RUNTIME = 'grok';
+    const conversation = { conversation_id: 'conv:1' };
+    const [cursor, grok] = (['cursor', 'grok'] as const).map(runtime =>
+      resolveRunIdentity(conversation, { runtime, env: {} }),
+    );
+    writeFileSync(
+      getStateFilePath(context.projectDirectory, cursor),
+      JSON.stringify({ activeTicket: 'HISTORICAL' }),
+    );
+
+    for (const session of [grok, 'conv:1']) {
+      expect(readSessionState(context.projectDirectory, session)?.activeTicket).toBe('HISTORICAL');
+    }
+  });
+
   it('keeps a feature paused under its Cursor key after the state moves to the Grok key', () => {
     const grokIdentity = resolveRunIdentity(
       { conversation_id: 'upgraded' },
