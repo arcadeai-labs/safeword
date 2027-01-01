@@ -79,7 +79,10 @@ it('pauses a feature for a ticketless patch and restores the gate in the same co
   expect(gate('author')).toContain('intake');
 });
 
-it('resumes a feature paused under its Cursor key from the Grok key', () => {
+it.each([
+  ['before its state moves', ['cursor-conv']],
+  ['after its state moves', ['cursor-conv', 'grok-conv']],
+])('resumes a feature paused under its Cursor key from the Grok key %s', (_, keys) => {
   const root = mkdtempSync(path.join(tmpdir(), 'feature-session-grok-'));
   roots.push(root);
   const project = path.join(root, '.project');
@@ -90,7 +93,7 @@ it('resumes a feature paused under its Cursor key from the Grok key', () => {
     path.join(project, 'tickets/FTR123-delivery/ticket.md'),
     '---\nid: FTR123\nstatus: in_progress\ntype: feature\nphase: intake\n---\n',
   );
-  for (const key of ['cursor-conv', 'grok-conv']) {
+  for (const key of keys) {
     writeFileSync(path.join(project, `quality-state-${key}.json`), '{"activeTicket":"FTR123"}');
   }
   const formerMarker = path.join(project, 'quality-state.pause-cursor-conv.json');

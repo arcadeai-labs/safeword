@@ -1,4 +1,4 @@
-import { readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
 import { getTicketInfo } from '../../templates/hooks/lib/active-ticket.js';
@@ -64,13 +64,15 @@ export function switchFeatureSession(
   }
   const project = resolveProjectDirectory({ launchDirectory: invocation.cwd, cwd: invocation.cwd });
   const stateFile = sessionStatePathForKey(project, session);
-  if (!boundFeature(project, stateFile, ticket)) {
+  const stateFiles = [stateFile, ...formerStateFiles(project, session)];
+  const savedState = stateFiles.find(file => existsSync(file)) ?? stateFile;
+  if (!boundFeature(project, savedState, ticket)) {
     return invalidOperand(
       command,
       'This conversation is not bound to that feature in this checkout.',
     );
   }
-  const markers = switchMarkers(action, [stateFile, ...formerStateFiles(project, session)], ticket);
+  const markers = switchMarkers(action, stateFiles, ticket);
   const changed = markers.length > 0;
   return createResult({
     state: changed ? 'changed' : 'healthy',
