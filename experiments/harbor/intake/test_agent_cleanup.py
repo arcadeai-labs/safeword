@@ -318,6 +318,38 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
                 self.commands = commands
                 self.logger = agent.logger
 
+    async def test_trial_exit_removes_every_login(self) -> None:
+        outcomes = (SimpleNamespace(return_code=0), RuntimeError("author failed"))
+        for outcome in outcomes:
+            with (
+                self.subTest(outcome=type(outcome).__name__),
+                TemporaryDirectory() as directory,
+            ):
+                try:
+                    await self.run_trial(outcome, "no command fails")
+                except RuntimeError as error:
+                    self.assertIs(error, outcome)
+                logins = [
+                    Path(directory) / name
+                    for name in (
+                        "intake-codex/auth.json",
+                        "intake-agy/keyring",
+                        "intake-grok/auth.json",
+                    )
+                ]
+                for login_file in logins:
+                    login_file.parent.mkdir()
+                    login_file.write_text("fixture")
+                # Run the trial's own removal commands against a stand-in for /root.
+                for command in self.commands:
+                    if "rm -" in command:
+                        await asyncio.to_thread(
+                            subprocess.run,
+                            ["bash", "-c", command.replace("/root/", f"{directory}/")],
+                            check=True,
+                        )
+                self.assertEqual([f for f in logins if f.exists()], [])
+
     async def test_git_diagnostic_failure_still_collects_required_artifacts(
         self,
     ) -> None:
