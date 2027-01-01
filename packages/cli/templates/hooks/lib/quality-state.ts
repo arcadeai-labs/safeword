@@ -462,6 +462,56 @@ function parsePlainState(filePath: string): Partial<QualityState> {
   return readParsedPlainState(filePath) ?? {};
 }
 
+function migrateConsolidatedPauseMarker(
+  candidate: string,
+  activeTarget: string,
+  currentTicket: string | undefined,
+  activePausedForCurrent: boolean,
+): boolean {
+  const candidatePausePath = featurePausePath(candidate);
+  if (!existsSync(candidatePausePath)) return activePausedForCurrent;
+  const activePausePath = featurePausePath(activeTarget);
+  const candidatePausesCurrent =
+    currentTicket !== undefined && isFeatureSessionPaused(candidate, currentTicket);
+  try {
+    if ((!activePausedForCurrent && candidatePausesCurrent) || !existsSync(activePausePath)) {
+      renameSync(candidatePausePath, activePausePath);
+      return activePausedForCurrent || candidatePausesCurrent;
+    }
+    unlinkSync(candidatePausePath);
+  } catch {
+    // Best-effort pause-marker migration across consolidated Claude session paths.
+  }
+  return activePausedForCurrent;
+}
+
+function consolidateClaudeSessionSiblings(
+  candidates: readonly string[],
+  activeTarget: string,
+  state: Partial<QualityState>,
+): void {
+  const currentTicket =
+    typeof state.activeTicket === 'string' && state.activeTicket !== ''
+      ? state.activeTicket
+      : undefined;
+  let activePausedForCurrent =
+    currentTicket !== undefined && isFeatureSessionPaused(activeTarget, currentTicket);
+  for (const candidate of candidates) {
+    if (candidate === activeTarget) continue;
+    activePausedForCurrent = migrateConsolidatedPauseMarker(
+      candidate,
+      activeTarget,
+      currentTicket,
+      activePausedForCurrent,
+    );
+    try {
+      unlinkSync(candidate);
+    } catch {
+      // Stale or corrupt duplicate was already absent.
+    }
+  }
+}
+
 function commitSessionState(
   projectDirectory: string,
   sessionId: string | RunIdentity | undefined,
@@ -491,25 +541,7 @@ function commitSessionState(
         const state = parsePlainState(activeTarget);
         mutate(state);
         writeJsonAtomically(activeTarget, state);
-        const activePausePath = featurePausePath(activeTarget);
-        for (const candidate of candidates) {
-          if (candidate !== activeTarget) {
-            const candidatePausePath = featurePausePath(candidate);
-            if (existsSync(candidatePausePath)) {
-              try {
-                if (existsSync(activePausePath)) unlinkSync(candidatePausePath);
-                else renameSync(candidatePausePath, activePausePath);
-              } catch {
-                // Best-effort pause-marker migration across consolidated Claude session paths.
-              }
-            }
-            try {
-              unlinkSync(candidate);
-            } catch {
-              // Stale or corrupt duplicate was already absent.
-            }
-          }
-        }
+        consolidateClaudeSessionSiblings(candidates, activeTarget, state);
         return true;
       }) === true
     );

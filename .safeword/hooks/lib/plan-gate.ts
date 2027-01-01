@@ -168,7 +168,7 @@ export function firstNamedRedAction(
     }
     if (activeFence !== undefined) continue;
     const uncheckedStep =
-      /^[ \t]*- \[ \] (?:(RED)(?:[ \t]+(?:—|-|:)[ \t]*(.+))?|(?:GREEN|REFACTOR)(?:$|[ \t]))/u.exec(
+      /^[ \t]*- \[ \] (?:(RED)(?:$|[ \t]+(?:(?:—|-|:)[ \t]*(.+))?)|(?:GREEN|REFACTOR)(?:$|[ \t]))/u.exec(
         rawLine,
       );
     if (!uncheckedStep) continue;

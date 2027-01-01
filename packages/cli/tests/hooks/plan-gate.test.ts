@@ -55,6 +55,7 @@ describe('named RED action parsing', () => {
         [
           '### Scenario 1: current slice',
           '',
+          '- [ ] REDO — checklist note that is not a RED row',
           '- [x] RED abc1234 — bun run test tests/s1.test.ts',
           '- [x] GREEN def5678',
           '- [x] REFACTOR skip: already clean',

@@ -720,6 +720,7 @@ describe('gate-bounce local retro capture (recordFailure)', () => {
     );
     utimesSync(pausedLegacyPath, olderDate, olderDate);
     writeFileSync(featurePausePath(pausedLegacyPath), JSON.stringify('NEW2'));
+    writeFileSync(featurePausePath(pausedScopedPath), JSON.stringify('STALE0'));
     writeFileSync(
       pausedScopedPath,
       JSON.stringify({
