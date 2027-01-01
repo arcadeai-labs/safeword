@@ -50,14 +50,35 @@ function git(projectRoot: string, args: readonly string[]) {
   });
 }
 
+// The last check before a contribution diff leaves this machine, so it refuses broadly:
+// a false positive costs a manual review, a miss discloses a credential.
 const DETECTED_SECRET_PATTERNS: readonly RegExp[] = [
-  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/u,
-  /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,}\b/u,
-  /\bgithub_pat_\w{40,}\b/u,
-  /\bsk-[\w-]{20,}\b/u,
-  /\bAKIA[0-9A-Z]{16}\b/u,
-  /\bxox[baprs]-[A-Za-z0-9-]{20,}\b/u,
-  /\bBearer\s+[\w.~+/=-]{20,}\b/u,
+  /-----BEGIN[ A-Z\d]*PRIVATE KEY(?: BLOCK)?-----/u,
+  /\b(?:sk|rk|whsec)_(?:live|test)_\w{8,}/u, // Stripe
+  /\bsk-[\w-]{20,}/u, // Anthropic and OpenAI
+  /\bgh[pousr]_[\w.-]{20,}/u, // GitHub classic, OAuth and installation tokens
+  /\bgithub_pat_\w{20,}/u,
+  /\bgl(?:pat|rt|dt|soat|imt)-[\w-]{16,}/u, // GitLab
+  /\bnpm_\w{30,}/u,
+  /\bpypi-[\w-]{24,}/u,
+  /\bhf_[A-Za-z\d]{24,}/u, // Hugging Face
+  /\b(?:AKIA|ASIA)[\dA-Z]{16}\b/u, // AWS access key id
+  /\bAIza[\w-]{20,}/u, // Google API key
+  /\bya29\.[\w-]{24,}/u, // Google OAuth
+  /\b(?:xox[baprs]|xapp)-[\w-]{10,}/u, // Slack
+  /\bhooks\.slack\.com\/services\/[\w/]{20,}/u,
+  /\blin_api_[A-Za-z\d]{24,}/u, // Linear
+  /\bSG\.[\w-]{16,}\.[\w-]{16,}/u, // SendGrid
+  /\bntn_[A-Za-z\d]{24,}/u, // Notion
+  /\bfig[dou]_[\w-]{24,}/u, // Figma
+  /\bgl(?:sa|c)_[\w+/=-]{24,}/u, // Grafana
+  /\bdapi[a-f\d]{32}/u, // Databricks
+  /\bdop_v1_[a-f\d]{32,}/u, // DigitalOcean
+  /\b(?:Bearer|Basic)\s+[\w.~+/=-]{16,}/iu,
+  /\beyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}/u, // JWT
+  /:\/\/[^\s/@:]*:[^\s/@]+@/u, // URL credentials, including an empty username
+  /(?<![a-z\d])(?:password|passwd|secret|token)\s*[:=]\s*['"]?[^\s'"]{6,}/iu,
+  /(?<![a-z\d])(?:api|auth|access)[_-]?(?:key|token)\s*[:=]\s*['"]?[^\s'"]{6,}/iu,
 ];
 
 function containsDetectedSecret(value: string): boolean {

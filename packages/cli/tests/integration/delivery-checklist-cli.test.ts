@@ -289,6 +289,25 @@ function publicReadiness(root: string): Promise<CliResult> {
   });
 }
 
+// Assembled at runtime so secret scanners do not flag this file.
+const SAMPLE = 'Ab3dE5gH1jK2mN4pQ6rS8tU0vW9xY7zAb3dE5gH1';
+const SAMPLE_SECRETS: readonly (readonly [string, string])[] = [
+  ['GitHub token', `token ${['ghp', SAMPLE].join('_')}`],
+  ['Stripe key', ['sk', 'live', SAMPLE].join('_')],
+  ['npm token', ['npm', SAMPLE].join('_')],
+  ['GitLab token', ['glpat', SAMPLE].join('-')],
+  ['Google API key', ['AIza', SAMPLE].join('')],
+  ['AWS secret key', ['aws_secret_access_key', SAMPLE].join(' = ')],
+  ['Slack app token', ['xapp', '1', SAMPLE].join('-')],
+  ['JWT', [`eyJ${SAMPLE}`, `eyJ${SAMPLE}`, SAMPLE].join('.')],
+  ['database URL password', `postgres://admin:${SAMPLE}@db.example.com/app`],
+  ['password assignment', ['DB_PASSWORD', `"${SAMPLE}"`].join('=')],
+  ['Basic credential', ['Authorization: Basic', SAMPLE].join(' ')],
+  ['private key', ['-----BEGIN', 'PRIVATE KEY-----'].join(' ')],
+  ['SendGrid key', ['SG', SAMPLE, SAMPLE].join('.')],
+  ['Linear key', ['lin_api', SAMPLE].join('_')],
+];
+
 describe('Delivery Checklist CLI service', () => {
   beforeEach(() => {
     review.result = undefined;
@@ -1061,28 +1080,33 @@ describe('Delivery Checklist CLI service', () => {
   );
 
   it.each([
-    ['secret', `token ghp_${'a'.repeat(36)}\n`, 'compatibility_sensitive_content'],
+    ...SAMPLE_SECRETS.map(
+      ([name, sample]) => [name, `${sample}\n`, 'compatibility_sensitive_content'] as const,
+    ),
     ['binary', Buffer.from([0, 1, 2, 3]), 'compatibility_diff_unavailable'],
-  ])('refuses a %s compatibility diff without egress', async (_name, change, expectedCode) => {
-    const { root, receipt } = await earlierProofFixture(change);
+  ] as const)(
+    'refuses a %s compatibility diff without egress',
+    async (_name, change, expectedCode) => {
+      const { root, receipt } = await earlierProofFixture(change);
 
-    const result = await publicHandler('ticket record-delivery-proof')({
-      cwd: root,
-      noInput: true,
-      offline: false,
-      operands: ['ABC123', 'item-4', 'proof'],
-      options: {
-        receipt,
-        compatibleReason: 'The later commit is unrelated.',
-        confirmEgress: true,
-      },
-    });
+      const result = await publicHandler('ticket record-delivery-proof')({
+        cwd: root,
+        noInput: true,
+        offline: false,
+        operands: ['ABC123', 'item-4', 'proof'],
+        options: {
+          receipt,
+          compatibleReason: 'The later commit is unrelated.',
+          confirmEgress: true,
+        },
+      });
 
-    expect(result).toMatchObject({
-      state: 'action_required',
-      findings: [{ code: expectedCode }],
-      effects: { network: [] },
-    });
-    expect(review.starts).toEqual([]);
-  });
+      expect(result).toMatchObject({
+        state: 'action_required',
+        findings: [{ code: expectedCode }],
+        effects: { network: [] },
+      });
+      expect(review.starts).toEqual([]);
+    },
+  );
 });
