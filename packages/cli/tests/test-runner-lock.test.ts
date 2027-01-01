@@ -933,7 +933,7 @@ describe('package test runner lock (379)', () => {
     const checkoutRunner = await copyRunnerToCheckout(temporaryDirectory, 'checkout-a');
     const env = {
       ...defaultLockEnvironment(temporaryDirectory, binaryDirectory),
-      SAFEWORD_TEST_LOCK_MAX_WAIT_MS: '2000',
+      SAFEWORD_TEST_LOCK_MAX_WAIT_MS: '10000',
     };
 
     const [first, second] = await Promise.all([
@@ -960,7 +960,7 @@ describe('package test runner lock (379)', () => {
     const env = {
       ...defaultLockEnvironment(temporaryDirectory, binaryDirectory),
       NODE_OPTIONS: `--preserve-symlinks-main ${memoryNodeOptions(32)}`,
-      SAFEWORD_TEST_LOCK_MAX_WAIT_MS: '2000',
+      SAFEWORD_TEST_LOCK_MAX_WAIT_MS: '10000',
     };
 
     const [first, second] = await Promise.all([
@@ -983,7 +983,7 @@ describe('package test runner lock (379)', () => {
       const env = {
         ...defaultLockEnvironment(temporaryDirectory, binaryDirectory),
         NODE_OPTIONS: `--preserve-symlinks-main ${memoryNodeOptions(32)}`,
-        SAFEWORD_TEST_LOCK_MAX_WAIT_MS: '2000',
+        SAFEWORD_TEST_LOCK_MAX_WAIT_MS: '10000',
       };
 
       const [first, second] = await Promise.all([

@@ -2,14 +2,14 @@
 id: QJB3C3
 slug: let-worktrees-run-tests-in-parallel
 type: task
-phase: verify
+phase: done
 scope: The default package test lock in run-vitest-with-build-lock.mjs is keyed by checkout root, so runs in one checkout still serialize (shared dist/ build and package snapshot) while runs in different checkouts or worktrees proceed independently on machines with at least 16 GB of memory. Smaller machines keep one shared lock.
 out_of_scope: Vitest worker counts, suite partitioning, the lock wait cap, the transition/recovery protocol, and the pre-push hook's own test selection.
 done_when: Two default runs in different checkout roots overlap without waiting on machines with at least 16 GB, and take turns on smaller ones; two runs in the same checkout still serialize; SAFEWORD_TEST_LOCK_DIR still overrides the path (and can force a shared lock); stale and abandoned default-path locks are still reaped; a regression test failed before the fix.
 issue: '#28'
-status: in_progress
+status: done
 created: 2026-12-22T15:27:09.498Z
-last_modified: 2026-12-26T01:10:00.000Z
+last_modified: 2027-01-01T22:00:00.000Z
 ---
 
 # Let sessions in different worktrees run package tests in parallel
@@ -38,5 +38,5 @@ Machines under 16 GB keep the shared machine-wide lock. One full suite peaked at
 - 2026-12-26T01:00:00Z Ported onto this repository's main. RED 6312a4cb64: the zero-wait run in a second
   checkout exits 75 (lock busy) while the helper still returns the machine-wide path. GREEN f732aee281:
   per-checkout key; lock suite 57 passed, 1 skipped.
-- 2027-01-01T21:20:00Z Review fixes: kept the shared lock under 16 GB, and gave three test files per-process
+- 2027-01-01T21:20:00Z Review fixes: kept the shared lock under 16 GB, and gave five test suites per-process
   names for the `/tmp` files that the old lock had kept apart.
