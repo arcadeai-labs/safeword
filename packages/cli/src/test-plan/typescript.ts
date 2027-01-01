@@ -144,20 +144,26 @@ export function affectedTypechecks(cwd: string, files: string[]) {
 export function checkAffectedProjects(
   cwd: string,
   { projects, uncovered }: ReturnType<typeof affectedTypechecks>,
-): string {
+): { checked: string[]; failures: string[] } {
+  const failures: string[] = [];
   if (uncovered.length > 0)
-    throw new Error(
-      `No tsconfig covers ${uncovered[0]}. Configure the affected project before verifying.`,
-    );
+    failures.push(`No tsconfig covers ${uncovered.join(', ')}. Check the project configuration.`);
+  // Keep checking independent projects within one budget. A dirty sibling
+  // can fail before the compiler reaches the caller affected by this edit.
   const deadline = Date.now() + TYPECHECK_BUDGET_MS;
   const checked: string[] = [];
   for (const [config, inputs] of projects) {
     const label = toRepoRelativePath(cwd, config);
     const compiler = findTscBin(cwd, config);
-    if (!compiler)
-      throw new Error(`No local TypeScript compiler for ${label}. Install project dependencies.`);
+    if (!compiler) {
+      failures.push(`No local TypeScript compiler for ${label}. Install project dependencies.`);
+      continue;
+    }
     const remaining = deadline - Date.now();
-    if (remaining <= 0) throw new Error(`Typecheck timed out before checking ${label}.`);
+    if (remaining <= 0) {
+      failures.push(`Typecheck timed out before checking ${label}.`);
+      continue;
+    }
     const result = spawnSync(
       'node',
       ['--input-type=commonjs', '-e', CHECK_IN_MEMORY, compiler, config],
@@ -171,9 +177,10 @@ export function checkAffectedProjects(
     );
     if (result.status !== 0) {
       const detail = result.error?.message ?? (result.stdout + result.stderr).trim();
-      throw new Error(`Typecheck failed for ${label}. ${detail}`);
+      failures.push(`Typecheck failed for ${label}. ${detail}`);
+      continue;
     }
-    checked.push(label);
+    checked.push(`Typechecked ${label}`);
   }
-  return checked.map(label => `Typechecked ${label}`).join('\n');
+  return { checked, failures };
 }

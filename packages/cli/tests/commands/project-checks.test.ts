@@ -156,6 +156,45 @@ describe('project evidence commands', () => {
     expect(done().ok).toBe(false);
   });
 
+  it('reports a broken caller even when a dirty sibling fails first', () => {
+    const { commit, done } = evidenceFixture();
+    const { writeJson } = setupTypeScript();
+    const config = { compilerOptions: { strict: true, skipLibCheck: true }, include: ['src'] };
+    writeJson('tsconfig.json', config);
+    writeJson('other/tsconfig.json', config);
+    writeTestFile(cwd, 'other/src/count.ts', 'export const count: number = 1;');
+    writeTestFile(cwd, 'src/api.ts', 'export const nameOf = (): string => "Ada";');
+    writeTestFile(cwd, 'src/caller.ts', 'import {nameOf} from "./api"; nameOf().length;');
+    commit();
+    writeTestFile(cwd, 'other/src/count.ts', 'export const count: number = "bad";');
+    writeTestFile(cwd, 'src/api.ts', 'export const nameOf = (): string | null => null;');
+
+    const result = invoke('verify');
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain('TS2322');
+    expect(result.stdout).toContain('TS2531');
+    expect(done().ok).toBe(false);
+  });
+
+  it('preserves a failed script and still reports covered and uncovered changes', () => {
+    const { commit } = evidenceFixture();
+    const { writeJson } = setupTypeScript();
+    writeJson('package.json', {
+      name: 'fixture',
+      scripts: { typecheck: 'echo script-failed >&2 && exit 4' },
+    });
+    writeJson('app/tsconfig.json', { compilerOptions: { skipLibCheck: true } });
+    commit();
+    writeTestFile(cwd, 'orphan.ts', 'export const a = 1;');
+    writeTestFile(cwd, 'app/value.ts', 'export const value: number = "bad";');
+
+    const result = invoke('verify');
+    expect(result.status).toBe(4);
+    expect(result.stdout).toContain('script-failed');
+    expect(result.stdout).toContain('orphan.ts');
+    expect(result.stdout).toContain('TS2322');
+  });
+
   it('does not credit an excluded file or a disabled compiler with a passing typecheck', () => {
     const { commit, git, ready } = evidenceFixture();
     const { writeJson } = setupTypeScript();
