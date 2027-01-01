@@ -5,11 +5,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   cursorConversationStashPath,
   cursorEditedMarkerPath,
+  cursorEditedMarkerReadPath,
   cursorProjectStashPath,
+  cursorSessionStashReadPaths,
   cursorShellCwdStashPath,
   cursorStateKey,
   cursorTranscriptStashPath,
   readCursorShellCwd,
+  recordCursorEdit,
   stashCursorShellCwd,
   stashCursorTranscript,
 } from '../../templates/hooks/lib/cursor-state.js';
@@ -37,15 +40,15 @@ describe('cursor /tmp state keying (RTSK9C / #624)', () => {
 
     // The edited marker and transcript stash must share the key so a writer and
     // reader of the same file can never drift.
-    expect(cursorEditedMarkerPath(input)).toBe(`/tmp/safeword-cursor-edited-${key}`);
-    expect(cursorTranscriptStashPath(input)).toBe(`/tmp/safeword-cursor-transcript-${key}`);
-    expect(cursorConversationStashPath(input)).toBe(`/tmp/safeword-cursor-conversation-${key}`);
-    expect(cursorProjectStashPath(input)).toBe(`/tmp/safeword-cursor-project-${key}`);
-    expect(key).toBe(`cursor-${CONVERSATION_ID}`);
+    expect(cursorEditedMarkerPath(input)).toBe(`/tmp/safeword-grok-edited-${key}`);
+    expect(cursorTranscriptStashPath(input)).toBe(`/tmp/safeword-grok-transcript-${key}`);
+    expect(cursorConversationStashPath(input)).toBe(`/tmp/safeword-grok-conversation-${key}`);
+    expect(cursorProjectStashPath(input)).toBe(`/tmp/safeword-grok-project-${key}`);
+    expect(key).toBe(`grok-${CONVERSATION_ID}`);
   });
 
   it('falls back to a stable default key when no conversation id is present', () => {
-    expect(cursorStateKey({ transcript_path: '/x.jsonl' })).toBe('cursor-default');
+    expect(cursorStateKey({ transcript_path: '/x.jsonl' })).toBe('grok-default');
   });
 });
 
@@ -112,5 +115,52 @@ describe('stashCursorShellCwd (#5392)', () => {
     stashCursorShellCwd({ ...input, ...next });
 
     expect(readCursorShellCwd(input)).toBeUndefined();
+  });
+});
+
+describe('state written before the Grok rename', () => {
+  const input = { conversation_id: CONVERSATION_ID };
+  const legacy = (kind: string) => `/tmp/safeword-cursor-${kind}-cursor-${CONVERSATION_ID}`;
+  const kinds = ['edited', 'shell-cwd', 'transcript', 'conversation', 'project'];
+
+  afterEach(() => {
+    for (const kind of kinds) rmSync(legacy(kind), { force: true });
+    rmSync(cursorEditedMarkerPath(input), { force: true });
+  });
+
+  it('reads an in-flight edit marker and shell cwd', () => {
+    writeFileSync(legacy('edited'), '{}');
+    writeFileSync(legacy('shell-cwd'), '/repo/worktree');
+
+    expect(cursorEditedMarkerReadPath(input)).toBe(legacy('edited'));
+    expect(readCursorShellCwd(input)).toBe('/repo/worktree');
+  });
+
+  it('retires in-flight state once a current hook writes', () => {
+    writeFileSync(legacy('edited'), '{}');
+    writeFileSync(legacy('shell-cwd'), '/repo/worktree');
+
+    recordCursorEdit(input);
+    stashCursorShellCwd(input);
+
+    expect(cursorEditedMarkerReadPath(input)).toBe(cursorEditedMarkerPath(input));
+    expect(existsSync(legacy('edited'))).toBe(false);
+    expect(readCursorShellCwd(input)).toBeUndefined();
+  });
+
+  it('reads the session stashes from one generation', () => {
+    writeFileSync(legacy('transcript'), '/old.jsonl');
+    expect(cursorSessionStashReadPaths(input)).toEqual({
+      transcript: legacy('transcript'),
+      conversation: legacy('conversation'),
+      project: legacy('project'),
+    });
+
+    stashCursorTranscript({ ...input, transcript_path: '/new.jsonl' }, '/repo');
+    expect(cursorSessionStashReadPaths(input)).toEqual({
+      transcript: STASH_PATH,
+      conversation: IDENTITY_PATH,
+      project: PROJECT_PATH,
+    });
   });
 });

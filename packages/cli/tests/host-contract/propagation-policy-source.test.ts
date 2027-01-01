@@ -77,7 +77,7 @@ it('refreshes one canonical verification rule into an installed typed gate and p
         readFileSync(nodePath.join(workspace, '.cursor/hooks.json'), 'utf8'),
       );
       const binding = manifest.hooks.preToolUse.find((row: { command: string }) =>
-        row.command.includes('/cursor/pre-tool-quality.ts'),
+        row.command.includes('/grok/pre-tool-quality.ts'),
       );
       expect(binding, 'INSTALLED_POLICY_BINDING_MISSING').toBeDefined();
       const result = spawnSync('sh', ['-c', binding.command], {

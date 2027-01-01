@@ -6,9 +6,10 @@ import { existsSync } from 'node:fs';
 
 import { recordCursorEdit, stashCursorTranscript } from '../lib/cursor-state.ts';
 import { lintFile } from '../lib/lint.ts';
+import { cursorPluginRuntime } from '../lib/run-identity.ts';
 import { installCrashCapture } from '../lib/self-report.ts';
 
-installCrashCapture('cursor-after-file-edit', undefined, 'cursor');
+installCrashCapture('cursor-after-file-edit', undefined, cursorPluginRuntime());
 
 interface CursorInput {
   workspace_roots?: string[];

@@ -28,7 +28,7 @@ type Host = (typeof HOSTS)[number];
 const HOOK_DIRECTORIES: Record<Host, string> = {
   claude: HOOKS,
   codex: nodePath.join(HOOKS, 'codex'),
-  cursor: nodePath.join(HOOKS, 'cursor'),
+  cursor: nodePath.join(HOOKS, 'grok'),
 };
 
 const ticket = (phase: string): string =>

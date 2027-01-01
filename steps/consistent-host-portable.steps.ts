@@ -39,7 +39,7 @@ Given(
         assert.ok(parameters.cursorCli);
         const instance = new CursorCliCatalogueActor(parameters.cursorCli);
         this.portableCatalogue = instance;
-        assert.equal(version, hostReleases.cursorCli.version);
+        assert.equal(version, hostReleases.grokCli.version);
         await instance.prepare(host, version, runtime);
       } else {
         assert.equal(parameters.portableRuntime, 'IDE');
@@ -48,7 +48,7 @@ Given(
           JSON.parse(readFileSync(parameters.cursorFixtureFile, 'utf8')),
         );
         this.portableCatalogue = instance;
-        assert.equal(version, hostReleases.cursorIde.version);
+        assert.equal(version, hostReleases.grokIde.version);
         await instance.prepare(host, version, runtime, 'portable');
       }
       return;

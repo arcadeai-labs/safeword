@@ -17,7 +17,7 @@ let decision: { permission: string; user_message?: string };
 if (disposition === 'shared') {
   const adapter = nodePath.resolve(
     import.meta.dirname,
-    '../../../templates/hooks/cursor/before-shell-execution.ts',
+    '../../../templates/hooks/grok/before-shell-execution.ts',
   );
   const result = spawnSync('bun', [adapter], {
     cwd: workspace,

@@ -81,7 +81,7 @@ it.each(['portable', 'project-hooks'])(
           generation_id: `generation-${turn}`,
           session_id: `session-${turn}`,
           tool_use_id: `tool-${turn}`,
-          cursor_version: hostReleases.cursorIde.version,
+          cursor_version: hostReleases.grokIde.version,
           workspace_roots: [this.workspace],
         };
         const invoke = (event: string, extra: object) => {
@@ -123,7 +123,7 @@ it.each(['portable', 'project-hooks'])(
         { ...inputs, sourcePackage: createPropagationSource(root, inputs) },
       );
       await expect(
-        actor.prepare('Grok Build', hostReleases.cursorIde.version, 'IDE', delivery),
+        actor.prepare('Grok Build', hostReleases.grokIde.version, 'IDE', delivery),
       ).rejects.toThrow('SOURCE_READY');
       const captured = captureNativePropagationActor(
         retainNativeResourceActor(actor),
@@ -165,7 +165,7 @@ it.each(['portable', 'project-hooks'])(
         action: action.words.slice(1),
         stop: stop.words.slice(1),
         workspace: actor.workspace,
-        version: hostReleases.cursorIde.version,
+        version: hostReleases.grokIde.version,
         file: action.input.tool_input.file_path,
         content: action.input.tool_input.content,
       };
