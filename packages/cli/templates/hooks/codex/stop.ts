@@ -290,9 +290,9 @@ async function main(): Promise<string> {
   // An owed done gate is a hard gate, like stop-quality.ts's: the continuation
   // loop guard must not let a failed gate, or a later owed one, slip through.
   const runIdentity = resolveRunIdentity(input, { runtime: 'codex' });
-  const hadTurnEdit =
-    runIdentity.sessionKey !== null &&
-    readSessionState(projectDirectory, runIdentity)?.editedSinceLastStop === true;
+  const session =
+    runIdentity.sessionKey === null ? null : readSessionState(projectDirectory, runIdentity);
+  const hadTurnEdit = session?.editedSinceLastStop === true;
   if (hadTurnEdit) {
     updateSessionState(projectDirectory, runIdentity, state => {
       delete state.editedSinceLastStop;
@@ -328,7 +328,15 @@ async function main(): Promise<string> {
       projectDirectory,
       changedFiles: changedFilesSinceHead(projectDirectory),
       phase: ticket?.phase,
+      previousFailures: session.lastTypecheckFailures,
     });
+    if (typecheckAdvice.failureKeys.length || session.lastTypecheckFailures) {
+      updateSessionState(projectDirectory, runIdentity, state => {
+        if (typecheckAdvice.failureKeys.length)
+          state.lastTypecheckFailures = typecheckAdvice.failureKeys;
+        else delete state.lastTypecheckFailures;
+      });
+    }
     if (typecheckAdvice.advice !== null) {
       return JSON.stringify({
         decision: 'block',

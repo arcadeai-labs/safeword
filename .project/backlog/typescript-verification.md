@@ -19,8 +19,9 @@ found a reason to keep the defaults in both session states. Removing advice
 left an indirect caller broken in five of six trials. The
 [follow-up experiment](../../experiments/harbor/typescript-relevance-scorecard.md)
 kept all six warnings while suppressing 12 unrelated interruptions when
-a prior compiler result was available. Prefer reusing evidence from an
-earlier Stop in the same session. Without it, keep the first warning.
+a prior compiler result was available. The branch now reuses the previous
+Stop in the same session on Claude and Codex. Both still compile each
+affected project and show the first warning. Only unchanged repeats go quiet.
 
 An agent can pause mid-refactor, explain a failure or ask a question without
 waiting for the compiler or receiving a forced continuation for type errors.

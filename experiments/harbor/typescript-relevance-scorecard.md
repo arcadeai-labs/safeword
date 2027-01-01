@@ -5,10 +5,23 @@ unrelated follow-ups and retained all six warnings that rescued an indirect
 caller. That result relied on a prior compiler observation. Obtaining one
 before each session added 30 compiler runs to 18 small tasks.
 
-Prefer testing reuse of an earlier Stop in the same session. Show the first
-failure, keep it visible in verification, and suppress only a repeated
-interruption when the failing project is unchanged. The first interruption
-remains when there is no prior observation. No shipped hook changed.
+The branch now reuses the previous Stop in the same session. Claude and
+Codex still show the first failure. They skip a repeat only when the config,
+compiler output and incremental build file all match. If the build file is
+missing or empty, the warning stays visible. Verification runs independently.
+
+## Same-session check
+
+We [replayed 18 saved edits on each host](typescript-repeat-replay.csv).
+Each sequence began with an earlier edit that exposed the dirty sibling,
+then applied the saved edit, then repeated it unchanged. All 36 sequences
+showed the sibling error once. The second Stop stayed quiet in the 24 direct
+cases and reported the broken caller in all 12 indirect cases. The third
+Stop stayed quiet in every case. Both projects compiled on every turn,
+for 216 checks with no extra baseline runs.
+
+These were hook replays. They measure repeat warnings, not how often
+live agents encounter them or how much time users save.
 
 ## Replay and fresh trials
 

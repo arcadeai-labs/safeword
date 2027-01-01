@@ -184,6 +184,8 @@ export interface QualityState {
    * without scanning large JSONL transcripts.
    */
   editedSinceLastStop?: boolean;
+  /** Last Stop's failing projects, for advice only. Never evidence of a passing check. */
+  lastTypecheckFailures?: string[];
   /**
    * Fingerprint of the steady-state prompt reminder last emitted for this session.
    * Suppresses repeating unchanged prompt guidance every turn while phase, TDD

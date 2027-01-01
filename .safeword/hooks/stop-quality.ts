@@ -218,9 +218,11 @@ const ticketInfo = getCurrentTicketInfo(stateIdentity);
 const currentPhase = ticketInfo.phase;
 const sessionState = readSessionState(projectDir, stateIdentity);
 const hadTurnEdit = sessionState?.editedSinceLastStop === true;
-function consumeEdit(): void {
+function consumeEdit(failures: string[] = []): void {
   updateSessionState(projectDir, stateIdentity, state => {
     delete state.editedSinceLastStop;
+    if (failures.length) state.lastTypecheckFailures = failures;
+    else delete state.lastTypecheckFailures;
   });
 }
 
@@ -444,8 +446,9 @@ const typecheckAdvice = evaluateImplementStopTypecheck({
   projectDirectory: projectDir,
   changedFiles: changedFilesSinceHead(projectDir),
   phase: currentPhase,
+  previousFailures: sessionState.lastTypecheckFailures,
 });
-consumeEdit();
+consumeEdit(typecheckAdvice.failureKeys);
 if (typecheckAdvice.advice !== null) {
   softBlock(
     `TypeScript errors reported by the configs covering your changes — advisory, not a block (fix now, or stop and address later). Some may sit in files you did not touch. The done gate still requires a clean typecheck.\n\n${typecheckAdvice.advice}`,
