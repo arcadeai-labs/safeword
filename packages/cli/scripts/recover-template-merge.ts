@@ -6,6 +6,7 @@ import path from 'node:path';
 
 import {
   isTemplateDigestInput,
+  LIFECYCLE_CONTRACT,
   lifecycleFixtureTemplatesDigest,
 } from './lib/lifecycle-fixtures.js';
 import { mergedManifest, verifyReport } from './lib/merge-lifecycle.js';
@@ -86,7 +87,7 @@ function verifyLifecycle() {
       [
         'run',
         'test',
-        'tests/lifecycle/origin-main-contract.test.ts',
+        LIFECYCLE_CONTRACT,
         '--reporter=default',
         '--reporter=json',
         `--outputFile.json=${report}`,

@@ -82,7 +82,7 @@ export function changedLifecycleResults(
     .toSorted((left, right) => left.localeCompare(right));
 }
 
-const LIFECYCLE_CONTRACT = 'tests/lifecycle/origin-main-contract.test.ts';
+export const LIFECYCLE_CONTRACT = 'tests/lifecycle/origin-main-contract.test.ts';
 
 export interface LifecycleFixtureFailure {
   readonly surface: string;
