@@ -7,7 +7,7 @@ import os
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from intake.run import HOSTS, ComparisonSnapshot, write_json
 
@@ -105,6 +105,21 @@ class ComparisonFixtureTest(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "Unknown eval task"):
             materialize_task(four_host_snapshot(), self.root / "missing", "not-a-task")
+
+    def test_codex_only_dockerfile_still_receives_the_other_host_cli_pins(self) -> None:
+        from comparison.run import inject_host_clis
+
+        docker = inject_host_clis(
+            "FROM node:22-bookworm\n"
+            "RUN npm install -g @openai/codex@0.171.0\n"
+            "WORKDIR /app\n"
+        )
+        self.assertIn("ARG CLAUDE_VERSION", docker)
+        self.assertIn("ARG CODEX_VERSION", docker)
+        self.assertIn("ARG AGY_VERSION", docker)
+        self.assertIn("ARG GROK_VERSION", docker)
+        self.assertIn("@anthropic-ai/claude-code@", docker)
+        self.assertIn("@openai/codex@", docker)
 
 
 class ComparisonLaunchTest(unittest.TestCase):
@@ -221,6 +236,65 @@ class ComparisonAgentArmTest(unittest.TestCase):
     def test_claude_on_off_uses_the_cheap_author_default(self) -> None:
         agent = self.agent("claude", "baseline")
         self.assertEqual(agent.expected, "claude-haiku-5-5")
+
+
+class ComparisonBaselineSetupTest(unittest.IsolatedAsyncioTestCase):
+    async def test_baseline_setup_records_safeword_inactive(self) -> None:
+        from comparison.agent import ComparisonHostAgent
+
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        write_json(root / "comparison.json", four_host_snapshot())
+        env = {
+            "ASSESS_HOST": "codex",
+            "INTAKE_RUN": str(root),
+            "ASSESS_RELAY": str(root / "relay"),
+            "CLAUDE_CODE_OAUTH_TOKEN": "test",
+            "SAFEWORD_EVAL_ARM": "baseline",
+            "SAFEWORD_EVAL_CODEX_REVIEW_AUTH": str(root / "codex-auth.json"),
+        }
+        (root / "codex-auth.json").write_text("{}")
+        recorded: dict[str, object] = {}
+
+        async def checked(_environment: object, command: str) -> str:
+            if command == "git rev-parse --show-toplevel":
+                return "/app"
+            if command == "git rev-parse HEAD":
+                return "abc123"
+            if command.endswith(" --version"):
+                versions = four_host_snapshot()["versions"]
+                for provider, version in versions.items():
+                    if command.startswith(
+                        {
+                            "claude": "claude",
+                            "codex": "codex",
+                            "antigravity": "agy",
+                            "grok": "grok",
+                        }[provider]
+                    ):
+                        return f"{provider} {version}"
+                return command
+            if command.startswith("command -v "):
+                raise RuntimeError("missing")
+            return "ok"
+
+        async def record(
+            _environment: object, name: str, details: dict[str, object]
+        ) -> None:
+            recorded[name] = details
+
+        with patch.dict(os.environ, env):
+            agent = ComparisonHostAgent(logs_dir=root)
+            agent.checked = checked  # type: ignore[method-assign]
+            agent.record = record  # type: ignore[method-assign]
+            environment = AsyncMock()
+            await agent.setup(environment)
+
+        evidence = recorded["setup-evidence.json"]
+        self.assertEqual(evidence["arm"], "baseline")
+        self.assertEqual(evidence["safeword"], "inactive")
+        self.assertEqual(evidence["status"], "ready")
 
 
 class ComparisonCliTest(unittest.TestCase):

@@ -81,8 +81,16 @@ def inject_host_clis(text: str) -> str:
         if marker not in text:
             raise ValueError("Proof-base comparison task must set WORKDIR /app")
         return text.replace(marker, marker + install, 1)
-    if "@openai/codex@" in text:
+    if (
+        "@anthropic-ai/claude-code@" in text
+        and "@openai/codex@" in text
+        and "ARG GROK_VERSION" in text
+        and "ARG AGY_VERSION" in text
+    ):
         return text
+    marker = "WORKDIR /app\n"
+    if marker in text:
+        return text.replace(marker, marker + install, 1)
     raise ValueError("Comparison task Dockerfile has no known CLI install step")
 
 

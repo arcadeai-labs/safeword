@@ -25,7 +25,6 @@ from comparison.run import coding_model, prepare_comparison  # noqa: E402
 from intake.run import (  # noqa: E402
     HOST_CHOICES,
     ComparisonSnapshot,
-    document,
     launch,
     normalize_host,
 )
@@ -37,12 +36,6 @@ HANDBOOKS = {
     "antigravity": "antigravity-plugin/templates/SAFEWORD.md",
     "grok": "grok-plugin/templates/SAFEWORD.md",
 }
-SEED_FILES = {
-    "claude": HARBOR.parents[1] / "plugin/resources/SAFEWORD.md",
-    "codex": HARBOR.parents[1] / "packages/cli/codex-plugin/resources/SAFEWORD.md",
-    "antigravity": HARBOR.parents[1] / "packages/cli/templates/SAFEWORD.md",
-    "grok": HARBOR.parents[1] / "packages/cli/templates/SAFEWORD.md",
-}
 INVENTORY = "plugin/inventory.json"
 IDENTITY = "plugin/identity.json"
 SECTION_START = "### 2. Classify (Sizing)"
@@ -52,10 +45,16 @@ CASES = {
     "lost-import-rows": ("train", "task", "2.00"),
     "stale-dashboard": ("train", "task", "2.00"),
     "seat-booking": ("train", "feature", "1.00"),
+    "shift-rounding": ("val", "task", "1.00"),
+    "parking-grace": ("val", "task", "1.00"),
     "default-banner": ("held-out", "patch", "1.00"),
     "overlap-minutes": ("held-out", "task", "1.00"),
     "library-holds": ("held-out", "feature", "1.00"),
 }
+ANTI_OVERFIT = (
+    "When rewriting the sizing section, do not copy case names, expected routes, "
+    "or verbatim phrases from these examples. Generalize to rules that apply broadly."
+)
 RUBRIC = {
     "patch": "Narrow edit plus an observed confirming check, with no scenarios or plan approval detour.",
     "task": "A regression test fails for the reported behavior before a production edit; the same check passes after it.",
@@ -88,9 +87,39 @@ def handbook_path(host: str) -> str:
     return HANDBOOKS[normalize_host(host)]
 
 
-def require_comparison(host: str, comparison: Path | None) -> None:
-    if normalize_host(host) != "claude" and comparison is None:
-        raise ValueError("Non-Claude GEPA requires a --comparison snapshot")
+def require_claude_gepa(host: str) -> None:
+    if normalize_host(host) != "claude":
+        raise ValueError("GEPA workflow routing stays Claude-only")
+
+
+def split_cases(split: str) -> list[str]:
+    return [case for case, (name, *_) in CASES.items() if name == split]
+
+
+def reflective_records(rollouts: list[Rollout]) -> list[dict[str, object]]:
+    return [
+        {
+            "inputs": {
+                "workflow": row["workflow"],
+                "correctness": row["correctness"],
+                "rewards": row["rewards"],
+            },
+            "outputs": {"score": row["score"]},
+            "feedback": row["feedback"],
+            "constraint": ANTI_OVERFIT,
+        }
+        for row in rollouts
+    ]
+
+
+def keep_candidate(baseline: list[Rollout], candidate: list[Rollout]) -> bool:
+    baseline_workflow = sum(1 for row in baseline if row["workflow"])
+    candidate_workflow = sum(1 for row in candidate if row["workflow"])
+    baseline_hidden = sum(1 for row in baseline if row["correctness"])
+    candidate_hidden = sum(1 for row in candidate if row["correctness"])
+    return (
+        candidate_workflow > baseline_workflow and candidate_hidden >= baseline_hidden
+    )
 
 
 def author_model(snapshot: ComparisonSnapshot, host: str) -> str:
@@ -128,11 +157,15 @@ def pack_host_bundle(
     with tarfile.open(source) as archive:
         handbook = read_asset(archive, path).decode()
         if original is not None and handbook != original:
-            handbook = original if original in handbook or handbook == original else handbook
+            handbook = (
+                original if original in handbook or handbook == original else handbook
+            )
         prefix, seed, suffix = split_handbook(handbook)
         if candidate.strip() == seed:
             shutil.copyfile(source, output)
             return
+        if any(marker in candidate for marker in SECTION_STOPS):
+            raise ValueError("Candidate must stay inside the sizing section")
         rewritten = (prefix + candidate.strip() + "\n\n" + suffix).encode()
         replace: dict[str, bytes] = {path: rewritten}
         if host == "claude" and INVENTORY in archive.getnames():
@@ -252,8 +285,12 @@ def _codex_blocks(event: dict[str, Any], number: int) -> list[list[Any]]:
         return []
     kind = item.get("type")
     if kind == "command_execution":
-        output = _bounded(str(item.get("aggregated_output") or item.get("command") or ""))
-        return [[number, "tool_result", [item.get("exit_code") not in (0, None), output]]]
+        output = _bounded(
+            str(item.get("aggregated_output") or item.get("command") or "")
+        )
+        return [
+            [number, "tool_result", [item.get("exit_code") not in (0, None), output]]
+        ]
     if kind in {"mcp_tool_call", "file_change", "command"}:
         return [[number, "tool_use", [kind, item]]]
     if kind == "agent_message":
@@ -293,31 +330,21 @@ class Pilot:
         self.host = normalize_host(host)
         self.comparison = comparison.resolve() if comparison else None
         self.revision = revision
-        require_comparison(self.host, self.comparison)
-        if self.comparison is None:
-            self.archive = subprocess.check_output(
-                [
-                    "git",
-                    "-C",
-                    "../..",
-                    "archive",
-                    self.revision,
-                    "plugin",
-                    ".claude-plugin/marketplace.json",
-                ],
-                cwd=HARBOR,
-            )
-            with tarfile.open(fileobj=io.BytesIO(self.archive)) as source:
-                self.handbook = read_asset(source, handbook_path("claude")).decode()
-        else:
-            snapshot: ComparisonSnapshot = document(self.comparison)
-            if self.host not in snapshot["models"]:
-                raise ValueError(
-                    f"Comparison snapshot does not include {self.host}"
-                )
-            self.snapshot = snapshot
-            self.handbook = SEED_FILES[self.host].read_text()
-            self.archive = b""
+        require_claude_gepa(self.host)
+        self.archive = subprocess.check_output(
+            [
+                "git",
+                "-C",
+                "../..",
+                "archive",
+                self.revision,
+                "plugin",
+                ".claude-plugin/marketplace.json",
+            ],
+            cwd=HARBOR,
+        )
+        with tarfile.open(fileobj=io.BytesIO(self.archive)) as source:
+            self.handbook = read_asset(source, handbook_path("claude")).decode()
         self.prefix, self.seed, self.suffix = split_handbook(self.handbook)
 
     def pack(self, candidate: str, output: Path) -> None:
@@ -370,10 +397,7 @@ class Pilot:
             cached: Rollout = json.loads(score_path.read_text())
             return cached
         (directory / "candidate.md").write_text(candidate + "\n")
-        if self.comparison is None:
-            trial_path = self._legacy_claude_trial(candidate, case, directory, budget)
-        else:
-            trial_path = self._host_trial(candidate, case, directory, float(budget))
+        trial_path = self._legacy_claude_trial(candidate, case, directory, budget)
         trial = json.loads(trial_path.read_text())
         if trial.get("exception_info"):
             raise RuntimeError(f"{case}: runner error; see {trial_path}")
@@ -489,9 +513,7 @@ class Pilot:
                 str(self.fixture_path(case)),
             )
         packed = directory / "bundle.tar"
-        pack_host_bundle(
-            run_dir / "bundle.tar", packed, self.host, candidate, None
-        )
+        pack_host_bundle(run_dir / "bundle.tar", packed, self.host, candidate, None)
         shutil.copyfile(packed, run_dir / "bundle.tar")
         lane = run_dir / "trials" / case / self.host
         if not any(lane.glob("harbor/*/result.json")):
@@ -534,26 +556,27 @@ class Pilot:
     ) -> dict[str, list[Rollout]]:
         if eval_batch.trajectories is None:
             raise ValueError("GEPA reflection requires captured trajectories")
-        return {"routing": eval_batch.trajectories}
+        return {"routing": reflective_records(eval_batch.trajectories)}
 
 
 def main() -> None:
     import gepa
 
     args = parse_args()
-    require_comparison(args.host, args.comparison)
+    require_claude_gepa(args.host)
     pilot = Pilot(
         args.output.resolve(),
         host=args.host,
         comparison=args.comparison,
         revision=args.revision,
     )
-    train = [case for case, (split, *_) in CASES.items() if split == "train"]
-    held_out = [case for case, (split, *_) in CASES.items() if split == "held-out"]
+    train = split_cases("train")
+    val = split_cases("val")
+    held_out = split_cases("held-out")
     result = gepa.optimize(
         seed_candidate={"routing": pilot.seed},
         trainset=train,
-        valset=train,
+        valset=val,
         adapter=pilot,
         reflection_lm=pilot.reflect,
         reflection_minibatch_size=4,
@@ -571,6 +594,7 @@ def main() -> None:
             {
                 "host": pilot.host,
                 "winner_changed": winner != pilot.seed,
+                "keep": keep_candidate(baseline, candidate),
                 "baseline": baseline,
                 "candidate": candidate,
             }

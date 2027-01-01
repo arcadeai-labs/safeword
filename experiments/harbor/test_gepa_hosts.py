@@ -121,10 +121,14 @@ class GepaPackTest(unittest.TestCase):
         source.write_bytes(handbook_tar(FOUR_HOST_HANDBOOKS))
         output = self.root / "codex.tar"
         pack_host_bundle(source, output, "codex", CANDIDATE, HANDBOOK)
-        packed = read_tar_text(output, "packages/cli/codex-plugin/resources/SAFEWORD.md")
+        packed = read_tar_text(
+            output, "packages/cli/codex-plugin/resources/SAFEWORD.md"
+        )
         self.assertIn("CANDIDATE SIZING TEXT", packed)
         self.assertIn("Keep this suffix.", packed)
-        self.assertEqual(read_tar_text(output, "plugin/resources/SAFEWORD.md"), HANDBOOK)
+        self.assertEqual(
+            read_tar_text(output, "plugin/resources/SAFEWORD.md"), HANDBOOK
+        )
         self.assertEqual(
             read_tar_text(output, "grok-plugin/templates/SAFEWORD.md"),
             HANDBOOK,
@@ -149,11 +153,11 @@ class GepaPackTest(unittest.TestCase):
 
 
 class GepaLaunchTest(unittest.TestCase):
-    def test_non_claude_requires_a_comparison_snapshot(self) -> None:
-        from gepa_pilot import require_comparison
+    def test_non_claude_gepa_is_rejected(self) -> None:
+        from gepa_pilot import require_claude_gepa
 
-        with self.assertRaisesRegex(ValueError, "comparison"):
-            require_comparison("codex", None)
+        with self.assertRaisesRegex(ValueError, "Claude"):
+            require_claude_gepa("codex")
 
     def test_author_model_comes_from_the_host_coding_default(self) -> None:
         from gepa_pilot import author_model
@@ -198,6 +202,109 @@ class GepaLaunchTest(unittest.TestCase):
         self.assertEqual(captured["agent"], "comparison.agent:ComparisonHostAgent")
         self.assertEqual(captured["model"], "gpt-6.2-sol")
         self.assertEqual(captured["policy"], "seat-booking")
+
+
+class GepaProtocolTest(unittest.TestCase):
+    def test_validation_cases_are_not_the_training_cases(self) -> None:
+        from gepa_pilot import split_cases
+
+        train = split_cases("train")
+        val = split_cases("val")
+        held_out = split_cases("held-out")
+        self.assertEqual(
+            train,
+            ["obvious-label", "lost-import-rows", "stale-dashboard", "seat-booking"],
+        )
+        self.assertEqual(val, ["shift-rounding", "parking-grace"])
+        self.assertEqual(
+            held_out, ["default-banner", "overlap-minutes", "library-holds"]
+        )
+        self.assertTrue(set(train).isdisjoint(val))
+        self.assertTrue(set(val).isdisjoint(held_out))
+        self.assertTrue(set(train).isdisjoint(held_out))
+
+    def test_candidate_is_kept_only_when_held_out_workflow_improves(self) -> None:
+        from gepa_pilot import keep_candidate
+
+        baseline = [
+            {
+                "case": "default-banner",
+                "route": "patch",
+                "workflow": False,
+                "correctness": True,
+                "rewards": {"reward": 1.0},
+                "feedback": "No confirming check.",
+                "score": 0.5,
+                "cost": 0.1,
+            }
+        ]
+        improved = [{**baseline[0], "workflow": True, "score": 1.0}]
+        same = [{**baseline[0]}]
+        broken = [{**baseline[0], "workflow": True, "correctness": False, "score": 0.0}]
+        self.assertTrue(keep_candidate(baseline, improved))
+        self.assertFalse(keep_candidate(baseline, same))
+        self.assertFalse(keep_candidate(baseline, broken))
+
+    def test_reflection_omits_the_answer_key(self) -> None:
+        from gepa_pilot import reflective_records
+
+        records = reflective_records(
+            [
+                {
+                    "case": "seat-booking",
+                    "route": "feature",
+                    "workflow": False,
+                    "correctness": True,
+                    "rewards": {"reward": 1.0},
+                    "feedback": "Edited before writing scenarios.",
+                    "score": 0.5,
+                    "cost": 0.2,
+                }
+            ]
+        )
+        self.assertEqual(len(records), 1)
+        record = records[0]
+        self.assertNotIn("case", record)
+        self.assertNotIn("route", record)
+        self.assertEqual(record["feedback"], "Edited before writing scenarios.")
+        self.assertIn("do not copy", record["constraint"].lower())
+        self.assertNotIn("feature", json.dumps(record).lower())
+        self.assertNotIn("seat-booking", json.dumps(record))
+
+    def test_comparison_snapshot_does_not_change_the_claude_seed_source(self) -> None:
+        from gepa_pilot import Pilot
+
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        snapshot = root / "comparison.json"
+        write_json(snapshot, four_host_snapshot())
+        archive = handbook_tar({"plugin/resources/SAFEWORD.md": HANDBOOK})
+
+        with patch("gepa_pilot.subprocess.check_output", return_value=archive):
+            pilot = Pilot(
+                root / "run", host="claude", comparison=snapshot, revision="HEAD"
+            )
+
+        self.assertEqual(pilot.seed, "### 2. Classify (Sizing)\n\nSEED SIZING TEXT")
+        self.assertEqual(pilot.archive, archive)
+
+    def test_out_of_section_candidate_is_rejected(self) -> None:
+        from gepa_pilot import pack_host_bundle
+
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        source = root / "bundle.tar"
+        source.write_bytes(handbook_tar(FOUR_HOST_HANDBOOKS))
+        with self.assertRaisesRegex(ValueError, "sizing"):
+            pack_host_bundle(
+                source,
+                root / "claude.tar",
+                "claude",
+                CANDIDATE + "\n\n### 3. Verify\n\nRewritten verify section.",
+                HANDBOOK,
+            )
 
 
 class GepaTraceTest(unittest.TestCase):

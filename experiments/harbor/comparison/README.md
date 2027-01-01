@@ -2,7 +2,8 @@
 
 Run the same Harbor task twice on one host: Safeword inactive (`baseline`) and
 the current checkout installed (`checkout`). Both arms use the same model,
-effort, and dollar budget. Compare the finished patch, cost, and traces.
+effort, dollar budget, host auth, and CLI pins. Baseline setup evidence records
+that Safeword is inactive. Compare the finished patch, cost, and traces.
 
 `./compare.sh` remains the cheap Claude-only check. Use this runner for Claude,
 Codex, Antigravity (`agy`), and Grok Build (`grok` or `grok-build`).

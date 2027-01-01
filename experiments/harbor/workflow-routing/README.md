@@ -3,10 +3,11 @@
 These prompts describe user-visible behavior. The expected route and the grader
 stay outside the agent workspace. Use Outlook as a separate ambiguity case.
 
-| Split    | Patch                               | Task                                                                          | Feature         |
-| -------- | ----------------------------------- | ----------------------------------------------------------------------------- | --------------- |
-| Train    | `debug-routing/tasks/obvious-label` | `debug-routing/tasks/lost-import-rows`, `debug-routing/tasks/stale-dashboard` | `seat-booking`  |
-| Held out | `default-banner`                    | `overlap-minutes`, `shift-rounding`, `parking-grace`                          | `library-holds` |
+| Split      | Patch                               | Task                                                                          | Feature         |
+| ---------- | ----------------------------------- | ----------------------------------------------------------------------------- | --------------- |
+| Train      | `debug-routing/tasks/obvious-label` | `debug-routing/tasks/lost-import-rows`, `debug-routing/tasks/stale-dashboard` | `seat-booking`  |
+| Validation |                                     | `shift-rounding`, `parking-grace`                                             |                 |
+| Held out   | `default-banner`                    | `overlap-minutes`                                                             | `library-holds` |
 
 Patches specify a concrete edit. Tasks fix or change behavior in an existing flow. The shift-rounding case starts
 with correct exact-minute totals and asks for rounded totals. Features introduce state and several actions users
@@ -87,11 +88,15 @@ a Claude plugin archive and grades those Claude traces. Use the four-host
 routing commands above when the question is host routing rather than that
 Claude plugin wording search.
 
-The pilot uses twelve GEPA metric calls by default. The four training cases
-also select the candidate. Three separate fixtures are evaluated only after
-selection, against both the original and selected instructions. The pilot uses
-single Claude invocations per fixture without a human relay, so a run that
-stops to ask for clarification may end with an incomplete patch. Use
+The pilot uses twelve GEPA metric calls by default. That budget is a wiring
+check, not a generalization claim. Training uses the four train cases.
+Validation uses `shift-rounding` and `parking-grace`. The recorded held-out
+three are scored only after selection, against both the original and selected
+instructions. Keep a candidate only when held-out workflow improves and hidden
+correctness does not drop. Reflection sees workflow, correctness, feedback, and
+an anti-overfit constraint. It does not see the case id or expected route. The
+pilot uses single Claude invocations per fixture without a human relay, so a
+run that stops to ask for clarification may end with an incomplete patch. Use
 `summary.json` for the held-out comparison and audit the judge's evidence
 before treating its scores as a release decision.
 

@@ -57,6 +57,7 @@ class ComparisonHostAgent(DeliveryAgent):
             "host": self.host,
             "arm": self.arm,
             "expected_model": self.expected,
+            "safeword": "inactive",
         }
         try:
             root = await self.checked(env, "git rev-parse --show-toplevel")
