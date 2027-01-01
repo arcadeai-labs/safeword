@@ -204,7 +204,6 @@ The **BDD acceptance lane is universal**: every project gets cucumber-js wired (
 ```bash
 safeword project sync-config [--check]
 safeword project test-plan [dir] [--kind <kind>] [--format human|json|sh]
-safeword project public-retros off|on
 safeword project lint-gherkin [files...]
 safeword project pr-ready [pull] --cwd <delivery-worktree>
 
@@ -216,10 +215,10 @@ safeword ticket split <ticket-id> <plan-file>
 
 safeword review run <kind> <targets...> [--context <paths...>]
 
-safeword retro run
-safeword retro signals
-safeword retro-relay-retry [request-id]
-safeword retro-relay-discard <request-id> [--confirm]
+safeword retro record --type <bug|rough-edge|gap> --component <name>
+  --summary <text> [--evidence <text>]
+safeword retro list
+safeword retro clear
 ```
 
 `ticket split` applies an owner-approved split to a local feature ticket in
@@ -245,7 +244,7 @@ Ready API has no atomic expected-head precondition.
 `plan-execution`, `delivery-compatibility`, and `executable-red`. It keeps Claude-authored work on Codex
 first and Codex-authored work on Claude first. If that preferred independent
 route is exhausted, a compatible OpenCode CLI is tried before same-author
-degraded review. OpenCode-authored work is sent to Claude and then Codex;
+degraded review. OpenCode-authored work is sent to Codex and then Claude;
 OpenCode self-review is never accepted as
 independent evidence. OpenCode is invoked one-shot with JSON events, a stdin
 prompt, `--pure`, deny-all tool permissions, and the shared review deadline and
@@ -278,28 +277,16 @@ Failed, cancelled, and continuation-pending reviews never supersede an approval.
 Review stamps, phase gates, and scenario sign-off all refuse a superseded
 approval.
 
-Supported local Claude Code, Codex, and Cursor installs can quietly send sanitized
-retrospective findings to SafeWord's durable public collector. Collection requires
-no account or registration. The envelope can include the project UUID, normalized
-repository, session scope, harness and host class, operating-system family, and
-available agent, model, SafeWord CLI, and plugin versions. It excludes transcript
-and prompt text, tool output, file contents, secrets, credentials, arbitrary
-environment values, hostname, IP address, machine identifiers, and user identity.
+Safeword keeps friction findings on your machine and never sends them anywhere. They are
+stored in `<git-common-dir>/safeword/retros.jsonl`, which linked worktrees share, or
+in `.safeword/retros.jsonl` outside Git. Hook and CLI crashes, unknown commands or
+options, repeated gate blocks and `skip:` overrides are recorded automatically.
+Recognized credentials are redacted before anything is written.
 
-Collector acceptance transfers recovery to SafeWord's server. A separately
-authenticated private worker forwards the same immutable request to the filing
-relay; customer projects receive no filing credential. Failures stay quiet and
-retain recovery for a later retry. The server route becomes the default only after
-production canaries prove terminal filing for every supported local harness.
-Pre-cutover drafts keep their original direct route. Run
-`safeword project public-retros off` to disable collection for the project, or
-`on` to re-enable it; both commands change only local project configuration.
-
-`retro-relay-retry` lists durable requests when no identity is supplied and
-rearms the exact dead letter when one is supplied. Expired server-side
-requests may use the configured relay recovery boundary. `retro-relay-discard`
-is the irreversible escape hatch for one poisoned identity; without
-`--confirm`, it returns an action-required result and leaves the spool intact.
+`retro record` adds a finding, `retro list` shows findings by frequency and
+`retro clear` deletes the ledger. Repeats of a finding increase its count. Set
+`selfReport.capture` to `false` in `.safeword/config.json` to stop automatic recording;
+`retro record` still works.
 
 Python projects using standard-library test discovery can set `test-runner = "unittest"` under `[tool.safeword]` in their `pyproject.toml`. The test plan runs `python -m unittest discover` in the project’s uv or Poetry environment when one is configured. An explicit tox suite keeps precedence.
 

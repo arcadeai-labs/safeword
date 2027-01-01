@@ -134,8 +134,8 @@ describe('public CLI documentation', () => {
       expect(compatibilitySection, replacement).toContain(`\`${replacement}\``);
     }
     expect(reference).toContain('safeword review run <kind> <targets...> [--context <paths...>]');
-    expect(reference).toContain('safeword retro-relay-retry [request-id]');
-    expect(reference).toContain('safeword retro-relay-discard <request-id> [--confirm]');
+    expect(reference).toContain('safeword retro record --type <bug|rough-edge|gap>');
+    expect(reference).not.toMatch(/retro-relay|public-retros|retro run|public collector/u);
     expect(reference).toContain('Selects which user-profile plugins run in this project');
   });
 });

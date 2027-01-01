@@ -205,7 +205,7 @@ On macOS and Linux the user profile is `$XDG_CONFIG_HOME/safeword/config.json`, 
 
 Only `crossAgentReviewRoutes` is user-scoped today; review policy and legacy primary/alternate model settings remain project-scoped. Effective route reads validate both files before applying precedence, so malformed JSON in either file fails visibly even when the other scope has a route. Fix or remove the named malformed file, then retry.
 
-- `prefer` (default) — Claude-authored work is sent to headless Codex and Codex-authored work to headless Claude. When failures permit further attempts and the run budget allows, Safeword tries the eligible alternate-model route, then OpenCode, then a same-agent headless fallback. OpenCode-authored work routes to Claude and then Codex; OpenCode self-review is never independent. A completed same-agent result names the actual reviewer and states that the review was not independent. After eligible planning CLI routes fail, a foreground agent may receive a sealed continuation for host-native or self-review findings; their actual verdict is preserved.
+- `prefer` (default) — Claude-authored work is sent to headless Codex and Codex-authored work to headless Claude. When failures permit further attempts and the run budget allows, Safeword tries the eligible alternate-model route, then OpenCode, then a same-agent headless fallback. OpenCode, Grok Build and Antigravity work routes to Codex and then Claude; OpenCode self-review is never independent. A completed same-agent result names the actual reviewer and states that the review was not independent. After eligible planning CLI routes fail, a foreground agent may receive a sealed continuation for host-native or self-review findings; their actual verdict is preserved.
 - `off` — applies to non-planning review kinds only. Product, scenario, Implementation and Execution planning remain blocked until review policy is `prefer`; `off` cannot bypass their required review.
 
 The former `require` value is retired and read as `prefer`: a review runs even when no different agent can do it. A signed-out independent reviewer is a failed route like any other; Safeword falls back and names that reviewer's sign-in command so a later run can regain independent coverage.
@@ -230,9 +230,11 @@ Reviewers are not qualified or ranked against the author's model. A review
 completed by a different agent records `cross-agent` independence; a review
 completed by the author's own agent records reduced independence.
 
-Cursor planning uses the built-in Claude/Codex chain unless explicit routes
-replace it. Non-planning Cursor reviews need an explicit compatible independent route in
-`crossAgentReviewRoutes.cursor`; their legacy chain has no compatible reviewer.
+Grok Build reviews use the built-in Claude/Codex chain unless explicit routes
+replace it. Set those routes with `--author grok` or `--author grok-build`, or
+with `crossAgentReviewRoutes.grok`. A historical `crossAgentReviewRoutes.cursor`
+list applies when that scope has no `grok` list. Project settings take priority,
+so a project's historical Cursor list also takes precedence over a personal Grok list.
 
 Planning fallback does not wait for an independent attempt: when no independent
 route can run, the same-agent route runs, and when no route completes the sealed
@@ -278,12 +280,11 @@ All keys live in `.safeword/config.json`. Review policy defaults to `prefer`,
 including when the file is absent, unreadable or malformed. Individual settings
 apply their documented validation and defaults.
 
-| Key                                       | Default                   | Effect                                                                                                                                                                                            |
-| ----------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `autoUpgrade`                             | `true`                    | Grok Build and legacy Claude hooks announce each release once per project. Set `false`, `SAFEWORD_NO_AUTO_UPGRADE`, or `CI` to mute. Updates require an explicit install.                         |
-| `selfReport.capture` / `surface` / `file` | `true` / `true` / `false` | Capture sanitized Safeword failures and surface them at Stop. Set `file: true` to also post them and retro findings as public GitHub issues on `arcadeai-labs/safeword` from your GitHub account. |
-| `publicRetrospectiveCollection`           | `true`                    | Send sanitized retro findings to Safeword's collector. Toggle with `safeword project public-retros off\|on`.                                                                                      |
-| `projectUUID`                             | generated at install      | Random project identifier sent with public retros; contains no account or machine identity.                                                                                                       |
+| Key                  | Default | Effect                                                                                                                                                                    |
+| -------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `autoUpgrade`        | `true`  | Grok Build and legacy Claude hooks announce each release once per project. Set `false`, `SAFEWORD_NO_AUTO_UPGRADE`, or `CI` to mute. Updates require an explicit install. |
+| `selfReport.capture` | `true`  | Record sanitized Safeword crashes and repeated friction in a local ledger. Nothing leaves your machine.                                                                   |
+| `retro`              | `false` | Set `true` to remind the agent to record Safeword friction locally as it works.                                                                                           |
 
 ## Customizing Without Losing Upgrades
 
