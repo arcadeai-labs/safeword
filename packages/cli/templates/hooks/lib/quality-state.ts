@@ -30,7 +30,8 @@ import {
 } from './namespace-root.js';
 import { reviewGateAppliesToPhase } from './review-ledger.js';
 import { getRunStorageKey, resolveRunIdentity, type RunIdentity } from './run-identity.js';
-import { captureGateEscalation, withExclusivePathLock } from './self-report.js';
+import { withExclusivePathLock } from './path-lock.js';
+import { captureGateEscalation } from './self-report.js';
 
 // The OpenCode profile maps this status to a bounded, actionable message.
 export const FEATURE_EDIT_DENIED_EXIT_CODE = 4;
