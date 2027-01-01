@@ -63,7 +63,7 @@ function prepare() {
     JSON.parse(git('show', `MERGE_HEAD:${manifest}`)),
     lifecycleFixtureTemplatesDigest(templates),
   );
-  return { left, combined };
+  return { catalogueSeed: left, combinedManifest: combined };
 }
 
 const env: NodeJS.ProcessEnv = { ...process.env, SAFEWORD_UPDATE_ORIGIN_MAIN_FIXTURES: '0' };
@@ -109,7 +109,7 @@ function verifyLifecycle() {
 }
 
 function recover() {
-  const { left, combined } = prepare();
+  const { catalogueSeed, combinedManifest } = prepare();
   const originalCatalogue = readFileSync(catalogue);
   const originalManifest = readFileSync(manifest);
   // Only replace Git's untouched merge output. On a repeat run, verify the existing file in place.
@@ -126,12 +126,12 @@ function recover() {
   try {
     if (regenerate) {
       // The generator imports the catalogue through schema, so it needs a parseable seed.
-      writeFileSync(catalogue, left);
+      writeFileSync(catalogue, catalogueSeed);
       execFileSync(process.execPath, [generator, '--merge'], options);
       verifyCatalogue();
     }
-    writeFileSync(manifest, `${JSON.stringify(combined, undefined, 2)}\n`);
-    verifyReport(verifyLifecycle(), combined.fixtures);
+    writeFileSync(manifest, `${JSON.stringify(combinedManifest, undefined, 2)}\n`);
+    verifyReport(verifyLifecycle(), combinedManifest.fixtures);
     console.log(`Verified. Review and stage ${manifest} and ${catalogue}`);
   } catch (error) {
     if (regenerate) writeFileSync(catalogue, originalCatalogue);
