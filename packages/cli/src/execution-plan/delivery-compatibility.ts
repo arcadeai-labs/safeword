@@ -163,18 +163,18 @@ export function createDeliveryCompatibilityRequest(input: {
   readonly reason: string;
   readonly producingRevision: string;
   readonly reviewedRevision: string;
-}): Promise<DeliveryCompatibilityRequestResult> {
+}): DeliveryCompatibilityRequestResult {
   const exclusions = diffExclusions(
     input.projectRoot,
     input.executionPlanPath,
     input.reviewLedgerPath,
   );
   if (exclusions === undefined) {
-    return Promise.resolve({
+    return {
       ok: false,
       code: 'compatibility_diff_unavailable',
       message: 'Safeword could not contain the compatibility diff to this project.',
-    });
+    };
   }
   const ancestor = git(input.projectRoot, [
     'merge-base',
@@ -183,11 +183,11 @@ export function createDeliveryCompatibilityRequest(input: {
     input.reviewedRevision,
   ]);
   if (ancestor.status !== 0) {
-    return Promise.resolve({
+    return {
       ok: false,
       code: 'compatibility_review_stale',
       message: 'The producing revision is not an ancestor of the reviewed revision.',
-    });
+    };
   }
   const range = [input.producingRevision, input.reviewedRevision] as const;
   const pathspec = ['--', '.', ...exclusions];
@@ -207,18 +207,18 @@ export function createDeliveryCompatibilityRequest(input: {
     rendered.stdout === '' ||
     Buffer.byteLength(rendered.stdout) > MAX_COMPATIBILITY_DIFF_BYTES
   ) {
-    return Promise.resolve({
+    return {
       ok: false,
       code: 'compatibility_diff_unavailable',
       message: 'The complete compatibility diff is empty, binary, unavailable, or too large.',
-    });
+    };
   }
   if (containsDetectedSecret(`${input.reason}\n${rendered.stdout}`)) {
-    return Promise.resolve({
+    return {
       ok: false,
       code: 'compatibility_sensitive_content',
       message: 'The compatibility request contains content that matches a secret detector.',
-    });
+    };
   }
   const reasonDigest = sha256(input.reason);
   const request = renderRequest({ ...input, reasonDigest, diff: rendered.stdout });
@@ -227,12 +227,12 @@ export function createDeliveryCompatibilityRequest(input: {
   const path = nodePath.join(directory, `delivery-compatibility-${requestDigest}.md`);
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   writeFileSync(path, request, { mode: 0o600 });
-  return Promise.resolve({
+  return {
     ok: true,
     path,
     relativePath: nodePath.relative(input.projectRoot, path),
     requestDigest,
     reasonDigest,
     reviewedRevision: input.reviewedRevision,
-  });
+  };
 }

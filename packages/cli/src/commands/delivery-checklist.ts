@@ -1080,10 +1080,7 @@ function acceptedCompatibilityResult(input: {
     readonly proof: DeliveryProofSpecification;
   };
   readonly retained: DeliveryProofEvent;
-  readonly request: Extract<
-    Awaited<ReturnType<typeof createDeliveryCompatibilityRequest>>,
-    { ok: true }
-  >;
+  readonly request: Extract<ReturnType<typeof createDeliveryCompatibilityRequest>, { ok: true }>;
   readonly reason: string;
   readonly sourceReviewId: string;
 }): CliResult {
@@ -1202,7 +1199,7 @@ export async function reuseEarlierDeliveryProof(input: {
   if (!confirmEgress) {
     return compatibilityConfirmationResult({ ticketId, itemId, proofId, receipt, reason });
   }
-  const request = await createDeliveryCompatibilityRequest({
+  const request = createDeliveryCompatibilityRequest({
     projectRoot: cwd,
     executionPlanPath: context.planPath,
     reviewLedgerPath: context.ledgerPath,
