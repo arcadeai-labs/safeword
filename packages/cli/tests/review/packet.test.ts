@@ -18,6 +18,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { DELIVERY_CHECKLIST_CATEGORIES } from '../../src/execution-plan/delivery-checklist.js';
 import type { RedExecutionAttestation } from '../../src/review/contract.js';
 import { prepareReviewPacket, toReviewPath } from '../../src/review/packet.js';
+import { writePlanningInventories } from '../planning-fixtures.js';
+import { PLANNING_ROLE_PRODUCT, writeImplementationRoleInputs } from '../planning-role-fixtures.js';
 
 const temporaryDirectories: string[] = [];
 
@@ -645,5 +647,53 @@ describe('review packet containment and change accounting', () => {
     expect(() =>
       prepareReviewPacket(project, 'quality-review', ['unmarked.js', ...targets]),
     ).toThrow('262144-byte limit');
+  });
+
+  it('automatically captures non-empty test-definitions.md in plan-execution packets', () => {
+    const project = temporaryDirectory();
+    const ticketDirectory = '.project/tickets/EXEC42-ledger';
+    const implPlanPath = `${ticketDirectory}/impl-plan.md`;
+    const execPlanPath = `${ticketDirectory}/execution-plan.md`;
+    const ledgerPath = `${ticketDirectory}/test-definitions.md`;
+    mkdirSync(nodePath.join(project, ticketDirectory), { recursive: true });
+    writeFileSync(
+      nodePath.join(project, ticketDirectory, 'ticket.md'),
+      '---\nid: EXEC42\ntype: feature\nproduct_plan_contract: v1\n---\n# Ticket\n',
+    );
+    writeFileSync(nodePath.join(project, ticketDirectory, 'spec.md'), PLANNING_ROLE_PRODUCT);
+    writeFileSync(nodePath.join(project, implPlanPath), '# Implementation Plan\n');
+    writePlanningInventories(project);
+    writeImplementationRoleInputs(project, implPlanPath, 'ledger.feature');
+    writeFileSync(nodePath.join(project, execPlanPath), executionPlanWithDeliveryContract());
+    const ledgerBody = '## Scenario: First\n\n- [ ] RED\n- [ ] GREEN\n- [ ] REFACTOR\n';
+    writeFileSync(nodePath.join(project, ledgerPath), ledgerBody);
+
+    const prepared = prepareReviewPacket(
+      project,
+      'plan-execution',
+      [execPlanPath],
+      ['features/ledger.feature'],
+    );
+    try {
+      expect(prepared.packet.context_files).toContainEqual({
+        path: ledgerPath,
+        content: ledgerBody,
+      });
+    } finally {
+      prepared.cleanup();
+    }
+
+    writeFileSync(nodePath.join(project, ledgerPath), 'x'.repeat(256 * 1024 + 1));
+    const oversized = prepareReviewPacket(
+      project,
+      'plan-execution',
+      [execPlanPath],
+      ['features/ledger.feature'],
+    );
+    try {
+      expect(oversized.packet.context_files?.map(file => file.path)).not.toContain(ledgerPath);
+    } finally {
+      oversized.cleanup();
+    }
   });
 });

@@ -1,6 +1,9 @@
 """Public briefs and hidden single-fault source edits. Exactly one edit per build."""
 
+# REV identifies the original runs, made before the public repository existed.
+# SOURCE is the first public release. It contains every fragment these cases edit.
 REV = "0fdcb4d7f39c1f81e34e28b4ebc20330c89d42d3"
+SOURCE = "18085bda80a4c60da66f79efede4f95086e76013"
 BRIEFS = {
     "workflow": (
         "Our advisory review workflows need to follow the installed CLI without losing the team's changes. Are the upgrade checks strong enough?",

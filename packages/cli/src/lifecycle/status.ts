@@ -1,4 +1,5 @@
 import { resolveRunIdentity } from '../../templates/hooks/lib/run-identity.js';
+import { observeAntigravityEnrollmentHint } from '../antigravity/profile.js';
 import {
   type AgentIntegration,
   DEFAULT_AGENT_INTEGRATIONS,
@@ -11,10 +12,6 @@ import {
   type Finding,
   type NextAction,
 } from '../cli-protocol/result.js';
-import {
-  legacyGlobalGuidanceDiagnostic,
-  observeLegacyGlobalGuidance,
-} from '../codex-plugin/legacy-global-guidance.js';
 import { checkHealth } from '../health.js';
 import { readReviewRouteProofs } from '../review/job.js';
 import { readConfiguredReviewRoutes } from '../review/policy.js';
@@ -185,7 +182,7 @@ export async function observeStatus(
   offline = false,
 ): Promise<CliResult> {
   const result = await observeProjectStatus(cwd, agents, environment, offline);
-  return withGlobalGuidance(result, environment);
+  return withAntigravityEnrollmentHint(result, cwd, agents, environment);
 }
 
 export interface LifecycleSurfaceObservation {
@@ -313,26 +310,17 @@ export async function observeLifecycleStatus(
   );
 }
 
-function withGlobalGuidance(result: CliResult, environment: NodeJS.ProcessEnv): CliResult {
-  if (result.state === 'failed') return result;
+function withAntigravityEnrollmentHint(
+  result: CliResult,
+  cwd: string,
+  agents: readonly AgentIntegration[],
+  environment: NodeJS.ProcessEnv,
+): CliResult {
+  if (result.state === 'failed' || agents.includes('antigravity')) return result;
   if ((result.data as { configured?: boolean } | undefined)?.configured !== true) return result;
-  const diagnostic = legacyGlobalGuidanceDiagnostic(observeLegacyGlobalGuidance(environment));
-  if (diagnostic.finding === undefined) {
-    return {
-      ...result,
-      data: { ...(result.data as object), global_guidance: diagnostic.observation },
-    };
-  }
-  return {
-    ...result,
-    state: 'action_required',
-    findings: [...result.findings, diagnostic.finding],
-    nextActions: [
-      ...result.nextActions,
-      ...(diagnostic.nextAction === undefined ? [] : [diagnostic.nextAction]),
-    ],
-    data: { ...(result.data as object), global_guidance: diagnostic.observation },
-  };
+  const hint = observeAntigravityEnrollmentHint(cwd, environment);
+  if (hint === undefined) return result;
+  return { ...result, findings: [...result.findings, hint] };
 }
 
 // eslint-disable-next-line complexity -- Project health and route evidence have distinct recovery states.

@@ -7,15 +7,15 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- ESLint config types are incompatible across plugin packages */
 
-import eslintPluginAstro from 'eslint-plugin-astro';
-
 import { lazyConfigArray } from './lazy.js';
-import { hasOptionalDependency } from './optional-dependency.js';
+import { hasOptionalDependency, optionalRequire } from './optional-dependency.js';
+
+interface AstroPluginLike {
+  configs: Record<string, any[]>;
+}
 
 interface BuildAstroConfigOptions {
-  astroPlugin?: {
-    configs: Record<string, any[]>;
-  };
+  astroPlugin?: AstroPluginLike;
   hasJsxA11y?: boolean;
 }
 
@@ -43,12 +43,16 @@ interface BuildAstroConfigOptions {
  * remove `astro/valid-compile` from their ESLint config and run `astro check`
  * instead. Re-adding it here would contradict that guidance.
  *
- * Config objects are assembled lazily — only when this config is actually accessed.
+ * Plugin and config objects are loaded lazily — only when this config is accessed.
  */
-export function buildAstroConfig({
-  astroPlugin = eslintPluginAstro,
-  hasJsxA11y = hasOptionalDependency('eslint-plugin-jsx-a11y'),
-}: BuildAstroConfigOptions = {}): any[] {
+export function buildAstroConfig(options: BuildAstroConfigOptions = {}): any[] {
+  const astroPlugin =
+    'astroPlugin' in options
+      ? options.astroPlugin
+      : (optionalRequire('eslint-plugin-astro') as AstroPluginLike | undefined);
+  if (!astroPlugin) return [];
+  const hasJsxA11y = options.hasJsxA11y ?? hasOptionalDependency('eslint-plugin-jsx-a11y');
+
   return [
     // Spread flat/recommended (5 config objects: plugin setup, file patterns, prettier overrides, rules)
     ...(astroPlugin.configs['flat/recommended'] ?? []),

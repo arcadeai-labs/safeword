@@ -253,14 +253,11 @@ Your user profile holds the plugin’s skills, hooks, guides and templates. Each
 **Purpose**: Reusable methodology applicable to all projects. Guides and templates ship
 inside each agent's plugin.
 
-| Guide                           | Purpose                                                            | When to Read            |
-| ------------------------------- | ------------------------------------------------------------------ | ----------------------- |
-| **planning-guide.md**           | Feature planning workflow, spec creation, BDD/TDD integration      | Starting any feature    |
-| **testing-guide.md**            | Test-first workflow (RED/GREEN/REFACTOR), test pyramid, test types | Writing tests           |
-| **llm-evals-guide.md**          | AI output evaluation design, scorers, datasets, and cost controls  | Testing AI behavior     |
-| **verification-lanes-guide.md** | Smoke, live-fire, release, migration, static, and slow/perf lanes  | Choosing test cadence   |
-| **learning-extraction.md**      | Extract learnings from debugging, recognition triggers             | After complex debugging |
-| **cold-start-check.md**         | Hand a spec to a fresh agent to test whether it can plan from it   | Before one-way features |
+| Guide                  | Purpose                                                            | When to Read                      |
+| ---------------------- | ------------------------------------------------------------------ | --------------------------------- |
+| **planning-guide.md**  | Feature planning workflow, spec creation, BDD/TDD integration      | Starting any feature              |
+| **testing-guide.md**   | Test-first workflow, test types, verification lanes, and tripwires | Writing tests or choosing cadence |
+| **llm-evals-guide.md** | AI output evaluation design, scorers, datasets, and cost controls  | Testing AI behavior               |
 
 ---
 
@@ -285,9 +282,7 @@ inside each agent's plugin.
 | ------------------------------------ | ----------------------------------------------------------------- | ------------------------------- |
 | **llm-writing-guide.md**             | Writing docs that LLMs follow (MECE, examples, context placement) | Writing skills, commands, hooks |
 | **skill-eval-optimization-guide.md** | Evidence-based evaluation of a skill prompt change                | Changing a skill's prompt       |
-| **zombie-process-cleanup.md**        | Port-based cleanup, multi-project isolation                       | Managing dev servers            |
-| **retro.md**                         | Transcript-mining session retrospective                           | `/retro` or session wind-down   |
-| **self-report-filing.md**            | Filing sanitized self-report signals upstream                     | When Stop surfaces signals      |
+| **retro.md**                         | Session retrospective and upstream sanitized issue filing         | `/retro` or session wind-down   |
 
 ---
 
@@ -308,25 +303,7 @@ inside each agent's plugin.
 | **execution-plan-template.md**                              | Concrete proof and build order, reviewed before TDD                       | bdd skill, planning-guide.md |
 | **ticket-template.md**                                      | Context anchor for complex/multi-step work                                | `safeword ticket new`        |
 | **work-log-template.md**                                    | Scratch pad and working memory during execution                           | planning-guide.md            |
-| **tripwire-template.md**                                    | Upstream-workaround tripwire (header + pinned-version test)               | testing-guide.md             |
 | **principles / personas / glossary / surfaces-template.md** | Project knowledge, scaffolded once into `<namespace-root>/`               | `safeword install`           |
-
----
-
-## Learnings
-
-**Purpose**: Extracted knowledge that compounds across sessions
-
-**Location**: `<namespace-root>/learnings/[concept].md`
-
-**What goes here**:
-
-- Debugging discoveries (non-obvious gotchas, integration struggles)
-- Trial-and-error findings (tried 3+ approaches before right one)
-- Architecture insights (discovered during implementation)
-- Testing traps (tests pass but UX broken, or vice versa)
-
-**How to extract**: Follow `learning-extraction.md` recognition triggers and templates
 
 ---
 
@@ -469,12 +446,14 @@ the reasoned skip remains an auditable escape hatch.
 - `/debug` - Four-phase debugging framework
 - `/demand-research` - Test whether a proposed product bet has credible demand
 - `/explain` - Plain-English version of any safeword block, verdict, or your current state
+- `/formal-methods` - Check a precise guarantee, such as whether a late result can overwrite a cancellation (runs only when you ask)
 - `/lint` - Run linters and formatters
 - `/pr-readiness` - Prepare a pull request for human review and decide whether it may leave Draft
 - `/quality-review` - Deep code review with web research
 - `/refactor` - Systematic refactoring with small-step discipline
 - `/retro` - Run a session retrospective on demand
 - `/review-spec` - Author or review a ticket's scenarios
+- `/scope-discovery` - Find missing cases in tests, specs and models (runs only when you ask)
 - `/spike` - Resolve one build-only kill-risk with a bounded disposable experiment
 - `/testing` - Test writing guidance (Claude Code loads the skill automatically)
 - `/verify` - Verify ticket criteria (tests, build, lint, scenarios, dep drift)
@@ -592,112 +571,11 @@ Safeword-owned session hooks tell the agent to read the Safeword handbook,
 `CLAUDE.md` remain independent project context and are never required to import
 Safeword.
 
-### Check for Existing Learnings
-
-The namespace root is `.project/` by default (see
-[Customizing File Locations](#customizing-file-locations)):
-
-```bash
-ls .project/learnings/
-```
-
-### Extract New Learning
-
-1. Follow recognition triggers in `learning-extraction.md`
-2. Create `<namespace-root>/learnings/[concept].md`
-3. Use template: Problem → Gotcha → Examples → Testing Trap
-
 ---
 
 ## Syncing Across Machines
 
 Commit the shared project configuration. Each developer runs `safeword install` in their checkout to install the selected plugins in their own profile.
-
----
-
-## Advisory Pull Request Review
-
-Safeword can install a default-off GitHub Actions reviewer that treats pull
-request changes as data, never checks out or executes them, and publishes one
-ordinary conversation comment. The comment is explicitly advisory: it cannot
-approve a pull request, satisfy a required check, or prove the change is safe to
-merge.
-
-Enable it in `.safeword/config.json` with an OpenAI model, a total evidence
-budget, and the exact prerequisite check contexts to wait for:
-
-```json
-{
-  "prReview": {
-    "enabled": true,
-    "provider": "openai",
-    "model": "gpt-5.2",
-    "maxTotalBytes": 100000,
-    "requiredChecks": [{ "context": "ci" }]
-  }
-}
-```
-
-Run `safeword install` after enabling it. Configure `OPENAI_API_KEY` as an
-environment secret on the `safeword-pr-review-model` GitHub environment. An
-explicit empty `requiredChecks` array means review immediately; omitting the
-field fails closed with a configuration next action. Pending checks are sampled
-again by a five-minute sweep. Missing or over-budget text evidence, model
-failure, findings, and unresolved unknowns all route to a human. Binary files
-with recognized binary extensions are recorded as skipped; a binary-only change
-cannot look ready.
-
-Safeword installs three workflows: `safeword-pr-review.yml`, a
-`pull_request_target` router (so it always runs with base-branch privileges,
-even for fork PRs) that also runs a five-minute sweep and the readiness status;
-`safeword-pr-review-worker.yml`, a reusable workflow whose inspection job reads
-the PR's data and the head's workflow runs (never its code) and calls the model
-without any GitHub write permission; and `safeword-pr-review-publisher.yml`, which posts event-triggered
-results without ever touching the model secret. GitHub currently requires
-`pull-requests: write` for an ordinary pull-request conversation comment, so the
-publisher is additionally constrained by Safeword's fixed issue-comment-only
-boundary and the compatibility smoke verifies that it creates no review, check,
-status, or merge change.
-
-Deterministic release tests always validate the advisory workflow contract.
-Live GitHub compatibility is monitored separately so sandbox availability or
-credentials cannot block unrelated releases. A daily canary and default-branch
-manual dispatch watch for environment-secret, fork-event, and concurrency drift.
-Keep the customer workflow disabled until a live smoke passes where it will run.
-
-### Maintainer compatibility proof
-
-The release environment named `pr-review-smoke` must define the secret
-`SAFEWORD_PR_REVIEW_SMOKE_APP_PRIVATE_KEY` and the variable
-`SAFEWORD_PR_REVIEW_SMOKE_APP_CLIENT_ID` for a dedicated smoke-only GitHub App.
-Install that App with selected-repository access only on
-`ArcadeAI/safeword-pr-review-smoke-base` and its real fork,
-`TheMostlyGreat/safeword-pr-review-smoke-base`. The App needs Actions, Contents,
-Issues, Pull requests, and Workflows write access; the fork token is further
-restricted to Contents and Workflows write. Before the first run, configure a non-production
-`OPENAI_API_KEY` placeholder in the base repository's
-`safeword-pr-review-model` environment. The smoke App must not have authority
-over production repositories. The workflow mints separate installation tokens
-for the fixed repositories; GitHub revokes them at job completion, and they
-otherwise expire within one hour. Configure the environment's deployment
-policies to allow only the default branch.
-
-Run the same proof locally with:
-
-```bash
-bun run --cwd packages/cli smoke:pr-review:disposable
-```
-
-For a local run, set `GH_TOKEN` to a base-owner installation token and
-`SAFEWORD_PR_REVIEW_SMOKE_FORK_TOKEN` to a fork-owner installation token.
-
-Each daily canary or manual proof updates the fixed base fixture, creates a
-temporary branch in the fixed fork, exercises a real fork pull request plus the
-canonical scheduled-call projection, and then independently closes the pull
-request, deletes the temporary branch, and removes its local checkout. When
-GitHub Actions semantics change, update the pinned actionlint version and
-checksum in CI, run `check:pr-review-workflows`, run this proof, and record both
-results in the compatibility ticket before release.
 
 ---
 

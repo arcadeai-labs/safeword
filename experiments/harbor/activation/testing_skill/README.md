@@ -6,7 +6,7 @@
 2. **Lost a protected baseline seed (`23/24` retained):** `move:precedence` dropped from `2/3` (`Arm A`) to `1/3` (`Arm B`) because one `Arm B` session chained `; full; expect R template` onto its `legacy; root; upgrade` precedence test, tripping a clean-code disagreement that disqualified the test.
 3. **Increased clean-code disagreements (`6 -> 8`):** All `14/14` clean failures across both arms (`5` on `paths` at `P`, `9` on `move` at `D` or `R`) stemmed from the same `reconcile.ts` comment-vs.-code discrepancy where `L949` says project knowledge survives full uninstall while `L357` removes unmodified stock `principles.md` at any namespace root unless `project.principles` is individually overridden (`redirect`).
 
-In addition, a `3`-session unprompted `--plugin-dir` activation probe (`paths`, `preview`, `museum_bay`) invoked `Skill` **`0/3` times** (`0/74` cumulative unprompted skill calls across Harbor). Do **not** ship Candidate 2 into `packages/cli/templates/skills/testing/SKILL.md`.
+In addition, a `3`-session unprompted `--plugin-dir` activation probe (`paths`, `preview`, `museum_bay`) invoked `Skill` **`0/3` times** (`safeword:testing` was absent from all three startup skill lists). Do **not** ship Candidate 2 into `packages/cli/templates/skills/testing/SKILL.md`.
 
 ## Summary results (`48` paired sessions + `3` plugin probes)
 

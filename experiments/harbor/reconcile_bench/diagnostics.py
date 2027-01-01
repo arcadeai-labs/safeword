@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from reconcile_bench.build import DEV, HERE, ROOT, build
-from reconcile_bench.cases import FAULTS, REV
+from reconcile_bench.cases import FAULTS, SOURCE
 from reconcile_bench.grade import grade
 
 
@@ -16,7 +16,7 @@ def full_schema(job):
     repo = job / "checkout"
     base = repo / "packages/cli"
     archive = subprocess.check_output(
-        ["git", "archive", REV, "packages/cli/templates"], cwd=ROOT
+        ["git", "archive", SOURCE, "packages/cli/templates"], cwd=ROOT
     )
     subprocess.run(["tar", "-xf", "-", "-C", repo], input=archive, check=True)
     shutil.copy(HERE / "preservation.ts.in", base / "preservation.ts")

@@ -10,11 +10,8 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- ESLint config types are incompatible across plugin packages */
 
-import { createRequire } from 'node:module';
-
 import { lazyConfigArray } from './lazy.js';
-
-const requireFromHere = createRequire(import.meta.url);
+import { optionalRequire } from './optional-dependency.js';
 
 /**
  * Storybook story linting config
@@ -23,7 +20,9 @@ const requireFromHere = createRequire(import.meta.url);
  * Plugin is loaded lazily — only when this config is actually accessed.
  */
 export const storybookConfig: any[] = lazyConfigArray(() => {
-  const storybookPlugin = requireFromHere('eslint-plugin-storybook');
+  const storybookPlugin = optionalRequire('eslint-plugin-storybook') as
+    { configs?: Record<string, any[]> } | undefined;
+  if (!storybookPlugin?.configs?.['flat/recommended']) return [];
   return [
     // Use official flat/recommended as base (includes plugin setup + file patterns)
     ...storybookPlugin.configs['flat/recommended'],

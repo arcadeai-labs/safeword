@@ -6,7 +6,7 @@ import subprocess
 import unittest
 
 from activation.unaided.box import ROOT
-from activation.unaided.cases import CASES, FAMILIES, REV, brief, patch
+from activation.unaided.cases import CASES, FAMILIES, SOURCE, brief, patch
 from activation.unaided.report import ARCHIVE, check
 
 
@@ -20,7 +20,7 @@ class UnaidedTests(unittest.TestCase):
             self.assertEqual(one[:2], two[:2])
             self.assertNotEqual(one[2], two[2])
             source = subprocess.check_output(
-                ["git", "show", f"{REV}:{one[0]}"], cwd=ROOT, text=True
+                ["git", "show", f"{SOURCE}:{one[0]}"], cwd=ROOT, text=True
             )
             self.assertEqual(source.count(one[1]), 1)
             self.assertNotIn(one[1], (one[2], two[2]))

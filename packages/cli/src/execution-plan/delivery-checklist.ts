@@ -490,9 +490,37 @@ function dispositionDefect(item: DeliveryChecklistItem): DeliveryChecklistResult
   );
 }
 
+function consumeLeadingHtmlComments(
+  text: string,
+  inComment: boolean,
+): { readonly rest: string; readonly inComment: boolean } {
+  let cursor = text.trim();
+  let inside = inComment;
+  while (cursor !== '') {
+    if (inside) {
+      const closeIndex = cursor.indexOf('-->');
+      if (closeIndex === -1) return { rest: '', inComment: true };
+      inside = false;
+      cursor = cursor.slice(closeIndex + 3).trim();
+    } else if (cursor.startsWith('<!--')) {
+      const closeIndex = cursor.indexOf('-->', 4);
+      if (closeIndex === -1) return { rest: '', inComment: true };
+      cursor = cursor.slice(closeIndex + 3).trim();
+    } else {
+      return { rest: cursor, inComment: false };
+    }
+  }
+  return { rest: '', inComment: inside };
+}
+
 function tableStart(lines: readonly string[], markerIndex: number): number {
-  const relative = lines.slice(markerIndex + 1).findIndex(line => line.trim() !== '');
-  return relative === -1 ? -1 : markerIndex + relative + 1;
+  let inComment = false;
+  for (let index = markerIndex + 1; index < lines.length; index += 1) {
+    const consumed = consumeLeadingHtmlComments(lines[index] ?? '', inComment);
+    inComment = consumed.inComment;
+    if (consumed.rest !== '') return index;
+  }
+  return -1;
 }
 
 function validHeader(lines: readonly string[], start: number): boolean {

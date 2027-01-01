@@ -32,10 +32,10 @@ it('accounts both exact Cursor Stop compositions without closing the facet/lane 
   expect(result.status).toBe(0);
   expect(report.state).toBe('healthy');
   for (const row of rows) {
-    expect(row.owner).toBe('packages/cli/templates/hooks/cursor/stop.ts');
+    expect(row.owner).toBe('packages/cli/templates/hooks/grok/stop.ts');
     expect(row.facet_behaviors).toEqual([
       'completion.session-evidence',
-      'review.stop-option',
+      'typecheck.implement-advice',
       'architecture.done-advice',
       'retrospective.filing-decision',
       'retrospective.availability',
@@ -53,7 +53,7 @@ it('accounts both exact Cursor Stop compositions without closing the facet/lane 
       ),
     ).toBe(false);
   }
-  expect(report.data.handler_facets).toHaveLength(18);
+  expect(report.data.handler_facets).toHaveLength(19);
   expect(
     report.findings.filter((finding: { severity: string }) => finding.severity === 'error'),
   ).toEqual([]);
@@ -63,35 +63,35 @@ it.each([
   [
     'wrong owner',
     'packages/cli/src/lifecycle/integrations.ts',
-    "owner: 'packages/cli/templates/hooks/cursor/stop.ts'",
+    "owner: 'packages/cli/templates/hooks/grok/stop.ts'",
     "owner: 'foreign.ts'",
   ],
   [
     'status condition',
-    'packages/cli/templates/hooks/cursor/stop.ts',
+    'packages/cli/templates/hooks/grok/stop.ts',
     "input.status !== 'completed'",
     "input.status !== 'aborted'",
   ],
   [
     'loop condition',
-    'packages/cli/templates/hooks/cursor/stop.ts',
+    'packages/cli/templates/hooks/grok/stop.ts',
     'if ((input.loop_count ?? 0) === 0 && runIdentity.sessionKey !== null) {',
     'if ((input.loop_count ?? 0) === 1 && runIdentity.sessionKey !== null) {',
   ],
   [
     'workspace argument',
-    'packages/cli/templates/hooks/cursor/stop.ts',
+    'packages/cli/templates/hooks/grok/stop.ts',
     'process.chdir(workspace)',
     'process.chdir(process.cwd())',
   ],
   ['missing scope', 'packages/cli/src/lifecycle/integrations.ts', "          '<module>',\n", ''],
   [
     'native target',
-    'packages/cli/src/cursor-plugin/dispatch.ts',
+    'packages/cli/src/grok-plugin/dispatch.ts',
     "'hooks', binding.path",
     "'hooks', 'foreign.ts'",
   ],
-  ['native argument loss', 'packages/cli/src/cursor-plugin/dispatch.ts', ', ...binding.args]', ']'],
+  ['native argument loss', 'packages/cli/src/grok-plugin/dispatch.ts', ', ...binding.args]', ']'],
 ])(
   'rejects %s through the checker and restores the selected pair',
   (_name, relative, before, after) => {
@@ -166,7 +166,7 @@ it('rejects a duplicated composition without inflating the two intentional selec
 it('keeps a missing source unavailable rather than accepting it as incomplete registration accounting', () => {
   const root = createContractRepoFixture();
   roots.push(root);
-  const path = nodePath.join(root, 'packages/cli/templates/hooks/cursor/stop.ts'),
+  const path = nodePath.join(root, 'packages/cli/templates/hooks/grok/stop.ts'),
     original = readFileSync(path);
   rmSync(path);
   expect(() => runContractRepoCheck(root)).toThrow('HOST_CONTRACT_PROOF_UNAVAILABLE');

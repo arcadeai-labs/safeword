@@ -18,11 +18,6 @@ import process from 'node:process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
-  acquireAutoUpgradeLock,
-  AUTO_UPGRADE_LOCK_MESSAGE,
-  releaseAutoUpgradeLock,
-} from '../../templates/hooks/lib/auto-upgrade-lock.js';
-import {
   createTemporaryDirectory,
   createTypeScriptPackageJson,
   fileExists,
@@ -32,8 +27,6 @@ import {
   readTestFile,
   realBunExecutable,
   removeTemporaryDirectory,
-  TIMEOUT_SETUP_HOOK,
-  writeGateConfig,
   writeTestFile,
 } from '../helpers';
 import { prepareLegacyProject } from '../helpers/legacy-project.js';
@@ -62,11 +55,6 @@ beforeAll(() => {
   createTypeScriptPackageJson(shared.projectDirectory);
   initGitRepo(shared.projectDirectory);
   prepareLegacyProject(shared.projectDirectory, INSTALL_DEPENDENCIES_ENV);
-  // After setup: setup owns config.json creation, and a pre-seeded one fails the
-  // run. These cases assert the Stop-time review fires, which is opt-in now.
-  writeGateConfig(shared.projectDirectory, {
-    stopQualityReview: true,
-  });
 });
 
 afterAll(() => {
@@ -144,29 +132,6 @@ function createMockTranscript(targetDirectory: string, assistantText: string): s
   return transcriptPath;
 }
 
-/** Create a multi-message transcript (JSONL format) */
-function createMultiMessageTranscript(
-  targetDirectory: string,
-  messages: { text?: string; toolUse?: string }[],
-): string {
-  const transcriptPath = `${targetDirectory}/.safeword/test-transcript.jsonl`;
-  const lines = messages.map(message => {
-    const content: { type: string; text?: string; name?: string }[] = [];
-    if (message.text) {
-      content.push({ type: 'text', text: message.text });
-    }
-    if (message.toolUse) {
-      content.push({ type: 'tool_use', name: message.toolUse });
-    }
-    return JSON.stringify({
-      type: 'assistant',
-      message: { content },
-    });
-  });
-  writeTestFile(targetDirectory, '.safeword/test-transcript.jsonl', lines.join('\n'));
-  return transcriptPath;
-}
-
 /** Run stop hook with mock transcript */
 function runStopHook(
   targetDirectory: string,
@@ -206,18 +171,6 @@ function runPromptQuestionsHook(
     stderr: result.stderr ?? '',
     exitCode: result.status ?? 1,
   };
-}
-
-/** Parse JSON output from stop hook */
-function parseStopOutput(result: { stdout: string }): {
-  decision?: string;
-  reason?: string;
-} {
-  try {
-    return JSON.parse(result.stdout.trim());
-  } catch {
-    return {};
-  }
 }
 
 /** Run lint hook on a file */
@@ -533,109 +486,6 @@ describe('E2E: SessionStart Hooks', () => {
       });
     });
   });
-
-  describe('session-version.ts', () => {
-    it('outputs version message for safeword project', () => {
-      const output = execSync('bun .safeword/hooks/session-version.ts', {
-        cwd: shared.projectDirectory,
-        env: { ...process.env, CLAUDE_PROJECT_DIR: shared.projectDirectory },
-        encoding: 'utf8',
-      });
-
-      expect(output).toContain('Safeword');
-      expect(output).toContain('installed');
-      expect(output).toMatch(/v\d+\.\d+\.\d+/); // Version format
-    });
-
-    it('exits silently for non-safeword project', () => {
-      const nonSafewordDirectory = createTemporaryDirectory();
-      try {
-        // Run in a directory without .safeword
-        const output = execSync('bun .safeword/hooks/session-version.ts', {
-          cwd: shared.projectDirectory, // Script is here
-          env: { ...process.env, CLAUDE_PROJECT_DIR: nonSafewordDirectory }, // But points to non-safeword dir
-          encoding: 'utf8',
-        });
-
-        // Should output nothing (silent exit)
-        expect(output.trim()).toBe('');
-      } finally {
-        removeTemporaryDirectory(nonSafewordDirectory);
-      }
-    });
-  });
-
-  describe('session-lint-check.ts', () => {
-    it('outputs no warnings when lint configs exist', () => {
-      // Project should have eslint and prettier after setup
-      expect(fileExists(shared.projectDirectory, 'eslint.config.mjs')).toBe(true);
-      expect(fileExists(shared.projectDirectory, '.prettierrc')).toBe(true);
-
-      const output = execSync('bun .safeword/hooks/session-lint-check.ts', {
-        cwd: shared.projectDirectory,
-        env: { ...process.env, CLAUDE_PROJECT_DIR: shared.projectDirectory },
-        encoding: 'utf8',
-      });
-
-      // Should not contain warnings
-      expect(output).not.toContain('⚠️');
-    });
-
-    it('warns when ESLint config is missing', () => {
-      // Temporarily remove ESLint config
-      execSync('mv eslint.config.mjs eslint.config.mjs.bak', {
-        cwd: shared.projectDirectory,
-      });
-
-      try {
-        const output = execSync('bun .safeword/hooks/session-lint-check.ts', {
-          cwd: shared.projectDirectory,
-          env: { ...process.env, CLAUDE_PROJECT_DIR: shared.projectDirectory },
-          encoding: 'utf8',
-        });
-
-        expect(output).toContain('ESLint config not found');
-      } finally {
-        // Restore ESLint config
-        execSync('mv eslint.config.mjs.bak eslint.config.mjs', {
-          cwd: shared.projectDirectory,
-        });
-      }
-    });
-
-    it('warns when Prettier config is missing', () => {
-      // Temporarily remove Prettier config
-      execSync('mv .prettierrc .prettierrc.bak', { cwd: shared.projectDirectory });
-
-      try {
-        const output = execSync('bun .safeword/hooks/session-lint-check.ts', {
-          cwd: shared.projectDirectory,
-          env: { ...process.env, CLAUDE_PROJECT_DIR: shared.projectDirectory },
-          encoding: 'utf8',
-        });
-
-        expect(output).toContain('Prettier config not found');
-      } finally {
-        // Restore Prettier config
-        execSync('mv .prettierrc.bak .prettierrc', { cwd: shared.projectDirectory });
-      }
-    });
-
-    it('exits silently for non-safeword project', () => {
-      const nonSafewordDirectory = createTemporaryDirectory();
-      try {
-        const output = execSync('bun .safeword/hooks/session-lint-check.ts', {
-          cwd: shared.projectDirectory,
-          env: { ...process.env, CLAUDE_PROJECT_DIR: nonSafewordDirectory },
-          encoding: 'utf8',
-        });
-
-        expect(output.trim()).toBe('');
-      } finally {
-        removeTemporaryDirectory(nonSafewordDirectory);
-      }
-    });
-  });
 });
 
 describe('E2E: UserPromptSubmit Hooks', () => {
@@ -702,79 +552,6 @@ describe('E2E: UserPromptSubmit Hooks', () => {
       }
     });
 
-    it('clears the idle Stop-review marker for the submitted session (1492)', () => {
-      const sessionId = 'awaiting-user-prompt';
-      const statePath = `.project/quality-state-${sessionId}.json`;
-      writeTestFile(
-        shared.projectDirectory,
-        statePath,
-        JSON.stringify({
-          recentFailures: [],
-          stopQualityReviewAwaitingUserPrompt: true,
-        }),
-      );
-
-      try {
-        const result = runPromptQuestionsHook(
-          shared.projectDirectory,
-          JSON.stringify({ session_id: sessionId, prompt: 'Continue with the next change.' }),
-        );
-
-        expect(result.exitCode).toBe(0);
-        expect(result.stdout).toContain('Contribute before asking');
-        expect(JSON.parse(readTestFile(shared.projectDirectory, statePath))).toMatchObject({
-          stopQualityReviewAwaitingUserPrompt: false,
-        });
-      } finally {
-        rmSync(`${shared.projectDirectory}/${statePath}`, { force: true });
-      }
-    });
-
-    it('persists the idle Stop-review marker clear when reminder derivation throws (1492)', () => {
-      const sessionId = 'marker-clear-after-reminder-error';
-      const statePath = `.project/quality-state-${sessionId}.json`;
-      setupIssuesDirectory(shared.projectDirectory, [
-        {
-          id: 'MALFORMED',
-          type: 'task',
-          phase: 'implement',
-          status: 'in_progress',
-          lastModified: VERIFIED_AT,
-        },
-      ]);
-      writeTestFile(
-        shared.projectDirectory,
-        statePath,
-        JSON.stringify({
-          activeTicket: 'MALFORMED',
-          stopQualityReviewAwaitingUserPrompt: true,
-          // A valid JSON state with an invalid cached failure shape makes the
-          // reminder path throw after the marker has been cleared in memory.
-          // The pending nudge is downstream of that failure. Its absence below
-          // pins the error precondition, so a future defensive normalization of
-          // recentFailures cannot turn this recovery test into a vacuous pass.
-          learningsNudgesPending: ['research.md'],
-          recentFailures: { length: 1 },
-        }),
-      );
-
-      try {
-        const result = runPromptQuestionsHook(
-          shared.projectDirectory,
-          JSON.stringify({ session_id: sessionId, prompt: 'Continue with the next change.' }),
-        );
-
-        expect(result.exitCode).toBe(0);
-        expect(result.stdout).not.toContain('Novel claim detected');
-        expect(JSON.parse(readTestFile(shared.projectDirectory, statePath))).toMatchObject({
-          stopQualityReviewAwaitingUserPrompt: false,
-        });
-      } finally {
-        clearIssuesDirectory(shared.projectDirectory);
-        rmSync(`${shared.projectDirectory}/${statePath}`, { force: true });
-      }
-    });
-
     it('deduplicates unchanged session reminders across consecutive prompts and re-arms after compaction', () => {
       const sessionId = 'dedup-prompt-reminders';
       const statePath = `.project/quality-state-${sessionId}.json`;
@@ -793,7 +570,6 @@ describe('E2E: UserPromptSubmit Hooks', () => {
         JSON.stringify({
           activeTicket: 'DEDUP1',
           recentFailures: [],
-          stopQualityReviewAwaitingUserPrompt: true,
         }),
       );
 
@@ -806,20 +582,10 @@ describe('E2E: UserPromptSubmit Hooks', () => {
         expect(first.stdout).toContain('Contribute before asking');
         expect(first.stdout).toContain('Phase: implement.');
 
-        // Re-arm the idle Stop-review marker without changing phase: the second
-        // turn must still clear the marker while staying quiet on unchanged reminders.
         const savedAfterFirst = JSON.parse(readTestFile(shared.projectDirectory, statePath)) as {
           lastPromptReminderKey?: string;
         };
         expect(savedAfterFirst.lastPromptReminderKey).toBeTruthy();
-        writeTestFile(
-          shared.projectDirectory,
-          statePath,
-          JSON.stringify({
-            ...savedAfterFirst,
-            stopQualityReviewAwaitingUserPrompt: true,
-          }),
-        );
 
         const second = runPromptQuestionsHook(
           shared.projectDirectory,
@@ -827,9 +593,6 @@ describe('E2E: UserPromptSubmit Hooks', () => {
         );
         expect(second.exitCode).toBe(0);
         expect(second.stdout.trim()).toBe('');
-        expect(JSON.parse(readTestFile(shared.projectDirectory, statePath))).toMatchObject({
-          stopQualityReviewAwaitingUserPrompt: false,
-        });
 
         // Compaction clears lastPromptReminderKey so the next prompt re-anchors.
         const compactResult = spawnSync('bun', ['.safeword/hooks/session-compact-context.ts'], {
@@ -871,9 +634,9 @@ describe('E2E: UserPromptSubmit Hooks', () => {
   });
 });
 
-describe('E2E: Phase-Aware Quality Review', () => {
-  describe('Happy Path - Phase Detection', () => {
-    it('Scenario 1: Shows intake prompts during discovery phase', () => {
+describe('E2E: Phase-Aware Stop Enforcement', () => {
+  describe('Happy Path - Phase Gates', () => {
+    it('Scenario 1: Allows stop during intake phase without quality-review block', () => {
       setupIssuesDirectory(shared.projectDirectory, [
         {
           id: '001',
@@ -886,10 +649,11 @@ describe('E2E: Phase-Aware Quality Review', () => {
 
       const result = runStopHookForPhase(shared.projectDirectory);
 
-      expect(result.reason).toContain('Phase: intake');
+      expect(result.exitCode).toBe(0);
+      expect(result.reason).toBe('');
     });
 
-    it('Scenario 2: Shows scenario prompts during define-behavior phase', () => {
+    it('Scenario 2: Allows stop during define-behavior phase without quality-review block', () => {
       setupIssuesDirectory(shared.projectDirectory, [
         {
           id: '001',
@@ -902,12 +666,11 @@ describe('E2E: Phase-Aware Quality Review', () => {
 
       const result = runStopHookForPhase(shared.projectDirectory);
 
-      expect(result.reason).toContain('Phase: define-behavior');
-      expect(result.reason).toContain('a falsifiable outcome for each Rule');
-      expect(result.reason).toContain('inherited from the parent');
+      expect(result.exitCode).toBe(0);
+      expect(result.reason).toBe('');
     });
 
-    it('Scenario 3: Shows implementation prompts during implement phase', () => {
+    it('Scenario 3: Allows stop during implement phase when test-definitions.md exists', () => {
       setupIssuesDirectory(shared.projectDirectory, [
         {
           id: '001',
@@ -926,7 +689,8 @@ describe('E2E: Phase-Aware Quality Review', () => {
 
       const result = runStopHookForPhase(shared.projectDirectory);
 
-      expect(result.reason).toContain('Phase: implement');
+      expect(result.exitCode).toBe(0);
+      expect(result.reason).toBe('');
     });
 
     it('Scenario 4: Hard blocks done phase without verify.md', () => {
@@ -981,7 +745,7 @@ describe('E2E: Phase-Aware Quality Review', () => {
   });
 
   describe('Edge Cases - Fallbacks', () => {
-    it('Scenario 5: Uses generic evidence when no phase field', () => {
+    it('Scenario 5: Allows stop when ticket has no phase field', () => {
       setupIssuesDirectory(shared.projectDirectory, [
         {
           id: '001',
@@ -993,11 +757,11 @@ describe('E2E: Phase-Aware Quality Review', () => {
 
       const result = runStopHookForPhase(shared.projectDirectory);
 
-      // Phase-neutral review
-      expect(result.reason).toContain('Work update: check what changed');
+      expect(result.exitCode).toBe(0);
+      expect(result.reason).toBe('');
     });
 
-    it('Scenario 6: Uses generic evidence for unknown phase', () => {
+    it('Scenario 6: Allows stop for unknown phase', () => {
       setupIssuesDirectory(shared.projectDirectory, [
         {
           id: '001',
@@ -1010,8 +774,8 @@ describe('E2E: Phase-Aware Quality Review', () => {
 
       const result = runStopHookForPhase(shared.projectDirectory);
 
-      // Phase-neutral review
-      expect(result.reason).toContain('Work update: check what changed');
+      expect(result.exitCode).toBe(0);
+      expect(result.reason).toBe('');
     });
   });
 
@@ -1026,11 +790,11 @@ describe('E2E: Phase-Aware Quality Review', () => {
           status: 'in_progress',
           lastModified: '2026-01-06T09:00:00Z',
         },
-        // Newer but backlog - should be ignored
+        // Newer but backlog at done without verify.md - should be ignored
         {
           id: '002',
           type: 'feature',
-          phase: 'implement',
+          phase: 'done',
           status: 'backlog',
           lastModified: '2026-01-06T10:00:00Z',
         },
@@ -1038,21 +802,22 @@ describe('E2E: Phase-Aware Quality Review', () => {
 
       const result = runStopHookForPhase(shared.projectDirectory);
 
-      // Should use intake from ticket 001, not implement from ticket 002
-      expect(result.reason).toContain('Phase: intake');
+      // Uses intake from ticket 001 rather than done gate from backlog ticket 002
+      expect(result.exitCode).toBe(0);
+      expect(result.reason).toBe('');
     });
 
     it('Scenario 8: Ignores epic tickets (type filtering)', () => {
       setupIssuesDirectory(shared.projectDirectory, [
-        // Epic with newest timestamp - should be ignored
+        // Epic at done without verify.md and newest timestamp - should be ignored
         {
           id: '001',
           type: 'epic',
-          phase: 'implement',
+          phase: 'done',
           status: 'in_progress',
           lastModified: '2026-01-06T11:00:00Z',
         },
-        // Feature - should be used
+        // Feature at intake - should be used
         {
           id: '002',
           type: 'feature',
@@ -1064,11 +829,12 @@ describe('E2E: Phase-Aware Quality Review', () => {
 
       const result = runStopHookForPhase(shared.projectDirectory);
 
-      // Should use intake from feature, not implement from epic
-      expect(result.reason).toContain('Phase: intake');
+      // Uses intake from feature rather than done gate from epic
+      expect(result.exitCode).toBe(0);
+      expect(result.reason).toBe('');
     });
 
-    it('Scenario 9: Falls back when no in_progress tickets', () => {
+    it('Scenario 9: Allows stop when no in_progress tickets', () => {
       setupIssuesDirectory(shared.projectDirectory, [
         {
           id: '001',
@@ -1088,17 +854,17 @@ describe('E2E: Phase-Aware Quality Review', () => {
 
       const result = runStopHookForPhase(shared.projectDirectory);
 
-      // Phase-neutral review
-      expect(result.reason).toContain('Work update: check what changed');
+      expect(result.exitCode).toBe(0);
+      expect(result.reason).toBe('');
     });
 
-    it('Scenario 10: Falls back when issues directory empty', () => {
+    it('Scenario 10: Allows stop when issues directory empty', () => {
       clearIssuesDirectory(shared.projectDirectory);
 
       const result = runStopHookForPhase(shared.projectDirectory);
 
-      // Phase-neutral review
-      expect(result.reason).toContain('Work update: check what changed');
+      expect(result.exitCode).toBe(0);
+      expect(result.reason).toBe('');
     });
   });
 
@@ -1183,9 +949,8 @@ describe('E2E: Phase-Aware Quality Review', () => {
 
       const result = runStopHookForPhase(shared.projectDirectory);
 
-      // Should show normal phase review, not artifact block
-      expect(result.reason).toContain('Phase: scenario-gate');
-      expect(result.reason).not.toContain('test-definitions.md');
+      expect(result.exitCode).toBe(0);
+      expect(result.reason).toBe('');
     });
 
     it('Scenario 13: Tasks skip artifact checks (no test-definitions required)', () => {
@@ -1202,9 +967,8 @@ describe('E2E: Phase-Aware Quality Review', () => {
 
       const result = runStopHookForPhase(shared.projectDirectory);
 
-      // Should show normal implementation review, not artifact block
-      expect(result.reason).toContain('Phase: implement');
-      expect(result.reason).not.toContain('test-definitions.md');
+      expect(result.exitCode).toBe(0);
+      expect(result.reason).toBe('');
     });
   });
 
@@ -1437,105 +1201,6 @@ describe('E2E: Phase-Aware Quality Review', () => {
 
 describe('E2E: Stop Hook', () => {
   describe('stop-quality.ts', () => {
-    it('keeps optional review independent of the retired format setting', () => {
-      const transcriptPath = createMultiMessageTranscript(shared.projectDirectory, [
-        { text: 'Let me edit that file.', toolUse: 'Edit' },
-      ]);
-
-      writeGateConfig(shared.projectDirectory, {
-        stopQualityReview: true,
-        terminalHandoffCorrection: true,
-      });
-      try {
-        const result = runStopHook(shared.projectDirectory, transcriptPath, {
-          session_id: 'installed-terminal-correction',
-          last_assistant_message: 'Implemented and checked the requested change.',
-        });
-        const output = parseStopOutput(result);
-
-        expect(result.exitCode).toBe(0);
-        expect(output.decision).toBe('block');
-        expect(output.reason).toContain('Work update: check what changed');
-        expect(output.reason).not.toContain('no recognized verdict');
-      } finally {
-        writeGateConfig(shared.projectDirectory, {
-          stopQualityReview: true,
-        });
-      }
-    });
-
-    it('repairs a null quality-state root so the next Stop review is deduplicated', () => {
-      const sessionId = 'malformed-root-review';
-      const statePath = `.project/quality-state-${sessionId}.json`;
-      const transcriptPath = createMultiMessageTranscript(shared.projectDirectory, [
-        { text: 'Let me edit that file.', toolUse: 'Edit' },
-      ]);
-      writeTestFile(shared.projectDirectory, statePath, 'null');
-
-      try {
-        const first = runStopHook(shared.projectDirectory, transcriptPath, {
-          session_id: sessionId,
-          last_assistant_message: 'Implemented and checked the requested change.',
-        });
-        const repairedState = JSON.parse(readTestFile(shared.projectDirectory, statePath));
-        const second = runStopHook(shared.projectDirectory, transcriptPath, {
-          session_id: sessionId,
-          last_assistant_message: 'Implemented and checked the requested change.',
-        });
-
-        expect(parseStopOutput(first).decision).toBe('block');
-        expect(repairedState).toMatchObject({ stopQualityReviewAwaitingUserPrompt: true });
-        expect(second.exitCode).toBe(0);
-        expect(second.stdout.trim()).toBe('');
-      } finally {
-        rmSync(`${shared.projectDirectory}/${statePath}`, { force: true });
-      }
-    });
-
-    it('repairs malformed quality-state JSON so the next Stop review is deduplicated', () => {
-      const sessionId = 'malformed-json-review';
-      const statePath = `.project/quality-state-${sessionId}.json`;
-      const transcriptPath = createMultiMessageTranscript(shared.projectDirectory, [
-        { text: 'Let me edit that file.', toolUse: 'Edit' },
-      ]);
-      writeTestFile(shared.projectDirectory, statePath, '{not valid json');
-
-      try {
-        const first = runStopHook(shared.projectDirectory, transcriptPath, {
-          session_id: sessionId,
-          last_assistant_message: 'Implemented and checked the requested change.',
-        });
-        const repairedState = JSON.parse(readTestFile(shared.projectDirectory, statePath));
-        const second = runStopHook(shared.projectDirectory, transcriptPath, {
-          session_id: sessionId,
-          last_assistant_message: 'Implemented and checked the requested change.',
-        });
-
-        expect(parseStopOutput(first).decision).toBe('block');
-        expect(repairedState).toMatchObject({ stopQualityReviewAwaitingUserPrompt: true });
-        expect(second.exitCode).toBe(0);
-        expect(second.stdout.trim()).toBe('');
-      } finally {
-        rmSync(`${shared.projectDirectory}/${statePath}`, { force: true });
-      }
-    });
-
-    it('triggers quality review when edit tools are used', () => {
-      const transcriptPath = createMultiMessageTranscript(shared.projectDirectory, [
-        { text: 'Let me edit that file.', toolUse: 'Edit' },
-      ]);
-
-      const result = runStopHook(shared.projectDirectory, transcriptPath, {
-        session_id: 'edit-tool-review',
-        last_assistant_message: 'Implemented and checked the requested change.',
-      });
-      const output = parseStopOutput(result);
-
-      expect(result.exitCode).toBe(0);
-      expect(output.decision).toBe('block');
-      expect(output.reason).toContain('Work update: check what changed');
-    });
-
     it('exits silently when no edit tools are used', () => {
       const text = 'I answered a question without making any changes.';
       const transcriptPath = createMockTranscript(shared.projectDirectory, text);
@@ -1566,30 +1231,31 @@ describe('E2E: Stop Hook', () => {
       }
     });
 
-    it('detects edit tools from older messages within scan window', () => {
-      // Edit tool in first message, text-only in second
-      const transcriptPath = createMultiMessageTranscript(shared.projectDirectory, [
-        { text: 'Let me edit that file.', toolUse: 'Edit' },
-        { text: 'Done with the changes.' },
-      ]);
-
-      const result = runStopHook(shared.projectDirectory, transcriptPath, {
-        session_id: 'older-edit-tool-review',
-        last_assistant_message: 'Implemented and checked the requested change.',
-      });
-      const output = parseStopOutput(result);
-
-      expect(result.exitCode).toBe(0);
-      expect(output.decision).toBe('block');
-      expect(output.reason).toContain('Work update: check what changed');
-    });
-
     it('exits with error when usage limit reached in last message', () => {
       const text = '5-hour limit reached - resets in 2 hours';
       const transcriptPath = createMockTranscript(shared.projectDirectory, text);
 
       const result = runStopHook(shared.projectDirectory, transcriptPath);
 
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toContain('usage limit reached');
+    });
+
+    it('detects short usage notices in large final records', () => {
+      const file = '.safeword/test-transcript.jsonl';
+      writeTestFile(
+        shared.projectDirectory,
+        file,
+        JSON.stringify({
+          type: 'assistant',
+          metadata: 'x'.repeat(8192),
+          message: { content: [{ type: 'text', text: '5-hour limit reached' }] },
+        }),
+      );
+      const result = runStopHook(
+        shared.projectDirectory,
+        nodePath.join(shared.projectDirectory, file),
+      );
       expect(result.exitCode).toBe(1);
       expect(result.stderr).toContain('usage limit reached');
     });
@@ -1907,71 +1573,4 @@ describe('session-cursor-auto-upgrade.ts', () => {
     expect(result.stdout).toBe('');
     expect(result.stderr).toBe('');
   });
-});
-
-describe('Cursor auto-upgrade lock', () => {
-  it(
-    'blocks Cursor writes and shell commands while silent auto-upgrade is running',
-    () => {
-      const projectDirectory = createTemporaryDirectory();
-
-      try {
-        createTypeScriptPackageJson(projectDirectory);
-        initGitRepo(projectDirectory);
-        prepareLegacyProject(projectDirectory);
-
-        const lockPath = acquireAutoUpgradeLock({ projectDir: projectDirectory });
-        expect(lockPath).toBeDefined();
-
-        try {
-          const result = spawnSync('bun', ['.safeword/hooks/cursor/pre-tool-quality.ts'], {
-            cwd: projectDirectory,
-            input: JSON.stringify({
-              workspace_roots: [projectDirectory],
-              conversation_id: 'conversation-1',
-              tool_name: 'Write',
-              tool_input: {
-                file_path: nodePath.join(projectDirectory, 'src/index.ts'),
-                content: 'export const value = 1;\n',
-              },
-            }),
-            encoding: 'utf8',
-          });
-
-          expect(result.status, result.stderr || result.stdout).toBe(0);
-          expect(JSON.parse(result.stdout)).toEqual({
-            permission: 'deny',
-            user_message: AUTO_UPGRADE_LOCK_MESSAGE,
-            agent_message: AUTO_UPGRADE_LOCK_MESSAGE,
-          });
-
-          const shellResult = spawnSync(
-            'bun',
-            ['.safeword/hooks/cursor/before-shell-execution.ts'],
-            {
-              cwd: projectDirectory,
-              input: JSON.stringify({
-                workspace_roots: [projectDirectory],
-                conversation_id: 'conversation-1',
-                command: 'printf "changed" > .project/tickets/example.md',
-              }),
-              encoding: 'utf8',
-            },
-          );
-
-          expect(shellResult.status, shellResult.stderr || shellResult.stdout).toBe(0);
-          expect(JSON.parse(shellResult.stdout)).toEqual({
-            permission: 'deny',
-            user_message: AUTO_UPGRADE_LOCK_MESSAGE,
-            agent_message: AUTO_UPGRADE_LOCK_MESSAGE,
-          });
-        } finally {
-          releaseAutoUpgradeLock({ lockPath });
-        }
-      } finally {
-        removeTemporaryDirectory(projectDirectory);
-      }
-    },
-    TIMEOUT_SETUP_HOOK,
-  );
 });

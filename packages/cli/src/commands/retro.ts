@@ -28,11 +28,7 @@ import { platform, tmpdir } from 'node:os';
 import nodePath from 'node:path';
 import process from 'node:process';
 
-import {
-  cursorConversationStashPath,
-  cursorProjectStashPath,
-  cursorTranscriptStashPath,
-} from '../../templates/hooks/lib/cursor-state.js';
+import { cursorSessionStashReadPaths } from '../../templates/hooks/lib/cursor-state.js';
 import { isDogfoodRepo } from '../../templates/hooks/lib/dogfood.js';
 import { recordRetroDebugEvent } from '../../templates/hooks/lib/retro-debug.js';
 import {
@@ -67,7 +63,6 @@ import {
 } from '../retro/public-delivery.js';
 import { buildPublicRetroSource } from '../retro/public-source.js';
 import { createPublicRetroTransport } from '../retro/public-transport.js';
-import { reconcile, type ReconcileTracker } from '../retro/reconcile.js';
 import {
   DEFAULT_RELAY_REQUEST_DEADLINE_MS,
   deliverRelayRequests,
@@ -1433,13 +1428,12 @@ function cursorPublicBindingMatches(input: {
   const sessionId = input.sessionId?.trim();
   const transcript = input.transcript?.trim();
   if (!sessionId || !transcript) return false;
-  const state = { conversation_id: sessionId };
+  const state = cursorSessionStashReadPaths({ conversation_id: sessionId });
   try {
     return (
-      readFileSync(cursorConversationStashPath(state), 'utf8') === sessionId &&
-      readFileSync(cursorTranscriptStashPath(state), 'utf8') === transcript &&
-      realpathSync(readFileSync(cursorProjectStashPath(state), 'utf8')) ===
-        realpathSync(input.projectDirectory)
+      readFileSync(state.conversation, 'utf8') === sessionId &&
+      readFileSync(state.transcript, 'utf8') === transcript &&
+      realpathSync(readFileSync(state.project, 'utf8')) === realpathSync(input.projectDirectory)
     );
   } catch {
     return false;
@@ -1556,59 +1550,4 @@ function readFindings(path: string): unknown[] {
   } catch {
     return [];
   }
-}
-
-export interface ReconcileCliDependencies {
-  /** Injectable sweep transport; defaults to the REST reconcile transport. */
-  tracker?: ReconcileTracker;
-}
-
-export type RetroReconcileExecution =
-  | { readonly ok: true; readonly result: Awaited<ReturnType<typeof reconcile>> }
-  | { readonly ok: false; readonly reason: string };
-
-export async function executeRetroReconcile(
-  dependencies: ReconcileCliDependencies = {},
-): Promise<RetroReconcileExecution> {
-  const { createReconcileTransport, resolveGitHubToken } = await import('../retro/github-rest.js');
-  const tracker = dependencies.tracker ?? createReconcileTransport(resolveGitHubToken());
-  if (!tracker) return { ok: false, reason: 'no GitHub access; nothing swept' };
-
-  const result = await reconcile(tracker);
-  const totalFailure =
-    result.failed.length > 0 && result.flagged.length === 0 && result.skipped.length === 0;
-  if (totalFailure) return { ok: false, reason: 'every evaluated issue failed; nothing swept' };
-  return { ok: true, result };
-}
-
-/**
- * `safeword retro reconcile` — the flag-only reconcile sweep (G19QG7 SM2). No
- * transcript involved; it reads open retro-labeled issues, normalizes their
- * newest provenance to a code-state date, and marks possibly-resolved ones.
- * Fails loudly (exit 1) without GitHub access — a manual mode should say why it
- * did nothing, unlike the hook-driven filing path which must never block a Stop.
- */
-export async function retroReconcileCommand(
-  dependencies: ReconcileCliDependencies = {},
-): Promise<void> {
-  const { error, info, success } = await import('../utils/output.js');
-  const execution = await executeRetroReconcile(dependencies);
-  if (!execution.ok) {
-    error(`retro-reconcile: ${execution.reason}.`);
-    process.exitCode = 1;
-    return;
-  }
-
-  const { result } = execution;
-  info(
-    `reconcile: ${result.flagged.length} flagged possibly-resolved, ${result.skipped.length} skipped, ${result.deferred.length} deferred to a later run, ${result.failed.length} failed`,
-  );
-
-  // Per-issue isolation keeps a PARTIAL failure green (one poisoned issue must
-  // not redden every scheduled run), but when every evaluated issue failed the
-  // sweep did no work at all (e.g. auth broke after listing) — that must be a
-  // red run, not a report indistinguishable from a healthy quiet day (4KP67A).
-  // `deferred` needs no check: it only populates once flagged hits the per-run
-  // bound, so deferred > 0 implies flagged > 0 and the predicate is false.
-  success('reconcile complete');
 }

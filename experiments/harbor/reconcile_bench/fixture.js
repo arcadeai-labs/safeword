@@ -46,7 +46,7 @@ function values(key) {
   const base = { absent: undefined, custom: 'Handwritten by the team\n' };
   if (key === 'A' || key === 'B') {
     const current = managedFiles[files[key]].removeIfUnmodified();
-    const old = current.replaceAll('safeword@3.0.0', 'safeword@0.79.0');
+    const old = current.replaceAll(/safeword@\d+\.\d+\.\d+/g, 'safeword@0.79.0');
     if (current === old) throw Error('Bad pin');
     return { ...base, current, old, edited: old + '# team\n', changed: current + '# team\n' };
   }

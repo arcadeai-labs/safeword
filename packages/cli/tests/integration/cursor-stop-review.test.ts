@@ -17,22 +17,26 @@ import {
   createTemporaryDirectory,
   initGitRepo,
   removeTemporaryDirectory,
-  writeGateConfig,
   writeTestFile,
 } from '../helpers';
 
 const SAFEWORD_ROOT = nodePath.resolve(import.meta.dirname, '../../../..');
-const CURSOR_POST_TOOL = nodePath.join(
-  SAFEWORD_ROOT,
-  '.safeword/hooks/cursor/post-tool-quality.ts',
-);
-const CURSOR_STOP = nodePath.join(SAFEWORD_ROOT, '.safeword/hooks/cursor/stop.ts');
+const CURSOR_POST_TOOL = nodePath.join(SAFEWORD_ROOT, '.safeword/hooks/grok/post-tool-quality.ts');
+const CURSOR_STOP = nodePath.join(SAFEWORD_ROOT, '.safeword/hooks/grok/stop.ts');
 const TEMPLATE_CURSOR_STOP = nodePath.join(
   SAFEWORD_ROOT,
-  'packages/cli/templates/hooks/cursor/stop.ts',
+  'packages/cli/templates/hooks/grok/stop.ts',
+);
+const CURSOR_AFTER_FILE_EDIT = nodePath.join(
+  SAFEWORD_ROOT,
+  '.safeword/hooks/grok/after-file-edit.ts',
+);
+const TEMPLATE_CURSOR_AFTER_FILE_EDIT = nodePath.join(
+  SAFEWORD_ROOT,
+  'packages/cli/templates/hooks/grok/after-file-edit.ts',
 );
 const CONVERSATION_ID = 'conv-quiet-implement';
-const MARKER_FILE = `/tmp/safeword-cursor-edited-cursor-${CONVERSATION_ID}`;
+const MARKER_FILE = `/tmp/safeword-grok-edited-grok-${CONVERSATION_ID}`;
 
 function moveArchitectureFingerprint(cwd: string): void {
   const baseBranch = execSync('git branch --show-current', { cwd, encoding: 'utf8' }).trim();
@@ -46,7 +50,6 @@ function moveArchitectureFingerprint(cwd: string): void {
 
 function buildProject(phase: string, options: { architectureDrift?: boolean } = {}): string {
   const cwd = createTemporaryDirectory();
-  writeGateConfig(cwd, { stopQualityReview: true });
   initGitRepo(cwd);
   writeTestFile(cwd, '.safeword/SAFEWORD.md', '# Safeword\n');
   writeTestFile(cwd, 'ARCHITECTURE.md', '# Architecture\n\nHuman narrative.\n');
@@ -65,7 +68,7 @@ function buildProject(phase: string, options: { architectureDrift?: boolean } = 
 function bindActiveTicketThroughCursorPostTool(cwd: string): void {
   const stateFile = nodePath.join(
     cwd,
-    '.safeword-project/quality-state-cursor-conv-quiet-implement.json',
+    '.safeword-project/quality-state-grok-conv-quiet-implement.json',
   );
   const ticketPath = nodePath.join(cwd, '.safeword-project/tickets/JENFZX-demo/ticket.md');
 
@@ -95,7 +98,7 @@ function runCursorStop(cwd: string): { stdout: string; status: number | null } {
       status: 'completed',
     }),
     cwd,
-    env: { ...process.env, SAFEWORD_AGENT_RUNTIME: 'cursor' },
+    env: { ...process.env, SAFEWORD_AGENT_RUNTIME: 'grok' },
     encoding: 'utf8',
     timeout: 20_000,
   });
@@ -138,14 +141,13 @@ describe('Cursor stop review surface', () => {
     expect(JSON.parse(result.stdout)).toEqual({});
   });
 
-  it('still emits the generic follow-up outside implement phase', () => {
+  it('stays silent outside implement phase when no evidence advisory applies', () => {
     cwd = buildProject('scenario-gate');
 
     const result = runCursorStop(cwd);
-    const parsed = JSON.parse(result.stdout) as { followup_message?: string };
 
     expect(result.status).toBe(0);
-    expect(parsed.followup_message).toContain('Phase: implement');
+    expect(JSON.parse(result.stdout)).toEqual({});
   });
 
   it('includes the architecture drift nudge for done-phase work when the fingerprint moved', () => {
@@ -167,7 +169,18 @@ describe('Cursor stop review surface', () => {
       expect(content).toMatch(
         /import \{[^}]*\binstallCrashCapture\b[^}]*\} from '\.\.\/lib\/self-report\.ts';/,
       );
-      expect(content).toContain("installCrashCapture('cursor-stop', undefined, 'cursor');");
+      expect(content).toContain(
+        "installCrashCapture('cursor-stop', undefined, cursorPluginRuntime());",
+      );
+    }
+  });
+
+  it('attributes Cursor-plugin edit crashes to the current plugin runtime', () => {
+    for (const hookPath of [CURSOR_AFTER_FILE_EDIT, TEMPLATE_CURSOR_AFTER_FILE_EDIT]) {
+      const content = readFileSync(hookPath, 'utf8');
+      expect(content).toContain(
+        "installCrashCapture('cursor-after-file-edit', undefined, cursorPluginRuntime());",
+      );
     }
   });
 });

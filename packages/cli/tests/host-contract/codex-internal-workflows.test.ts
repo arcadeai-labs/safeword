@@ -25,8 +25,6 @@ import {
   generateCodexPluginAssets,
 } from '../../src/codex-plugin/catalogue.js';
 import { writePortableCoreCatalogue } from '../../src/host-contract/portable-core.js';
-import { generateOwnedPathsModule } from '../../src/owned-paths.js';
-import { SAFEWORD_SCHEMA } from '../../src/schema.js';
 import { createContractRepoFixture } from '../helpers/contract-repo-fixture.js';
 
 // Process/structural proof only. Native discovery, TUI, resumed reads and actual
@@ -91,6 +89,7 @@ function environment(): NodeJS.ProcessEnv {
     'CLAUDE_PLUGIN_ROOT',
     'CLAUDE_SESSION_ID',
     'CODEX_THREAD_ID',
+    'ANTIGRAVITY_CONVERSATION_ID',
     'SAFEWORD_SESSION_ID',
     'SAFEWORD_RUN_ID',
   ])
@@ -578,10 +577,6 @@ describe('Codex internal workflow source wiring', { concurrent: false, shuffle: 
     requireProjection();
     const hooks = nodePath.join(fixture.root, 'baseline-hooks');
     cpSync(nodePath.join(fixture.bundle, 'templates/hooks'), hooks, { recursive: true });
-    writeFileSync(
-      nodePath.join(hooks, 'lib/owned-paths.ts'),
-      generateOwnedPathsModule(SAFEWORD_SCHEMA),
-    );
     const baseline = command(
       [nodePath.join(hooks, 'session-codex-start.ts')],
       fixture.foreign,

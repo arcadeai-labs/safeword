@@ -20,7 +20,7 @@ FRAME_START = b"\x1b[?2026h"
 FRAME_END = b"\x1b[?2026l"
 
 
-def picker_frame(frame, name):
+def picker_frame(frame: bytearray, name: str) -> dict[str, str | bool] | None:
     """Require the queried picker and its result in one native redraw frame."""
     text = ANSI.sub(b"", frame).decode("utf8", errors="replace")
     if not frame.startswith(FRAME_START) or not frame.endswith(FRAME_END):
@@ -45,7 +45,7 @@ def picker_frame(frame, name):
     return None
 
 
-def observe(binary, output, isolated=False):
+def observe(binary: str, output: str, isolated: bool = False) -> None:
     root = Path(output)
     root.mkdir(parents=True, exist_ok=True)
     args = [
@@ -99,10 +99,14 @@ def observe(binary, output, isolated=False):
                     config = Path(os.environ["CODEX_HOME"]) / "config.toml"
                     approval = {
                         "project": str(project),
-                        "beforeConfigSha256": hashlib.sha256(config.read_bytes()).hexdigest(),
+                        "beforeConfigSha256": hashlib.sha256(
+                            config.read_bytes()
+                        ).hexdigest(),
                         "confirmed": False,
                     }
-                    (root / "workspace-trust-action.json").write_text(json.dumps(approval))
+                    (root / "workspace-trust-action.json").write_text(
+                        json.dumps(approval)
+                    )
                     folder_pending = None
                     os.write(terminal, b"\r")
                 continue
@@ -144,7 +148,11 @@ def observe(binary, output, isolated=False):
                     + r"\s*Trust and continue\s*2\.\s*Back\s*to\s*Agent\s*Command"
                     + r"\s*Center\s*enter\s*continue\s*\u00b7\s*esc\s*back\s*"
                 )
-                if isolated and Path.cwd().resolve() == project and re.fullmatch(prompt, text):
+                if (
+                    isolated
+                    and Path.cwd().resolve() == project
+                    and re.fullmatch(prompt, text)
+                ):
                     if approval is not None or folder_pending is not None:
                         raise RuntimeError(
                             "HOST_CONTRACT_PROOF_UNAVAILABLE: repeated folder prompt"
@@ -158,14 +166,18 @@ def observe(binary, output, isolated=False):
                     folder_pending = time.monotonic() + 0.1
                     continue
                 if folder_pending is not None:
-                    raise RuntimeError("HOST_CONTRACT_PROOF_UNAVAILABLE: unrelated native dialog")
+                    raise RuntimeError(
+                        "HOST_CONTRACT_PROOF_UNAVAILABLE: unrelated native dialog"
+                    )
                 if re.search(
                     r"Update available|Do you trust|Trust this|trust.*(?:folder|directory)|"
                     r"approve.*hooks|Allow.*hooks",
                     text,
                     re.IGNORECASE,
                 ):
-                    raise RuntimeError("HOST_CONTRACT_PROOF_UNAVAILABLE: unrelated native dialog")
+                    raise RuntimeError(
+                        "HOST_CONTRACT_PROOF_UNAVAILABLE: unrelated native dialog"
+                    )
                 if index < 0 or awaiting_clear:
                     if (
                         "\u203a Ask Codex to do anything" in text
@@ -176,9 +188,13 @@ def observe(binary, output, isolated=False):
                         if approval is not None and not approval["confirmed"]:
                             approval.update(
                                 confirmed=True,
-                                afterConfigSha256=hashlib.sha256(config.read_bytes()).hexdigest(),
+                                afterConfigSha256=hashlib.sha256(
+                                    config.read_bytes()
+                                ).hexdigest(),
                             )
-                            (root / "workspace-trust-action.json").write_text(json.dumps(approval))
+                            (root / "workspace-trust-action.json").write_text(
+                                json.dumps(approval)
+                            )
                         index += 1
                         awaiting_clear = False
                         os.write(terminal, f"$safeword:{names[index]}".encode())

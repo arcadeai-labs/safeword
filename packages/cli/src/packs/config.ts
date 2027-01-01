@@ -5,7 +5,6 @@
  */
 
 import nodePath from 'node:path';
-import process from 'node:process';
 
 import { readFileSafe, writeFile } from '../utils/fs.js';
 
@@ -61,18 +60,6 @@ export function rememberProjectInstallAgents(cwd: string, agents?: string): void
   const config = readConfig(cwd) ?? {};
   if (config.installAgents === agents) return;
   writeConfig(cwd, { ...config, installAgents: agents });
-}
-
-/**
- * Check if auto-upgrade is enabled for this project.
- * Env vars override config: SAFEWORD_NO_AUTO_UPGRADE or CI disables.
- * Config file: autoUpgrade defaults to true when absent.
- */
-export function shouldAutoUpgrade(cwd: string): boolean {
-  if (process.env.SAFEWORD_NO_AUTO_UPGRADE) return false;
-  if (process.env.CI) return false;
-  const config = readConfig(cwd);
-  return config?.autoUpgrade !== false;
 }
 
 /**

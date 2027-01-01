@@ -5,7 +5,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from reconcile_bench.cases import BRIEFS, FAULTS, REV
+from reconcile_bench.cases import BRIEFS, FAULTS, SOURCE
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -24,7 +24,7 @@ def build(job, briefs=BRIEFS, faults=FAULTS):
     base = repo / "packages/cli"
     paths = ["src", "package.json", *("templates/" + p for p in TEMPLATES)]
     archive = subprocess.check_output(
-        ["git", "archive", REV, *("packages/cli/" + p for p in paths)], cwd=ROOT
+        ["git", "archive", SOURCE, *("packages/cli/" + p for p in paths)], cwd=ROOT
     )
     subprocess.run(["tar", "-xf", "-", "-C", repo], input=archive, check=True)
     for folder in [repo, base]:

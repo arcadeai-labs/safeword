@@ -43,7 +43,7 @@ Claude's baseline reached its first scenario after six change requests and one a
 | 6 | A finite input could produce a nonfinite conversion and be reported as success. | Require usable converted output in the plan. Prove overflow with a numeric boundary case. |
 | 7 | Approved | Scenario definition can begin once the current receipt is recorded. |
 
-The broad outcome gaps existed before the narrow examples accumulated. One review can identify all current blocking decisions and give examples that expose the gaps. [Baseline review trace](../../../experiments/harbor/jobs/intake-both.GAMNAbfB/trials/handoff-live/claude/relay/02-claude.jsonl)
+The broad outcome gaps existed before the narrow examples accumulated. One review can identify all current blocking decisions and give examples that expose the gaps. Baseline review trace (unpublished log)
 
 ## Work Log
 

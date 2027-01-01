@@ -69,10 +69,10 @@ function intendedHookOwner(row: Registration): string {
     'session-auto-upgrade.ts': 'lib/auto-upgrade.ts',
     'session-cursor-auto-upgrade.ts': 'lib/auto-upgrade.ts',
     'post-tool-lint.ts': 'lib/lint.ts',
-    'cursor/after-file-edit.ts': 'lib/lint.ts',
-    'cursor/pre-tool-quality.ts': 'pre-tool-quality.ts',
-    'cursor/before-shell-execution.ts': 'pre-tool-quality.ts',
-    'cursor/post-tool-quality.ts': 'post-tool-quality.ts',
+    'grok/after-file-edit.ts': 'lib/lint.ts',
+    'grok/pre-tool-quality.ts': 'pre-tool-quality.ts',
+    'grok/before-shell-execution.ts': 'pre-tool-quality.ts',
+    'grok/post-tool-quality.ts': 'post-tool-quality.ts',
   };
   return `packages/cli/templates/hooks/${owners[file] ?? file}`;
 }
@@ -156,7 +156,27 @@ function intendedClaudeRegistrations(): Registration[] {
 }
 
 function portableCommand(behavior: string): string {
-  return JSON.stringify(['bun', '--no-env-file', './runtime/cli.js', 'hook', 'portable', behavior]);
+  if (process.platform === 'win32') {
+    return JSON.stringify([
+      'bun',
+      '--no-env-file',
+      './runtime/cli.js',
+      'hook',
+      'portable',
+      behavior,
+    ]);
+  }
+  return JSON.stringify([
+    'sh',
+    '-c',
+    'command -v bun >/dev/null 2>&1 || export PATH="${BUN_INSTALL:+$BUN_INSTALL/bin:}${HOME:+$HOME/.bun/bin:${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims:$HOME/.local/bin:}/opt/homebrew/bin:/usr/local/bin:$PATH"; exec bun "$@"',
+    'safeword-hook',
+    '--no-env-file',
+    './runtime/cli.js',
+    'hook',
+    'portable',
+    behavior,
+  ]);
 }
 
 export function intendedRegistrations(): Registration[] {

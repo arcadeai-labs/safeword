@@ -8,7 +8,7 @@ import unittest
 
 from activation.choice.report import blind
 from activation.unaided.box import ROOT
-from activation.unaided.cases import REV
+from activation.unaided.cases import REV, SOURCE
 from activation.witness.cases import (
     ARMS,
     ASK,
@@ -151,7 +151,7 @@ class WitnessTests(unittest.TestCase):
             self.assertEqual({entry[:2] for entry in patches}, {(path, before)})
             self.assertEqual(len({entry[2] for entry in patches}), 4)
             source = subprocess.check_output(
-                ["git", "show", f"{REV}:{path}"], text=True, cwd=ROOT
+                ["git", "show", f"{SOURCE}:{path}"], text=True, cwd=ROOT
             )
             self.assertEqual(source.count(before), 1)
 

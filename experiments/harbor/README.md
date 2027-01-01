@@ -66,8 +66,36 @@ uv run --locked python -m delivery.run jobs/release-codex codex --comparison job
 uv run --locked python -m delivery.run jobs/release-claude claude --comparison jobs/claude-models.json --revision RELEASE_COMMIT --budget 12
 ```
 
+To run the same delivery build on Antigravity (`agy`, using Carbon medium
+from the locally installed catalog, with Claude reviewing), save a Linux keyring archive
+once to `~/.gemini/harbor-agy-auth.tar` (pass `--no-browser` if Docker host
+networking is unavailable; override the archive path with
+`SAFEWORD_EVAL_AGY_AUTH` if needed), then pass `--antigravity` when resolving
+the comparison snapshot (which pins the multi-arch Linux `agy` tarball URLs and
+SHA-512 digests alongside model rates):
+
+```sh
+uv run --locked python -m intake.agy_auth login
+uv run --locked python resolve_comparison.py jobs/agy-models.json --author sonnet --antigravity
+uv run --locked python -m delivery.run jobs/release-agy agy --comparison jobs/agy-models.json --revision RELEASE_COMMIT --budget 22
+```
+
+To run the same delivery build on Grok Build (`grok` or `grok-build`, using the
+default model from the locally installed catalog, with Claude reviewing), save a Linux account file once to
+`~/.grok/harbor-grok-auth.json` (override the path with `SAFEWORD_EVAL_GROK_AUTH`
+if needed), then pass `--grok` when resolving the comparison snapshot. The
+snapshot pins the unified Linux `grok` binaries and SHA-256 digests:
+
+```sh
+uv run --locked python -m intake.grok_auth login
+uv run --locked python resolve_comparison.py jobs/grok-models.json --author sonnet --grok
+uv run --locked python -m delivery.run jobs/release-grok grok --comparison jobs/grok-models.json --revision RELEASE_COMMIT --budget 22
+```
+
 A run passes when the hidden checks pass, the feature ticket is closed and the
-other provider approved at least one review. Each part is reported separately.
+other provider approved at least one review. Pass `--task voucher` to run the
+second full-build fixture (`voucher/instruction.md`) instead of the default
+`reservation` task. Each part is reported separately.
 Every stop gets an approval automatically, so nobody has to answer. Budgets are
 estimated at API prices and default to $3. A passing build has cost about
 $5 to $9. A run that hits its budget before passing is inconclusive.
@@ -431,9 +459,15 @@ $2.00 for longer investigations, and $3.00 for reservation and extractor
 discovery. Set `SAFEWORD_EVAL_BUDGET_USD` to override the selected task's
 budget for all arms in a run.
 
-Each comparison resolves the latest available model in each selected family
-before the first trial. Defaults are Haiku for the author, Opus for Claude
-review, and Sol when Codex review is enabled. Set
+Each comparison resolves models from the locally installed CLIs before the
+first trial and pins medium effort. Defaults are Haiku for the author, Opus
+for Claude review, and the newest Sol in the local Codex catalog when Codex
+review is enabled. `--grok` uses the default model marked by the locally
+installed Grok CLI, and `--antigravity` uses Carbon medium from the locally
+installed Antigravity catalog. Claude, Codex, and Antigravity CLI versions
+come from the locally installed binaries. Grok trials still pin the unified
+Linux CLI, because the local Grok Build install uses a different version line.
+Set
 `SAFEWORD_EVAL_CLAUDE_FAMILY` for the author,
 `SAFEWORD_EVAL_CLAUDE_REVIEWER_FAMILY` for Claude review, or
 `SAFEWORD_EVAL_CODEX_FAMILY` for Codex review. The comparison and its suite

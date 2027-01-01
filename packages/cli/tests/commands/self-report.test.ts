@@ -64,34 +64,6 @@ describe('selfReport (QYYC5Y)', () => {
     expect(out).toContain('1×  unknown:exit1@check');
   });
 
-  it('emits the legacy raw JSON format under --format json', async () => {
-    recordSignal(
-      projectDirectory,
-      's1',
-      { source: 'post-tool-quality', errorClass: 'TypeError' },
-      '1',
-    );
-
-    const result = await runCli([
-      'retro',
-      'signals',
-      '--format',
-      'json',
-      '--no-input',
-      '--offline',
-      '--cwd',
-      projectDirectory,
-    ]);
-    const parsed = JSON.parse(result.stdout) as {
-      total: number;
-      groups: { signature: string; count: number }[];
-    };
-
-    expect(parsed.total).toBe(1);
-    expect(parsed.groups[0]?.signature).toBe('unknown:TypeError@post-tool-quality');
-    expect(parsed.groups[0]?.count).toBe(1);
-  });
-
   it('emits ready-to-file issue drafts under --format issue', async () => {
     recordSignal(
       projectDirectory,

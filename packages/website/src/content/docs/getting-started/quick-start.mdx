@@ -11,7 +11,7 @@ One command. Your agent writes better code.
 
 - Node `^22.22.3`, `^24.16.0`, or `>=26.3.0`
 - [Bun](https://bun.sh) — Safeword's hooks and native plugin CLI bundles run with Bun
-- The [registered Claude Code release](https://github.com/ArcadeAI/safeword/blob/main/packages/cli/src/lifecycle/host-releases.json), if you use the Claude Code plugin
+- The [registered Claude Code release](https://github.com/arcadeai-labs/safeword/blob/main/packages/cli/src/lifecycle/host-releases.json), if you use the Claude Code plugin
 
 ## Install
 
@@ -20,8 +20,6 @@ bunx safeword@latest install
 ```
 
 Takes about 30 seconds. Works with TypeScript, Python (beta), Go (beta), Rust (beta), and SQL/dbt (beta) projects.
-
-`@latest` still resolves to the 0.x line. 1.0 release candidates publish to the npm `next` tag — use `bunx safeword@next install` to try one.
 
 A new project selects Claude Code and Codex. To change the selection, list all the agents you want. For example, `safeword install --agents=claude,codex,opencode,grok-build,antigravity` selects all five. Plugins live in your user profile. Each repository remembers which agents should enforce Safeword. See [OpenCode setup](/reference/cli/) for its separate CLI and TUI checks.
 
@@ -39,7 +37,7 @@ You use your agent the same way you always have. Type a prompt, get code. But no
 
     **Every edit gets linted automatically.** After your agent writes or modifies a file, Safeword runs the configured checker. Checks report problems without rewriting unfinished edits across supported languages. Claude Code sends those findings back to your agent to address.
 
-    **Every phase exit gets an independent review.** When a ticket moves between phases, Safeword requires a review stamp from a fresh-context reviewer (another agent CLI when available) before the move lands. Catches things like missing error handling, security issues, or code that doesn't match the codebase style. An end-of-session review prompt is available as an opt-in (`stopQualityReview: true`).
+    **Every phase exit gets an independent review.** When a ticket moves between phases, Safeword requires a review stamp from a fresh-context reviewer (another agent CLI when available) before the move lands. Catches things like missing error handling, security issues, or code that doesn't match the codebase style.
 
   </TabItem>
   <TabItem label="Grok Build CLI">

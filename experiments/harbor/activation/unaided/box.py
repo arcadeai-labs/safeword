@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from activation.live.runner import IMAGE
-from activation.unaided.cases import REV, patch
+from activation.unaided.cases import SOURCE, patch
 
 ROOT = Path(__file__).resolve().parents[4]
 WORK = "/tmp/repo"
@@ -32,7 +32,7 @@ def tree(root, *, exclude_tests=False):
             [
                 "git",
                 "archive",
-                REV,
+                SOURCE,
                 "packages/cli/src",
                 "packages/cli/package.json",
                 "packages/cli/templates",

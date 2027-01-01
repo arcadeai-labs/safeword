@@ -196,18 +196,23 @@ describe('dogfood source worktree package resolution (470)', () => {
         '.',
         '--kind',
         'typecheck',
-        '--format',
-        'json',
+        '--json',
       ],
       { cwd: repoRoot, encoding: 'utf8' },
     );
-    const plan = JSON.parse(output) as {
-      language: string;
-      cwd: string;
-      command: string;
-      runner: string;
-      available: boolean;
-    }[];
+    const {
+      data: { plan },
+    } = JSON.parse(output) as {
+      data: {
+        plan: {
+          language: string;
+          cwd: string;
+          command: string;
+          runner: string;
+          available: boolean;
+        }[];
+      };
+    };
 
     expect(plan).toContainEqual(
       expect.objectContaining({

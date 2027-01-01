@@ -11,7 +11,64 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, TypedDict
 
+from intake.agy_auth import resolve_antigravity_linux_release
+from intake.grok_auth import resolve_grok_linux_release
+
 ROOT = Path(__file__).resolve().parent
+ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+GROK_MODEL = re.compile(r"\bgrok-\d+(?:\.\d+)?(?:-[a-z0-9-]+)?\b")
+GROK_BASE_MODEL = re.compile(r"^grok-(\d+(?:\.\d+)*)$")
+GROK_DEFAULT_MODEL = re.compile(r"^Default model:\s*(grok-\S+)\s*$", re.MULTILINE)
+GROK_MARKED_DEFAULT = re.compile(r"^\s*\*\s*(grok-\S+)", re.MULTILINE)
+CARBON_MEDIUM = re.compile(r"^gemini-(?:\d+(?:\.\d+)*-)?carbon-medium$")
+CODING_EFFORT = "medium"
+
+
+def grok_catalog() -> tuple[set[str], str]:
+    result = subprocess.run(
+        ["grok", "models"],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode:
+        raise RuntimeError(
+            (result.stderr or result.stdout or "grok models failed").strip()
+        )
+    listing = ANSI_ESCAPE.sub("", result.stdout).replace("\r", "\n")
+    models: set[str] = set()
+    for raw in listing.splitlines():
+        match = GROK_MODEL.search(raw.strip())
+        if match:
+            models.add(match.group(0))
+    if not models:
+        raise RuntimeError("Grok did not return its model catalog")
+    return models, listing
+
+
+def antigravity_catalog() -> list[str]:
+    result = subprocess.run(
+        ["agy", "models"],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode:
+        raise RuntimeError(
+            (result.stderr or result.stdout or "agy models failed").strip()
+        )
+    models: list[str] = []
+    for raw in ANSI_ESCAPE.sub("", result.stdout).replace("\r", "\n").splitlines():
+        parts = raw.strip().split(None, 1)
+        if (
+            len(parts) == 2
+            and re.fullmatch(r"[a-z0-9][a-z0-9._-]*", parts[0])
+            and parts[0] not in models
+        ):
+            models.append(parts[0])
+    if not models:
+        raise RuntimeError("Antigravity did not return its model catalog")
+    return models
 
 
 class ClaudeProbe(TypedDict):
@@ -34,6 +91,43 @@ def latest_codex(models: list[dict[str, Any]], family: str) -> str:
         raise ValueError(f"The signed-in Codex catalog has no {family} model")
     selected: str = max(visible, key=version)["model"]
     return selected
+
+
+def latest_grok(models: list[str] | set[str]) -> str:
+    def version(name: str) -> tuple[int, ...]:
+        match = GROK_BASE_MODEL.fullmatch(name)
+        return tuple(map(int, match[1].split("."))) if match else ()
+
+    visible = [name for name in models if version(name)]
+    if not visible:
+        raise ValueError("The signed-in Grok catalog has no base Grok model")
+    return max(visible, key=version)
+
+
+def installed_grok(models: list[str] | set[str], listing: str) -> str:
+    available = set(models)
+    for pattern in (GROK_DEFAULT_MODEL, GROK_MARKED_DEFAULT):
+        match = pattern.search(listing)
+        if match and match.group(1) in available:
+            return match.group(1)
+    return latest_grok(available)
+
+
+def coding_antigravity(models: list[str]) -> str:
+    for name in models:
+        if CARBON_MEDIUM.fullmatch(name):
+            return name
+    raise ValueError("The signed-in Antigravity catalog has no Carbon medium model")
+
+
+def local_cli_version(command: list[str]) -> str:
+    output = subprocess.check_output(command, text=True)
+    match = re.search(r"\d+\.\d+\.\d+", output)
+    if not match:
+        raise RuntimeError(
+            f"Could not read the locally installed {' '.join(command)} version"
+        )
+    return match.group(0)
 
 
 def codex_catalog() -> list[dict[str, Any]]:
@@ -167,6 +261,21 @@ def main() -> None:
         "--codex-family", default=os.getenv("SAFEWORD_EVAL_CODEX_FAMILY") or "sol"
     )
     parser.add_argument("--codex-model", help="use this model, not the newest one")
+    parser.add_argument(
+        "--antigravity",
+        action="store_true",
+        help="include Antigravity with Carbon medium from the locally installed catalog",
+    )
+    parser.add_argument(
+        "--antigravity-model",
+        help="include Antigravity with this model slug",
+    )
+    parser.add_argument(
+        "--grok",
+        action="store_true",
+        help="include Grok Build with the default model from the locally installed catalog",
+    )
+    parser.add_argument("--grok-model", help="include Grok Build with this model slug")
     args = parser.parse_args()
     pricing = json.loads(args.rates.read_text())
     claude = {
@@ -181,28 +290,65 @@ def main() -> None:
         models["codex"] = args.codex_model or latest_codex(
             codex_catalog(), args.codex_family
         )
+    agy_release = None
+    if args.antigravity or args.antigravity_model:
+        available = antigravity_catalog()
+        agy_requested = args.antigravity_model or coding_antigravity(available)
+        if agy_requested not in available:
+            raise ValueError(
+                f"The signed-in Antigravity catalog has no {agy_requested} model"
+            )
+        agy_release = resolve_antigravity_linux_release()
+        local_agy = local_cli_version(["agy", "--version"])
+        if local_agy != agy_release["version"]:
+            raise RuntimeError(
+                "Local Antigravity "
+                f"{local_agy} does not match the Linux release {agy_release['version']}"
+            )
+        models["antigravity"] = agy_requested
+    grok_release = None
+    if args.grok or args.grok_model:
+        available, listing = grok_catalog()
+        grok_requested = args.grok_model or installed_grok(available, listing)
+        if grok_requested not in available:
+            raise ValueError(
+                f"The signed-in Grok catalog has no {grok_requested} model"
+            )
+        grok_release = resolve_grok_linux_release()
+        models["grok"] = grok_requested
     missing = set(models.values()) - pricing["models"].keys()
     if missing:
         raise RuntimeError(
             f"Verify and enter provider rates for {', '.join(sorted(missing))} in {args.rates}"
         )
-    versions = {
-        "claude": subprocess.check_output(["claude", "--version"], text=True).split()[0]
-    }
+    versions = {"claude": local_cli_version(["claude", "--version"])}
     if "codex" in models:
-        versions["codex"] = subprocess.check_output(
-            ["codex", "--version"], text=True
-        ).split()[-1]
+        versions["codex"] = local_cli_version(["codex", "--version"])
+    if agy_release is not None:
+        versions["antigravity"] = local_cli_version(["agy", "--version"])
+    if grok_release is not None:
+        versions["grok"] = grok_release["version"]
     if any(
         not re.fullmatch(r"\d+\.\d+\.\d+", version) for version in versions.values()
     ):
         raise RuntimeError("Could not determine the pinned Harbor CLI versions")
-    snapshot = {
+    snapshot: dict[str, object] = {
         "models": models,
+        "effort": CODING_EFFORT,
         "pricing": pricing,
         "versions": versions,
         "preflight": claude,
     }
+    if agy_release is not None:
+        snapshot["antigravity_release"] = {
+            "linux_amd64": agy_release["linux_amd64"],
+            "linux_arm64": agy_release["linux_arm64"],
+        }
+    if grok_release is not None:
+        snapshot["grok_release"] = {
+            "linux_amd64": grok_release["linux_amd64"],
+            "linux_arm64": grok_release["linux_arm64"],
+        }
     args.output.write_text(json.dumps(snapshot, indent=2) + "\n")
 
 

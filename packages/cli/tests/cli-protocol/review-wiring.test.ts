@@ -282,7 +282,7 @@ function qualityProject(first: ReviewAgent, ...others: ReviewAgent[]) {
 function runQualityReview(
   directory: string,
   reviewerPath: string,
-  author: ReviewAgent | 'cursor',
+  author: ReviewAgent | 'cursor' | 'grok',
   env: Record<string, string> = {},
   flags: string[] = ['--json'],
 ) {
@@ -597,6 +597,7 @@ describe('cross-agent review public-command wiring', () => {
         env: {
           SAFEWORD_AGENT_RUNTIME: 'unknown',
           CODEX_THREAD_ID: '',
+          ANTIGRAVITY_CONVERSATION_ID: '',
           CLAUDE_SESSION_ID: '',
           CLAUDE_CODE_SESSION_ID: '',
         },
@@ -605,7 +606,12 @@ describe('cross-agent review public-command wiring', () => {
 
     expect(result.exitCode).toBe(1);
     expect(JSON.parse(result.stdout)).toMatchObject({
-      errors: [{ code: 'REVIEW_CONTINUATION_ORIGIN_UNVERIFIED' }],
+      errors: [
+        {
+          code: 'REVIEW_CONTINUATION_ORIGIN_UNVERIFIED',
+          message: expect.stringContaining('Grok Build'),
+        },
+      ],
     });
   });
 
@@ -1736,6 +1742,30 @@ describe('cross-agent review public-command wiring', () => {
         ]),
       );
     }
+  });
+
+  it('routes Grok-authored implementation work to headless Claude', async () => {
+    const directory = createTestDirectory();
+    const target = nodePath.join(directory, 'review-input.md');
+    const log = nodePath.join(directory, 'review.log');
+    writeFileSync(target, 'bounded review input\n');
+    const bin = installFakeReviewer(directory, 'claude');
+
+    const result = await runQualityReview(directory, bin, 'grok');
+
+    expect(result.exitCode, result.stdout).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      state: 'healthy',
+      data: {
+        command: 'review run',
+        status: 'approved',
+        author_agent: 'grok',
+        assigned_reviewer: 'claude',
+        actual_reviewer: 'claude',
+        independence: 'cross-agent',
+      },
+    });
+    expect(readFileSync(log, 'utf8')).toBe('claude\n');
   });
 
   it.each(['prefer', 'require'] as const)(

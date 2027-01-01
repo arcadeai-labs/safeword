@@ -67,7 +67,7 @@ if(!existsSync(${JSON.stringify(nodePath.join(root, 'no-terminal'))})) console.l
       ...inputs,
       sourcePackage: createPropagationSource(root, inputs),
     });
-    await actor.prepare('Grok Build', hostReleases.cursorCli.version, 'CLI');
+    await actor.prepare('Grok Build', hostReleases.grokCli.version, 'CLI');
     const retained = retainNativeResourceActor(actor);
     const captured = captureNativePropagationActor(retained, 'cli-design', root);
     const result = await runDesignApprovalSettings(captured);

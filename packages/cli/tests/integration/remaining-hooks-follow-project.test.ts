@@ -14,7 +14,6 @@ import {
   mkdirSync,
   readFileSync,
   realpathSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -25,12 +24,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createTemporaryDirectory, removeTemporaryDirectory, TIMEOUT_QUICK } from '../helpers';
 
 const HOOKS = nodePath.resolve(import.meta.dirname, '../../templates/hooks');
-const inheritedPluginRoot = nodePath.join(HOOKS, 'other-plugin');
-const inheritedPluginContext = {
-  CLAUDE_PLUGIN_ROOT: inheritedPluginRoot,
-  SAFEWORD_PLUGIN_CLI: nodePath.join(inheritedPluginRoot, 'runtime', 'cli.js'),
-  SAFEWORD_PLUGIN_VERSION: '0.83.1',
-};
 
 function runHook(
   hook: string,
@@ -76,66 +69,10 @@ describe('remaining hooks act on the resolved project (#5467)', () => {
     removeTemporaryDirectory(root);
   });
 
-  it.each([{}, inheritedPluginContext])(
-    'session-version reports the worktree version with plugin environment %j',
-    environment => {
-      const result = runHook(
-        'session-version.ts',
-        launch,
-        {
-          session_id: `version-${process.pid}`,
-          hook_event_name: 'SessionStart',
-          cwd: worktree,
-        },
-        environment,
-      );
-
-      expect(result.status).toBe(0);
-      expect(result.stdout).toContain('Safeword Claude Config v9.9.9-worktree');
-      expect(result.stdout).not.toContain('v0.83.1');
-    },
-  );
-
-  it.each([undefined, 'invalid'])(
-    'session-version diagnoses an unavailable project config version (%s)',
-    marker => {
-      const versionPath = nodePath.join(worktree, '.safeword', 'version');
-      if (marker === undefined) rmSync(versionPath);
-      else writeFileSync(versionPath, marker);
-
-      const result = runHook(
-        'session-version.ts',
-        launch,
-        {
-          hook_event_name: 'SessionStart',
-          cwd: worktree,
-        },
-        inheritedPluginContext,
-      );
-
-      expect(result.status).toBe(0);
-      expect(result.stdout).toContain('Safeword Claude Config version unavailable');
-      expect(result.stdout).toContain('safeword doctor');
-      expect(result.stdout).not.toContain('vunknown');
-    },
-  );
-
-  it('session-lint-check checks the lint setup of the worktree the session starts in', () => {
-    writeFileSync(nodePath.join(worktree, 'package.json'), '{}\n');
-    const result = runHook('session-lint-check.ts', launch, {
-      session_id: `lint-check-${process.pid}`,
-      hook_event_name: 'SessionStart',
-      cwd: worktree,
-    });
-
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain('ESLint config not found');
-  });
-
-  it("pre-tool-config-guard asks before an edit to the worktree's CI config", () => {
+  it("pre-tool-quality asks before an edit to the worktree's CI config", () => {
     const file = nodePath.join(worktree, '.gitlab-ci.yml');
 
-    const result = runHook('pre-tool-config-guard.ts', launch, {
+    const result = runHook('pre-tool-quality.ts', launch, {
       hook_event_name: 'PreToolUse',
       tool_name: 'Edit',
       cwd: launch,
@@ -146,13 +83,13 @@ describe('remaining hooks act on the resolved project (#5467)', () => {
     expect(JSON.parse(result.stdout).hookSpecificOutput.permissionDecision).toBe('ask');
   });
 
-  it('pre-tool-config-guard asks before an edit through a symlink to a protected config', () => {
+  it('pre-tool-quality asks before an edit through a symlink to a protected config', () => {
     const config = nodePath.join(worktree, 'eslint.config.js');
     writeFileSync(config, 'export default [];\n');
     const alias = nodePath.join(worktree, 'src/settings.js');
     symlinkSync(config, alias);
 
-    const result = runHook('pre-tool-config-guard.ts', launch, {
+    const result = runHook('pre-tool-quality.ts', launch, {
       hook_event_name: 'PreToolUse',
       tool_name: 'Edit',
       cwd: launch,
@@ -163,58 +100,18 @@ describe('remaining hooks act on the resolved project (#5467)', () => {
     expect(JSON.parse(result.stdout).hookSpecificOutput.permissionDecision).toBe('ask');
   });
 
-  it("post-tool-sync-learnings warns about a stamp in the worktree's learnings", () => {
-    const learning = nodePath.join(worktree, '.project/learnings/astro.md');
-    mkdirSync(nodePath.dirname(learning), { recursive: true });
-    writeFileSync(learning, '# Astro\n\nCovers: content config\n\n✅ Verified by build\n');
+  it('pre-tool-quality does not prompt on customer /presets/ source paths', () => {
+    const presetFile = nodePath.join(worktree, 'src/presets/theme.ts');
 
-    const result = runHook('post-tool-sync-learnings.ts', launch, {
-      hook_event_name: 'PostToolUse',
+    const result = runHook('pre-tool-quality.ts', launch, {
+      hook_event_name: 'PreToolUse',
       tool_name: 'Edit',
       cwd: launch,
-      tool_input: { file_path: learning },
+      tool_input: { file_path: presetFile, old_string: 'a', new_string: 'b' },
     });
 
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain('Verification stamp detected in .project/learnings/astro.md');
-  });
-
-  /** A stub source CLI in the worktree that records where and for which project it ran. */
-  function stubWorktreeCli(): string {
-    const log = nodePath.join(root, 'cli-runs.jsonl');
-    mkdirSync(nodePath.join(worktree, 'packages/cli/src'), { recursive: true });
-    writeFileSync(nodePath.join(worktree, 'packages/cli/package.json'), '{"name":"safeword"}\n');
-    writeFileSync(
-      nodePath.join(worktree, 'packages/cli/src/cli.ts'),
-      `import { appendFileSync } from 'node:fs';\nappendFileSync(${JSON.stringify(log)}, JSON.stringify({ args: process.argv.slice(2), project: process.env.CLAUDE_PROJECT_DIR }) + '\\n');\n`,
-    );
-    return log;
-  }
-
-  function cliRuns(log: string): { args: string[]; project: string }[] {
-    return readFileSync(log, 'utf8')
-      .trim()
-      .split('\n')
-      .map(line => JSON.parse(line) as { args: string[]; project: string });
-  }
-
-  it('post-tool-sync-learnings tells the CLI it is syncing the worktree', () => {
-    const log = stubWorktreeCli();
-    const learning = nodePath.join(worktree, '.project/learnings/caching.md');
-    mkdirSync(nodePath.dirname(learning), { recursive: true });
-    writeFileSync(learning, '# Caching\n\nCovers: caching\n');
-
-    const result = runHook('post-tool-sync-learnings.ts', launch, {
-      hook_event_name: 'PostToolUse',
-      tool_name: 'Edit',
-      cwd: launch,
-      tool_input: { file_path: learning },
-    });
-
-    expect(result.status).toBe(0);
-    const runs = cliRuns(log);
-    expect(runs.map(run => run.args.slice(0, 2))).toEqual([['project', 'sync-learnings']]);
-    expect(realpathSync(runs[0]?.project ?? '')).toBe(realpathSync(worktree));
+    expect(result.stdout).toBe('');
   });
 
   it('the done gate runs the test plan the CLI resolves for the worktree', () => {

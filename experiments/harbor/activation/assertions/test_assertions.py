@@ -8,8 +8,8 @@ import unittest
 from activation.assertions.cases import ASK, CASES, EDITS, brief, patch
 from activation.assertions.replay import ARCHIVE, siblings
 from activation.assertions.report import score
-from activation.assertions.study import REV
 from activation.unaided.box import ROOT
+from activation.unaided.cases import SOURCE
 
 
 class AssertionsTests(unittest.TestCase):
@@ -42,7 +42,7 @@ class AssertionsTests(unittest.TestCase):
             self.assertEqual({entry[:2] for entry in patches}, {(path, before)})
             self.assertEqual(len({before, *(entry[2] for entry in patches)}), 4)
             source = subprocess.check_output(
-                ["git", "show", f"{REV}:{path}"], text=True, cwd=ROOT
+                ["git", "show", f"{SOURCE}:{path}"], text=True, cwd=ROOT
             )
             self.assertEqual(source.count(before), 1)
 

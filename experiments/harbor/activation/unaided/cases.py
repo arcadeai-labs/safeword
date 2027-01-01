@@ -1,6 +1,9 @@
 """Fresh paired patch reviews on production TypeScript."""
 
+# REV identifies the original runs, made before the public repository existed.
+# SOURCE is the first public release. It contains every fragment these cases edit.
 REV = "0fb23a41a30516feb8496bc663b3218164a885af"
+SOURCE = "18085bda80a4c60da66f79efede4f95086e76013"
 ENGINE = "reconcile.ts"
 FAMILIES = {
     "receipts": (

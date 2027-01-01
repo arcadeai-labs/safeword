@@ -48,21 +48,25 @@ accepted obligation remains owned by a local PR in Obligation ownership. -->
 
 ## Proof specifications
 
-Use one row per executable command or admitted review receipt. `Invocation` is
+<!-- Use one row per executable command or admitted review receipt. `Invocation` is
 tagged JSON. Commands use a project-contained `cwd` and nonempty `argv`; review
 receipts use a review `kind` and project-contained `targets`. `Qualifies as` is
 `real_boundary` or `partial_or_structural`; `Currency` is `current_required` or
 `compatible_earlier_allowed`. A review receipt Invocation has the exact shape
-`{"type":"review_receipt","kind":"review-kind","targets":["relative/target"]}`.
+`{"type":"review_receipt","kind":"review-kind","targets":["relative/target"]}`. -->
 
-| Proof ID   | Method  | Scope       | Boundary exercised               | Qualifies as           | Currency          | Invocation                                         |
-| ---------- | ------- | ----------- | -------------------------------- | ---------------------- | ----------------- | -------------------------------------------------- |
-| [proof-id] | command | integration | [Real system boundary exercised] | [choose qualification] | [choose currency] | {"type":"command","cwd":".","argv":["replace-me"]} |
+| Proof ID   | Method  | Scope       | Boundary exercised               | Qualifies as                             | Currency                                         | Invocation                                         |
+| ---------- | ------- | ----------- | -------------------------------- | ---------------------------------------- | ------------------------------------------------ | -------------------------------------------------- |
+| [proof-id] | command | integration | [Real system boundary exercised] | [real_boundary \| partial_or_structural] | [current_required \| compatible_earlier_allowed] | {"type":"command","cwd":".","argv":["replace-me"]} |
 
 ## Delivery checklist
 
-Replace every bracketed value. Keep all eleven categories. Contributor items
-reference a real-boundary Proof ID. Human items leave `Required proof` empty and
+Replace every bracketed value. Keep all eleven categories. Applicable
+contributor items reference a real-boundary Proof ID (at least one applicable
+contributor `testing` item must reference a `command` proof); genuinely
+inapplicable contributor items leave `Required proof` empty, use
+`not_applicable` with `missing` evidence class, and state the reason in
+`Evidence, reason, or dependency`. Human items leave `Required proof` empty and
 use `pending_human` with a named dependency or reviewed `not_applicable` with a
 reason. The earlier `approve-plan` outcome is carried by the ticket's approval
 context, not a new checklist disposition. For an accepted quantitative promise,

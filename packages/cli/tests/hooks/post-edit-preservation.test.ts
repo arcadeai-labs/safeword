@@ -55,12 +55,7 @@ describe.each(['claude', 'cursor'])('%s post-edit preservation', surface => {
       chmodSync(tool, 0o755);
       const result = spawnSync(
         'bun',
-        [
-          path.join(
-            hooks,
-            surface === 'claude' ? 'post-tool-lint.ts' : 'cursor/after-file-edit.ts',
-          ),
-        ],
+        [path.join(hooks, surface === 'claude' ? 'post-tool-lint.ts' : 'grok/after-file-edit.ts')],
         {
           cwd: root,
           input: JSON.stringify({

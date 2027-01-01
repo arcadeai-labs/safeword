@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { getRunStorageKey, resolveRunIdentity } from '../../templates/hooks/lib/run-identity.js';
+import {
+  cursorPluginRuntime,
+  getRunStorageKey,
+  resolveRunIdentity,
+} from '../../templates/hooks/lib/run-identity.js';
 
 describe('run identity normalization (WHFTDK)', () => {
   it('normalizes Claude session_id into the shared identity contract', () => {
@@ -103,11 +107,77 @@ describe('run identity normalization (WHFTDK)', () => {
     expect(identity.sessionKey).toBe('claude-session');
   });
 
-  it('normalizes Cursor conversation_id and generation_id into durable and turn keys', () => {
+  it('selects Grok for Cursor-plugin hooks when the runtime env is grok', () => {
+    expect(cursorPluginRuntime({ SAFEWORD_AGENT_RUNTIME: 'grok' })).toBe('grok');
+  });
+
+  it('selects Grok for Cursor-plugin hooks when the runtime env is unset', () => {
+    expect(cursorPluginRuntime({})).toBe('grok');
+  });
+
+  it('keeps an explicit historical cursor runtime on Cursor-plugin hooks', () => {
+    expect(cursorPluginRuntime({ SAFEWORD_AGENT_RUNTIME: 'cursor' })).toBe('cursor');
+  });
+
+  it('detects a Grok session from SAFEWORD_AGENT_RUNTIME when the payload looks like Cursor', () => {
+    const identity = resolveRunIdentity(
+      {
+        conversation_id: 'grok-conversation',
+        generation_id: 'generation-3',
+      },
+      { env: { SAFEWORD_AGENT_RUNTIME: 'grok' } },
+    );
+
+    expect(identity).toEqual({
+      runtime: 'grok',
+      sessionKey: 'grok-conversation',
+      turnKey: 'generation-3',
+      source: 'input.conversation_id',
+    });
+    expect(getRunStorageKey(identity)).toBe('grok-grok-conversation');
+  });
+
+  it('normalizes Grok conversation_id and generation_id into durable and turn keys', () => {
+    const identity = resolveRunIdentity(
+      {
+        conversation_id: 'grok-conversation',
+        generation_id: 'generation-3',
+      },
+      { runtime: 'grok', env: {} },
+    );
+
+    expect(identity).toEqual({
+      runtime: 'grok',
+      sessionKey: 'grok-conversation',
+      turnKey: 'generation-3',
+      source: 'input.conversation_id',
+    });
+    expect(getRunStorageKey(identity)).toBe('grok-grok-conversation');
+  });
+
+  it('treats a conversation_id payload as Grok when no runtime is declared', () => {
     const identity = resolveRunIdentity({
-      conversation_id: 'cursor-conversation',
+      conversation_id: 'grok-conversation',
       generation_id: 'generation-7',
     });
+
+    expect(identity).toEqual({
+      runtime: 'grok',
+      sessionKey: 'grok-conversation',
+      turnKey: 'generation-7',
+      source: 'input.conversation_id',
+    });
+    expect(getRunStorageKey(identity)).toBe('grok-grok-conversation');
+  });
+
+  it('normalizes an explicit historical Cursor conversation_id into durable and turn keys', () => {
+    const identity = resolveRunIdentity(
+      {
+        conversation_id: 'cursor-conversation',
+        generation_id: 'generation-7',
+      },
+      { runtime: 'cursor', env: {} },
+    );
 
     expect(identity).toEqual({
       runtime: 'cursor',
@@ -118,6 +188,36 @@ describe('run identity normalization (WHFTDK)', () => {
     expect(getRunStorageKey(identity)).toBe('cursor-cursor-conversation');
   });
 
+  it('falls back to ANTIGRAVITY_CONVERSATION_ID as an Antigravity session when the payload omits session_id', () => {
+    const identity = resolveRunIdentity(
+      { turn_id: 'step-12' },
+      { runtime: 'antigravity', env: { ANTIGRAVITY_CONVERSATION_ID: 'agy-conv-1' } },
+    );
+
+    expect(identity).toEqual({
+      runtime: 'antigravity',
+      sessionKey: 'agy-conv-1',
+      turnKey: 'step-12',
+      source: 'ANTIGRAVITY_CONVERSATION_ID',
+    });
+    expect(getRunStorageKey(identity)).toBe('antigravity-agy-conv-1');
+  });
+
+  it('detects Antigravity from ANTIGRAVITY_CONVERSATION_ID while keeping explicit non-Antigravity runtimes isolated', () => {
+    const detected = resolveRunIdentity({}, { env: { ANTIGRAVITY_CONVERSATION_ID: 'agy-conv-2' } });
+    expect(detected.runtime).toBe('antigravity');
+    expect(detected.sessionKey).toBe('agy-conv-2');
+    expect(detected.turnKey).toBeNull();
+    expect(detected.source).toBe('ANTIGRAVITY_CONVERSATION_ID');
+
+    const isolated = resolveRunIdentity(
+      {},
+      { runtime: 'claude', env: { ANTIGRAVITY_CONVERSATION_ID: 'agy-conv-2' } },
+    );
+    expect(isolated.runtime).toBe('claude');
+    expect(isolated.sessionKey).toBeNull();
+  });
+
   it('keeps identical raw ids distinct by runtime when computing storage keys', () => {
     const rawId = 'same-id';
     const keys = [
@@ -125,12 +225,25 @@ describe('run identity normalization (WHFTDK)', () => {
       getRunStorageKey(resolveRunIdentity({ session_id: rawId }, { runtime: 'codex', env: {} })),
       getRunStorageKey(resolveRunIdentity({ session_id: rawId }, { runtime: 'opencode', env: {} })),
       getRunStorageKey(
+        resolveRunIdentity({ session_id: rawId }, { runtime: 'antigravity', env: {} }),
+      ),
+      getRunStorageKey(
         resolveRunIdentity({ conversation_id: rawId }, { runtime: 'cursor', env: {} }),
+      ),
+      getRunStorageKey(
+        resolveRunIdentity({ conversation_id: rawId }, { runtime: 'grok', env: {} }),
       ),
     ];
 
-    expect(new Set(keys).size).toBe(4);
-    expect(keys).toEqual(['claude-same-id', 'codex-same-id', 'opencode-same-id', 'cursor-same-id']);
+    expect(new Set(keys).size).toBe(6);
+    expect(keys).toEqual([
+      'claude-same-id',
+      'codex-same-id',
+      'opencode-same-id',
+      'antigravity-same-id',
+      'cursor-same-id',
+      'grok-same-id',
+    ]);
   });
 
   it('reports unknown when no durable runtime identity is available', () => {

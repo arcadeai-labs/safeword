@@ -96,7 +96,7 @@ describe.each(['claude', 'cursor'])('%s non-mutating language checks', host => {
     if (host === 'cursor') markers.push(cursorEditedMarkerPath({ conversation_id: id }));
     const result = spawnSync(
       'bun',
-      [path.join(hooks, host === 'claude' ? 'post-tool-lint.ts' : 'cursor/after-file-edit.ts')],
+      [path.join(hooks, host === 'claude' ? 'post-tool-lint.ts' : 'grok/after-file-edit.ts')],
       {
         cwd: root,
         input: JSON.stringify({

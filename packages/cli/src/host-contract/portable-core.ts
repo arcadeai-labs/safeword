@@ -8,6 +8,24 @@ import { assertTestingCore } from '../testing/shared-core.js';
 import { readPackagedSkillContracts, writePluginCatalogue } from './catalogue.js';
 import { writePortableManifest } from './delivery.js';
 
+function portableMetadata(
+  version: string,
+  hasHooks: boolean,
+  overrides: { description?: string; keywords?: readonly string[] },
+) {
+  return {
+    name: packageMetadata.name,
+    version,
+    description: overrides.description ?? packageMetadata.description,
+    homepage: packageMetadata.homepage,
+    repository: hasHooks
+      ? packageMetadata.repository.url.replace(/^git\+/u, '')
+      : packageMetadata.repository.url,
+    license: packageMetadata.license,
+    keywords: overrides.keywords ?? packageMetadata.keywords,
+  };
+}
+
 /** Render one content graph; callers bundle the standalone runtime before registration. */
 export function writePortableCoreCatalogue(
   templatesDirectory: string,
@@ -18,6 +36,8 @@ export function writePortableCoreCatalogue(
     hooks?: Readonly<Record<string, readonly { command: string; args: string[] }[]>>;
     nativeInternalResources?: boolean;
     runtimeCommand?: string;
+    description?: string;
+    keywords?: readonly string[];
   } = {},
 ): void {
   const { hooks, nativeInternalResources = false } = options;
@@ -74,17 +94,7 @@ export function writePortableCoreCatalogue(
   }
   writePortableManifest(outputDirectory, {
     format: hooks ? 'agent-plugins-1.1' : 'agent-plugins-1.0',
-    metadata: {
-      name: packageMetadata.name,
-      version,
-      description: packageMetadata.description,
-      homepage: packageMetadata.homepage,
-      repository: hooks
-        ? packageMetadata.repository.url.replace(/^git\+/u, '')
-        : packageMetadata.repository.url,
-      license: packageMetadata.license,
-      keywords: packageMetadata.keywords,
-    },
+    metadata: portableMetadata(version, hooks !== undefined, options),
     extensions,
   });
 }
