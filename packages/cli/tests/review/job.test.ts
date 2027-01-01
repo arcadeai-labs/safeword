@@ -3543,7 +3543,7 @@ describe('the newest finished review of the same work decides (CMEH27)', () => {
     expect(statusOf(cwd, objection)).toMatchObject({ status: 'changes_requested' });
   });
 
-  it('refuses a stamp citing an approval a later objection overturned, but keeps the skip escape hatch', async () => {
+  it('refuses both an overturned approval and a reason-only implementation skip', async () => {
     const cwd = project();
     const approval = await finishedReview(cwd, 'approve');
     expect(receiptVerdict(cwd, approval)).toEqual({ ok: true });
@@ -3555,7 +3555,10 @@ describe('the newest finished review of the same work decides (CMEH27)', () => {
       ok: false,
       reason: expect.stringContaining(objection),
     });
-    expect(receiptVerdict(cwd, approval, true)).toEqual({ ok: true });
+    expect(receiptVerdict(cwd, approval, true)).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining('cannot waive'),
+    });
   });
 
   it('lets a re-review that started after the objection finished decide', async () => {

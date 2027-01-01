@@ -31,6 +31,13 @@ function canonicalIndex(phase: string): number {
   return (CANONICAL_PHASES as readonly string[]).indexOf(phase);
 }
 
+/** Phases crossed without stopping. A new feature has no prior phase, so include intake. */
+export function skippedPhases(from: string | undefined, to: string): readonly string[] {
+  const start = from === undefined ? 0 : canonicalIndex(from) + 1;
+  const end = canonicalIndex(to);
+  return end > start ? CANONICAL_PHASES.slice(start, end) : [];
+}
+
 /** Whether a phase change goes back to an earlier phase. */
 export function movesBack(from: string, to: string): boolean {
   const target = canonicalIndex(to);
@@ -228,21 +235,14 @@ function evaluateAdvance(
 
   const effectivePrior =
     priorPhase !== undefined && CANONICAL_SET.has(priorPhase) ? priorPhase : 'intake';
-  const fromIndex = canonicalIndex(effectivePrior);
-  const toIndex = canonicalIndex(proposedPhase);
+  const skipped = skippedPhases(effectivePrior, proposedPhase);
+  if (skipped.length === 0) return OK;
 
-  // Backward moves and re-declarations are rework, never gated.
-  if (toIndex <= fromIndex + 1) return OK;
-
-  return requireJustifiedSkips(
-    proposed,
-    CANONICAL_PHASES.slice(fromIndex + 1, toIndex),
-    missing => ({
-      ok: false,
-      reason: `Phases advance one canonical step at a time — ${effectivePrior} → ${proposedPhase} skips work the workflow depends on. Phases still needing justification: ${missing.join(', ')}.`,
-      remediation: `Advance one phase at a time (${CANONICAL_SEQUENCE}), or ${SKIPS_SYNTAX}.`,
-    }),
-  );
+  return requireJustifiedSkips(proposed, skipped, missing => ({
+    ok: false,
+    reason: `Phases advance one canonical step at a time — ${effectivePrior} → ${proposedPhase} skips work the workflow depends on. Phases still needing justification: ${missing.join(', ')}.`,
+    remediation: `Advance one phase at a time (${CANONICAL_SEQUENCE}), or ${SKIPS_SYNTAX}.`,
+  }));
 }
 
 /**
@@ -290,7 +290,7 @@ function evaluateBirth(
     };
   }
 
-  return requireJustifiedSkips(meta, CANONICAL_PHASES.slice(0, canonicalIndex(phase)), missing => {
+  return requireJustifiedSkips(meta, skippedPhases(undefined, phase), missing => {
     const act = context === 'creation' ? 'begin life' : 'become a feature';
     return {
       ok: false,

@@ -392,11 +392,12 @@ back to the same agent. The receipt names the actual reviewer and records
 reduced independence. A signed-out reviewer is reported with its sign-in command
 rather than pausing the review.
 
-Reduced independence satisfies the phase gate except in two places. A feature's
-Product Plan waits for a different agent's review, and on Claude Code and Codex
-so does your approval of its scenarios. Safeword returns the command to run that
-review again. To go ahead without one, log a skip reason or
-[change `reviewGate`](https://safeword.dev/reference/configuration/#review-gates).
+Every required `intake` review needs a different agent, including for a task
+that has only `ticket.md`. Scenario approval on Claude Code and Codex also
+requires a different agent. Other phase reviews can accept reduced independence.
+Safeword returns the command to run the review again. A recorded reason cannot waive a required review or approve
+scenarios. The project owner chooses which phase reviews are required through
+[`reviewGate`](https://safeword.dev/reference/configuration/#review-gates).
 
 Every review uses the latest Opus or Sol first and may retry on Sonnet or
 Terra; reviewers are not qualified per review kind.

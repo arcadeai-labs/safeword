@@ -48,8 +48,6 @@ import {
 import {
   detectPhaseAdvance,
   gatePhaseAdvance,
-  isSatisfyingCoordinatorReviewStamp,
-  isSatisfyingSkipStamp,
   reviewGateAppliesToPhase,
   parseReviewStamps,
   type ReviewStamp,
@@ -80,9 +78,9 @@ import {
   resolveProjectDirectory,
   resolveToolProjectDirectory,
 } from './lib/project-directory.ts';
-import { reviewKindForPhase } from './lib/review-receipt.ts';
+import { phaseReviewInstructions } from './lib/review-receipt.ts';
 import { checkStamps } from './lib/verify-stamp-claims.ts';
-import { evaluateTicketWrite, movesBack } from './lib/phase-provenance.ts';
+import { evaluateTicketWrite, movesBack, skippedPhases } from './lib/phase-provenance.ts';
 import { claudeScenarioEvent } from './lib/scenario-handoff.ts';
 import {
   evaluateCodingAuthorization,
@@ -301,11 +299,13 @@ const launchProjectDirectory = resolveLaunchDirectory();
 // Whether the Tier 2 phase-exit gate enforces at THIS exit. `reviewGate: true`
 // (or an absent key) enforces everywhere; a phase list enforces only where it is
 // named (2VCSZY's selective posture).
-function reviewGateAppliesTo(phase: string): boolean {
+function reviewGateAppliesTo(phase: string, feature: boolean): boolean {
   const configFile = nodePath.join(projectDirectory, '.safeword', 'config.json');
-  return reviewGateAppliesToPhase(
-    existsSync(configFile) ? readFileSync(configFile, 'utf8') : undefined,
-    phase,
+  const config = existsSync(configFile) ? readFileSync(configFile, 'utf8') : undefined;
+  // Either historical phase name selects one review at scenario exit for features.
+  return (
+    reviewGateAppliesToPhase(config, phase) ||
+    (feature && phase === 'scenario-gate' && reviewGateAppliesToPhase(config, 'define-behavior'))
   );
 }
 
@@ -1054,20 +1054,28 @@ if (isCanonicalTicketEdit) {
 }
 
 if (isCanonicalTicketEdit) {
-  // Only run phase provenance when the proposed content is reconstructable.
-  // Later lineage gates deliberately fail closed for canonical ticket edits
-  // whose payload cannot be reconstructed.
-  const toolInput = input.tool_input;
-  if (hasReconstructableEdit(toolInput)) {
-    const context = canonicalTicketEditContext();
-    const verdict = evaluateTicketWrite(
-      existsSync(editedFile) ? context.priorContent : undefined,
-      context.proposedContent,
+  const { priorMeta, proposedMeta, priorContent, proposedContent } = canonicalTicketEditContext();
+  // Stop at required reviews so the normal exit checks can verify the stamp
+  // and any required acceptance. Changing type in the same edit cannot waive one.
+  const target = frontmatterScalar(proposedMeta, 'phase');
+  const wasFeature = priorMeta.type === 'feature';
+  if ((wasFeature || proposedMeta.type === 'feature') && target !== undefined) {
+    const from = wasFeature ? frontmatterScalar(priorMeta, 'phase') : undefined;
+    const required = skippedPhases(from, target).find(
+      phase => phase !== 'define-behavior' && reviewGateAppliesTo(phase, true),
     );
-    if (!verdict.ok) {
-      deny(verdict.reason, withOrderingNote(verdict.remediation));
+    if (required !== undefined) {
+      deny(
+        `Skipping "${required}" would bypass a required review. A phase_skips reason cannot replace it.`,
+        `Advance one step at a time through \`phase: ${required}\`. Complete its review before moving on.`,
+      );
     }
   }
+  const verdict = evaluateTicketWrite(
+    existsSync(editedFile) ? priorContent : undefined,
+    proposedContent,
+  );
+  if (!verdict.ok) deny(verdict.reason, withOrderingNote(verdict.remediation));
 }
 
 /** Prior/proposed phase + proposed type for a canonical ticket.md edit. */
@@ -1209,24 +1217,27 @@ if (isCanonicalTicketEdit) {
 if (isCanonicalTicketEdit) {
   const context = canonicalTicketEditContext();
   const exitedPhase = detectPhaseAdvance(context.priorContent, context.proposedContent);
-  const feature = frontmatterFromContent(context.priorContent).type === 'feature';
-  const nextPhase = frontmatterScalar(frontmatterFromContent(context.proposedContent), 'phase');
+  const feature = context.priorMeta.type === 'feature';
+  const nextPhase = frontmatterScalar(context.proposedMeta, 'phase');
   const enteringReview =
     feature && exitedPhase === 'define-behavior' && nextPhase === 'scenario-gate';
+  // A new or repaired feature starts its reviews at intake, even if the old
+  // ticket was a task with no implementation to review.
+  const startingFeature = context.proposedMeta.type === 'feature' && nextPhase === 'intake';
   // A feature goes forward again one reviewed phase at a time, so going back skips nothing.
   const goingBack =
     feature &&
     exitedPhase !== undefined &&
     nextPhase !== undefined &&
     movesBack(exitedPhase, nextPhase);
-  // Either historical phase selection buys the same independent scenario review.
   const leavingReview = feature && exitedPhase === 'scenario-gate';
   if (
     exitedPhase !== undefined &&
     exitedPhase !== 'done' && // Leaving done reopens the ticket; it advances nothing.
     !enteringReview &&
+    !startingFeature &&
     !goingBack &&
-    (reviewGateAppliesTo(exitedPhase) || (leavingReview && reviewGateAppliesTo('define-behavior')))
+    reviewGateAppliesTo(exitedPhase, feature)
   ) {
     const ticketFolder = nodePath.basename(nodePath.dirname(editedFile));
     const scope = reviewScope(ticketFolder, 'phase', exitedPhase);
@@ -1241,24 +1252,18 @@ if (isCanonicalTicketEdit) {
           ? `Phase "${exitedPhase}" has no independent review stamp — advancing is blocked until a fork review of the phase is logged.`
           : `Phase "${exitedPhase}" has no independent review stamp that still counts: ${newestRejection}.`,
         [
-          rejectionNamesNextStep
-            ? undefined
-            : `Run safeword review run ${reviewKindForPhase(exitedPhase)} on ${leavingReview ? 'the saved feature and test-definitions.md ledger with the scenario context' : 'the phase output'}, then record it with \`safeword project runtime write-review-stamp -- --review-id <review_id> --independence <independence> --author-agent <author_agent> --reviewer-agent <actual_reviewer> --phase ${exitedPhase}\`, taking the values from the review result.`,
+          rejectionNamesNextStep ? undefined : phaseReviewInstructions(exitedPhase),
           `Stamps were read from ${reviewStampLog()}.`,
         ]
           .filter(Boolean)
           .join(' '),
       );
     }
-    const satisfying = stamps.findLast(
-      item => isSatisfyingCoordinatorReviewStamp(scope, item) || isSatisfyingSkipStamp(scope, item),
-    );
     if (
       leavingReview &&
       !['cursor', 'grok', 'opencode', 'antigravity'].includes(
         process.env.SAFEWORD_AGENT_RUNTIME ?? '',
       ) &&
-      !satisfying?.skipReason &&
       claudeScenarioEvent({
         cwd: projectDirectory,
         hook_event_name: 'ScenarioAcceptanceCheck',

@@ -227,9 +227,10 @@ function stampVerdict(
   claimContext: (ticketDirectory: string) => ClaimContext,
   readReceipt: ReturnType<typeof createReviewReceiptReader>,
 ): GateVerdict {
-  if (stamp.skipReason !== undefined || !claimsCoordinatorVerdict(stamp.independence))
-    return { ok: true };
-  if (stamp.reviewId === undefined) return { ok: false, reason: 'its stamp cites no review' };
+  const skip = stamp.skipReason !== undefined;
+  if (!skip && !claimsCoordinatorVerdict(stamp.independence)) return { ok: true };
+  if (!skip && stamp.reviewId === undefined)
+    return { ok: false, reason: 'its stamp cites no review' };
 
   const ticketDirectory = nodePath.join(
     resolveNamespaceRoot(projectDirectory),
@@ -239,13 +240,16 @@ function stampVerdict(
   const claim = claimFromScope(stamp.scope, {
     projectDirectory,
     ticketDirectory,
-    ...claimContext(ticketDirectory),
+    // A historical skip cannot grant a phase exit or require a coordinator lookup.
+    ...(skip ? {} : claimContext(ticketDirectory)),
+    skip,
     independence: stamp.independence,
     authorAgent: stamp.author,
     reviewerAgent: stamp.reviewer,
   });
   if (claim === undefined) return { ok: false, reason: 'its stamp has an unreadable scope' };
 
+  if (skip || stamp.reviewId === undefined) return receiptGateVerdict(claim);
   const receipt = readReceipt(stamp.reviewId);
   if (receipt === undefined)
     return {

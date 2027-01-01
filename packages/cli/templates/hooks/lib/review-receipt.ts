@@ -8,7 +8,7 @@
 // coordinator already keeps one: an integrity-signed job record whose status
 // command revalidates the reviewed sources and reports `stale` when they moved.
 // This core requires that witness for stamps that claim a coordinator verdict,
-// and stays out of the way of stamps that claim nothing (self-review, skips).
+// and keeps optional asset skips separate from required phase review.
 //
 // `.js` specifier (bun resolves it to the .ts source) so tsc accepts this module
 // when the test suite pulls it into the typecheck graph — the tested-lib rule.
@@ -96,6 +96,15 @@ export function reviewKindForPhase(phase: string): string {
   return phase === 'scenario-gate' || phase === 'plan-implementation' || phase === 'plan-execution'
     ? phase
     : 'quality-review';
+}
+
+export function phaseReviewInstructions(phase: string): string {
+  let target = 'the phase output';
+  if (phase === 'scenario-gate')
+    target = 'the saved feature and test-definitions.md ledger with the scenario context';
+  if (phase === 'intake')
+    target = 'spec.md if present, otherwise ticket.md, with a different agent as reviewer';
+  return `Run safeword review run ${reviewKindForPhase(phase)} on ${target}, then record it with \`safeword project runtime write-review-stamp -- --review-id <review_id> --independence <independence> --author-agent <author_agent> --reviewer-agent <actual_reviewer> --phase ${phase}\`, taking the values from the review result.`;
 }
 
 /** Levels that assert a coordinator ran and returned a verdict. */
@@ -270,13 +279,31 @@ function uncoveredSuffix(
   return missing.length === 0 ? '' : `; not reviewed: ${missing.join(', ')}`;
 }
 
+function missingImplementationBase(claim: StampClaim): string | undefined {
+  if (claim.phase !== 'implement' || (!claim.missingBase && !claim.coverageError)) return;
+  return (
+    'Git cannot tell what this branch changed. ' +
+    (claim.coverageError ?? 'Fetch a target that shares history with HEAD')
+  );
+}
+
+function skipVerdict(claim: StampClaim): GateVerdict {
+  if (claim.phase === undefined) return { ok: true };
+  const missing = missingImplementationBase(claim);
+  return {
+    ok: false,
+    reason:
+      `A logged reason cannot waive the "${claim.phase}" review` + (missing ? `. ${missing}` : ''),
+  };
+}
+
 /**
  * Whether a stamp may be written. Rejections name what to do next, because the
  * agent reading them is mid-workflow and the alternative to a clear instruction
  * is a plausible-looking workaround.
  */
 export function receiptGateVerdict(claim: StampClaim, receipt?: ReviewReceipt): GateVerdict {
-  if (claim.skip === true) return { ok: true };
+  if (claim.skip === true) return skipVerdict(claim);
   if (claim.independence === undefined || !COORDINATOR_CLAIMS.has(claim.independence))
     return { ok: true };
 
@@ -339,14 +366,8 @@ export function receiptGateVerdict(claim: StampClaim, receipt?: ReviewReceipt): 
         reason: `review ${receipt.reviewId} is a "${receipt.kind ?? 'unknown'}" review, but the "${claim.phase}" exit needs a "${requiredKind}" review`,
       };
     if (claim.phase === 'implement') {
-      if (claim.missingBase || claim.coverageError)
-        return {
-          ok: false,
-          reason:
-            'Git cannot tell what this branch changed. ' +
-            (claim.coverageError ?? 'Fetch a target that shares history with HEAD'),
-          namesNextStep: true,
-        };
+      const missing = missingImplementationBase(claim);
+      if (missing) return { ok: false, reason: missing, namesNextStep: true };
       if (claim.reviewBase !== receipt.reviewBase)
         return {
           ok: false,

@@ -70,9 +70,9 @@ describe('gatePhaseAdvance (TB2.AC1 — phase advance needs an independent revie
     expect(gatePhaseAdvance('define-behavior', stamps)).toEqual({ ok: true });
   });
 
-  it('phase_skip_allows_advance: a non-empty skip stamp for the phase allows', () => {
+  it('keeps a required phase open even with a reasoned skip', () => {
     const stamps: ReviewStamp[] = [{ scope: 'define-behavior', skipReason: 'docs-only phase' }];
-    expect(gatePhaseAdvance('define-behavior', stamps)).toEqual({ ok: true });
+    expect(gatePhaseAdvance('define-behavior', stamps).ok).toBe(false);
   });
 
   it.each(['degraded', 'reduced'] as const)(
@@ -101,7 +101,7 @@ describe('gatePhaseAdvance (TB2.AC1 — phase advance needs an independent revie
     },
   );
 
-  it('still requires a review or a logged skip to advance', () => {
+  it('requires a review to advance', () => {
     expect(gatePhaseAdvance('scenario-gate', []).ok).toBe(false);
   });
 
@@ -177,7 +177,7 @@ describe('an independence claim must cite a review to satisfy a gate', () => {
     });
   });
 
-  it('rejects claim-free phase stamps but leaves deliberate skips alone', () => {
+  it('rejects claim-free phase stamps and skips', () => {
     expect(gatePhaseAdvance('scenario-gate', [{ scope: 'scenario-gate' }]).ok).toBe(false);
     expect(
       gatePhaseAdvance('scenario-gate', [
@@ -185,10 +185,9 @@ describe('an independence claim must cite a review to satisfy a gate', () => {
       ]).ok,
     ).toBe(false);
     expect(
-      gatePhaseAdvance('scenario-gate', [
-        { scope: 'scenario-gate', skipReason: 'docs-only phase' },
-      ]),
-    ).toEqual({ ok: true });
+      gatePhaseAdvance('scenario-gate', [{ scope: 'scenario-gate', skipReason: 'docs-only phase' }])
+        .ok,
+    ).toBe(false);
   });
 });
 

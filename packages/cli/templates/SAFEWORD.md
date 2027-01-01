@@ -185,7 +185,7 @@ Read the matching guide when its trigger fires. For a feature ledger, go directl
 
 ## Enforcement
 
-Safeword runs hooks each turn to track your phase and TDD step. A feature ticket moves one step at a time through `intake → define-behavior → scenario-gate → plan-implementation → plan-execution → implement → verify → done` (deviations need a recorded `phase_skips` reason). The main hard blocks:
+Safeword runs hooks each turn to track your phase and TDD step. A feature ticket moves one step at a time through `intake → define-behavior → scenario-gate → plan-implementation → plan-execution → implement → verify → done`. A `phase_skips` reason can explain a skipped phase only when its review is optional. The main hard blocks:
 
 - **Scenario prerequisites** — `test-definitions.md` needs `scope` / `out_of_scope` / `done_when` in ticket frontmatter and a phase past intake; features also need `dimensions.md`, a `spec.md` with valid jobs and Rules, and a review stamp on its current content. Leaving intake also waits on unfinished `blocked_on` tickets.
 - **Phase review** — leaving a phase needs an independent review stamp, unless `reviewGate` in `.safeword/config.json` excludes that exit. A feature can go back to an earlier phase without one.

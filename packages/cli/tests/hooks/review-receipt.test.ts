@@ -510,7 +510,33 @@ describe('receiptGateVerdict — stamps that claim nothing', () => {
     ).toEqual({ ok: true });
   });
 
-  it('leaves a deliberate skip alone', () => {
+  it('refuses a phase waiver even when the request also cites an approval', () => {
+    const verdict = receiptGateVerdict(
+      claimFor({ phase: 'plan-implementation', skip: true }),
+      approved,
+    );
+    expect(verdict).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining('plan-implementation'),
+    });
+  });
+
+  it('names the missing base when an implementation waiver cannot establish scope', () => {
+    const verdict = receiptGateVerdict(
+      claimFor({
+        phase: 'implement',
+        skip: true,
+        missingBase: true,
+        coverageError: 'Fetch origin/release',
+      }),
+    );
+    expect(verdict).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining('Fetch origin/release'),
+    });
+  });
+
+  it('leaves a deliberate asset skip alone', () => {
     expect(receiptGateVerdict(claimFor({ artifact: 'spec', skip: true }))).toEqual({ ok: true });
   });
 });
