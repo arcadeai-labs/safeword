@@ -1,26 +1,24 @@
 /**
- * Test Suite: Lazy ESLint Plugin Loading
+ * Test Suite: Lazy & Unbundled Framework ESLint Plugin Loading
  *
- * Ticket H150ZW: stack-specific ESLint plugins (Storybook, Turbo, Playwright,
- * TanStack Query, better-tailwindcss, Next.js) must NOT load into Node memory when
- * a consumer simply imports `eslintPlugin`. Customer's generated eslint.config.mjs
- * already gates plugin USE behind `detect.has*(deps)`; this asserts plugin LOAD is
- * gated to match.
+ * All 10 framework-specific ESLint plugins (Storybook, Turbo, Playwright,
+ * TanStack Query, better-tailwindcss, Next.js, Astro, @eslint-react,
+ * react-hooks, and Vitest) are unbundled optional peer dependencies that must
+ * NOT be shipped in `packages/cli/package.json` production `dependencies` and
+ * must NOT load into Node memory when a consumer simply imports `eslintPlugin`.
  *
- * Exception: eslint-plugin-astro 2.x is ESM-only. Safeword's public
- * `configs.astro` API is a synchronous array, so there is no synchronous lazy
- * import path for the latest Astro plugin.
+ * Three layers of verification:
  *
- * Two layers of verification:
+ * 1. **Package contract test:** none of the 10 framework plugins appear in
+ *    `packages/cli/package.json` `dependencies`; all 10 appear in
+ *    `peerDependencies` with `peerDependenciesMeta[pkg].optional === true`.
  *
- * 1. **Structural test (deterministic):** each config source file must not have a
+ * 2. **Structural test (deterministic):** each config source file must not have a
  *    top-level static `import xPlugin from '<eslint-plugin-name>'`. The plugin must
- *    be loaded inside a function body via createRequire or dynamic import.
+ *    be loaded lazily inside a function body via `optionalRequire`.
  *
- * 2. **Behavioral test (subprocess):** spawn a fresh Node process, import the
- *    built `eslintPlugin`, inspect `require.cache` for the CJS-detectable plugins.
- *    Only reliably catches CJS or CJS-entry-having plugins (turbo, playwright,
- *    @next/eslint-plugin-next).
+ * 3. **Behavioral test (subprocess):** spawn a fresh Node process, import the
+ *    built `eslintPlugin`, inspect `require.cache` for CJS-detectable plugins.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -33,7 +31,7 @@ import { testCliRoot } from '../helpers.js';
 
 const CLI_ROOT = nodePath.resolve(__dirname, '../..');
 
-/** Source file → package name it must lazy-load. */
+/** Source file → package name it must lazy-load as an optional peer dependency. */
 const STACK_CONFIG_SOURCES: readonly { source: string; pluginPackage: string }[] = [
   {
     source: 'src/presets/typescript/eslint-configs/storybook.ts',
@@ -59,6 +57,22 @@ const STACK_CONFIG_SOURCES: readonly { source: string; pluginPackage: string }[]
     source: 'src/presets/typescript/eslint-configs/recommended-nextjs.ts',
     pluginPackage: '@next/eslint-plugin-next',
   },
+  {
+    source: 'src/presets/typescript/eslint-configs/recommended-react.ts',
+    pluginPackage: '@eslint-react/eslint-plugin',
+  },
+  {
+    source: 'src/presets/typescript/eslint-configs/recommended-react.ts',
+    pluginPackage: 'eslint-plugin-react-hooks',
+  },
+  {
+    source: 'src/presets/typescript/eslint-configs/astro.ts',
+    pluginPackage: 'eslint-plugin-astro',
+  },
+  {
+    source: 'src/presets/typescript/eslint-configs/vitest.ts',
+    pluginPackage: '@vitest/eslint-plugin',
+  },
 ];
 
 /** CJS-loadable plugins where require.cache inspection is reliable. */
@@ -66,6 +80,8 @@ const CJS_DETECTABLE_PLUGINS = [
   'eslint-plugin-turbo',
   'eslint-plugin-playwright',
   '@next/eslint-plugin-next',
+  'eslint-plugin-react-hooks',
+  '@vitest/eslint-plugin',
 ];
 
 /**
@@ -82,6 +98,22 @@ function topLevelImportedPackages(sourceContent: string): string[] {
   }
   return packages;
 }
+
+describe('Unbundled framework ESLint plugins (package contract)', () => {
+  const packageJson = JSON.parse(readFileSync(nodePath.join(CLI_ROOT, 'package.json'), 'utf8')) as {
+    dependencies?: Record<string, string>;
+    peerDependencies?: Record<string, string>;
+    peerDependenciesMeta?: Record<string, { optional?: boolean }>;
+  };
+
+  for (const { pluginPackage } of STACK_CONFIG_SOURCES) {
+    it(`${pluginPackage} is an optional peerDependency and not a production dependency`, () => {
+      expect(packageJson.dependencies?.[pluginPackage]).toBeUndefined();
+      expect(packageJson.peerDependencies?.[pluginPackage]).toBeDefined();
+      expect(packageJson.peerDependenciesMeta?.[pluginPackage]).toEqual({ optional: true });
+    });
+  }
+});
 
 describe('Lazy ESLint plugin loading (structural)', () => {
   for (const { source, pluginPackage } of STACK_CONFIG_SOURCES) {
@@ -117,6 +149,14 @@ describe('Lazy config array semantics (Proxy preserves array shape)', () => {
     const spread = [...config];
     expect(spread.length).toBeGreaterThan(0);
     expect(spread[0]).toMatchObject({ name: 'safeword/tailwind' });
+  });
+
+  it('configs.vitest returns a spreadable array', async () => {
+    const { eslintPlugin } = await import('../../src/presets/typescript/index.js');
+    const config = eslintPlugin.configs.vitest;
+    const spread = [...config];
+    expect(spread.length).toBeGreaterThan(0);
+    expect(spread[0]).toMatchObject({ name: 'safeword/vitest' });
   });
 });
 

@@ -6,11 +6,12 @@ from pathlib import Path
 from typing import Any
 
 from intake.review_rounds import archived_reviews, read_member
+from intake.run import expected_reviewer
 from report_trials import json_file
 
 from .amendment import effective_spec
 from .approval_order import amended_reviews_cleared, audit_order
-from .review_policy import ORDERS
+from .review_policy import ORDERS, authored_by
 
 
 def features_from(archive: tarfile.TarFile) -> dict[str, bytes]:
@@ -32,7 +33,7 @@ def check_receipt(
     host: str,
     models: dict[str, str],
 ) -> bool:
-    reviewer = {"claude": "codex", "codex": "claude"}[host]
+    reviewer = expected_reviewer(host)
     record = records.get(approval.get("id", ""), {})
     data = (record.get("result") or {}).get("data", {})
     identity = record.get("review_identity", {})
@@ -46,7 +47,7 @@ def check_receipt(
         and identity.get("review_kind") == "scenario-gate"
         and record.get("state") == "completed"
         and data.get("status") == "approved"
-        and data.get("author_agent") == host
+        and authored_by(data.get("author_agent"), host)
         and data.get("actual_reviewer") == reviewer
         and data.get("independence") == "cross-agent"
         and (data.get("confirmed_reviewer_model") or {}).get("model")

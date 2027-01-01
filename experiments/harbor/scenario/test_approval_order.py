@@ -178,3 +178,80 @@ class PriorReviewRevisionTest(unittest.TestCase):
             prior_general_reviews(receipt, specialist, {"general": general}, "codex"),
             [],
         )
+
+    def test_grok_assistant_text_reconstructs_messages(self) -> None:
+        from scenario.approval_order import messages
+
+        with tempfile.TemporaryDirectory() as directory:
+            agent = Path(directory)
+            trace = agent / "01-grok.jsonl"
+            events = [
+                {
+                    "type": "assistant",
+                    "message": {
+                        "content": [
+                            {"type": "text", "text": "Approve these scenarios?"}
+                        ]
+                    },
+                }
+            ]
+            trace.write_text("".join(json.dumps(event) + "\n" for event in events))
+            trace.with_suffix(".timings").write_text("1 100\n")
+            observed = messages(agent, "grok")
+            self.assertEqual(
+                observed["01-grok.jsonl:1"],
+                {"text": "Approve these scenarios?", "observed_ns": 100},
+            )
+
+    def test_antigravity_streamed_deltas_and_ask_question_reconstruct_messages(
+        self,
+    ) -> None:
+        from scenario.approval_order import messages
+
+        with tempfile.TemporaryDirectory() as directory:
+            agent = Path(directory)
+            trace = agent / "01-antigravity.jsonl"
+            events = [
+                {
+                    "event": "step_update",
+                    "step_update": {
+                        "conversation_id": "c1",
+                        "step_index": 2,
+                        "state": "ACTIVE",
+                        "step_type": "agent_response",
+                        "text_delta": "Approve these ",
+                    },
+                },
+                {
+                    "event": "step_update",
+                    "step_update": {
+                        "conversation_id": "c1",
+                        "step_index": 2,
+                        "state": "DONE",
+                        "step_type": "agent_response",
+                        "text_delta": "scenarios?",
+                    },
+                },
+                {
+                    "event": "step_update",
+                    "step_update": {
+                        "conversation_id": "c1",
+                        "step_index": 3,
+                        "state": "DONE",
+                        "step_type": "tool",
+                        "tool_name": "ask_question",
+                        "tool_info": {
+                            "name": "ask_question",
+                            "parameters": {"questions": [{"question": "Proceed?"}]},
+                        },
+                    },
+                },
+            ]
+            trace.write_text("".join(json.dumps(e) + "\n" for e in events))
+            trace.with_suffix(".timings").write_text("1 100\n2 200\n3 300\n")
+            observed = messages(agent, "antigravity")
+            self.assertEqual(
+                observed["01-antigravity.jsonl:2"],
+                {"text": "Approve these scenarios?", "observed_ns": 200},
+            )
+            self.assertIn("Proceed?", observed["01-antigravity.jsonl:3"]["text"])

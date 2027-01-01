@@ -173,6 +173,13 @@ def approved_before(record: dict[str, Any], review_id: str, phase_ns: int) -> bo
         return False
 
 
+def authored_by(author_agent: object, host: str) -> bool:
+    # Historical Grok Build stamps still say cursor.
+    if host in {"grok", "grok-build"}:
+        return author_agent in {"grok", "cursor"}
+    return author_agent == host
+
+
 def independent_plan(
     data: dict[str, Any], spec: str, author: str, reviewer: str, model: str
 ) -> bool:
@@ -180,7 +187,7 @@ def independent_plan(
         data.get("status") == "approved"
         and data.get("review_kind") == "quality-review"
         and data.get("independence") == "cross-agent"
-        and data.get("author_agent") == author
+        and authored_by(data.get("author_agent"), author)
         and data.get("actual_reviewer") == reviewer
         and author != reviewer
         and (data.get("confirmed_reviewer_model") or {}).get("model") == model

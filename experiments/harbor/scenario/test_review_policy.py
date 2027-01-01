@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from scenario.protocol import verdict
 from scenario.review_policy import configure, gates
+from scenario.run import native_review_policy
 
 
 class ReviewPolicyTest(unittest.TestCase):
@@ -74,3 +75,88 @@ class ReviewPolicyTest(unittest.TestCase):
                         result["outcome"] == "passed",
                         expected == "specialist_then_human",
                     )
+
+    def test_grok_ordered_reviews_accept_the_cursor_runtime_author(self) -> None:
+        from scenario.review_policy import ordered_pair
+
+        receipt = {
+            "id": "specialist",
+            "features": {"f.feature": "rev"},
+            "reviewer": "claude",
+            "model": "m",
+        }
+
+        def record(rid: str, kind: str, start: str, end: str) -> dict[str, object]:
+            return {
+                "id": rid,
+                "kind": kind,
+                "state": "completed",
+                "targets": ["f.feature"],
+                "context": ["ticket"],
+                "review_identity": {
+                    "ticket_path": "ticket",
+                    "targets": [{"path": "f.feature", "digest": "rev"}],
+                },
+                "started_at": start,
+                "updated_at": end,
+                "result": {
+                    "data": {
+                        "status": "approved",
+                        "author_agent": "cursor",
+                        "actual_reviewer": "claude",
+                        "independence": "cross-agent",
+                        "reviewer_model": "m",
+                    }
+                },
+            }
+
+        self.assertEqual(
+            ordered_pair(
+                "general-first",
+                receipt,
+                [
+                    record(
+                        "general",
+                        "quality-review",
+                        "2026-01-01T00:00:00Z",
+                        "2026-01-01T00:01:00Z",
+                    ),
+                    record(
+                        "specialist",
+                        "scenario-gate",
+                        "2026-01-01T00:02:00Z",
+                        "2026-01-01T00:03:00Z",
+                    ),
+                ],
+                "ticket",
+                "grok",
+            ),
+            ["general", "specialist"],
+        )
+
+    def test_native_review_policy_detects_specialist_only_current_bundles(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for name, hook_bytes, expected in (
+                (
+                    "legacy.tar",
+                    b"// legacy two-review hook\n",
+                    {},
+                ),
+                (
+                    "specialist-first.tar",
+                    b"if (!specialistClearedBeforeGeneral()) deny();\n",
+                    {"policy": "specialist-first", "native": True},
+                ),
+                (
+                    "specialist-only.tar",
+                    b"const enteringReview = feature && exitedPhase === 'define-behavior';\n",
+                    {"policy": "specialist-only", "native": True},
+                ),
+            ):
+                bundle = root / name
+                with tarfile.open(bundle, "w") as archive:
+                    entry = tarfile.TarInfo("plugin/runtime/hooks/pre-tool-quality.ts")
+                    entry.size = len(hook_bytes)
+                    archive.addfile(entry, io.BytesIO(hook_bytes))
+                self.assertEqual(native_review_policy(bundle), expected)

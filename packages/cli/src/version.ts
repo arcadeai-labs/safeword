@@ -13,9 +13,7 @@ const pkg =
   builtVersion === undefined
     ? (require('../package.json') as {
         version: string;
-        peerDependencies?: Record<string, string>;
       })
     : { version: builtVersion };
 
 export const VERSION = pkg.version;
-export const SAFEWORD_PEER_DEPENDENCIES = pkg.peerDependencies ?? {};

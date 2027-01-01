@@ -118,7 +118,7 @@ it('requires a separate profile-wide confirmation and leaves both projects untou
   expect(installed()).toBe(true);
   expect(run(a, ...args, '--yes', '--plan', preview.data.plan.id).state).toBe('changed');
   expect(installed()).toBe(false);
-  expect(run(b, 'codex', 'bootstrap').data.reason).toBe('not-selected');
+  expect(run(b, 'codex', 'status').data.plugin.installed).toBe(false);
   for (const cwd of [a, b]) expect(selected(cwd).installAgents).toBe('codex');
 });
 it('keeps other selected agents and settings in the same checkout', () => {
@@ -148,7 +148,7 @@ it.each(['antigravity', 'grok-build', 'opencode'] as const)(
       antigravity: ['.gemini/config/plugins/safeword/plugin.json'],
       'grok-build': [
         'grok/plugins/safeword/plugin.json',
-        'grok/plugins/safeword-cursor/.cursor-plugin/plugin.json',
+        'grok/plugins/safeword-grok/.cursor-plugin/plugin.json',
       ],
       opencode: ['open/safeword/opencode-v2-plugin/index.js'],
     };
@@ -199,6 +199,52 @@ it('refuses broad profile removal without an explicit list of agents', () => {
   expect(installed()).toBe(true);
 });
 
+it('installs and previews Antigravity profile-only without touching the current directory', () => {
+  const { home, run } = twoProjects('claude,codex');
+  const empty = nodePath.join(home, 'scratch');
+  mkdirSync(empty);
+
+  const preview = run(empty, 'plan', '--profile', '--agents=antigravity');
+  expect(preview.state).toBe('action_required');
+  expect(preview.findings[0]?.message).toContain('without reconciling this project');
+  expect(preview.next_actions[0]?.command).toBe('safeword install --agents=antigravity --profile');
+  expect(preview.data.surfaces).toEqual([
+    { name: 'antigravity', selected: true, state: 'planned' },
+  ]);
+
+  const installed = run(empty, 'install', '--profile', '--agents=antigravity');
+  expect(installed.state).toBe('changed');
+  expect(installed.data.surfaces).toEqual([
+    { name: 'antigravity', selected: true, state: 'changed' },
+  ]);
+  expect(existsSync(nodePath.join(home, '.gemini/config/plugins/safeword/plugin.json'))).toBe(true);
+  expect(existsSync(nodePath.join(empty, '.safeword'))).toBe(false);
+
+  const typo = run(empty, 'install', '--profile', '--agents=antigravty');
+  expect(typo.state).toBe('failed');
+  expect(typo.errors[0]).toMatchObject({
+    code: 'AGENT_SELECTION_INVALID',
+    message: expect.stringContaining('antigravity'),
+  });
+
+  for (const command of ['plan', 'install'] as const) {
+    const opencode = run(empty, command, '--profile', '--agents=opencode');
+    expect(opencode.state).toBe('failed');
+    expect(opencode.errors[0]?.message).toContain('requires project enrollment');
+  }
+  expect(existsSync(nodePath.join(empty, '.safeword'))).toBe(false);
+
+  const invalid = [
+    [],
+    ['--agents=none'],
+    ['--agents=antigravity', '--no-modify'],
+    ['--agents=antigravity', '--repair-version-marker'],
+  ];
+  for (const args of invalid) {
+    expect(run(empty, 'install', '--profile', ...args).state).toBe('failed');
+  }
+});
+
 function stageClaude(bin: string, version: string) {
   const plugin = {
     id: 'safeword@safeword',
@@ -244,6 +290,39 @@ it('plans user-scoped Claude installation and only calls its native uninstaller 
   }
 });
 
+it('installs Grok packaged skills that stamp the Grok runtime on helper commands', () => {
+  const { a, home, run } = twoProjects('grok-build');
+  expect(run(a, 'install', '--agents=grok-build').state).toBe('changed');
+  const skill = readFileSync(
+    nodePath.join(home, 'grok/plugins/safeword/skills/quality-review/SKILL.md'),
+    'utf8',
+  );
+  expect(skill).toContain('SAFEWORD_AGENT_RUNTIME=grok bun "$SAFEWORD_PLUGIN_RUNTIME"');
+  expect(skill).not.toContain('SAFEWORD_AGENT_RUNTIME=antigravity');
+});
+
+it('replaces the plugin Grok Build users installed under its Cursor name', () => {
+  const { a, home, run } = twoProjects('grok-build');
+  const profile = nodePath.join(home, 'grok');
+  const legacy = nodePath.join(profile, 'plugins/safeword-cursor');
+  const receipt = nodePath.join(profile, 'safeword/safeword-cursor.sha256');
+  mkdirSync(legacy, { recursive: true });
+  mkdirSync(nodePath.dirname(receipt), { recursive: true });
+  writeFileSync(nodePath.join(legacy, 'package.json'), '{}');
+  writeFileSync(receipt, openCodeV2PayloadDigest(legacy));
+  const config = nodePath.join(profile, 'config.toml');
+  writeFileSync(config, '[plugins]\nenabled = ["mine", "safeword", "safeword-cursor"]\n');
+
+  expect(run(a, 'install', '--agents=grok-build').state).toBe('changed');
+
+  expect(existsSync(legacy)).toBe(false);
+  expect(existsSync(receipt)).toBe(false);
+  const settings = readFileSync(config, 'utf8');
+  expect(settings).toContain('"mine"');
+  expect(settings).toContain('"safeword-grok"');
+  expect(settings).not.toContain('safeword-cursor');
+});
+
 it('checks Grok Build planning against the installed plugin without a project skill copy', () => {
   const { a, home, run } = twoProjects('grok-build');
   expect(run(a, 'install', '--agents=grok-build').state).toBe('changed');
@@ -251,7 +330,7 @@ it('checks Grok Build planning against the installed plugin without a project sk
   mkdirSync(ticket, { recursive: true });
   writeFileSync(nodePath.join(ticket, 'ticket.md'), '---\nid: PLN123\n---\n');
   expect(existsSync(nodePath.join(a, '.safeword/skills'))).toBe(false);
-  const plugin = nodePath.join(home, 'grok/plugins/safeword-cursor');
+  const plugin = nodePath.join(home, 'grok/plugins/safeword-grok');
   const runtime = nodePath.join(plugin, 'runtime/cli.js');
   const check = () =>
     spawnSync(
@@ -260,7 +339,7 @@ it('checks Grok Build planning against the installed plugin without a project sk
       {
         cwd: a,
         encoding: 'utf8',
-        env: { PATH: process.env.PATH, HOME: home, SAFEWORD_AGENT_RUNTIME: 'cursor' },
+        env: { PATH: process.env.PATH, HOME: home, SAFEWORD_AGENT_RUNTIME: 'grok' },
       },
     );
   const result = check();

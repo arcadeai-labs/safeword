@@ -31,13 +31,14 @@ interface FrontmatterField {
 const CURSOR_ACTION_SKILLS = [
   'lint',
   'verify',
-  'closeout',
   'audit',
   'explain',
   'cleanup-zombies',
   'review-spec',
   'retro',
   'spike',
+  'formal-methods',
+  'scope-discovery',
 ] as const;
 
 export const CURSOR_RULE_WRAPPERS: readonly CursorRuleWrapper[] = [
@@ -83,12 +84,6 @@ export const CURSOR_RULE_WRAPPERS: readonly CursorRuleWrapper[] = [
     skill: 'finish-review',
   },
   {
-    name: 'safeword-formal-methods',
-    alwaysApply: false,
-    referencePath: '.safeword/skills/formal-methods/SKILL.md',
-    skill: 'formal-methods',
-  },
-  {
     name: 'safeword-pr-readiness',
     alwaysApply: false,
     referencePath: '.safeword/skills/pr-readiness/SKILL.md',
@@ -105,12 +100,6 @@ export const CURSOR_RULE_WRAPPERS: readonly CursorRuleWrapper[] = [
     alwaysApply: false,
     referencePath: '.safeword/skills/refactor/SKILL.md',
     skill: 'refactor',
-  },
-  {
-    name: 'safeword-scope-discovery',
-    alwaysApply: false,
-    referencePath: '.safeword/skills/scope-discovery/SKILL.md',
-    skill: 'scope-discovery',
   },
   {
     name: 'safeword-testing',

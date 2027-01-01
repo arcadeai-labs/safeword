@@ -1,6 +1,7 @@
 ---
 name: scope-discovery
-description: Finds missing cases in tests, specs and models. Use for “what are we missing?”, interacting safeguards or retries. Skip project sizing and routine edits.
+description: Finds missing cases in tests, specs and models. Use for “what are we missing?”, interacting safeguards or retries. Skip project sizing and routine edits. Use only when explicitly invoked.
+disable-model-invocation: true
 ---
 
 <!-- arcade-reasoning -->
@@ -41,7 +42,7 @@ For a resumable two-output operation, try this history when supported.
 - **What would widening change?** Vary a boundary or order that could enable new behavior. If a new decision becomes reachable, cover it or narrow the claim. Extra samples cannot recover an excluded event.
 - **What can we leave out?** Drop duplicate cases only when they exercise the same decision and observation. Retain earlier checks for unrelated guarantees. If the budget runs out, name the highest-risk untested interaction.
 
-For a simple rule, one distinguishing example can settle the immediate question. For a broader claim, report the cases covered, evidence obtained and remaining limits. A few examples cannot prove all histories. When the question needs exhaustive exploration or proof, pass the rule, legal histories, observations and exclusions to `/formal-methods`. Reuse the cases already found.
+For a simple rule, one distinguishing example can settle the immediate question. For a broader claim, report the cases covered, evidence obtained and remaining limits. A few examples cannot prove all histories. When the question needs exhaustive exploration or proof, write down the rule, legal histories, observations and exclusions and suggest that the user run `/formal-methods`. Reuse the cases already found.
 
 ## Freeze the cases before repairing them
 

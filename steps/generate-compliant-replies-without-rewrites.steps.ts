@@ -44,10 +44,6 @@ export function ensureReplyFormatState(world: SafewordWorld): ReplyFormatState {
 export function buildReplyFormatProject(): string {
   const projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-reply-format-'));
   mkdirSync(nodePath.join(projectDirectory, '.safeword'), { recursive: true });
-  writeFileSync(
-    nodePath.join(projectDirectory, '.safeword', 'config.json'),
-    `${JSON.stringify({ stopQualityReview: false }, undefined, 2)}\n`,
-  );
   mkdirSync(nodePath.join(projectDirectory, '.project/tickets/099-reply-format'), {
     recursive: true,
   });
@@ -60,7 +56,12 @@ export function buildReplyFormatProject(): string {
   );
   writeFileSync(
     nodePath.join(projectDirectory, '.project/quality-state-reply-format.json'),
-    JSON.stringify({ activeTicket: '099', recentFailures: [], incrementedPatterns: [] }),
+    JSON.stringify({
+      activeTicket: '099',
+      editedSinceLastStop: true,
+      recentFailures: [],
+      incrementedPatterns: [],
+    }),
   );
   writeFileSync(
     nodePath.join(projectDirectory, 'transcript.jsonl'),

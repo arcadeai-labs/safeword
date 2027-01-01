@@ -14,10 +14,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createTemporaryDirectory, removeTemporaryDirectory, writeTestFile } from '../helpers';
 import { publishSafeword } from '../helpers/local-npm-registry.js';
 
-const SYNC_LEARNINGS_HOOK = nodePath.resolve(
-  import.meta.dirname,
-  '../../templates/hooks/post-tool-sync-learnings.ts',
-);
+const LINT_HOOK = nodePath.resolve(import.meta.dirname, '../../templates/hooks/post-tool-lint.ts');
 
 const directories: string[] = [];
 afterEach(() => {
@@ -36,9 +33,9 @@ const recordAs = (label: string) =>
 function cliRunByActionHook(installedVersion: string): string {
   const project = scratch();
   const marker = nodePath.join(project, 'ran');
-  const learningFile = nodePath.join(project, '.project/learnings/demo.md');
+  const featureFile = nodePath.join(project, 'features/demo.feature');
   writeTestFile(project, '.safeword/version', '1.2.3\n');
-  writeTestFile(project, '.project/learnings/demo.md', '# Demo\n\nCovers: demo\n');
+  writeTestFile(project, 'features/demo.feature', 'Feature: Demo\n');
   writeTestFile(
     project,
     'node_modules/safeword/package.json',
@@ -58,12 +55,12 @@ function cliRunByActionHook(installedVersion: string): string {
   const temporary = scratch();
 
   try {
-    const result = spawnSync('bun', [SYNC_LEARNINGS_HOOK], {
+    const result = spawnSync('bun', [LINT_HOOK], {
       cwd: project,
       input: JSON.stringify({
         tool_name: 'Write',
         cwd: project,
-        tool_input: { file_path: learningFile },
+        tool_input: { file_path: featureFile },
       }),
       env: {
         ...process.env,

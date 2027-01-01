@@ -169,14 +169,6 @@ export const CURSOR_RULE_WRAPPERS: readonly CursorRuleWrapper[] = [
     skill: 'finish-review',
   },
   {
-    name: 'safeword-formal-methods',
-    alwaysApply: false,
-    description:
-      'Checks a precise rule with formal verification, model checking or targeted tests. Use for ambiguous policies, retries, races, crashes, arithmetic limits and refactor equivalence. Skip routine CRUD and formatting.',
-    referencePath: '.safeword/skills/formal-methods/SKILL.md',
-    skill: 'formal-methods',
-  },
-  {
     name: 'safeword-pr-readiness',
     alwaysApply: false,
     description:
@@ -198,14 +190,6 @@ export const CURSOR_RULE_WRAPPERS: readonly CursorRuleWrapper[] = [
     description: REFACTOR_DESCRIPTION,
     referencePath: '.safeword/skills/refactor/SKILL.md',
     skill: 'refactor',
-  },
-  {
-    name: 'safeword-scope-discovery',
-    alwaysApply: false,
-    description:
-      'Finds missing cases in tests, specs and models. Use for “what are we missing?”, interacting safeguards or retries. Skip project sizing and routine edits.',
-    referencePath: '.safeword/skills/scope-discovery/SKILL.md',
-    skill: 'scope-discovery',
   },
   {
     name: 'safeword-tdd-review',

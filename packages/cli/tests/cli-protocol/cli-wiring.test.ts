@@ -2,13 +2,39 @@ import { readdirSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { createTemporaryDirectory, runCli } from '../helpers.js';
+import { createTemporaryDirectory, runCli, runCliWithLiteralArguments } from '../helpers.js';
 import {
   installEmptyClaudeRuntime,
   installFakeCodexRuntime,
 } from '../helpers/fake-codex-runtime.js';
 
 describe('predictable CLI wiring', () => {
+  it.each([
+    ['install', '--scope=user', 'Omit --scope'],
+    ['upgrade', '--no-migrate-namespace', 'keeps the existing namespace'],
+    ['install', '--migrate-namespace', 'paths.projectRoot'],
+    ['uninstall', '--scope', 'project by default'],
+  ])('explains retired %s %s in text and JSON', async (command, option, hint) => {
+    const cwd = createTemporaryDirectory();
+    const args = [command, option, '--no-input', '--offline'];
+    const human = await runCliWithLiteralArguments(args, { cwd });
+    expect(human.exitCode).toBe(1);
+    expect(human.stderr).toContain(hint);
+    const machine = await runCliWithLiteralArguments(['--json', ...args], { cwd });
+    expect(machine).toMatchObject({ exitCode: 1, stderr: '' });
+    expect(JSON.parse(machine.stdout)).toMatchObject({
+      changed: false,
+      errors: [{ code: 'CLI_ARGUMENT_INVALID', message: expect.stringContaining(hint) }],
+    });
+  });
+
+  it('leaves unrelated unknown options alone', async () => {
+    const result = await runCliWithLiteralArguments(['status', '--scope', 'user', '--json'], {
+      cwd: createTemporaryDirectory(),
+    });
+    expect(JSON.parse(result.stdout).errors[0].message).toBe("error: unknown option '--scope'");
+  });
+
   it.each([['retro-relay-retry'], ['retro-relay-discard', '00000000-0000-4000-8000-000000002251']])(
     'renders %s through the public machine envelope',
     async (...command) => {

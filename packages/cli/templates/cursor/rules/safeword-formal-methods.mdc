@@ -1,7 +1,0 @@
----
-alwaysApply: false
-description: |-
-  Checks a precise rule with formal verification, model checking or targeted tests. Use for ambiguous policies, retries, races, crashes, arithmetic limits and refactor equivalence. Skip routine CRUD and formatting.
----
-
-@.safeword/skills/formal-methods/SKILL.md

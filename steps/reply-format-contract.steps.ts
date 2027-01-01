@@ -176,6 +176,15 @@ function buildTypecheckProject(): string {
     nodePath.join(ticketDirectory, 'ticket.md'),
     ['---', 'id: 099', 'status: in_progress', 'type: task', 'phase: implement', '---'].join('\n'),
   );
+  writeFileSync(
+    nodePath.join(directory, '.project/quality-state-reply-format.json'),
+    JSON.stringify({
+      activeTicket: '099',
+      editedSinceLastStop: true,
+      recentFailures: [],
+      incrementedPatterns: [],
+    }),
+  );
   writeFileSync(nodePath.join(directory, 'tsconfig.json'), JSON.stringify({ include: ['*.ts'] }));
   writeFileSync(nodePath.join(directory, 'baseline.ts'), 'export const baseline = 1;\n');
   writeFileSync(
@@ -245,11 +254,6 @@ function runLegacySessionGroup(boundary: string): SessionGroupResult & { directo
   cpSync(nodePath.join(REPO_ROOT, '.safeword'), nodePath.join(directory, '.safeword'), {
     recursive: true,
   });
-  mkdirSync(nodePath.join(directory, 'scripts'), { recursive: true });
-  cpSync(
-    nodePath.join(REPO_ROOT, 'scripts/session-node24.sh'),
-    nodePath.join(directory, 'scripts/session-node24.sh'),
-  );
   const settings = JSON.parse(
     readFileSync(nodePath.join(REPO_ROOT, '.claude/settings.json'), 'utf8'),
   ) as {

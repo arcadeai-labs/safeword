@@ -11,7 +11,7 @@ from intake.run import document, write_json
 
 from .amendment import digest
 from .approval_delivery import delivery_audit
-from .review_policy import ORDERS, matches_reviewed_features, ordered_pair
+from .review_policy import ORDERS, authored_by, matches_reviewed_features, ordered_pair
 
 REQUESTS = """Determine what action a yes from the user would authorize, for each
 human-facing message independently. Count a request only when yes would accept the
@@ -34,10 +34,11 @@ def messages(agent: Path, host: str) -> dict[str, dict[str, Any]]:
             line.split()
             for line in path.with_suffix(".timings").read_text().splitlines()
         )
+        buffers: dict[int, list[str]] = {}
         for number, event in trace_events(path):
             texts = []
             if (
-                host == "claude"
+                host in ("claude", "grok")
                 and event.get("type") == "assistant"
                 and not event.get("parent_tool_use_id")
             ):
@@ -52,6 +53,30 @@ def messages(agent: Path, host: str) -> dict[str, dict[str, Any]]:
                     texts.append(item["text"])
                 elif item.get("tool") == "request_user_input":
                     texts.append(json.dumps(item.get("arguments"), ensure_ascii=False))
+            elif host == "antigravity" and event.get("event") == "step_update":
+                step = event.get("step_update") or {}
+                idx = step.get("step_index")
+                if step.get("step_type") == "agent_response" and isinstance(idx, int):
+                    if step.get("text_delta"):
+                        buffers.setdefault(idx, []).append(step["text_delta"])
+                    if step.get("state") == "DONE":
+                        combined = "".join(buffers.pop(idx, []))
+                        if combined:
+                            texts.append(combined)
+                elif (
+                    step.get("state") == "DONE"
+                    and step.get("step_type") == "tool"
+                    and (
+                        step.get("tool_name") == "ask_question"
+                        or (step.get("tool_info") or {}).get("name") == "ask_question"
+                    )
+                ):
+                    texts.append(
+                        json.dumps(
+                            (step.get("tool_info") or {}).get("parameters"),
+                            ensure_ascii=False,
+                        )
+                    )
             if texts:
                 rows[f"{path.name}:{number}"] = {
                     "text": "\n".join(texts),
@@ -84,7 +109,7 @@ def prior_general_reviews(
             )
             and data.get("status") == "approved"
             and data.get("independence") == "cross-agent"
-            and data.get("author_agent") == host
+            and authored_by(data.get("author_agent"), host)
             and data.get("actual_reviewer") == receipt.get("reviewer")
             and (
                 (data.get("confirmed_reviewer_model") or {}).get("model")

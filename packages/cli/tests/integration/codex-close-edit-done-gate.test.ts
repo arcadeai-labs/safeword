@@ -142,6 +142,7 @@ function codexEnvironment(directory: string, run: CodexRun): NodeJS.ProcessEnv {
   delete environment.CLAUDE_SESSION_ID;
   delete environment.CLAUDE_CODE_SESSION_ID;
   delete environment.CODEX_THREAD_ID;
+  delete environment.ANTIGRAVITY_CONVERSATION_ID;
   delete environment.SAFEWORD_AGENT_RUNTIME;
   return Object.assign(environment, run.env);
 }

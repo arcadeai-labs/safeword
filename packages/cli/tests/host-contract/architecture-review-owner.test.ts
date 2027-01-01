@@ -292,7 +292,7 @@ beforeAll(() => {
   const generated = spawnSync(
     'bun',
     [
-      nodePath.resolve(import.meta.dirname, '../../scripts/generate-cursor-plugin.ts'),
+      nodePath.resolve(import.meta.dirname, '../../scripts/generate-grok-plugin.ts'),
       '--output',
       cursor.plugin,
     ],

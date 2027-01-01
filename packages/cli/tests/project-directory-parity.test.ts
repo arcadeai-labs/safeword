@@ -109,7 +109,6 @@ function isWriteTarget(node: ts.Expression): boolean {
 }
 
 const LEGITIMATE: Record<string, string> = {
-  'src/utils/git.ts': 'gitToplevel() serves git operations, not project choice',
   'src/codex-plugin/inventory.ts': 'Codex hook launcher locates hook scripts in the git tree',
   'templates/hooks/lib/self-report.ts':
     'detectAgent checks whether the variable is set, to name the host',
@@ -123,11 +122,10 @@ const LEGITIMATE: Record<string, string> = {
 };
 
 const PENDING: Record<string, string> = {
-  // Retro spool and closeout binding (#5467 PR 3).
+  // Retro spool (#5467 PR 3).
   'templates/hooks/stop-retro.ts': 'PR 3',
   'templates/hooks/prompt-retro-nudge.ts': 'PR 3',
   'templates/hooks/stop-retro-filing.ts': 'PR 3',
-  'templates/scripts/closeout-cleanup.ts': 'PR 3',
   'src/commands/retro.ts': 'PR 3',
   // CLI resolvers and the Codex/Cursor adapters (#5467 PR 4).
   'templates/hooks/run-review.ts': 'PR 4',
@@ -135,7 +133,7 @@ const PENDING: Record<string, string> = {
   'templates/hooks/codex/pre-tool-quality-helpers.ts': 'PR 4',
   'templates/hooks/codex/stop.ts': 'PR 4',
   'templates/hooks/lib/safeword-context.ts': 'PR 4',
-  'templates/hooks/cursor/gate-adapter.ts': 'PR 4',
+  'templates/hooks/grok/gate-adapter.ts': 'PR 4',
   'src/claude-plugin/catalogue.ts': 'PR 4',
   'src/claude-plugin/project-root.ts': 'PR 4',
   'src/codex-plugin/project-directory.ts': 'PR 4',
@@ -146,7 +144,6 @@ const PENDING: Record<string, string> = {
   'src/codex-plugin/operations.ts': 'PR 4',
   // Skill helper scripts: an explicit project argument, else the process cwd.
   'templates/hooks/audit-principle-trace.ts': 'PR 4',
-  'templates/hooks/dependency-bootstrap.ts': 'PR 4',
   'templates/hooks/record-skill-invocation.ts': 'PR 4',
   'templates/hooks/resolve-namespace-root.ts': 'PR 4',
   'templates/hooks/resolve-project-knowledge.ts': 'PR 4',

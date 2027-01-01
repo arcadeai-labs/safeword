@@ -1,6 +1,7 @@
 ---
 name: formal-methods
-description: Checks a precise rule with formal verification, model checking or targeted tests. Use for ambiguous policies, retries, races, crashes, arithmetic limits and refactor equivalence. Skip routine CRUD and formatting.
+description: Checks a precise rule with formal verification, model checking or targeted tests. Use for ambiguous policies, retries, races, crashes, arithmetic limits and refactor equivalence. Skip routine CRUD and formatting. Use only when explicitly invoked.
+disable-model-invocation: true
 ---
 
 # Check a consequential rule
@@ -18,7 +19,7 @@ During implementation, first consider making illegal states unrepresentable with
 
 ## What could a passing check miss?
 
-If the relevant cases are unclear, use `/scope-discovery` before choosing bounds. Reuse any cases already identified. For each critical rule, find a legal situation where other safeguards cannot hide its absence. Combine interacting conditions, verify the actual interruption point and allow another actor to change state before retry. Name the observation that would expose the mistake. If none would, widen the scope or explain the gap.
+If the relevant cases are unclear, list them before choosing bounds, or suggest that the user run `/scope-discovery`. Reuse any cases already identified. For each critical rule, find a legal situation where other safeguards cannot hide its absence. Combine interacting conditions, verify the actual interruption point and allow another actor to change state before retry. Name the observation that would expose the mistake. If none would, widen the scope or explain the gap.
 
 ## Choose a playbook
 

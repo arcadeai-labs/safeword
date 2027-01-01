@@ -74,6 +74,26 @@ class ApprovalOrdering(unittest.TestCase):
             approved_before({**record, "state": "running"}, "r", 2_000_000_000)
         )
 
+    def test_grok_plan_accepts_the_cursor_runtime_author(self) -> None:
+        from intake_cutoff import independent_plan
+
+        spec = ".project/tickets/ABC123-example/spec.md"
+        data = {
+            "status": "approved",
+            "review_kind": "quality-review",
+            "independence": "cross-agent",
+            "author_agent": "cursor",
+            "actual_reviewer": "claude",
+            "confirmed_reviewer_model": {"model": "claude-test"},
+            "review_targets": [spec],
+        }
+        self.assertTrue(independent_plan(data, spec, "grok", "claude", "claude-test"))
+        self.assertFalse(
+            independent_plan(
+                {**data, "author_agent": "codex"}, spec, "grok", "claude", "claude-test"
+            )
+        )
+
 
 class IntakeTestFiles(unittest.TestCase):
     def test_nested_code_assets_and_ticket_scenarios_but_not_intake_notes(self) -> None:

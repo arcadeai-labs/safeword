@@ -24,7 +24,6 @@ import {
   resolveTestRunnerInvocation,
   resolveWindowsVitest,
 } from '../scripts/test-runner-executable.mjs';
-import { verificationCommandFailure } from '../templates/scripts/closeout-cleanup.ts';
 
 const cliRoot = nodePath.resolve(import.meta.dirname, '..');
 const runnerPath = nodePath.join(cliRoot, 'scripts/run-vitest-with-build-lock.mjs');
@@ -936,30 +935,6 @@ describe('package test runner lock (379)', () => {
     expect(waiterResult.stderr).toContain(
       `Safeword package test lock busy: could not acquire ${lockDirectory} after waiting 250ms; no test was started.`,
     );
-  });
-
-  it('reports a busy lock to the closeout guard as contention, not a failed test (#5311)', async () => {
-    const temporaryDirectory = makeTemporaryDirectory();
-    const { binaryDirectory, logPath } = await createFakeTestBinaries(temporaryDirectory);
-    const lockDirectory = nodePath.join(temporaryDirectory, 'lock');
-    await seedOwnerFile(lockDirectory, { createdAt: new Date().toISOString(), pid: process.pid });
-
-    const result = await runNodeScript(runnerPath, ['tests/blocked.test.ts'], {
-      ...process.env,
-      PATH: `${binaryDirectory}${nodePath.delimiter}${process.env.PATH ?? ''}`,
-      SAFEWORD_TEST_LOCK_DIR: lockDirectory,
-      SAFEWORD_TEST_LOCK_MAX_WAIT_MS: '0',
-    });
-    const closeoutReport = verificationCommandFailure('bun run test', cliRoot, {
-      status: result.status ?? 1,
-      stdout: result.stdout,
-      stderr: result.stderr,
-      timedOut: false,
-    });
-
-    expect(existsSync(logPath)).toBe(false);
-    expect(closeoutReport).toContain('the shared safeword package test lock is busy');
-    expect(closeoutReport).not.toContain('failed in');
   });
 
   it('reports available fields when incomplete owner metadata has a usable staleness signal', async () => {

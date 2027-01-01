@@ -13,7 +13,7 @@ import nodePath from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { requiresFailClosedShellGate } from '../../templates/hooks/cursor/gate-adapter.js';
+import { requiresFailClosedShellGate } from '../../templates/hooks/grok/gate-adapter.js';
 import {
   detectInspirationArtifactWrite,
   detectLedgerWrite,

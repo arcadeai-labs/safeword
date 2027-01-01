@@ -56,6 +56,7 @@ import {
 import { type PlanningContractUse, prepareReviewPacket, toReviewPath } from './packet.js';
 import {
   createPlanningReviewIdentity,
+  generalReviewTicketIdentities,
   productParentContextIdentity,
   semanticTicketIdentity,
   withoutPhaseStamps,
@@ -80,7 +81,7 @@ interface ReviewJobRecord {
   readonly context?: readonly string[];
   readonly execution?: RedExecutionRequest;
   readonly source_fingerprint: string;
-  /** What a planning review judged, apart from the project code it was given as background. */
+  /** What the review judged, apart from edits to its background that `reviewHashes` leaves out. */
   readonly plan_fingerprint?: string;
   readonly open_delivery_cells?: readonly string[];
   readonly recorded_test_rows?: readonly number[];
@@ -270,24 +271,36 @@ function fileFingerprint(file: ReviewPacketFile, content: string, domain: string
 // may change.
 const DOCUMENT = /\.(?:mdx?|feature|txt|rst|adoc)$/iu;
 
-/** Hash everything a review read and, for planning reviews, what it judged without that code. */
-function reviewHashes(kind: ReviewKind) {
+/**
+ * Hash everything a review read, and separately what it judged. A planning review does not judge
+ * the code it read as background. A general review judges a background ticket by its meaning.
+ */
+function reviewHashes(packet: ReviewPacket, domain: string) {
+  const isPlanning = isPlanningReview(packet.kind);
+  const tickets = generalReviewTicketIdentities(packet);
   const all = createHash('sha256');
   const plan = createHash('sha256');
   const add = (part: string, planPart = part) => {
     all.update(part);
     plan.update(planPart);
   };
+  /** What was judged in a background file, when that is less than everything it says. */
+  const judgedBackground = (file: ReviewPacketFile): string | undefined => {
+    if (isPlanning) return DOCUMENT.test(file.path) ? undefined : file.path;
+    const ticket = tickets.get(file.path);
+    return ticket && fileFingerprint(file, ticket, domain);
+  };
   return {
     add,
-    addFile: (section: 'targets' | 'context', path: string, part: string) => {
-      const isBackgroundCode = section === 'context' && !DOCUMENT.test(path);
-      add(part, isBackgroundCode ? path : part);
+    addFile: (section: 'targets' | 'context', file: ReviewPacketFile, content: string) => {
+      const part = fileFingerprint(file, content, domain);
+      add(part, (section === 'context' && judgedBackground(file)) || part);
       add('\0');
     },
     digest: () => ({
       fingerprint: all.digest('hex'),
-      planFingerprint: isPlanningReview(kind) ? plan.digest('hex') : undefined,
+      planFingerprint:
+        isPlanning || packet.kind === 'quality-review' ? plan.digest('hex') : undefined,
     }),
   };
 }
@@ -396,8 +409,8 @@ function reviewIdentity(
     );
     const planningIdentity = createPlanningReviewIdentity(packet);
     const projectedContext = planningFingerprintContext(packet, planningIdentity);
-    const hashes = reviewHashes(kind);
     const domain = representationDomain(prepared.packet);
+    const hashes = reviewHashes(packet, domain);
     hashes.add(domain);
     hashes.add(`kind\0${kind}\0`);
     hashes.add(planningIdentityFingerprint(planningIdentity));
@@ -429,7 +442,7 @@ function reviewIdentity(
           progress: options.beforeProgress,
         });
         if (scenario) testRows = recordedRows(content);
-        hashes.addFile(section, file.path, fileFingerprint(file, content, domain));
+        hashes.addFile(section, file, content);
       }
     }
     return {
@@ -874,7 +887,7 @@ function hasReviewerIdentity(reviewer: Record<string, unknown>): boolean {
   return (
     typeof reviewer.dispatch_id === 'string' &&
     reviewer.dispatch_id.length > 0 &&
-    ['claude', 'codex', 'cursor', 'opencode'].includes(String(reviewer.reviewer_agent))
+    (REVIEW_AUTHORS as readonly string[]).includes(String(reviewer.reviewer_agent))
   );
 }
 
@@ -1298,14 +1311,15 @@ type Identity = ReturnType<typeof reviewIdentity>;
 
 /**
  * Whether what the review judged is unchanged. Building a feature changes the code its planning
- * reviews read as background, so from `implement` on, that code no longer counts.
+ * reviews read as background, so from `implement` on, that code no longer counts. Logging progress
+ * in a ticket that a general review read as background never counts.
  */
 function matchesReview(cwd: string, record: ReviewJobRecord, current: Identity): boolean {
   if (current.fingerprint === record.source_fingerprint) return true;
   return (
     record.plan_fingerprint !== undefined &&
     record.plan_fingerprint === current.planFingerprint &&
-    record.targets.some(target => isBuilding(cwd, target))
+    (record.kind === 'quality-review' || record.targets.some(target => isBuilding(cwd, target)))
   );
 }
 
@@ -2468,7 +2482,7 @@ function currentIndependentQualityApproval(root: string, record: ReviewJobRecord
     hasIndependentApproval(data) &&
     data?.assigned_reviewer === data?.actual_reviewer &&
     output?.verdict === 'approve' &&
-    hasCurrentFingerprint(root, record)
+    matchesReview(root, record, currentReviewIdentity(root, record, 'dispatch'))
   );
 }
 
