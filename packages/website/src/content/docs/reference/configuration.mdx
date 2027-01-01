@@ -143,6 +143,8 @@ Work moves through phases — `intake`, `define-behavior`, `scenario-gate`, `pla
 
 A list is the usual way to tune this: it buys independent review where judgment carries the phase and skips exits that machine evidence already guards — `implement → verify` has tests, `verify → done` has the done gate. An unusable value (a bare string, a number, malformed JSON) keeps the default rather than reading as off, so a typo cannot quietly remove a gate; an empty list is a considered choice and does disable it.
 
+A feature can skip a phase with a `phase_skips` reason only if that phase has no required review. This also applies when creating a feature or converting another ticket into one. For example, if the project requires scenario review, set `phase: scenario-gate` and finish that review before moving to planning.
+
 For features, `define-behavior` and `scenario-gate` share one review at scenario exit. Either name in a phase list selects that review. Starting in 3.0, one independent scenario specialist checks the saved feature, progress ledger and supporting evidence. After approval, the owner confirms that revision before planning. Edits require another specialist review. From `implement` on, that no longer includes code the reviewer was only given as context, because building the feature changes it. Attached documents still count. Earlier versions also required a general review by default. On upgrade, rerun a feature-only review with the ledger included before advancing.
 
 If you separately request another review of those scenarios, an unresolved result can hold up signoff. Rerun the specialist on the current files to resolve it. New review evidence can invalidate an earlier owner decision.

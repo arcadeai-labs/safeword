@@ -60,6 +60,13 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
     newPhase: string,
     extraEnvironment: Record<string, string> = {},
   ): HookResult {
+    return runTicketWrite(ticketBody(newPhase), extraEnvironment);
+  }
+
+  function runTicketWrite(
+    content: string,
+    extraEnvironment: Record<string, string> = {},
+  ): HookResult {
     const childEnvironment: NodeJS.ProcessEnv = {
       ...process.env,
       CLAUDE_PROJECT_DIR: projectRoot,
@@ -69,7 +76,7 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
     const result = spawnSync('bun', [GATE_PATH], {
       input: JSON.stringify({
         tool_name: 'Write',
-        tool_input: { file_path: ticketFile, content: ticketBody(newPhase) },
+        tool_input: { file_path: ticketFile, content },
       }),
       encoding: 'utf8',
       env: childEnvironment,
@@ -272,6 +279,67 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
   it('allows Write and Edit to enter scenario review without a general approval', () => {
     expectHookAllow(runGateWrite('scenario-gate'));
     expectHookAllow(runGateEdit('define-behavior', 'scenario-gate'));
+  });
+
+  const pastScenarios = 'plan-implementation\nphase_skips:\n  - scenario-gate: checked on the PR';
+
+  it.each(['scenario-gate', 'define-behavior'])(
+    'stops a justified jump at the scenario review selected by %s',
+    phase => {
+      writeConfig([phase]);
+      expectHookDeny(runGateWrite(pastScenarios), 'phase: scenario-gate');
+      expectHookDeny(runGateEdit('define-behavior', pastScenarios), 'phase: scenario-gate');
+      expectHookAllow(runGateWrite('scenario-gate'));
+    },
+  );
+
+  it('stops at the first required review even after an unguarded phase', () => {
+    writeFileSync(ticketFile, ticketBody('plan-implementation'));
+    writeConfig(['implement', 'verify']);
+    const jump = [
+      'done',
+      'phase_skips:',
+      '  - plan-execution: steps already documented',
+      '  - implement: code already committed',
+      '  - verify: tests already passed',
+    ].join('\n');
+    expectHookDeny(runGateWrite(jump), 'phase: implement');
+  });
+
+  it('keeps justified skips available when the skipped review is disabled', () => {
+    writeConfig(['plan-implementation']);
+    expectHookAllow(runGateWrite(pastScenarios));
+    writeConfig(false);
+    expectHookAllow(runGateEdit('define-behavior', pastScenarios));
+  });
+
+  it('prevents a feature from skipping review while changing its type', () => {
+    writeConfig(['scenario-gate']);
+    const task = ticketBody(pastScenarios).replace('type: feature', 'type: task');
+    expectHookDeny(runTicketWrite(task), 'phase: scenario-gate');
+  });
+
+  it('lets a legacy feature return to intake to start the required reviews', () => {
+    writeFileSync(ticketFile, ticketBody('legacy'));
+    expectHookAllow(runGateWrite('intake'));
+  });
+
+  it('requires intake review when creating a feature or converting a task past intake', () => {
+    const jump = 'define-behavior\nphase_skips:\n  - intake: work already scoped';
+    rmSync(ticketFile);
+    expectHookDeny(runGateWrite(jump), 'phase: intake');
+    writeFileSync(ticketFile, ticketBody('define-behavior').replace('type: feature', 'type: task'));
+    expectHookDeny(runGateWrite(jump), 'phase: intake');
+  });
+
+  it.each(['', 'phase: legacy'])('keeps intake review when repairing "%s"', prior => {
+    writeConfig(['intake']);
+    writeFileSync(
+      ticketFile,
+      ticketBody('intake').replace('phase: intake', () => prior),
+    );
+    expectHookDeny(runGateWrite('define-behavior'), 'phase: intake');
+    expectHookAllow(runGateWrite('intake'));
   });
 
   it.each(['intake', 'define-behavior', 'scenario-gate', 'plan-implementation', 'plan-execution'])(

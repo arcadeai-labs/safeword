@@ -2,8 +2,14 @@
 
 ## Verify Checklist
 
-**Test Suite** — 399 tests passed across 16 files. The first run reproduced eight failures.
+**Test Suite** — The initial fix passed 399 tests across 16 files. The first run reproduced eight failures.
 A later regression test reproduced a missing recovery instruction before that was fixed.
+
+**Whole-phase skips** — A disposable project reproduced an unreviewed jump to planning
+with only scenario review enabled. The installed hook now stops Write, Edit and MultiEdit
+at scenario review. All nine new cases passed in a standalone harness while the local
+Vitest runner was busy. All 34 phase-provenance scenarios passed with review disabled.
+See the PR for the current Vitest and independent review results.
 
 **Build** — The test wrapper rebuilt the CLI. All five generated surfaces passed.
 The lifecycle manifest changed only in the template digest.
@@ -23,4 +29,4 @@ channel and changing fallback reviewer eligibility are out of scope. The CLI tes
 disposable projects and simulated host events. Live host parity remains unverified.
 
 **Review** — Claude approved the review changes and the revised scenario recovery
-instructions in separate coordinator reviews. Other phase readers already exclude skips.
+instructions in separate coordinator reviews before the whole-phase fix.
