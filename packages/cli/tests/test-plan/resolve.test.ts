@@ -909,12 +909,84 @@ describe('resolveTestPlan — typecheck plan (kind: typecheck, #436)', () => {
     expect(entryFor(plan, 'javascript')?.command).toBe('npm run typecheck');
   });
 
-  it('omits a JS entry when there is no typecheck script', () => {
+  it('omits a JS entry without a typecheck script or TypeScript config', () => {
     const root = makeRepo({
       'package.json': JSON.stringify({ scripts: { test: 'vitest' } }),
     });
     const plan = resolveTestPlan(root, { kind: 'typecheck', isToolAvailable: allTools });
     expect(entryFor(plan, 'javascript')).toBeUndefined();
+  });
+
+  it('keeps missing local TypeScript tooling visible even with a global tsc', () => {
+    const root = makeRepo({ 'package.json': '{}', 'tsconfig.json': '{}' });
+    const plan = resolveTestPlan(root, { kind: 'typecheck', isToolAvailable: allTools });
+    expect(plan).toMatchObject([{ language: 'javascript', runner: 'tsc', available: false }]);
+  });
+
+  it('uses the workspace compiler when a member has no typecheck script', () => {
+    const root = makeRepo({
+      'package.json': JSON.stringify({ workspaces: ['packages/*'] }),
+      'node_modules/.bin/tsc': '',
+      'packages/app/package.json': '{}',
+      'packages/app/tsconfig.json': '{}',
+    });
+    const plan = resolveTestPlan(root, { kind: 'typecheck', isToolAvailable: onlyTools() });
+    expect(plan).toMatchObject([
+      {
+        cwd: nodePath.join(root, 'packages/app'),
+        available: true,
+        command: expect.stringContaining('../../node_modules/.bin/tsc'),
+      },
+    ]);
+  });
+
+  it('leaves custom typecheck scripts in charge of their project graph', () => {
+    const root = makeRepo({
+      'package.json': JSON.stringify({ scripts: { typecheck: 'tsc -b && vue-tsc --noEmit' } }),
+      'tsconfig.json': '{"files":[],"references":[{"path":"./app"}]}',
+      'app/tsconfig.json': '{}',
+    });
+    expect(resolveTestPlan(root, { kind: 'typecheck', isToolAvailable: allTools })).toMatchObject([
+      { command: 'npm run typecheck' },
+    ]);
+  });
+
+  it.each(['tsc --noEmit', 'tsc --noEmit --pretty false'])(
+    'keeps %s and schedules one solution check',
+    typecheck => {
+      const root = makeRepo({
+        'package.json': JSON.stringify({ scripts: { typecheck } }),
+        'node_modules/.bin/tsc': '',
+        'tsconfig.json':
+          '{"files":[], /* solution */ "references":[{"path":"./app"},{"path":"./ui.json"},]}',
+        'app/tsconfig.json': '{"files":[],"references":[{"path":"../ui.json"}]}',
+        'ui.json': '{}',
+      });
+      const plan = resolveTestPlan(root, { kind: 'typecheck', isToolAvailable: allTools });
+      expect(plan[1]?.command).not.toMatch(/[\r\n]/u);
+      expect(plan).toMatchObject([
+        { command: 'npm run typecheck' },
+        { cwd: root, runner: 'tsc', available: true },
+      ]);
+    },
+  );
+
+  it('keeps the referenced app check when the root already runs the member script', () => {
+    const root = makeRepo({
+      'package.json': JSON.stringify({
+        workspaces: ['packages/*'],
+        scripts: { typecheck: 'npm --prefix packages/ui run typecheck' },
+      }),
+      'node_modules/.bin/tsc': '',
+      'packages/ui/package.json': JSON.stringify({ scripts: { typecheck: 'tsc --noEmit' } }),
+      'packages/ui/tsconfig.json': '{"files":[],"references":[{"path":"./app.json"}]}',
+      'packages/ui/app.json': '{}',
+    });
+    const plan = resolveTestPlan(root, { kind: 'typecheck', isToolAvailable: allTools });
+    expect(plan).toMatchObject([
+      { command: 'npm run typecheck' },
+      { cwd: nodePath.join(root, 'packages/ui'), runner: 'tsc', available: true },
+    ]);
   });
 
   it('never emits a Go typecheck entry — the compiler is the type checker', () => {

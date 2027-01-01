@@ -49,14 +49,7 @@ describe('project evidence commands', () => {
     });
   });
 
-  it.each([
-    { scenario: 'no typecheck script', config: 'tsconfig.json' },
-    {
-      scenario: 'a passing root script that skips the referenced app',
-      config: 'tsconfig.app.json',
-    },
-  ])('rejects a broken TypeScript caller with $scenario', ({ config }) => {
-    initGitRepo(cwd);
+  function setupTypeScript() {
     vi.stubEnv('npm_config_offline', 'true');
     const tsc = nodePath.join(cwd, 'node_modules/.bin/tsc');
     mkdirSync(nodePath.dirname(tsc), { recursive: true });
@@ -67,16 +60,67 @@ describe('project evidence commands', () => {
     const writeJson = (file: string, value: object) => {
       writeTestFile(cwd, file, JSON.stringify(value));
     };
+    writeJson('package-lock.json', { lockfileVersion: 3, packages: {} });
+    return { tsc, writeJson };
+  }
+
+  it('checks dependent projects on a clean checkout without writing build outputs', () => {
+    const { writeJson } = setupTypeScript();
+    writeJson('package.json', {
+      name: 'fixture',
+      version: '1.0.0',
+      scripts: { typecheck: 'tsc --noEmit' },
+    });
+    writeJson('tsconfig.json', { files: [], references: [{ path: './lib' }, { path: './app' }] });
+    const options = { strict: true, skipLibCheck: true, types: [] };
+    writeJson('lib/tsconfig.json', {
+      compilerOptions: { ...options, composite: true, rootDir: './src', outDir: './dist' },
+    });
+    writeJson('app/tsconfig.json', { compilerOptions: options, references: [{ path: '../lib' }] });
+    writeJson('lib/package.json', { name: 'my-lib', types: './dist/index.d.ts' });
+    symlinkSync(nodePath.join(cwd, 'lib'), nodePath.join(cwd, 'node_modules/my-lib'), 'dir');
+    writeTestFile(cwd, 'lib/src/index.ts', 'export const value = "ok";');
+    writeTestFile(
+      cwd,
+      'app/index.ts',
+      'import { value } from "my-lib"; export const n = value.length;',
+    );
+
+    const clean = invoke('verify');
+    expect(clean.status, clean.stdout).toBe(0);
+    writeTestFile(cwd, 'lib/src/index.ts', 'export const value = null;');
+    const broken = invoke('verify');
+    expect(broken.status).toBeGreaterThan(0);
+    expect(broken.stdout).toMatch(/app\/index\.ts.*error TS/);
+    const files = (dir: string) => new Set(readdirSync(nodePath.join(cwd, dir)));
+    expect(files('app')).toEqual(new Set(['index.ts', 'tsconfig.json']));
+    expect(files('lib')).toEqual(new Set(['src', 'package.json', 'tsconfig.json']));
+  });
+
+  it.each([
+    { scenario: 'no typecheck script', config: 'tsconfig.json' },
+    {
+      scenario: 'a passing root script that skips the referenced app',
+      config: 'tsconfig.app.json',
+    },
+  ])('rejects a broken TypeScript caller with $scenario', ({ config }) => {
+    initGitRepo(cwd);
+    const { tsc, writeJson } = setupTypeScript();
     const scripts: Record<string, string> = { test: 'node --check smoke.js' };
     if (config !== 'tsconfig.json') {
       scripts.typecheck = 'tsc --noEmit';
       writeJson('tsconfig.json', { files: [], references: [{ path: `./${config}` }] });
     }
     writeJson('package.json', { name: 'fixture', version: '1.0.0', scripts });
-    writeJson('package-lock.json', { lockfileVersion: 3, packages: {} });
     writeTestFile(cwd, 'smoke.js', 'console.log(42);');
     writeJson(config, {
-      compilerOptions: { strict: true, skipLibCheck: true, types: [], target: 'ES2022' },
+      compilerOptions: {
+        strict: true,
+        skipLibCheck: true,
+        types: [],
+        target: 'ES2022',
+        incremental: true,
+      },
       include: ['app/*.ts'],
     });
     writeTestFile(cwd, 'app/api.ts', 'export function nameOf(): string { return "A"; }');
@@ -90,7 +134,11 @@ describe('project evidence commands', () => {
     execFileSync('git', ['commit', '-qm', 'base'], { cwd });
 
     // The smoke test stays green. Only the unchanged caller reveals the regression.
-    const compile = () => spawnSync(tsc, ['--noEmit', '-p', config], { cwd, encoding: 'utf8' });
+    const compile = () =>
+      spawnSync(tsc, ['--noEmit', '--incremental', 'false', '-p', config], {
+        cwd,
+        encoding: 'utf8',
+      });
     expect(compile().status).toBe(0);
     writeTestFile(cwd, 'app/api.ts', 'export function nameOf(): string | null { return null; }');
     const diagnostic = compile();
@@ -108,6 +156,7 @@ describe('project evidence commands', () => {
     expect(compile().status).toBe(0);
     const repaired = invoke('verify');
     expect(repaired.status).toBe(0);
+    expect(readdirSync(cwd).filter(file => file.endsWith('.tsbuildinfo'))).toEqual([]);
 
     const check = (name: string, status: string) => expect.objectContaining({ name, status });
     const control = JSON.parse(repaired.stdout);
