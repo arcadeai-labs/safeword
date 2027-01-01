@@ -238,7 +238,36 @@ describe('unified local retro ledger (hooks/lib/self-report.ts)', () => {
     });
     expect(readRetroRecords(directory)).toHaveLength(3);
 
+    const quotedEnvironmentCommandSummary = 'PASSWORD="localSecret99" node failing.js';
+    const quotedEnvironmentRecord = recordRetroEntry(directory, {
+      source: 'agent',
+      type: 'bug',
+      component: 'env-runner',
+      summary: quotedEnvironmentCommandSummary,
+    });
+    if (!quotedEnvironmentRecord) throw new Error('expected quotedEnvRecord');
+    expect(quotedEnvironmentRecord.summary).toBe('PASSWORD=[REDACTED] node failing.js');
+    expect(quotedEnvironmentRecord.id).toBe(
+      retroFingerprint('bug', 'env-runner', quotedEnvironmentCommandSummary),
+    );
+    expect(quotedEnvironmentRecord.id).toBe(
+      retroFingerprint('bug', 'env-runner', quotedEnvironmentRecord.summary),
+    );
+    expect(
+      recordRetroEntry(directory, {
+        source: 'agent',
+        type: 'bug',
+        component: quotedEnvironmentRecord.component,
+        summary: quotedEnvironmentRecord.summary,
+      }),
+    ).toMatchObject({
+      id: quotedEnvironmentRecord.id,
+      summary: 'PASSWORD=[REDACTED] node failing.js',
+      occurrences: 2,
+    });
+
     const rawLedger = readFileSync(resolveRetrosPath(directory), 'utf8');
+    expect(rawLedger).not.toContain('localSecret99');
     expect(rawLedger).not.toContain('exampleSecret99');
     expect(rawLedger).not.toContain('firstCookie99');
     expect(rawLedger).not.toContain('secondCookie99');
@@ -337,8 +366,6 @@ for (let index = 0; index < 10; index += 1) {
       evidence: [
         `Bearer ${fakeGithub}`,
         'https://admin:superSecretPass@example.com/hook?access_token=querySecretToken99&ok=1',
-        'https://admin:p[a]ssBracketSecret99@example.invalid/path',
-        '[https://no-auth.test](mailto:alice@example.com)',
         'secret=x password=admin pwd=sixchr',
         'passwd="correcthorse battery staple"',
         'secret="multilineFirst\nmultilineSecond", host="local"',
@@ -369,6 +396,8 @@ for (let index = 0; index < 10; index += 1) {
         'password: |\n  correct-horse-battery-staple\n  second-yaml-line\nuser: alice',
         'api_key: >-\n  folded-yaml-secret\nhost: local',
         'secret_key: first,SecondHalfYamlSecret999',
+        'password: alpha,user=leakedYamlAssignSecret99\nrole: reader',
+        'API_SECRET=v1,user=leakedDotenvAssignSecret99',
         'PASSWORD=dotenv#HashSecret777',
         'redis://:redisEmptyUserSecret555@localhost:6379/0',
         'api_token: [plainSecret123, backupSecret456]',
@@ -384,6 +413,9 @@ for (let index = 0; index < 10; index += 1) {
     expect(structuredFormatsRecord.evidence).not.toContain('second-yaml-line');
     expect(structuredFormatsRecord.evidence).not.toContain('folded-yaml-secret');
     expect(structuredFormatsRecord.evidence).not.toContain('SecondHalfYamlSecret999');
+    expect(structuredFormatsRecord.evidence).not.toContain('leakedYamlAssignSecret99');
+    expect(structuredFormatsRecord.evidence).not.toContain('user=leakedYamlAssignSecret99');
+    expect(structuredFormatsRecord.evidence).not.toContain('leakedDotenvAssignSecret99');
     expect(structuredFormatsRecord.evidence).not.toContain('HashSecret777');
     expect(structuredFormatsRecord.evidence).not.toContain('redisEmptyUserSecret555');
     expect(structuredFormatsRecord.evidence).not.toContain('plainSecret123');
@@ -419,10 +451,67 @@ for (let index = 0; index < 10; index += 1) {
     expect(firstLedger).not.toContain(fakeSk);
     expect(firstLedger).not.toContain('myCustomSecret999');
     expect(firstLedger).not.toContain('superSecretPass');
-    expect(firstLedger).not.toContain('p[a]ssBracketSecret99');
-    expect(secondRecord.evidence).toContain('https://[REDACTED]@example.invalid/path');
-    expect(secondRecord.evidence).toContain('[https://no-auth.test](mailto:alice@example.com)');
     expect(firstLedger).not.toContain('querySecretToken99');
+
+    const inlineCommaAndBracketRecord = recordRetroEntry(directory, {
+      source: 'agent',
+      type: 'bug',
+      component: 'auth',
+      summary: 'Failed — password: alphaSummary,betaSummarySecret99',
+      evidence: [
+        'https://admin:p[a]ssBracketSecret99@example.invalid/path',
+        '[https://no-auth.test](mailto:alice@example.com)',
+        'Failed — password: alphaComma,betaSecret99',
+        'Retry — password: [REDACTED],gammaCommaTail99, host: local',
+      ].join('\n'),
+    });
+    expect(inlineCommaAndBracketRecord).toMatchObject({
+      summary: 'Failed — password: [REDACTED]',
+      evidence: [
+        'https://[REDACTED]@example.invalid/path',
+        '[https://no-auth.test](mailto:alice@example.com)',
+        'Failed — password: [REDACTED]',
+        'Retry — password: [REDACTED], host: local',
+      ].join(' '),
+    });
+    const inlineEqualsValueRecord = recordRetroEntry(directory, {
+      source: 'agent',
+      type: 'bug',
+      component: 'auth-inline-eq',
+      summary: 'Failed with password = opaque=plainSpacedEqSummary99',
+      evidence: [
+        'Failed — password: alpha,user=leakedInlineAssignSecret99',
+        'Failed with password = opaque=plainSpacedEqSecret99',
+        'Failed with secret= ABCD1234B64PAD==',
+        'Failed — api_key=t=123,v1=leakedWebhookSig99 --retry',
+      ].join('\n'),
+    });
+    expect(inlineEqualsValueRecord).toMatchObject({
+      summary: 'Failed with password = [REDACTED]',
+      evidence: [
+        'Failed — password: [REDACTED]',
+        'Failed with password = [REDACTED]',
+        'Failed with secret= [REDACTED]',
+        'Failed — api_key=[REDACTED] --retry',
+      ].join(' '),
+    });
+    expect(retroFingerprint('bug', 'auth', 'Failed — password: alphaComma,betaSecret99')).toBe(
+      retroFingerprint('bug', 'auth', 'Failed — password: otherComma,deltaSecret99'),
+    );
+    const ledgerAfterInline = readFileSync(resolveRetrosPath(directory), 'utf8');
+    expect(ledgerAfterInline).not.toContain('p[a]ssBracketSecret99');
+    expect(ledgerAfterInline).not.toContain('alphaComma');
+    expect(ledgerAfterInline).not.toContain('betaSecret99');
+    expect(ledgerAfterInline).not.toContain('leakedYamlAssignSecret99');
+    expect(ledgerAfterInline).not.toContain('leakedDotenvAssignSecret99');
+    expect(ledgerAfterInline).not.toContain('leakedInlineAssignSecret99');
+    expect(ledgerAfterInline).not.toContain('plainSpacedEqSecret99');
+    expect(ledgerAfterInline).not.toContain('opaque=plainSpacedEqSecret99');
+    expect(ledgerAfterInline).not.toContain('ABCD1234B64PAD');
+    expect(ledgerAfterInline).not.toContain('leakedWebhookSig99');
+    expect(ledgerAfterInline).not.toContain('gammaCommaTail99');
+    expect(ledgerAfterInline).not.toContain('alphaSummary');
+    expect(ledgerAfterInline).not.toContain('betaSummarySecret99');
     expect(firstLedger).not.toContain('password=admin');
     expect(firstLedger).not.toContain('sixchr');
     expect(firstLedger).not.toContain('secret=x');
@@ -1191,7 +1280,8 @@ for (let index = 0; index < 10; index += 1) {
       summary: 'PASSWORD=correct horse --battery stapleSummary99',
       evidence: [
         'PASSWORD=correct horse --battery stapleDotenv99',
-        'PASSWORD=[REDACTED] remainingDotenvSecret99',
+        'PASSWORD=Bearer tokSecret99 remainingDotenvSecret99',
+        'PASSWORD=[REDACTED]gluedDotenvSecret99',
         "export API_KEY=multi word it's $(subSecret99) extra=dotenvTailSecret99",
         'SECRET_KEY=continued dotenv \\\n  --flag continuedDotenvSecret99',
         "password: plain yaml it's --yaml-flag plainYamlSingleLineSecret99",
@@ -1202,7 +1292,7 @@ for (let index = 0; index < 10; index += 1) {
     if (!dotenvRecord) throw new Error('expected dotenvRecord');
     expect(dotenvRecord.summary).toBe('PASSWORD=[REDACTED]');
     expect(dotenvRecord.evidence).toBe(
-      'PASSWORD=[REDACTED] PASSWORD=[REDACTED] export API_KEY=[REDACTED] SECRET_KEY=[REDACTED] password: [REDACTED] Authorization: [REDACTED] Authorization: [REDACTED]',
+      'PASSWORD=[REDACTED] PASSWORD=[REDACTED] PASSWORD=[REDACTED] export API_KEY=[REDACTED] SECRET_KEY=[REDACTED] password: [REDACTED] Authorization: [REDACTED] Authorization: [REDACTED]',
     );
     expect(
       recordRetroEntry(directory, {

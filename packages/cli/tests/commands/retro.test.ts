@@ -187,8 +187,14 @@ describe('safeword retro local CLI commands', () => {
     const unknownUrlCommand = runCli(['https://admin:cliGapUrlSecret999@example.invalid']);
     expect(unknownUrlCommand.status).toBe(1);
 
+    const attachedPositionalWithUnknownOption = runCli([
+      'opaque=privatePositionalSecret999',
+      '--unrecognized-flag=attachedFlagSecret999',
+    ]);
+    expect(attachedPositionalWithUnknownOption.status).toBe(1);
+
     const records = readRetroRecords(directory);
-    expect(records).toHaveLength(4);
+    expect(records).toHaveLength(5);
     expect(records).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -221,12 +227,20 @@ describe('safeword retro local CLI commands', () => {
           summary: "Unknown CLI command 'https://[REDACTED]@example.invalid'",
           occurrences: 1,
         }),
+        expect.objectContaining({
+          source: 'auto',
+          type: 'gap',
+          component: 'cli:opaque=[REDACTED]',
+          summary: "Unknown CLI option '--unrecognized-flag' in safeword opaque=[REDACTED]",
+          occurrences: 1,
+        }),
       ]),
     );
 
     const rawLedger = readFileSync(resolveRetrosPath(directory), 'utf8');
     expect(rawLedger).not.toContain('attachedFlagSecret999');
     expect(rawLedger).not.toContain('cliGapUrlSecret999');
+    expect(rawLedger).not.toContain('privatePositionalSecret999');
   });
 
   it('captures unexpected exceptions thrown inside runCli for both internal and catalog commands and tolerates partial ledger timestamps', async () => {

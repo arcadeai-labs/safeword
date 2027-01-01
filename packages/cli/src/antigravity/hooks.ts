@@ -9,6 +9,7 @@ import {
 } from '../../templates/hooks/lib/project-directory.js';
 import {
   CRASH_CAPTURE_ACK_ENV,
+  extractRedactedCrashEvidence,
   formatCrashCaptureAck,
   readRetroConfig,
   recordRetroEntry,
@@ -184,13 +185,12 @@ function recordPortableHookCrash(
       readRetroConfig(resolvedCwd).capture
     ) {
       const component = nodePath.basename(error.owner, nodePath.extname(error.owner));
-      const firstLine = error.message.split(/\r?\n/u).find(line => line.trim().length > 0);
       recordRetroEntry(resolvedCwd, {
         source: 'auto',
         type: 'bug',
         component,
         summary: `Uncaught startup failure in ${component}`,
-        evidence: firstLine?.slice(0, 240),
+        evidence: extractRedactedCrashEvidence(error.message),
         agent: 'antigravity',
       });
     }

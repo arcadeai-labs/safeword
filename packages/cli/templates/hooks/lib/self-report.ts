@@ -65,9 +65,12 @@ const VALID_AGENTS = new Set<RetroAgentId>([
 const SAFE_SEMVER_PATTERN = /^[vV]?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u;
 export const MAX_RETRO_LEDGER_BYTES = 2 * 1024 * 1024;
 
-const SECRET_REDACTION_PATTERNS: readonly RegExp[] = [
+const PEM_REDACTION_PATTERNS: readonly RegExp[] = [
   /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/gu,
   /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*/gu,
+];
+
+const TOKEN_REDACTION_PATTERNS: readonly RegExp[] = [
   /\b(?:Bearer|Basic)\s+(?!\[REDACTED\])[^\s'",;}\])]{4,}/giu,
   /\beyJ[\w-]{4,}\.eyJ[\w-]{4,}\.[\w-]*/gu,
   /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{24,}\b/gu,
@@ -115,7 +118,7 @@ const NORMALIZED_REDACTED_ENV_TAIL_PATTERN =
 const KEY_PREFIX_PATTERN = new RegExp(
   String.raw`(^|[\s'"` +
     '`' +
-    String.raw`{([,;])(--?(?=[A-Za-z_])(?:${SECRET_KEY_IDENTIFIER})((?:[\s]|\\\r?\n)+|=(?:\\\r?\n)*))|((?:\b|(?<=-D))(?=[A-Za-z_])(?:${SECRET_KEY_IDENTIFIER})(?:\\*['"])?(?:\])?[ \t]*([:=])(?:[\s]|\\\r?\n)*)`,
+    String.raw`{([,;])(--?(?=[A-Za-z_])(?:${SECRET_KEY_IDENTIFIER}))((?:[\s]|\\\r?\n)+|=(?:\\\r?\n)*)|((?:\b|(?<=-D))(?=[A-Za-z_])(?:${SECRET_KEY_IDENTIFIER})(?:\\*['"])?(?:\])?[ \t]*([:=])(?:[\s]|\\\r?\n)*)`,
   'giu',
 );
 
@@ -446,13 +449,9 @@ function scanBalancedContainer(text: string, start: number): number {
   return text.length;
 }
 
-function isKeyAssignmentAhead(text: string, from: number): boolean {
-  return /^[ \t]*\\*['"]?[A-Za-z_][\w-]*\\*['"]?(?:\])?[ \t]*[:=]/u.test(text.slice(from));
-}
-
 interface ShellScanOptions {
   singleQuoteMode: SingleQuoteMode;
-  allowCommaSplit: boolean;
+  inOpenFlowContainer: boolean;
   allowSemicolon?: boolean;
   stopAtColonDelimiters: boolean;
   markdownFenceLength: number;
@@ -621,16 +620,13 @@ function scanShellLikeValue(text: string, start: number, options: ShellScanOptio
       break;
     }
 
-    if (ch === ',' && openBraces === 0 && openBrackets === 0) {
-      const nextChar = text[cursor + 1];
-      if (
-        options.stopAtColonDelimiters ||
-        nextChar === undefined ||
-        /\s/u.test(nextChar) ||
-        (options.allowCommaSplit && isKeyAssignmentAhead(text, cursor + 1))
-      ) {
-        break;
-      }
+    if (
+      ch === ',' &&
+      openBraces === 0 &&
+      openBrackets === 0 &&
+      isCommaValueBoundary(text, cursor, options.inOpenFlowContainer)
+    ) {
+      break;
     }
 
     hasNonEmptyContent = true;
@@ -953,6 +949,88 @@ function isOuterFlowCloser(
   return false;
 }
 
+const JSON_QUOTED_PROPERTY_AHEAD = /^[ \t]*\\*["'][A-Za-z_][\w.-]*\\*["'][ \t]*:/u;
+
+function isCommaValueBoundary(
+  text: string,
+  commaIndex: number,
+  inOpenFlowContainer: boolean,
+): boolean {
+  if (inOpenFlowContainer) return true;
+  const nextChar = text[commaIndex + 1];
+  if (nextChar === undefined || /\s/u.test(nextChar)) return true;
+  return JSON_QUOTED_PROPERTY_AHEAD.test(text.slice(commaIndex + 1));
+}
+
+function isPlainColonStoppingChar(
+  ch: string,
+  inner: { braces: number; brackets: number },
+): boolean {
+  if (ch === '\r' || ch === '\n' || ch === ';') return true;
+  if (ch === '[') {
+    inner.brackets += 1;
+    return false;
+  }
+  if (ch === '{') {
+    inner.braces += 1;
+    return false;
+  }
+  if (ch === ']') {
+    if (inner.brackets > 0) {
+      inner.brackets -= 1;
+      return false;
+    }
+    return true;
+  }
+  if (ch === '}') {
+    if (inner.braces > 0) {
+      inner.braces -= 1;
+      return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+function scanPlainColonScalarEnd(
+  text: string,
+  start: number,
+  rawStart: number,
+  tokenPrefix: string,
+  markdownFenceLength: number,
+): number {
+  const open = countOpenFlowContainers(tokenPrefix);
+  const inOpenFlowContainer = open.braces > 0 || open.brackets > 0;
+  const inner = { braces: 0, brackets: 0 };
+  let cursor = text.startsWith('[REDACTED]', start) ? start + '[REDACTED]'.length : start;
+  while (cursor < text.length) {
+    const ch = text[cursor] ?? '';
+    if (isPlainColonStoppingChar(ch, inner)) {
+      break;
+    }
+    if (
+      markdownFenceLength > 0 &&
+      ch === '`' &&
+      countBacktickRun(text, cursor) === markdownFenceLength
+    ) {
+      break;
+    }
+    if (
+      ch === ',' &&
+      isCommaValueBoundary(
+        text,
+        cursor,
+        inOpenFlowContainer && inner.braces === 0 && inner.brackets === 0,
+      )
+    ) {
+      break;
+    }
+    cursor += 1;
+  }
+  const trimmed = text.slice(start, cursor).trimEnd();
+  return trimmed.length > 0 && trimmed !== '[REDACTED]' ? start + trimmed.length : rawStart;
+}
+
 function scanCompositeColonScalarEnd(
   text: string,
   start: number,
@@ -1019,7 +1097,16 @@ function scanSecretValueEnd(
     separator === '=' && /[a-z][a-z\d+.-]*:\/\/[^\s"'`<>]*[?#;][^\s"'`<>]*$/iu.test(tokenPrefix);
   const isCompositeColon = separator === ':' && COMPOSITE_COLON_KEY_PATTERN.test(keyPrefix);
   const isCompositeAssign = separator === '=' && COMPOSITE_ASSIGN_KEY_PATTERN.test(keyPrefix);
-  const afterRedacted = text[start + '[REDACTED]'.length];
+  const afterRedactedIndex = start + '[REDACTED]'.length;
+  const afterRedacted = text[afterRedactedIndex];
+  const openFlowForRedacted = countOpenFlowContainers(tokenPrefix);
+  const isRedactedCommaTerminated =
+    afterRedacted === ',' &&
+    isCommaValueBoundary(
+      text,
+      afterRedactedIndex,
+      openFlowForRedacted.braces > 0 || openFlowForRedacted.brackets > 0,
+    );
   if (
     text.startsWith('[REDACTED]', start) &&
     (afterRedacted === undefined ||
@@ -1027,7 +1114,7 @@ function scanSecretValueEnd(
         ? /[\s,&#)}\]<>]/u.test(afterRedacted)
         : isCompositeColon || isCompositeAssign
           ? /[\s}\]]/u.test(afterRedacted) || (isCompositeAssign && afterRedacted === ',')
-          : /[\s,;}\])&]/u.test(afterRedacted)))
+          : /[\s;}\])&]/u.test(afterRedacted) || isRedactedCommaTerminated))
   ) {
     return rawStart;
   }
@@ -1040,10 +1127,11 @@ function scanSecretValueEnd(
   ) {
     return rawStart;
   }
+  const hasNoSpaceBeforeEquals = separator === '=' && !/[ \t]=(?:[\s]|\\\r?\n)*$/u.test(keyPrefix);
   if (
-    separator === '=' &&
+    hasNoSpaceBeforeEquals &&
     hasSpaceAfterSeparator &&
-    /^(?:[A-Za-z_][\w.-]*=|--?[A-Za-z])/u.test(text.slice(start))
+    /^(?:[A-Z_][A-Z0-9_]*=(?!=)|--?[A-Za-z])/u.test(text.slice(start))
   ) {
     return rawStart;
   }
@@ -1054,6 +1142,7 @@ function scanSecretValueEnd(
   }
 
   const markdownFenceLength = activeMarkdownBacktickFence(tokenPrefix);
+  const inOpenFlowContainer = openFlowForRedacted.braces > 0 || openFlowForRedacted.brackets > 0;
 
   if (separator === ':') {
     const containerEnd = scanBalancedContainer(text, start);
@@ -1063,7 +1152,7 @@ function scanSecretValueEnd(
     if (isQuoteStarterAt(text, start, true) || hasEscapedQuoteAt(text, start)) {
       const quotedCompoundEnd = scanShellLikeValue(text, start, {
         singleQuoteMode: 'expr',
-        allowCommaSplit: true,
+        inOpenFlowContainer,
         stopAtColonDelimiters: true,
         markdownFenceLength,
       });
@@ -1074,15 +1163,13 @@ function scanSecretValueEnd(
     if (isCompositeColon) {
       return scanCompositeColonScalarEnd(text, start, rawStart, tokenPrefix, markdownFenceLength);
     }
-    const colonScalar = /^(?:\[REDACTED\])?[^,;}\]\r\n]*/u.exec(text.slice(start));
-    const trimmed = colonScalar?.[0].trimEnd() ?? '';
-    return trimmed.length > 0 && trimmed !== '[REDACTED]' ? start + trimmed.length : rawStart;
+    return scanPlainColonScalarEnd(text, start, rawStart, tokenPrefix, markdownFenceLength);
   }
 
   if (separator === 'flag-space' || separator === 'flag-eq') {
     const flagEnd = scanShellLikeValue(text, start, {
       singleQuoteMode: 'posix',
-      allowCommaSplit: false,
+      inOpenFlowContainer: false,
       stopAtColonDelimiters: false,
       markdownFenceLength,
     });
@@ -1098,7 +1185,7 @@ function scanSecretValueEnd(
 
   const assignEnd = scanShellLikeValue(text, start, {
     singleQuoteMode: 'expr',
-    allowCommaSplit: true,
+    inOpenFlowContainer,
     allowSemicolon: isCompositeAssign,
     stopAtColonDelimiters: false,
     markdownFenceLength,
@@ -1147,7 +1234,7 @@ function replaceConditionalCliFlags(text: string): string {
     );
     const valueEnd = scanShellLikeValue(boundedText, valueStart, {
       singleQuoteMode: 'posix',
-      allowCommaSplit: false,
+      inOpenFlowContainer: false,
       stopAtColonDelimiters: false,
       markdownFenceLength,
     });
@@ -1180,7 +1267,9 @@ function replaceKeyedSecrets(text: string): string {
   let match = KEY_PREFIX_PATTERN.exec(text);
   while (match !== null) {
     const isFlag = match[2] !== undefined;
-    const prefix = isFlag ? `${match[1] ?? ''}${match[2] ?? ''}` : (match[4] ?? '');
+    const prefix = isFlag
+      ? `${match[1] ?? ''}${match[2] ?? ''}${match[3] ?? ''}`
+      : (match[4] ?? '');
     const separator: SecretSeparator = isFlag
       ? match[3]?.startsWith('=')
         ? 'flag-eq'
@@ -1244,10 +1333,9 @@ function redactYamlSecretBlocks(text: string): string {
         (strippedRest.startsWith('{') && !strippedRest.includes('}')));
     const isPlainYamlScalarStart =
       strippedRest !== '' &&
-      !/^\[REDACTED\](?:$|\s)/u.test(strippedRest) &&
+      !/^\[REDACTED\](?:$|[\s,;}\])])/u.test(strippedRest) &&
       !/^[A-Za-z_][\w.-]*:[ \t]+\S/u.test(strippedRest) &&
-      !/^(?!\[REDACTED\])(?:\\*['"`[{]|\$['"({]|[<>]\()/u.test(strippedRest) &&
-      !/,\s*[A-Za-z_][\w.-]*\s*[:=]/u.test(strippedRest);
+      !/^(?!\[REDACTED\])(?:\\*['"`[{]|\$['"({]|[<>]\()/u.test(strippedRest);
     const canHaveIndentedContinuation =
       strippedRest === '' || isBlockScalarIndicator || isPlainYamlScalarStart;
     const canRedactSingleLine =
@@ -1409,15 +1497,12 @@ export function resolveRetrosPath(projectDirectory: string): string {
 function shouldDeferDotenvLineToScanner(trimmedRest: string): boolean {
   if (
     trimmedRest === '' ||
-    trimmedRest === '[REDACTED]' ||
+    /^\[REDACTED\](?:$|[\s,;}\])])/u.test(trimmedRest) ||
     NORMALIZED_REDACTED_ENV_TAIL_PATTERN.test(trimmedRest)
   ) {
     return true;
   }
   if (/^(?!\[REDACTED\])(?:\\*['"`[{]|\$['"({]|[<>]\()/u.test(trimmedRest)) {
-    return true;
-  }
-  if (/,\s*[A-Za-z_][\w.-]*\s*[:=]/u.test(trimmedRest)) {
     return true;
   }
   const firstSpace = /[ \t]/u.exec(trimmedRest)?.index;
@@ -1470,13 +1555,17 @@ function redactDotenvSecretLines(text: string): string {
 
 export function redactSecrets(value: string): string {
   let sanitized = value.replaceAll(URL_CREDENTIAL_PATTERN, '$1[REDACTED]@');
-  for (const pattern of SECRET_REDACTION_PATTERNS) {
+  for (const pattern of PEM_REDACTION_PATTERNS) {
     sanitized = sanitized.replaceAll(pattern, '[REDACTED]');
   }
   sanitized = redactYamlSecretBlocks(sanitized);
   sanitized = redactDotenvSecretLines(sanitized);
   sanitized = replaceConditionalCliFlags(sanitized);
-  return replaceKeyedSecrets(sanitized);
+  sanitized = replaceKeyedSecrets(sanitized);
+  for (const pattern of TOKEN_REDACTION_PATTERNS) {
+    sanitized = sanitized.replaceAll(pattern, '[REDACTED]');
+  }
+  return sanitized;
 }
 
 function normalizeField(value: string, maxLength: number): string {
@@ -2060,6 +2149,76 @@ export function captureSkipOverride(
     summary: `Used skip override on ${component}`,
     evidence: `skip: ${reason}`,
   });
+}
+
+export function extractRedactedCrashEvidence(rawDetail: string): string | undefined {
+  return redactSecrets(rawDetail)
+    .split(/\r?\n/u)
+    .find(line => line.trim().length > 0);
+}
+
+export function finalizeSpawnedChildHookCapture(options: {
+  hookPath: string;
+  projectDirectory: string;
+  childAckToken: string;
+  outerAckToken?: string;
+  agent: RetroAgentId;
+  rawStderr: string;
+  status: number | undefined;
+  error: Error | undefined;
+}): { stderr: string; handledCrash: boolean } {
+  const {
+    hookPath,
+    projectDirectory,
+    childAckToken,
+    outerAckToken,
+    agent,
+    rawStderr,
+    status,
+    error,
+  } = options;
+  const childCrashMarker = formatCrashCaptureAck(childAckToken);
+  const childPolicyMarker = formatPolicyDenialAck(childAckToken);
+  const childRecorded = rawStderr.includes(childCrashMarker);
+  const policyDenied = rawStderr.includes(childPolicyMarker) || status === 3 || status === 4;
+  const cleanedStderr = rawStderr
+    .replaceAll(`${childCrashMarker}\n`, '')
+    .replaceAll(childCrashMarker, '')
+    .replaceAll(`${childPolicyMarker}\n`, '')
+    .replaceAll(childPolicyMarker, '');
+
+  let handledCrash = childRecorded;
+  if ((error !== undefined || (status ?? 0) !== 0) && !childRecorded && !policyDenied) {
+    if (
+      existsSync(nodePath.join(projectDirectory, '.safeword')) &&
+      readRetroConfig(projectDirectory).capture
+    ) {
+      const parentDirectory = nodePath.basename(nodePath.dirname(hookPath));
+      const stem = nodePath.basename(hookPath, nodePath.extname(hookPath));
+      const component =
+        parentDirectory === 'codex' || parentDirectory === 'cursor'
+          ? `${parentDirectory}-${stem}`
+          : stem;
+      const rawDetail =
+        cleanedStderr.trim() || error?.message || `exit ${String(status ?? 'signal')}`;
+      recordRetroEntry(projectDirectory, {
+        source: 'auto',
+        type: 'bug',
+        component,
+        summary: `Uncaught startup failure in ${component}`,
+        evidence: extractRedactedCrashEvidence(rawDetail),
+        agent,
+      });
+    }
+    handledCrash = true;
+  }
+
+  const needsTrailingNewline = cleanedStderr !== '' && !cleanedStderr.endsWith('\n');
+  const stderrWithOuterAck =
+    handledCrash && outerAckToken
+      ? `${cleanedStderr}${needsTrailingNewline ? '\n' : ''}${formatCrashCaptureAck(outerAckToken)}\n`
+      : cleanedStderr;
+  return { stderr: stderrWithOuterAck, handledCrash };
 }
 
 export function buildRetroFrictionNudge(projectDirectory: string): string | undefined {

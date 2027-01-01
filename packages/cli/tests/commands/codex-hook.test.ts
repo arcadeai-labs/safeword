@@ -1742,5 +1742,70 @@ esac
         occurrences: 1,
       }),
     ]);
+
+    // Nested PostToolUse startup crash in shared post-tool-quality.ts before installCrashCapture
+    // executes must record an auto bug while keeping the PostToolUse observer fail-open (exit 0).
+    const postStartupProject = mkdtempSync(nodePath.join(tmpdir(), 'safeword-codex-hook-'));
+    const postBrokenPackage = mkdtempSync(nodePath.join(tmpdir(), 'safeword-broken-post-pkg-'));
+    directories.push(postStartupProject, postBrokenPackage);
+    markSafewordProject(postStartupProject);
+    cpSync(
+      nodePath.resolve(import.meta.dirname, '../../templates'),
+      nodePath.join(postBrokenPackage, 'templates'),
+      { recursive: true },
+    );
+    cpSync(
+      nodePath.resolve(import.meta.dirname, '../../dist'),
+      nodePath.join(postBrokenPackage, 'dist'),
+      { recursive: true },
+    );
+    cpSync(
+      nodePath.resolve(import.meta.dirname, '../../package.json'),
+      nodePath.join(postBrokenPackage, 'package.json'),
+    );
+    symlinkSync(
+      nodePath.resolve(import.meta.dirname, '../../node_modules'),
+      nodePath.join(postBrokenPackage, 'node_modules'),
+      'dir',
+    );
+    const longStartupUrlSecret = `longStartupUrlSecret${'A'.repeat(230)}`;
+    const startupStderrLine = `Error: https://alice:${longStartupUrlSecret}@example.invalid/hook\n`;
+    writeFileSync(
+      nodePath.join(postBrokenPackage, 'templates', 'hooks', 'post-tool-quality.ts'),
+      [`process.stderr.write(${JSON.stringify(startupStderrLine)});`, 'process.exit(1);', ''].join(
+        '\n',
+      ),
+    );
+    const isolatedCodexHome = mkdtempSync(nodePath.join(tmpdir(), 'safeword-codex-hook-profile-'));
+    directories.push(isolatedCodexHome);
+    const postStartupResult = spawnSync(
+      process.execPath,
+      [nodePath.join(postBrokenPackage, 'dist', 'cli.js'), 'hook', 'codex', 'post-tool-use'],
+      {
+        cwd: postStartupProject,
+        input: JSON.stringify({
+          session_id: 'post-startup-crash-session',
+          tool_name: 'Write',
+          tool_input: {
+            file_path: nodePath.join(postStartupProject, 'src', 'index.ts'),
+            content: 'export const x = 1;\n',
+          },
+        }),
+        encoding: 'utf8',
+        env: { ...process.env, CODEX_HOME: isolatedCodexHome },
+      },
+    );
+    expect(postStartupResult.status).toBe(0);
+    expect(readRetroRecords(postStartupProject)).toEqual([
+      expect.objectContaining({
+        source: 'auto',
+        type: 'bug',
+        agent: 'codex',
+        component: 'post-tool-quality',
+        summary: 'Uncaught startup failure in post-tool-quality',
+        evidence: 'Error: https://[REDACTED]@example.invalid/hook',
+        occurrences: 1,
+      }),
+    ]);
   });
 });

@@ -26,6 +26,53 @@ describe('named RED action parsing', () => {
       removeTemporaryDirectory(projectDirectory);
     }
   });
+
+  it('does not block an in-progress scenario GREEN step with a later scenario named RED', () => {
+    const projectDirectory = createTemporaryDirectory();
+    try {
+      writeTestFile(
+        projectDirectory,
+        '.project/tickets/PLAN02-multi/test-definitions.md',
+        [
+          '### Scenario 1: current slice',
+          '',
+          '- [x] RED abc1234 — bun run test tests/s1.test.ts',
+          '- [ ] GREEN',
+          '- [ ] REFACTOR',
+          '',
+          '### Scenario 2: next slice',
+          '',
+          '- [ ] RED — bun run test tests/s2.test.ts',
+          '- [ ] GREEN',
+          '- [ ] REFACTOR',
+        ].join('\n'),
+      );
+      expect(firstNamedRedAction(projectDirectory, 'PLAN02-multi')).toBeUndefined();
+
+      writeTestFile(
+        projectDirectory,
+        '.project/tickets/PLAN02-multi/test-definitions.md',
+        [
+          '### Scenario 1: current slice',
+          '',
+          '- [x] RED abc1234 — bun run test tests/s1.test.ts',
+          '- [x] GREEN def5678',
+          '- [x] REFACTOR skip: already clean',
+          '',
+          '### Scenario 2: next slice',
+          '',
+          '- [ ] RED — bun run test tests/s2.test.ts',
+          '- [ ] GREEN',
+          '- [ ] REFACTOR',
+        ].join('\n'),
+      );
+      expect(firstNamedRedAction(projectDirectory, 'PLAN02-multi')).toBe(
+        'bun run test tests/s2.test.ts',
+      );
+    } finally {
+      removeTemporaryDirectory(projectDirectory);
+    }
+  });
 });
 
 function plan(

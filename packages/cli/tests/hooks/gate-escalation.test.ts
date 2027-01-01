@@ -23,6 +23,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   ESCALATION_THRESHOLD,
+  featurePausePath,
   getCounterFilePath,
   readCounters,
   readSessionState,
@@ -703,5 +704,38 @@ describe('gate-bounce local retro capture (recordFailure)', () => {
       incrementedPatterns: ['loc-exceeded'],
     });
     expect(existsSync(corruptLegacyPath)).toBe(false);
+
+    // Consolidating a legacy session file into a newer claude-scoped file migrates its feature pause marker.
+    const pausedLegacyPath = sessionStatePathForKey(projectDirectory, 'paused-s3');
+    const pausedScopedPath = sessionStatePathForKey(projectDirectory, 'claude-paused-s3');
+    writeFileSync(
+      pausedLegacyPath,
+      JSON.stringify({
+        locSinceCommit: 0,
+        lastCommitHash: '',
+        activeTicket: 'NEW2',
+        recentFailures: [],
+        incrementedPatterns: [],
+      }),
+    );
+    utimesSync(pausedLegacyPath, olderDate, olderDate);
+    writeFileSync(featurePausePath(pausedLegacyPath), JSON.stringify('NEW2'));
+    writeFileSync(
+      pausedScopedPath,
+      JSON.stringify({
+        locSinceCommit: 0,
+        lastCommitHash: '',
+        activeTicket: 'NEW2',
+        recentFailures: [],
+        incrementedPatterns: [],
+      }),
+    );
+    utimesSync(pausedScopedPath, newerDate, newerDate);
+
+    expect(readSessionState(projectDirectory, 'paused-s3')?.activeTicket).toBeNull();
+    recordFailure(projectDirectory, 'paused-s3', 'loc-exceeded');
+    expect(existsSync(pausedLegacyPath)).toBe(false);
+    expect(existsSync(featurePausePath(pausedScopedPath))).toBe(true);
+    expect(readSessionState(projectDirectory, 'paused-s3')?.activeTicket).toBeNull();
   });
 });

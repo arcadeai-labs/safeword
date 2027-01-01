@@ -22,6 +22,7 @@ import { FEATURE_EDIT_DENIED_EXIT_CODE } from '../../templates/hooks/lib/quality
 import { scenarioAction, type ScenarioEvent } from '../../templates/hooks/lib/scenario-handoff.js';
 import {
   CRASH_CAPTURE_ACK_ENV,
+  extractRedactedCrashEvidence,
   formatCrashCaptureAck,
   formatPolicyDenialAck,
   readRetroConfig,
@@ -379,15 +380,13 @@ function recordUnacknowledgedCodexHookCrash(
   const stem = nodePath.basename(hookPath, nodePath.extname(hookPath));
   const component = parentDirectory === 'codex' ? `codex-${stem}` : stem;
   const agent = process.env.SAFEWORD_AGENT_RUNTIME === 'opencode' ? 'opencode' : 'codex';
-  const firstLine = (stderr.trim() || error?.message || `exit ${String(status ?? 'signal')}`)
-    .split(/\r?\n/u)
-    .find(line => line.trim().length > 0);
+  const rawDetail = stderr.trim() || error?.message || `exit ${String(status ?? 'signal')}`;
   recordRetroEntry(projectDirectory, {
     source: 'auto',
     type: 'bug',
     component,
     summary: `Uncaught startup failure in ${component}`,
-    evidence: firstLine?.slice(0, 240),
+    evidence: extractRedactedCrashEvidence(rawDetail),
     agent,
   });
 }

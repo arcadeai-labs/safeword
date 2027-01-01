@@ -57,7 +57,7 @@ function firstPositionalSubcommand(argv: readonly string[]): string | undefined 
       continue;
     }
     if (!item.startsWith('--cwd=') && !GLOBAL_BOOLEAN_FLAGS.has(item) && !item.startsWith('-')) {
-      return item;
+      return redactAttachedCommandValue(item);
     }
   }
   return undefined;
@@ -75,16 +75,20 @@ function stripAttachedOptionValue(label: string): string {
 }
 
 function redactAttachedCommandValue(label: string): string {
-  const equalsIndex = label.indexOf('=');
-  return equalsIndex > 0 ? `${label.slice(0, equalsIndex)}=[REDACTED]` : label;
+  if (/^[a-z][a-z\d+.-]*:\/\//iu.test(label)) return label;
+  const separatorMatch = /[=:]/u.exec(label);
+  if (!separatorMatch) return label;
+  const index = separatorMatch.index;
+  return `${label.slice(0, index)}${separatorMatch[0]}[REDACTED]`;
 }
 
 function buildUnknownOptionGap(firstLine: string, positional: string | undefined) {
   const rawOption = extractSingleQuotedLabel(firstLine, "error: unknown option '");
   const cleanOption = stripAttachedOptionValue(rawOption ?? '--unknown');
-  const component = positional ? `cli:${positional}` : 'cli';
-  const summary = positional
-    ? `Unknown CLI option '${cleanOption}' in safeword ${positional}`
+  const cleanPositional = positional ? redactAttachedCommandValue(positional) : undefined;
+  const component = cleanPositional ? `cli:${cleanPositional}` : 'cli';
+  const summary = cleanPositional
+    ? `Unknown CLI option '${cleanOption}' in safeword ${cleanPositional}`
     : `Unknown CLI option '${cleanOption}'`;
   const evidence = rawOption === undefined ? firstLine : `error: unknown option '${cleanOption}'`;
   return { component, summary, evidence };
@@ -93,7 +97,9 @@ function buildUnknownOptionGap(firstLine: string, positional: string | undefined
 function buildUnknownCommandGap(firstLine: string, positional: string | undefined) {
   const rawCommand = extractSingleQuotedLabel(firstLine, "error: unknown command '");
   const cleanCommand = redactAttachedCommandValue(rawCommand ?? positional ?? 'unknown');
-  const parent = positional && rawCommand && positional !== rawCommand ? positional : undefined;
+  const cleanPositional = positional ? redactAttachedCommandValue(positional) : undefined;
+  const parent =
+    cleanPositional && rawCommand && cleanPositional !== cleanCommand ? cleanPositional : undefined;
   const component = parent ? `cli:${parent}` : 'cli';
   const summary = parent
     ? `Unknown CLI command '${cleanCommand}' in safeword ${parent}`

@@ -412,11 +412,16 @@ export function readSessionState(
   sessionId: string | RunIdentity | undefined,
 ): QualityState | null {
   if (!sessionId || (typeof sessionId === 'string' && sessionId.trim().length === 0)) return null;
-  for (const filePath of readableStateFilePaths(projectDirectory, sessionId)) {
+  const candidatePaths = readableStateFilePaths(projectDirectory, sessionId);
+  for (const filePath of candidatePaths) {
     const parsed = readParsedPlainState(filePath);
     if (!parsed) continue;
     const state = parsed as QualityState;
-    if (state.activeTicket && isFeatureSessionPaused(filePath, state.activeTicket)) {
+    const activeTicket = state.activeTicket;
+    if (
+      activeTicket &&
+      candidatePaths.some(candidate => isFeatureSessionPaused(candidate, activeTicket))
+    ) {
       return { ...state, activeTicket: null };
     }
     return state;
@@ -486,8 +491,18 @@ function commitSessionState(
         const state = parsePlainState(activeTarget);
         mutate(state);
         writeJsonAtomically(activeTarget, state);
+        const activePausePath = featurePausePath(activeTarget);
         for (const candidate of candidates) {
           if (candidate !== activeTarget) {
+            const candidatePausePath = featurePausePath(candidate);
+            if (existsSync(candidatePausePath)) {
+              try {
+                if (existsSync(activePausePath)) unlinkSync(candidatePausePath);
+                else renameSync(candidatePausePath, activePausePath);
+              } catch {
+                // Best-effort pause-marker migration across consolidated Claude session paths.
+              }
+            }
             try {
               unlinkSync(candidate);
             } catch {

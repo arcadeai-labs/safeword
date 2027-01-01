@@ -49,12 +49,30 @@ if (translatedInputs.length === 0) process.exit(0);
 const hookDirectory = nodePath.dirname(fileURLToPath(import.meta.url));
 const claudeHookPath = nodePath.join(hookDirectory, '..', 'post-tool-quality.ts');
 
+function extractPostToolContext(
+  result: ReturnType<typeof runClaudeHookAsCodex>,
+): string | undefined {
+  if ((result.status ?? 0) !== 0) return undefined;
+  const output = (result.stdout ?? '').trim();
+  if (output === '') return undefined;
+  try {
+    const parsed = JSON.parse(output) as {
+      hookSpecificOutput?: { additionalContext?: unknown };
+    };
+    return typeof parsed.hookSpecificOutput?.additionalContext === 'string' &&
+      parsed.hookSpecificOutput.additionalContext.trim() !== ''
+      ? parsed.hookSpecificOutput.additionalContext
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 // Run ALL targets — each spawn accumulates state — then forward every context:
 // one patch can earn a commit reminder on one file and a phase review on another.
 const contexts = translatedInputs
-  .map(translated => runClaudeHookAsCodex(claudeHookPath, translated).stdout ?? '')
-  .filter(output => output.trim() !== '')
-  .map(output => JSON.parse(output).hookSpecificOutput.additionalContext as string);
+  .map(translated => extractPostToolContext(runClaudeHookAsCodex(claudeHookPath, translated)))
+  .filter((context): context is string => context !== undefined);
 if (contexts.length > 0) {
   console.log(
     JSON.stringify({

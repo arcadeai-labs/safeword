@@ -1,9 +1,13 @@
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import nodePath from 'node:path';
 import process from 'node:process';
 
 import { applyUniqueEdit } from '../lib/checkbox-transitions.js';
+import { spawnFailureError } from '../lib/child-exit.js';
+import { resolveProjectDirectory } from '../lib/project-directory.js';
+import { CRASH_CAPTURE_ACK_ENV, finalizeSpawnedChildHookCapture } from '../lib/self-report.js';
 
 export interface CodexHookInput {
   cwd?: string;
@@ -35,18 +39,46 @@ export interface ClaudeHookInput {
  * for the spawned hook (it runs under Codex, not Claude — this same var is what
  * self-report's detectAgent reads and what scopes the per-session state key).
  */
-export function runClaudeHookAsCodex(claudeHookPath: string, translated: ClaudeHookInput) {
+function spawnClaudeHookProcess(
+  claudeHookPath: string,
+  translated: ClaudeHookInput,
+  launchDirectory: string,
+  childAckToken: string,
+) {
   return spawnSync('bun', [claudeHookPath], {
     cwd: process.cwd(),
-    input: JSON.stringify({ cwd: process.env.CLAUDE_PROJECT_DIR ?? process.cwd(), ...translated }),
+    input: JSON.stringify({ cwd: launchDirectory, ...translated }),
     encoding: 'utf8',
     env: {
       ...process.env,
-      CLAUDE_PROJECT_DIR: process.env.CLAUDE_PROJECT_DIR ?? process.cwd(),
+      [CRASH_CAPTURE_ACK_ENV]: childAckToken,
+      CLAUDE_PROJECT_DIR: launchDirectory,
       SAFEWORD_AGENT_RUNTIME: 'codex',
     },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
+}
+
+export function runClaudeHookAsCodex(claudeHookPath: string, translated: ClaudeHookInput) {
+  const launchDirectory = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
+  const targetProjectDirectory = resolveProjectDirectory({
+    launchDirectory,
+    cwd: translated.cwd,
+  });
+  const childAckToken = randomUUID();
+  const outerAckToken = process.env[CRASH_CAPTURE_ACK_ENV];
+  const result = spawnClaudeHookProcess(claudeHookPath, translated, launchDirectory, childAckToken);
+  const finalized = finalizeSpawnedChildHookCapture({
+    hookPath: claudeHookPath,
+    projectDirectory: targetProjectDirectory,
+    childAckToken,
+    outerAckToken,
+    agent: process.env.SAFEWORD_AGENT_RUNTIME === 'opencode' ? 'opencode' : 'codex',
+    rawStderr: result.stderr ?? '',
+    status: result.status ?? undefined,
+    error: spawnFailureError(result),
+  });
+  return { ...result, stderr: finalized.stderr };
 }
 
 interface PatchHunk {

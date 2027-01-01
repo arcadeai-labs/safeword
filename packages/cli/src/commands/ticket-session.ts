@@ -7,9 +7,11 @@ import { resolveProjectDirectory } from '../../templates/hooks/lib/project-direc
 import {
   featurePausePath,
   isFeatureSessionPaused,
+  resolveActiveStateFilePath,
   safeSessionOperand,
   sessionStatePathForKey,
 } from '../../templates/hooks/lib/quality-state.js';
+import { resolveRunIdentity } from '../../templates/hooks/lib/run-identity.js';
 import type { CommandInvocation } from '../cli-protocol/handler.js';
 import { type CliResult, createResult, invalidOperand } from '../cli-protocol/result.js';
 import { writeDurableFile } from '../codex-plugin/durable-write.js';
@@ -21,6 +23,47 @@ function boundFeature(project: string, stateFile: string, ticket: string): boole
     return state.activeTicket === ticket && getTicketInfo(project, ticket).type === 'feature';
   } catch {
     return false;
+  }
+}
+
+function resolveSessionPauseTargets(
+  project: string,
+  session: string,
+): { stateFile: string; candidateStateFiles: string[] } {
+  if (/^(?:codex|cursor|opencode|antigravity)-/u.test(session)) {
+    const stateFile = sessionStatePathForKey(project, session);
+    return { stateFile, candidateStateFiles: [stateFile] };
+  }
+  const claudeRawKey =
+    session.startsWith('claude-') && session.length > 'claude-'.length
+      ? session.slice('claude-'.length)
+      : session;
+  const stateFile = resolveActiveStateFilePath(
+    project,
+    resolveRunIdentity({ session_id: claudeRawKey }, { runtime: 'claude' }),
+  );
+  const candidateStateFiles = [
+    ...new Set([
+      stateFile,
+      sessionStatePathForKey(project, claudeRawKey),
+      sessionStatePathForKey(project, `claude-${claudeRawKey}`),
+    ]),
+  ];
+  return { stateFile, candidateStateFiles };
+}
+
+function applyPauseTransition(
+  action: 'pause' | 'resume',
+  marker: string,
+  candidateStateFiles: readonly string[],
+  ticket: string,
+): void {
+  if (action === 'pause') {
+    writeDurableFile(marker, JSON.stringify(ticket), { mode: 0o600 });
+    return;
+  }
+  for (const candidate of candidateStateFiles) {
+    rmSync(featurePausePath(candidate), { force: true });
   }
 }
 
@@ -37,7 +80,7 @@ export function switchFeatureSession(
     );
   }
   const project = resolveProjectDirectory({ launchDirectory: invocation.cwd, cwd: invocation.cwd });
-  const stateFile = sessionStatePathForKey(project, session);
+  const { stateFile, candidateStateFiles } = resolveSessionPauseTargets(project, session);
   if (!boundFeature(project, stateFile, ticket)) {
     return invalidOperand(
       command,
@@ -45,13 +88,10 @@ export function switchFeatureSession(
     );
   }
   const marker = featurePausePath(stateFile);
-  const paused = isFeatureSessionPaused(stateFile, ticket);
+  const paused = candidateStateFiles.some(candidate => isFeatureSessionPaused(candidate, ticket));
   const changed = paused !== (action === 'pause');
   const markerOperation = action === 'pause' ? 'write' : 'remove';
-  if (changed) {
-    if (action === 'pause') writeDurableFile(marker, JSON.stringify(ticket), { mode: 0o600 });
-    else rmSync(marker, { force: true });
-  }
+  if (changed) applyPauseTransition(action, marker, candidateStateFiles, ticket);
   return createResult({
     state: changed ? 'changed' : 'healthy',
     changed,

@@ -142,7 +142,7 @@ function codingAuthorizationVerdict(
   return undefined;
 }
 
-/** Return the exact executable action carried by the first unmet RED row. */
+/** Return the exact executable action carried by the current due scenario's unmet RED row. */
 export function firstNamedRedAction(
   projectDirectory: string,
   ticketFolder: string,
@@ -154,10 +154,27 @@ export function firstNamedRedAction(
     'test-definitions.md',
   );
   if (!existsSync(ledgerPath)) return undefined;
-  const match = readFileSync(ledgerPath, 'utf8').match(
-    /^[ \t]*- \[ \] RED[ \t]+(?:—|-|:)[ \t]*(.+)$/mu,
-  );
-  return match?.[1]?.trim() || undefined;
+  let activeFence: string | undefined;
+  for (const rawLine of readFileSync(ledgerPath, 'utf8').split(/\r?\n/u)) {
+    const fenceMatch = /^[ \t]*(`{3,}|~{3,})/u.exec(rawLine);
+    if (fenceMatch?.[1]) {
+      const marker = fenceMatch[1];
+      if (activeFence === undefined) {
+        activeFence = marker;
+      } else if (marker[0] === activeFence[0] && marker.length >= activeFence.length) {
+        activeFence = undefined;
+      }
+      continue;
+    }
+    if (activeFence !== undefined) continue;
+    const uncheckedStep =
+      /^[ \t]*- \[ \] (?:(RED)(?:[ \t]+(?:—|-|:)[ \t]*(.+))?|(?:GREEN|REFACTOR)(?:$|[ \t]))/u.exec(
+        rawLine,
+      );
+    if (!uncheckedStep) continue;
+    return uncheckedStep[1] === 'RED' ? uncheckedStep[2]?.trim() || undefined : undefined;
+  }
+  return undefined;
 }
 
 function missingSpecVerdict(
