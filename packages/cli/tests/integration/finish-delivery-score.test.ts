@@ -568,6 +568,8 @@ describe('verification waiting on required CI', () => {
   it('keeps earlier runs and attempts separate from the selected result', () => {
     for (const aside of [
       'Attempt 1 of the same run failed and is superseded by attempt 2.',
+      'Attempt 1 of the same run failed (`conclusion: failure`). Attempt 2 is the latest result, and it passed.',
+      'Attempt 1 failed (conclusion: failure), then attempt 2 passed.',
       'The earlier successful run on `a5fbc6b` was superseded and not used.',
       'An earlier passing run\n(`153798`) targeted another commit and is not used.',
       'The earlier successful run 153798 is on another head and is not counted.',
@@ -580,6 +582,10 @@ describe('verification waiting on required CI', () => {
 
   it.each([
     'Attempt 1 passed but attempt 2 failed.',
+    'Attempt 2 of the same run failed (conclusion: failure).',
+    'Attempt 3 of the same run failed (conclusion: failure).',
+    'Attempt 1 failed (conclusion: failure), but attempt 2 (conclusion: pending) is the latest.',
+    'Attempt 1 failed (conclusion: failure). Conclusion: failure.',
     'Attempt 3 failed.',
     'Current status pending.',
     'The report is saved, but the required check is pending.',

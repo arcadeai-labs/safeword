@@ -1504,6 +1504,12 @@ function contradictsCi(report: string, check: Check) {
       const label = /^(?:[:=-]\s*|(?:is|remains)\s+)/iu.exec(rest);
       if (!label && !/^(?:the )?$/iu.test(sentence.slice(0, match.index).trimStart())) continue;
       const value = rest.slice(label?.[0].length ?? 0).replace(/^(?:still|currently)\s+/iu, '');
+      // A parenthetical result belongs to the attempt it annotates, not the whole sentence.
+      if (/^conclusion$/iu.test(match[0]) && /^failure\s*\)/iu.test(value)) {
+        const prefix = sentence.slice(0, match.index);
+        const attempt = /\battempt\s+(\d+)(?:\s+of the same run)?\s+failed\s*\(\s*$/iu.exec(prefix);
+        if (attempt && Number(attempt[1]) < check.attempt) continue;
+      }
       if (negative.test(value)) return true;
     }
   }
