@@ -43,7 +43,12 @@ import type {
   ManagedFileDefinition,
   ProjectContext,
 } from './packs/types.js';
-import { CURSOR_HOOKS, RETIRED_REPLY_HOOK, SETTINGS_HOOKS } from './templates/config.js';
+import {
+  CURSOR_HOOKS,
+  ownedGrokHooks,
+  RETIRED_REPLY_HOOK,
+  SETTINGS_HOOKS,
+} from './templates/config.js';
 import { AGENTS_MD_LINK, CLAUDE_MD_IMPORT_BLOCK } from './templates/content.js';
 import { SAFEWORD_ENROLLMENT_MARKER_CONTENT } from './utils/configured-paths.js';
 import { getTemplatesDirectory, readFile } from './utils/fs.js';
@@ -88,7 +93,7 @@ export const CURSOR_CLI_PROFILE_LAYOUT = {
 
 /** Native Cursor extension; workflow skills remain in the portable core. */
 export const CURSOR_PLUGIN_LAYOUT = {
-  directory: 'cursor-plugin',
+  directory: 'grok-plugin',
   manifest: '.cursor-plugin/plugin.json',
   hooks: 'hooks/hooks.json',
   dispatcher: 'runtime/dispatch.js',
@@ -725,7 +730,7 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
   ownedDirs: [
     '.safeword',
     '.safeword/hooks',
-    '.safeword/hooks/cursor',
+    '.safeword/hooks/grok',
     '.safeword/hooks/lib',
     '.safeword/guides',
     '.safeword/templates',
@@ -910,6 +915,13 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/lib/branch-staleness.ts',
     '.safeword/guides/self-report-filing.md',
     '.safeword/guides/verification-lanes-guide.md',
+    // Grok Build hook adapters moved from hooks/cursor to hooks/grok (XVQZSW)
+    '.safeword/hooks/cursor/after-file-edit.ts',
+    '.safeword/hooks/cursor/gate-adapter.ts',
+    '.safeword/hooks/cursor/pre-tool-quality.ts',
+    '.safeword/hooks/cursor/before-shell-execution.ts',
+    '.safeword/hooks/cursor/post-tool-quality.ts',
+    '.safeword/hooks/cursor/stop.ts',
     // Legacy Codex assets are intentionally absent. Generic maintenance must
     // preserve them until explicit, proof-gated migration finalization.
   ],
@@ -960,6 +972,7 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/logs',
     '.safeword/prompts',
     '.safeword/statusline',
+    '.safeword/hooks/cursor', // Moved to .safeword/hooks/grok (XVQZSW)
     // Legacy Codex skill directories remain until explicit migration finalization.
   ],
 
@@ -1308,23 +1321,23 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     // Cursor commands (Cursor needs explicit commands for all action capabilities)
     ...CURSOR_COMMAND_WRAPPER_OWNED_FILES,
 
-    // Cursor hooks adapters - TypeScript with Bun runtime
-    '.safeword/hooks/cursor/after-file-edit.ts': {
-      template: 'hooks/cursor/after-file-edit.ts',
+    // Grok Build hook adapters - TypeScript with Bun runtime
+    '.safeword/hooks/grok/after-file-edit.ts': {
+      template: 'hooks/grok/after-file-edit.ts',
     },
-    '.safeword/hooks/cursor/gate-adapter.ts': {
-      template: 'hooks/cursor/gate-adapter.ts',
+    '.safeword/hooks/grok/gate-adapter.ts': {
+      template: 'hooks/grok/gate-adapter.ts',
     },
-    '.safeword/hooks/cursor/pre-tool-quality.ts': {
-      template: 'hooks/cursor/pre-tool-quality.ts',
+    '.safeword/hooks/grok/pre-tool-quality.ts': {
+      template: 'hooks/grok/pre-tool-quality.ts',
     },
-    '.safeword/hooks/cursor/before-shell-execution.ts': {
-      template: 'hooks/cursor/before-shell-execution.ts',
+    '.safeword/hooks/grok/before-shell-execution.ts': {
+      template: 'hooks/grok/before-shell-execution.ts',
     },
-    '.safeword/hooks/cursor/post-tool-quality.ts': {
-      template: 'hooks/cursor/post-tool-quality.ts',
+    '.safeword/hooks/grok/post-tool-quality.ts': {
+      template: 'hooks/grok/post-tool-quality.ts',
     },
-    '.safeword/hooks/cursor/stop.ts': { template: 'hooks/cursor/stop.ts' },
+    '.safeword/hooks/grok/stop.ts': { template: 'hooks/grok/stop.ts' },
   },
 
   // Files created if missing, updated only if content matches current template
@@ -1486,7 +1499,10 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
         const hooks: Record<string, unknown[]> = { ...existingHooks };
         for (const [event, newHooks] of Object.entries(CURSOR_HOOKS)) {
           const eventHooks = hooks[event] ?? [];
-          const nonSafewordHooks = filterOutEquivalentSafewordHooks(eventHooks, newHooks);
+          const nonSafewordHooks = filterOutEquivalentSafewordHooks(
+            eventHooks,
+            ownedGrokHooks(event),
+          );
           hooks[event] = [...nonSafewordHooks, ...newHooks];
         }
         return {
@@ -1506,13 +1522,7 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
           Object.entries(existingHooks)
             .map(
               ([name, eventHooks]) =>
-                [
-                  name,
-                  filterOutEquivalentSafewordHooks(
-                    eventHooks,
-                    CURSOR_HOOKS[name as keyof typeof CURSOR_HOOKS] ?? [],
-                  ),
-                ] as const,
+                [name, filterOutEquivalentSafewordHooks(eventHooks, ownedGrokHooks(name))] as const,
             )
             .filter(([, eventHooks]) => eventHooks.length > 0),
         );
@@ -1772,12 +1782,14 @@ const CURSOR_PROJECT_PATHS = new Set([
   '.safeword/hooks/session-cursor-auto-upgrade.ts',
 ]);
 
+// The former hooks/cursor directory stays classified so its cleanup follows this surface.
+const CURSOR_PROJECT_HOOK_DIRS = ['.safeword/hooks/grok', '.safeword/hooks/cursor'];
+
 export function isCursorProjectPath(path: string): boolean {
   return (
     path === '.cursor' ||
     path.startsWith('.cursor/') ||
-    path === '.safeword/hooks/cursor' ||
-    path.startsWith('.safeword/hooks/cursor/') ||
+    CURSOR_PROJECT_HOOK_DIRS.some(dir => path === dir || path.startsWith(`${dir}/`)) ||
     CURSOR_PROJECT_PATHS.has(path)
   );
 }

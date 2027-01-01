@@ -398,7 +398,7 @@ console.log(JSON.stringify({ schema_version: 1, ok: true, state: 'healthy', data
       delete environment.CLAUDE_PLUGIN_ROOT;
       const checked = spawnSync(
         'bun',
-        [nodePath.join(installed.project, '.safeword/hooks/cursor/pre-tool-quality.ts')],
+        [nodePath.join(installed.project, '.safeword/hooks/grok/pre-tool-quality.ts')],
         {
           cwd: installed.project,
           encoding: 'utf8',

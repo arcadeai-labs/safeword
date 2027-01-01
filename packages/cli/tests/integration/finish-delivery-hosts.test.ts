@@ -49,7 +49,7 @@ function checkAdapters(cwd: string, decision: 'allow' | 'deny') {
 
   const shell = run(
     'bun',
-    [nodePath.join(root, '.safeword/hooks/cursor/before-shell-execution.ts')],
+    [nodePath.join(root, '.safeword/hooks/grok/before-shell-execution.ts')],
     cursor,
   );
   expect(shell.status, shell.stderr).toBe(0);

@@ -53,7 +53,7 @@ it('collects real generated native guard decisions and effects at the substitute
   const logs = nodePath.join(profile, 'logs');
   mkdirSync(logs, { recursive: true });
   const logFile = nodePath.join(logs, 'cursor.hooks.workspaceId-owned.log');
-  const version = hostReleases.cursorIde.version;
+  const version = hostReleases.grokIde.version;
   let prompt = '',
     turn = 0;
   // Qualified vendor process substitution: actual generated callbacks and

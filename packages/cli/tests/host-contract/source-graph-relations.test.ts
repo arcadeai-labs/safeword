@@ -20,7 +20,7 @@ it('keeps actual host-specific adapter facets inapplicable on foreign lanes', ()
   const report = JSON.parse(runContractRepoCheck(directory).output);
   for (const [source, host] of [
     ['hooks/codex/stop.ts', 'codex'],
-    ['hooks/cursor/stop.ts', 'cursor'],
+    ['hooks/grok/stop.ts', 'cursor'],
     ['cursor/rules/safeword-core.mdc', 'cursor'],
   ]) {
     const node = report.data.ownership_graph.facets.find(

@@ -6,17 +6,18 @@ import type { ProgressReporter } from '../cli-protocol/handler.js';
 import { type CliResult, createResult, type Effect, type Finding } from '../cli-protocol/result.js';
 import { readFrontmatterScalar } from '../utils/frontmatter.js';
 import { retryCommand } from './command.js';
-import type {
-  PriorReview,
-  RedExecutionAttestation,
-  ReviewAgent,
-  ReviewAuthor,
-  ReviewerOutput,
-  ReviewFailure,
-  ReviewKind,
-  ReviewPolicy,
-  SupportedReviewAuthor,
-  UnverifiedReviewerOutput,
+import {
+  isAuthorOnlyHost,
+  type PriorReview,
+  type RedExecutionAttestation,
+  type ReviewAgent,
+  type ReviewAuthor,
+  type ReviewerOutput,
+  type ReviewFailure,
+  type ReviewKind,
+  type ReviewPolicy,
+  type SupportedReviewAuthor,
+  type UnverifiedReviewerOutput,
 } from './contract.js';
 import { isolatedGraderScope } from './isolated-grader.js';
 import { prepareReviewPacket } from './packet.js';
@@ -400,6 +401,7 @@ function agentName(agent: SupportedReviewAuthor): string {
   if (agent === 'opencode') return 'OpenCode';
   if (agent === 'antigravity') return 'Antigravity';
   if (agent === 'cursor') return 'Cursor';
+  if (agent === 'grok') return 'Grok Build';
   return 'Claude';
 }
 
@@ -1964,8 +1966,7 @@ async function runReviewCore(input: ReviewRunInput): Promise<CliResult> {
   const ranked = selectRankedReview(input, routes.author, configuredRoutes);
   if (ranked !== undefined)
     return runRankedRoutes({ input, author: routes.author, policy, ...ranked });
-  if (routes.author === 'cursor' || routes.author === 'antigravity')
-    return unsupportedAuthorResult({ author, policy });
+  if (isAuthorOnlyHost(routes.author)) return unsupportedAuthorResult({ author, policy });
   const reviewer = routes.preferred;
   const primaryModel = readPrimaryReviewerModel(input.cwd, reviewer);
 
@@ -2129,7 +2130,7 @@ function rankedRoutes(
   configured: readonly ReviewRoute[] | undefined,
   planning: boolean,
 ): readonly ReviewRoute[] | undefined {
-  if (configured || (!planning && author !== 'antigravity')) return configured;
+  if (configured || (!planning && author !== 'antigravity' && author !== 'grok')) return configured;
   return builtInReviewRoutes(cwd, author);
 }
 

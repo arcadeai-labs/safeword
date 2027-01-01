@@ -110,7 +110,7 @@ function bindCodexSession(projectDirectory: string, skill: string, sessionId: st
 // it receives neither a session argument nor a runtime identity in its env.
 function bindCursorSession(projectDirectory: string, skill: string, conversationId: string): void {
   const command = `bun "${projectDirectory}/.safeword/hooks/record-skill-invocation.ts" "${projectDirectory}" ${skill}`;
-  const result = spawnSync('bun', ['.safeword/hooks/cursor/before-shell-execution.ts'], {
+  const result = spawnSync('bun', ['.safeword/hooks/grok/before-shell-execution.ts'], {
     cwd: projectDirectory,
     input: JSON.stringify({
       workspace_roots: [projectDirectory],

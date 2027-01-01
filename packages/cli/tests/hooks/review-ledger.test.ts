@@ -277,6 +277,26 @@ describe('formatReviewStamp (write a stamp the gate will read — inverse of par
     ]);
   });
 
+  it('round-trips Grok Build author provenance', () => {
+    const line = formatReviewStamp(
+      'FZTWG0:phase@scenario-gate',
+      undefined,
+      undefined,
+      'grok',
+      'claude',
+      'cross-agent',
+    );
+
+    expect(parseReviewStamps(`ts session ${line}`)).toEqual([
+      {
+        scope: 'FZTWG0:phase@scenario-gate',
+        author: 'grok',
+        reviewer: 'claude',
+        independence: 'cross-agent',
+      },
+    ]);
+  });
+
   it('round-trips Antigravity self-review continuation provenance', () => {
     const line = formatReviewStamp(
       'FZTWG0:phase@plan-execution',

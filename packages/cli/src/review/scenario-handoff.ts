@@ -23,6 +23,7 @@ import {
 import { writeDurableFile } from '../codex-plugin/durable-write.js';
 import { collectExecutableFeatureFiles, featureSourceFileName } from '../utils/feature-source.js';
 import { parseTicketMetadata } from '../utils/ticket-metadata.js';
+import { recordedAuthorMatchesCurrent } from './contract.js';
 import {
   canDecideReview,
   reviewJobStatus,
@@ -112,8 +113,8 @@ function stamped(
   if (data?.status !== 'approved') return false;
   const provenance = [
     data.review_kind === record.kind,
-    stamp.author === author,
-    data.author_agent === author,
+    recordedAuthorMatchesCurrent(stamp.author, author),
+    recordedAuthorMatchesCurrent(data.author_agent, author),
     stamp.reviewer === data.actual_reviewer,
     stamp.model === undefined || stamp.model === data.reviewer_model,
     stamp.independence === data.independence,

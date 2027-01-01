@@ -8,11 +8,11 @@ import { unlink } from 'node:fs/promises';
 
 import { architectureDocumentNudgeForProject } from '../lib/architecture-document-nudge.ts';
 import { architectureReviewReason } from '../lib/architecture-review-gate.ts';
-import { cursorEditedMarkerPath } from '../lib/cursor-state.ts';
+import { cursorEditedMarkerReadPath } from '../lib/cursor-state.ts';
 import { evaluateSessionDoneEvidence } from '../lib/done-gate.ts';
 import { readSessionActiveTicket } from '../lib/quality-state.ts';
 import { decideRetroFilingGate } from '../lib/retro-filing-gate.ts';
-import { resolveRunIdentity } from '../lib/run-identity.ts';
+import { cursorPluginRuntime, resolveRunIdentity } from '../lib/run-identity.ts';
 import { installCrashCapture, readSelfReportConfig } from '../lib/self-report.ts';
 import {
   countToolUses,
@@ -21,7 +21,7 @@ import {
 } from '../lib/retro-trigger.ts';
 import { changedFilesSinceHead, evaluateImplementStopTypecheck } from '../lib/typecheck-gate.ts';
 
-installCrashCapture('cursor-stop', undefined, 'cursor');
+installCrashCapture('cursor-stop', undefined, cursorPluginRuntime());
 
 interface CursorInput {
   workspace_roots?: string[];
@@ -118,7 +118,7 @@ if (input.status !== 'completed') {
 // Completion evidence outranks optional nudges. The
 // host enforces the loop_limit from the canonical hook declaration; emitting a
 // follow-up requests continuation and does not claim an unlimited Stop block.
-const runIdentity = resolveRunIdentity(input, { runtime: 'cursor' });
+const runIdentity = resolveRunIdentity(input, { runtime: cursorPluginRuntime() });
 const completion = evaluateSessionDoneEvidence(process.cwd(), runIdentity);
 if (completion && !completion.verdict.ok) {
   const followup = [
@@ -146,13 +146,13 @@ if ((input.loop_count ?? 0) === 0 && runIdentity.sessionKey !== null) {
   }
 }
 
-const markerFile = cursorEditedMarkerPath(input);
+const markerFile = cursorEditedMarkerReadPath(input);
 const hasSessionEdit = await Bun.file(markerFile).exists();
 
 if (hasSessionEdit) {
   // Clean up marker (best-effort; missing file or perm issue is non-fatal)
   await unlink(markerFile).catch(error => {
-    if (process.env.DEBUG) console.error('[cursor/stop] marker cleanup failed:', error);
+    if (process.env.DEBUG) console.error('[grok/stop] marker cleanup failed:', error);
   });
 
   const phase =

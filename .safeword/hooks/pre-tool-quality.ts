@@ -347,6 +347,7 @@ function assertPlanningContractCopy(ticket: string, phase: string): void {
   // CLI, project-writable runtime) leaves no trusted candidate, but fails closed.
   if (
     process.env.SAFEWORD_AGENT_RUNTIME !== 'cursor' &&
+    process.env.SAFEWORD_AGENT_RUNTIME !== 'grok' &&
     configuredPluginCli() === undefined &&
     pinnedSafewordVersion(projectDirectory) === undefined
   )
@@ -1256,7 +1257,9 @@ if (isCanonicalTicketEdit) {
     );
     if (
       leavingReview &&
-      !['cursor', 'opencode', 'antigravity'].includes(process.env.SAFEWORD_AGENT_RUNTIME ?? '') &&
+      !['cursor', 'grok', 'opencode', 'antigravity'].includes(
+        process.env.SAFEWORD_AGENT_RUNTIME ?? '',
+      ) &&
       !satisfying?.skipReason &&
       claudeScenarioEvent({
         cwd: projectDirectory,

@@ -3,7 +3,7 @@
 // Injects propose-and-converge principles + phase-aware status reminder
 
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 
 import {
   deriveTddStep,
@@ -13,7 +13,16 @@ import {
 } from './lib/active-ticket.ts';
 import { READINESS_POINTER, shouldSurfaceReadiness } from './lib/readiness-pointer.ts';
 import type { BddPhase } from './lib/quality.ts';
-import { type FailureEntry, getStateFilePath, type QualityState } from './lib/quality-state.ts';
+import {
+  type FailureEntry,
+  getStateFilePath,
+  pausedFeatures,
+  type QualityState,
+  readableStateFilePaths,
+  readSessionState,
+  safeSessionOperand,
+  stateStorageKey,
+} from './lib/quality-state.ts';
 import { resolveSessionProjectDirectory } from './lib/project-directory.ts';
 
 interface HookInput {
@@ -57,17 +66,17 @@ let effectivePhase: string | undefined;
 
 // Phase-aware reminder from quality state (compressed cognitive state — one line)
 const hasSessionId = typeof input.session_id === 'string' && input.session_id.trim().length > 0;
-const stateFile = getStateFilePath(projectDirectory, input.session_id);
 let parsedState: QualityState | undefined;
 let stateDirty = false;
 let derivationSucceeded = false;
 
-if (existsSync(stateFile)) {
+const loadedState = hasSessionId ? readSessionState(projectDirectory, input.session_id) : null;
+if (loadedState) {
   // The state file is shared by quality hooks; its on-disk shape is the
   // QualityState contract. Keep the runtime parse/error boundary below because
   // a stale or malformed file must never block the core prompt guidance.
   try {
-    parsedState = JSON.parse(readFileSync(stateFile, 'utf8')) as QualityState;
+    parsedState = loadedState;
 
     if (parsedState.activeTicket) {
       // Derive phase from ticket file (not cache) — freshness check
@@ -141,6 +150,18 @@ if (existsSync(stateFile)) {
       reminderLines.push('- No active ticket. Classify (patch/task/feature/epic) before starting.');
     }
 
+    // Nothing else shows that a paused feature's gates are off, so name it until it is resumed.
+    const session = stateStorageKey(input.session_id);
+    for (const ticket of pausedFeatures(
+      readableStateFilePaths(projectDirectory, input.session_id ?? ''),
+    )) {
+      const info = getTicketInfo(projectDirectory, ticket);
+      if (info.status !== 'in_progress' || ![ticket, session].every(safeSessionOperand)) continue;
+      reminderLines.push(
+        `- Paused feature: ${info.slug ? `${info.slug} (${ticket})` : ticket}. Before returning to it, run safeword ticket resume ${ticket} ${session}.`,
+      );
+    }
+
     derivationSucceeded = true;
   } catch {
     // State file corrupted or unreadable — skip reminder, keep core principles
@@ -150,7 +171,10 @@ if (existsSync(stateFile)) {
     // final state write itself fails.
     if (!derivationSucceeded && stateDirty && parsedState !== undefined) {
       try {
-        writeFileSync(stateFile, JSON.stringify(parsedState, null, 2));
+        writeFileSync(
+          getStateFilePath(projectDirectory, input.session_id),
+          JSON.stringify(parsedState, null, 2),
+        );
       } catch {
         // State write failed — preserve core prompt guidance
       }
@@ -178,7 +202,10 @@ if (hasSessionId && derivationSucceeded && parsedState !== undefined) {
   }
   if (stateDirty) {
     try {
-      writeFileSync(stateFile, JSON.stringify(parsedState, null, 2));
+      writeFileSync(
+        getStateFilePath(projectDirectory, input.session_id),
+        JSON.stringify(parsedState, null, 2),
+      );
     } catch {
       // State write failed — preserve core prompt guidance
     }

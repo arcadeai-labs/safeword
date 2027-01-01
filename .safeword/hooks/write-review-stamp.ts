@@ -46,7 +46,7 @@ import {
 import { reviewClaimContext } from './lib/verify-stamp-claims.ts';
 import { resolveNamespaceRoot } from './lib/namespace-root.ts';
 import { resolveProjectDirectory } from './lib/project-directory.ts';
-import { resolveRunIdentity, type RunIdentity } from './lib/run-identity.ts';
+import { cursorPluginRuntime, resolveRunIdentity, type RunIdentity } from './lib/run-identity.ts';
 
 // A worktree session keeps CLAUDE_PROJECT_DIR at the launch checkout; the ticket
 // being stamped lives in the worktree the helper runs from (#5361).
@@ -65,8 +65,8 @@ const HELP = `Usage:
 Options:
   --ticket <folder>         Select the ticket folder to stamp, e.g. ABC123-my-ticket
   --model <id>              Record the verified reviewer model
-  --author-agent <agent>    Record claude, codex, cursor, opencode, or antigravity as author
-  --reviewer-agent <agent>  Record claude, codex, cursor, opencode, or antigravity as reviewer
+  --author-agent <agent>    Record claude, codex, cursor, grok, opencode, or antigravity as author
+  --reviewer-agent <agent>  Record claude, codex, cursor, grok, opencode, or antigravity as reviewer
   --independence <level>    Record cross-agent, reduced, degraded, or none
   --review-id <id>          Verify the receipt and fill in phase review provenance
   --skip <reason>           Record a deliberate skip instead of a review
@@ -94,7 +94,7 @@ function readBridgedRunIdentity(): RunIdentity | undefined {
   const cursorId = readFreshCursorReviewStampIdentity({ projectDirectory });
   if (cursorId !== undefined) {
     return {
-      runtime: 'cursor',
+      runtime: cursorPluginRuntime(),
       sessionKey: cursorId,
       turnKey: null,
       source: 'review-stamp-bridge',
@@ -119,7 +119,7 @@ function bareName(value: string, label: string, example = ''): string {
   return value;
 }
 
-const REVIEW_AGENTS = ['claude', 'codex', 'cursor', 'opencode', 'antigravity'] as const;
+const REVIEW_AGENTS = ['claude', 'codex', 'cursor', 'grok', 'opencode', 'antigravity'] as const;
 type ReviewAgent = (typeof REVIEW_AGENTS)[number];
 
 interface ParsedArguments {
@@ -213,7 +213,7 @@ function parseArguments(argv: string[]): ParsedArguments {
       reviewId = value;
     } else {
       if (!isReviewAgent(value)) {
-        fail(`${flag} must be claude, codex, cursor, opencode, or antigravity`);
+        fail(`${flag} must be claude, codex, cursor, grok, opencode, or antigravity`);
       } else if (flag === '--author-agent') authorAgent = value;
       else reviewerAgent = value;
     }

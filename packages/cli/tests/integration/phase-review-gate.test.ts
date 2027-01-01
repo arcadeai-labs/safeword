@@ -304,6 +304,14 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
     },
   );
 
+  it.each(['grok', 'cursor'])('lets a Grok session advance on a review stamped %s', author => {
+    const grok = { SAFEWORD_AGENT_RUNTIME: 'grok' };
+    writeFileSync(ticketFile, ticketBody('scenario-gate'));
+    expectHookDeny(runGateWrite('plan-implementation', grok), 'scenario-gate');
+    stampVerifiedPhase('scenario-gate', author);
+    expectHookAllow(runGateWrite('plan-implementation', grok));
+  });
+
   it('says why the newest recorded review no longer counts', () => {
     writeFileSync(ticketFile, ticketBody('implement'));
     stampVerifiedPhase('implement');

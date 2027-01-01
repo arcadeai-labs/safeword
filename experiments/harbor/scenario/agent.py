@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 
 from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
-from intake.agent import AGY_HOME, BASE, CODEX_HOME, HARBOR, LOG, IntakeAgent
+from intake.agent import BASE, HARBOR, LOG, WIPE_LOGINS, IntakeAgent
 from intake.run import document, write_json
 
 from .amendment import (
@@ -282,7 +282,5 @@ class ScenarioAgent(IntakeAgent):
                 HARBOR / "scenario/cutoff.py", f"{BASE}/stop_at_intake.py"
             )
         except BaseException:
-            await self.checked(
-                environment, f"rm -f {CODEX_HOME}/auth.json && rm -rf {AGY_HOME}"
-            )
+            await self.checked(environment, WIPE_LOGINS)
             raise

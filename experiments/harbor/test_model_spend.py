@@ -7,7 +7,13 @@ from typing import Self
 from unittest.mock import patch
 
 from model_spend import codex_cost, model_spend
-from resolve_comparison import latest_codex, main
+from resolve_comparison import (
+    coding_antigravity,
+    installed_grok,
+    latest_codex,
+    latest_grok,
+    main,
+)
 
 
 class ComparisonModelsTests(unittest.TestCase):
@@ -21,6 +27,48 @@ class ComparisonModelsTests(unittest.TestCase):
         self.assertEqual(latest_codex(catalog, "sol"), "gpt-6.10-sol")
         with self.assertRaises(ValueError):
             latest_codex(catalog, "terra")
+
+    def test_latest_grok_uses_the_newest_base_model(self) -> None:
+        self.assertEqual(
+            latest_grok(["grok-4.6", "grok-4.7-build-fast", "grok-4.7", "grok-4.5"]),
+            "grok-4.7",
+        )
+        with self.assertRaises(ValueError):
+            latest_grok(["grok-4.7-build-fast"])
+
+    def test_coding_antigravity_uses_carbon_medium_from_the_local_catalog(self) -> None:
+        self.assertEqual(
+            coding_antigravity(
+                [
+                    "gemini-pro-orchestrator-neon",
+                    "claude-opus-5-5-high",
+                    "gemini-4-neon-high",
+                    "gemini-4-carbon-medium",
+                    "gemini-4-carbon-high",
+                ]
+            ),
+            "gemini-4-carbon-medium",
+        )
+        with self.assertRaises(ValueError):
+            coding_antigravity(["gemini-4-neon-high", "gemini-pro-orchestrator"])
+
+    def test_installed_grok_uses_the_locally_marked_default_model(self) -> None:
+        listing = """
+Default model: grok-4.6
+
+Available models:
+  - grok-4.7
+  * grok-4.6 (default)
+  - grok-4.5
+"""
+        self.assertEqual(
+            installed_grok({"grok-4.7", "grok-4.6", "grok-4.5"}, listing),
+            "grok-4.6",
+        )
+        self.assertEqual(
+            installed_grok({"grok-4.7", "grok-4.7-build-fast"}, "Available models:\n"),
+            "grok-4.7",
+        )
 
     def test_a_release_check_can_use_the_codex_reviewer_safeword_ships(self) -> None:
         with TemporaryDirectory() as directory:
@@ -53,6 +101,67 @@ class ComparisonModelsTests(unittest.TestCase):
             models = json.loads(output.read_text())["models"]
         self.assertEqual(models["codex"], "gpt-6.1-sol")
         self.assertNotIn("antigravity", models)
+
+    def test_resolve_comparison_includes_grok_with_pinned_linux_artifacts(self) -> None:
+        from intake.grok_auth import validate_grok_artifact
+
+        amd64 = {
+            "url": "https://x.ai/cli/unified/agent-host-2.0.25-linux-x86_64",
+            "sha256": "a" * 64,
+        }
+        arm64 = {
+            "url": "https://storage.googleapis.com/grok-build-public-artifacts/cli/unified/agent-host-2.0.25-linux-aarch64",
+            "sha256": "b" * 64,
+        }
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / "models.json"
+            arguments = ["resolve", str(output), "--grok"]
+            with (
+                patch.dict(
+                    os.environ,
+                    {"SAFEWORD_EVAL_CODEX_REVIEW_AUTH": "auth.json"},
+                    clear=False,
+                ),
+                patch("sys.argv", arguments),
+                patch(
+                    "resolve_comparison.resolve_claude",
+                    return_value={"model": "claude-opus-5-5", "preflight_cost_usd": 0},
+                ),
+                patch(
+                    "resolve_comparison.codex_catalog",
+                    return_value=[{"model": "gpt-6.2-sol"}],
+                ),
+                patch(
+                    "resolve_comparison.grok_catalog",
+                    return_value=(
+                        {"grok-4.6", "grok-4.7", "grok-4.7-build-fast"},
+                        "Default model: grok-4.6\n  * grok-4.6 (default)\n  - grok-4.7\n",
+                    ),
+                ),
+                patch(
+                    "resolve_comparison.resolve_grok_linux_release",
+                    return_value={
+                        "version": "2.0.25",
+                        "linux_amd64": amd64,
+                        "linux_arm64": arm64,
+                    },
+                ),
+                patch("subprocess.check_output", return_value="1.2.3"),
+            ):
+                main()
+            saved = json.loads(output.read_text())
+        self.assertEqual(saved["models"]["grok"], "grok-4.6")
+        self.assertEqual(saved["effort"], "medium")
+        self.assertEqual(saved["versions"]["grok"], "2.0.25")
+        self.assertEqual(saved["grok_release"]["linux_amd64"], amd64)
+        self.assertEqual(saved["grok_release"]["linux_arm64"], arm64)
+        for bad in (
+            "https://evil.example/agent-host-2.0.25-linux-x86_64",
+            "https://x.ai/cli/unified/../../other/agent-host-2.0.25-linux-x86_64",
+        ):
+            with self.assertRaises(ValueError):
+                validate_grok_artifact("linux_amd64", {"url": bad, "sha256": "a" * 64})
+        self.assertEqual(validate_grok_artifact("linux_amd64", amd64), amd64)
 
     def test_resolve_comparison_includes_antigravity_with_pinned_linux_artifacts(
         self,
@@ -89,7 +198,10 @@ class ComparisonModelsTests(unittest.TestCase):
                 ),
                 patch(
                     "resolve_comparison.antigravity_catalog",
-                    return_value={"gemini-4-carbon-medium", "gemini-4-neon-high"},
+                    return_value=[
+                        "gemini-4-neon-high",
+                        "gemini-4-carbon-medium",
+                    ],
                 ),
                 patch(
                     "resolve_comparison.resolve_antigravity_linux_release",
@@ -99,11 +211,12 @@ class ComparisonModelsTests(unittest.TestCase):
                         "linux_arm64": arm64,
                     },
                 ),
-                patch("subprocess.check_output", return_value="1.2.3\n"),
+                patch("subprocess.check_output", return_value="1.6.4\n"),
             ):
                 main()
             saved = json.loads(output.read_text())
         self.assertEqual(saved["models"]["antigravity"], "gemini-4-carbon-medium")
+        self.assertEqual(saved["effort"], "medium")
         self.assertEqual(saved["versions"]["antigravity"], "1.6.4")
         self.assertEqual(
             saved["antigravity_release"],

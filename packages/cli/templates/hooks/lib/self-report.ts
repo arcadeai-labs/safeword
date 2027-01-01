@@ -23,9 +23,9 @@ import { resolveLaunchDirectory } from './project-directory.ts';
 import { pinnedSafewordVersion, runningPluginVersion } from './safeword-cli.ts';
 
 /** The agent harness safeword is running under. */
-export type AgentId = 'claude' | 'cursor' | 'codex' | 'unknown';
+export type AgentId = 'claude' | 'cursor' | 'grok' | 'codex' | 'unknown';
 
-const AGENT_IDS = new Set<AgentId>(['claude', 'cursor', 'codex', 'unknown']);
+const AGENT_IDS = new Set<AgentId>(['claude', 'cursor', 'grok', 'codex', 'unknown']);
 
 /**
  * Detect the running agent. `SAFEWORD_AGENT_RUNTIME` is authoritative when set to
