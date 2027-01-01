@@ -37,7 +37,7 @@ You use your agent the same way you always have. Type a prompt, get code. But no
 
     **Every edit gets linted automatically.** After your agent writes or modifies a file, Safeword runs the configured checker. Checks report problems without rewriting unfinished edits across supported languages. Claude Code sends those findings back to your agent to address.
 
-    **Every phase exit gets an independent review.** When a ticket moves between phases, Safeword requires a review stamp from a fresh-context reviewer (another agent CLI when available) before the move lands. Catches things like missing error handling, security issues, or code that doesn't match the codebase style. An end-of-session review prompt is available as an opt-in (`stopQualityReview: true`).
+    **Every phase exit gets an independent review.** When a ticket moves between phases, Safeword requires a review stamp from a fresh-context reviewer (another agent CLI when available) before the move lands. Catches things like missing error handling, security issues, or code that doesn't match the codebase style.
 
   </TabItem>
   <TabItem label="Grok Build CLI">

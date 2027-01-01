@@ -81,24 +81,6 @@ Feature: retro auto-trigger — Cursor
       When the adapter runs
       Then it reads the transcript at the supplied path
 
-  Rule: Coexists with the existing quality-review followup (SM1.AC3)
-
-    @retro-cursor-trigger.SM1.AC3
-    Scenario: When the quality-review followup fires, retro yields without consuming its sentinel
-      Given a Cursor stop where the quality-review followup fires
-      And a substantial transcript whose session has not been nudged
-      When the adapter runs
-      Then the output's followup_message is the quality-review message
-      And the once-per-session retro sentinel is left unset
-
-    @retro-cursor-trigger.SM1.AC3
-    Scenario: Retro fires on a later non-review stop after quality-review took an earlier one
-      Given a substantial Cursor session whose retro sentinel was left unset by an earlier quality-review stop
-      And no quality-review followup fires this stop
-      When the adapter runs
-      Then the output has a followup_message
-      And the followup_message points at the retro guide
-
   Rule: Fails open and respects non-completion (TB1.AC1)
 
     @retro-cursor-trigger.TB1.AC1

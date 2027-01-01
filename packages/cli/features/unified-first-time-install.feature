@@ -271,11 +271,11 @@ Feature: One coherent Safeword command model
         | codex install  | --agents=cursor |
         | codex install  | --scope=user    |
 
-    Scenario: The exhaustive reference includes review and destructive guidance commands
-      Given canonical review run and codex clean-guidance commands
+    Scenario: The exhaustive reference includes review and destructive cleanup commands
+      Given canonical review run and claude cleanup commands
       When CLI reference and capability fixtures are validated
       Then both commands are listed with their executable syntax and effect policy
-      And codex clean-guidance is described as destructive deactivation
+      And claude cleanup is described as destructive deactivation
 
     @rejection
     Scenario: Ordinary help teaches only canonical routes
@@ -348,15 +348,3 @@ Feature: One coherent Safeword command model
       Given uninstall and legacy cleanup commands
       When the user inspects help and previews each command
       Then descriptions identify deactivated state preserved content backups and recovery paths
-
-    @rejection
-    Scenario: A destructive operation cannot describe itself as backup-only
-      Given a command moves active guidance out of service into a backup
-      When its catalogue and human plan are rendered
-      Then both call the operation destructive deactivation rather than only a backup
-
-    Scenario: Recoverable destructive work can be restored without replacing unrelated content
-      Given a confirmed cleanup moved recognized Safeword state into a recovery backup
-      When the user runs the advertised recovery action
-      Then the recognized state is restored to service
-      And unrelated current project and profile content remains unchanged

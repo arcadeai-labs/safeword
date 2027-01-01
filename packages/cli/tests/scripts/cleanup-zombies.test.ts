@@ -117,29 +117,6 @@ fi
     };
   }
 
-  function mockAllLiveProcessOwnership(): NodeJS.ProcessEnv {
-    const binaryDirectory = nodePath.join(temporaryDirectory, 'all-live-bin');
-    const lsofPath = nodePath.join(binaryDirectory, 'lsof');
-    mkdirSync(binaryDirectory);
-    writeExecutable(
-      lsofPath,
-      String.raw`#!/usr/bin/env bash
-if [[ "$1" == "-a" ]] && [[ "$2" == "-p" ]] && [[ "$4" == "-d" ]] &&
-  [[ "$5" == "cwd" ]] && [[ "$6" == "-Fpn0" ]]; then
-  for pid in \${3//,/ }; do
-    if kill -0 "$pid" 2> /dev/null; then
-      printf 'p%s\0\nfcwd\0n%s\0\n' "$pid" "$MOCK_LIVE_CWD"
-    fi
-  done
-fi
-`,
-    );
-    return {
-      MOCK_LIVE_CWD: projectDirectory,
-      PATH: `${binaryDirectory}${nodePath.delimiter}${process.env.PATH ?? ''}`,
-    };
-  }
-
   function mockCleanupEnvironment({
     processDirectory,
     processCommand,
@@ -209,7 +186,9 @@ fi
     writeExecutable(
       psPath,
       String.raw`#!/usr/bin/env bash
-if [[ -n "$MOCK_PROCESS_COMMAND" ]]; then
+if [[ "$4" == "ppid=" ]] && [[ -n "$MOCK_GRANDPARENT" ]]; then
+  echo "$MOCK_GRANDPARENT"
+elif [[ -n "$MOCK_PROCESS_COMMAND" ]]; then
   printf '%s\n' "$MOCK_PROCESS_COMMAND"
 fi
 `,
@@ -495,6 +474,31 @@ printf '%s\n' "\${value##*/}"
       expect(output).not.toContain('66535');
     });
 
+    it.each(['--dry-run', '--yes'])('rejects empty targets before searching in %s', flag => {
+      const result = spawnSync('/bin/bash', [SCRIPT_PATH, flag, ''], {
+        cwd: temporaryDirectory,
+        encoding: 'utf8',
+        env: { ...process.env, ...mockCleanupEnvironment() },
+      });
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain('target must not be empty');
+      expect(result.stdout).not.toContain('already clean');
+    });
+
+    it.each([
+      ['5173', '3000'],
+      ['5173', 'vite', 'extra'],
+    ])('rejects ambiguous targets %s %s', (...args) => {
+      const result = spawnSync('/bin/bash', [SCRIPT_PATH, '--yes', ...args], {
+        cwd: temporaryDirectory,
+        encoding: 'utf8',
+        env: { ...process.env, ...mockCleanupEnvironment() },
+      });
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain('one port and one pattern');
+      expect(result.stdout).not.toContain('Cleanup zombies for:');
+    });
+
     for (const invalidPort of ['0', '65536']) {
       it(`rejects invalid numeric port ${invalidPort}`, () => {
         const result = spawnSync('/bin/bash', [SCRIPT_PATH, invalidPort], {
@@ -772,22 +776,15 @@ printf '%s\n' "\${value##*/}"
       );
     });
 
-    it('Scenario: a matching grandparent process is excluded from cleanup candidates', () => {
-      const marker = `swzombie-ancestor-${process.pid}`;
-      const outerWrapper = nodePath.join(temporaryDirectory, `${marker}.sh`);
-      const innerWrapper = nodePath.join(temporaryDirectory, 'inner-wrapper.sh');
-      writeExecutable(outerWrapper, `#!/usr/bin/env bash\nbash "${innerWrapper}"\n`);
-      writeExecutable(innerWrapper, `#!/usr/bin/env bash\nbash "${SCRIPT_PATH}" "${marker}"\n`);
-
-      const result = spawnSync('bash', [outerWrapper], {
-        cwd: temporaryDirectory,
-        encoding: 'utf8',
-        env: { ...process.env, ...mockAllLiveProcessOwnership() },
-      });
-
-      expect(result.status).toBe(0);
-      expect(result.stdout).not.toContain(`Pattern '${marker}' (project-scoped):`);
-      expect(result.stdout).toContain('already clean');
+    it.each(['5173', 'custom'])('excludes a matching grandparent for %s', target => {
+      const env = {
+        ...mockCleanupEnvironment({ processDirectory: projectDirectory }),
+        MOCK_PATTERN: 'custom',
+        MOCK_PATTERN_PIDS: String(MOCK_PID),
+      };
+      expect(runScriptRaw([target], env)).toContain('1 process(es)');
+      const output = runScriptRaw([target], { ...env, MOCK_GRANDPARENT: String(MOCK_PID) });
+      expect(output).toContain('already clean');
     });
   });
 
