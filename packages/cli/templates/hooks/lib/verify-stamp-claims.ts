@@ -29,7 +29,12 @@ import {
 } from './review-receipt.js';
 import type { GateVerdict, ReviewStamp } from './review-ledger.js';
 import { resolveNamespaceRoot } from './namespace-root.js';
-import { resolveReviewBase, reviewBaseIdentity, reviewFileStat } from './closest-base-ref.js';
+import {
+  resolveReviewBase,
+  reviewBaseIdentity,
+  reviewDeletions,
+  reviewFileStat,
+} from './closest-base-ref.js';
 
 function runGit(projectDirectory: string, args: string[]): string | undefined {
   const result = spawnSync('git', ['-C', projectDirectory, ...args], { encoding: 'utf8' });
@@ -144,16 +149,16 @@ function currentWorkFiles(projectDirectory: string, base?: string) {
   const untracked = runGit(projectDirectory, ['ls-files', '--others', '--exclude-standard', '-z']);
   // A single removal can be reviewed against the base. Overlapping versions still
   // require reconciliation because one packet entry cannot witness both.
-  const removedFiles: string[] = [];
+  const removed = base ? reviewDeletions(projectDirectory, base) : new Set<string>();
+  if (!removed) return { coverageError: 'Git could not enumerate removals. Retry the review' };
   const unavailable = new Set<string>();
   for (const output of [committed, staged, working, untracked]) {
     if (output === undefined)
       return { coverageError: 'Git could not enumerate all changes. Retry the review' };
     for (const path of output.split('\0')) {
       if (!path) continue;
-      if (paths.has(path)) unavailable.add(path);
-      else if (!reviewFileStat(projectDirectory, nodePath.join(projectDirectory, path)))
-        removedFiles.push(path);
+      const absent = !reviewFileStat(projectDirectory, nodePath.join(projectDirectory, path));
+      if (paths.has(path) || removed.has(path) !== absent) unavailable.add(path);
       paths.add(path);
     }
   }
@@ -162,7 +167,7 @@ function currentWorkFiles(projectDirectory: string, base?: string) {
   return {
     implementationFiles: files.filter(file => !exempt.has(file)),
     unavailableFiles: [...unavailable],
-    removedFiles,
+    removedFiles: [...removed],
   };
 }
 

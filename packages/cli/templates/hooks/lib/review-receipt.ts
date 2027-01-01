@@ -322,7 +322,14 @@ export function receiptGateVerdict(claim: StampClaim, receipt?: ReviewReceipt): 
       };
   }
 
+  // A review of a deleted artifact cannot approve its current contents.
   const targets = receipt.targets ?? [];
+  const removed = new Set(
+    receipt.removedTargets?.map(target => resolveTarget(target, claim.projectDirectory)),
+  );
+  const liveTargets = targets.filter(
+    target => !removed.has(resolveTarget(target, claim.projectDirectory)),
+  );
 
   if (claim.phase !== undefined) {
     const requiredKind = reviewKindForPhase(claim.phase);
@@ -370,14 +377,21 @@ export function receiptGateVerdict(claim: StampClaim, receipt?: ReviewReceipt): 
           namesNextStep: true,
         };
     }
-    if (!coversPhase(targets, claim, claim.phase, receipt.excludedTargets))
+    if (
+      !coversPhase(
+        claim.phase === 'implement' ? targets : liveTargets,
+        claim,
+        claim.phase,
+        receipt.excludedTargets,
+      )
+    )
       return {
         ok: false,
         reason: `review ${receipt.reviewId} did not cover the work produced by the "${claim.phase}" phase in ${claim.ticketFolder} — it covered ${targets.join(', ') || 'nothing'}${uncoveredSuffix(claim, targets, receipt.excludedTargets)}`,
       };
   }
 
-  if (claim.artifact !== undefined && !coversArtifact(targets, claim, claim.artifact))
+  if (claim.artifact !== undefined && !coversArtifact(liveTargets, claim, claim.artifact))
     return {
       ok: false,
       reason: `review ${receipt.reviewId} did not review ${claim.ticketFolder}/${claim.artifact}.md — it covered ${targets.join(', ') || 'nothing'}`,

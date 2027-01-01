@@ -163,6 +163,29 @@ export function reviewBaseIdentity(base: BaseResolution): string | undefined {
   return base.state === 'found' ? JSON.stringify([base.ref, base.tip, base.sha]) : undefined;
 }
 
+// Compare the merge base to the working tree once. An ignored copy can survive
+// a Git deletion, and a sparse checkout can omit a file Git still tracks.
+export function reviewDeletions(root: string, base: string, environment?: NodeJS.ProcessEnv) {
+  const result = spawnSync(
+    'git',
+    [
+      '-C',
+      root,
+      'diff',
+      '--relative',
+      '--no-renames',
+      '--diff-filter=D',
+      '--name-only',
+      '-z',
+      base,
+      '--',
+    ],
+    { encoding: 'utf8', env: environment, timeout: 5000 },
+  );
+  if (result.status !== 0 || result.error) return undefined;
+  return new Set(result.stdout.split('\0').filter(Boolean));
+}
+
 // A tracked file can disappear while its old name still resolves to a directory
 // or to a replacement whose spelling differs only by case. Keep symlinks visible
 // so the packet's regular-file check can reject them.

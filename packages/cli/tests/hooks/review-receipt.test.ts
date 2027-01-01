@@ -148,6 +148,18 @@ describe('receiptGateVerdict — stamps that claim independence', () => {
     ).toEqual({ ok: true });
   });
 
+  it('does not count the removal of verify.md as review of the current verification', () => {
+    const file = `.project/tickets/${TICKET}/verify.md`;
+    const receipt = {
+      ...approved,
+      kind: 'quality-review',
+      targets: [`./${file}`],
+      removedTargets: [file],
+    };
+    expect(receiptGateVerdict(claimFor({ phase: 'verify' }), receipt).ok).toBe(false);
+    expect(receiptGateVerdict(claimFor({ artifact: 'verify' }), receipt).ok).toBe(false);
+  });
+
   it('witnesses the five non-specialist exits with a quality-review', () => {
     // These phases have no specialist reviewer, and `review run` only accepts
     // three kinds — so requiring kind === phase made them unsatisfiable by any

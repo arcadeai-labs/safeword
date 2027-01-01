@@ -359,6 +359,28 @@ describe('implement-phase coverage set', () => {
     }
   });
 
+  it.each(['staged', 'committed', 'sparse'])(
+    'refuses a %s change when Git and the working copy disagree about deletion',
+    state => {
+      const file = 'src/feature.ts';
+      if (state === 'sparse') {
+        write(root, file, 'modified in Git');
+        commitAll(root, 'modify tracked file');
+        git(root, 'update-index', '--skip-worktree', file);
+        rmSync(nodePath.join(root, file));
+      } else {
+        write(root, '.git/info/exclude', `${file}\n`);
+        git(root, 'rm', '--cached', file);
+        if (state === 'committed') commitAll(root, 'remove tracked file');
+        write(root, file, 'ignored local copy');
+      }
+      const claim = reviewClaimContext(root, root);
+      expect(claim.implementationFiles).toContain(file);
+      expect(claim.unavailableFiles).toContain(file);
+      expect(() => prepareReviewPacket(root, 'quality-review', [file])).toThrow(/Git.*working/i);
+    },
+  );
+
   it.each(['unstaged', 'staged', 'committed'])(
     'reviews a %s removal with its original bytes',
     state => {

@@ -19,7 +19,12 @@ import {
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
-import { resolveReviewBase, reviewFileStat } from '../../templates/hooks/lib/closest-base-ref.js';
+import {
+  resolveReviewBase,
+  reviewBaseIdentity,
+  reviewDeletions,
+  reviewFileStat,
+} from '../../templates/hooks/lib/closest-base-ref.js';
 import {
   createExecutionPlanDeliveryDefinition,
   hasCanonicalDeliveryContractIdentity,
@@ -72,6 +77,7 @@ const MAX_PACKET_BYTES = 1024 * 1024;
 
 export interface PreparedReviewPacket {
   readonly packet: ReviewPacket;
+  readonly reviewBase?: string;
   readonly excludedTargets: readonly string[];
   readonly sourceRoot: string;
   readonly workspace: string;
@@ -413,7 +419,7 @@ function gitEnvironment(alternateObjects?: string): NodeJS.ProcessEnv {
   };
 }
 
-function gitOutput(args: readonly string[], env: NodeJS.ProcessEnv): Buffer {
+function gitOutput(args: readonly string[], env: NodeJS.ProcessEnv, removal?: string): Buffer {
   const result = spawnSync('git', [...args], {
     env,
     encoding: 'buffer',
@@ -421,6 +427,10 @@ function gitOutput(args: readonly string[], env: NodeJS.ProcessEnv): Buffer {
     maxBuffer: 256 * 1024,
   });
   if (result.status !== 0 || result.error !== undefined || !Buffer.isBuffer(result.stdout)) {
+    if (removal)
+      throw new ReviewPacketError(
+        `Git could not read the removed file at the review base: ${removal}`,
+      );
     throw new ReviewPacketError(
       'Git attributes could not be resolved for an oversized review target',
       'REVIEW_TARGET_ATTRIBUTE_UNAVAILABLE',
@@ -1116,10 +1126,15 @@ function projectedText(root: string, sourceRoot: string, candidate: FileCandidat
 // Only an explicit quality-review target can represent a deletion. Read the raw
 // regular blob from the same merge base the coordinator uses for receipt identity.
 function captureRemoval(root: string, path: string, commit: string): CapturedText {
+  if (reviewFileStat(root, nodePath.join(root, path)))
+    throw new ReviewPacketError(
+      `Git deleted ${path} but a working copy remains. Reconcile the file before review.`,
+    );
   const env = { ...gitEnvironment(), GIT_NO_REPLACE_OBJECTS: '1', GIT_NO_LAZY_FETCH: '1' };
   const entry = gitOutput(
     ['-C', root, '--literal-pathspecs', 'ls-tree', '-l', '-z', commit, '--', path],
     env,
+    path,
   ).toString('utf8');
   const tab = entry.indexOf('\t');
   const [mode, type, oid, size] = entry.slice(0, tab).split(/ +/u, 4);
@@ -1137,7 +1152,7 @@ function captureRemoval(root: string, path: string, commit: string): CapturedTex
       `Review target exceeds the ${MAX_FILE_BYTES}-byte limit: ${path}`,
       'REVIEW_TARGET_TOO_LARGE',
     );
-  const bytes = gitOutput(['-C', root, 'cat-file', 'blob', oid], env);
+  const bytes = gitOutput(['-C', root, 'cat-file', 'blob', oid], env, path);
   if (bytes.length !== Number(size) || bytes.includes(0))
     throw new ReviewPacketError(
       `Review needs the complete removed text file: ${path}`,
@@ -1240,6 +1255,17 @@ function validatePlanEvidence(kind: ReviewKind, files: readonly ReviewPacketFile
     if (nodePath.basename(file.path) === 'impl-plan.md') planningEvidenceRecords(file.content);
 }
 
+// Pin both the deletion list and the job identity to one resolution of the target.
+function qualityReviewBase(root: string) {
+  const environment = gitEnvironment();
+  const base = resolveReviewBase(root, { environment });
+  const identity = reviewBaseIdentity(base);
+  if (base.state !== 'found') return { identity };
+  const removed = reviewDeletions(root, base.sha, environment);
+  if (!removed) throw new ReviewPacketError('Git could not enumerate removals. Retry the review');
+  return { identity, removed, commit: base.sha };
+}
+
 // Keep validation, generated classification, and packet capture in one atomic preflight.
 // eslint-disable-next-line complexity -- A partial packet must never escape this boundary.
 function prepareReviewPacketUnsafe(
@@ -1251,6 +1277,7 @@ function prepareReviewPacketUnsafe(
 ): PreparedReviewPacket {
   const executionAttestation = checkedExecutionAttestation(kind, execution);
   const canonicalRoot = realpathSync(cwd);
+  const base = kind === 'quality-review' ? qualityReviewBase(canonicalRoot) : undefined;
   const workspace = mkdtempSync(nodePath.join(tmpdir(), 'safeword-review-'));
   const tracked: CapturedFile[] = [];
   const oversized: FileCandidate[] = [];
@@ -1265,7 +1292,6 @@ function prepareReviewPacketUnsafe(
   let deliveryDefinition: ExecutionPlanDeliveryDefinition | undefined;
   try {
     let packetBytes = 0;
-    let removalBase: string | undefined;
     const captureTarget = (
       sourceRoot: string,
       source: string,
@@ -1273,52 +1299,47 @@ function prepareReviewPacketUnsafe(
       index: number,
       allowGenerated: boolean,
     ): CapturedText | undefined => {
-      const allowRemoval = allowGenerated && kind === 'quality-review';
-      const stats = allowRemoval
-        ? reviewFileStat(sourceRoot, source)
-        : lstatSync(source, { throwIfNoEntry: false });
-      if (stats) {
-        if (escapes(sourceRoot, realpathSync(source))) {
-          throw new ReviewPacketError(
-            `Review target escapes the project: ${relative}`,
-            'REVIEW_TARGET_OUTSIDE_PROJECT',
-          );
-        }
-        if (!stats.isFile()) {
-          throw new ReviewPacketError(
-            `Review target is not a regular file: ${relative}`,
-            'REVIEW_TARGET_NOT_REGULAR',
-          );
-        }
-        const candidate: FileCandidate = {
-          index,
-          source,
-          relative: toReviewPath(relative),
-          device: stats.dev,
-          inode: stats.ino,
-          size: stats.size,
-        };
-        const policy = capturePolicy(canonicalRoot, kind, candidate, allowGenerated);
-        if (policy === 'deferred') {
-          oversized.push(candidate);
-          return;
-        }
-        // Hard links remain regular contained files; capture copies exact bytes.
-        return captureText(
-          canonicalRoot,
-          sourceRoot,
-          candidate,
-          policy,
-          MAX_PACKET_BYTES - packetBytes,
+      const path = toReviewPath(relative);
+      if (allowGenerated && base?.removed?.has(path))
+        return captureRemoval(canonicalRoot, path, base.commit);
+      const stats = lstatSync(source, { throwIfNoEntry: false });
+      if (!stats)
+        throw new ReviewPacketError(
+          `Missing review file: ${path}. Only confirmed Git deletions can be reviewed without a working copy. Check that every other target and context file exists and is readable.`,
+        );
+      if (escapes(sourceRoot, realpathSync(source))) {
+        throw new ReviewPacketError(
+          `Review target escapes the project: ${relative}`,
+          'REVIEW_TARGET_OUTSIDE_PROJECT',
         );
       }
-      if (!allowRemoval) throw new Error('Missing source');
-      if (!removalBase) {
-        const base = resolveReviewBase(canonicalRoot, { environment: gitEnvironment() });
-        if (base.state !== 'found') throw new Error('Missing source');
-        removalBase = base.sha;
+      if (!stats.isFile()) {
+        throw new ReviewPacketError(
+          `Review target is not a regular file: ${relative}`,
+          'REVIEW_TARGET_NOT_REGULAR',
+        );
       }
-      return captureRemoval(canonicalRoot, toReviewPath(relative), removalBase);
+      const candidate: FileCandidate = {
+        index,
+        source,
+        relative: path,
+        device: stats.dev,
+        inode: stats.ino,
+        size: stats.size,
+      };
+      const policy = capturePolicy(canonicalRoot, kind, candidate, allowGenerated);
+      if (policy === 'deferred') {
+        oversized.push(candidate);
+        return;
+      }
+      // Hard links remain regular contained files; capture copies exact bytes.
+      return captureText(
+        canonicalRoot,
+        sourceRoot,
+        candidate,
+        policy,
+        MAX_PACKET_BYTES - packetBytes,
+      );
     };
     const captureFiles = (
       files: readonly string[],
@@ -1503,6 +1524,7 @@ function prepareReviewPacketUnsafe(
   }
   return {
     packet,
+    reviewBase: base?.identity,
     excludedTargets,
     sourceRoot: canonicalRoot,
     workspace,

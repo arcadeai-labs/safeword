@@ -18,10 +18,6 @@ import {
 import { homedir } from 'node:os';
 import nodePath from 'node:path';
 
-import {
-  resolveReviewBase,
-  reviewBaseIdentity,
-} from '../../templates/hooks/lib/closest-base-ref.js';
 import { isTestFile } from '../../templates/hooks/lib/project-directory.js';
 import { reviewGateAppliesToPhase } from '../../templates/hooks/lib/review-ledger.js';
 import { appendWorkLogEntry } from '../../templates/hooks/lib/work-log-stamp.js';
@@ -58,7 +54,12 @@ import {
   recordedRows,
   reviewedLedgerCandidates,
 } from './ledger-progress.js';
-import { type PlanningContractUse, prepareReviewPacket, toReviewPath } from './packet.js';
+import {
+  type PlanningContractUse,
+  type PreparedReviewPacket,
+  prepareReviewPacket,
+  toReviewPath,
+} from './packet.js';
 import {
   createPlanningReviewIdentity,
   generalReviewTicketIdentities,
@@ -383,7 +384,7 @@ function beforeScenarioProgress(packet: ReviewPacket, progress?: ProgressPoint):
 // base. Planning has its own identity and proceeds without a Git comparison.
 function bindReviewBase(
   cwd: string,
-  packet: ReviewPacket,
+  { packet, reviewBase }: PreparedReviewPacket,
   hashes: ReturnType<typeof reviewHashes>,
 ) {
   const tickets = resolveTicketsDirectory(cwd) + nodePath.sep;
@@ -391,7 +392,7 @@ function bindReviewBase(
     packet.kind === 'quality-review' &&
     !packet.planning_context &&
     packet.logical_files.some(file => !nodePath.resolve(cwd, file.path).startsWith(tickets));
-  const base = implementation ? reviewBaseIdentity(resolveReviewBase(cwd)) : undefined;
+  const base = implementation ? reviewBase : undefined;
   if (base) hashes.add(`base\0${base}\0`);
   return base;
 }
@@ -437,7 +438,7 @@ function reviewIdentity(
     const domain = representationDomain(prepared.packet);
     const hashes = reviewHashes(packet, domain);
     hashes.add(domain);
-    const reviewBase = bindReviewBase(cwd, packet, hashes);
+    const reviewBase = bindReviewBase(cwd, prepared, hashes);
     hashes.add(`kind\0${kind}\0`);
     hashes.add(planningIdentityFingerprint(planningIdentity));
     if (execution !== undefined) hashes.add(`execution\0${JSON.stringify(execution)}\0`);
