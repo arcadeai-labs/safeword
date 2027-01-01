@@ -383,6 +383,7 @@ if (!verdict.ok) {
   if (phaseSkip) {
     fail(
       `Skip requested for ${label} (${skipReason}). ${verdict.reason}. ` +
+        'If your project excludes this review, advance without a stamp. Otherwise use these commands.\n' +
         phaseReviewInstructions(claim.phase),
     );
   }

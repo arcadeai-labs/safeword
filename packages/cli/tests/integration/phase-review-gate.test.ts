@@ -60,11 +60,12 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
     newPhase: string,
     extraEnvironment: Record<string, string> = {},
   ): HookResult {
-    return runTicketWrite(ticketBody(newPhase), extraEnvironment);
+    return runGate('Write', { content: ticketBody(newPhase) }, extraEnvironment);
   }
 
-  function runTicketWrite(
-    content: string,
+  function runGate(
+    toolName: 'Write' | 'Edit' | 'MultiEdit',
+    fields: Record<string, unknown>,
     extraEnvironment: Record<string, string> = {},
   ): HookResult {
     const childEnvironment: NodeJS.ProcessEnv = {
@@ -75,8 +76,8 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
     };
     const result = spawnSync('bun', [GATE_PATH], {
       input: JSON.stringify({
-        tool_name: 'Write',
-        tool_input: { file_path: ticketFile, content },
+        tool_name: toolName,
+        tool_input: { file_path: ticketFile, ...fields },
       }),
       encoding: 'utf8',
       env: childEnvironment,
@@ -89,25 +90,11 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
     toPhase: string,
     extraEnvironment: Record<string, string> = {},
   ): HookResult {
-    const childEnvironment: NodeJS.ProcessEnv = {
-      ...process.env,
-      CLAUDE_PROJECT_DIR: projectRoot,
-      CLAUDE_PLUGIN_ROOT: pluginRoot,
-      ...extraEnvironment,
-    };
-    const result = spawnSync('bun', [GATE_PATH], {
-      input: JSON.stringify({
-        tool_name: 'Edit',
-        tool_input: {
-          file_path: ticketFile,
-          old_string: `phase: ${fromPhase}`,
-          new_string: `phase: ${toPhase}`,
-        },
-      }),
-      encoding: 'utf8',
-      env: childEnvironment,
-    });
-    return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
+    return runGate(
+      'Edit',
+      { old_string: `phase: ${fromPhase}`, new_string: `phase: ${toPhase}` },
+      extraEnvironment,
+    );
   }
 
   function stampPhase(phase: string): void {
@@ -289,6 +276,16 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
       writeConfig([phase]);
       expectHookDeny(runGateWrite(pastScenarios), 'phase: scenario-gate');
       expectHookDeny(runGateEdit('define-behavior', pastScenarios), 'phase: scenario-gate');
+      const batch = runGate('MultiEdit', {
+        edits: [
+          { old_string: 'phase: define-behavior', new_string: 'phase: plan-implementation' },
+          {
+            old_string: 'status: in_progress',
+            new_string: 'status: in_progress\nphase_skips:\n  - scenario-gate: checked on the PR',
+          },
+        ],
+      });
+      expectHookDeny(batch, 'phase: scenario-gate');
       expectHookAllow(runGateWrite('scenario-gate'));
     },
   );
@@ -316,7 +313,7 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
   it('prevents a feature from skipping review while changing its type', () => {
     writeConfig(['scenario-gate']);
     const task = ticketBody(pastScenarios).replace('type: feature', 'type: task');
-    expectHookDeny(runTicketWrite(task), 'phase: scenario-gate');
+    expectHookDeny(runGate('Write', { content: task }), 'phase: scenario-gate');
   });
 
   it('lets a legacy feature return to intake to start the required reviews', () => {

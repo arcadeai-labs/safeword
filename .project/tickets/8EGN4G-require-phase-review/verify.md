@@ -9,7 +9,8 @@ A later regression test reproduced a missing recovery instruction before that wa
 with only scenario review enabled. The installed hook now stops Write, Edit and MultiEdit
 at scenario review. Converting a task into a feature can restart at intake. The new
 feature must then pass its intake review. All ten new cases passed in a standalone
-harness while the local Vitest runner was busy. All 34 phase-provenance scenarios
+harness while the local Vitest runner was busy. A separate check confirmed that
+the command explains how to proceed when review is disabled. All 34 phase-provenance scenarios
 passed with review disabled.
 See the PR for the current Vitest and independent review results.
 

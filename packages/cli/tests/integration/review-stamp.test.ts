@@ -337,6 +337,16 @@ describe('NMSD94 stamp-earning step (write-review-stamp.ts)', () => {
     expect(readLog()).toBe(before);
   });
 
+  it('explains how to advance when the project excludes a phase review', () => {
+    writeFileSync(nodePath.join(projectRoot, '.safeword', 'config.json'), '{"reviewGate":false}');
+    const before = readLog();
+    const result = runStamp('--phase', 'verify', '--skip', 'project exemption');
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain('advance without a stamp');
+    expect(readLog()).toBe(before);
+    expectHookAllow(runGate());
+  });
+
   it('records an optional artifact skip without clearing a required phase', () => {
     const stamp = runStamp('spec', '--skip', 'trivial boilerplate spec');
     expect(stamp.status).toBe(0);
