@@ -1043,6 +1043,7 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/lib/project-directory.ts': { template: 'hooks/lib/project-directory.ts' },
     '.safeword/hooks/lib/child-exit.ts': { template: 'hooks/lib/child-exit.ts' },
     '.safeword/hooks/lib/behavior-contract.ts': { template: 'hooks/lib/behavior-contract.ts' },
+    '.safeword/hooks/lib/redact-secrets.ts': { template: 'hooks/lib/redact-secrets.ts' },
     '.safeword/hooks/lib/self-report.ts': { template: 'hooks/lib/self-report.ts' },
     '.safeword/hooks/lib/skill-invocation-log.ts': {
       template: 'hooks/lib/skill-invocation-log.ts',
