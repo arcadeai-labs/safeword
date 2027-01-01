@@ -149,7 +149,7 @@ function currentWorkFiles(projectDirectory: string, base?: string) {
   const untracked = runGit(projectDirectory, ['ls-files', '--others', '--exclude-standard', '-z']);
   // A single removal can be reviewed against the base. Overlapping versions still
   // require reconciliation because one packet entry cannot witness both.
-  const removed = base ? reviewDeletions(projectDirectory, base) : new Set<string>();
+  const removed = base ? reviewDeletions(projectDirectory, base, 'worktree') : new Set<string>();
   if (!removed) return { coverageError: 'Git could not enumerate removals. Retry the review' };
   const unavailable = new Set<string>();
   for (const output of [committed, staged, working, untracked]) {

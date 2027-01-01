@@ -1123,6 +1123,18 @@ function projectedText(root: string, sourceRoot: string, candidate: FileCandidat
   };
 }
 
+// A missing ordinary index entry (H) is an unstaged deletion. Sparse (S) and
+// unmerged (M) entries cannot prove that. Match the exact path, not its children.
+function unstagedRemoval(root: string, path: string): boolean {
+  if (reviewFileStat(root, nodePath.join(root, path))) return false;
+  const entries = gitOutput(
+    ['-C', root, '--literal-pathspecs', 'ls-files', '-t', '-z', '--', path],
+    gitEnvironment(),
+    path,
+  );
+  return entries.toString('utf8') === `H ${path}\0`;
+}
+
 // Only an explicit quality-review target can represent a deletion. Read the raw
 // regular blob from the same merge base the coordinator uses for receipt identity.
 function captureRemoval(root: string, path: string, commit: string): CapturedText {
@@ -1271,7 +1283,7 @@ function qualityReviewBase(root: string, paths: readonly string[]) {
   const base = resolveReviewBase(root, { environment });
   const identity = reviewBaseIdentity(base);
   if (base.state !== 'found') return { identity };
-  const removed = reviewDeletions(root, base.sha, environment);
+  const removed = reviewDeletions(root, base.sha, 'index', environment);
   if (!removed) throw new ReviewPacketError('Git could not enumerate removals. Retry the review');
   return { identity, removed, commit: base.sha };
 }
@@ -1310,7 +1322,11 @@ function prepareReviewPacketUnsafe(
       allowGenerated: boolean,
     ): CapturedText | undefined => {
       const path = toReviewPath(relative);
-      if (allowGenerated && base?.removed?.has(path))
+      if (
+        allowGenerated &&
+        base?.commit &&
+        (base.removed.has(path) || unstagedRemoval(canonicalRoot, path))
+      )
         return captureRemoval(canonicalRoot, path, base.commit);
       const stats = lstatSync(source, { throwIfNoEntry: false });
       if (!stats)

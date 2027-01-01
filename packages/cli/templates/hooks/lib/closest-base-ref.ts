@@ -163,15 +163,21 @@ export function reviewBaseIdentity(base: BaseResolution): string | undefined {
   return base.state === 'found' ? JSON.stringify([base.ref, base.tip, base.sha]) : undefined;
 }
 
-// diff-index can identify deletions from metadata without reading dirty files
-// through repository clean filters. An ignored local copy may still exist.
-export function reviewDeletions(root: string, base: string, environment?: NodeJS.ProcessEnv) {
+// Packet capture must stay on the index. Comparing dirty files against the
+// working tree can run a repository's clean filters even with --name-only.
+export function reviewDeletions(
+  root: string,
+  base: string,
+  view: 'index' | 'worktree',
+  environment?: NodeJS.ProcessEnv,
+) {
   const result = spawnSync(
     'git',
     [
       '-C',
       root,
       'diff-index',
+      ...(view === 'index' ? ['--cached'] : []),
       '--relative',
       '--no-renames',
       '--diff-filter=D',

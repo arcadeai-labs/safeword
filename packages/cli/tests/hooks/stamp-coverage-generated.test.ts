@@ -427,13 +427,19 @@ describe('implement-phase coverage set', () => {
     },
   );
 
-  it.each(['src/Feature.ts', 'src/feature.ts/index.ts', 'src'])(
-    'keeps the removed text distinct when a move reuses the path as %s',
-    moved => {
+  it.each([
+    ['committed', 'src/Feature.ts'],
+    ['committed', 'src/feature.ts/index.ts'],
+    ['committed', 'src'],
+    ['unstaged', 'src/feature.ts/index.ts'],
+  ])(
+    'keeps the removed text distinct when a %s move reuses the original path as %s',
+    (state, moved) => {
       const original = 'src/feature.ts';
-      git(root, 'rm', original);
+      if (state === 'committed') git(root, 'rm', original);
+      else rmSync(nodePath.join(root, original));
       write(root, moved, 'export const a = 2;\n');
-      commitAll(root, 'replace file');
+      if (state === 'committed') commitAll(root, 'replace file');
       const review = prepareReviewPacket(root, 'quality-review', [moved, original]);
       try {
         expect(review.packet.logical_files).toMatchObject([
