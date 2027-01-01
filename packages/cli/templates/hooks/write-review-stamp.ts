@@ -17,7 +17,7 @@
 // Usage:
 //   bun write-review-stamp.ts [--ticket <folder>] <artifact>       # stamp <artifact>.md as reviewed
 //   bun write-review-stamp.ts [--ticket <folder>] --phase <phase>  # stamp a phase exit as reviewed
-// Add `--skip "<reason>"` to either form to log a deliberate skip instead of a
+// Add `--skip "<reason>"` to the artifact form to log a deliberate skip instead of a
 // review. Skip is an explicit flag (issue #629): free text after the artifact or
 // phase is rejected, never silently reclassified as a skip — a pass carries no
 // annotation here; narrative context belongs in the ticket work log.
@@ -40,6 +40,7 @@ import { readReviewReceipt } from './lib/read-receipt.ts';
 import {
   claimsCoordinatorVerdict,
   receiptGateVerdict,
+  phaseReviewInstructions,
   type StampClaim,
 } from './lib/review-receipt.ts';
 import { reviewClaimContext } from './lib/verify-stamp-claims.ts';
@@ -68,7 +69,7 @@ Options:
   --reviewer-agent <agent>  Record claude, codex, cursor, opencode, or antigravity as reviewer
   --independence <level>    Record cross-agent, reduced, degraded, or none
   --review-id <id>          Verify and record a coordinator review receipt
-  --skip <reason>           Record a deliberate skip instead of a review
+  --skip <reason>           Record an optional artifact skip. Required phase reviews cannot be waived.
   -h, --help                Show this help message
 
 The artifact defaults to spec. A review pass takes no trailing free text.
@@ -323,7 +324,7 @@ const isPhase = positional[0] === '--phase';
 const trailing = positional.slice(isPhase ? 2 : 1);
 if (trailing.length > 0) {
   fail(
-    `unexpected trailing arguments: "${trailing.join(' ')}" — a pass takes no free text (notes belong in the ticket work log); to log a deliberate skip, pass --skip "<reason>" (quote a multi-word reason as one argument)`,
+    `unexpected trailing arguments: "${trailing.join(' ')}" — a pass takes no free text (notes belong in the ticket work log); to skip an optional artifact only, pass --skip "<reason>" (quote a multi-word reason as one argument)`,
   );
 }
 
@@ -367,17 +368,23 @@ const logDirectory = nodePath.join(resolveNamespaceRoot(projectDirectory));
 const logFile = nodePath.join(logDirectory, 'skill-invocations.log');
 const { scope, label, claim } = resolveScope(resolveTicketFolder());
 
-if (reviewId !== undefined) {
-  const receipt = readReviewReceipt(reviewId, projectDirectory);
-  if (receipt === undefined)
+// A waiver request cannot borrow authority from a supplied review ID.
+const phaseSkip = claim.phase !== undefined && skipReason !== undefined;
+const receipt =
+  reviewId !== undefined && !phaseSkip ? readReviewReceipt(reviewId, projectDirectory) : undefined;
+if (reviewId !== undefined && !phaseSkip && receipt === undefined)
+  fail(
+    `could not verify review ${reviewId} — no Safeword CLI could report its status, so the stamp's independence claim has no witness`,
+  );
+const verdict = receiptGateVerdict(claim, receipt);
+if (!verdict.ok) {
+  if (phaseSkip) {
     fail(
-      `could not verify review ${reviewId} — no Safeword CLI could report its status, so the stamp's independence claim has no witness`,
+      `Skip requested for ${label} (${skipReason}). ${verdict.reason}. ` +
+        phaseReviewInstructions(claim.phase),
     );
-  const receiptVerdict = receiptGateVerdict(claim, receipt);
-  if (!receiptVerdict.ok) fail(receiptVerdict.reason);
-} else {
-  const receiptVerdict = receiptGateVerdict(claim);
-  if (!receiptVerdict.ok) fail(receiptVerdict.reason);
+  }
+  fail(verdict.reason);
 }
 
 mkdirSync(logDirectory, { recursive: true });

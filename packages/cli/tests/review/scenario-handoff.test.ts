@@ -1547,7 +1547,7 @@ it('preserves the scenario review gate opt-out', () => {
   expectHookAllow(runScenarioPhaseGate(root, ticket));
 });
 
-it('preserves an explicit skip of the scenario and general reviews', () => {
+it('refuses historical skips of the scenario and general reviews', () => {
   const created = mkdtempSync(join(tmpdir(), 'safeword-acceptance-skip-'));
   const root = realpathSync(created);
   roots.push(root);
@@ -1557,7 +1557,7 @@ it('preserves an explicit skip of the scenario and general reviews', () => {
     'now review:AAA111-first:phase@scenario-gate skip: approved exception for this fixture\n' +
       'now review:AAA111-first:phase@define-behavior skip: approved exception for this fixture\n',
   );
-  expectHookAllow(runScenarioPhaseGate(root, ticket));
+  expectHookDeny(runScenarioPhaseGate(root, ticket), 'no independent review stamp');
 });
 
 it('blocks planning when the accepted ticket changes', async () => {

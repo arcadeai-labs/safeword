@@ -2,12 +2,19 @@
  * Integration test for the NMSD94 Tier 2 phase-advance gate, wired into the real
  * pre-tool-quality hook. A ticket.md edit that changes `phase:` is blocked until
  * an independent phase-exit review stamp exists for the phase being left — across
- * both Write and Edit, default-off, with a skip valve and the end-to-end loop via
+ * both Write and Edit, including old skips and the end-to-end loop via
  * write-review-stamp --phase.
  */
 
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
@@ -96,9 +103,8 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
     return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
   }
 
-  function stampPhase(phase: string, skipReason?: string): void {
-    const skip = skipReason === undefined ? [] : ['--skip', skipReason];
-    spawnSync('bun', [STAMP_PATH, '--phase', phase, ...skip], {
+  function stampPhase(phase: string): void {
+    spawnSync('bun', [STAMP_PATH, '--phase', phase], {
       cwd: projectRoot,
       encoding: 'utf8',
       env: { ...process.env, CLAUDE_PROJECT_DIR: projectRoot, CLAUDE_SESSION_ID: 'sess-1' },
@@ -640,11 +646,21 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
     expectHookDeny(runGateWrite('plan-implementation'), 'no independent review stamp');
   });
 
-  it('a skip stamp clears the phase gate', () => {
+  it('refuses a logged skip and still requires acceptance after a real review', () => {
     writeFileSync(ticketFile, ticketBody('scenario-gate'));
-    stampPhase('scenario-gate', 'docs-only phase');
-    stampPhase('define-behavior', 'docs-only phase');
+    const log = nodePath.join(projectRoot, '.safeword-project', 'skill-invocations.log');
+    const skip = 'now sess-1 review:ABC123:phase@scenario-gate skip: reviewer unavailable\n';
+    appendFileSync(log, skip);
+    const blocked = runGateWrite('plan-implementation');
+    expectHookDeny(blocked, 'no independent review stamp');
+    expectHookDeny(blocked, 'test-definitions.md');
+    expectHookDeny(blocked, 'write-review-stamp');
+    stampVerifiedPhase('scenario-gate');
+    appendFileSync(log, skip);
+    expectHookDeny(runGateEdit('scenario-gate', 'plan-implementation'), 'Scenario acceptance');
+    recordChatApproval();
     expectHookAllow(runGateWrite('plan-implementation'));
+    expect(readFileSync(log, 'utf8')).toContain(skip);
   });
 
   it.each(['implement', 'verify'])('reopens a closed ticket to %s without a done review', phase => {
@@ -659,6 +675,10 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
   it('still reviews the next phase exit after a ticket is reopened', () => {
     writeFileSync(ticketFile, ticketBody('implement').replace('type: feature', 'type: task'));
 
+    appendFileSync(
+      nodePath.join(projectRoot, '.safeword-project', 'skill-invocations.log'),
+      'now old-session review:ABC123:phase@implement skip: previously approved\n',
+    );
     expectHookDeny(runGateEdit('implement', 'verify'), 'Phase "implement" has no independent');
   });
 

@@ -48,8 +48,6 @@ import {
 import {
   detectPhaseAdvance,
   gatePhaseAdvance,
-  isSatisfyingCoordinatorReviewStamp,
-  isSatisfyingSkipStamp,
   reviewGateAppliesToPhase,
   parseReviewStamps,
   type ReviewStamp,
@@ -80,7 +78,7 @@ import {
   resolveProjectDirectory,
   resolveToolProjectDirectory,
 } from './lib/project-directory.ts';
-import { reviewKindForPhase } from './lib/review-receipt.ts';
+import { phaseReviewInstructions } from './lib/review-receipt.ts';
 import { checkStamps } from './lib/verify-stamp-claims.ts';
 import { evaluateTicketWrite, movesBack } from './lib/phase-provenance.ts';
 import { claudeScenarioEvent } from './lib/scenario-handoff.ts';
@@ -1240,22 +1238,16 @@ if (isCanonicalTicketEdit) {
           ? `Phase "${exitedPhase}" has no independent review stamp — advancing is blocked until a fork review of the phase is logged.`
           : `Phase "${exitedPhase}" has no independent review stamp that still counts: ${newestRejection}.`,
         [
-          rejectionNamesNextStep
-            ? undefined
-            : `Run safeword review run ${reviewKindForPhase(exitedPhase)} on ${leavingReview ? 'the saved feature and test-definitions.md ledger with the scenario context' : 'the phase output'}, then record it with \`safeword project runtime write-review-stamp -- --review-id <review_id> --independence <independence> --author-agent <author_agent> --reviewer-agent <actual_reviewer> --phase ${exitedPhase}\`, taking the values from the review result.`,
+          rejectionNamesNextStep ? undefined : phaseReviewInstructions(exitedPhase),
           `Stamps were read from ${reviewStampLog()}.`,
         ]
           .filter(Boolean)
           .join(' '),
       );
     }
-    const satisfying = stamps.findLast(
-      item => isSatisfyingCoordinatorReviewStamp(scope, item) || isSatisfyingSkipStamp(scope, item),
-    );
     if (
       leavingReview &&
       !['cursor', 'opencode', 'antigravity'].includes(process.env.SAFEWORD_AGENT_RUNTIME ?? '') &&
-      !satisfying?.skipReason &&
       claudeScenarioEvent({
         cwd: projectDirectory,
         hook_event_name: 'ScenarioAcceptanceCheck',

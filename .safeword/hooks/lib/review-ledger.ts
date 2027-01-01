@@ -17,7 +17,7 @@ export interface ReviewStamp {
    * stale-after-edit false-allows).
    */
   scope: string;
-  /** Present → a skip (must be non-empty to satisfy the gate); absent → a real review. */
+  /** Historical phase skips remain readable. Only optional checks can accept a reason. */
   skipReason?: string;
   /** The reviewing model, recorded by the orchestrator that assigned it (ticket MR5M3A). Absent on pre-MR5M3A stamps. */
   model?: string;
@@ -64,7 +64,7 @@ export type GateVerdict =
 /** Levels that assert a coordinator ran and returned a verdict. */
 const COORDINATOR_CLAIMS = new Set(['cross-agent', 'reduced', 'degraded']);
 
-/** A stamp satisfies a gate when it's a real review, or a skip with a non-empty reason. */
+/** An asset stamp satisfies its gate when it's a real review, or a skip with a non-empty reason. */
 function isSatisfyingStamp(stamp: ReviewStamp): boolean {
   const ordinarilySatisfying =
     stamp.skipReason === undefined || isValidSkipReason(stamp.skipReason);
@@ -105,17 +105,16 @@ export function isSatisfyingSkipStamp(id: string, stamp: ReviewStamp): boolean {
   );
 }
 
-/** Phase exits require a cited coordinator review; only an explicit skip may bypass it. */
+/** A reason records intent. Only a cited coordinator review can satisfy a required exit. */
 function hasSatisfyingPhaseStamp(id: string, stamps: readonly ReviewStamp[]): boolean {
   return stamps.some(
     stamp =>
-      isSatisfyingSkipStamp(id, stamp) ||
-      (isSatisfyingCoordinatorReviewStamp(id, stamp) &&
-        (!id.endsWith(':phase@intake') ||
-          (stamp.independence === 'cross-agent' &&
-            stamp.author !== undefined &&
-            stamp.reviewer !== undefined &&
-            stamp.author !== stamp.reviewer))),
+      isSatisfyingCoordinatorReviewStamp(id, stamp) &&
+      (!id.endsWith(':phase@intake') ||
+        (stamp.independence === 'cross-agent' &&
+          stamp.author !== undefined &&
+          stamp.reviewer !== undefined &&
+          stamp.author !== stamp.reviewer)),
   );
 }
 
@@ -143,7 +142,7 @@ export function gatePhaseAdvance(phase: string, stamps: readonly ReviewStamp[]):
   if (hasSatisfyingPhaseStamp(phase, stamps)) return { ok: true };
   return {
     ok: false,
-    reason: `phase "${phase}" has no independent review stamp — run the phase-exit review (or log a skip with a reason) before advancing`,
+    reason: `phase "${phase}" has no independent review stamp — run the phase-exit review before advancing`,
   };
 }
 
@@ -153,11 +152,8 @@ export function gatePhaseAdvance(phase: string, stamps: readonly ReviewStamp[]):
 // space-free reviewScope() key. The line is `<timestamp> <session> <entry>`, so
 // the review token is matched at line end.
 //
-// Trust boundary: a stamp is only as trustworthy as the log file's integrity —
-// a crafted `review:<scope>` line satisfies this gate. That's by design: Tier 1
-// is the cheap, gameable floor; the ungameable check is Tier 2 (independent
-// fork review). The content-hash binding in <scope> at least defeats accidental
-// stale-after-edit passes, not deliberate spoofing.
+// A log entry records a claim. Required phase exits also check the cited
+// review against the current work before accepting the stamp.
 const REVIEW_LINE =
   /(?:^|\s)review:(\S+)(?:\s+model:(\S+))?(?:\s+author:(claude|codex|cursor|opencode|antigravity))?(?:\s+reviewer:(claude|codex|cursor|opencode|antigravity))?(?:\s+independence:(cross-agent|reduced|degraded|none))?(?:\s+review-id:(\S+))?(?:\s+skip:(.+))?$/;
 

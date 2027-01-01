@@ -130,7 +130,7 @@ To disable a specific hook, remove the safeword hook entry from that agent's con
 
 Independent-review requirements on top of the always-on gates.
 
-Work moves through phases — `intake`, `define-behavior`, `scenario-gate`, `plan-implementation`, `plan-execution`, `implement`, `verify`, `done` — and a phase change is an edit to `phase:` in the ticket's `ticket.md`. The phase-exit review gate reads that edit before it lands and blocks it until the phase you are leaving carries an independent review stamp (written after a fresh-context review run via `safeword review run`), or an explicitly logged skip reason. Two moves need no review: reopening a closed ticket by moving it out of `done`, and moving a feature back to an earlier phase, for example when its scenarios turn out to be wrong. Each step forward still needs one.
+Work moves through phases — `intake`, `define-behavior`, `scenario-gate`, `plan-implementation`, `plan-execution`, `implement`, `verify`, `done` — and a phase change is an edit to `phase:` in the ticket's `ticket.md`. The phase-exit review gate reads that edit before it lands and blocks it until the phase you are leaving carries a current review stamp from `safeword review run`. A logged reason cannot waive a required review. Existing skip entries remain in the history. Two moves need no review: reopening a closed ticket by moving it out of `done`, and moving a feature back to an earlier phase, for example when its scenarios turn out to be wrong. Each step forward still needs one.
 
 **This gate is on at every exit by default**, including on a fresh install with no `reviewGate` key. Choose which exits it guards:
 
@@ -238,11 +238,11 @@ Planning fallback does not wait for an independent attempt: when no independent
 route can run, the same-agent route runs, and when no route completes the sealed
 packet continues on the host. That fallback records the actual reviewer and
 reduced independence. This receipt does not grant human
-design approval, merge authority or downstream completion. Two steps still wait
-for a different agent: leaving `intake` with a Product Plan and, on Claude Code
-and Codex, approving scenarios. There the result returns the command to run the
-review again. Without a different agent, log a skip reason or leave those exits
-out of `reviewGate`. Codex Cloud and
+design approval, merge authority or downstream completion. Every required `intake`
+review needs a different agent, including for a task that has only `ticket.md`.
+Claude Code and Codex also require a different agent for scenario approval.
+In those cases, Safeword returns the command to run the review again. If the reviewer is unavailable, restore access or configure another
+independent reviewer and retry. Codex Cloud and
 OpenCode Desktop remain advisory surfaces.
 
 New planning verdicts carry a versioned evidence-record collection; plans

@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import {
   hashArtifact,
@@ -131,6 +131,41 @@ describe('NMSD94 stamp-earning step (write-review-stamp.ts)', () => {
     return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
   }
 
+  function approvedVerifyArguments(directory: string): string[] {
+    const plugin = mkdtempSync(nodePath.join(tmpdir(), 'review-plugin-'));
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+      rmSync(plugin, { recursive: true, force: true });
+    });
+    const cli = nodePath.join(plugin, 'cli.js');
+    const reviewId = 'b3f1c2d4-0000-4000-8000-000000000003';
+    const target = nodePath.join(directory, 'verify.md');
+    writeFileSync(target, '# Verification\n');
+    const data = {
+      review_id: reviewId,
+      status: 'approved',
+      review_kind: 'quality-review',
+      review_targets: [`.safeword-project/tickets/${nodePath.basename(directory)}/verify.md`],
+      independence: 'cross-agent',
+      author_agent: 'claude',
+      actual_reviewer: 'codex',
+    };
+    writeFileSync(cli, `console.log(JSON.stringify(${JSON.stringify({ data })}));\n`);
+    vi.stubEnv('SAFEWORD_PLUGIN_CLI', cli);
+    return [
+      '--author-agent',
+      data.author_agent,
+      '--reviewer-agent',
+      data.actual_reviewer,
+      '--independence',
+      data.independence,
+      '--review-id',
+      reviewId,
+      '--phase',
+      'verify',
+    ];
+  }
+
   function runGate(targetTicketDirectory: string = ticketDirectory): HookResult {
     const ticketFile = nodePath.join(targetTicketDirectory, 'ticket.md');
     const prior = readFileSync(ticketFile, 'utf8');
@@ -206,7 +241,7 @@ describe('NMSD94 stamp-earning step (write-review-stamp.ts)', () => {
   it('earns a stamp the gate accepts: deny → stamp phase → allow', () => {
     expectHookDeny(runGate(), 'no independent review stamp');
 
-    const stamp = runStamp('--phase', 'verify', '--skip', 'trivial task');
+    const stamp = runStamp(...approvedVerifyArguments(ticketDirectory));
     expect(stamp.status).toBe(0);
     expect(stamp.stdout).toContain('✓');
 
@@ -235,7 +270,7 @@ describe('NMSD94 stamp-earning step (write-review-stamp.ts)', () => {
     // shell sits in the worktree.
     const result = spawnSync(
       'bun',
-      [STAMP_PATH, '--ticket', 'WT0001', '--phase', 'verify', '--skip', 'worktree task'],
+      [STAMP_PATH, '--ticket', 'WT0001', ...approvedVerifyArguments(worktreeTicket)],
       {
         cwd: worktree,
         encoding: 'utf8',
@@ -275,11 +310,38 @@ describe('NMSD94 stamp-earning step (write-review-stamp.ts)', () => {
     expect(readLog()).toContain(`review:${reviewScope(TICKET_ID, 'spec', hashArtifact(SPEC))}`);
   });
 
-  it('a --skip stamp clears the gate and records its reason', () => {
-    const stamp = runStamp('--phase', 'verify', '--skip', 'trivial boilerplate spec');
+  it('refuses a phase waiver without recording an approval or a reusable skip', () => {
+    const before = readLog();
+    const result = runStamp('--phase', 'scenario-gate', '--skip', 'reviewer offline');
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain('reviewer offline');
+    expect(result.stdout).toContain('safeword review run scenario-gate');
+    expect(result.stdout).toContain('the saved feature and test-definitions.md');
+    expect(result.stdout).toContain('safeword project runtime write-review-stamp');
+    expect(readLog()).toBe(before);
+  });
+
+  it('explains the independent intake review even when a waiver cites a review ID', () => {
+    const before = readLog();
+    const result = runStamp(
+      '--phase',
+      'intake',
+      '--skip',
+      'reviewer offline',
+      '--review-id',
+      'b3f1c2d4-0000-4000-8000-000000000003',
+    );
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain('different agent');
+    expect(result.stdout).toContain('ticket.md');
+    expect(readLog()).toBe(before);
+  });
+
+  it('records an optional artifact skip without clearing a required phase', () => {
+    const stamp = runStamp('spec', '--skip', 'trivial boilerplate spec');
     expect(stamp.status).toBe(0);
     expect(readLog()).toContain('skip:trivial boilerplate spec');
-    expectHookAllow(runGate());
+    expectHookDeny(runGate(), 'no independent review stamp');
   });
 
   it('rejects free text after the artifact instead of misrecording a pass as a skip (#629)', () => {
