@@ -356,7 +356,10 @@ class GepaProtocolTest(unittest.TestCase):
             )
             return result
 
-        with patch("gepa_pilot.subprocess.check_output", return_value=archive):
+        with (
+            patch("gepa_pilot.subprocess.check_output", return_value=archive),
+            patch("gepa_pilot.resolve_revision", side_effect=lambda revision: revision),
+        ):
             first = Pilot(root / "run", host="claude", revision="rev-a")
             second = Pilot(root / "run", host="claude", revision="rev-b")
 
@@ -376,6 +379,62 @@ class GepaProtocolTest(unittest.TestCase):
 
         self.assertEqual(first_score["feedback"], "rev-a trace")
         self.assertEqual(second_score["feedback"], "rev-b trace")
+
+    def test_head_cache_follows_the_commit_head_resolves_to(self) -> None:
+        from gepa_pilot import Pilot
+
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        archive = handbook_tar({"plugin/resources/SAFEWORD.md": HANDBOOK})
+        commits = iter(("a" * 40, "b" * 40))
+
+        def fake_trial(self_pilot, _candidate, _case, trial_dir, _budget):
+            trial = trial_dir / "trial" / "one"
+            (trial / "agent").mkdir(parents=True)
+            (trial / "agent" / "01-claude.jsonl").write_text(
+                json.dumps(
+                    {
+                        "type": "user",
+                        "message": {"content": [{"type": "tool_result", "content": "ok"}]},
+                    }
+                )
+                + "\n"
+            )
+            result = trial / "result.json"
+            result.write_text(
+                json.dumps(
+                    {
+                        "verifier_result": {"rewards": {"reward": 1}},
+                        "agent_result": {"cost_usd": 0.1},
+                    }
+                )
+            )
+            return result
+
+        with (
+            patch("gepa_pilot.subprocess.check_output", return_value=archive),
+            patch("gepa_pilot.resolve_revision", side_effect=lambda _revision: next(commits)),
+        ):
+            first = Pilot(root / "run", host="claude", revision="HEAD")
+            second = Pilot(root / "run", host="claude", revision="HEAD")
+
+        with (
+            patch.object(Pilot, "_legacy_claude_trial", fake_trial),
+            patch.object(
+                Pilot,
+                "complete",
+                side_effect=[
+                    '{"pass": true, "reason": "first head"}',
+                    '{"pass": false, "reason": "second head"}',
+                ],
+            ),
+        ):
+            first_score = first.rollout(CANDIDATE, "obvious-label", "train")
+            second_score = second.rollout(CANDIDATE, "obvious-label", "train")
+
+        self.assertEqual(first_score["feedback"], "first head")
+        self.assertEqual(second_score["feedback"], "second head")
 
     def test_out_of_section_candidate_is_rejected(self) -> None:
         from gepa_pilot import pack_host_bundle

@@ -21,7 +21,7 @@ HARBOR = Path(__file__).resolve().parents[1]
 if str(HARBOR) not in sys.path:
     sys.path.insert(0, str(HARBOR))
 
-from intake.run import normalize_host
+from intake.run import normalize_host, resolve_revision
 
 REVISION = "HEAD"
 HANDBOOKS = {
@@ -309,7 +309,7 @@ class Pilot:
         self.host = normalize_host(host)
         if comparison is not None:
             raise ValueError("GEPA workflow routing stays Claude-only")
-        self.revision = revision
+        self.revision = resolve_revision(revision)
         require_claude_gepa(self.host)
         self.archive = subprocess.check_output(
             [
@@ -541,7 +541,7 @@ def main() -> None:
         max_metric_calls=args.max_metric_calls,
         cache_evaluation=True,
         seed=0,
-        run_dir=str(pilot.root / "optimizer"),
+        run_dir=str(pilot.root / pilot.revision / "optimizer"),
     )
     winner = result.best_candidate["routing"]
     (pilot.root / "candidate.md").write_text(winner + "\n")
