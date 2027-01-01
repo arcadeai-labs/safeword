@@ -12,6 +12,7 @@ import {
 import { mergedManifest, verifyReport } from './lib/merge-lifecycle.js';
 
 const cli = 'packages/cli';
+const templates = `${cli}/templates`;
 const fixtures = `${cli}/tests/fixtures/lifecycle-origin-main`;
 const manifest = `${fixtures}/manifest.json`;
 const catalogue = `${cli}/src/claude-plugin/historical-catalogue.generated.ts`;
@@ -27,12 +28,11 @@ function paths(...args: string[]) {
     .filter(Boolean);
 }
 
-function prepare() {
+function assertRecoverablePaths() {
   const conflicts = paths('--diff-filter=U');
   const unexpected = conflicts.filter(file => file !== manifest && file !== catalogue);
   if (!conflicts.includes(manifest))
     throw new Error(`Run during git merge, before staging the conflicted ${manifest}.`);
-  const templates = `${cli}/templates`;
   // Include ignored files because the digest reads the entire directory.
   const extra = git('ls-files', '--others', '-z', '--', templates).split('\0');
   unexpected.push(
@@ -47,7 +47,10 @@ function prepare() {
   }
   if (unexpected.length > 0)
     throw new Error(`Review before recovery: ${[...new Set(unexpected)].join(', ')}`);
+}
 
+function prepare() {
+  assertRecoverablePaths();
   const left = git('show', `HEAD:${catalogue}`);
   const right = git('show', `MERGE_HEAD:${catalogue}`);
   // Only the current section can differ. The generator verifies the frozen digest too.
