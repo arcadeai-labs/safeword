@@ -163,15 +163,15 @@ export function reviewBaseIdentity(base: BaseResolution): string | undefined {
   return base.state === 'found' ? JSON.stringify([base.ref, base.tip, base.sha]) : undefined;
 }
 
-// Compare the merge base to the working tree once. An ignored copy can survive
-// a Git deletion, and a sparse checkout can omit a file Git still tracks.
+// diff-index can identify deletions from metadata without reading dirty files
+// through repository clean filters. An ignored local copy may still exist.
 export function reviewDeletions(root: string, base: string, environment?: NodeJS.ProcessEnv) {
   const result = spawnSync(
     'git',
     [
       '-C',
       root,
-      'diff',
+      'diff-index',
       '--relative',
       '--no-renames',
       '--diff-filter=D',

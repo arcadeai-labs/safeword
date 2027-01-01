@@ -1256,7 +1256,17 @@ function validatePlanEvidence(kind: ReviewKind, files: readonly ReviewPacketFile
 }
 
 // Pin both the deletion list and the job identity to one resolution of the target.
-function qualityReviewBase(root: string) {
+function qualityReviewBase(root: string, paths: readonly string[]) {
+  // Reject escapes before any Git lookup, including when a later target escapes.
+  // Capture checks containment again before reading each file.
+  for (const path of paths) {
+    const source = nodePath.resolve(root, path);
+    if (escapes(root, source) || (existsSync(source) && escapes(root, realpathSync(source))))
+      throw new ReviewPacketError(
+        `Review target escapes the project: ${path}`,
+        'REVIEW_TARGET_OUTSIDE_PROJECT',
+      );
+  }
   const environment = gitEnvironment();
   const base = resolveReviewBase(root, { environment });
   const identity = reviewBaseIdentity(base);
@@ -1277,7 +1287,7 @@ function prepareReviewPacketUnsafe(
 ): PreparedReviewPacket {
   const executionAttestation = checkedExecutionAttestation(kind, execution);
   const canonicalRoot = realpathSync(cwd);
-  const base = kind === 'quality-review' ? qualityReviewBase(canonicalRoot) : undefined;
+  let base: ReturnType<typeof qualityReviewBase> | undefined;
   const workspace = mkdtempSync(nodePath.join(tmpdir(), 'safeword-review-'));
   const tracked: CapturedFile[] = [];
   const oversized: FileCandidate[] = [];
@@ -1419,6 +1429,8 @@ function prepareReviewPacketUnsafe(
       uniqueTargets.push(target);
     }
     requirePacketFileCount(uniqueTargets.length + context.length);
+    if (kind === 'quality-review')
+      base = qualityReviewBase(canonicalRoot, [...uniqueTargets, ...context]);
     logicalFiles = captureFiles(uniqueTargets, true, 0);
     const productTarget = productPlanWorkTarget(canonicalRoot, kind, logicalFiles);
     context = resolvedPlanningContext(canonicalRoot, kind, uniqueTargets, context, productTarget);
