@@ -24,6 +24,7 @@ GROK = f"{BASE}/bundle/grok-plugin"
 CODEX_HOME = "/root/intake-codex"
 CLAUDE_HOME = "/tmp/intake-claude"
 LOG = "/logs/agent"
+WIPE_LOGINS = f"rm -f {CODEX_HOME}/auth.json && rm -rf {AGY_HOME} {GROK_HOME}"
 CLI_BINARIES = {
     "claude": "claude",
     "codex": "codex",
@@ -306,10 +307,7 @@ class IntakeAgent(BaseAgent):
         except Exception as error:
             details.update(status="setup_failure", reason=str(error))
             for operation in (
-                lambda: self.checked(
-                    env,
-                    f"rm -f {CODEX_HOME}/auth.json && rm -rf {AGY_HOME} {GROK_HOME}",
-                ),
+                lambda: self.checked(env, WIPE_LOGINS),
                 lambda: self.record(env, "setup-evidence.json", details),
             ):
                 try:
@@ -386,14 +384,14 @@ class IntakeAgent(BaseAgent):
         self, instruction: str, environment: BaseEnvironment, context: AgentContext
     ) -> None:
         env = environment
-        self.relay.mkdir(parents=True, exist_ok=True)
-        await self.checked(
-            env,
-            f"git status --porcelain --untracked-files=all > {LOG}/initial-worktree-status.txt",
-        )
         step = 1
         primary_error = None
         try:
+            self.relay.mkdir(parents=True, exist_ok=True)
+            await self.checked(
+                env,
+                f"git status --porcelain --untracked-files=all > {LOG}/initial-worktree-status.txt",
+            )
             while True:
                 output = f"{LOG}/{step:02}-{self.host}.jsonl"
                 invocation = self.author_command(instruction, output, step)
@@ -466,10 +464,7 @@ class IntakeAgent(BaseAgent):
             raise
         finally:
             try:
-                await self.checked(
-                    env,
-                    f"rm -f {CODEX_HOME}/auth.json && rm -rf {AGY_HOME} {GROK_HOME}",
-                )
+                await self.checked(env, WIPE_LOGINS)
                 try:
                     await self.checked(
                         env,

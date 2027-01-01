@@ -147,7 +147,8 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
 
             with (
                 patch(
-                    "intake.grok_auth.ensure_auth_image", return_value="grok-auth:2.0.25"
+                    "intake.grok_auth.ensure_auth_image",
+                    return_value="grok-auth:2.0.25",
                 ),
                 patch("intake.grok_auth.subprocess.Popen", side_effect=FakeProc),
             ):
@@ -243,6 +244,53 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
                 if len(call.args) > 1
             )
         )
+
+    async def test_later_setup_failures_remove_every_login(self) -> None:
+        from delivery.agent import DeliveryAgent
+        from scenario.agent import ScenarioAgent
+
+        for kind in (ScenarioAgent, DeliveryAgent):
+            with self.subTest(agent=kind.__name__), TemporaryDirectory() as directory:
+                agent = object.__new__(kind)
+                agent.bundle = Path(directory)
+                agent.env = {}
+                commands: list[str] = []
+
+                async def checked(
+                    _env: object, command: str, log: list[str] = commands
+                ) -> str:
+                    log.append(command)
+                    if command.startswith("git add"):
+                        raise RuntimeError("late setup failed")
+                    return ""
+
+                agent.checked = checked
+                env = AsyncMock()
+                env.upload_file.side_effect = RuntimeError("late setup failed")
+                with (
+                    patch.object(IntakeAgent, "setup", AsyncMock()),
+                    self.assertRaisesRegex(RuntimeError, "late setup failed"),
+                ):
+                    await agent.setup(env)
+                for login_path in (
+                    "/root/intake-codex/auth.json",
+                    "/root/intake-agy",
+                    "/root/intake-grok",
+                ):
+                    self.assertIn(login_path, commands[-1])
+
+    async def test_initial_status_failure_removes_every_login(self) -> None:
+        with TemporaryDirectory() as directory:
+            agent = Mock(
+                spec=IntakeAgent,
+                relay=Path(directory),
+                host="grok",
+                checked=AsyncMock(side_effect=RuntimeError("status timed out")),
+            )
+            with self.assertRaisesRegex(RuntimeError, "status timed out"):
+                await IntakeAgent.run(agent, "go", AsyncMock(), Mock())
+            commands = [call.args[1] for call in agent.checked.await_args_list]
+            self.assertTrue(any("rm -rf" in c and "intake-grok" in c for c in commands))
 
     async def run_trial(
         self, author_result: SimpleNamespace | Exception, failing_command: str

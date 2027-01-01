@@ -18,6 +18,11 @@ def is_closed(ticket: str) -> bool:
 
 
 CROSS_AGENT_REVIEWERS = {"claude", "codex"}
+INVALID_STOPS = {
+    "author_model_mismatch",
+    "author_usage_unpriced",
+    "unpriced_reviewer_usage",
+}
 
 
 def is_independent(record: dict[str, Any], author: str, reviewer: str) -> bool:
@@ -56,9 +61,13 @@ def grade(app: Path, logs: Path, feature: bool) -> dict[str, int]:
             for record in records
         ),
     }
-    passed = all(result.values())
+    stop = logs / "agent/budget-stop.json"
+    stopped = stop.is_file()
+    # The wrong model or unknown spend breaks the comparison, even for working code.
+    invalid = stopped and json.loads(stop.read_text()).get("reason") in INVALID_STOPS
+    passed = all(result.values()) and not invalid
     # A trial cut off by its budget shows nothing about Safeword either way.
-    conclusive = passed or not (logs / "agent/budget-stop.json").is_file()
+    conclusive = passed or not stopped
     return {"reward": int(passed), "conclusive": int(conclusive), **result}
 
 

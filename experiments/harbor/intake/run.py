@@ -18,8 +18,8 @@ from .agy_auth import (
     AntigravityArtifact,
     validate_antigravity_artifact,
 )
-from .grok_auth import DEFAULT_GROK_AUTH, GrokArtifact, validate_grok_artifact
 from .decisions import policy as decision_policy
+from .grok_auth import DEFAULT_GROK_AUTH, GrokArtifact, validate_grok_artifact
 
 HERE = Path(__file__).resolve().parent
 HARBOR = HERE.parent

@@ -143,6 +143,19 @@ class GradeTest(unittest.TestCase):
         result = grade(self.app, self.logs, True)
         self.assertEqual((result["reward"], result["conclusive"]), (0, 0))
 
+    def test_an_invalid_comparison_never_passes(self) -> None:
+        for reason in (
+            "author_model_mismatch",
+            "author_usage_unpriced",
+            "unpriced_reviewer_usage",
+        ):
+            with self.subTest(reason=reason):
+                (self.logs / "agent/budget-stop.json").write_text(
+                    json.dumps({"reason": reason})
+                )
+                result = grade(self.app, self.logs, True)
+                self.assertEqual((result["reward"], result["conclusive"]), (0, 0))
+
 
 class AuthorCommandTest(unittest.TestCase):
     def setUp(self) -> None:

@@ -374,13 +374,16 @@ test('Grok prices uncached input and cache reads, including the long-context tie
       .map(event => JSON.stringify(event))
       .join('\n') + '\n',
   );
-  const turn = spawnSync(
-    process.execPath,
-    [supervisor, 'cat ' + JSON.stringify(trace), '5', comparison, '3', grokModel],
-    { encoding: 'utf8', timeout: 8000 },
-  );
-  assert.equal(turn.status, 0, turn.stderr);
-  assert.ok(Math.abs(trialSpend(logs) - 0.26) < 1e-12);
+  // Each Grok run restarts message IDs at msg_0 and reports only its own usage.
+  for (const expected of [0.26, 0.52]) {
+    const turn = spawnSync(
+      process.execPath,
+      [supervisor, 'cat ' + JSON.stringify(trace), '5', comparison, '3', grokModel],
+      { encoding: 'utf8', timeout: 8000 },
+    );
+    assert.equal(turn.status, 0, turn.stderr);
+    assert.ok(Math.abs(trialSpend(logs) - expected) < 1e-12, `spent ${trialSpend(logs)}`);
+  }
 });
 
 test('Antigravity prices uncached input and cache_read_tokens and reconciles cumulative sessions across resumes', t => {
