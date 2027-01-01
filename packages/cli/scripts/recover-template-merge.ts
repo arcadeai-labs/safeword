@@ -81,7 +81,7 @@ function verifyCatalogue() {
     throw new Error(`Catalogue check did not verify ${catalogue}.`);
 }
 
-function verifyLifecycle() {
+function runLifecycleContract() {
   const temporary = mkdtempSync(path.join(tmpdir(), 'merge-lifecycle-'));
   try {
     const report = path.join(temporary, 'report.json');
@@ -131,7 +131,7 @@ function recover() {
       verifyCatalogue();
     }
     writeFileSync(manifest, `${JSON.stringify(combinedManifest, undefined, 2)}\n`);
-    verifyReport(verifyLifecycle(), combinedManifest.fixtures);
+    verifyReport(runLifecycleContract(), combinedManifest.fixtures);
     console.log(`Verified. Review and stage ${manifest} and ${catalogue}`);
   } catch (error) {
     if (regenerate) writeFileSync(catalogue, originalCatalogue);
