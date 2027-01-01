@@ -162,7 +162,7 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
     def test_agy_login_restores_host_ownership_and_writes_0600_archive(self) -> None:
         with TemporaryDirectory() as directory:
             output = Path(directory) / "auth.tar"
-            captured: dict[str, object] = {}
+            captured: dict[str, list[str]] = {}
 
             class FakeProc:
                 returncode = 0
@@ -194,7 +194,7 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
 
             self.assertEqual(output.read_bytes(), b"tar-bytes")
             self.assertEqual(output.stat().st_mode & 0o777, 0o600)
-            inner = str(list(captured["args"])[-1])  # type: ignore[arg-type]
+            inner = captured["args"][-1]
             self.assertIn(f"chown {os.getuid()}:{os.getgid()} /work/auth.tar", inner)
             self.assertIn(f"chown -R {os.getuid()}:{os.getgid()} /work", inner)
 

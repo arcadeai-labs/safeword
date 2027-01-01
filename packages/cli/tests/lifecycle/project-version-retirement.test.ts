@@ -1,8 +1,8 @@
 /**
  * Plugin hosts carry their own Safeword version, so a project they serve does not
  * also track one in `.safeword/version` (ticket PZ3KSC). Its `package.json` entry
- * answers for the project instead. Hosts that run hooks copied into the project,
- * and the cloud test workflow, still read the file and keep it.
+ * answers for the project instead. Hosts that run hooks copied into the project
+ * still read the file and keep it.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
