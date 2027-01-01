@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 
-def review(binary, root):
+def review(binary: str, root: Path) -> None:
     project = root / "project"
     if (
         not root.name.startswith("internal-workflows-")

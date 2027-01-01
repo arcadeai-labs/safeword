@@ -8,17 +8,23 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import nodePath from 'node:path';
 
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 import { installOpenCodeProfile } from '../../src/opencode/profile.js';
 import { readOpenCodeV2Enrollment } from '../../src/opencode/v2-enrollment.js';
 import { OPENCODE_V2_PLUGIN_LAYOUT } from '../../src/schema.js';
 import { VERSION } from '../../src/version.js';
-import { createTemporaryDirectory, initGitRepo, removeTemporaryDirectory } from '../helpers.js';
+import {
+  createTemporaryDirectory,
+  initGitRepo,
+  realBunExecutable,
+  removeTemporaryDirectory,
+} from '../helpers.js';
 import { candidatePlugin } from '../helpers/claude-candidate.js';
 import { codexAsset } from '../helpers/codex-candidate.js';
 import { codexRuntimeBinding } from '../helpers/codex-runtime-binding.js';
@@ -129,6 +135,10 @@ function installReviewerAndPackageShim(): { bin: string; log: string } {
   const bin = nodePath.join(root, 'bin');
   const log = nodePath.join(root, 'review.log');
   mkdirSync(bin, { recursive: true });
+  symlinkSync(realBunExecutable(), nodePath.join(bin, 'bun'));
+  for (const tool of ['/usr/bin/git', '/bin/cat', '/usr/bin/sed']) {
+    symlinkSync(tool, nodePath.join(bin, nodePath.basename(tool)));
+  }
   const reviewer = nodePath.join(bin, 'codex');
   writeFileSync(
     reviewer,
@@ -177,21 +187,37 @@ function runReviewWorkflow(
   command: string,
   options: { bin: string; log: string; extraEnvironment?: NodeJS.ProcessEnv },
 ) {
-  return spawnSync('bash', ['-c', command], {
-    cwd: project,
-    encoding: 'utf8',
-    timeout: 30_000,
-    env: {
-      ...process.env,
-      PATH: `${options.bin}:${process.env.PATH ?? '/usr/bin:/bin'}`,
-      PROJECT_DIR: project,
-      SAFEWORD_AGENT_RUNTIME: 'claude',
-      SAFEWORD_NO_UPDATE_CHECK: '1',
-      SAFEWORD_REVIEW_LOG: options.log,
-      SAFEWORD_TEST_CLI: CLI,
-      ...options.extraEnvironment,
-    },
-  });
+  // A developer's installed reviewer must not even receive a capability probe.
+  const host = createTrustedReviewerDirectory('safeword-host-reviewers-');
+  for (const name of ['claude', 'codex', 'opencode']) {
+    writeFileSync(nodePath.join(host, name), '#!/bin/sh\necho "$0" >> "${0%/*}/called"\nexit 1\n', {
+      mode: 0o755,
+    });
+  }
+  vi.stubEnv('PATH', `${host}:/usr/bin:/bin`);
+  try {
+    const result = spawnSync('/bin/bash', ['-c', command], {
+      cwd: project,
+      encoding: 'utf8',
+      timeout: 30_000,
+      env: {
+        SAFEWORD_AGENT_RUNTIME: 'claude',
+        ...options.extraEnvironment,
+        HOME: temporaryDirectory(),
+        NODE_ENV: 'test',
+        PATH: options.bin,
+        PROJECT_DIR: project,
+        SAFEWORD_NO_UPDATE_CHECK: '1',
+        SAFEWORD_REVIEW_LOG: options.log,
+        SAFEWORD_TEST_CLI: CLI,
+      },
+    });
+    const calls = nodePath.join(host, 'called');
+    expect(existsSync(calls) ? readFileSync(calls, 'utf8') : '').toBe('');
+    return result;
+  } finally {
+    vi.unstubAllEnvs();
+  }
 }
 
 function openCodeWorkflow(project: string, skill: string) {
