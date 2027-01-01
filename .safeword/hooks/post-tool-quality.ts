@@ -49,6 +49,10 @@ import { appendWorkLogEntry, detectPhaseTransition } from './lib/work-log-stamp.
 
 const crashCapture = installCrashCapture('post-tool-quality');
 
+declare const Bun: {
+  stdin: { json(): Promise<HookInput> };
+};
+
 interface HookInput {
   session_id?: string;
   cwd?: string;

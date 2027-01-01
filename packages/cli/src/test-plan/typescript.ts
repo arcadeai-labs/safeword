@@ -1,15 +1,23 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { parse } from 'jsonc-parser';
 
+import { isTypeScriptConfig } from '../../templates/hooks/lib/typecheck-evidence.js';
+import {
+  findTscBin,
+  findTsconfigUp,
+  isTypeScriptFile,
+  TYPECHECK_BUDGET_MS,
+} from '../../templates/hooks/lib/typecheck-gate.js';
 import { toRepoRelativePath } from '../utils/repo-path.js';
 import type { PlanEntry } from './resolve.js';
 
 // Run the project's own solution builder in the checking subprocess. Plain tsc
 // skips referenced projects, while --build --noEmit can deprive consumers of
 // declarations (TS6310). Keep compiler outputs in memory for this run only.
-// The only argument is the local compiler path, never interpolated as code.
+// Paths are arguments or stdin data, never interpolated as code.
 // Canonicalize existing parents so symlinked workspace imports find virtual
 // output directories. Keep this fixed snippet on one line for shell consumers.
 const CHECK_IN_MEMORY = `
@@ -40,7 +48,21 @@ const host = ts.createSolutionBuilderHost({
   setModifiedTime() {},
   deleteFile() {}
 });
-process.exitCode = ts.createSolutionBuilder(host, ['tsconfig.json'], { force: true }).build();
+const pending = new Set(process.argv[2] ? JSON.parse(require('node:fs').readFileSync(0, 'utf8')).map(key) : []);
+if (process.argv[2]) host.afterProgramEmitAndDiagnostics = program => {
+  if (program.getCompilerOptions().noCheck) {
+    console.error('TypeScript checking is disabled by noCheck.');
+    process.exitCode = 1;
+    return;
+  }
+  for (const file of program.getSourceFiles()) pending.delete(key(path.resolve(file.fileName)));
+};
+const status = ts.createSolutionBuilder(host, [process.argv[2] || 'tsconfig.json'], { force: true }).build();
+if (status) process.exitCode = status;
+else if (!process.exitCode && pending.size) {
+  console.error('Typecheck did not cover ' + path.relative(process.cwd(), pending.values().next().value) + '. Include it in the owning tsconfig.');
+  process.exitCode = 1;
+}
 `
   .trim()
   .replaceAll(/\s+/gu, ' ');
@@ -96,4 +118,62 @@ export function localTypecheck(
     runner: 'tsc',
     available: compiler !== undefined,
   };
+}
+
+// A successful package script can have checked a different workspace. Use
+// the local compiler's program to establish which changed inputs it saw.
+export function affectedTypechecks(cwd: string, files: string[]) {
+  const projects = new Map<string, string[]>();
+  const uncovered: string[] = [];
+  for (const file of files) {
+    const absolute = nodePath.resolve(cwd, file);
+    const config =
+      isTypeScriptConfig(file) && existsSync(absolute) ? absolute : findTsconfigUp(cwd, file);
+    if (!config) {
+      uncovered.push(file);
+      continue;
+    }
+    const inputs = projects.get(config) ?? [];
+    // A deleted source is absent by design. Its surviving consumers must still compile.
+    if (isTypeScriptFile(file) && existsSync(absolute)) inputs.push(absolute);
+    projects.set(config, inputs);
+  }
+  return { projects, uncovered };
+}
+
+export function checkAffectedProjects(
+  cwd: string,
+  { projects, uncovered }: ReturnType<typeof affectedTypechecks>,
+): string {
+  if (uncovered.length > 0)
+    throw new Error(
+      `No tsconfig covers ${uncovered[0]}. Configure the affected project before verifying.`,
+    );
+  const deadline = Date.now() + TYPECHECK_BUDGET_MS;
+  const checked: string[] = [];
+  for (const [config, inputs] of projects) {
+    const label = toRepoRelativePath(cwd, config);
+    const compiler = findTscBin(cwd, config);
+    if (!compiler)
+      throw new Error(`No local TypeScript compiler for ${label}. Install project dependencies.`);
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw new Error(`Typecheck timed out before checking ${label}.`);
+    const result = spawnSync(
+      'node',
+      ['--input-type=commonjs', '-e', CHECK_IN_MEMORY, compiler, config],
+      {
+        cwd,
+        encoding: 'utf8',
+        input: JSON.stringify(inputs),
+        timeout: remaining,
+        maxBuffer: 16 * 1024 * 1024,
+      },
+    );
+    if (result.status !== 0) {
+      const detail = result.error?.message ?? (result.stdout + result.stderr).trim();
+      throw new Error(`Typecheck failed for ${label}. ${detail}`);
+    }
+    checked.push(label);
+  }
+  return checked.map(label => `Typechecked ${label}`).join('\n');
 }

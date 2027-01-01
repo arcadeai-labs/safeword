@@ -1063,6 +1063,7 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     },
     '.safeword/hooks/lib/verify-stamp-claims.ts': { template: 'hooks/lib/verify-stamp-claims.ts' },
     '.safeword/hooks/lib/lint-config.ts': { template: 'hooks/lib/lint-config.ts' },
+    '.safeword/hooks/lib/typecheck-evidence.ts': { template: 'hooks/lib/typecheck-evidence.ts' },
     '.safeword/hooks/lib/typecheck-gate.ts': { template: 'hooks/lib/typecheck-gate.ts' },
     '.safeword/hooks/lib/checkbox-transitions.ts': {
       template: 'hooks/lib/checkbox-transitions.ts',

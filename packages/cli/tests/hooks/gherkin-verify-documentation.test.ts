@@ -32,7 +32,7 @@ describe('Gherkin verify evidence documentation (BFCWDB)', () => {
     async file => {
       const content = readFileSync(file, 'utf8');
 
-      expect(content).toContain('checkVerifyArtifact(verifyContent)');
+      expect(content).toContain('checkProjectVerification(projectDir, verifyContent)');
       const { checkVerifyArtifact } = await import(
         nodePath.join(nodePath.dirname(file), 'lib/done-gate.ts')
       );

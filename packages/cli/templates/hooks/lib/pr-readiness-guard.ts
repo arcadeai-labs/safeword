@@ -3,13 +3,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { getTicketInfo, readTicketInfo } from './active-ticket.js';
-import { checkVerifyArtifact } from './done-gate.js';
+import { checkProjectVerification, checkVerifyArtifact } from './done-gate.js';
 import { atomicWriteFile } from './jsonl-spool.js';
 import { resolveNamespaceRoot } from './namespace-root.js';
 import { checkoutEnvironment } from './project-directory.js';
 import { ensureTransientStateIgnore } from './project-state.js';
 import { matchesVerificationTree, verificationTree } from './test-runner.js';
 import { readSessionState } from './quality-state.js';
+import { typecheckEvidenceError } from './typecheck-evidence.js';
 import {
   commandWords,
   parseShellCommandList,
@@ -301,10 +302,10 @@ export function finalizeReadinessReceipt(
   } catch {
     return false;
   }
-  if (!checkVerifyArtifact(verifyContent).ok) return false;
   const head = currentHead(projectDirectory);
   const tree = verifiedTree ?? verificationTree(projectDirectory);
   if (!head || !tree || !matchesVerificationTree(projectDirectory, tree, head)) return false;
+  if (!checkProjectVerification(projectDirectory, verifyContent, tree).ok) return false;
 
   const receiptPath = nodePath.join(
     resolveNamespaceRoot(projectDirectory),
@@ -404,8 +405,10 @@ function evaluateTicket(
       `Ticket ${ticketId} has invalid verification evidence; run verification again before making the pull request Ready.`,
     );
   }
-
   const head = currentHead(projectDirectory, environment);
+  const error = typecheckEvidenceError(projectDirectory, head);
+  if (error) return unfinished(error);
+
   if (
     receipt?.schema_version !== 2 ||
     receipt.ticket_id !== ticketId ||

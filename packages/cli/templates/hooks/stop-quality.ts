@@ -6,7 +6,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 
 import { getActiveTicket, getTicketInfo, resolveStopPhase } from './lib/active-ticket.ts';
-import { checkFeatureScenarios, checkVerifyArtifact } from './lib/done-gate.ts';
+import { checkFeatureScenarios, checkProjectVerification } from './lib/done-gate.ts';
 import { findNextWork, updateTicketStatus } from './lib/hierarchy.ts';
 import {
   architectureReviewReason,
@@ -37,6 +37,11 @@ import { evaluateParentContract } from './lib/product-plan-contract.ts';
 import { installCrashCapture } from './lib/self-report.ts';
 
 const crashCapture = installCrashCapture('stop-quality');
+
+declare const Bun: {
+  stdin: { json(): Promise<HookInput> };
+  file(path: string): Blob & { exists(): Promise<boolean> };
+};
 
 interface HookInput {
   session_id?: string;
@@ -357,7 +362,7 @@ if (currentPhase === 'done') {
       );
     }
 
-    const verifyArtifactStatus = checkVerifyArtifact(verifyContent);
+    const verifyArtifactStatus = checkProjectVerification(projectDir, verifyContent);
     if (!verifyArtifactStatus.ok) {
       recordFailure(projectDir, stateIdentity, 'done-gate-tests-failed');
       hardBlockDone(verifyArtifactStatus.reason ?? 'verify.md PR scope evidence is invalid.');

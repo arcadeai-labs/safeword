@@ -409,7 +409,7 @@ function realpathOrSelf(target: string): string {
   }
 }
 
-function gitOutput(cwd: string, arguments_: string[], environment?: NodeJS.ProcessEnv) {
+export function gitOutput(cwd: string, arguments_: string[], environment?: NodeJS.ProcessEnv) {
   const result = spawnSync('git', arguments_, {
     cwd,
     encoding: 'utf8',
@@ -418,7 +418,8 @@ function gitOutput(cwd: string, arguments_: string[], environment?: NodeJS.Proce
     maxBuffer: 256 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'ignore'],
   });
-  return result.status === 0 ? result.stdout.trim() : undefined;
+  if (result.status !== 0) return undefined;
+  return arguments_.includes('-z') ? result.stdout : result.stdout.trim();
 }
 
 /**
@@ -464,7 +465,7 @@ function passFingerprint(cwd: string, commands: TestCommand[]): PassFingerprint 
   return { recordPath, key };
 }
 
-function sourcePaths(cwd: string): string[] {
+export function sourcePaths(cwd: string): string[] {
   // `:/` is the whole repository from any subdirectory; the exclusion is relative to cwd and
   // literal, so a configured root such as `*` names a folder rather than a pattern.
   // Compare real paths so a symlinked temp directory (macOS /var) still matches.

@@ -69,7 +69,7 @@ export interface TypecheckGateInput {
  * typechecking that reports errors the developer does not own and cannot fix
  * (missing peer `@types`, unresolved `extends`).
  */
-function isVendored(file: string): boolean {
+export function isVendored(file: string): boolean {
   return file.split(/[/\\]/u).includes('node_modules');
 }
 
@@ -112,7 +112,7 @@ export function shouldRunTypecheck(input: TypecheckGateInput): TypecheckTarget {
   };
 }
 
-function isTypeScriptFile(file: string): boolean {
+export function isTypeScriptFile(file: string): boolean {
   return TS_EXTENSIONS.has(nodePath.extname(file));
 }
 
@@ -152,7 +152,7 @@ function findUpWithin(
  * first `tsconfig.json` found at or above. Bounded by `projectDirectory` (won't
  * escape). Null if no tsconfig exists within the project bounds.
  */
-function findTsconfigUp(projectDirectory: string, relativeFile: string): string | null {
+export function findTsconfigUp(projectDirectory: string, relativeFile: string): string | null {
   const absoluteFile = nodePath.resolve(projectDirectory, relativeFile);
   return findUpWithin(projectDirectory, nodePath.dirname(absoluteFile), directory =>
     nodePath.join(directory, 'tsconfig.json'),
@@ -180,7 +180,7 @@ export type TypecheckRunner = (
 ) => TypecheckRunResult;
 
 /** Locate a `tsc` binary by walking up from the tsconfig's dir to projectDirectory. */
-function findTscBin(projectDirectory: string, tsconfigPath: string): string | null {
+export function findTscBin(projectDirectory: string, tsconfigPath: string): string | null {
   return findUpWithin(
     projectDirectory,
     nodePath.dirname(nodePath.resolve(tsconfigPath)),

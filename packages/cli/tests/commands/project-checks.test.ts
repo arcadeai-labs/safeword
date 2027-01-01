@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { runProjectChecks } from '../../src/commands/project-checks.js';
 import * as plans from '../../src/test-plan/resolve.js';
+import { evaluateDoneEvidence } from '../../templates/hooks/lib/done-gate.js';
+import { finalizeReadinessReceipt } from '../../templates/hooks/lib/pr-readiness-guard.js';
 import {
   createTemporaryDirectory,
   initGitRepo,
@@ -63,6 +65,119 @@ describe('project evidence commands', () => {
     writeJson('package-lock.json', { lockfileVersion: 3, packages: {} });
     return { tsc, writeJson };
   }
+
+  function evidenceFixture() {
+    initGitRepo(cwd);
+    const ticket = '.project/tickets/ABC123-example';
+    writeTestFile(
+      cwd,
+      `${ticket}/ticket.md`,
+      '---\nid: ABC123\ntype: task\nstatus: done\nphase: done\n---\n',
+    );
+    writeTestFile(cwd, '.gitignore', 'node_modules/\n');
+    const report = (line: string) => {
+      writeTestFile(cwd, `${ticket}/verify.md`, `**PR Scope:** ✅ In scope\n${line}\n`);
+    };
+    report('**Typecheck:** ✅ Clean');
+    const git = (...args: string[]) => execFileSync('git', args, { cwd });
+    const commit = () => {
+      git('add', '-A');
+      git('commit', '-qm', 'fixture');
+    };
+    const done = () =>
+      evaluateDoneEvidence({
+        projectDir: cwd,
+        ticketDir: nodePath.join(cwd, ticket),
+        ticketType: 'task',
+      });
+    const ready = () => finalizeReadinessReceipt(cwd, 'ABC123');
+    return { report, commit, git, done, ready };
+  }
+
+  it('does not drop a committed TypeScript edit behind a ticket-only commit on main', () => {
+    const { commit, git, done, ready } = evidenceFixture();
+    commit();
+    git('branch', '-M', 'main');
+    writeTestFile(cwd, 'api.ts', 'export const value: string = 1;');
+    commit();
+    writeTestFile(cwd, '.project/tickets/ABC123-example/log.md', 'ticket closed');
+    commit();
+    expect(done().ok).toBe(false);
+    expect(ready()).toBe(false);
+  });
+
+  it('requires compiler evidence for the changed project even when a sibling passes', () => {
+    const { commit, git, done, ready } = evidenceFixture();
+    const { writeJson } = setupTypeScript();
+    writeJson('package.json', {
+      name: 'fixture',
+      version: '1.0.0',
+      scripts: { typecheck: 'node --check sibling.js' },
+    });
+    writeTestFile(cwd, 'sibling.js', 'const ok = true;');
+    commit();
+    git('checkout', '-qb', 'fix');
+    writeTestFile(cwd, 'app/api.ts', 'export const value: string = 1;');
+    commit();
+    const result = invoke('verify');
+    expect.soft(JSON.parse(result.stdout).state).not.toBe('healthy');
+    expect.soft(done()).toMatchObject({ ok: false, reason: expect.stringMatching(/typecheck/iu) });
+    expect(ready()).toBe(false);
+  });
+
+  it('accepts a real pass across ticket edits and a commit, and rejects edits after the pass', () => {
+    const { commit, git, report, done, ready } = evidenceFixture();
+    const { writeJson } = setupTypeScript();
+    writeJson('package.json', { name: 'fixture', version: '1.0.0' });
+    writeJson('tsconfig.json', { compilerOptions: { strict: true, skipLibCheck: true } });
+    writeTestFile(cwd, 'api.ts', 'export const value = 1;');
+    commit();
+    git('checkout', '-qb', 'fix');
+    writeTestFile(cwd, 'README.md', 'Docs only');
+    report('');
+    expect(done().ok).toBe(true);
+    writeTestFile(cwd, 'api.ts', 'export const value = 2;');
+    for (const line of ['', '**Typecheck:** Skipped', '**Typecheck:** ✅ Clean']) {
+      report(line);
+      expect.soft(done().ok).toBe(false);
+    }
+    const result = invoke('verify');
+    expect(result.status, result.stdout).toBe(0);
+    writeTestFile(cwd, '.project/tickets/ABC123-example/log.md', 'done');
+    expect(done()).toEqual({ ok: true });
+    commit();
+    expect(ready()).toBe(true);
+    writeTestFile(cwd, 'api.ts', 'export const value: string = 3;');
+    commit();
+    expect.soft(done().ok).toBe(false);
+    expect(ready()).toBe(false);
+    git('restore', '--source=HEAD^', 'api.ts');
+    writeJson('tsconfig.json', { compilerOptions: { strict: false } });
+    expect(done().ok).toBe(false);
+  });
+
+  it('does not credit an excluded file or a disabled compiler with a passing typecheck', () => {
+    const { commit, git, ready } = evidenceFixture();
+    const { writeJson } = setupTypeScript();
+    writeJson('package.json', { name: 'fixture', version: '1.0.0' });
+    writeJson('tsconfig.json', {
+      compilerOptions: { skipLibCheck: true },
+      include: ['sibling.ts'],
+    });
+    writeTestFile(cwd, 'sibling.ts', 'export const other = 1;');
+    commit();
+    git('checkout', '-qb', 'fix');
+    writeTestFile(cwd, 'api.ts', 'export const value: string = 4;');
+    commit();
+    const excluded = invoke('verify');
+    expect(excluded.status).toBeGreaterThan(0);
+    expect(excluded.stdout).toMatch(/did not cover .*api\.ts/u);
+    expect(ready()).toBe(false);
+    writeJson('tsconfig.json', { compilerOptions: { noCheck: true } });
+    const disabled = invoke('verify');
+    expect(disabled.status).toBeGreaterThan(0);
+    expect(disabled.stdout).toContain('noCheck');
+  });
 
   it('checks dependent projects on a clean checkout without writing build outputs', () => {
     const { writeJson } = setupTypeScript();

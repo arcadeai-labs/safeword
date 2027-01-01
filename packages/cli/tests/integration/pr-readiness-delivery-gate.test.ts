@@ -1096,9 +1096,30 @@ describe('pull-request readiness delivery gate', () => {
       const directory = unfinishedProject();
       const host = 'Claude Code';
       writeTestFile(directory, 'api.ts', 'export const value: string = 1;\n');
+      writeTestFile(directory, '.gitignore', 'node_modules/\n');
+      writeTestFile(
+        directory,
+        'tsconfig.json',
+        '{"compilerOptions":{"strict":true,"skipLibCheck":true}}',
+      );
+      mkdirSync(nodePath.join(directory, 'node_modules/.bin'), { recursive: true });
+      symlinkSync(
+        nodePath.resolve(import.meta.dirname, '../../node_modules/.bin/tsc'),
+        nodePath.join(directory, 'node_modules/.bin/tsc'),
+      );
       commitAll(directory, 'broken API');
       writeTestFile(directory, 'api.ts', 'export const value: string = "fixed";\n');
-      writeTestFile(directory, VERIFY_PATH, '**PR Scope:** ✅ Diff matches ticket scope\n');
+      const verification = spawnSync(
+        'bun',
+        [nodePath.join(REPO_ROOT, 'packages/cli/dist/cli.js'), 'project', 'verify', '--json'],
+        { cwd: directory, encoding: 'utf8' },
+      );
+      expect(verification.status, verification.stderr || verification.stdout).toBe(0);
+      writeTestFile(
+        directory,
+        VERIFY_PATH,
+        '**PR Scope:** ✅ Diff matches ticket scope\n**Typecheck:** ✅ Clean\n',
+      );
       runHostPostTool(host, directory, VERIFY_PATH);
       if (outcome === 'discarded before close')
         execFileSync('git', ['restore', 'api.ts'], { cwd: directory });

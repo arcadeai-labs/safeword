@@ -1,5 +1,7 @@
 import { spawnSync } from 'node:child_process';
 
+import { checkoutEnvironment } from './project-directory.js';
+
 const DEFAULT_BASE_REFS = [
   'refs/remotes/origin/HEAD',
   'refs/remotes/origin/main',
@@ -12,7 +14,10 @@ type BaseResolution =
   { state: 'found'; sha: string } | { state: 'missing-ref' } | { state: 'missing-merge-base' };
 
 function git(projectDirectory: string, args: string[]): string | undefined {
-  const result = spawnSync('git', ['-C', projectDirectory, ...args], { encoding: 'utf8' });
+  const result = spawnSync('git', ['-C', projectDirectory, ...args], {
+    encoding: 'utf8',
+    env: checkoutEnvironment(),
+  });
   return result.status === 0 ? result.stdout.trim() : undefined;
 }
 

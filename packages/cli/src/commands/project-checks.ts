@@ -3,9 +3,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
+import { verificationTree } from '../../templates/hooks/lib/test-runner.js';
+import { recordTypecheck, typecheckScope } from '../../templates/hooks/lib/typecheck-evidence.js';
 import { type CliResult, createResult, type Finding } from '../cli-protocol/result.js';
 import { renderShellPlan } from '../test-plan/render.js';
-import { resolveTestPlan } from '../test-plan/resolve.js';
+import { type PlanEntry, type PlanKind, resolveTestPlan } from '../test-plan/resolve.js';
+import { affectedTypechecks, checkAffectedProjects } from '../test-plan/typescript.js';
 import { packagedCliPath, packageRoot } from '../utils/package-paths.js';
 import { validatePersonaReference } from '../utils/personas.js';
 
@@ -46,6 +49,40 @@ function canInitializeGit(): boolean {
   }
 }
 
+function runPlan(cwd: string, name: PlanKind, entries: PlanEntry[]): Check {
+  const plan = renderShellPlan(entries, name);
+  if (!plan) return { name, status: 'skipped', exitCode: 0, stdout: '', stderr: '' };
+  return run(cwd, name, ['-c', plan]);
+}
+
+function runTypecheck(cwd: string): Check {
+  const scope = typecheckScope(cwd);
+  if (!scope) return runPlan(cwd, 'typecheck', resolveTestPlan(cwd, { kind: 'typecheck' }));
+  // Invalidate an earlier pass before a failed or interrupted rerun can leave it behind.
+  recordTypecheck(scope);
+  const tree = verificationTree(cwd);
+  if (!tree)
+    throw new Error('Could not snapshot the TypeScript changes. Check Git status and retry.');
+  const affected = affectedTypechecks(cwd, scope.files);
+  // Replace only Safeword's own fallback for the same config. Keep every
+  // configured command, including checks for other languages.
+  const entries = resolveTestPlan(cwd, { kind: 'typecheck' }).filter(
+    entry =>
+      entry.runner !== 'tsc' || !affected.projects.has(nodePath.join(entry.cwd, 'tsconfig.json')),
+  );
+  const result = runPlan(cwd, 'typecheck', entries);
+  if (result.exitCode !== 0) return result;
+  const summary = checkAffectedProjects(cwd, affected);
+  if (verificationTree(cwd) !== tree)
+    throw new Error('Files changed during typechecking. Run verification again.');
+  recordTypecheck(scope, tree);
+  return {
+    ...result,
+    status: 'completed',
+    stdout: [result.stdout, summary].filter(Boolean).join('\n'),
+  };
+}
+
 function verify(cwd: string, findings: Finding[]): Check[] {
   if (!canInitializeGit())
     findings.push({
@@ -56,9 +93,8 @@ function verify(cwd: string, findings: Finding[]): Check[] {
     });
   return (['verify', 'bdd', 'build', 'typecheck', 'deps'] as const).map((name): Check => {
     try {
-      const plan = renderShellPlan(resolveTestPlan(cwd, { kind: name }), name);
-      if (!plan) return { name, status: 'skipped', exitCode: 0, stdout: '', stderr: '' };
-      return run(cwd, name, ['-c', plan]);
+      if (name === 'typecheck') return runTypecheck(cwd);
+      return runPlan(cwd, name, resolveTestPlan(cwd, { kind: name }));
     } catch (error) {
       return {
         name,
