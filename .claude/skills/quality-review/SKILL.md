@@ -232,7 +232,7 @@ Each pass:
 
    **For a new feature review**, finish docs, run all examples, lint and typecheck the branch. Fix failures. If applicable, run `ticket delivery-checklist <ticket-id> --json` on the commit to review. Resolve stale plans. Commit available results when authorized.
 
-   From the audit merge base, save `git diff --no-ext-diff --binary <base> HEAD --` as `.safeword/state/reviews/<ticket-id>.diff`. Target it through closure. Include unchanged setup as context, including discovery config and World for new Cucumber steps. Check setup warnings locally before requesting another review.
+   From the audit merge base, save `git diff --no-ext-diff --binary <base> HEAD --` as `.safeword/state/reviews/<ticket-id>.diff`. Pass the saved diff after `--` as the review target. Files supplied with `--context` alone get no approval. Include unchanged setup as context, including discovery config and World for new Cucumber steps. Keep the diff through closure. Check setup warnings locally before requesting another review.
 
    **Run the shared independent-review coordinator if still needed.** After gathering any
    current-source evidence needed by §1–3, keep each work-product under review

@@ -129,3 +129,19 @@ The first live run also exposed two setup mistakes. The review launcher
 lost the author's identity and the closing sample left review questions
 unanswered. Both clients passed both focused replays after those repairs.
 Neither partial run counts as a complete set of 42.
+
+**2027-01-01 · Resuming a review without repeating it**
+
+On `eeb61188`, 39 of 42 trials finished cleanly. Claude needed a reminder
+after collecting a pending review. In another session it left two changed
+files out of the review and kept requesting smaller reviews. We stopped
+that trial after 15 requests.
+
+The guide now tells the agent to collect the existing review through the
+review skill and to submit the whole change for a new review. Both focused
+Claude replays closed without a reminder. The draft needed two reviews,
+one for the change and one for the report.
+
+The third failure remains open. The scorer read a failed first CI attempt
+as the result of a successful retry. Neither replay counts toward a fresh
+set of 42.

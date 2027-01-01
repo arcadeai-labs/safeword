@@ -7,7 +7,7 @@ description: |-
 
 **Entry:** Check the ticket phase before running `/verify`. Continue automatically.
 
-1. **Still in implement?** Finish outstanding refactor work in TDD.md, including the cross-scenario row for multiple loops. Collect a pending whole-change review with `review status <review-id>`. For an approved, unchanged diff, use `bun .safeword/hooks/write-review-stamp.ts --phase implement --review-id <review-id>` before editing. Preserve the reviewed diff. Reconcile `impl-plan.md`. Use Edit or Write (Codex: apply_patch) for `ticket.md`, including the work log. Set `phase: verify` and commit both files together when authorized. Changed decisions or code need fresh review.
+1. **Still in implement?** Finish outstanding refactor work in TDD.md, including the cross-scenario row for multiple loops. For multiple loops, invoke `/quality-review` once this session to collect the same review, even if you already checked its status. For an approved, unchanged diff, use `bun .safeword/hooks/write-review-stamp.ts --phase implement --review-id <review-id>` before editing. Preserve the reviewed diff. Reconcile `impl-plan.md`. Use Edit or Write (Codex: apply_patch) for `ticket.md`, including the work log. Set `phase: verify` and commit both files together when authorized. Changed decisions or code need fresh review.
 2. **Run /verify** — save passing checks in `verify.md`. If a substantive change needs review, return to implement exit first.
 3. **Run /audit** — only load the skill after the full passing `verify.md` is on disk. Never preload it alongside /verify. Keep the report uncommitted through audit and report review. Let /audit record the result. If a check changes the implementation, refresh affected review and verification first.
 
