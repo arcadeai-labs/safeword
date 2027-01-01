@@ -14,8 +14,11 @@ below is a candidate to test, not a promise about the current implementation.
 
 The [Claude Code pilot](../../experiments/harbor/typescript-stop-scorecard.md)
 found nine unnecessary continuations in 18 trials without an active ticket.
-Keep the defaults while testing unprompted verification and simultaneous
-failures across packages. The pilot used explicit verification guidance.
+The [unprompted comparison](../../experiments/harbor/typescript-unprompted-scorecard.md)
+found a reason to keep the defaults in both session states. Removing advice
+left an indirect caller broken in five of six trials. Test whether a known
+unrelated failure can avoid forcing a turn while still checking untouched
+callers of the changed API.
 
 An agent can pause mid-refactor, explain a failure or ask a question without
 waiting for the compiler or receiving a forced continuation for type errors.

@@ -96,5 +96,5 @@ warmed projects with a compiler. Model and host startup remained variable.
 Harbor jobs `s1` through `s9` ran locally with four workers, a 130-second
 host timeout and a $0.50 cap per trial. A setup run with an unrelated
 dependency audit failure was excluded before the comparison. No transcripts
-or credentials are included here. The next comparison should omit the
-verification hint and include the simultaneous failures above.
+or credentials are included here. The [follow-up comparison](typescript-unprompted-scorecard.md)
+removed the verification hint and included simultaneous failures.

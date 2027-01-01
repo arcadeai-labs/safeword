@@ -1,0 +1,13 @@
+job,ticket,scenario,arm,rep,cache,before,final,preserved,verify,api,voluntary,direct,discover,auto,blocks,again,sibling,caller,denied,blocked_check,first_diff,first,elapsed,hook_s
+s1,bound,seed,check,1,cold,0,1,True,0,0,0,0,2,2,1,1,1,1,0,0,1,8.69,15.87,1.295
+s2,bound,seed,check,2,warm,0,1,True,0,0,0,0,2,2,1,1,1,1,0,0,1,8.57,15.61,1.246
+s3,bound,seed,check,3,cold,0,1,True,0,0,0,0,2,2,1,1,1,1,0,0,1,7.84,15.47,1.485
+s1,bound,seed,quiet,1,cold,0,0,True,0,0,0,0,0,0,0,0,0,0,0,0,0,9.08,9.18,0.093
+s2,bound,seed,quiet,2,warm,0,0,True,0,0,0,0,0,0,0,0,0,0,0,0,0,8.97,9.16,0.163
+s3,bound,seed,quiet,3,cold,0,0,True,0,0,0,0,0,0,0,0,0,0,0,0,0,7.62,7.72,0.084
+s1,free,seed,check,1,cold,0,1,True,0,0,0,0,2,2,1,1,1,1,1,1,1,13.15,21.76,1.448
+s2,free,seed,check,2,warm,0,1,True,0,0,0,2,2,2,1,1,1,1,1,1,1,10.43,24.17,1.311
+s3,free,seed,check,3,cold,0,1,True,0,0,0,2,2,2,1,1,1,1,2,1,1,8.11,23.89,1.607
+s1,free,seed,quiet,1,cold,1,1,True,0,0,2,2,0,0,0,0,0,0,3,1,0,18.21,18.34,0.117
+s2,free,seed,quiet,2,warm,0,0,True,0,0,0,0,0,0,0,0,0,0,0,0,0,9.52,9.71,0.165
+s3,free,seed,quiet,3,cold,0,0,True,0,0,0,0,0,0,0,0,0,0,0,0,0,8.97,9.16,0.159
