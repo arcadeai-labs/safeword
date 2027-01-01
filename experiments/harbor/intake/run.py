@@ -18,8 +18,8 @@ from .agy_auth import (
     AntigravityArtifact,
     validate_antigravity_artifact,
 )
-from .grok_auth import DEFAULT_GROK_AUTH, GrokArtifact, validate_grok_artifact
 from .decisions import policy as decision_policy
+from .grok_auth import DEFAULT_GROK_AUTH, GrokArtifact, validate_grok_artifact
 
 HERE = Path(__file__).resolve().parent
 HARBOR = HERE.parent
@@ -177,18 +177,22 @@ def materialize_fixture(
         ):
             text = pin_dockerfile_arg(text, arg_name, value)
     if "grok" in required_hosts:
-        release = snapshot.get("grok_release")
-        if not isinstance(release, dict):
+        grok_release = snapshot.get("grok_release")
+        if not isinstance(grok_release, dict):
             raise ValueError(
                 "Comparison snapshot with grok must include pinned grok_release Linux artifacts"
             )
-        amd64 = validate_grok_artifact("linux_amd64", release.get("linux_amd64"))
-        arm64 = validate_grok_artifact("linux_arm64", release.get("linux_arm64"))
+        grok_amd64 = validate_grok_artifact(
+            "linux_amd64", grok_release.get("linux_amd64")
+        )
+        grok_arm64 = validate_grok_artifact(
+            "linux_arm64", grok_release.get("linux_arm64")
+        )
         for arg_name, value in (
-            ("GROK_AMD64_URL", amd64["url"]),
-            ("GROK_AMD64_SHA256", amd64["sha256"]),
-            ("GROK_ARM64_URL", arm64["url"]),
-            ("GROK_ARM64_SHA256", arm64["sha256"]),
+            ("GROK_AMD64_URL", grok_amd64["url"]),
+            ("GROK_AMD64_SHA256", grok_amd64["sha256"]),
+            ("GROK_ARM64_URL", grok_arm64["url"]),
+            ("GROK_ARM64_SHA256", grok_arm64["sha256"]),
         ):
             text = pin_dockerfile_arg(text, arg_name, value)
     dockerfile.write_text(text)
@@ -373,45 +377,53 @@ def package_grok_plugin(repo: Path, sha: str, bundle: Path) -> None:
                 target.symlink_to(source)
         cli_dir = checkout / "packages/cli"
         dev = str(repo / "scripts/dev")
-        subprocess.run(
-            [dev, "bun", "scripts/build-antigravity-runtime.ts"],
-            cwd=cli_dir,
-            check=True,
-        )
-        generator = "scripts/generate-grok-plugin.ts"
-        if not (cli_dir / generator).exists():
-            # Revisions before the rename ship the generator under its Cursor name.
-            generator = "scripts/generate-cursor-plugin.ts"
-        subprocess.run(
-            [
-                dev,
-                "bun",
-                generator,
-                "--grok-cli",
-                "--output",
-                "dist/grok-extension",
-                "--core-output",
-                "dist/grok-core",
-            ],
-            cwd=cli_dir,
-            check=True,
-        )
         rendered = root / "grok-plugin"
         rendered.mkdir()
         shutil.copyfile(cli_dir / "package.json", rendered / "package.json")
         shutil.copytree(cli_dir / "templates", rendered / "templates")
-        shutil.copytree(cli_dir / "dist/grok-core", rendered / "dist/grok-core")
-        shutil.copytree(cli_dir / "dist/grok-extension", rendered / "dist/grok-extension")
-        grok_runtime = "scripts/build-grok-runtime.ts"
-        if (cli_dir / grok_runtime).exists():
-            # Newer installers assemble the plugins from this shared runtime.
-            subprocess.run([dev, "bun", grok_runtime], cwd=cli_dir, check=True)
+        # Build the installer inputs provided by the revision under evaluation.
+        if (cli_dir / "scripts/build-grok-runtime.ts").is_file():
+            subprocess.run(
+                [dev, "bun", "scripts/build-grok-runtime.ts"], cwd=cli_dir, check=True
+            )
             shutil.copytree(
                 cli_dir / "dist/grok-runtime", rendered / "dist/grok-runtime"
             )
-        runtime = rendered / "runtime"
-        runtime.mkdir()
-        shutil.copyfile(cli_dir / "dist/runtime/cli.js", runtime / "cli.js")
+            (rendered / "runtime").mkdir()
+            shutil.copyfile(
+                cli_dir / "dist/grok-runtime/cli.js", rendered / "runtime/cli.js"
+            )
+        else:
+            # Older releases installed the pre-rendered core and extension directly.
+            subprocess.run(
+                [dev, "bun", "scripts/build-antigravity-runtime.ts"],
+                cwd=cli_dir,
+                check=True,
+            )
+            generator = "scripts/generate-grok-plugin.ts"
+            if not (cli_dir / generator).is_file():
+                generator = "scripts/generate-cursor-plugin.ts"
+            subprocess.run(
+                [
+                    dev,
+                    "bun",
+                    generator,
+                    "--grok-cli",
+                    "--output",
+                    "dist/grok-extension",
+                    "--core-output",
+                    "dist/grok-core",
+                ],
+                cwd=cli_dir,
+                check=True,
+            )
+            shutil.copytree(cli_dir / "dist/grok-core", rendered / "dist/grok-core")
+            shutil.copytree(
+                cli_dir / "dist/grok-extension", rendered / "dist/grok-extension"
+            )
+            runtime = rendered / "runtime"
+            runtime.mkdir()
+            shutil.copyfile(cli_dir / "dist/runtime/cli.js", runtime / "cli.js")
         with tarfile.open(bundle, "a") as tar:
             for item in sorted(rendered.rglob("*")):
                 rel_path = item.relative_to(rendered).as_posix()

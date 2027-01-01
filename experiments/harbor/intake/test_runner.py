@@ -353,14 +353,48 @@ class IntakeRunnerTest(unittest.TestCase):
         self.assertNotIn("install.sh", docker)
         with tarfile.open(output / "bundle.tar") as bundle:
             for path in (
+                "plugin/skills/bdd/SKILL.md",
+                "packages/cli/codex-plugin/skills/bdd/SKILL.md",
                 "grok-plugin/package.json",
                 "grok-plugin/runtime/cli.js",
                 "grok-plugin/templates/SAFEWORD.md",
-                "grok-plugin/dist/grok-core/skills/bdd/SKILL.md",
-                "grok-plugin/dist/grok-extension/.cursor-plugin/plugin.json",
-                "grok-plugin/dist/grok-runtime/cli.js",
             ):
                 self.assertTrue(bundle.getmember(path).isfile())
+
+            bundle.extractall(self.root / "bundle", filter="data")
+        # Exercise the packaged installer, not just the presence of plugin files.
+        profile = self.root / "grok-home"
+        project = self.root / "project"
+        profile.mkdir()
+        project.mkdir()
+        runtime = self.root / "bundle/grok-plugin/runtime/cli.js"
+        installed = subprocess.run(
+            [
+                "bun",
+                str(runtime),
+                "install",
+                "--agents=grok-build",
+                "--no-input",
+                "--offline",
+            ],
+            cwd=project,
+            env={
+                "PATH": os.environ["PATH"],
+                "HOME": str(self.root),
+                "GROK_HOME": str(profile),
+                "SAFEWORD_NO_AUTO_UPGRADE": "1",
+            },
+            text=True,
+            check=False,
+            capture_output=True,
+            timeout=60,
+        )
+        self.assertEqual(installed.returncode, 0, installed.stdout + installed.stderr)
+        self.assertTrue((profile / "plugins/safeword/skills/bdd/SKILL.md").is_file())
+        self.assertTrue(
+            (profile / "plugins/safeword-grok/.cursor-plugin/plugin.json").is_file()
+        )
+        self.assertIn("safeword-grok", (profile / "config.toml").read_text())
 
         two_host_run = self.root / "two-host-grok-run"
         two_host_run.mkdir()

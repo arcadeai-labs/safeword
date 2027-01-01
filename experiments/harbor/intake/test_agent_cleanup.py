@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import subprocess
@@ -12,6 +13,20 @@ from intake.agy_auth import login, run_agy_script
 
 
 class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
+    def test_grok_checks_enabled_plugins_instead_of_matching_profile_text(self) -> None:
+        from intake.agent import grok_extension
+
+        for name in ("safeword-grok", "safeword-cursor"):
+            config = f'[plugins]\nenabled = ["safeword", "{name}"]'
+            self.assertEqual(grok_extension(config), name)
+        for value in (
+            '["safeword"] # safeword-grok',
+            '["safeword-grok"]',
+            '"safeword-grok"',
+        ):
+            with self.assertRaisesRegex(RuntimeError, "enable"):
+                grok_extension(f"[plugins]\nenabled = {value}")
+
     def test_grok_sessions_identify_as_grok(self) -> None:
         with TemporaryDirectory() as directory:
             root = Path(directory)
@@ -123,14 +138,14 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
 
         with TemporaryDirectory() as directory:
             output = Path(directory) / "auth.json"
-            captured: dict[str, object] = {}
+            captured: list[str] = []
 
             class FakeProc:
                 returncode = 0
                 args = ("docker", "run")
 
                 def __init__(self, args: list[str]) -> None:
-                    captured["args"] = args
+                    captured.extend(args)
                     mount = next(
                         item for item in args if item.endswith(":/work")
                     ).removesuffix(":/work")
@@ -147,7 +162,8 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
 
             with (
                 patch(
-                    "intake.grok_auth.ensure_auth_image", return_value="grok-auth:2.0.25"
+                    "intake.grok_auth.ensure_auth_image",
+                    return_value="grok-auth:2.0.25",
                 ),
                 patch("intake.grok_auth.subprocess.Popen", side_effect=FakeProc),
             ):
@@ -155,14 +171,14 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
 
             self.assertEqual(output.read_text(), '{"token":"fixture"}\n')
             self.assertEqual(output.stat().st_mode & 0o777, 0o600)
-            inner = str(list(captured["args"])[-1])  # type: ignore[arg-type]
+            inner = captured[-1]
             self.assertIn("grok login --device-auth", inner)
             self.assertIn(f"chown {os.getuid()}:{os.getgid()} /work/auth.json", inner)
 
     def test_agy_login_restores_host_ownership_and_writes_0600_archive(self) -> None:
         with TemporaryDirectory() as directory:
             output = Path(directory) / "auth.tar"
-            captured: dict[str, object] = {}
+            captured: dict[str, list[str]] = {}
 
             class FakeProc:
                 returncode = 0
@@ -194,7 +210,7 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
 
             self.assertEqual(output.read_bytes(), b"tar-bytes")
             self.assertEqual(output.stat().st_mode & 0o777, 0o600)
-            inner = str(list(captured["args"])[-1])  # type: ignore[arg-type]
+            inner = captured["args"][-1]
             self.assertIn(f"chown {os.getuid()}:{os.getgid()} /work/auth.tar", inner)
             self.assertIn(f"chown -R {os.getuid()}:{os.getgid()} /work", inner)
 
@@ -226,22 +242,36 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("evidence unavailable", caught.exception.__notes__[0])
 
     async def test_setup_error_removes_the_grok_login(self) -> None:
+        for error in (RuntimeError("setup failed"), asyncio.CancelledError()):
+            agent = Mock(
+                spec=IntakeAgent,
+                host="grok",
+                expected="fixture",
+                checked=AsyncMock(side_effect=[None, error, None]),
+                record=AsyncMock(),
+            )
+            with self.assertRaises(type(error)) as raised:
+                await IntakeAgent.setup(agent, AsyncMock())
+            self.assertIs(raised.exception, error)
+            self.assertRegex(
+                agent.checked.await_args_list[-1].args[1],
+                r"rm -rf .*?/root/intake-grok(?:\s|$)",
+            )
+
+    def test_grok_follow_up_needs_the_original_session(self) -> None:
         agent = Mock(
             spec=IntakeAgent,
             host="grok",
+            grok_session=None,
             expected="fixture",
-            checked=AsyncMock(side_effect=[None, RuntimeError("setup failed"), None]),
-            record=AsyncMock(),
+            budget=3,
         )
-        env = AsyncMock()
-        with self.assertRaisesRegex(RuntimeError, "setup failed"):
-            await IntakeAgent.setup(agent, env)
-        self.assertTrue(
-            any(
-                "/root/intake-grok" in call.args[1]
-                for call in agent.checked.await_args_list
-                if len(call.args) > 1
-            )
+        with self.assertRaisesRegex(RuntimeError, "session"):
+            IntakeAgent.author_invocation(agent, "reply", "output", 2)
+        agent.grok_session = "current-id"
+        self.assertIn(
+            "--resume current-id",
+            IntakeAgent.author_invocation(agent, "reply", "output", 2),
         )
 
     async def run_trial(
@@ -273,12 +303,24 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
                 self.commands = commands
                 self.logger = agent.logger
 
+    async def test_initial_status_failure_still_removes_the_trial_login(self) -> None:
+        with self.assertRaisesRegex(RuntimeError, "collection failed"):
+            await self.run_trial(
+                SimpleNamespace(return_code=0), "initial-worktree-status"
+            )
+        self.assertTrue(
+            any("rm -rf" in cmd and "/root/intake-grok" in cmd for cmd in self.commands)
+        )
+
     async def test_git_diagnostic_failure_still_collects_required_artifacts(
         self,
     ) -> None:
         await self.run_trial(SimpleNamespace(return_code=0), "git diff HEAD")
         self.assertTrue(
             any("workflow-artifacts.tar.gz" in cmd for cmd in self.commands)
+        )
+        self.assertTrue(
+            any("rm -rf" in cmd and "/root/intake-grok" in cmd for cmd in self.commands)
         )
         self.logger.warning.assert_called()
 
