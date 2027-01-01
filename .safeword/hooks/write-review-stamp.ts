@@ -46,7 +46,7 @@ import {
 import { reviewClaimContext } from './lib/verify-stamp-claims.ts';
 import { resolveNamespaceRoot } from './lib/namespace-root.ts';
 import { resolveProjectDirectory } from './lib/project-directory.ts';
-import { resolveRunIdentity, type RunIdentity } from './lib/run-identity.ts';
+import { cursorPluginRuntime, resolveRunIdentity, type RunIdentity } from './lib/run-identity.ts';
 
 // A worktree session keeps CLAUDE_PROJECT_DIR at the launch checkout; the ticket
 // being stamped lives in the worktree the helper runs from (#5361).
@@ -65,8 +65,8 @@ const HELP = `Usage:
 Options:
   --ticket <folder>         Select the ticket folder to stamp, e.g. ABC123-my-ticket
   --model <id>              Record the verified reviewer model
-  --author-agent <agent>    Record claude, codex, cursor, opencode, or antigravity as author
-  --reviewer-agent <agent>  Record claude, codex, cursor, opencode, or antigravity as reviewer
+  --author-agent <agent>    Record claude, codex, cursor, grok, opencode, or antigravity as author
+  --reviewer-agent <agent>  Record claude, codex, cursor, grok, opencode, or antigravity as reviewer
   --independence <level>    Record cross-agent, reduced, degraded, or none
   --review-id <id>          Verify and record a coordinator review receipt
   --skip <reason>           Record an optional artifact skip. Required phase reviews cannot be waived.
@@ -94,7 +94,7 @@ function readBridgedRunIdentity(): RunIdentity | undefined {
   const cursorId = readFreshCursorReviewStampIdentity({ projectDirectory });
   if (cursorId !== undefined) {
     return {
-      runtime: 'cursor',
+      runtime: cursorPluginRuntime(),
       sessionKey: cursorId,
       turnKey: null,
       source: 'review-stamp-bridge',
@@ -124,8 +124,8 @@ interface ParsedArguments {
   positional: string[];
   explicitTicket: string | undefined;
   reviewerModel: string | undefined;
-  authorAgent: 'claude' | 'codex' | 'cursor' | 'opencode' | 'antigravity' | undefined;
-  reviewerAgent: 'claude' | 'codex' | 'cursor' | 'opencode' | 'antigravity' | undefined;
+  authorAgent: 'claude' | 'codex' | 'cursor' | 'grok' | 'opencode' | 'antigravity' | undefined;
+  reviewerAgent: 'claude' | 'codex' | 'cursor' | 'grok' | 'opencode' | 'antigravity' | undefined;
   independence: 'cross-agent' | 'reduced' | 'degraded' | 'none' | undefined;
   reviewId: string | undefined;
   skipReason: string | undefined;
@@ -156,8 +156,9 @@ function parseArguments(argv: string[]): ParsedArguments {
   const positional: string[] = [];
   let explicitTicket: string | undefined;
   let reviewerModel: string | undefined;
-  let authorAgent: 'claude' | 'codex' | 'cursor' | 'opencode' | 'antigravity' | undefined;
-  let reviewerAgent: 'claude' | 'codex' | 'cursor' | 'opencode' | 'antigravity' | undefined;
+  let authorAgent: 'claude' | 'codex' | 'cursor' | 'grok' | 'opencode' | 'antigravity' | undefined;
+  let reviewerAgent:
+    'claude' | 'codex' | 'cursor' | 'grok' | 'opencode' | 'antigravity' | undefined;
   let independence: 'cross-agent' | 'reduced' | 'degraded' | 'none' | undefined;
   let reviewId: string | undefined;
   let skipReason: string | undefined;
@@ -209,10 +210,11 @@ function parseArguments(argv: string[]): ParsedArguments {
         value !== 'claude' &&
         value !== 'codex' &&
         value !== 'cursor' &&
+        value !== 'grok' &&
         value !== 'opencode' &&
         value !== 'antigravity'
       ) {
-        fail(`${flag} must be claude, codex, cursor, opencode, or antigravity`);
+        fail(`${flag} must be claude, codex, cursor, grok, opencode, or antigravity`);
       } else if (flag === '--author-agent') authorAgent = value;
       else reviewerAgent = value;
     }

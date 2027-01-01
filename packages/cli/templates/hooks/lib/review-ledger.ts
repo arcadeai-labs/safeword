@@ -22,9 +22,9 @@ export interface ReviewStamp {
   /** The reviewing model, recorded by the orchestrator that assigned it (ticket MR5M3A). Absent on pre-MR5M3A stamps. */
   model?: string;
   /** Author runtime recorded from the validated coordinator result. */
-  author?: 'claude' | 'codex' | 'cursor' | 'opencode' | 'antigravity';
+  author?: 'claude' | 'codex' | 'cursor' | 'grok' | 'opencode' | 'antigravity';
   /** Actual reviewer runtime recorded from the validated coordinator result. */
-  reviewer?: 'claude' | 'codex' | 'cursor' | 'opencode' | 'antigravity';
+  reviewer?: 'claude' | 'codex' | 'cursor' | 'grok' | 'opencode' | 'antigravity';
   /** Independence earned by the validated route. */
   independence?: 'cross-agent' | 'reduced' | 'degraded' | 'none';
   /**
@@ -155,7 +155,7 @@ export function gatePhaseAdvance(phase: string, stamps: readonly ReviewStamp[]):
 // A log entry records a claim. Required phase exits also check the cited
 // review against the current work before accepting the stamp.
 const REVIEW_LINE =
-  /(?:^|\s)review:(\S+)(?:\s+model:(\S+))?(?:\s+author:(claude|codex|cursor|opencode|antigravity))?(?:\s+reviewer:(claude|codex|cursor|opencode|antigravity))?(?:\s+independence:(cross-agent|reduced|degraded|none))?(?:\s+review-id:(\S+))?(?:\s+skip:(.+))?$/;
+  /(?:^|\s)review:(\S+)(?:\s+model:(\S+))?(?:\s+author:(claude|codex|cursor|grok|opencode|antigravity))?(?:\s+reviewer:(claude|codex|cursor|grok|opencode|antigravity))?(?:\s+independence:(cross-agent|reduced|degraded|none))?(?:\s+review-id:(\S+))?(?:\s+skip:(.+))?$/;
 
 /**
  * Whether the Tier 2 phase-exit review gate applies to the phase being left.

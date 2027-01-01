@@ -3,7 +3,7 @@
 // Injects propose-and-converge principles + phase-aware status reminder
 
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 
 import {
   deriveTddStep,
@@ -13,7 +13,12 @@ import {
 } from './lib/active-ticket.ts';
 import { READINESS_POINTER, shouldSurfaceReadiness } from './lib/readiness-pointer.ts';
 import type { BddPhase } from './lib/quality.ts';
-import { type FailureEntry, getStateFilePath, type QualityState } from './lib/quality-state.ts';
+import {
+  type FailureEntry,
+  type QualityState,
+  readSessionState,
+  writeQualityState,
+} from './lib/quality-state.ts';
 import { resolveSessionProjectDirectory } from './lib/project-directory.ts';
 
 interface HookInput {
@@ -57,17 +62,17 @@ let effectivePhase: string | undefined;
 
 // Phase-aware reminder from quality state (compressed cognitive state — one line)
 const hasSessionId = typeof input.session_id === 'string' && input.session_id.trim().length > 0;
-const stateFile = getStateFilePath(projectDirectory, input.session_id);
 let parsedState: QualityState | undefined;
 let stateDirty = false;
 let derivationSucceeded = false;
 
-if (existsSync(stateFile)) {
+const loadedState = hasSessionId ? readSessionState(projectDirectory, input.session_id) : null;
+if (loadedState) {
   // The state file is shared by quality hooks; its on-disk shape is the
   // QualityState contract. Keep the runtime parse/error boundary below because
   // a stale or malformed file must never block the core prompt guidance.
   try {
-    parsedState = JSON.parse(readFileSync(stateFile, 'utf8')) as QualityState;
+    parsedState = loadedState;
 
     if (parsedState.activeTicket) {
       // Derive phase from ticket file (not cache) — freshness check
@@ -150,7 +155,7 @@ if (existsSync(stateFile)) {
     // final state write itself fails.
     if (!derivationSucceeded && stateDirty && parsedState !== undefined) {
       try {
-        writeFileSync(stateFile, JSON.stringify(parsedState, null, 2));
+        writeQualityState(projectDirectory, input.session_id, parsedState);
       } catch {
         // State write failed — preserve core prompt guidance
       }
@@ -178,7 +183,7 @@ if (hasSessionId && derivationSucceeded && parsedState !== undefined) {
   }
   if (stateDirty) {
     try {
-      writeFileSync(stateFile, JSON.stringify(parsedState, null, 2));
+      writeQualityState(projectDirectory, input.session_id, parsedState);
     } catch {
       // State write failed — preserve core prompt guidance
     }

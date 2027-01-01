@@ -183,7 +183,7 @@ describe('Go lint process boundary', () => {
     const launch = path.dirname(root);
     const child = execFile(
       'bun',
-      [path.join(REPO, 'packages/cli/templates/hooks/cursor/after-file-edit.ts')],
+      [path.join(REPO, 'packages/cli/templates/hooks/grok/after-file-edit.ts')],
       {
         cwd: launch,
         env: { ...env, CLAUDE_PROJECT_DIR: launch },

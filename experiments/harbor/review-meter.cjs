@@ -57,6 +57,9 @@ let recordedUsage = false;
 let sawBilledTurn = false;
 const spend = comparisonFile && require(spendModule);
 const comparison = spend && spend.readJson(comparisonFile, null);
+if (review && !appServer && !args.includes('--effort')) {
+  args.splice(1, 0, '--effort', comparison?.effort || 'medium');
+}
 
 if (review && comparison && budgetUsd && !(spend.trialSpend(dirname(usageFile)) < budgetUsd)) {
   process.stderr.write('Harbor comparison dollar budget is exhausted.\n');

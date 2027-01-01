@@ -98,7 +98,7 @@ describe('Schema - Single Source of Truth', () => {
       const required = [
         '.safeword',
         '.safeword/hooks',
-        '.safeword/hooks/cursor',
+        '.safeword/hooks/grok',
         '.safeword/hooks/lib',
         '.safeword/scripts',
         '.safeword/guides',
@@ -746,7 +746,7 @@ describe('Schema - Single Source of Truth', () => {
         'pre-tool-quality-helpers.ts',
       ]);
 
-      // Hook files in ownedFiles (excluding lib/ modules and cursor/ + codex/
+      // Hook files in ownedFiles (excluding lib/ modules and grok/ + codex/
       // adapters — those are wired through .cursor/hooks.json and .codex/config.toml
       // respectively, not Claude SETTINGS_HOOKS).
       const hookFiles = Object.keys(SAFEWORD_SCHEMA.ownedFiles)
@@ -754,7 +754,7 @@ describe('Schema - Single Source of Truth', () => {
           path =>
             path.startsWith('.safeword/hooks/') &&
             !path.includes('/lib/') &&
-            !path.includes('/cursor/') &&
+            !path.includes('/grok/') &&
             !path.includes('/codex/'),
         )
         .map(path => path.split('/').pop())

@@ -4,6 +4,7 @@ import nodePath from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { getStateFilePath } from '../../../../.safeword/hooks/lib/quality-state';
 import {
   READINESS_POINTER,
   READINESS_POINTER_WORD_CAP,
@@ -16,21 +17,21 @@ import {
   repoRoot,
 } from '../helpers';
 
-function runPromptHook(projectDirectory: string): string {
+function runPromptHook(projectDirectory: string, sessionId?: string): string {
   const result = spawnSync('bun', ['.safeword/hooks/prompt-questions.ts'], {
     cwd: repoRoot,
     env: { ...process.env, CLAUDE_PROJECT_DIR: projectDirectory },
-    input: '{}',
+    input: JSON.stringify({ session_id: sessionId }),
     encoding: 'utf8',
   });
+  expect(result.status, result.stderr).toBe(0);
   return result.stdout;
 }
 
-// Build a throwaway safeword project, optionally with an active ticket at a given
-// phase/status, run the prompt hook against it, and return its output. The hook
-// runs with input {} (no session_id), so it reads quality-state-undefined.json
-// under the default .project namespace.
-function hookOutputForProject(ticket?: { phase: string; status: string }): string {
+function hookOutputForProject(
+  ticket?: { phase: string; status: string },
+  sessionId?: string,
+): string {
   const project = createTemporaryDirectory();
   try {
     mkdirSync(nodePath.join(project, '.safeword'), { recursive: true });
@@ -42,11 +43,11 @@ function hookOutputForProject(ticket?: { phase: string; status: string }): strin
         `---\nid: AAA111\nslug: demo\ntype: task\nphase: ${ticket.phase}\nstatus: ${ticket.status}\n---\n\n# Demo\n`,
       );
       writeFileSync(
-        nodePath.join(project, '.project', 'quality-state-undefined.json'),
+        getStateFilePath(project, sessionId),
         JSON.stringify({ activeTicket: 'AAA111' }),
       );
     }
-    return runPromptHook(project);
+    return runPromptHook(project, sessionId);
   } finally {
     removeTemporaryDirectory(project);
   }
@@ -114,15 +115,24 @@ describe('readiness pointer (TPP6Y2)', () => {
   });
 
   it('prompt-questions.ts suppresses the pointer during the implement phase', () => {
-    expect(hookOutputForProject({ phase: 'implement', status: 'in_progress' })).not.toContain(
+    const output = hookOutputForProject(
+      { phase: 'implement', status: 'in_progress' },
+      'readiness-test',
+    );
+    expect(output).toContain('Phase: implement');
+    expect(output).not.toContain('must not break');
+  });
+
+  it('ignores fallback ticket state when the prompt has no session ID', () => {
+    expect(hookOutputForProject({ phase: 'implement', status: 'in_progress' })).toContain(
       'must not break',
     );
   });
 
   it('prompt-questions.ts surfaces the pointer when the active ticket is not in progress', () => {
     // Implement phase but status done → not in_progress → back in Clarify.
-    expect(hookOutputForProject({ phase: 'implement', status: 'done' })).toContain(
-      'must not break',
-    );
+    expect(
+      hookOutputForProject({ phase: 'implement', status: 'done' }, 'readiness-test'),
+    ).toContain('must not break');
   });
 });

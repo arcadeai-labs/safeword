@@ -145,6 +145,46 @@ describe('review routes CLI wiring', () => {
     });
   });
 
+  it('configures Grok authors without offering Grok as a reviewer CLI', async () => {
+    const root = createTemporaryDirectory();
+    directories.push(root);
+    vi.stubEnv('XDG_CONFIG_HOME', nodePath.join(root, 'profile'));
+    const set = await invoke(root, [
+      'review',
+      'routes',
+      'set',
+      '--scope',
+      'project',
+      '--author',
+      'grok',
+      '--route',
+      'codex',
+    ]);
+    expect(set).toMatchObject({
+      state: 'changed',
+      data: { author: 'grok', routes: [{ reviewer: 'codex', independence: 'cross-agent' }] },
+    });
+    expect(await invoke(root, ['review', 'routes', 'list', '--author', 'grok'])).toMatchObject({
+      data: { source: 'project', routes: [{ reviewer: 'codex' }] },
+    });
+    expect(
+      await invoke(root, [
+        'review',
+        'routes',
+        'set',
+        '--scope',
+        'project',
+        '--author',
+        'grok',
+        '--route',
+        'grok',
+      ]),
+    ).toMatchObject({ state: 'failed' });
+    expect(
+      await invoke(root, ['review', 'routes', 'reset', '--scope', 'project', '--author', 'grok']),
+    ).toMatchObject({ state: 'changed' });
+  });
+
   it('configures Cursor authors without offering Cursor as a reviewer CLI', async () => {
     const root = createTemporaryDirectory();
     directories.push(root);
@@ -183,6 +223,27 @@ describe('review routes CLI wiring', () => {
     expect(
       await invoke(root, ['review', 'routes', 'reset', '--scope', 'project', '--author', 'cursor']),
     ).toMatchObject({ state: 'changed' });
+  });
+
+  it('uses legacy Cursor project policy before a personal Grok preference', async () => {
+    const root = createTemporaryDirectory();
+    directories.push(root);
+    vi.stubEnv('XDG_CONFIG_HOME', nodePath.join(root, 'profile'));
+    const routes = ['review', 'routes'];
+    await invoke(root, [...routes, 'set', '--author', 'grok', '--route', 'codex']);
+    await invoke(root, [
+      ...routes,
+      'set',
+      '--scope',
+      'project',
+      '--author',
+      'cursor',
+      '--route',
+      'claude',
+    ]);
+    expect(await invoke(root, [...routes, 'list', '--author', 'grok'])).toMatchObject({
+      data: { source: 'project', routes: [{ reviewer: 'claude' }] },
+    });
   });
 
   it('resolves each author independently across project and user scopes', async () => {
@@ -308,6 +369,7 @@ describe('review routes CLI wiring', () => {
       'cursor',
       'opencode',
       'antigravity',
+      'grok',
     ]);
 
     const human = await invokeHuman(root, ['review', 'routes', 'list']);
@@ -316,6 +378,55 @@ describe('review routes CLI wiring', () => {
     expect(human).toContain('cursor review routes');
     expect(human).toContain('opencode review routes');
     expect(human).toContain('antigravity review routes');
+    expect(human).toContain('grok review routes');
+  });
+
+  it('accepts grok-build as the public name for a Grok review author', async () => {
+    const root = createTemporaryDirectory();
+    directories.push(root);
+    vi.stubEnv('XDG_CONFIG_HOME', nodePath.join(root, 'profile'));
+
+    const set = await invoke(root, [
+      'review',
+      'routes',
+      'set',
+      '--scope',
+      'project',
+      '--author',
+      'grok-build',
+      '--route',
+      'codex',
+    ]);
+    expect(set).toMatchObject({
+      state: 'changed',
+      data: { author: 'grok', routes: [{ reviewer: 'codex', independence: 'cross-agent' }] },
+    });
+    expect(
+      await invoke(root, ['review', 'routes', 'list', '--author', 'grok-build']),
+    ).toMatchObject({
+      data: { author: 'grok', source: 'project', routes: [{ reviewer: 'codex' }] },
+    });
+  });
+
+  it('names the accepted authors when review routes set gets an unknown author', async () => {
+    const root = createTemporaryDirectory();
+    directories.push(root);
+
+    const set = await invoke(root, [
+      'review',
+      'routes',
+      'set',
+      '--scope',
+      'project',
+      '--author',
+      'gemini',
+      '--route',
+      'codex',
+    ]);
+    expect(set).toMatchObject({ state: 'failed' });
+    expect((set.errors as { message: string }[])[0]?.message).toContain(
+      'Provide --author as claude, codex, cursor, opencode, antigravity, or grok.',
+    );
   });
 
   it('rejects an author that is not a review agent', async () => {
@@ -325,7 +436,7 @@ describe('review routes CLI wiring', () => {
     const listed = await invoke(root, ['review', 'routes', 'list', '--author', 'gemini']);
     expect(listed).toMatchObject({ state: 'failed' });
     expect((listed.errors as { message: string }[])[0]?.message).toContain(
-      'Provide --author as claude, codex, cursor, opencode, or antigravity.',
+      'Provide --author as claude, codex, cursor, opencode, antigravity, or grok.',
     );
   });
 

@@ -85,6 +85,36 @@ describe('installCrashCapture (QYYC5Y)', () => {
     expect(records[0]?.source).toBe('cursor-after-file-edit');
   });
 
+  it('attributes a Cursor-plugin crash to Grok when the runtime env is grok', () => {
+    const fixture = nodePath.join(directory, 'grok-hook.ts');
+    const identityLibrary = nodePath.resolve(
+      import.meta.dirname,
+      '../../templates/hooks/lib/run-identity.ts',
+    );
+    writeFileSync(
+      fixture,
+      [
+        `import { installCrashCapture } from ${JSON.stringify(LIB)};`,
+        `import { cursorPluginRuntime } from ${JSON.stringify(identityLibrary)};`,
+        `installCrashCapture('cursor-after-file-edit', ${JSON.stringify(directory)}, cursorPluginRuntime());`,
+        "throw new Error('boom');",
+      ].join('\n'),
+    );
+
+    const result = spawnSync('bun', [fixture], {
+      cwd: directory,
+      encoding: 'utf8',
+      timeout: TIMEOUT_QUICK,
+      env: { ...process.env, SAFEWORD_AGENT_RUNTIME: 'grok' },
+    });
+
+    expect(result.status).toBe(0);
+    const records = readReports(directory);
+    expect(records).toHaveLength(1);
+    expect(records[0]?.agent).toBe('grok');
+    expect(records[0]?.source).toBe('cursor-after-file-edit');
+  });
+
   it('records a crash in the project the hook resolved to, once it knows it (#5467)', () => {
     // A hook installs the backstop before reading input, so it starts on the
     // launch checkout; once it resolves the worktree it is working in, a crash

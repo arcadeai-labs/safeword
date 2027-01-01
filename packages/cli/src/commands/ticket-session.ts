@@ -1,4 +1,4 @@
-import { readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
 import { getTicketInfo } from '../../templates/hooks/lib/active-ticket.js';
@@ -24,6 +24,32 @@ function boundFeature(project: string, stateFile: string, ticket: string): boole
   }
 }
 
+/** A Grok session upgraded midway can still be paused under its former cursor key. */
+function formerStateFiles(project: string, session: string): string[] {
+  if (!session.startsWith('grok-')) return [];
+  return [sessionStatePathForKey(project, session.replace(/^grok-/u, 'cursor-'))];
+}
+
+/** Pause or resume the binding, returning the markers that changed. */
+function switchMarkers(
+  action: 'pause' | 'resume',
+  stateFiles: readonly string[],
+  ticket: string,
+): string[] {
+  const paused = stateFiles.filter(file => isFeatureSessionPaused(file, ticket));
+  if (action === 'resume') {
+    const markers = paused.map(file => featurePausePath(file));
+    for (const marker of markers) rmSync(marker, { force: true });
+    return markers;
+  }
+  if (paused.length > 0) return [];
+  const markers = stateFiles.slice(0, 1).map(file => featurePausePath(file));
+  for (const marker of markers) {
+    writeDurableFile(marker, JSON.stringify(ticket), { mode: 0o600 });
+  }
+  return markers;
+}
+
 export function switchFeatureSession(
   action: 'pause' | 'resume',
   invocation: CommandInvocation,
@@ -38,34 +64,26 @@ export function switchFeatureSession(
   }
   const project = resolveProjectDirectory({ launchDirectory: invocation.cwd, cwd: invocation.cwd });
   const stateFile = sessionStatePathForKey(project, session);
-  if (!boundFeature(project, stateFile, ticket)) {
+  const stateFiles = [stateFile, ...formerStateFiles(project, session)];
+  const savedState = stateFiles.find(file => existsSync(file)) ?? stateFile;
+  if (!boundFeature(project, savedState, ticket)) {
     return invalidOperand(
       command,
       'This conversation is not bound to that feature in this checkout.',
     );
   }
-  const marker = featurePausePath(stateFile);
-  const paused = isFeatureSessionPaused(stateFile, ticket);
-  const changed = paused !== (action === 'pause');
-  const markerOperation = action === 'pause' ? 'write' : 'remove';
-  if (changed) {
-    if (action === 'pause') writeDurableFile(marker, JSON.stringify(ticket), { mode: 0o600 });
-    else rmSync(marker, { force: true });
-  }
+  const markers = switchMarkers(action, stateFiles, ticket);
+  const changed = markers.length > 0;
   return createResult({
     state: changed ? 'changed' : 'healthy',
     changed,
     data: { command, ticket, session, paused: action === 'pause' },
     effects: {
-      files: changed
-        ? [
-            {
-              kind: 'file',
-              target: path.relative(invocation.cwd, marker),
-              operation: markerOperation,
-            },
-          ]
-        : [],
+      files: markers.map(marker => ({
+        kind: 'file',
+        target: path.relative(invocation.cwd, marker),
+        operation: action === 'pause' ? 'write' : 'remove',
+      })),
     },
     nextActions:
       action === 'pause'

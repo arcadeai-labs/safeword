@@ -17,7 +17,7 @@ import {
   parseTicketType,
   runClaudeHook,
   toCursorDecision,
-} from '../../templates/hooks/cursor/gate-adapter.js';
+} from '../../templates/hooks/grok/gate-adapter.js';
 
 describe('Cursor gate adapter helpers (T3DV1K)', () => {
   describe('mapCursorToolName', () => {
@@ -236,6 +236,64 @@ describe('Cursor gate adapter helpers (T3DV1K)', () => {
 
         expect(result).toEqual({ stdout: '', failed: false, timedOut: false });
       } finally {
+        rmSync(temporaryDirectory, { recursive: true, force: true });
+      }
+    });
+
+    it('keeps a Grok Build runtime when the shared gate runs', () => {
+      const temporaryDirectory = mkdtempSync(nodePath.join(tmpdir(), 'grok-gate-runtime-'));
+      const hookPath = nodePath.join(temporaryDirectory, 'runtime.ts');
+      writeFileSync(
+        hookPath,
+        'process.stdout.write(process.env.SAFEWORD_AGENT_RUNTIME ?? "");\n',
+        'utf8',
+      );
+      const previous = process.env.SAFEWORD_AGENT_RUNTIME;
+      process.env.SAFEWORD_AGENT_RUNTIME = 'grok';
+
+      try {
+        const result = runClaudeHook({
+          claudeHookPath: hookPath,
+          input: {
+            hook_event_name: 'PreToolUse',
+            tool_name: 'Write',
+            tool_input: { file_path: 'src/app.ts' },
+          },
+        });
+
+        expect(result).toEqual({ stdout: 'grok', failed: false, timedOut: false });
+      } finally {
+        if (previous === undefined) delete process.env.SAFEWORD_AGENT_RUNTIME;
+        else process.env.SAFEWORD_AGENT_RUNTIME = previous;
+        rmSync(temporaryDirectory, { recursive: true, force: true });
+      }
+    });
+
+    it('identifies Grok when the shared gate runs without a declared runtime', () => {
+      const temporaryDirectory = mkdtempSync(nodePath.join(tmpdir(), 'grok-gate-default-runtime-'));
+      const hookPath = nodePath.join(temporaryDirectory, 'runtime.ts');
+      writeFileSync(
+        hookPath,
+        'process.stdout.write(process.env.SAFEWORD_AGENT_RUNTIME ?? "");\n',
+        'utf8',
+      );
+      const previous = process.env.SAFEWORD_AGENT_RUNTIME;
+      delete process.env.SAFEWORD_AGENT_RUNTIME;
+
+      try {
+        const result = runClaudeHook({
+          claudeHookPath: hookPath,
+          input: {
+            hook_event_name: 'PreToolUse',
+            tool_name: 'Write',
+            tool_input: { file_path: 'src/app.ts' },
+          },
+        });
+
+        expect(result).toEqual({ stdout: 'grok', failed: false, timedOut: false });
+      } finally {
+        if (previous === undefined) delete process.env.SAFEWORD_AGENT_RUNTIME;
+        else process.env.SAFEWORD_AGENT_RUNTIME = previous;
         rmSync(temporaryDirectory, { recursive: true, force: true });
       }
     });
