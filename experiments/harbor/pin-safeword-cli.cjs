@@ -45,6 +45,8 @@ process.exitCode = result.status ?? 1;
     writeFileSync(join(packagePath, manifest.bin.safeword), shim, { mode: 0o755 });
     run('tar', ['-czf', archive, '-C', scratch, 'package']);
     if (existsSync('package-lock.json') && !existsSync('bun.lock') && !existsSync('bun.lockb')) {
+      // npm 10 can fail with ENOTEMPTY when it replaces the installed copy in place.
+      rmSync(packageSource, { recursive: true, force: true });
       run('npm', ['install', '--save-dev', '--ignore-scripts', '--no-audit', '--no-fund', archive]);
     } else {
       run('bun', ['add', '-D', '--ignore-scripts', archive]);
