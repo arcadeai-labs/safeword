@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -77,6 +77,43 @@ it('pauses a feature for a ticketless patch and restores the gate in the same co
   switchWork('resume');
   switchWork('resume');
   expect(gate('author')).toContain('intake');
+});
+
+it('resumes a feature paused under its Cursor key from the Grok key', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'feature-session-grok-'));
+  roots.push(root);
+  const project = path.join(root, '.project');
+  mkdirSync(path.join(project, 'tickets/FTR123-delivery'), { recursive: true });
+  mkdirSync(path.join(root, '.safeword'));
+  writeFileSync(path.join(root, '.safeword/enrolled'), '');
+  writeFileSync(
+    path.join(project, 'tickets/FTR123-delivery/ticket.md'),
+    '---\nid: FTR123\nstatus: in_progress\ntype: feature\nphase: intake\n---\n',
+  );
+  for (const key of ['cursor-conv', 'grok-conv']) {
+    writeFileSync(path.join(project, `quality-state-${key}.json`), '{"activeTicket":"FTR123"}');
+  }
+  const formerMarker = path.join(project, 'quality-state.pause-cursor-conv.json');
+  writeFileSync(formerMarker, '"FTR123"');
+
+  const result = spawnSync(
+    'bun',
+    [
+      path.resolve(import.meta.dirname, '../../dist/cli.js'),
+      'ticket',
+      'resume',
+      'FTR123',
+      'grok-conv',
+      '--cwd',
+      root,
+      '--json',
+    ],
+    { cwd: root, encoding: 'utf8' },
+  );
+
+  expect(result.status, result.stderr || result.stdout).toBe(0);
+  expect(JSON.parse(result.stdout)).toMatchObject({ state: 'changed' });
+  expect(existsSync(formerMarker)).toBe(false);
 });
 
 it('keeps the paused feature binding after quality hooks persist session state', () => {
