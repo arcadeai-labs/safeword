@@ -24,6 +24,10 @@ import nodePath from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  resolveReviewBase,
+  reviewBaseIdentity,
+} from '../../templates/hooks/lib/closest-base-ref.js';
+import {
   createReviewReceiptReader,
   readReviewReceipt,
 } from '../../templates/hooks/lib/read-receipt.js';
@@ -305,6 +309,7 @@ describe('review-receipt wiring (write-review-stamp.ts ↔ review status --json)
       stubCoordinator({
         ...approvedEnvelope,
         review_kind: 'quality-review',
+        review_base: reviewBaseIdentity(resolveReviewBase(projectRoot)),
         review_targets: ['src/feature.ts'],
       });
       return runStamp(

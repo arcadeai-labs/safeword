@@ -14,22 +14,17 @@ import {
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
+import { resolveReviewBase } from '../../templates/hooks/lib/closest-base-ref.js';
 import type { GitDiffRepresentation } from './contract.js';
 import { parseGitProjectPrefix } from './git-prefix.js';
 import { ReviewPacketError } from './packet-error.js';
 import { decodeReviewText } from './text.js';
 
 export const MAX_LOCKFILE_SOURCE_BYTES = 8 * 1024 * 1024;
-const DEFAULT_REFS = [
-  'refs/remotes/origin/HEAD',
-  'refs/remotes/origin/main',
-  'refs/remotes/origin/master',
-  'refs/heads/main',
-  'refs/heads/master',
-] as const;
 const GIT_METADATA_BYTES = 256 * 1024;
 
 interface Baseline {
+  readonly tip: string;
   readonly ref: string;
   readonly commit: string;
 }
@@ -90,26 +85,10 @@ function metadata(root: string, args: readonly string[], environment: NodeJS.Pro
 }
 
 function resolveBaseline(root: string, environment: NodeJS.ProcessEnv): Baseline {
-  for (const ref of DEFAULT_REFS) {
-    const result = git(root, ['rev-parse', '--verify', '--quiet', ref], environment);
-    if (result.status === 1) continue;
-    if (result.status !== 0)
-      unavailable('Git could not resolve the default branch for lockfile review');
-    const base = git(root, ['merge-base', 'HEAD', ref], environment);
-    // Never fall back to another ref here: a stand-in baseline could hide changes.
-    if (base.status === 1)
-      unavailable(
-        `${ref} shares no history with HEAD, so this lockfile has no review baseline; check that it tracks this repository, or fetch its missing history`,
-      );
-    if (base.status !== 0) unavailable('Git could not read the lockfile baseline metadata');
-    const commit = decodeReviewText(base.stdout, 'lockfile Git metadata').trim();
-    if (!/^[a-f0-9]{40,64}$/u.test(commit))
-      unavailable('Default branch has no lockfile review baseline');
-    return { ref, commit };
-  }
-  return unavailable(
-    'No default branch baseline for bounded lockfile review; fetch its history first',
-  );
+  const base = resolveReviewBase(root, { environment });
+  if (base.state === 'unborn') unavailable('No committed baseline for bounded lockfile review');
+  if (base.state !== 'found') unavailable(base.reason);
+  return { ref: base.ref, tip: base.tip, commit: base.sha };
 }
 
 function baselineChanged(
@@ -120,7 +99,11 @@ function baselineChanged(
   return () => {
     try {
       const current = resolveBaseline(root, environment);
-      return current.ref !== original.ref || current.commit !== original.commit;
+      return (
+        current.ref !== original.ref ||
+        current.tip !== original.tip ||
+        current.commit !== original.commit
+      );
     } catch {
       return true;
     }

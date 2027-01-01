@@ -19,6 +19,7 @@ import { PLANNING_ROLE_PRODUCT } from '../planning-role-fixtures.js';
 import {
   cleanupTrustedReviewerDirectories,
   createTrustedReviewerDirectory,
+  primeFakeReviewer,
   REVIEWER_CAPABILITIES,
 } from '../review-fixtures.js';
 
@@ -118,6 +119,8 @@ describe('planning fallback after independent route exhaustion', () => {
       `#!${process.execPath}\nif (process.argv.includes('--version')) { console.log('claude 1.0.0'); process.exit(0); }\nif (process.argv.includes('--help')) { console.log(${JSON.stringify(REVIEWER_CAPABILITIES.claude)}); process.exit(0); }\nif (${hostContinuation} || process.argv.includes('no-such-model')) process.exit(7);\nlet input = ''; process.stdin.setEncoding('utf8'); process.stdin.on('data', chunk => { input += chunk; }); process.stdin.on('end', () => { const packet = JSON.parse(input.trim().split('\\n').pop()); console.log(JSON.stringify({ structured_output: { schema_version: 1, dispatch_id: packet.dispatch_id, evidence_records: { schema_version: 1, records: [] }, reviewer_agent: 'claude', verdict: 'approve', summary: 'Current plan approved.', findings: [] } })); });\n`,
       { mode: 0o755 },
     );
+    primeFakeReviewer(nodePath.join(reviewer, 'codex'));
+    primeFakeReviewer(nodePath.join(reviewer, 'claude'));
     const target = `${ticket}/impl-plan.md`;
     const keyRoot = nodePath.join(reviewer, '.review-keys');
     const environment = {
@@ -151,7 +154,7 @@ describe('planning fallback after independent route exhaustion', () => {
     const output = JSON.parse(result.stdout);
     if (failedFirstSameAgent) {
       expect(result.exitCode, result.stdout).toBe(0);
-      expect(output.data.review_routes).toMatchObject([
+      expect(output.data.review_routes, JSON.stringify(output.data.review_routes)).toMatchObject([
         { reviewer: 'codex', status: 'attempted' },
         {
           reviewer: 'claude',

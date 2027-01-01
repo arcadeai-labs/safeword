@@ -70,6 +70,23 @@ describe('bounded logical review of large lockfile changes', () => {
     },
   );
 
+  it('uses the same upstream target for a fork as the implementation gate', () => {
+    const f = fixture();
+    f.git('update-ref', 'refs/remotes/upstream/main', 'HEAD');
+    f.write(f.before.replace('1.1.0', '1.2.0'));
+    f.git('add', 'bun.lock');
+    f.commit('fork version');
+    f.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    const prepared = prepareReviewPacket(f.root, 'quality-review', ['bun.lock']);
+    try {
+      expect(prepared.packet.logical_files[0]).toMatchObject({
+        representation: { base_ref: 'refs/remotes/upstream/main', base_commit: f.baseline },
+      });
+    } finally {
+      prepared.cleanup();
+    }
+  });
+
   it('retains committed resolution edits when local main is ahead of the remote', () => {
     const f = fixture();
     const lock = JSON.parse(f.before);
@@ -417,11 +434,11 @@ describe('bounded logical review of large lockfile changes', () => {
     );
   });
 
-  it('rejects deleted targets instead of skipping their coverage', () => {
+  it('refuses deletion when the original file exceeds the ordinary capture bound', () => {
     const f = fixture();
     unlinkSync(nodePath.join(f.root, 'bun.lock'));
     expect(() => prepareReviewPacket(f.root, 'quality-review', ['bun.lock'])).toThrow(
-      /exists and is readable/u,
+      expect.objectContaining({ code: 'REVIEW_TARGET_TOO_LARGE' }),
     );
   });
 

@@ -20,6 +20,12 @@ import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
 import {
+  resolveReviewBase,
+  reviewBaseIdentity,
+  reviewDeletions,
+  reviewFileStat,
+} from '../../templates/hooks/lib/closest-base-ref.js';
+import {
   createExecutionPlanDeliveryDefinition,
   hasCanonicalDeliveryContractIdentity,
   normalizedExecutionPlanDigest,
@@ -71,6 +77,7 @@ const MAX_PACKET_BYTES = 1024 * 1024;
 
 export interface PreparedReviewPacket {
   readonly packet: ReviewPacket;
+  readonly reviewBase?: string;
   readonly excludedTargets: readonly string[];
   readonly sourceRoot: string;
   readonly workspace: string;
@@ -355,8 +362,9 @@ interface CapturedFile {
   readonly sourceRoot: string;
   readonly snapshot: string;
   readonly sha256: string;
-  readonly device: number;
-  readonly inode: number;
+  readonly removed?: boolean;
+  readonly device?: number;
+  readonly inode?: number;
   readonly sourceSha256?: string;
   readonly sourceByteLimit?: number;
   readonly executable?: boolean;
@@ -411,7 +419,7 @@ function gitEnvironment(alternateObjects?: string): NodeJS.ProcessEnv {
   };
 }
 
-function gitOutput(args: readonly string[], env: NodeJS.ProcessEnv): Buffer {
+function gitOutput(args: readonly string[], env: NodeJS.ProcessEnv, removal?: string): Buffer {
   const result = spawnSync('git', [...args], {
     env,
     encoding: 'buffer',
@@ -419,6 +427,10 @@ function gitOutput(args: readonly string[], env: NodeJS.ProcessEnv): Buffer {
     maxBuffer: 256 * 1024,
   });
   if (result.status !== 0 || result.error !== undefined || !Buffer.isBuffer(result.stdout)) {
+    if (removal)
+      throw new ReviewPacketError(
+        `Git could not read the removed file at the review base: ${removal}`,
+      );
     throw new ReviewPacketError(
       'Git attributes could not be resolved for an oversized review target',
       'REVIEW_TARGET_ATTRIBUTE_UNAVAILABLE',
@@ -951,6 +963,7 @@ function capturedSourceChanged(file: CapturedFile, descriptor: number, mode: num
 function sourceFileChanged(file: CapturedFile): boolean {
   let descriptor: number | undefined;
   try {
+    if (file.removed) return reviewFileStat(file.sourceRoot, file.source) !== undefined;
     descriptor = openSync(file.source, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
     const current = fstatSync(descriptor);
     if (!current.isFile() || current.dev !== file.device || current.ino !== file.inode) return true;
@@ -1110,6 +1123,69 @@ function projectedText(root: string, sourceRoot: string, candidate: FileCandidat
   };
 }
 
+// A missing ordinary index entry (H) is an unstaged deletion. Sparse (S) and
+// unmerged (M) entries cannot prove that. Match the exact path, not its children.
+function unstagedRemoval(root: string, path: string): boolean {
+  if (reviewFileStat(root, nodePath.join(root, path))) return false;
+  const entries = gitOutput(
+    ['-C', root, '--literal-pathspecs', 'ls-files', '-t', '-z', '--', path],
+    gitEnvironment(),
+    path,
+  );
+  return entries.toString('utf8') === `H ${path}\0`;
+}
+
+// Only an explicit quality-review target can represent a deletion. Read the raw
+// regular blob from the same merge base the coordinator uses for receipt identity.
+function captureRemoval(root: string, path: string, commit: string): CapturedText {
+  if (reviewFileStat(root, nodePath.join(root, path)))
+    throw new ReviewPacketError(
+      `Git deleted ${path} but a working copy remains. Reconcile the file before review.`,
+    );
+  const env = { ...gitEnvironment(), GIT_NO_REPLACE_OBJECTS: '1', GIT_NO_LAZY_FETCH: '1' };
+  const entry = gitOutput(
+    ['-C', root, '--literal-pathspecs', 'ls-tree', '-l', '-z', commit, '--', path],
+    env,
+    path,
+  ).toString('utf8');
+  const tab = entry.indexOf('\t');
+  const [mode, type, oid, size] = entry.slice(0, tab).split(/ +/u, 4);
+  if (
+    (mode !== '100644' && mode !== '100755') ||
+    type !== 'blob' ||
+    !oid ||
+    entry.slice(tab + 1) !== `${path}\0`
+  )
+    throw new ReviewPacketError(
+      `Review target is missing and has no regular file at the review base: ${path}`,
+    );
+  if (Number(size) > MAX_FILE_BYTES)
+    throw new ReviewPacketError(
+      `Review target exceeds the ${MAX_FILE_BYTES}-byte limit: ${path}`,
+      'REVIEW_TARGET_TOO_LARGE',
+    );
+  const bytes = gitOutput(['-C', root, 'cat-file', 'blob', oid], env, path);
+  if (bytes.length !== Number(size) || bytes.includes(0))
+    throw new ReviewPacketError(
+      `Review needs the complete removed text file: ${path}`,
+      'REVIEW_TARGET_INVALID_TEXT',
+    );
+  return {
+    removed: true,
+    bytes,
+    file: {
+      path,
+      content: decodeReviewText(bytes, path),
+      representation: {
+        kind: 'git-deletion',
+        base_commit: commit,
+        base_blob: oid,
+        base_mode: mode,
+      },
+    },
+  };
+}
+
 function captureText(
   root: string,
   sourceRoot: string,
@@ -1191,6 +1267,17 @@ function validatePlanEvidence(kind: ReviewKind, files: readonly ReviewPacketFile
     if (nodePath.basename(file.path) === 'impl-plan.md') planningEvidenceRecords(file.content);
 }
 
+// Pin both the deletion list and the job identity to one resolution of the target.
+function qualityReviewBase(root: string) {
+  const environment = gitEnvironment();
+  const base = resolveReviewBase(root, { environment });
+  const identity = reviewBaseIdentity(base);
+  if (base.state !== 'found') return { identity };
+  const removed = reviewDeletions(root, base.sha, 'index', environment);
+  if (!removed) throw new ReviewPacketError('Git could not enumerate removals. Retry the review');
+  return { identity, removed, commit: base.sha };
+}
+
 // Keep validation, generated classification, and packet capture in one atomic preflight.
 // eslint-disable-next-line complexity -- A partial packet must never escape this boundary.
 function prepareReviewPacketUnsafe(
@@ -1202,6 +1289,7 @@ function prepareReviewPacketUnsafe(
 ): PreparedReviewPacket {
   const executionAttestation = checkedExecutionAttestation(kind, execution);
   const canonicalRoot = realpathSync(cwd);
+  let base: ReturnType<typeof qualityReviewBase> | undefined;
   const workspace = mkdtempSync(nodePath.join(tmpdir(), 'safeword-review-'));
   const tracked: CapturedFile[] = [];
   const oversized: FileCandidate[] = [];
@@ -1216,6 +1304,53 @@ function prepareReviewPacketUnsafe(
   let deliveryDefinition: ExecutionPlanDeliveryDefinition | undefined;
   try {
     let packetBytes = 0;
+    const captureTarget = (
+      sourceRoot: string,
+      source: string,
+      relative: string,
+      index: number,
+      allowGenerated: boolean,
+    ): CapturedText | undefined => {
+      const path = toReviewPath(relative);
+      // Resolve Git only after containment, inside the ordered target checks.
+      if (allowGenerated && kind === 'quality-review') {
+        base ??= qualityReviewBase(canonicalRoot);
+        if (base.commit && (base.removed.has(path) || unstagedRemoval(canonicalRoot, path)))
+          return captureRemoval(canonicalRoot, path, base.commit);
+      }
+      const stats = lstatSync(source, { throwIfNoEntry: false });
+      if (!stats)
+        throw new ReviewPacketError(
+          `Missing review file: ${path}. Only confirmed Git deletions can be reviewed without a working copy. Check that every other target and context file exists and is readable.`,
+        );
+      if (!stats.isFile()) {
+        throw new ReviewPacketError(
+          `Review target is not a regular file: ${relative}`,
+          'REVIEW_TARGET_NOT_REGULAR',
+        );
+      }
+      const candidate: FileCandidate = {
+        index,
+        source,
+        relative: path,
+        device: stats.dev,
+        inode: stats.ino,
+        size: stats.size,
+      };
+      const policy = capturePolicy(canonicalRoot, kind, candidate, allowGenerated);
+      if (policy === 'deferred') {
+        oversized.push(candidate);
+        return;
+      }
+      // Hard links remain regular contained files; capture copies exact bytes.
+      return captureText(
+        canonicalRoot,
+        sourceRoot,
+        candidate,
+        policy,
+        MAX_PACKET_BYTES - packetBytes,
+      );
+    };
     const captureFiles = (
       files: readonly string[],
       allowGenerated: boolean,
@@ -1237,40 +1372,21 @@ function prepareReviewPacketUnsafe(
             projectSource,
             allowPackagedGuide,
           );
-          const stats = lstatSync(source);
-          if (escapes(sourceRoot, realpathSync(source))) {
+          if (existsSync(source) && escapes(sourceRoot, realpathSync(source))) {
             throw new ReviewPacketError(
-              `Review target escapes the project: ${target}`,
+              `Review target escapes the project: ${relative}`,
               'REVIEW_TARGET_OUTSIDE_PROJECT',
             );
           }
-          if (!stats.isFile()) {
-            throw new ReviewPacketError(
-              `Review target is not a regular file: ${target}`,
-              'REVIEW_TARGET_NOT_REGULAR',
-            );
-          }
-          const candidate: FileCandidate = {
-            index: offset + index,
-            source,
-            relative: toReviewPath(relative),
-            device: stats.dev,
-            inode: stats.ino,
-            size: stats.size,
-          };
-          const policy = capturePolicy(canonicalRoot, kind, candidate, allowGenerated);
-          if (policy === 'deferred') {
-            oversized.push(candidate);
-            return [];
-          }
-          // Hard links remain regular contained files; capture copies exact bytes.
-          const { file, bytes, ...identity } = captureText(
-            canonicalRoot,
+          const capture = captureTarget(
             sourceRoot,
-            candidate,
-            policy,
-            MAX_PACKET_BYTES - packetBytes,
+            source,
+            relative,
+            offset + index,
+            allowGenerated,
           );
+          if (!capture) return [];
+          const { file, bytes, ...identity } = capture;
           const fileBytes = bytes.byteLength;
           if (fileBytes > MAX_FILE_BYTES) {
             throw new Error(`Review target exceeds the ${MAX_FILE_BYTES}-byte limit: ${target}`);
@@ -1283,14 +1399,18 @@ function prepareReviewPacketUnsafe(
             );
           }
           const snapshot = nodePath.join(workspace, relative);
-          mkdirSync(nodePath.dirname(snapshot), { recursive: true });
-          writeFileSync(snapshot, bytes, { mode: 0o600 });
-          let parent = nodePath.dirname(relative);
-          while (parent !== '.') {
-            expectedSnapshotEntries.add(`directory:${parent}`);
-            parent = nodePath.dirname(parent);
+          // Deleted text is supplied in the packet. Recreating its old path
+          // here could overwrite a replacement or block a new directory.
+          if (!identity.removed) {
+            mkdirSync(nodePath.dirname(snapshot), { recursive: true });
+            writeFileSync(snapshot, bytes, { mode: 0o600 });
+            let parent = nodePath.dirname(relative);
+            while (parent !== '.') {
+              expectedSnapshotEntries.add(`directory:${parent}`);
+              parent = nodePath.dirname(parent);
+            }
+            expectedSnapshotEntries.add(`file:${relative}`);
           }
-          expectedSnapshotEntries.add(`file:${relative}`);
           tracked.push({ source, sourceRoot, snapshot, sha256: digest(bytes), ...identity });
           captured.push({ index: offset + index, context: !allowGenerated, file });
           return [file];
@@ -1420,6 +1540,7 @@ function prepareReviewPacketUnsafe(
   }
   return {
     packet,
+    reviewBase: base?.identity,
     excludedTargets,
     sourceRoot: canonicalRoot,
     workspace,
@@ -1427,7 +1548,8 @@ function prepareReviewPacketUnsafe(
       tracked.some(file => sourceFileChanged(file)) ||
       designApprovalConfigChanged(kind, canonicalRoot, deliveryDefinition),
     snapshotChanged: () => {
-      if (tracked.some(file => fileDigest(file.snapshot) !== file.sha256)) return true;
+      if (tracked.some(file => !file.removed && fileDigest(file.snapshot) !== file.sha256))
+        return true;
       try {
         const actualEntries = snapshotEntries(workspace);
         return (

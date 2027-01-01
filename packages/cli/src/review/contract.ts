@@ -241,8 +241,15 @@ export interface GitDiffRepresentation {
 export interface ReviewPacketFile {
   readonly path: string;
   readonly content: string;
-  /** Present only for a coordinator-validated logical lockfile patch. */
-  readonly representation?: GitDiffRepresentation;
+  /** The reviewer must distinguish a removed baseline file from a live source. */
+  readonly representation?:
+    | GitDiffRepresentation
+    | {
+        readonly kind: 'git-deletion';
+        readonly base_commit: string;
+        readonly base_blob: string;
+        readonly base_mode: '100644' | '100755';
+      };
 }
 
 export interface ReviewPacket {
