@@ -240,7 +240,7 @@ it.each(['project', 'native'] as const)(
     // The canonical accumulator intentionally skips repositories without a HEAD.
     // This Git history is confined to the disposable fixture, with a private HOME.
     for (const args of [
-      ['init'],
+      ['init', '-b', 'main'],
       [
         '-c',
         'user.name=Synthetic',
