@@ -232,3 +232,47 @@ it('keeps the paused feature binding after quality hooks persist session state',
     'intake',
   );
 });
+
+it.each([
+  ['done', 'claude', 'author', 'author'],
+  ['backlog', 'claude', 'author', 'author'],
+  ['done', 'grok', 'conv', 'cursor-conv'],
+])('forgets a paused feature moved to %s in a %s session', (status, runtime, session, key) => {
+  const root = mkdtempSync(path.join(tmpdir(), 'feature-session-close-'));
+  roots.push(root);
+  expect(spawnSync('git', ['init', '--quiet'], { cwd: root }).status).toBe(0);
+  const identity = ['-c', 'user.email=dev@example.com', '-c', 'user.name=dev'];
+  const commit = ['commit', '--quiet', '--allow-empty', '--no-gpg-sign', '-m', 'init'];
+  expect(spawnSync('git', [...identity, ...commit], { cwd: root }).status).toBe(0);
+  const project = path.join(root, '.project');
+  const ticket = path.join(project, 'tickets/FTR123-delivery/ticket.md');
+  mkdirSync(path.dirname(ticket), { recursive: true });
+  mkdirSync(path.join(root, '.safeword'));
+  writeFileSync(path.join(root, '.safeword/enrolled'), '');
+  const content = `---\nid: FTR123\nstatus: ${status}\ntype: feature\nphase: intake\n---\n`;
+  writeFileSync(ticket, content);
+  writeFileSync(path.join(project, `quality-state-${key}.json`), '{"activeTicket":"FTR123"}');
+  writeFileSync(path.join(project, `quality-state.pause-${key}.json`), '"FTR123"');
+
+  const postTool = spawnSync(
+    'bun',
+    [path.resolve(import.meta.dirname, '../../templates/hooks/post-tool-quality.ts')],
+    {
+      cwd: root,
+      env: { ...process.env, CLAUDE_PROJECT_DIR: root, SAFEWORD_AGENT_RUNTIME: runtime },
+      encoding: 'utf8',
+      input: JSON.stringify({
+        session_id: session,
+        conversation_id: session,
+        cwd: root,
+        tool_name: 'Write',
+        tool_input: { file_path: ticket, content },
+      }),
+    },
+  );
+
+  expect(postTool.status, postTool.stderr).toBe(0);
+  const current = runtime === 'grok' ? `grok-${session}` : session;
+  const stored = readFileSync(path.join(project, `quality-state-${current}.json`), 'utf8');
+  expect((JSON.parse(stored) as { activeTicket: string | null }).activeTicket).toBeNull();
+});

@@ -21,9 +21,8 @@ import {
   LOC_THRESHOLD,
   projectMetaPaths,
   type QualityState,
-  readSessionState,
+  readStoredSessionState,
   resolveQualityStateIdentity,
-  writeQualityState,
 } from './lib/quality-state.ts';
 import { getTicketInfo } from './lib/active-ticket.ts';
 import { shouldReviewPhase } from './lib/review-trigger.ts';
@@ -132,7 +131,8 @@ const stateFile = getStateFilePath(projectDirectory, resolveQualityStateIdentity
 
 // Load or create state
 function loadState(): QualityState {
-  const existing = readSessionState(projectDirectory, resolveQualityStateIdentity(input));
+  // The stored view, so closing a paused ticket clears its binding.
+  const existing = readStoredSessionState(projectDirectory, resolveQualityStateIdentity(input));
   if (existing) return existing;
   return {
     locSinceCommit: 0,
@@ -152,7 +152,7 @@ function saveState(state: QualityState): void {
       '/quality-state-*.json',
     );
   }
-  writeQualityState(projectDirectory, resolveQualityStateIdentity(input), state);
+  writeFileSync(stateFile, JSON.stringify(state, null, 2));
 }
 
 function getHeadHash(): string {

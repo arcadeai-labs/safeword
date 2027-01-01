@@ -40,3 +40,12 @@ XVQZSW supersedes this ticket's decision to keep Cloud Agents on the `cursor` id
 Codex approved the session-state and resume code (`8c4a4827-b56c-4d4f-b00b-dc004950b207`, cross-agent).
 Earlier rounds led to three fixes for sessions upgraded midway: a pause that was dropped, a resume
 that failed or left the feature paused, and state files missed when an ID needed sanitizing.
+
+Cursor Bugbot then found that closing or shelving a paused ticket no longer cleared it from the
+session. This branch had introduced that, so the post-tool hook again reads and writes the stored
+state. Three new `feature-session` cases failed before the fix and pass now, as do all 1,214 tests in
+the 67 files that cover these hooks. The full suites run in CI on that commit.
+
+Codex's review of the fix (`6b93bb29-925a-43f2-a043-91311b2455fe`) noted that a pause marker outlives
+closing, so a reopened ticket stays paused until `ticket resume`. `main` already behaves that way, and
+this ticket leaves it unchanged.

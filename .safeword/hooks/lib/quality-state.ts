@@ -308,30 +308,40 @@ function readableStateFilePaths(
 }
 
 /**
- * Read and parse the per-session quality-state file, or `null` when it is absent
- * or unreadable/unparseable. Centralizes the read+parse+tolerate-failure idiom the
- * quality hooks share; read-only callers use this directly, while read-modify-write
- * callers (post-tool, prompt-questions, the stop-quality writer) still own their
- * own read+write so the write half stays explicit.
+ * The stored per-session state, including a paused feature binding, or `null` when
+ * it is absent or unreadable/unparseable. Only writers that must be able to clear a
+ * paused binding need this view; everything else uses `readSessionState`.
  */
-export function readSessionState(
+export function readStoredSessionState(
   projectDirectory: string,
   sessionId: string | RunIdentity | undefined,
 ): QualityState | null {
   if (!sessionId || (typeof sessionId === 'string' && sessionId.trim().length === 0)) return null;
-  const filePaths = readableStateFilePaths(projectDirectory, sessionId);
-  for (const filePath of filePaths) {
+  for (const filePath of readableStateFilePaths(projectDirectory, sessionId)) {
     try {
-      const state = JSON.parse(readFileSync(filePath, 'utf8')) as QualityState;
-      if (state.activeTicket && isPausedAtAnyPath(filePaths, state.activeTicket)) {
-        return { ...state, activeTicket: null };
-      }
-      return state;
+      return JSON.parse(readFileSync(filePath, 'utf8')) as QualityState;
     } catch {
       // Try the next compatible path.
     }
   }
   return null;
+}
+
+/**
+ * Read the per-session quality state with a paused feature hidden, or `null` when it
+ * is absent or unreadable/unparseable. Centralizes the read+parse+tolerate-failure
+ * idiom the quality hooks share; read-modify-write callers still own their write.
+ */
+export function readSessionState(
+  projectDirectory: string,
+  sessionId: string | RunIdentity | undefined,
+): QualityState | null {
+  const state = readStoredSessionState(projectDirectory, sessionId);
+  if (!sessionId || !state?.activeTicket) return state;
+  const filePaths = readableStateFilePaths(projectDirectory, sessionId);
+  return isPausedAtAnyPath(filePaths, state.activeTicket)
+    ? { ...state, activeTicket: null }
+    : state;
 }
 
 /**
