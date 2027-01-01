@@ -138,7 +138,13 @@ stream.on('line', line => {
         expectedModel,
         unseenUsage(event.usage),
       );
-      if (unseen !== null) recordAuthorCost(unseen);
+      if (unseen === null) {
+        budgetStopped = true;
+        saveJson(join(logs, 'budget-stop.json'), { reason: 'author_usage_unpriced' });
+        stop('Harbor stopped a Grok run whose usage could not be priced.');
+      } else {
+        recordAuthorCost(unseen);
+      }
     }
     terminalResult = event;
     clearTimeout(timer);

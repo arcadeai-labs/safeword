@@ -519,3 +519,26 @@ test('Antigravity prices uncached input and cache_read_tokens and reconciles cum
   assert.equal(mismatch.status, 0, mismatch.stderr);
   assert.equal(readJson(join(logs, 'budget-stop.json')).reason, 'author_model_mismatch');
 });
+
+test('Grok stops a run whose only usage has no price', t => {
+  const logs = mkdtempSync(join(tmpdir(), 'harbor-grok-unpriced-'));
+  t.after(() => rmSync(logs, { recursive: true, force: true }));
+  const comparison = join(logs, 'comparison.json');
+  saveJson(comparison, { pricing: { models: {} }, models: { grok: 'grok-4.6' } });
+  const trace = join(logs, 'trace.jsonl');
+  const usage = { input_tokens: 10, output_tokens: 1 };
+  writeFileSync(trace, JSON.stringify({ type: 'result', subtype: 'success', usage }) + '\n');
+  spawnSync(
+    process.execPath,
+    [
+      join(__dirname, 'supervise-grok.mjs'),
+      'cat ' + JSON.stringify(trace),
+      '5',
+      comparison,
+      '3',
+      'grok-4.6',
+    ],
+    { encoding: 'utf8', timeout: 8000 },
+  );
+  assert.equal(readJson(join(logs, 'budget-stop.json'), {}).reason, 'author_usage_unpriced');
+});
