@@ -150,7 +150,8 @@ describe('self-report capture (QYYC5Y)', () => {
     });
 
     it('GUARDRAIL: never leaks message contents; keeps safeword frame + errorClass', () => {
-      const secretToken = 'ghp_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA1234';
+      // Keep the token shape in the simulated error with a clearly synthetic payload.
+      const secretToken = `ghp_${'x'.repeat(36)}`;
       const absolutePath = '/Users/customer/private/credentials.env';
       const fileSnippet = 'const API_KEY = "sk-customer-secret-value";';
 

@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
@@ -158,15 +158,51 @@ async function primeCursorBindingIfNeeded(input: {
   );
 }
 
-it('ships Cursor retro wiring with public delivery and paired conversation identity', () => {
+it('ships Grok retro wiring with public delivery and paired conversation identity', () => {
   const skill = readFileSync(path.join(CLI_PACKAGE, 'templates/skills/retro/SKILL.md'), 'utf8');
 
   expect(skill).toContain('/tmp/safeword-grok-transcript-');
-  expect(skill).toContain('/tmp/safeword-grok-conversation-$key');
+  expect(skill).toContain('/tmp/safeword-cursor-transcript-');
+  expect(skill).toContain('conversation=${f/-transcript-/-conversation-}');
   expect(skill).toContain('bind that transcript and conversation to the current');
   expect(skill).toContain(
-    'safeword retro run --public-retro --transcript <path> --findings <findings.json> --session-id <session-id>',
+    'SAFEWORD_AGENT_RUNTIME=grok safeword retro run --public-retro --transcript "$transcript" --findings "$findings" --session-id "$session"',
   );
+});
+
+it('only selects a unique project-bound Grok transcript across both stash layouts', () => {
+  const project = mkdtempSync(path.join(tmpdir(), 'retro-project-'));
+  temporaryDirectories.push(project);
+  const skill = readFileSync(path.join(CLI_PACKAGE, 'templates/skills/retro/SKILL.md'), 'utf8');
+  const snippet = skill.split('**Grok Build:**', 2)[1]?.split('```bash', 2)[1]?.split('```', 1)[0];
+  if (!snippet) throw new Error('Missing Grok transcript lookup');
+  const lookup = `${snippet.replaceAll('/tmp/safeword-', './safeword-')}\nprintf '%s|%s' "$transcript" "$session"\n`;
+  const select = () => {
+    const result = spawnSync('/bin/bash', ['-c', lookup], {
+      cwd: project,
+      encoding: 'utf8',
+      env: { PATH: '/usr/bin:/bin' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    expect(result).toMatchObject({ status: 0, stderr: '' });
+    return result.stdout;
+  };
+  const stash = (host: string, id: string, directory: string) => {
+    const prefix = path.join(project, `safeword-${host}-`);
+    writeFileSync(`${prefix}project-${id}`, directory);
+    writeFileSync(`${prefix}conversation-${id}`, id);
+    writeFileSync(`${prefix}transcript-${id}`, `${id}.jsonl`);
+  };
+  stash('grok', 'other', path.dirname(project));
+  expect(select()).toBe('|');
+  stash('cursor', 'legacy', project);
+  expect(select()).toBe('legacy.jsonl|legacy');
+  stash('grok', 'current', project);
+  expect(select()).toBe('|');
+  rmSync(path.join(project, 'safeword-cursor-conversation-legacy'));
+  expect(select()).toBe('current.jsonl|current');
+  rmSync(path.join(project, 'safeword-grok-project-current'));
+  expect(select()).toBe('|');
 });
 
 it('ships manual retro with a project-toolchain-independent CLI carrier', () => {
@@ -339,7 +375,9 @@ it.each([
       writeFileSync(
         cursorRunner,
         `import { spawnSync } from 'node:child_process';
-const result = spawnSync(process.execPath, [process.env.CLI_PATH, 'retro', 'run', '--public-retro', '--transcript', process.env.TRANSCRIPT_PATH, '--findings', process.env.FINDINGS_PATH, '--session-id', process.env.SESSION_ID, '--json'], { cwd: process.cwd(), env: { ...process.env, SAFEWORD_RETRO_AGENT: 'cursor' }, stdio: 'ignore' });
+const env = { ...process.env, SAFEWORD_AGENT_RUNTIME: 'grok' };
+delete env.SAFEWORD_RETRO_AGENT;
+const result = spawnSync(process.execPath, [process.env.CLI_PATH, 'retro', 'run', '--public-retro', '--transcript', process.env.TRANSCRIPT_PATH, '--findings', process.env.FINDINGS_PATH, '--session-id', process.env.SESSION_ID], { cwd: process.cwd(), env, stdio: 'ignore' });
 process.exit(result.status ?? 1);
 `,
       );
@@ -447,6 +485,24 @@ process.exit(result.status ?? 1);
           distinctSessionId,
           transcript,
         );
+        const mismatched = await runHook(
+          bun,
+          hook,
+          project,
+          {
+            ...controlledEnvironment,
+            CLI_PATH: path.join(buildDirectory, 'cli.js'),
+            FINDINGS_PATH: findings,
+            PATH: `${path.dirname(bun)}:/usr/bin:/bin`,
+            SESSION_ID: distinctSessionId,
+            TRANSCRIPT_PATH: completedClaudeTranscript(path.join(project, '.safeword')),
+          },
+          '{}',
+        );
+        expect(mismatched).toMatchObject({ status: 0, stderr: '' });
+        expect(acceptCalls).toBe(1);
+        expect(readdirSync(attemptsDirectory)).toHaveLength(1);
+
         const distinct = await runHook(
           bun,
           hook,

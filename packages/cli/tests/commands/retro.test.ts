@@ -2362,8 +2362,7 @@ describe('runRetro transport selection (BNGK9W — spool → try-REST → drain 
     expect(outcome.agentFilingNeeded).toBe(false);
   });
 
-  it('retro-transcript-mining.TB1.AC1.findings_are_not_posted_until_the_project_opts_in', async () => {
-    rmSync(nodePath.join(projectDirectory, '.safeword', 'config.json'));
+  async function expectLocalDraftsOnly(): Promise<void> {
     const transport = new FakeGitHub();
     const search = vi.spyOn(transport, 'searchBySignature');
 
@@ -2377,6 +2376,35 @@ describe('runRetro transport selection (BNGK9W — spool → try-REST → drain 
     expect(search).not.toHaveBeenCalled();
     expect(transport.calls.createIssue).toBe(0);
     expect(readSpooledDrafts(projectDirectory, 'sess-a')).toHaveLength(2);
+  }
+
+  it('reports an unsaved local draft without falling back to GitHub', async () => {
+    writeSelfReportConfig(projectDirectory, { file: false });
+    mkdirSync(draftSpoolPath(projectDirectory, 'sess-a'), { recursive: true });
+    const transport = new FakeGitHub();
+    const outcome = await runRetro(
+      { transcript: '/t.jsonl' },
+      dependencies({ transport, projectDirectory, extract: () => Promise.resolve(twoFindings) }),
+    );
+
+    expect(outcome.ok).toBe(false);
+    expect(outcome.errorMessage).toContain('save');
+    expect(outcome.notPosted).toBeUndefined();
+    expect(transport.calls.createIssue).toBe(0);
+  });
+
+  it('retro-transcript-mining.TB1.AC1.findings_are_not_posted_until_the_project_opts_in', async () => {
+    rmSync(nodePath.join(projectDirectory, '.safeword', 'config.json'));
+    await expectLocalDraftsOnly();
+  });
+
+  it.each([
+    ['malformed config', '{'],
+    ['string opt-in', JSON.stringify({ selfReport: { file: 'true' } })],
+    ['explicit opt-out', JSON.stringify({ selfReport: { file: false } })],
+  ])('keeps both findings local with %s', async (_label, config) => {
+    writeFileSync(nodePath.join(projectDirectory, '.safeword', 'config.json'), config);
+    await expectLocalDraftsOnly();
   });
 
   it('retains tracker-filed drafts when their acknowledgement cannot be persisted', async () => {
@@ -2981,6 +3009,13 @@ describe('retro summary reporting and process surfaces (PNZM3B SM2.R1)', () => {
       },
     };
   };
+
+  it('tells a local caller how many findings stayed private', () => {
+    const { lines, output } = collect();
+    reportRetroCommandOutcome({ ok: true, notPosted: 2 }, reportOptions(output));
+    expect(lines.join(' ')).toContain('Saved 2 findings');
+    expect(lines).toContain('retro complete');
+  });
 
   it('counts unresolvable-surface drops in the rendered summary', async () => {
     const transport = new FakeGitHub();

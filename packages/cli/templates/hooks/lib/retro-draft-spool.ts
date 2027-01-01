@@ -21,12 +21,7 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import nodePath from 'node:path';
 
-import {
-  appendJsonlRecords,
-  atomicWriteFile,
-  readJsonlRecords,
-  tryAppendJsonlRecords,
-} from './jsonl-spool.js';
+import { atomicWriteFile, readJsonlRecords, tryAppendJsonlRecords } from './jsonl-spool.js';
 
 /** The code-assembled, post-egress fields — structurally the CLI's RetroDraft. */
 export interface SpooledDraft {
@@ -665,14 +660,14 @@ export async function fileSpooledDrafts(
 
 /**
  * Append post-egress drafts to the session spool (writing ONLY the
- * code-assembled fields). BEST-EFFORT and capped at `MAX_DRAFTS_PER_SESSION` — both
- * handled by the shared `appendJsonlRecords`.
+ * code-assembled fields). Return false if the cap or a write failure prevented
+ * either copy from holding all drafts between them.
  */
 export function spoolDrafts(
   projectDirectory: string,
   sessionId: string,
   drafts: readonly SpooledDraft[],
-): void {
+): boolean {
   // The durable copy first; where it cannot take a draft (an agent sandbox that
   // confines writes to the workspace, or its cap), the working copy keeps
   // today's behavior for exactly the drafts the durable copy does not hold.
@@ -687,13 +682,13 @@ export function spoolDrafts(
       () => tryAppendJsonlRecords(durable, lines, MAX_DRAFTS_PER_SESSION),
       () => false,
     );
-    if (appended) return;
+    if (appended) return true;
     const held = new Set(readJsonlRecords(durable, toDraft).map(draftKey));
     fallback = drafts.filter(draft => !held.has(draftKey(draft)));
   }
   const working = draftSpoolPath(projectDirectory, sessionId);
-  const append = (): void =>
-    appendJsonlRecords(
+  const append = (): boolean =>
+    tryAppendJsonlRecords(
       working,
       fallback.map(draft => draftLine(draft)),
       MAX_DRAFTS_PER_SESSION,
@@ -702,7 +697,5 @@ export function spoolDrafts(
   // replace it. One session's writers are few and brief, and a dead holder's lock
   // goes stale, so the wait ends. The unlocked append runs only when no lock can
   // be created at all, and then staging and the drain cannot take one to rewrite.
-  if (fallback.length > 0) {
-    withSpoolLock(working, append, append, Number.POSITIVE_INFINITY);
-  }
+  return fallback.length === 0 || withSpoolLock(working, append, append, Number.POSITIVE_INFINITY);
 }
