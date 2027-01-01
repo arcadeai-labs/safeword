@@ -7,9 +7,11 @@ runs from the repository root without Docker or model accounts.
 Run these commands from this directory with uv and Docker available. For a
 fresh checkout, use `./check.sh` to run the locked harness tests and prove
 the verifier gives the starter 0 and the reference solution 1. This check
-runs locally and uses no model account. This suite pins Harbor 0.25.0 to
-reproduce the recorded trials. The dependency lock and CLI contract should
-be checked together when upgrading Harbor.
+runs locally and uses no model account. This suite pins Harbor 0.32.0.
+Recorded trials from the 0.25.0 pin should be replayed with that older lock.
+The dependency lock and CLI contract should be checked together when
+upgrading Harbor. Existing tasks that omit `verifier.environment_mode` stay
+in shared verifier mode.
 
 Use [the comparison suite](#manual-baseline-suite) to measure finished patches,
 [the four-host on/off runner](comparison/README.md) to compare Safeword inactive
