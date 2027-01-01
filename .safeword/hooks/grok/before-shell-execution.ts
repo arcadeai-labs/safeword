@@ -1,9 +1,9 @@
 #!/usr/bin/env bun
-// Safeword: Grok Build and Cursor beforeShellExecution adapter — blocking commit gate.
+// Safeword: Cursor beforeShellExecution adapter — blocking commit gate.
 //
 // Fires before any shell command. Translates the command into the Claude gate's
 // `Bash` shape, spawns pre-tool-quality.ts as the source of truth, and maps a
-// denial onto the host's { permission: 'deny' } decision. The gate's Bash branch
+// denial onto Cursor's { permission: 'deny' } decision. The gate's Bash branch
 // enforces the REFACTOR commit gate (a refactor commit may not touch test files).
 
 import { existsSync } from 'node:fs';
@@ -81,7 +81,6 @@ function stashReviewStampIdentity(): void {
   if (!commandInvokesWriteReviewStamp(command)) return;
   rememberCursorReviewStampIdentity({
     projectDirectory: process.cwd(),
-    runtime: cursorPluginRuntime(),
     id: input.conversation_id,
   });
 }

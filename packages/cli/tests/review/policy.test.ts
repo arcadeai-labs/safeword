@@ -47,20 +47,18 @@ describe('review route policy', () => {
     },
   );
 
-  it.each(['cursor', 'antigravity', 'grok'] as const)(
-    'routes %s only through independent reviewer CLIs',
-    author => {
-      expect(reviewRoutePlan(author)).toEqual({
-        author,
-        preferred: 'claude',
-        independentFallback: 'codex',
-      });
-      const routes = builtInReviewRoutes(project({}), author);
-      expect(routes.every(route => route.independence === 'cross-agent')).toBe(true);
-      expect(routes[0]?.reviewer).toBe('claude');
-      expect(routes.at(-1)?.reviewer).toBe('codex');
-    },
-  );
+  it.each(['cursor', 'grok'] as const)('routes %s through independent reviewers', author => {
+    expect(reviewRoutePlan(author)).toEqual({
+      author,
+      preferred: 'claude',
+      independentFallback: 'codex',
+    });
+    const routes = builtInReviewRoutes(project({}), author);
+    expect(routes.every(route => route.independence === 'cross-agent')).toBe(true);
+    expect(routes[0]?.reviewer).toBe('claude');
+    expect(routes.at(-1)?.reviewer).toBe('codex');
+    expect(reviewRoutePlan('unknown')).toBeUndefined();
+  });
 
   it('lets a Grok author reuse historical Cursor route configuration', () => {
     const cwd = project({

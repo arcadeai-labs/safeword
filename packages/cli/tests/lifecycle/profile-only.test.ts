@@ -301,6 +301,28 @@ it('installs Grok packaged skills that stamp the Grok runtime on helper commands
   expect(skill).not.toContain('SAFEWORD_AGENT_RUNTIME=antigravity');
 });
 
+it('replaces the plugin Grok Build users installed under its Cursor name', () => {
+  const { a, home, run } = twoProjects('grok-build');
+  const profile = nodePath.join(home, 'grok');
+  const legacy = nodePath.join(profile, 'plugins/safeword-cursor');
+  const receipt = nodePath.join(profile, 'safeword/safeword-cursor.sha256');
+  mkdirSync(legacy, { recursive: true });
+  mkdirSync(nodePath.dirname(receipt), { recursive: true });
+  writeFileSync(nodePath.join(legacy, 'package.json'), '{}');
+  writeFileSync(receipt, openCodeV2PayloadDigest(legacy));
+  const config = nodePath.join(profile, 'config.toml');
+  writeFileSync(config, '[plugins]\nenabled = ["mine", "safeword", "safeword-cursor"]\n');
+
+  expect(run(a, 'install', '--agents=grok-build').state).toBe('changed');
+
+  expect(existsSync(legacy)).toBe(false);
+  expect(existsSync(receipt)).toBe(false);
+  const settings = readFileSync(config, 'utf8');
+  expect(settings).toContain('"mine"');
+  expect(settings).toContain('"safeword-grok"');
+  expect(settings).not.toContain('safeword-cursor');
+});
+
 it('checks Grok Build planning against the installed plugin without a project skill copy', () => {
   const { a, home, run } = twoProjects('grok-build');
   expect(run(a, 'install', '--agents=grok-build').state).toBe('changed');

@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import subprocess
@@ -147,7 +148,8 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
 
             with (
                 patch(
-                    "intake.grok_auth.ensure_auth_image", return_value="grok-auth:2.0.25"
+                    "intake.grok_auth.ensure_auth_image",
+                    return_value="grok-auth:2.0.25",
                 ),
                 patch("intake.grok_auth.subprocess.Popen", side_effect=FakeProc),
             ):
@@ -162,7 +164,7 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
     def test_agy_login_restores_host_ownership_and_writes_0600_archive(self) -> None:
         with TemporaryDirectory() as directory:
             output = Path(directory) / "auth.tar"
-            captured: dict[str, object] = {}
+            captured: dict[str, list[str]] = {}
 
             class FakeProc:
                 returncode = 0
@@ -194,7 +196,7 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
 
             self.assertEqual(output.read_bytes(), b"tar-bytes")
             self.assertEqual(output.stat().st_mode & 0o777, 0o600)
-            inner = str(list(captured["args"])[-1])  # type: ignore[arg-type]
+            inner = captured["args"][-1]
             self.assertIn(f"chown {os.getuid()}:{os.getgid()} /work/auth.tar", inner)
             self.assertIn(f"chown -R {os.getuid()}:{os.getgid()} /work", inner)
 
@@ -225,24 +227,67 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
         )
         self.assertIn("evidence unavailable", caught.exception.__notes__[0])
 
-    async def test_setup_error_removes_the_grok_login(self) -> None:
-        agent = Mock(
-            spec=IntakeAgent,
-            host="grok",
-            expected="fixture",
-            checked=AsyncMock(side_effect=[None, RuntimeError("setup failed"), None]),
-            record=AsyncMock(),
-        )
-        env = AsyncMock()
-        with self.assertRaisesRegex(RuntimeError, "setup failed"):
-            await IntakeAgent.setup(agent, env)
-        self.assertTrue(
-            any(
-                "/root/intake-grok" in call.args[1]
-                for call in agent.checked.await_args_list
-                if len(call.args) > 1
+    async def test_setup_failure_or_cancellation_removes_the_grok_login(self) -> None:
+        for failure in (RuntimeError("setup failed"), asyncio.CancelledError()):
+            with self.subTest(failure=type(failure).__name__):
+                agent = Mock(
+                    spec=IntakeAgent,
+                    host="grok",
+                    expected="fixture",
+                    checked=AsyncMock(side_effect=[None, failure, None]),
+                    record=AsyncMock(),
+                )
+                with self.assertRaises(type(failure)):
+                    await IntakeAgent.setup(agent, AsyncMock())
+                self.assertIn("/root/intake-grok", agent.checked.await_args.args[1])
+                self.assertIn("rm -rf", agent.checked.await_args.args[1])
+
+    async def test_later_setup_failures_remove_every_login(self) -> None:
+        from delivery.agent import DeliveryAgent
+        from scenario.agent import ScenarioAgent
+
+        for kind in (ScenarioAgent, DeliveryAgent):
+            with self.subTest(agent=kind.__name__), TemporaryDirectory() as directory:
+                agent = object.__new__(kind)
+                agent.bundle = Path(directory)
+                agent.env = {}
+                commands: list[str] = []
+
+                async def checked(
+                    _env: object, command: str, log: list[str] = commands
+                ) -> str:
+                    log.append(command)
+                    if command.startswith("git add"):
+                        raise RuntimeError("late setup failed")
+                    return ""
+
+                agent.checked = checked
+                env = AsyncMock()
+                env.upload_file.side_effect = RuntimeError("late setup failed")
+                with (
+                    patch.object(IntakeAgent, "setup", AsyncMock()),
+                    self.assertRaisesRegex(RuntimeError, "late setup failed"),
+                ):
+                    await agent.setup(env)
+                for login_path in (
+                    "/root/intake-codex/auth.json",
+                    "/root/intake-agy",
+                    "/root/intake-grok",
+                ):
+                    self.assertIn(login_path, commands[-1])
+
+    async def test_initial_status_failure_removes_every_login(self) -> None:
+        with TemporaryDirectory() as directory:
+            agent = Mock(
+                spec=IntakeAgent,
+                relay=Path(directory),
+                host="grok",
+                checked=AsyncMock(side_effect=RuntimeError("status timed out")),
             )
-        )
+            with self.assertRaisesRegex(RuntimeError, "status timed out"):
+                await IntakeAgent.run(agent, "go", AsyncMock(), Mock())
+            commands = [call.args[1] for call in agent.checked.await_args_list]
+            self.assertTrue(any("rm -rf" in c and "intake-grok" in c for c in commands))
 
     async def run_trial(
         self, author_result: SimpleNamespace | Exception, failing_command: str
@@ -272,6 +317,38 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
             finally:
                 self.commands = commands
                 self.logger = agent.logger
+
+    async def test_trial_exit_removes_every_login(self) -> None:
+        outcomes = (SimpleNamespace(return_code=0), RuntimeError("author failed"))
+        for outcome in outcomes:
+            with (
+                self.subTest(outcome=type(outcome).__name__),
+                TemporaryDirectory() as directory,
+            ):
+                try:
+                    await self.run_trial(outcome, "no command fails")
+                except RuntimeError as error:
+                    self.assertIs(error, outcome)
+                logins = [
+                    Path(directory) / name
+                    for name in (
+                        "intake-codex/auth.json",
+                        "intake-agy/keyring",
+                        "intake-grok/auth.json",
+                    )
+                ]
+                for login_file in logins:
+                    login_file.parent.mkdir()
+                    login_file.write_text("fixture")
+                # Run the trial's own removal commands against a stand-in for /root.
+                for command in self.commands:
+                    if "rm -" in command:
+                        await asyncio.to_thread(
+                            subprocess.run,
+                            ["bash", "-c", command.replace("/root/", f"{directory}/")],
+                            check=True,
+                        )
+                self.assertEqual([f for f in logins if f.exists()], [])
 
     async def test_git_diagnostic_failure_still_collects_required_artifacts(
         self,

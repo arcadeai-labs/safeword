@@ -18,8 +18,8 @@ from .agy_auth import (
     AntigravityArtifact,
     validate_antigravity_artifact,
 )
-from .grok_auth import DEFAULT_GROK_AUTH, GrokArtifact, validate_grok_artifact
 from .decisions import policy as decision_policy
+from .grok_auth import DEFAULT_GROK_AUTH, GrokArtifact, validate_grok_artifact
 
 HERE = Path(__file__).resolve().parent
 HARBOR = HERE.parent
@@ -70,6 +70,7 @@ class ComparisonSnapshot(TypedDict):
     models: dict[str, str]
     versions: dict[str, str]
     pricing: ModelPricing
+    effort: NotRequired[str]
     antigravity_release: NotRequired[dict[str, AntigravityArtifact]]
     grok_release: NotRequired[dict[str, GrokArtifact]]
 
@@ -401,7 +402,9 @@ def package_grok_plugin(repo: Path, sha: str, bundle: Path) -> None:
         shutil.copyfile(cli_dir / "package.json", rendered / "package.json")
         shutil.copytree(cli_dir / "templates", rendered / "templates")
         shutil.copytree(cli_dir / "dist/grok-core", rendered / "dist/grok-core")
-        shutil.copytree(cli_dir / "dist/grok-extension", rendered / "dist/grok-extension")
+        shutil.copytree(
+            cli_dir / "dist/grok-extension", rendered / "dist/grok-extension"
+        )
         grok_runtime = "scripts/build-grok-runtime.ts"
         if (cli_dir / grok_runtime).exists():
             # Newer installers assemble the plugins from this shared runtime.

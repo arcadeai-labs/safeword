@@ -81,7 +81,7 @@ function runScenarioPhaseGate(root: string, ticket: string) {
 function setupReviewProject(
   root: string,
   contextStyle = 'relative',
-  host: 'claude' | 'codex' | 'cursor' = 'claude',
+  host: 'claude' | 'codex' = 'claude',
   reviewLedger = true,
   supportingEvidence = false,
 ) {
@@ -100,8 +100,7 @@ function setupReviewProject(
     writeFileSync(join(root, 'src/scorer.ts'), 'original scorer\n');
     writeFileSync(join(root, 'tests/scorer.test.ts'), 'original test\n');
   }
-  const session = (id: string) =>
-    resolveRunIdentity({ session_id: id, conversation_id: id }, { runtime: host });
+  const session = (id: string) => resolveRunIdentity({ session_id: id }, { runtime: host });
   const ticket = '.project/tickets/AAA111-first/ticket.md';
   const ledger = '.project/tickets/AAA111-first/test-definitions.md';
   const feature = 'features/first.feature';
@@ -254,22 +253,6 @@ function setupReviewProject(
   }
   return { review, ticket, session };
 }
-
-it('accepts a Cursor review in Grok only while its stamp still matches the recorded author', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'safeword-grok-handoff-'));
-  roots.push(root);
-  vi.stubEnv('SAFEWORD_REVIEW_KEY_ROOT', join(root, 'keys'));
-  const { review } = setupReviewProject(root, 'relative', 'cursor');
-  await review('scenario-gate');
-  const { scenarioHandoff } = await import('../../src/review/scenario-handoff.js');
-  const grok = resolveRunIdentity({ conversation_id: 'first' }, { runtime: 'grok' });
-  const prepare = () => scenarioHandoff(root, grok, 'prepare').status;
-  expect(prepare()).toBe('ready');
-
-  const log = join(root, '.project/skill-invocations.log');
-  writeFileSync(log, readFileSync(log, 'utf8').replace('author:cursor', 'author:grok'));
-  expect(prepare()).toBe('review-needed');
-});
 
 it('permits repair of signed test evidence only when the accepted behavior is unchanged', async () => {
   const root = mkdtempSync(join(tmpdir(), 'safeword-evidence-repair-'));
@@ -1537,7 +1520,7 @@ it('blocks Codex planning without a recorded acceptance', async () => {
   expectHookDeny(runScenarioPhaseGate(root, ticket), 'acceptance');
 });
 
-it.each(['cursor', 'opencode'])(
+it.each(['cursor', 'grok', 'opencode'])(
   'preserves the existing %s phase exit until native handoff is available',
   async runtime => {
     const created = mkdtempSync(join(tmpdir(), 'safeword-host-compat-'));

@@ -2,8 +2,8 @@
 id: XVQZSW
 slug: remove-cursor-from-grok-build
 type: task
-phase: intake
-status: in_progress
+phase: done
+status: done
 created: 2026-12-29T01:31:48.994Z
 last_modified: 2026-12-29T01:31:48.994Z
 ---
@@ -49,3 +49,5 @@ last_modified: 2026-12-29T01:31:48.994Z
 - 2026-12-31T00:03:00.000Z Moved `src/cursor-plugin` to `src/grok-plugin`, `hooks/cursor` to `hooks/grok`, and `generate-cursor-plugin.ts` to `generate-grok-plugin.ts`. Harbor still builds older revisions through the former generator name. Session stashes now use `/tmp/safeword-grok-*` and fall back to `/tmp/safeword-cursor-*` for sessions upgraded midway. The legacy project install replaces former `hooks/cursor` files and `.cursor/hooks.json` entries; public installs leave an existing legacy install alone.
 - 2026-12-31T00:03:00.000Z A type guard restores review-routing narrowing. Moving `.safeword/hooks/cursor` before updating `.cursor/hooks.json` deadlocked the fail-closed hooks, so update both together. 73 targeted test files passed. Ticket stays in intake.
 - 2026-12-31T00:30:00.000Z Merged origin/main. The `safeword-grok` name now applies to the plugins the installer assembles at install time, and Harbor ships the shared `dist/grok-runtime` that installer reads.
+- 2027-01-01T07:47:29Z Closed. The installer now removes the former `safeword-cursor` plugin only after settings stop naming it. A test shows that a Grok session passes the review gate on a historical `cursor` stamp. Evidence is in `verify.md`.
+- 2027-01-01T07:46:12.827Z Phase: intake → done

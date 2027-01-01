@@ -13,15 +13,17 @@ import { finalizeReadinessReceipt } from './lib/pr-readiness-guard.ts';
 import { getQualityMessage } from './lib/quality.ts';
 import {
   awaitsIntakeApproval,
-  sessionStateFiles,
-  writeSessionState,
+  getStateFilePath,
   featureSwitchHint,
+  forgetPausedFeature,
   stateStorageKey,
   LOC_LIMIT,
   LOC_REMINDER_STEP,
   LOC_THRESHOLD,
   projectMetaPaths,
   type QualityState,
+  readableStateFilePaths,
+  readStoredSessionState,
   resolveQualityStateIdentity,
 } from './lib/quality-state.ts';
 import { getTicketInfo } from './lib/active-ticket.ts';
@@ -127,17 +129,12 @@ if (isEditTool(input.tool_name ?? '') && editedFile !== '') {
 
 // Stop resolves the same identity, so both hooks address one binding even when
 // Codex Desktop omits session_id (#5633).
-const stateFiles = sessionStateFiles(projectDirectory, resolveQualityStateIdentity(input));
+const stateFile = getStateFilePath(projectDirectory, resolveQualityStateIdentity(input));
 
 // Load or create state
 function loadState(): QualityState {
-  if (existsSync(stateFiles.source)) {
-    try {
-      return JSON.parse(readFileSync(stateFiles.source, 'utf8'));
-    } catch {
-      // Corrupted file — reinitialize
-    }
-  }
+  const existing = readStoredSessionState(projectDirectory, resolveQualityStateIdentity(input));
+  if (existing) return existing;
   return {
     locSinceCommit: 0,
     lastCommitHash: '',
@@ -149,14 +146,14 @@ function loadState(): QualityState {
 }
 
 function saveState(state: QualityState): void {
-  if (!existsSync(stateFiles.destination)) {
+  if (!existsSync(stateFile)) {
     ensureTransientStateIgnore(
       projectDirectory,
-      nodePath.basename(stateFiles.destination),
+      nodePath.basename(stateFile),
       '/quality-state-*.json',
     );
   }
-  writeSessionState(stateFiles, state);
+  writeFileSync(stateFile, JSON.stringify(state, null, 2));
 }
 
 function getHeadHash(): string {
@@ -187,6 +184,13 @@ function countLoc(): number {
   } catch {
     return 0;
   }
+}
+
+/** Only in-progress work can be paused, so leaving that status means its gates return on reopening. */
+function endPauseUnlessInProgress(ticketId?: string, status?: string): void {
+  const identity = resolveQualityStateIdentity(input);
+  if (!identity || !ticketId || !status || status === 'in_progress') return;
+  forgetPausedFeature(readableStateFilePaths(projectDirectory, identity), ticketId);
 }
 
 // --- Main ---
@@ -342,6 +346,7 @@ if (
 
     // Auto-clear binding when ticket reaches done or backlog
     const ticketStatus = frontmatterField(content, 'status');
+    endPauseUnlessInProgress(ticketId, ticketStatus);
     if (
       ticketStatus !== undefined &&
       ticketStatus !== 'done' &&
@@ -410,6 +415,7 @@ if (
       } else if (status !== undefined && state.activeTicket === id) {
         state.activeTicket = null;
       }
+      endPauseUnlessInProgress(id, status);
     }
   }
 }

@@ -85,7 +85,6 @@ describe('NMSD94 stamp-earning step (write-review-stamp.ts)', () => {
     delete env.CLAUDE_CODE_SESSION_ID;
     delete env.CODEX_THREAD_ID;
     delete env.ANTIGRAVITY_CONVERSATION_ID;
-    delete env.SAFEWORD_AGENT_RUNTIME;
 
     const result = spawnSync('bun', [STAMP_PATH, ...args], {
       cwd: projectRoot,
@@ -537,11 +536,7 @@ describe('NMSD94 stamp-earning step (write-review-stamp.ts)', () => {
   describe('run-identity bridge on Codex/Cursor (#630)', () => {
     const STAMP_COMMAND = 'bun .safeword/hooks/write-review-stamp.ts spec';
 
-    function runCursorBeforeShell(
-      conversationId: string,
-      command: string = STAMP_COMMAND,
-      runtime: 'cursor' | 'grok' = 'grok',
-    ): void {
+    function runCursorBeforeShell(conversationId: string, command: string = STAMP_COMMAND): void {
       const result = spawnSync('bun', [CURSOR_BEFORE_SHELL_PATH], {
         cwd: projectRoot,
         input: JSON.stringify({
@@ -551,7 +546,7 @@ describe('NMSD94 stamp-earning step (write-review-stamp.ts)', () => {
         }),
         encoding: 'utf8',
         stdio: ['pipe', 'pipe', 'pipe'],
-        env: { ...process.env, CLAUDE_PROJECT_DIR: projectRoot, SAFEWORD_AGENT_RUNTIME: runtime },
+        env: { ...process.env, CLAUDE_PROJECT_DIR: projectRoot },
       });
       expect(result.status).toBe(0);
       expect(JSON.parse(result.stdout) as { permission?: string }).toEqual({
@@ -581,35 +576,30 @@ describe('NMSD94 stamp-earning step (write-review-stamp.ts)', () => {
       );
     }
 
-    it.each([
-      STAMP_COMMAND,
-      'SAFEWORD_AGENT_RUNTIME=grok bun "$SAFEWORD_PLUGIN_RUNTIME" project runtime write-review-stamp -- spec',
-    ])('Grok: the pre-shell stash resolves the Grok-bound session ticket for %s', command => {
+    it('Cursor: the pre-shell stash lets the stamp resolve the cursor-bound session ticket', () => {
       createSecondTicket();
       bindRuntimeSessionTicket('grok-conv-1');
 
-      runCursorBeforeShell('conv-1', command);
+      runCursorBeforeShell('conv-1');
       const stamp = runStampWithoutRuntimeIdentity('spec');
 
       expect(stamp.status).toBe(0);
       expect(readLog()).toContain(`review:${reviewScope(TICKET_ID, 'spec', hashArtifact(SPEC))}`);
     });
 
-    it.each(['cursor', 'grok'] as const)(
-      'keeps the %s hook binding when the helper shell has no runtime and both states exist',
-      runtime => {
-        createSecondTicket();
-        writeFileSync(nodePath.join(ticketDirectory, '..', 'XYZ789', 'spec.md'), SPEC);
-        bindRuntimeSessionTicket('cursor-shared', runtime === 'cursor' ? TICKET_ID : 'XYZ789');
-        bindRuntimeSessionTicket('grok-shared', runtime === 'grok' ? TICKET_ID : 'XYZ789');
+    it('Grok: the pre-shell stash recognizes the packaged stamp helper', () => {
+      createSecondTicket();
+      bindRuntimeSessionTicket('grok-conv-1');
 
-        runCursorBeforeShell('shared', STAMP_COMMAND, runtime);
-        expect(runStampWithoutRuntimeIdentity('spec').status).toBe(0);
-        expect(readLog()).toContain(`review:${reviewScope(TICKET_ID, 'spec', hashArtifact(SPEC))}`);
-        expect(readLog()).not.toContain('XYZ789');
-        expect(runStampWithoutRuntimeIdentity('spec').status).toBe(1);
-      },
-    );
+      runCursorBeforeShell(
+        'conv-1',
+        'SAFEWORD_AGENT_RUNTIME=grok bun "$SAFEWORD_PLUGIN_RUNTIME" project runtime write-review-stamp -- spec',
+      );
+      const stamp = runStampWithoutRuntimeIdentity('spec');
+
+      expect(stamp.status).toBe(0);
+      expect(readLog()).toContain(`review:${reviewScope(TICKET_ID, 'spec', hashArtifact(SPEC))}`);
+    });
 
     it('Codex Desktop: CODEX_THREAD_ID resolves the Codex-bound session ticket without a bridge cache (S2CWBE)', () => {
       createSecondTicket();
@@ -647,7 +637,7 @@ describe('NMSD94 stamp-earning step (write-review-stamp.ts)', () => {
       expect(readLog()).toContain(`review:${reviewScope(TICKET_ID, 'spec', hashArtifact(SPEC))}`);
     });
 
-    it('Grok: help preserves the one-shot bridge identity for the next real stamp', () => {
+    it('Cursor: help preserves the one-shot bridge identity for the next real stamp', () => {
       bindRuntimeSessionTicket('grok-conv-1');
       runCursorBeforeShell('conv-1', `${STAMP_COMMAND} --help`);
 

@@ -59,8 +59,8 @@ uv run --locked python -m delivery.run jobs/release-codex codex --comparison job
 uv run --locked python -m delivery.run jobs/release-claude claude --comparison jobs/claude-models.json --revision RELEASE_COMMIT --budget 12
 ```
 
-To run the same delivery build on Antigravity (`agy`, defaulting to
-`gemini-4-carbon-medium` with Claude reviewing), save a Linux keyring archive
+To run the same delivery build on Antigravity (`agy`, using Carbon medium
+from the locally installed catalog, with Claude reviewing), save a Linux keyring archive
 once to `~/.gemini/harbor-agy-auth.tar` (pass `--no-browser` if Docker host
 networking is unavailable; override the archive path with
 `SAFEWORD_EVAL_AGY_AUTH` if needed), then pass `--antigravity` when resolving
@@ -73,8 +73,8 @@ uv run --locked python resolve_comparison.py jobs/agy-models.json --author sonne
 uv run --locked python -m delivery.run jobs/release-agy agy --comparison jobs/agy-models.json --revision RELEASE_COMMIT --budget 22
 ```
 
-To run the same delivery build on Grok Build (`grok` or `grok-build`, defaulting to
-`grok-4.6` with Claude reviewing), save a Linux account file once to
+To run the same delivery build on Grok Build (`grok` or `grok-build`, using the
+default model from the locally installed catalog, with Claude reviewing), save a Linux account file once to
 `~/.grok/harbor-grok-auth.json` (override the path with `SAFEWORD_EVAL_GROK_AUTH`
 if needed), then pass `--grok` when resolving the comparison snapshot. The
 snapshot pins the unified Linux `grok` binaries and SHA-256 digests:
@@ -452,9 +452,15 @@ $2.00 for longer investigations, and $3.00 for reservation and extractor
 discovery. Set `SAFEWORD_EVAL_BUDGET_USD` to override the selected task's
 budget for all arms in a run.
 
-Each comparison resolves the latest available model in each selected family
-before the first trial. Defaults are Haiku for the author, Opus for Claude
-review, and Sol when Codex review is enabled. Set
+Each comparison resolves models from the locally installed CLIs before the
+first trial and pins medium effort. Defaults are Haiku for the author, Opus
+for Claude review, and the newest Sol in the local Codex catalog when Codex
+review is enabled. `--grok` uses the default model marked by the locally
+installed Grok CLI, and `--antigravity` uses Carbon medium from the locally
+installed Antigravity catalog. Claude, Codex, and Antigravity CLI versions
+come from the locally installed binaries. Grok trials still pin the unified
+Linux CLI, because the local Grok Build install uses a different version line.
+Set
 `SAFEWORD_EVAL_CLAUDE_FAMILY` for the author,
 `SAFEWORD_EVAL_CLAUDE_REVIEWER_FAMILY` for Claude review, or
 `SAFEWORD_EVAL_CODEX_FAMILY` for Codex review. The comparison and its suite

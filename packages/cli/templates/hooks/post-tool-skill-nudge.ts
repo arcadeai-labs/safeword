@@ -14,7 +14,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { deriveActiveScenario, getTicketInfo } from './lib/active-ticket.ts';
-import { sessionStateFiles } from './lib/quality-state.ts';
+import { getStateFilePath, readSessionState } from './lib/quality-state.ts';
 import {
   decideSkillNudge,
   type EntrySkill,
@@ -75,8 +75,11 @@ const entry = resolveEntrySkill(skillDirs, language);
 // Active ticket comes from the shared quality-state file — READ ONLY. We never
 // write that file: post-tool-quality.ts owns it and runs in parallel on the same
 // edit, so a shared read-modify-write here would lose one hook's update.
-const sharedStateFile = sessionStateFiles(projectDirectory, input.session_id).source;
-const scenario = activeScenario(projectDirectory, readState(sharedStateFile).activeTicket);
+const sharedStateFile = getStateFilePath(projectDirectory, input.session_id);
+const scenario = activeScenario(
+  projectDirectory,
+  readSessionState(projectDirectory, input.session_id)?.activeTicket ?? undefined,
+);
 
 const nudge = decideSkillNudge(filePath, installed, scenario, entry);
 if (!nudge) process.exit(0);

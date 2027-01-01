@@ -3,7 +3,7 @@
  * Used by both post-tool-quality.ts (observer) and pre-tool-quality.ts (enforcer).
  */
 
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 import {
   DONE_GATED_TICKET_TYPES,
@@ -220,8 +220,10 @@ export function sessionStatePathForKey(projectDirectory: string, key: string): s
   return nodePath.join(resolveNamespaceRoot(projectDirectory), `quality-state-${key}.json`);
 }
 
-// A separate, ignored record lets observers update quality state without
-// overwriting an explicit pause. The ticket ID limits it to that binding.
+/**
+ * The pause note: the only record of which features a conversation paused. It is
+ * separate from the state file, so other tickets can take over `activeTicket`.
+ */
 export function featurePausePath(stateFile: string): string {
   return nodePath.join(
     nodePath.dirname(stateFile),
@@ -229,28 +231,31 @@ export function featurePausePath(stateFile: string): string {
   );
 }
 
-// A pause created before the rename came with a cursor-… resume command. Bind
-// the migrated pause to that exact marker, so replacing it cannot pause Grok again.
-function inheritedPause(stateFile: string, ticket: string): string | undefined {
-  const marker = statSync(featurePausePath(stateFile), { bigint: true, throwIfNoEntry: false });
-  return marker && JSON.stringify({ ticket, inherited: `${marker.ino}:${marker.mtimeNs}` });
+/** Features paused in this conversation. Earlier releases stored a single ticket ID. */
+export function pausedFeatures(stateFiles: readonly string[]): string[] {
+  const paused = stateFiles.flatMap(stateFile => {
+    try {
+      return [JSON.parse(readFileSync(featurePausePath(stateFile), 'utf8'))].flat() as unknown[];
+    } catch {
+      return [];
+    }
+  });
+  return [...new Set(paused.filter(ticket => typeof ticket === 'string'))];
 }
 
-export function isFeatureSessionPaused(stateFile: string, ticket: string): boolean {
-  try {
-    const marker = readFileSync(featurePausePath(stateFile), 'utf8');
-    if (marker === JSON.stringify(ticket)) return true;
-    const name = nodePath.basename(stateFile);
-    const legacy = name
-      .replace(/^quality-state-grok-/u, 'quality-state-cursor-')
-      .replace(/^quality-state-claude-/u, 'quality-state-');
-    return (
-      name !== legacy &&
-      marker === inheritedPause(nodePath.join(nodePath.dirname(stateFile), legacy), ticket)
-    );
-  } catch {
-    return false;
+/** Remove a feature from the pause notes that name it, returning the notes that changed. */
+export function forgetPausedFeature(stateFiles: readonly string[], ticket: string): string[] {
+  const notes: string[] = [];
+  for (const stateFile of stateFiles) {
+    const paused = pausedFeatures([stateFile]);
+    if (!paused.includes(ticket)) continue;
+    const note = featurePausePath(stateFile);
+    const remaining = paused.filter(other => other !== ticket);
+    if (remaining.length === 0) rmSync(note, { force: true });
+    else writeFileSync(note, JSON.stringify(remaining));
+    notes.push(note);
   }
+  return notes;
 }
 
 function isRunIdentity(value: string | RunIdentity | undefined): value is RunIdentity {
@@ -290,85 +295,66 @@ function legacyStateFilePath(projectDirectory: string, sessionId: string): strin
   return nodePath.join(resolveNamespaceRoot(projectDirectory), `quality-state-${sessionId}.json`);
 }
 
-interface StateFiles {
-  source: string;
-  destination: string;
+/** Where releases before the Grok rename kept this conversation's state. */
+function formerCursorStateFilePath(projectDirectory: string, conversationId: string): string {
+  return getStateFilePath(
+    projectDirectory,
+    resolveRunIdentity({ conversation_id: conversationId }, { runtime: 'cursor' }),
+  );
 }
 
-/** Grok used the Cursor key before the host split. Read it only until the first
- * Grok write. Always use the normalized key, even for a raw adapter session id. */
-export function sessionStateFiles(
-  projectDirectory: string,
-  sessionId: string | RunIdentity | undefined,
-): StateFiles {
-  const destination = getStateFilePath(projectDirectory, sessionId);
-  const runtime = isRunIdentity(sessionId) ? sessionId.runtime : process.env.SAFEWORD_AGENT_RUNTIME;
-  if (existsSync(destination)) return { source: destination, destination };
-  if (isRunIdentity(sessionId) && runtime === 'claude' && sessionId.sessionKey) {
-    const source = legacyStateFilePath(projectDirectory, sessionId.sessionKey);
-    if (existsSync(source)) return { source, destination };
-  }
-  if (runtime === 'grok') {
-    const key = stateStorageKey(sessionId);
-    if (key.startsWith('grok-')) {
-      const source = sessionStatePathForKey(projectDirectory, key.replace(/^grok-/u, 'cursor-'));
-      if (existsSync(source)) return { source, destination };
-    }
-  }
-  return { source: destination, destination };
-}
-
-/** Keep the original resume command working when writing the first scoped copy. */
-export function writeSessionState(files: StateFiles, state: Partial<QualityState>): void {
-  const { source, destination } = files;
-  if (
-    source !== destination &&
-    state.activeTicket &&
-    isFeatureSessionPaused(source, state.activeTicket)
-  ) {
-    const marker = inheritedPause(source, state.activeTicket);
-    if (marker) writeFileSync(featurePausePath(destination), marker);
-  }
-  writeFileSync(destination, JSON.stringify(state, null, 2));
-}
-
-function readableStateFilePaths(
+export function readableStateFilePaths(
   projectDirectory: string,
   sessionId: string | RunIdentity,
 ): string[] {
-  if (isRunIdentity(sessionId) && sessionId.runtime === 'claude' && sessionId.sessionKey) {
-    return [
-      getStateFilePath(projectDirectory, sessionId),
-      legacyStateFilePath(projectDirectory, sessionId.sessionKey),
-    ];
+  const primary = getStateFilePath(projectDirectory, sessionId);
+  if (isRunIdentity(sessionId)) {
+    if (sessionId.runtime === 'claude' && sessionId.sessionKey) {
+      return [primary, legacyStateFilePath(projectDirectory, sessionId.sessionKey)];
+    }
+    if (sessionId.runtime === 'grok' && sessionId.sessionKey) {
+      return [primary, formerCursorStateFilePath(projectDirectory, sessionId.sessionKey)];
+    }
+    return [primary];
   }
-  return [sessionStateFiles(projectDirectory, sessionId).source];
+  if (process.env.SAFEWORD_AGENT_RUNTIME === 'grok' && sessionId.trim().length > 0) {
+    return [primary, formerCursorStateFilePath(projectDirectory, sessionId)];
+  }
+  return [primary];
 }
 
 /**
- * Read and parse the per-session quality-state file, or `null` when it is absent
- * or unreadable/unparseable. Centralizes the read+parse+tolerate-failure idiom the
- * quality hooks share; read-only callers use this directly, while read-modify-write
- * callers (post-tool, prompt-questions, the stop-quality writer) still own their
- * own read+write so the write half stays explicit.
+ * The stored per-session state, including a paused feature binding, or `null` when
+ * it is absent or unreadable/unparseable. Gates and reminders use `readSessionState`.
  */
-export function readSessionState(
+export function readStoredSessionState(
   projectDirectory: string,
   sessionId: string | RunIdentity | undefined,
 ): QualityState | null {
   if (!sessionId || (typeof sessionId === 'string' && sessionId.trim().length === 0)) return null;
   for (const filePath of readableStateFilePaths(projectDirectory, sessionId)) {
     try {
-      const state = JSON.parse(readFileSync(filePath, 'utf8')) as QualityState;
-      if (state.activeTicket && isFeatureSessionPaused(filePath, state.activeTicket)) {
-        return { ...state, activeTicket: null };
-      }
-      return state;
+      return JSON.parse(readFileSync(filePath, 'utf8')) as QualityState;
     } catch {
       // Try the next compatible path.
     }
   }
   return null;
+}
+
+/**
+ * Read the per-session quality state with a paused feature hidden, or `null` when it
+ * is absent or unreadable/unparseable. Centralizes the read+parse+tolerate-failure
+ * idiom the quality hooks share; read-modify-write callers still own their write.
+ */
+export function readSessionState(
+  projectDirectory: string,
+  sessionId: string | RunIdentity | undefined,
+): QualityState | null {
+  const state = readStoredSessionState(projectDirectory, sessionId);
+  if (!sessionId || !state?.activeTicket) return state;
+  const paused = pausedFeatures(readableStateFilePaths(projectDirectory, sessionId));
+  return paused.includes(state.activeTicket) ? { ...state, activeTicket: null } : state;
 }
 
 /**
@@ -382,13 +368,16 @@ export function updateSessionState(
   mutate: (state: Partial<QualityState>) => void,
 ): void {
   if (!sessionId) return;
-  const files = sessionStateFiles(projectDirectory, sessionId);
+  const stateFile = getStateFilePath(projectDirectory, sessionId);
   try {
-    mkdirSync(nodePath.dirname(files.destination), { recursive: true });
+    mkdirSync(nodePath.dirname(stateFile), { recursive: true });
     let parsed: unknown = {};
-    if (existsSync(files.source)) {
+    const sourceFile = readableStateFilePaths(projectDirectory, sessionId).find(path =>
+      existsSync(path),
+    );
+    if (sourceFile) {
       try {
-        parsed = JSON.parse(readFileSync(files.source, 'utf8'));
+        parsed = JSON.parse(readFileSync(sourceFile, 'utf8'));
       } catch {
         // Recover to an empty root and replace it below.
       }
@@ -396,7 +385,7 @@ export function updateSessionState(
     const state: Partial<QualityState> =
       typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? parsed : {};
     mutate(state);
-    writeSessionState(files, state);
+    writeFileSync(stateFile, JSON.stringify(state, null, 2));
   } catch {
     // Best effort — a state write failure must not crash the hook.
   }
@@ -506,9 +495,12 @@ export function recordFailure(
 ): void {
   // Write to session state (recentFailures)
   if (sessionId && (typeof sessionId !== 'string' || sessionId.trim().length > 0)) {
-    const files = sessionStateFiles(projectDirectory, sessionId);
+    const stateFile = getStateFilePath(projectDirectory, sessionId);
     try {
-      const state = JSON.parse(readFileSync(files.source, 'utf8'));
+      const sourceFile =
+        readableStateFilePaths(projectDirectory, sessionId).find(path => existsSync(path)) ??
+        stateFile;
+      const state = JSON.parse(readFileSync(sourceFile, 'utf8'));
       const failures: FailureEntry[] = state.recentFailures ?? [];
       // Per-pattern dedup: keep entries for other patterns, then append this
       // one with a fresh timestamp. Bounds the array by distinct pattern
@@ -547,7 +539,7 @@ export function recordFailure(
       }
       state.incrementedPatterns = incremented;
 
-      writeSessionState(files, state);
+      writeFileSync(stateFile, JSON.stringify(state, null, 2));
     } catch {
       // Best effort — don't crash hooks on state write failure
     }

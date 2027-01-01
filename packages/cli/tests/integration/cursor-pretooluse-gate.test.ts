@@ -45,12 +45,13 @@ interface CursorDecision {
 
 /**
  * Spawn the Cursor preToolUse adapter with a Cursor-shaped payload and return its
- * decision. Local and cloud Grok hooks share the same gate, including
- * conversations started before the rename.
+ * decision. SAFEWORD_AGENT_RUNTIME is cleared here to match Cursor's hook
+ * environment; the adapter sets it only when spawning the shared Claude gate so
+ * state is stored under the Cursor-scoped conversation key.
  */
 function runAdapter(
   projectRoot: string,
-  options: { toolName?: string; filePath?: string; content?: string; runtime?: 'grok' } = {},
+  options: { toolName?: string; filePath?: string; content?: string } = {},
 ): CursorDecision {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
@@ -60,8 +61,7 @@ function runAdapter(
     // command, so the suite is skipped and verify.md/scenarios carry the verdict.
     SAFEWORD_CLI: nodePath.resolve(__dirname, '../../src/cli.ts'),
   };
-  if (options.runtime) env.SAFEWORD_AGENT_RUNTIME = options.runtime;
-  else delete env.SAFEWORD_AGENT_RUNTIME;
+  delete env.SAFEWORD_AGENT_RUNTIME;
 
   const toolInput: Record<string, unknown> = {};
   if (options.filePath) toolInput.file_path = options.filePath;
@@ -134,9 +134,9 @@ function inspirationSpec(withEvidence: boolean): string {
 }
 
 /** Bind the ticket in session state, the way a prior ticket.md edit would have. */
-function seedActiveTicket(projectRoot: string, runtime: 'grok' | 'cursor' = 'grok'): void {
+function seedActiveTicket(projectRoot: string): void {
   writeFileSync(
-    nodePath.join(projectRoot, '.project', `quality-state-${runtime}-${SESSION_ID}.json`),
+    nodePath.join(projectRoot, '.project', `quality-state-grok-${SESSION_ID}.json`),
     // `gate` is deliberately omitted (absent reads as falsy, like the real null);
     // the eslint config forbids literal null in test sources.
     JSON.stringify({
@@ -178,15 +178,6 @@ describe('Cursor preToolUse edit-gate parity (F2TKR3)', () => {
     // The remedy reaches the agent through the real Cursor hook process (#5760):
     // agent_message is what Cursor feeds back to the agent on a deny.
     expect(decision.agent_message).toContain('Tasks are exempt from this gate');
-  });
-
-  it('enforces an existing Cursor-prefixed ticket on consecutive Grok edits', () => {
-    seedActiveTicket(projectRoot, 'cursor');
-    for (const filePath of ['src/app.ts', 'src/second.ts']) {
-      const decision = runAdapter(projectRoot, { filePath, runtime: 'grok' });
-      expect(decision.permission).toBe('deny');
-      expect(decision.user_message).toContain('test-definitions.md');
-    }
   });
 
   it('allows meta/project writes so scenario work is never deadlocked', () => {

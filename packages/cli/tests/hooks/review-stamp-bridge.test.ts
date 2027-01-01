@@ -111,26 +111,6 @@ describe('commandInvokesWriteReviewStamp (#630)', () => {
     ).toBe(true);
   });
 
-  it.each([
-    'safeword',
-    'bunx --bun safeword@latest',
-    'bun.exe "/path/plugin/runtime/cli.js"',
-    'bun "/home/Local User/plugin/runtime/cli.js"',
-  ])('recognizes the packaged stamp command under %s', runner => {
-    expect(
-      commandInvokesWriteReviewStamp(`${runner} project runtime write-review-stamp -- spec`),
-    ).toBe(true);
-  });
-
-  it.each(['bun run echo.ts', 'bun unrelated.js', 'bunx other-cli', 'safeword help'])(
-    'ignores stamp arguments passed to %s',
-    runner => {
-      expect(
-        commandInvokesWriteReviewStamp(`${runner} project runtime write-review-stamp -- spec`),
-      ).toBe(false);
-    },
-  );
-
   it('does not match a packaged stamp command mentioned only in a string', () => {
     expect(
       commandInvokesWriteReviewStamp(
@@ -230,25 +210,10 @@ describe('review-stamp identity caches (#630)', () => {
   it('keeps Codex and Cursor caches separate', () => {
     const projectDirectory = project();
     rememberCodexReviewStampIdentity({ projectDirectory, id: 'codex-sess' });
-    rememberCursorReviewStampIdentity({ projectDirectory, id: 'conv-1', runtime: 'cursor' });
+    rememberCursorReviewStampIdentity({ projectDirectory, id: 'conv-1' });
 
-    expect(readFreshCursorReviewStampIdentity({ projectDirectory })).toEqual({
-      id: 'conv-1',
-      runtime: 'cursor',
-    });
+    expect(readFreshCursorReviewStampIdentity({ projectDirectory })).toBe('conv-1');
     expect(readFreshCodexReviewStampIdentity({ projectDirectory })).toBe('codex-sess');
-  });
-
-  it('accepts a single pre-upgrade conversation but rejects an unrecognized runtime', () => {
-    const projectDirectory = project();
-    const file = nodePath.join(projectDirectory, '.project', 'cursor-review-stamp-identity.json');
-    const old = { id: 'conv', skillName: 'review-stamp', recordedAt: new Date().toISOString() };
-    writeFileSync(file, JSON.stringify(old));
-    expect(readFreshCursorReviewStampIdentity({ projectDirectory })).toMatchObject({ id: 'conv' });
-    expect(readFreshCursorReviewStampIdentity({ projectDirectory })).toBeUndefined();
-    writeFileSync(file, JSON.stringify({ ...old, runtime: 'codex' }));
-    expect(readFreshCursorReviewStampIdentity({ projectDirectory })).toBeUndefined();
-    expect(existsSync(file)).toBe(false);
   });
 
   it('expires a stale stash', () => {

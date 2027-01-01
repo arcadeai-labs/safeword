@@ -246,8 +246,9 @@ function updateProfile(context: LifecycleContext, remove: boolean) {
       rmSync(stageRoot, { recursive: true, force: true });
     }
   }
-  const retired = retireLegacyExtension(legacy, legacyDigest);
+  // Settings stop naming the former plugin before its files go, so a failed write leaves it usable.
   if (before !== after) writeSettings(config, after);
+  const retired = retireLegacyExtension(legacy, legacyDigest);
   if (remove) for (const pkg of packages) pkg.remove();
   return createResult({ state: changed || retired || before !== after ? 'changed' : 'healthy' });
 }

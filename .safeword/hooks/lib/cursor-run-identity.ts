@@ -19,18 +19,13 @@ const REVIEW_STAMP_CACHE_KEY = 'review-stamp';
 
 const DEFAULT_MAX_AGE_MS = 5 * 60 * 1000;
 
-interface ShellBinding {
+interface ShellRunIdentityCache {
   id: string;
-  runtime?: 'cursor' | 'grok';
-}
-
-interface ShellRunIdentityCache extends ShellBinding {
   skillName: string;
   recordedAt: string;
 }
 
 interface RememberShellRunIdentityInput {
-  runtime?: ShellBinding['runtime'];
   projectDirectory: string;
   cacheFile: string;
   id: string | undefined;
@@ -78,12 +73,9 @@ function cachePathForProject(projectDirectory: string, cacheFile: string): strin
   return nodePath.join(resolveNamespaceRoot(projectDirectory), cacheFile);
 }
 
-function executableName(token = ''): string {
-  return nodePath.basename(token.replaceAll('\\', '/')).replace(/\.exe$/iu, '');
-}
-
 function isBunExecutable(token: string | undefined): boolean {
-  return executableName(token) === 'bun';
+  if (token === undefined) return false;
+  return nodePath.basename(token) === 'bun';
 }
 
 function isInvocationHelperPath(token: string | undefined): boolean {
@@ -131,35 +123,24 @@ export function parseRecordSkillInvocationCommand(
   return undefined;
 }
 
-/** Match the CLI position, so a script receiving the same arguments cannot claim a stamp. */
-function runsPackagedStamp(words: readonly string[]): boolean {
-  const [runner = '', entry = ''] = words;
-  const executable = executableName(runner);
-  let index = 1;
-  if (executable === 'bun') {
-    if (
-      entry !== '$SAFEWORD_PLUGIN_RUNTIME' &&
-      !entry.replaceAll('\\', '/').endsWith('/runtime/cli.js')
-    )
-      return false;
-    index = 2;
-  } else if (executable === 'bunx') {
-    if (entry === '--bun') index++;
-    if (!/^safeword(?:@.+)?$/u.test(words[index] ?? '')) return false;
-    index++;
-  } else if (executable !== 'safeword') return false;
-  return (
-    words[index] === 'project' &&
-    words[index + 1] === 'runtime' &&
-    words[index + 2] === 'write-review-stamp'
+function invokesPackagedWriteReviewStamp(words: readonly string[]): boolean {
+  const executable = words[0] === undefined ? '' : nodePath.basename(words[0]);
+  if (executable !== 'bun' && executable !== 'bunx' && executable !== 'safeword') return false;
+  return words.some(
+    (word, index) =>
+      word === 'project' &&
+      words[index + 1] === 'runtime' &&
+      words[index + 2] === 'write-review-stamp',
   );
 }
 
+/** True when any segment of `command` runs write-review-stamp.ts under bun. */
 export function commandInvokesWriteReviewStamp(command: string): boolean {
   return splitShellSegments(command).some(segment => {
     const words = commandWords(segment);
     return (
-      (isBunExecutable(words[0]) && isReviewStampHelperPath(words[1])) || runsPackagedStamp(words)
+      (isBunExecutable(words[0]) && isReviewStampHelperPath(words[1])) ||
+      invokesPackagedWriteReviewStamp(words)
     );
   });
 }
@@ -185,7 +166,6 @@ function rememberShellRunIdentity(input: RememberShellRunIdentityInput): boolean
       cachePath,
       JSON.stringify({
         id,
-        runtime: input.runtime,
         skillName,
         recordedAt: (input.now ?? new Date()).toISOString(),
       }),
@@ -198,9 +178,7 @@ function rememberShellRunIdentity(input: RememberShellRunIdentityInput): boolean
   }
 }
 
-function readFreshShellRunIdentity(
-  input: ReadFreshShellRunIdentityInput,
-): ShellBinding | undefined {
+function readFreshShellRunIdentity(input: ReadFreshShellRunIdentityInput): string | undefined {
   const cachePath = cachePathForProject(input.projectDirectory, input.cacheFile);
   if (!existsSync(cachePath)) return undefined;
 
@@ -217,9 +195,7 @@ function readFreshShellRunIdentity(
     const maxAgeMs = input.maxAgeMs ?? DEFAULT_MAX_AGE_MS;
     if (nowMs - recordedAtMs > maxAgeMs) return undefined;
 
-    if (parsed.runtime !== undefined && parsed.runtime !== 'cursor' && parsed.runtime !== 'grok')
-      return undefined;
-    return { id, runtime: parsed.runtime };
+    return id;
   } catch {
     return undefined;
   } finally {
@@ -244,7 +220,7 @@ export function readFreshCursorRunIdentity(input: ReadFreshRunIdentityInput): st
     skillName: input.skillName,
     now: input.now,
     maxAgeMs: input.maxAgeMs,
-  })?.id;
+  });
 }
 
 export function rememberCodexRunIdentity(input: RememberCodexRunIdentityInput): boolean {
@@ -265,7 +241,7 @@ export function readFreshCodexRunIdentity(input: ReadFreshRunIdentityInput): str
     skillName: input.skillName,
     now: input.now,
     maxAgeMs: input.maxAgeMs,
-  })?.id;
+  });
 }
 
 interface RememberReviewStampIdentityInput {
@@ -281,13 +257,12 @@ interface ReadFreshReviewStampIdentityInput {
 }
 
 export function rememberCursorReviewStampIdentity(
-  input: RememberReviewStampIdentityInput & { runtime: 'cursor' | 'grok' },
+  input: RememberReviewStampIdentityInput,
 ): boolean {
   return rememberShellRunIdentity({
     projectDirectory: input.projectDirectory,
     cacheFile: CURSOR_REVIEW_STAMP_IDENTITY_CACHE,
     id: input.id,
-    runtime: input.runtime,
     skillName: REVIEW_STAMP_CACHE_KEY,
     now: input.now,
   });
@@ -295,7 +270,7 @@ export function rememberCursorReviewStampIdentity(
 
 export function readFreshCursorReviewStampIdentity(
   input: ReadFreshReviewStampIdentityInput,
-): ShellBinding | undefined {
+): string | undefined {
   return readFreshShellRunIdentity({
     projectDirectory: input.projectDirectory,
     cacheFile: CURSOR_REVIEW_STAMP_IDENTITY_CACHE,
@@ -325,5 +300,5 @@ export function readFreshCodexReviewStampIdentity(
     skillName: REVIEW_STAMP_CACHE_KEY,
     now: input.now,
     maxAgeMs: input.maxAgeMs,
-  })?.id;
+  });
 }

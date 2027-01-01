@@ -83,19 +83,18 @@ function showHelp(): never {
 // this helper's process env. Those hooks stash it in a short-lived cache right
 // before this command runs (mirroring record-skill-invocation.ts). Construct a
 // full RunIdentity — not a raw string — so the session-state key
-// matches the key the runtime's post-tool
+// (`codex-<id>` / `cursor-<id>`) matches the one the runtime's post-tool
 // adapter writes the active-ticket binding under.
 function readBridgedRunIdentity(): RunIdentity | undefined {
   const codexId = readFreshCodexReviewStampIdentity({ projectDirectory });
   if (codexId !== undefined) {
     return { runtime: 'codex', sessionKey: codexId, turnKey: null, source: 'review-stamp-bridge' };
   }
-  const binding = readFreshCursorReviewStampIdentity({ projectDirectory });
-  if (binding !== undefined) {
-    // Only pre-upgrade entries lack the hook runtime. The shell may have no runtime at all.
+  const cursorId = readFreshCursorReviewStampIdentity({ projectDirectory });
+  if (cursorId !== undefined) {
     return {
-      runtime: binding.runtime ?? cursorPluginRuntime(),
-      sessionKey: binding.id,
+      runtime: cursorPluginRuntime(),
+      sessionKey: cursorId,
       turnKey: null,
       source: 'review-stamp-bridge',
     };
