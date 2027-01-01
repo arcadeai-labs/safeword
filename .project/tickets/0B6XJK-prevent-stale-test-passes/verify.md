@@ -93,6 +93,12 @@ None concerned the added semver packages.
 
 ## Limits
 
+For literal commands in the selected root script, the installation check recognizes
+`npm run` and `npm run-script` with `--prefix` before the argument separator, plus the
+existing Bun and Yarn `--cwd` and pnpm `--dir` or `-C` script forms. It does not follow
+`cd`, other scripts or computed paths. A directory named by a script can be ignored
+by Git or be a standalone sibling. Workspace discovery stops at the project root.
+
 The check covers installed versions and package manager records. It cannot detect an edit to
 a package's implementation that preserves those values. An isolated Bun install has local store
 links. A hoisted Bun install needs a matching cached package manifest. If no npm lockfile exists, restore the intended lockfile before running npm ci.

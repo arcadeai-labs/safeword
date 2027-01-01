@@ -567,8 +567,15 @@ function installationTarget(words: readonly string[]): string | undefined {
     const flag = /^(--prefix|--cwd|--dir)=(.+)$/u.exec(word);
     return flag ? flag.slice(1) : [word];
   });
-  if (args[0] === 'npm' && args[1] === 'run' && args[3] === '--prefix') return args[4];
-  return delegationDirectory(args);
+  if (args[0] !== 'npm') return delegationDirectory(args);
+
+  // npm accepts --prefix on either side of the subcommand. Arguments
+  // after -- belong to the script, even when they look like npm flags.
+  const boundary = args.indexOf('--');
+  const npm = boundary === -1 ? args : args.slice(0, boundary);
+  const prefix = npm.lastIndexOf('--prefix');
+  if (prefix === -1 || !(npm.includes('run') || npm.includes('run-script'))) return undefined;
+  return npm[prefix + 1];
 }
 
 /** A conditional delegation still needs a fresh installation if it runs. */

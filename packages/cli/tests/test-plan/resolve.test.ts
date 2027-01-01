@@ -1482,7 +1482,10 @@ describe('resolveTestPlan — root scripts that chain workspace runs (#9868)', (
     ['npm --prefix ../frontend run unit', '../frontend'],
     ['npm --prefix=custom/ui run unit', 'custom/ui'],
     ['npm run unit --prefix custom/ui', 'custom/ui'],
+    ['npm run --prefix custom/ui unit', 'custom/ui'],
+    ['npm --silent run-script --prefix=custom/ui unit', 'custom/ui'],
     ['bun --cwd=custom/ui run unit', 'custom/ui'],
+    ['npm run unit -- --prefix other', undefined],
   ])('checks the target installation of %s', (test, expected) => {
     const root = makeRepo({
       'package.json': JSON.stringify({
@@ -1498,7 +1501,7 @@ describe('resolveTestPlan — root scripts that chain workspace runs (#9868)', (
         installs.push(directory);
       },
     });
-    expect(installs).toEqual([nodePath.resolve(root, expected)]);
+    expect(installs).toEqual(expected ? [nodePath.resolve(root, expected)] : []);
   });
 
   it('keeps every lane after the script changes directory', () => {

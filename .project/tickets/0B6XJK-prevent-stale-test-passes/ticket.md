@@ -25,7 +25,8 @@ or a workspace entry. A delegated script uses its target's installation even
 when a preceding command or trailing arguments prevent test deduplication.
 The selected root script can delegate with explicit directory and script forms such as
 `npm --prefix frontend run test`, including an ignored project or a standalone sibling.
-The check does not search outside the project for a parent workspace. Indirect delegation through another script, computed directories and
+The check does not search outside the project for a parent workspace. Shell directory changes such as `cd frontend`,
+indirect delegation through another script, computed directories and
 shorthand such as `npm --prefix frontend test` remain outside that parser.
 
 ## Out of Scope
