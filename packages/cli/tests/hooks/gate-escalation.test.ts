@@ -22,6 +22,7 @@ import {
   sessionStatePathForKey,
   writeCounters,
 } from '../../templates/hooks/lib/quality-state.js';
+import { resolveRunIdentity } from '../../templates/hooks/lib/run-identity.js';
 import {
   readReports,
   recordRetroEntry,
@@ -416,5 +417,135 @@ describe('gate-bounce local retro capture (recordFailure)', () => {
       },
     ]);
     expect(readCounters(projectDirectory)['implement-without-test-definitions']?.count).toBe(1);
+  });
+
+  it('converges concurrent fresh-session writes from raw Claude session ids and Claude RunIdentity onto one lock and state file', async () => {
+    const qualityStateModule = nodePath.resolve(
+      import.meta.dirname,
+      '../../templates/hooks/lib/quality-state.ts',
+    );
+    const runIdentityModule = nodePath.resolve(
+      import.meta.dirname,
+      '../../templates/hooks/lib/run-identity.ts',
+    );
+    const rawWorkerScript = [
+      `import { updateSessionState } from ${JSON.stringify(qualityStateModule)};`,
+      `updateSessionState(${JSON.stringify(projectDirectory)}, 'fresh-s1', state => {`,
+      `  state.doneGateOwedTickets = ['T-RAW'];`,
+      `});`,
+    ].join('\n');
+    const scopedWorkerScript = [
+      `import { recordFailure } from ${JSON.stringify(qualityStateModule)};`,
+      `import { resolveRunIdentity } from ${JSON.stringify(runIdentityModule)};`,
+      `const identity = resolveRunIdentity({ session_id: 'fresh-s1' }, { runtime: 'claude' });`,
+      `recordFailure(${JSON.stringify(projectDirectory)}, identity, 'loc-exceeded');`,
+    ].join('\n');
+
+    const env = { ...process.env };
+    delete env.SAFEWORD_AGENT_RUNTIME;
+
+    await Promise.all(
+      [rawWorkerScript, scopedWorkerScript].map(
+        script =>
+          new Promise<void>((resolve, reject) => {
+            const child = spawn('bun', ['-e', script], {
+              cwd: projectDirectory,
+              env,
+              stdio: 'ignore',
+            });
+            child.on('error', reject);
+            child.on('exit', code => {
+              if (code === 0) resolve();
+              else reject(new Error(`exit ${String(code)}`));
+            });
+          }),
+      ),
+    );
+
+    const rawPath = sessionStatePathForKey(projectDirectory, 'fresh-s1');
+    const scopedPath = sessionStatePathForKey(projectDirectory, 'claude-fresh-s1');
+    expect(existsSync(rawPath)).toBe(true);
+    expect(existsSync(scopedPath)).toBe(false);
+
+    const claudeIdentity = resolveRunIdentity({ session_id: 'fresh-s1' }, { runtime: 'claude' });
+    expect(readSessionState(projectDirectory, 'fresh-s1')).toMatchObject({
+      doneGateOwedTickets: ['T-RAW'],
+      incrementedPatterns: ['loc-exceeded'],
+    });
+    expect(readSessionState(projectDirectory, claudeIdentity)).toMatchObject({
+      doneGateOwedTickets: ['T-RAW'],
+      incrementedPatterns: ['loc-exceeded'],
+    });
+  });
+
+  it('records 2x+ intake gate bounces across direct Write and Bash shell-write attempts in one session', () => {
+    expect(spawnSync('git', ['init', '-q'], { cwd: projectDirectory }).status).toBe(0);
+    writeFileSync(nodePath.join(projectDirectory, '.safeword', 'SAFEWORD.md'), '# enrolled\n');
+    const ticketDirectory = nodePath.join(projectDirectory, '.project', 'tickets', 'INTK1-freeze');
+    mkdirSync(ticketDirectory, { recursive: true });
+    writeFileSync(
+      nodePath.join(ticketDirectory, 'ticket.md'),
+      '---\nid: INTK1\ntype: feature\nstatus: in_progress\nphase: intake\n---\n',
+    );
+    writeFileSync(
+      sessionStatePathForKey(projectDirectory, 'intake-session'),
+      JSON.stringify({
+        locSinceCommit: 0,
+        lastCommitHash: '',
+        activeTicket: 'INTK1',
+        recentFailures: [],
+        incrementedPatterns: [],
+      }),
+    );
+
+    const hookEnvironment: NodeJS.ProcessEnv = {
+      ...process.env,
+      CLAUDE_PROJECT_DIR: projectDirectory,
+    };
+    delete hookEnvironment.SAFEWORD_AGENT_RUNTIME;
+
+    const appFile = nodePath.join(projectDirectory, 'src', 'feature.ts');
+    const firstWrite = spawnSync('bun', [PRE_TOOL_HOOK], {
+      cwd: projectDirectory,
+      env: hookEnvironment,
+      input: JSON.stringify({
+        session_id: 'intake-session',
+        cwd: projectDirectory,
+        tool_name: 'Write',
+        tool_input: { file_path: appFile, content: 'export const ready = true;\n' },
+      }),
+      encoding: 'utf8',
+    });
+    expect(firstWrite.status).toBe(0);
+    expect(firstWrite.stdout).toContain('"permissionDecision":"deny"');
+    expect(readSessionState(projectDirectory, 'intake-session')).toMatchObject({
+      incrementedPatterns: ['intake-code-freeze'],
+      recentFailures: [expect.objectContaining({ pattern: 'intake-code-freeze' })],
+    });
+    expect(readReports(projectDirectory)).toHaveLength(0);
+
+    const secondShellWrite = spawnSync('bun', [PRE_TOOL_HOOK], {
+      cwd: projectDirectory,
+      env: hookEnvironment,
+      input: JSON.stringify({
+        session_id: 'intake-session',
+        cwd: projectDirectory,
+        tool_name: 'Bash',
+        tool_input: { command: 'cp /tmp/source.ts src/feature.ts' },
+      }),
+      encoding: 'utf8',
+    });
+    expect(secondShellWrite.status).toBe(0);
+    expect(secondShellWrite.stdout).toContain('"permissionDecision":"deny"');
+    expect(readReports(projectDirectory)).toMatchObject([
+      {
+        source: 'auto',
+        type: 'rough-edge',
+        component: 'quality-gate',
+        summary: 'Repeated gate block in one session: intake-code-freeze',
+        occurrences: 1,
+      },
+    ]);
+    expect(readCounters(projectDirectory)['intake-code-freeze']?.count).toBe(1);
   });
 });

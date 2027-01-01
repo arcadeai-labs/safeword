@@ -83,6 +83,10 @@ import {
 } from '../reconcile.js';
 import type { SafewordSchema } from '../schema.js';
 import { PLANNING_CONTRACT_TEMPLATE_PATHS } from '../schema.js';
+import {
+  recordCaughtBoundaryCrash,
+  unwrapUnexpectedRuntimeDefect,
+} from '../self-report-capture.js';
 import { PROJECT_VERSION_PATH } from '../utils/configured-paths.js';
 import { createProjectContext } from '../utils/context.js';
 import {
@@ -678,7 +682,7 @@ export async function convergeSetup(
   try {
     packageJsonWasMissing = packageJsonNeedsCreation(cwd);
   } catch (error) {
-    return setupFailure(error, {});
+    return setupFailure(cwd, error, {});
   }
   return convergeSetupValidated(cwd, options, packageJsonWasMissing);
 }
@@ -719,7 +723,7 @@ async function convergeSetupValidated(
       schema: options.schema,
     });
   } catch (setupError) {
-    return setupFailure(setupError, {
+    return setupFailure(cwd, setupError, {
       files: [
         ...versionMarkerEffects,
         ...(packageJsonCreated ? [{ kind: 'create', target: 'package.json' }] : []),
@@ -1298,9 +1302,11 @@ function offlineCodexHandoffFindings(cwd: string): Finding[] {
 }
 
 function recordCodexHandoffFailure(
+  cwd: string,
   error: unknown,
   completedEffects: CompletedSetupEffects,
 ): Finding[] {
+  recordCaughtBoundaryCrash(error, 'install', cwd);
   if (error instanceof CodexMigrationError && error.profileChanged) {
     completedEffects.configuration.push(...codexProfileFailureEffects(error));
     completedEffects.destructive.push(...codexProfileFailureDestructiveEffects(error));
@@ -1367,7 +1373,7 @@ function migrateLegacyCodexDuringSetup(
       },
     ];
   } catch (error) {
-    return recordCodexHandoffFailure(error, completedEffects);
+    return recordCodexHandoffFailure(cwd, error, completedEffects);
   }
 }
 
@@ -1633,21 +1639,12 @@ function setupFailureDetails(setupError: unknown): Pick<CliResult, 'findings' | 
   };
 }
 
-function isRuntimeCodeDefect(error: unknown): boolean {
-  return (
-    error instanceof TypeError ||
-    error instanceof ReferenceError ||
-    error instanceof RangeError ||
-    error instanceof URIError ||
-    error instanceof EvalError
-  );
-}
-
 export function setupPreflightFailure(
   setupError: unknown,
   command?: 'plan' | 'uninstall',
 ): CliResult {
-  if (isRuntimeCodeDefect(setupError)) throw setupError;
+  const defect = unwrapUnexpectedRuntimeDefect(setupError);
+  if (defect) throw defect;
   return createResult({
     state: 'failed',
     ...setupFailureDetails(setupError),
@@ -1655,7 +1652,12 @@ export function setupPreflightFailure(
   });
 }
 
-function setupFailure(setupError: unknown, initialEffects: Partial<Effects>): CliResult {
+function setupFailure(
+  cwd: string,
+  setupError: unknown,
+  initialEffects: Partial<Effects>,
+): CliResult {
+  recordCaughtBoundaryCrash(setupError, 'install', cwd);
   const reconciliationEffects =
     setupError instanceof ReconcileExecutionError
       ? {

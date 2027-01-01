@@ -1,5 +1,9 @@
 import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import nodePath from 'node:path';
 import process from 'node:process';
+
+import { applyUniqueEdit } from '../lib/checkbox-transitions.js';
 
 export interface CodexHookInput {
   cwd?: string;
@@ -32,14 +36,13 @@ export interface ClaudeHookInput {
  * self-report's detectAgent reads and what scopes the per-session state key).
  */
 export function runClaudeHookAsCodex(claudeHookPath: string, translated: ClaudeHookInput) {
-  const projectDirectory = translated.cwd ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
   return spawnSync('bun', [claudeHookPath], {
     cwd: process.cwd(),
-    input: JSON.stringify({ cwd: projectDirectory, ...translated }),
+    input: JSON.stringify({ cwd: process.env.CLAUDE_PROJECT_DIR ?? process.cwd(), ...translated }),
     encoding: 'utf8',
     env: {
       ...process.env,
-      CLAUDE_PROJECT_DIR: projectDirectory,
+      CLAUDE_PROJECT_DIR: process.env.CLAUDE_PROJECT_DIR ?? process.cwd(),
       SAFEWORD_AGENT_RUNTIME: 'codex',
     },
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -79,7 +82,10 @@ export function translateCodexInputToClaudeInputs(input: CodexHookInput): Claude
 
   if (toolName !== 'apply_patch') return [];
 
-  return extractPatchTargets(input.tool_input?.command ?? '').map(patchTarget => ({
+  const launchDirectory = process.env.CLAUDE_PROJECT_DIR || process.cwd();
+  const baseDirectory = input.cwd ? nodePath.resolve(launchDirectory, input.cwd) : launchDirectory;
+
+  return extractPatchTargets(input.tool_input?.command ?? '', baseDirectory).map(patchTarget => ({
     session_id: input.session_id,
     ...(input.cwd && { cwd: input.cwd }),
     hook_event_name: 'PreToolUse',
@@ -113,9 +119,44 @@ export function denialReasonFromHookOutput(stdout: string): string | undefined {
   }
 }
 
-function extractPatchTargets(command: string): PatchTarget[] {
+function readVirtualOrDisk(
+  resolvedPath: string,
+  virtualFiles: ReadonlyMap<string, string | undefined>,
+): string | undefined {
+  if (virtualFiles.has(resolvedPath)) return virtualFiles.get(resolvedPath);
+  if (!existsSync(resolvedPath)) return undefined;
+  try {
+    return readFileSync(resolvedPath, 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
+function applyHunksToContent(
+  priorContent: string,
+  hunks: readonly PatchHunk[],
+): string | undefined {
+  if (hunks.length === 0) return priorContent;
+  if (priorContent === '' && hunks.length === 1 && hunks[0]?.old_string === '') {
+    return hunks[0].new_string;
+  }
+
+  let current = priorContent;
+  for (const hunk of hunks) {
+    let next = applyUniqueEdit(current, hunk.old_string, hunk.new_string);
+    if (next === undefined && current.includes('\r\n')) {
+      next = applyUniqueEdit(current.replaceAll('\r\n', '\n'), hunk.old_string, hunk.new_string);
+    }
+    if (next === undefined) return undefined;
+    current = next;
+  }
+  return current;
+}
+
+function extractPatchTargets(command: string, baseDirectory: string): PatchTarget[] {
   const lines = command.split(/\r?\n/);
   const targets: PatchTarget[] = [];
+  const virtualFiles = new Map<string, string | undefined>();
 
   for (const [index, line] of lines.entries()) {
     const match = /^\*\*\* (Add|Update|Delete) File: (.+)$/.exec(line.trim());
@@ -124,18 +165,23 @@ function extractPatchTargets(command: string): PatchTarget[] {
     const operation = match[1];
     const filePath = match[2]?.trim();
     if (!filePath) continue;
+    const resolvedSource = nodePath.resolve(baseDirectory, filePath);
 
     if (operation === 'Add') {
+      const content = extractAddedFileContent(lines.slice(index + 1));
+      virtualFiles.set(resolvedSource, content);
       targets.push({
         filePath,
         toolName: 'Write',
-        content: extractAddedFileContent(lines.slice(index + 1)),
+        content,
       });
       continue;
     }
 
     if (operation === 'Update') {
-      const hunks = extractUpdateHunks(lines.slice(index + 1));
+      const moveMatch = /^\*\*\* Move to: (.+)$/u.exec(lines[index + 1] ?? '');
+      const moveDestination = moveMatch?.[1]?.trim();
+      const hunks = extractUpdateHunks(lines.slice(moveMatch ? index + 2 : index + 1));
       if (hunks.length > 1) {
         targets.push({ filePath, toolName: 'MultiEdit', edits: hunks });
       } else {
@@ -146,11 +192,35 @@ function extractPatchTargets(command: string): PatchTarget[] {
           newString: hunks[0]?.new_string ?? '',
         });
       }
+
+      const priorSource = readVirtualOrDisk(resolvedSource, virtualFiles);
+      const updatedSource =
+        priorSource === undefined ? undefined : applyHunksToContent(priorSource, hunks);
+
+      if (moveDestination) {
+        const resolvedDestination = nodePath.resolve(baseDirectory, moveDestination);
+        virtualFiles.set(resolvedSource, undefined);
+        virtualFiles.set(resolvedDestination, updatedSource);
+        if (updatedSource === undefined) {
+          targets.push({
+            filePath: moveDestination,
+            toolName: 'MultiEdit',
+            edits: [{ old_string: '', new_string: '' }],
+          });
+        } else {
+          targets.push({
+            filePath: moveDestination,
+            toolName: 'Write',
+            content: updatedSource,
+          });
+        }
+      } else {
+        virtualFiles.set(resolvedSource, updatedSource);
+      }
     } else {
+      virtualFiles.set(resolvedSource, undefined);
       targets.push({ filePath, toolName: 'Edit' });
     }
-    const move = operation === 'Update' && /^\*\*\* Move to: (.+)$/u.exec(lines[index + 1] ?? '');
-    if (move && move[1]?.trim()) targets.push({ filePath: move[1].trim(), toolName: 'Write' });
   }
 
   return targets;

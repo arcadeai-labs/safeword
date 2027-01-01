@@ -20,13 +20,19 @@ import {
 import { classifyDoneTransition, parseTicketType } from '../cursor/gate-adapter.ts';
 import { checkFeatureScenarios } from '../lib/done-gate.ts';
 import { resolveNamespaceRoot } from '../lib/namespace-root.ts';
+import { resolveProjectDirectory } from '../lib/project-directory.ts';
+import { recordFailure, resolveQualityStateIdentity } from '../lib/quality-state.ts';
 import {
   commandInvokesWriteReviewStamp,
   parseRecordSkillInvocationCommand,
   rememberCodexReviewStampIdentity,
   rememberCodexRunIdentity,
 } from '../lib/cursor-run-identity.ts';
-import { installCrashCapture } from '../lib/self-report.ts';
+import {
+  CRASH_CAPTURE_ACK_ENV,
+  formatPolicyDenialAck,
+  installCrashCapture,
+} from '../lib/self-report.ts';
 
 const crashCapture = installCrashCapture(
   'codex-pre-tool-quality',
@@ -66,6 +72,14 @@ function proposedContent(input: ClaudeHookInput): string | undefined {
 }
 
 function denyDoneTransition(reason: string): never {
+  const projectRoot = resolveProjectRoot();
+  if (
+    existsSync(nodePath.join(projectRoot, '.safeword')) ||
+    existsSync(nodePath.join(projectRoot, '.safeword-project')) ||
+    existsSync(nodePath.join(projectRoot, '.project'))
+  ) {
+    recordFailure(projectRoot, resolveQualityStateIdentity(input ?? {}), 'done-gate-tests-failed');
+  }
   const fullReason = `${reason}\n\n${CODEX_EXPLAIN_HINT}`;
   if (process.env.SAFEWORD_CODEX_DENY_MODE === EXIT_CODE_DENY_MODE) {
     console.error(fullReason);
@@ -98,7 +112,7 @@ function resolveProjectRoot(): string {
 const input = await readInput();
 if (!input) process.exit(0);
 crashCapture.setProject(
-  typeof input.cwd === 'string' && input.cwd.trim().length > 0 ? input.cwd : resolveProjectRoot(),
+  resolveProjectDirectory({ launchDirectory: resolveProjectRoot(), cwd: input.cwd }),
 );
 
 // Gate-proof bridge: Codex exposes session_id only to this hook, not to the
@@ -149,6 +163,9 @@ const claudeHookPath = nodePath.join(hookDirectory, '..', 'pre-tool-quality.ts')
 
 // Stop at the first refusal, which refuses the whole patch. Codex lets an edit through
 // when this hook runs past its time limit, so checking the rest could undo the refusal.
+if (crashCapture.ackToken !== undefined) {
+  process.env[CRASH_CAPTURE_ACK_ENV] = crashCapture.ackToken;
+}
 const results: ReturnType<typeof runClaudeHookAsCodex>[] = [];
 for (const translated of translatedInputs) {
   const result = runClaudeHookAsCodex(claudeHookPath, translated);
@@ -158,6 +175,9 @@ for (const translated of translatedInputs) {
   const codexReason = formatCodexReason(reason);
 
   if (process.env.SAFEWORD_CODEX_DENY_MODE === EXIT_CODE_DENY_MODE) {
+    if (crashCapture.ackToken !== undefined) {
+      process.stderr.write(`${formatPolicyDenialAck(crashCapture.ackToken)}\n`);
+    }
     console.error(codexReason);
     process.exit(2);
   }

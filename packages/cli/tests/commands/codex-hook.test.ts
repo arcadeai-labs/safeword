@@ -1579,4 +1579,168 @@ esac
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout.trim()).toBe('');
   });
+
+  it('preserves CLAUDE_PROJECT_DIR as launch checkout when tool cwd is a subdirectory', () => {
+    const projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-codex-hook-'));
+    directories.push(projectDirectory);
+    markSafewordProject(projectDirectory);
+    const subdirectory = nodePath.join(projectDirectory, 'app');
+    mkdirSync(subdirectory, { recursive: true });
+    const ticketFolder = nodePath.join(
+      projectDirectory,
+      '.project',
+      'tickets',
+      'SUB1-intake-guard',
+    );
+    mkdirSync(ticketFolder, { recursive: true });
+    writeFileSync(
+      nodePath.join(ticketFolder, 'ticket.md'),
+      '---\nid: SUB1\ntype: feature\nphase: intake\nstatus: in_progress\n---\n',
+    );
+    writeFileSync(
+      nodePath.join(projectDirectory, '.project', 'quality-state-codex-sub-session.json'),
+      JSON.stringify({ activeTicket: 'SUB1' }),
+    );
+
+    const result = runCodexHook(projectDirectory, 'pre-tool-use', {
+      cwd: 'app',
+      session_id: 'sub-session',
+      tool_name: 'Bash',
+      tool_input: { command: 'cat < input > report 2>&1' },
+    });
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('"permissionDecision":"deny"');
+  });
+
+  it('denies apply_patch moves that create a feature ticket.md directly at phase: implement', () => {
+    const projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-codex-hook-'));
+    directories.push(projectDirectory);
+    markSafewordProject(projectDirectory);
+    mkdirSync(nodePath.join(projectDirectory, '.project', 'tickets', 'F1-example'), {
+      recursive: true,
+    });
+    writeFileSync(
+      nodePath.join(projectDirectory, '.project', 'draft.md'),
+      '---\nid: F1\ntype: feature\nphase: implement\nstatus: in_progress\n---\n',
+    );
+
+    const pureMovePatch = [
+      '*** Begin Patch',
+      '*** Update File: .project/draft.md',
+      '*** Move to: .project/tickets/F1-example/ticket.md',
+      '*** End Patch',
+    ].join('\n');
+
+    const pureMoveResult = runCodexHook(projectDirectory, 'pre-tool-use', {
+      session_id: 'move-bypass-session',
+      tool_name: 'apply_patch',
+      tool_input: { command: pureMovePatch },
+    });
+    expect(pureMoveResult.status).toBe(0);
+    expect(pureMoveResult.stdout).toContain('"permissionDecision":"deny"');
+
+    writeFileSync(
+      nodePath.join(projectDirectory, '.project', 'draft-intake.md'),
+      '---\nid: F1\ntype: feature\nphase: intake\nstatus: in_progress\n---\n',
+    );
+    const hunkMovePatch = [
+      '*** Begin Patch',
+      '*** Update File: .project/draft-intake.md',
+      '*** Move to: .project/tickets/F1-example/ticket.md',
+      '@@',
+      '-phase: intake',
+      '+phase: implement',
+      '*** End Patch',
+    ].join('\n');
+
+    const hunkMoveResult = runCodexHook(projectDirectory, 'pre-tool-use', {
+      session_id: 'move-hunk-bypass-session',
+      tool_name: 'apply_patch',
+      tool_input: { command: hunkMovePatch },
+    });
+    expect(hunkMoveResult.status).toBe(0);
+    expect(hunkMoveResult.stdout).toContain('"permissionDecision":"deny"');
+
+    const validIntakeMovePatch = [
+      '*** Begin Patch',
+      '*** Update File: .project/draft-intake.md',
+      '*** Move to: .project/tickets/F1-example/ticket.md',
+      '*** End Patch',
+    ].join('\n');
+
+    const validMoveResult = runCodexHook(projectDirectory, 'pre-tool-use', {
+      session_id: 'move-valid-session',
+      tool_name: 'apply_patch',
+      tool_input: { command: validIntakeMovePatch },
+    });
+    expect(validMoveResult.status, validMoveResult.stderr).toBe(0);
+    expect(validMoveResult.stdout.trim()).toBe('');
+  });
+
+  it('captures packaged Codex PreToolUse startup crashes before installCrashCapture executes without duplicating child-captured crashes', async () => {
+    const { readRetroRecords } = await import('../../templates/hooks/lib/self-report.js');
+    const { packageDirectory, projectDirectory } = createPackagedCliFixture();
+    writeFileSync(
+      nodePath.join(packageDirectory, 'templates', 'hooks', 'codex', 'pre-tool-quality.ts'),
+      "import './missing-startup-dependency.ts';\n",
+    );
+
+    const startupCrashResult = spawnSync(
+      'bun',
+      [nodePath.join(packageDirectory, 'dist/cli.js'), 'hook', 'codex', 'pre-tool-use'],
+      {
+        cwd: projectDirectory,
+        input: JSON.stringify({
+          session_id: 'startup-crash-session',
+          tool_name: 'Bash',
+          tool_input: { command: 'echo hi' },
+        }),
+        encoding: 'utf8',
+      },
+    );
+
+    expect(startupCrashResult.status).toBe(2);
+    expect(readRetroRecords(projectDirectory)).toEqual([
+      expect.objectContaining({
+        source: 'auto',
+        type: 'bug',
+        agent: 'codex',
+        component: 'codex-pre-tool-quality',
+        summary: 'Uncaught startup failure in codex-pre-tool-quality',
+        occurrences: 1,
+      }),
+    ]);
+
+    const runtimeCrashProject = mkdtempSync(nodePath.join(tmpdir(), 'safeword-codex-hook-'));
+    directories.push(runtimeCrashProject);
+    markSafewordProject(runtimeCrashProject);
+    const ticketDirectoryCollision = nodePath.join(
+      runtimeCrashProject,
+      '.project',
+      'tickets',
+      'CRASH1-eisdir',
+      'ticket.md',
+    );
+    mkdirSync(ticketDirectoryCollision, { recursive: true });
+    const runtimeCrashResult = runCodexHook(runtimeCrashProject, 'pre-tool-use', {
+      session_id: 'runtime-crash-session',
+      tool_name: 'Edit',
+      tool_input: {
+        file_path: ticketDirectoryCollision,
+        old_string: 'status: in_progress',
+        new_string: 'status: done',
+      },
+    });
+    expect(runtimeCrashResult.status).toBe(2);
+    expect(readRetroRecords(runtimeCrashProject)).toEqual([
+      expect.objectContaining({
+        source: 'auto',
+        type: 'bug',
+        agent: 'codex',
+        component: 'pre-tool-quality',
+        occurrences: 1,
+      }),
+    ]);
+  });
 });

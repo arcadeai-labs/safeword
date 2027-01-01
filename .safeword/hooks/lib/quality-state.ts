@@ -283,37 +283,60 @@ function legacyStateFilePath(projectDirectory: string, sessionId: string): strin
   return nodePath.join(resolveNamespaceRoot(projectDirectory), `quality-state-${sessionId}.json`);
 }
 
+interface SessionStateTargets {
+  readonly candidates: readonly string[];
+  readonly defaultTarget: string;
+}
+
+function claudeCompatibleSessionKey(
+  sessionId: string | RunIdentity | undefined,
+): string | undefined {
+  if (isRunIdentity(sessionId)) {
+    return sessionId.runtime === 'claude' && sessionId.sessionKey
+      ? sessionId.sessionKey
+      : undefined;
+  }
+  if (sessionId === undefined || sessionId.trim().length === 0) return undefined;
+  const runtime = process.env.SAFEWORD_AGENT_RUNTIME;
+  if (runtime === undefined || runtime === '' || runtime === 'claude') {
+    return sessionId;
+  }
+  return undefined;
+}
+
+function resolveSessionStateTargets(
+  projectDirectory: string,
+  sessionId: string | RunIdentity | undefined,
+): SessionStateTargets {
+  const claudeKey = claudeCompatibleSessionKey(sessionId);
+  if (claudeKey !== undefined) {
+    const scoped = sessionStatePathForKey(projectDirectory, `claude-${claudeKey}`);
+    const legacy = legacyStateFilePath(projectDirectory, claudeKey);
+    return {
+      candidates: scoped === legacy ? [legacy] : [scoped, legacy],
+      defaultTarget: legacy,
+    };
+  }
+  const primary = getStateFilePath(projectDirectory, sessionId);
+  return {
+    candidates: [primary],
+    defaultTarget: primary,
+  };
+}
+
 function readableStateFilePaths(
   projectDirectory: string,
   sessionId: string | RunIdentity,
 ): string[] {
-  const primary = getStateFilePath(projectDirectory, sessionId);
-  if (isRunIdentity(sessionId)) {
-    if (sessionId.runtime === 'claude' && sessionId.sessionKey) {
-      return [primary, legacyStateFilePath(projectDirectory, sessionId.sessionKey)];
-    }
-    return [primary];
-  }
-  const runtime = process.env.SAFEWORD_AGENT_RUNTIME;
-  if (runtime === undefined || runtime === '' || runtime === 'claude') {
-    const claudeScoped = sessionStatePathForKey(projectDirectory, `claude-${sessionId}`);
-    if (claudeScoped !== primary) return [primary, claudeScoped];
-  }
-  return [primary];
+  return [...resolveSessionStateTargets(projectDirectory, sessionId).candidates];
 }
 
 export function resolveActiveStateFilePath(
   projectDirectory: string,
   sessionId: string | RunIdentity | undefined,
 ): string {
-  if (!sessionId || (typeof sessionId === 'string' && sessionId.trim().length === 0)) {
-    return getStateFilePath(projectDirectory, sessionId);
-  }
-  const candidates = readableStateFilePaths(projectDirectory, sessionId);
-  return (
-    candidates.find(candidate => existsSync(candidate)) ??
-    getStateFilePath(projectDirectory, sessionId)
-  );
+  const { candidates, defaultTarget } = resolveSessionStateTargets(projectDirectory, sessionId);
+  return candidates.find(candidate => existsSync(candidate)) ?? defaultTarget;
 }
 
 /**
@@ -396,16 +419,16 @@ function commitSessionState(
     return false;
   }
   try {
-    const candidates = hasSession
-      ? readableStateFilePaths(projectDirectory, sessionId as string | RunIdentity)
-      : [getStateFilePath(projectDirectory, undefined)];
-    const preferred =
-      candidates.find(candidate => existsSync(candidate)) ??
-      getStateFilePath(projectDirectory, sessionId);
-    const lockTarget = lockableCanonicalTarget(preferred);
+    const { candidates, defaultTarget } = hasSession
+      ? resolveSessionStateTargets(projectDirectory, sessionId)
+      : {
+          candidates: [getStateFilePath(projectDirectory, undefined)],
+          defaultTarget: getStateFilePath(projectDirectory, undefined),
+        };
+    const lockTarget = lockableCanonicalTarget(defaultTarget);
     return (
       withExclusivePathLock(lockTarget, true, () => {
-        const activeTarget = candidates.find(candidate => existsSync(candidate)) ?? preferred;
+        const activeTarget = candidates.find(candidate => existsSync(candidate)) ?? defaultTarget;
         const state = parsePlainState(activeTarget);
         mutate(state);
         writeJsonAtomically(activeTarget, state);

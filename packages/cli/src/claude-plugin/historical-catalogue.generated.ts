@@ -76,7 +76,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/pre-tool-git-bare-fix.sh':
         '0c75b7be01af1312cbbe86cf5964fb23520c8b9ef90f49075dd74e27ba58d414',
       '.safeword/hooks/pre-tool-quality.ts':
-        '8db941f13d0922ea750d56b01b4f0c52a20d2cdc4c3f4c5da324c1ec223e666c',
+        '9f10ed999d6d0741f198383196cb312220bf97e1cff9303c0f509ceafd2fa36f',
       '.safeword/hooks/prompt-questions.ts':
         'fcf4e89509998b524bfdbd4d80188886e74ff93f115e4686c30ab364c065b3f4',
       '.safeword/hooks/prompt-retro-nudge.ts':

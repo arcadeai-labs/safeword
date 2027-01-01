@@ -1160,6 +1160,7 @@ for (let index = 0; index < 10; index += 1) {
         '[info] Cookie: sid=prefix]tailSecret99; sid2=otherSecret99',
         'headers: { Cookie: sid=flow]Secret99; sid2=flow2Secret99 }',
         "api_key: first'part\n  secondYamlPlainSecret99\nuser: alice",
+        'https://admin:first@secondUrlSecret99@example.invalid/path',
       ].join('\n'),
     });
     if (!first) throw new Error('expected first');
@@ -1176,6 +1177,54 @@ for (let index = 0; index < 10; index += 1) {
     expect(first.evidence).toContain('[info] Cookie: [REDACTED]');
     expect(first.evidence).toContain('headers: { Cookie: [REDACTED] }');
     expect(first.evidence).toContain('api_key: [REDACTED] user: alice');
+    expect(first.evidence).toContain('https://[REDACTED]@example.invalid/path');
+
+    const dotenvRecord = recordRetroEntry(directory, {
+      source: 'agent',
+      type: 'rough-edge',
+      component: 'dotenv-cli',
+      summary: 'PASSWORD=correct horse --battery stapleSummary99',
+      evidence: [
+        'PASSWORD=correct horse --battery stapleDotenv99',
+        'PASSWORD=[REDACTED] remainingDotenvSecret99',
+        "export API_KEY=multi word it's $(subSecret99) extra=dotenvTailSecret99",
+        'SECRET_KEY=continued dotenv \\\n  --flag continuedDotenvSecret99',
+        "password: plain yaml it's --yaml-flag plainYamlSingleLineSecret99",
+        'Authorization: Digest username="alice", response="digestResponseSecret99"',
+        'Authorization: [REDACTED]"alice", response="preRedactedDigestSecret99"',
+      ].join('\n'),
+    });
+    if (!dotenvRecord) throw new Error('expected dotenvRecord');
+    expect(dotenvRecord.summary).toBe('PASSWORD=[REDACTED]');
+    expect(dotenvRecord.evidence).toBe(
+      'PASSWORD=[REDACTED] PASSWORD=[REDACTED] export API_KEY=[REDACTED] SECRET_KEY=[REDACTED] password: [REDACTED] Authorization: [REDACTED] Authorization: [REDACTED]',
+    );
+    expect(
+      recordRetroEntry(directory, {
+        source: 'agent',
+        type: 'rough-edge',
+        component: dotenvRecord.component,
+        summary: dotenvRecord.summary,
+        evidence: dotenvRecord.evidence,
+      }),
+    ).toMatchObject({
+      id: dotenvRecord.id,
+      summary: dotenvRecord.summary,
+      evidence: dotenvRecord.evidence,
+      occurrences: 2,
+    });
+
+    const versionMetadataRecord = recordRetroEntry(directory, {
+      source: 'agent',
+      type: 'bug',
+      component: 'version-guard',
+      summary: 'Rejects secret-bearing version metadata',
+      version: 'password=versionSecret99',
+      agent: 'password=agentSecret99' as unknown as 'codex',
+    });
+    if (!versionMetadataRecord) throw new Error('expected versionMetadataRecord');
+    expect(versionMetadataRecord.version ?? '').not.toContain('versionSecret99');
+    expect(versionMetadataRecord.agent).not.toContain('agentSecret99');
 
     const second = recordRetroEntry(directory, {
       source: 'agent',
@@ -1205,12 +1254,26 @@ for (let index = 0; index < 10; index += 1) {
       'flow]Secret99',
       'flow2Secret99',
       'secondYamlPlainSecret99',
+      'secondUrlSecret99',
+      'horse',
+      '--battery',
+      'stapleSummary99',
+      'stapleDotenv99',
+      'subSecret99',
+      'dotenvTailSecret99',
+      'continuedDotenvSecret99',
+      'plainYamlSingleLineSecret99',
+      'remainingDotenvSecret99',
+      'digestResponseSecret99',
+      'preRedactedDigestSecret99',
+      'versionSecret99',
+      'agentSecret99',
     ]) {
       expect(rawLedger).not.toContain(leaked);
     }
   });
 
-  it('captures real subprocess hook crashes across Claude, Cursor, Antigravity, and OpenCode entry points', () => {
+  it('captures real subprocess hook crashes across Claude, Cursor, Antigravity, and OpenCode entry points', async () => {
     const strippedKeys = new Set([
       'SAFEWORD_AGENT_RUNTIME',
       'CLAUDE_PROJECT_DIR',
@@ -1324,6 +1387,92 @@ for (let index = 0; index < 10; index += 1) {
     expect(antigravityResult.status).toBe(0);
     expect(readRetroRecords(antigravityProject)).toMatchObject([
       { source: 'auto', type: 'bug', agent: 'antigravity', component: 'stop-quality' },
+    ]);
+
+    // 3b. Antigravity child hook startup failure before installCrashCapture executes
+    // (e.g. broken module import during loading) must still be recorded by parent
+    // while confirmed child crashes on PreToolUse remain deduplicated to 1 entry.
+    const antigravityStartupProject = nodePath.join(directory, 'host-antigravity-startup');
+    mkdirSync(nodePath.join(antigravityStartupProject, '.safeword'), { recursive: true });
+    writeFileSync(nodePath.join(antigravityStartupProject, '.safeword', 'SAFEWORD.md'), '# ok\n');
+    writeFileSync(
+      nodePath.join(antigravityStartupProject, '.safeword', 'config.json'),
+      JSON.stringify({ installAgents: 'antigravity' }),
+    );
+    const brokenPluginRoot = nodePath.join(directory, 'broken-antigravity-plugin');
+    mkdirSync(nodePath.join(brokenPluginRoot, 'templates', 'hooks'), { recursive: true });
+    writeFileSync(
+      nodePath.join(brokenPluginRoot, 'templates', 'hooks', 'stop-quality.ts'),
+      "import './missing-module-that-does-not-exist.ts';\n",
+    );
+    const { dispatchPortableHook } = await import('../../src/antigravity/hooks.js');
+    expect(() =>
+      dispatchPortableHook(
+        'quality.stop-continuation',
+        {
+          cwd: antigravityStartupProject,
+          session_id: 'agy-startup',
+          hook_event_name: 'Stop',
+          continuation_active: false,
+        },
+        brokenPluginRoot,
+      ),
+    ).toThrow();
+    expect(readRetroRecords(antigravityStartupProject)).toMatchObject([
+      {
+        source: 'auto',
+        type: 'bug',
+        agent: 'antigravity',
+        component: 'stop-quality',
+        summary: 'Uncaught startup failure in stop-quality',
+      },
+    ]);
+
+    const antigravityPreCrashProject = nodePath.join(directory, 'host-antigravity-pre-dedup');
+    mkdirSync(nodePath.join(antigravityPreCrashProject, '.safeword'), { recursive: true });
+    writeFileSync(nodePath.join(antigravityPreCrashProject, '.safeword', 'SAFEWORD.md'), '# ok\n');
+    writeFileSync(
+      nodePath.join(antigravityPreCrashProject, '.safeword', 'config.json'),
+      JSON.stringify({ installAgents: 'antigravity' }),
+    );
+    const antigravityTicketDirectory = nodePath.join(
+      antigravityPreCrashProject,
+      '.project',
+      'tickets',
+      'AGY1-crash',
+      'ticket.md',
+    );
+    mkdirSync(antigravityTicketDirectory, { recursive: true });
+    const antigravityPreResult = spawnSync(
+      'bun',
+      [cliEntrypoint, 'hook', 'portable', 'quality.pre-tool'],
+      {
+        cwd: tmpdir(),
+        env: cleanEnvironment(),
+        input: JSON.stringify({
+          cwd: antigravityPreCrashProject,
+          session_id: 'agy-pre',
+          hook_event_name: 'PreToolUse',
+          tool_name: 'edit_file',
+          tool_input: {
+            Path: antigravityTicketDirectory,
+            Target: 'status: in_progress',
+            Replacement: 'status: done',
+          },
+        }),
+        encoding: 'utf8',
+      },
+    );
+    expect(antigravityPreResult.status).toBe(0);
+    expect(JSON.parse(antigravityPreResult.stdout)).toMatchObject({ decision: 'deny' });
+    expect(readRetroRecords(antigravityPreCrashProject)).toEqual([
+      expect.objectContaining({
+        source: 'auto',
+        type: 'bug',
+        agent: 'antigravity',
+        component: 'pre-tool-quality',
+        occurrences: 1,
+      }),
     ]);
 
     // 4. OpenCode (`dist/opencode/dispatcher.js` both `--observe-ticket` and `pre-tool-use`)

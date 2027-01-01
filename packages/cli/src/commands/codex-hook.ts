@@ -1,4 +1,5 @@
-import { spawnSync } from 'node:child_process';
+import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import {
   cpSync,
   existsSync,
@@ -19,6 +20,13 @@ import process from 'node:process';
 import { spawnFailureError } from '../../templates/hooks/lib/child-exit.js';
 import { FEATURE_EDIT_DENIED_EXIT_CODE } from '../../templates/hooks/lib/quality-state.js';
 import { scenarioAction, type ScenarioEvent } from '../../templates/hooks/lib/scenario-handoff.js';
+import {
+  CRASH_CAPTURE_ACK_ENV,
+  formatCrashCaptureAck,
+  formatPolicyDenialAck,
+  readRetroConfig,
+  recordRetroEntry,
+} from '../../templates/hooks/lib/self-report.js';
 import { legacyCodexEventIsViable } from '../codex-plugin/legacy-authority.js';
 import {
   CODEX_PLUGIN_HOOK_EVENTS,
@@ -354,6 +362,74 @@ function hookRuntime(hookPath: string): { runtime: string; args: string[] } {
   return { runtime, args };
 }
 
+function recordUnacknowledgedCodexHookCrash(
+  hookPath: string,
+  projectDirectory: string,
+  stderr: string,
+  error: Error | undefined,
+  status: number | undefined,
+): void {
+  if (
+    !existsSync(nodePath.join(projectDirectory, '.safeword')) ||
+    !readRetroConfig(projectDirectory).capture
+  ) {
+    return;
+  }
+  const parentDirectory = nodePath.basename(nodePath.dirname(hookPath));
+  const stem = nodePath.basename(hookPath, nodePath.extname(hookPath));
+  const component = parentDirectory === 'codex' ? `codex-${stem}` : stem;
+  const agent = process.env.SAFEWORD_AGENT_RUNTIME === 'opencode' ? 'opencode' : 'codex';
+  const firstLine = (stderr.trim() || error?.message || `exit ${String(status ?? 'signal')}`)
+    .split(/\r?\n/u)
+    .find(line => line.trim().length > 0);
+  recordRetroEntry(projectDirectory, {
+    source: 'auto',
+    type: 'bug',
+    component,
+    summary: `Uncaught startup failure in ${component}`,
+    evidence: firstLine?.slice(0, 240),
+    agent,
+  });
+}
+
+function stripHookAckMarkers(rawStderr: string, ackToken: string): string {
+  const crashMarker = formatCrashCaptureAck(ackToken);
+  const policyMarker = formatPolicyDenialAck(ackToken);
+  return rawStderr
+    .replaceAll(`${crashMarker}\n`, '')
+    .replaceAll(crashMarker, '')
+    .replaceAll(`${policyMarker}\n`, '')
+    .replaceAll(policyMarker, '');
+}
+
+function finalizeHookProcessResult(
+  hookPath: string,
+  projectDirectory: string,
+  ackToken: string,
+  result: SpawnSyncReturns<string>,
+): HookProcessResult {
+  const rawStderr = result.stderr ?? '';
+  const status = result.status ?? undefined;
+  const error = spawnFailureError(result);
+  const childRecorded = rawStderr.includes(formatCrashCaptureAck(ackToken));
+  const policyDenied =
+    rawStderr.includes(formatPolicyDenialAck(ackToken)) ||
+    status === INCOMPLETE_FEATURE_EVIDENCE_EXIT_CODE ||
+    status === FEATURE_EDIT_DENIED_EXIT_CODE;
+  const stderr = stripHookAckMarkers(rawStderr, ackToken);
+
+  if ((error !== undefined || status !== 0) && !childRecorded && !policyDenied) {
+    recordUnacknowledgedCodexHookCrash(hookPath, projectDirectory, stderr, error, status);
+  }
+
+  return {
+    error,
+    status,
+    stderr,
+    stdout: result.stdout ?? '',
+  };
+}
+
 export function runHookFile(
   hookPath: string,
   rawInput: string,
@@ -361,29 +437,27 @@ export function runHookFile(
   packagedContextPath = '',
 ): HookProcessResult {
   const { runtime, args } = hookRuntime(hookPath);
+  const ackToken = randomUUID();
+  const pluginCli =
+    process.env.SAFEWORD_AGENT_RUNTIME === 'opencode'
+      ? (process.env.SAFEWORD_PLUGIN_CLI ?? process.argv[1])
+      : process.argv[1];
   const result = spawnSync(runtime, args, {
     cwd: nodePath.dirname(hookPath),
     input: rawInput,
     encoding: 'utf8',
     env: {
       ...process.env,
+      [CRASH_CAPTURE_ACK_ENV]: ackToken,
       CLAUDE_PROJECT_DIR: projectDirectory,
       SAFEWORD_AGENT_RUNTIME: process.env.SAFEWORD_AGENT_RUNTIME ?? 'codex',
-      SAFEWORD_PLUGIN_CLI:
-        process.env.SAFEWORD_AGENT_RUNTIME === 'opencode'
-          ? (process.env.SAFEWORD_PLUGIN_CLI ?? process.argv[1])
-          : process.argv[1],
+      SAFEWORD_PLUGIN_CLI: pluginCli,
       SAFEWORD_PACKAGED_CONTEXT_PATH: packagedContextPath,
     },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
 
-  return {
-    error: spawnFailureError(result),
-    status: result.status ?? undefined,
-    stderr: result.stderr ?? '',
-    stdout: result.stdout ?? '',
-  };
+  return finalizeHookProcessResult(hookPath, projectDirectory, ackToken, result);
 }
 
 export function normalizeNamespaceRootLabel(label: string): string | undefined {
@@ -408,8 +482,10 @@ function runPackagedHook(
 ): HookProcessResult {
   const hookPath = resolvePackagedHook(relativePath);
   if (!hookPath) {
+    const missingError = new Error(`Safeword packaged hook is missing: ${relativePath}`);
+    recordUnacknowledgedCodexHookCrash(relativePath, projectDirectory, '', missingError, undefined);
     return {
-      error: new Error(`Safeword packaged hook is missing: ${relativePath}`),
+      error: missingError,
       stderr: '',
       stdout: '',
     };
@@ -694,9 +770,19 @@ async function runPreToolUse(projectDirectory: string): Promise<void> {
   // on stdin so every transitive import stays stable for this tool call.
   const snapshot = snapshotPackagedHook(PRE_TOOL_QUALITY_HOOK_PATH);
   const rawInput = await readStdin();
-  const qualityResult: HookProcessResult = snapshot.hookPath
-    ? runHookFile(snapshot.hookPath, rawInput, projectDirectory)
-    : { error: snapshot.error, stderr: '', stdout: '' };
+  let qualityResult: HookProcessResult;
+  if (snapshot.hookPath) {
+    qualityResult = runHookFile(snapshot.hookPath, rawInput, projectDirectory);
+  } else {
+    recordUnacknowledgedCodexHookCrash(
+      PRE_TOOL_QUALITY_HOOK_PATH,
+      projectDirectory,
+      '',
+      snapshot.error,
+      undefined,
+    );
+    qualityResult = { error: snapshot.error, stderr: '', stdout: '' };
+  }
   if (snapshot.directory) rmSync(snapshot.directory, { recursive: true, force: true });
 
   runEnrolledPreToolUse(rawInput, projectDirectory, qualityResult);

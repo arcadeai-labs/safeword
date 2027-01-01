@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { findCommandDefinition } from '../../src/cli-protocol/catalog.js';
 import { runCli as runInProcessCli } from '../../src/cli-protocol/program.js';
+import * as syncConfigModule from '../../src/commands/sync-config.js';
 import { readRetroRecords, resolveRetrosPath } from '../../templates/hooks/lib/self-report.js';
 import { testCliPath, TIMEOUT_SYNC } from '../helpers.js';
 
@@ -299,5 +300,73 @@ describe('safeword retro local CLI commands', () => {
     const listed = runCli(['retro', 'list', '--json']);
     expect(listed.status, listed.stderr).toBe(0);
     expect(JSON.parse(listed.stdout).data.total).toBe(4);
+  });
+
+  it('captures unexpected runtime defects caught by the safeword install setup failure boundary while preserving partial-effect reporting', async () => {
+    const installDirectory = mkdtempSync(nodePath.join(tmpdir(), 'sw-install-crash-'));
+    try {
+      spawnSync('git', ['init', '-q'], { cwd: installDirectory });
+      mkdirSync(nodePath.join(installDirectory, 'src'), { recursive: true });
+      writeFileSync(
+        nodePath.join(installDirectory, 'package.json'),
+        JSON.stringify({ name: 'install-crash-fixture', version: '0.1.0', private: true }),
+      );
+      writeFileSync(nodePath.join(installDirectory, 'src', 'index.ts'), 'export const ok = 1;\n');
+
+      const architectureSpy = vi
+        .spyOn(syncConfigModule, 'buildArchitecture')
+        .mockImplementation(() => {
+          throw new TypeError('unexpected configureArchitecture defect');
+        });
+      const stdoutChunks: string[] = [];
+      const stdoutSpy = vi.spyOn(process.stdout, 'write').mockImplementation(chunk => {
+        stdoutChunks.push(String(chunk));
+        return true;
+      });
+      const previousExitCode = process.exitCode;
+      try {
+        await runInProcessCli([
+          'node',
+          'safeword',
+          'install',
+          '--agents=none',
+          '--offline',
+          '--json',
+          '--cwd',
+          installDirectory,
+        ]);
+        expect(process.exitCode).toBe(1);
+        const installResult = JSON.parse(stdoutChunks.join(''));
+        expect(installResult).toMatchObject({
+          ok: false,
+          state: 'failed',
+          changed: true,
+          errors: [
+            {
+              code: 'SETUP_FAILED',
+              message: 'unexpected configureArchitecture defect',
+              retryable: true,
+            },
+          ],
+        });
+        expect(installResult.effects.files.length).toBeGreaterThan(0);
+      } finally {
+        architectureSpy.mockRestore();
+        stdoutSpy.mockRestore();
+        process.exitCode = previousExitCode;
+      }
+
+      expect(readRetroRecords(installDirectory)).toEqual([
+        expect.objectContaining({
+          source: 'auto',
+          type: 'bug',
+          component: 'cli:install',
+          summary: 'Uncaught TypeError in safeword install',
+          occurrences: 1,
+        }),
+      ]);
+    } finally {
+      rmSync(installDirectory, { recursive: true, force: true });
+    }
   });
 });

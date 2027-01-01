@@ -10,7 +10,7 @@ import { architectureDocumentNudgeForProject } from '../lib/architecture-documen
 import { architectureReviewReason } from '../lib/architecture-review-gate.ts';
 import { cursorEditedMarkerPath } from '../lib/cursor-state.ts';
 import { evaluateSessionDoneEvidence } from '../lib/done-gate.ts';
-import { readSessionActiveTicket } from '../lib/quality-state.ts';
+import { readSessionActiveTicket, recordFailure } from '../lib/quality-state.ts';
 import { resolveRunIdentity } from '../lib/run-identity.ts';
 import { installCrashCapture } from '../lib/self-report.ts';
 import { changedFilesSinceHead, evaluateImplementStopTypecheck } from '../lib/typecheck-gate.ts';
@@ -75,6 +75,7 @@ if (input.status !== 'completed') {
 const runIdentity = resolveRunIdentity(input, { runtime: 'cursor' });
 const completion = evaluateSessionDoneEvidence(process.cwd(), runIdentity);
 if (completion && !completion.verdict.ok) {
+  recordFailure(process.cwd(), runIdentity, 'done-gate-tests-failed');
   const followup = [
     completion.verdict.reason ?? 'Done evidence could not be verified.',
     architectureNudgeForDonePhase(process.cwd(), runIdentity),

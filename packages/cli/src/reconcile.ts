@@ -1197,7 +1197,7 @@ export class ReconcileExecutionError extends Error {
   readonly completedActions: readonly Action[];
 
   constructor(cause: unknown, partial: ExecutionResult, completedActions: readonly Action[]) {
-    super(cause instanceof Error ? cause.message : String(cause));
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
     this.name = 'ReconcileExecutionError';
     this.partial = partial;
     this.completedActions = completedActions;

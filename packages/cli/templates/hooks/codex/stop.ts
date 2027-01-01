@@ -25,6 +25,7 @@ import {
   nextOwedDoneGate,
   readSessionActiveTicket,
   readSessionState,
+  recordFailure,
   settleOwedDoneGate,
   updateSessionState,
 } from '../lib/quality-state.ts';
@@ -67,7 +68,10 @@ function runOwedDoneGate(projectDirectory: string, runIdentity: RunIdentity): st
   const owed = readSessionState(projectDirectory, runIdentity)?.doneGateOwedTickets;
   const gate = nextOwedDoneGate(projectDirectory, runIdentity, owed);
   if (!gate) return undefined;
-  if ('blockReason' in gate) return gate.blockReason;
+  if ('blockReason' in gate) {
+    recordFailure(projectDirectory, runIdentity, 'done-gate-tests-failed');
+    return gate.blockReason;
+  }
 
   let verdict: ReturnType<typeof evaluateDoneEvidence>;
   try {
@@ -77,9 +81,11 @@ function runOwedDoneGate(projectDirectory: string, runIdentity: RunIdentity): st
       ticketType: gate.type,
     });
   } catch (error) {
+    recordFailure(projectDirectory, runIdentity, 'done-gate-tests-failed');
     return `Done gate for ${gate.ticketId}: its evidence could not be read (${error instanceof Error ? error.message : String(error)}). Fix the ticket folder, then stop again.`;
   }
   if (!verdict.ok) {
+    recordFailure(projectDirectory, runIdentity, 'done-gate-tests-failed');
     return `Done gate for ${gate.ticketId}: ${verdict.reason ?? 'Done evidence could not be verified.'}`;
   }
   settleOwedDoneGate(projectDirectory, runIdentity, gate.ticketId);
@@ -181,6 +187,7 @@ async function main(): Promise<string> {
 
   const completion = completeSessionDoneTicket(projectDirectory, input);
   if (completion.blockReason) {
+    recordFailure(projectDirectory, runIdentity, 'done-gate-tests-failed');
     return JSON.stringify({ decision: 'block', reason: completion.blockReason });
   }
 

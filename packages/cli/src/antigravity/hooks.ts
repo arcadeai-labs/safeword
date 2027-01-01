@@ -1,27 +1,36 @@
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import {
   projectEnvironment,
   resolveProjectDirectory,
 } from '../../templates/hooks/lib/project-directory.js';
+import {
+  CRASH_CAPTURE_ACK_ENV,
+  formatCrashCaptureAck,
+  readRetroConfig,
+  recordRetroEntry,
+} from '../../templates/hooks/lib/self-report.js';
 import { projectSelects } from '../lifecycle/project-selection.js';
 import { markCliCrashAlreadyRecorded, recordCliCrash } from '../self-report-capture.js';
 import { portableBindings } from './bindings.js';
 import { enableAntigravityCommand, hasUnselectedAntigravityProject } from './profile.js';
 
-const CHILD_OWNERS_WITH_CRASH_CAPTURE = new Set([
-  'hooks/pre-tool-quality.ts',
-  'hooks/post-tool-quality.ts',
-  'hooks/post-tool-lint.ts',
-  'hooks/stop-quality.ts',
-  'hooks/prompt-retro-nudge.ts',
-]);
-
 class PortableChildReportedError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'PortableChildReportedError';
+  }
+}
+
+class PortableChildCrashError extends Error {
+  readonly owner: string;
+  constructor(owner: string, message: string) {
+    super(message);
+    this.name = 'PortableChildCrashError';
+    this.owner = owner;
   }
 }
 
@@ -112,6 +121,8 @@ function fileCalls(profile: PortableEvent['tool_profile'], native: Record<string
 
 function execute(owner: string, root: string, event: PortableEvent) {
   const bun = process.versions.bun ? process.execPath : 'bun';
+  const ackToken = randomUUID();
+  const ackMarker = formatCrashCaptureAck(ackToken);
   const result = spawnSync(bun, ['--no-env-file', nodePath.join(root, 'templates', owner)], {
     cwd: event.cwd,
     input: JSON.stringify({
@@ -122,19 +133,23 @@ function execute(owner: string, root: string, event: PortableEvent) {
     encoding: 'utf8',
     env: {
       ...projectEnvironment(event.cwd),
+      [CRASH_CAPTURE_ACK_ENV]: ackToken,
       SAFEWORD_AGENT_RUNTIME: 'antigravity',
       SAFEWORD_PACKAGED_CONTEXT_PATH: nodePath.join(root, 'templates/SAFEWORD.md'),
       SAFEWORD_PLUGIN_CLI: nodePath.join(root, 'runtime/cli.js'),
     },
   });
-  if (result.status !== 0) {
-    const message = result.stderr?.trim() || 'Safeword hook failed';
-    if (!result.error && CHILD_OWNERS_WITH_CRASH_CAPTURE.has(owner)) {
+  const rawStderr = result.stderr ?? '';
+  const childRecorded = rawStderr.includes(ackMarker);
+  const cleanedStderr = rawStderr.replaceAll(ackMarker, '').trim();
+  if (result.error || result.status !== 0) {
+    const message = cleanedStderr || result.error?.message || 'Safeword hook failed';
+    if (childRecorded) {
       const reported = new PortableChildReportedError(message);
       markCliCrashAlreadyRecorded(reported);
       throw reported;
     }
-    throw new Error(message);
+    throw new PortableChildCrashError(owner, message);
   }
   return translate(result.stdout.trim(), event.hook_event_name);
 }
@@ -162,6 +177,25 @@ function recordPortableHookCrash(
   resolvedCwd: string | undefined,
 ): void {
   if (!resolvedCwd || error instanceof PortableChildReportedError) return;
+  if (error instanceof PortableChildCrashError) {
+    markCliCrashAlreadyRecorded(error);
+    if (
+      existsSync(nodePath.join(resolvedCwd, '.safeword')) &&
+      readRetroConfig(resolvedCwd).capture
+    ) {
+      const component = nodePath.basename(error.owner, nodePath.extname(error.owner));
+      const firstLine = error.message.split(/\r?\n/u).find(line => line.trim().length > 0);
+      recordRetroEntry(resolvedCwd, {
+        source: 'auto',
+        type: 'bug',
+        component,
+        summary: `Uncaught startup failure in ${component}`,
+        evidence: firstLine?.slice(0, 240),
+        agent: 'antigravity',
+      });
+    }
+    return;
+  }
   if (pre && !isUnexpectedRuntimeDefect(error)) return;
   recordCliCrash(error, ['node', 'safeword', 'hook', 'portable', behavior], resolvedCwd);
 }

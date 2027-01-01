@@ -170,13 +170,46 @@ function claimUnrecordedCrash(error: unknown): boolean {
   return true;
 }
 
+function hasLocalLedgerOwner(cwd: string): boolean {
+  return existsSync(nodePath.join(cwd, '.safeword')) || existsSync(nodePath.join(cwd, '.git'));
+}
+
+function isUnexpectedRuntimeDefectInstance(error: unknown): error is Error {
+  return (
+    error instanceof TypeError ||
+    error instanceof ReferenceError ||
+    error instanceof RangeError ||
+    error instanceof URIError ||
+    error instanceof EvalError
+  );
+}
+
+export function unwrapUnexpectedRuntimeDefect(error: unknown): Error | undefined {
+  let current: unknown = error;
+  const visited = new Set<unknown>();
+  while (typeof current === 'object' && current !== null && !visited.has(current)) {
+    visited.add(current);
+    if (isUnexpectedRuntimeDefectInstance(current)) {
+      return current;
+    }
+    current = (current as { cause?: unknown }).cause;
+  }
+  return undefined;
+}
+
+export function recordCaughtBoundaryCrash(error: unknown, command: string, cwd: string): void {
+  const defect = unwrapUnexpectedRuntimeDefect(error);
+  if (!defect) return;
+  recordCliCrash(defect, ['node', 'safeword', command], cwd);
+}
+
 export function recordCliCrash(
   error: unknown,
   argv: readonly string[] = process.argv,
   cwd: string = resolveCliProjectDirectory(argv),
 ): void {
   if (!claimUnrecordedCrash(error)) return;
-  if (!existsSync(nodePath.join(cwd, '.safeword')) || !readRetroConfig(cwd).capture) return;
+  if (!hasLocalLedgerOwner(cwd) || !readRetroConfig(cwd).capture) return;
   const thrown = error instanceof Error ? error : new Error(String(error));
   const subcommand = firstPositionalSubcommand(argv) ?? 'cli';
   recordRetroEntry(cwd, {

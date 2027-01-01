@@ -53,12 +53,22 @@ export interface RetroConfig {
 }
 
 const VALID_TYPES = new Set<RetroFindingType>(['bug', 'rough-edge', 'gap']);
+const VALID_AGENTS = new Set<RetroAgentId>([
+  'claude',
+  'codex',
+  'antigravity',
+  'grok-build',
+  'cursor',
+  'opencode',
+  'unknown',
+]);
+const SAFE_SEMVER_PATTERN = /^[vV]?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u;
 export const MAX_RETRO_LEDGER_BYTES = 2 * 1024 * 1024;
 
 const SECRET_REDACTION_PATTERNS: readonly RegExp[] = [
   /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/gu,
   /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*/gu,
-  /\b(?:Bearer|Basic|Digest)\s+(?!\[REDACTED\])[^\s'",;}\])]{4,}/giu,
+  /\b(?:Bearer|Basic)\s+(?!\[REDACTED\])[^\s'",;}\])]{4,}/giu,
   /\beyJ[\w-]{4,}\.eyJ[\w-]{4,}\.[\w-]*/gu,
   /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{24,}\b/gu,
   /\bgithub_pat_\w{24,}\b/gu,
@@ -75,7 +85,7 @@ const SECRET_REDACTION_PATTERNS: readonly RegExp[] = [
   /\b(?:lin_api_[A-Za-z0-9]{24,}|SG\.[\w-]{16,}\.[\w-]{16,}|dop_v1_[a-f0-9]{32,})\b/gu,
 ];
 
-const URL_CREDENTIAL_PATTERN = /\b([a-z][a-z\d+.-]*:\/\/)(?!\[REDACTED\]@)[^\s/?#@"'`<>\\]+@/giu;
+const URL_CREDENTIAL_PATTERN = /\b([a-z][a-z\d+.-]*:\/\/)(?:\[REDACTED\]@)?[^\s/?#"'`<>\\[\]]+@/giu;
 const QUALIFIED_KEY_ROOTS =
   'api|app|account|auth|access|bearer|refresh|session|signing|encryption|decryption|symmetric|shared|deploy|storage|master|client|service|webhook|license|hmac|kms|ssh|tls|ssl|gpg|pgp|anon|openai|anthropic|claude|codex|gemini|google|grok|xai|aws|azure|gcp|github|gitlab|stripe|supabase|cloudflare|vercel|railway|slack|linear|datadog|sendgrid|resend';
 const CREDENTIAL_CORE_PATTERN = String.raw`(?:password|passwd|passphrase|secret(?!ary)|private[_.-]?key|priv[_.-]?key|(?:${QUALIFIED_KEY_ROOTS})[_.-]?key|shared[_.-]?access[_.-]?signature|(?:sas|api)[_.-]?sig(?:nature)?|oauth2?[_.-]?bearer|credentials?|authorization|auth[_.-]?header|(?:set[_.-]?)?cookie|connection[_.-]?string|token(?!s(?:$|[^A-Za-z\d])|[_.-]?(?:type|count|limit|usage|budget|length|size)(?:$|[^A-Za-z\d])))`;
@@ -88,14 +98,18 @@ const YAML_SECRET_HEADER_PATTERN = new RegExp(
   'iu',
 );
 
-const DOTENV_SECRET_LINE_PATTERN = new RegExp(
-  String.raw`^([ \t]*(?:export[ \t]+)?(?=[A-Za-z_])(?:${SECRET_KEY_IDENTIFIER})[ \t]*=[ \t]*)(?!\[REDACTED\])(?![\s'"` +
-    '`' +
-    String.raw`[{]|\\+['"]|\$['"({])(?![^\r\n]*(?:['"` +
-    '`' +
-    String.raw`]|\$[({]|[<>]\())(?![^\r\n]*[ \t]+(?:[A-Za-z_][\w.-]*=|--?[A-Za-z]))((?:\\\r?\n|[^\r\n])+)$`,
-  'gimu',
+const DOTENV_LINE_HEADER_PATTERN = new RegExp(
+  String.raw`^([ \t]*(?:export[ \t]+)?(?=[A-Za-z_])(?:${SECRET_KEY_IDENTIFIER})[ \t]*=[ \t]*)(.*)$`,
+  'iu',
 );
+
+const INLINE_SECRET_ENV_TAIL_PATTERN = new RegExp(
+  String.raw`^(?:[ \t]+(?=[A-Za-z_])(?:${SECRET_KEY_IDENTIFIER})=(?:\S+|"[^"]*"|'[^']*'))+[ \t]*$`,
+  'iu',
+);
+
+const NORMALIZED_REDACTED_ENV_TAIL_PATTERN =
+  /^\[REDACTED\](?:[ \t]+(?:(?:export[ \t]+)?[A-Za-z_][\w.-]*=\[REDACTED\]|[A-Za-z_][\w.-]*:[ \t]*\[REDACTED\]|[A-Z_][A-Z0-9_]*=\S+))+[ \t]*$/u;
 
 const KEY_PREFIX_PATTERN = new RegExp(
   String.raw`(^|[\s'"` +
@@ -411,6 +425,7 @@ function isQuoteStarterAt(text: string, index: number, isStart: boolean): boolea
 function scanBalancedContainer(text: string, start: number): number {
   const opener = text[start];
   if (opener !== '[' && opener !== '{') return start;
+  if (text.startsWith('[REDACTED]', start)) return start;
   let depth = 0;
   let cursor = start;
   while (cursor < text.length) {
@@ -1008,10 +1023,10 @@ function scanSecretValueEnd(
     text.startsWith('[REDACTED]', start) &&
     (afterRedacted === undefined ||
       (inUrlQuery
-        ? /[\s,&#)}\]"'`<>\\]/u.test(afterRedacted)
+        ? /[\s,&#)}\]<>]/u.test(afterRedacted)
         : isCompositeColon || isCompositeAssign
-          ? /[\s}\]"'`\\]/u.test(afterRedacted) || (isCompositeAssign && afterRedacted === ',')
-          : /[\s,;}\])&'"`\\]/u.test(afterRedacted)))
+          ? /[\s}\]]/u.test(afterRedacted) || (isCompositeAssign && afterRedacted === ',')
+          : /[\s,;}\])&]/u.test(afterRedacted)))
   ) {
     return rawStart;
   }
@@ -1041,7 +1056,9 @@ function scanSecretValueEnd(
 
   if (separator === ':') {
     const containerEnd = scanBalancedContainer(text, start);
-    if (containerEnd > start) return containerEnd;
+    if (containerEnd > start) {
+      return text.slice(start, containerEnd) !== '[REDACTED]' ? containerEnd : rawStart;
+    }
     if (isQuoteStarterAt(text, start, true) || hasEscapedQuoteAt(text, start)) {
       const quotedCompoundEnd = scanShellLikeValue(text, start, {
         singleQuoteMode: 'expr',
@@ -1049,12 +1066,14 @@ function scanSecretValueEnd(
         stopAtColonDelimiters: true,
         markdownFenceLength,
       });
-      return quotedCompoundEnd > start ? quotedCompoundEnd : rawStart;
+      return quotedCompoundEnd > start && text.slice(start, quotedCompoundEnd) !== '[REDACTED]'
+        ? quotedCompoundEnd
+        : rawStart;
     }
     if (isCompositeColon) {
       return scanCompositeColonScalarEnd(text, start, rawStart, tokenPrefix, markdownFenceLength);
     }
-    const colonScalar = /^[^,;}\]\r\n]+/u.exec(text.slice(start));
+    const colonScalar = /^(?:\[REDACTED\])?[^,;}\]\r\n]*/u.exec(text.slice(start));
     const trimmed = colonScalar?.[0].trimEnd() ?? '';
     return trimmed.length > 0 && trimmed !== '[REDACTED]' ? start + trimmed.length : rawStart;
   }
@@ -1066,7 +1085,7 @@ function scanSecretValueEnd(
       stopAtColonDelimiters: false,
       markdownFenceLength,
     });
-    return flagEnd > start ? flagEnd : rawStart;
+    return flagEnd > start && text.slice(start, flagEnd) !== '[REDACTED]' ? flagEnd : rawStart;
   }
 
   if (inUrlQuery) {
@@ -1083,7 +1102,7 @@ function scanSecretValueEnd(
     stopAtColonDelimiters: false,
     markdownFenceLength,
   });
-  return assignEnd > start ? assignEnd : rawStart;
+  return assignEnd > start && text.slice(start, assignEnd) !== '[REDACTED]' ? assignEnd : rawStart;
 }
 
 function replaceConditionalCliFlags(text: string): string {
@@ -1219,21 +1238,19 @@ function redactYamlSecretBlocks(text: string): string {
     const baseIndent = indent.length + listPrefix.length;
     const isBlockScalarIndicator = /^[|>][+-0-9]*(?:[ \t]+#.*)?$/u.test(strippedRest);
     const hasUnclosedFlowOpener =
-      (strippedRest.startsWith('[') && !strippedRest.includes(']')) ||
-      (strippedRest.startsWith('{') && !strippedRest.includes('}'));
+      !strippedRest.startsWith('[REDACTED]') &&
+      ((strippedRest.startsWith('[') && !strippedRest.includes(']')) ||
+        (strippedRest.startsWith('{') && !strippedRest.includes('}')));
     const isPlainYamlScalarStart =
       strippedRest !== '' &&
       !/^\[REDACTED\](?:$|\s)/u.test(strippedRest) &&
       !/^[A-Za-z_][\w.-]*:[ \t]+\S/u.test(strippedRest) &&
-      !/^(?:\\*['"`[{]|\$['"({]|[<>]\()/u.test(strippedRest) &&
+      !/^(?!\[REDACTED\])(?:\\*['"`[{]|\$['"({]|[<>]\()/u.test(strippedRest) &&
       !/,\s*[A-Za-z_][\w.-]*\s*[:=]/u.test(strippedRest);
     const canHaveIndentedContinuation =
       strippedRest === '' || isBlockScalarIndicator || isPlainYamlScalarStart;
     const canRedactSingleLine =
-      isBlockScalarIndicator ||
-      (isPlainYamlScalarStart &&
-        !/['"`]|\$[({]|[<>]\(/u.test(strippedRest) &&
-        !hasUnclosedFlowOpener);
+      isBlockScalarIndicator || (isPlainYamlScalarStart && !hasUnclosedFlowOpener);
 
     if (canHaveIndentedContinuation) {
       let cursor = index + 1;
@@ -1388,13 +1405,75 @@ export function resolveRetrosPath(projectDirectory: string): string {
   return nodePath.join(projectDirectory, '.safeword', 'retros.jsonl');
 }
 
+function shouldDeferDotenvLineToScanner(trimmedRest: string): boolean {
+  if (
+    trimmedRest === '' ||
+    trimmedRest === '[REDACTED]' ||
+    NORMALIZED_REDACTED_ENV_TAIL_PATTERN.test(trimmedRest)
+  ) {
+    return true;
+  }
+  if (/^(?!\[REDACTED\])(?:\\*['"`[{]|\$['"({]|[<>]\()/u.test(trimmedRest)) {
+    return true;
+  }
+  if (/,\s*[A-Za-z_][\w.-]*\s*[:=]/u.test(trimmedRest)) {
+    return true;
+  }
+  const firstSpace = /[ \t]/u.exec(trimmedRest)?.index;
+  if (firstSpace === undefined) {
+    return !trimmedRest.startsWith('[REDACTED]') && /\$[({]|['"`]|[<>]\(/u.test(trimmedRest);
+  }
+  const tail = trimmedRest.slice(firstSpace);
+  return INLINE_SECRET_ENV_TAIL_PATTERN.test(tail);
+}
+
+function redactDotenvSecretLines(text: string): string {
+  const lines = text.split('\n');
+  const output: string[] = [];
+  let index = 0;
+
+  while (index < lines.length) {
+    const rawLine = lines[index] ?? '';
+    const lineEnding = rawLine.endsWith('\r') ? '\r' : '';
+    const line = lineEnding ? rawLine.slice(0, -1) : rawLine;
+    const match = DOTENV_LINE_HEADER_PATTERN.exec(line);
+    if (!match) {
+      output.push(rawLine);
+      index += 1;
+      continue;
+    }
+
+    const prefix = match[1] ?? '';
+    const rest = match[2] ?? '';
+    const trimmedRest = rest.trim();
+    if (shouldDeferDotenvLineToScanner(trimmedRest)) {
+      output.push(rawLine);
+      index += 1;
+      continue;
+    }
+
+    let endIndex = index;
+    while (endIndex < lines.length) {
+      const currentRaw = lines[endIndex] ?? '';
+      const currentClean = currentRaw.endsWith('\r') ? currentRaw.slice(0, -1) : currentRaw;
+      if (!currentClean.endsWith('\\') || endIndex + 1 >= lines.length) break;
+      endIndex += 1;
+    }
+
+    output.push(`${prefix}[REDACTED]${lineEnding}`);
+    index = endIndex + 1;
+  }
+
+  return output.join('\n');
+}
+
 export function redactSecrets(value: string): string {
   let sanitized = value.replaceAll(URL_CREDENTIAL_PATTERN, '$1[REDACTED]@');
   for (const pattern of SECRET_REDACTION_PATTERNS) {
     sanitized = sanitized.replaceAll(pattern, '[REDACTED]');
   }
   sanitized = redactYamlSecretBlocks(sanitized);
-  sanitized = sanitized.replaceAll(DOTENV_SECRET_LINE_PATTERN, '$1[REDACTED]');
+  sanitized = redactDotenvSecretLines(sanitized);
   sanitized = replaceConditionalCliFlags(sanitized);
   return replaceKeyedSecrets(sanitized);
 }
@@ -1761,16 +1840,30 @@ function appendAndVerifyRetroEvent(filePath: string, event: RetroRecord): RetroR
   });
 }
 
+function sanitizeVersionField(candidate: unknown): string | undefined {
+  if (typeof candidate !== 'string') return undefined;
+  const trimmed = candidate.trim();
+  if (trimmed.length === 0 || trimmed.length > 64) return undefined;
+  if (!SAFE_SEMVER_PATTERN.test(trimmed)) return undefined;
+  if (redactSecrets(trimmed) !== trimmed) return undefined;
+  return trimmed;
+}
+
 function resolveCurrentVersion(
   projectDirectory: string,
   explicitVersion: string | undefined,
 ): string | undefined {
-  return (
-    explicitVersion ??
-    runningPluginVersion() ??
-    pinnedSafewordVersion(projectDirectory) ??
-    packageSafewordVersion(projectDirectory)
-  );
+  const candidates = [
+    explicitVersion,
+    runningPluginVersion(),
+    pinnedSafewordVersion(projectDirectory),
+    packageSafewordVersion(projectDirectory),
+  ];
+  for (const candidate of candidates) {
+    const valid = sanitizeVersionField(candidate);
+    if (valid !== undefined) return valid;
+  }
+  return undefined;
 }
 
 export function recordRetroEntry(
@@ -1786,21 +1879,24 @@ export function recordRetroEntry(
   },
 ): RetroRecord | undefined {
   try {
-    if (entry.source === 'auto' && !readRetroConfig(projectDirectory).capture) return undefined;
+    if (!isRetroFindingType(entry.type)) return undefined;
+    const source: RetroSource = entry.source === 'auto' ? 'auto' : 'agent';
+    if (source === 'auto' && !readRetroConfig(projectDirectory).capture) return undefined;
     const component = normalizeField(entry.component || 'safeword', 80);
     const summary = normalizeField(entry.summary, 240);
     if (!summary) return undefined;
     const evidence = entry.evidence ? normalizeField(entry.evidence, 400) : undefined;
     const id = retroFingerprint(entry.type, component, summary);
     const now = new Date().toISOString();
-    const agent = entry.agent ?? detectAgent();
+    const agent =
+      entry.agent !== undefined && VALID_AGENTS.has(entry.agent) ? entry.agent : detectAgent();
     const version = resolveCurrentVersion(projectDirectory, entry.version);
     const event: RetroRecord = {
       id,
       firstSeen: now,
       lastSeen: now,
       occurrences: 1,
-      source: entry.source,
+      source,
       type: entry.type,
       agent,
       component,
@@ -1866,22 +1962,40 @@ export function sanitizeInternalStack(stack: string | undefined): string | undef
   return frames.length > 0 ? frames.join(' <- ') : undefined;
 }
 
+export const CRASH_CAPTURE_ACK_ENV = 'SAFEWORD_CRASH_CAPTURE_ACK_TOKEN';
+
+export function formatCrashCaptureAck(token: string): string {
+  return `[safeword-crash-captured:${token}]`;
+}
+
+export function formatPolicyDenialAck(token: string): string {
+  return `[safeword-policy-denied:${token}]`;
+}
+
 export function installCrashCapture(
   source: string,
   initialProjectDirectory?: string,
   runtime?: RetroAgentId,
   exitCode = 0,
-): { setProject(directory: string): void; capture(reason: unknown): void } {
+): {
+  setProject(directory: string): void;
+  capture(reason: unknown): void;
+  readonly ackToken: string | undefined;
+} {
+  const ackToken = process.env[CRASH_CAPTURE_ACK_ENV];
+  if (ackToken !== undefined) {
+    delete process.env[CRASH_CAPTURE_ACK_ENV];
+  }
   let hasExplicitProject = initialProjectDirectory !== undefined;
   let projectDirectory = initialProjectDirectory ?? process.env.CLAUDE_PROJECT_DIR;
-  const capture = (reason: unknown): void => {
+  const captureWithReceipt = (reason: unknown): boolean => {
     const target = projectDirectory ?? process.cwd();
     if (hasExplicitProject || existsSync(nodePath.join(target, '.safeword'))) {
       const thrown = reason instanceof Error ? reason : new Error(String(reason));
       const detected = detectAgent();
       const agent =
         runtime === 'cursor' && detected === 'grok-build' ? 'grok-build' : (runtime ?? detected);
-      recordRetroEntry(target, {
+      const recorded = recordRetroEntry(target, {
         source: 'auto',
         type: 'bug',
         component: source,
@@ -1889,10 +2003,18 @@ export function installCrashCapture(
         evidence: sanitizeInternalStack(thrown.stack),
         agent,
       });
+      return recorded !== undefined;
     }
+    return false;
+  };
+  const capture = (reason: unknown): void => {
+    captureWithReceipt(reason);
   };
   const onFatal = (reason: unknown): void => {
-    capture(reason);
+    const recorded = captureWithReceipt(reason);
+    if (recorded && ackToken) {
+      process.stderr.write(`${formatCrashCaptureAck(ackToken)}\n`);
+    }
     if (exitCode !== 0) {
       const detail = reason instanceof Error ? reason.message : String(reason);
       process.stderr.write(`Safeword ${source} failed: ${detail}\n`);
@@ -1907,6 +2029,7 @@ export function installCrashCapture(
       projectDirectory = directory;
     },
     capture,
+    ackToken,
   };
 }
 
