@@ -85,7 +85,8 @@ const SECRET_REDACTION_PATTERNS: readonly RegExp[] = [
   /\b(?:lin_api_[A-Za-z0-9]{24,}|SG\.[\w-]{16,}\.[\w-]{16,}|dop_v1_[a-f0-9]{32,})\b/gu,
 ];
 
-const URL_CREDENTIAL_PATTERN = /\b([a-z][a-z\d+.-]*:\/\/)(?:\[REDACTED\]@)?[^\s/?#"'`<>\\[\]]+@/giu;
+const URL_CREDENTIAL_PATTERN =
+  /\b([a-z][a-z\d+.-]*:\/\/)(?!\[REDACTED\]@[^\s/?#@"'`<>\\]*(?:[\s/?#"'`<>\\]|$))(?:(?!\]\([a-z][a-z\d+.-]*:)[^\s/?#"'`<>\\])+@/giu;
 const QUALIFIED_KEY_ROOTS =
   'api|app|account|auth|access|bearer|refresh|session|signing|encryption|decryption|symmetric|shared|deploy|storage|master|client|service|webhook|license|hmac|kms|ssh|tls|ssl|gpg|pgp|anon|openai|anthropic|claude|codex|gemini|google|grok|xai|aws|azure|gcp|github|gitlab|stripe|supabase|cloudflare|vercel|railway|slack|linear|datadog|sendgrid|resend';
 const CREDENTIAL_CORE_PATTERN = String.raw`(?:password|passwd|passphrase|secret(?!ary)|private[_.-]?key|priv[_.-]?key|(?:${QUALIFIED_KEY_ROOTS})[_.-]?key|shared[_.-]?access[_.-]?signature|(?:sas|api)[_.-]?sig(?:nature)?|oauth2?[_.-]?bearer|credentials?|authorization|auth[_.-]?header|(?:set[_.-]?)?cookie|connection[_.-]?string|token(?!s(?:$|[^A-Za-z\d])|[_.-]?(?:type|count|limit|usage|budget|length|size)(?:$|[^A-Za-z\d])))`;

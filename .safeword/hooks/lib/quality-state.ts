@@ -10,6 +10,7 @@ import {
   readFileSync,
   realpathSync,
   renameSync,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -304,16 +305,47 @@ function claudeCompatibleSessionKey(
   return undefined;
 }
 
+function fileMtimeMs(filePath: string): number | undefined {
+  try {
+    return statSync(filePath).mtimeMs;
+  } catch {
+    return undefined;
+  }
+}
+
+function orderStateCandidates(candidates: readonly string[]): string[] {
+  if (candidates.length <= 1) return [...candidates];
+  const decorated = candidates.map((filePath, index) => ({
+    filePath,
+    index,
+    mtimeMs: fileMtimeMs(filePath),
+  }));
+  decorated.sort((left, right) => {
+    const leftExists = left.mtimeMs !== undefined;
+    const rightExists = right.mtimeMs !== undefined;
+    if (leftExists !== rightExists) return leftExists ? -1 : 1;
+    if (
+      left.mtimeMs !== undefined &&
+      right.mtimeMs !== undefined &&
+      left.mtimeMs !== right.mtimeMs
+    ) {
+      return right.mtimeMs - left.mtimeMs;
+    }
+    return left.index - right.index;
+  });
+  return decorated.map(entry => entry.filePath);
+}
+
 function resolveSessionStateTargets(
   projectDirectory: string,
   sessionId: string | RunIdentity | undefined,
 ): SessionStateTargets {
   const claudeKey = claudeCompatibleSessionKey(sessionId);
   if (claudeKey !== undefined) {
-    const scoped = sessionStatePathForKey(projectDirectory, `claude-${claudeKey}`);
     const legacy = legacyStateFilePath(projectDirectory, claudeKey);
+    const scoped = sessionStatePathForKey(projectDirectory, `claude-${claudeKey}`);
     return {
-      candidates: scoped === legacy ? [legacy] : [scoped, legacy],
+      candidates: scoped === legacy ? [legacy] : orderStateCandidates([legacy, scoped]),
       defaultTarget: legacy,
     };
   }
@@ -428,7 +460,9 @@ function commitSessionState(
     const lockTarget = lockableCanonicalTarget(defaultTarget);
     return (
       withExclusivePathLock(lockTarget, true, () => {
-        const activeTarget = candidates.find(candidate => existsSync(candidate)) ?? defaultTarget;
+        const orderedCandidates = orderStateCandidates(candidates);
+        const activeTarget =
+          orderedCandidates.find(candidate => existsSync(candidate)) ?? defaultTarget;
         const state = parsePlainState(activeTarget);
         mutate(state);
         writeJsonAtomically(activeTarget, state);

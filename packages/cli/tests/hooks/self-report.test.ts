@@ -337,6 +337,8 @@ for (let index = 0; index < 10; index += 1) {
       evidence: [
         `Bearer ${fakeGithub}`,
         'https://admin:superSecretPass@example.com/hook?access_token=querySecretToken99&ok=1',
+        'https://admin:p[a]ssBracketSecret99@example.invalid/path',
+        '[https://no-auth.test](mailto:alice@example.com)',
         'secret=x password=admin pwd=sixchr',
         'passwd="correcthorse battery staple"',
         'secret="multilineFirst\nmultilineSecond", host="local"',
@@ -417,6 +419,9 @@ for (let index = 0; index < 10; index += 1) {
     expect(firstLedger).not.toContain(fakeSk);
     expect(firstLedger).not.toContain('myCustomSecret999');
     expect(firstLedger).not.toContain('superSecretPass');
+    expect(firstLedger).not.toContain('p[a]ssBracketSecret99');
+    expect(secondRecord.evidence).toContain('https://[REDACTED]@example.invalid/path');
+    expect(secondRecord.evidence).toContain('[https://no-auth.test](mailto:alice@example.com)');
     expect(firstLedger).not.toContain('querySecretToken99');
     expect(firstLedger).not.toContain('password=admin');
     expect(firstLedger).not.toContain('sixchr');

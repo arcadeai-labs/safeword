@@ -7,7 +7,15 @@
  */
 
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
@@ -547,5 +555,124 @@ describe('gate-bounce local retro capture (recordFailure)', () => {
       },
     ]);
     expect(readCounters(projectDirectory)['intake-code-freeze']?.count).toBe(1);
+  });
+
+  it('prefers a newer legacy Claude session state file over an older claude-scoped file and keeps distinct ticket gates separate', () => {
+    const scopedPath = sessionStatePathForKey(projectDirectory, 'claude-retained-s1');
+    const legacyPath = sessionStatePathForKey(projectDirectory, 'retained-s1');
+    writeFileSync(
+      scopedPath,
+      JSON.stringify({
+        locSinceCommit: 0,
+        lastCommitHash: '',
+        recentCompletedTicket: 'OLD1',
+        recentFailures: [],
+        incrementedPatterns: [],
+      }),
+    );
+    const olderDate = new Date('2026-01-01T00:00:00.000Z');
+    const newerDate = new Date('2026-01-01T00:00:05.000Z');
+    utimesSync(scopedPath, olderDate, olderDate);
+
+    writeFileSync(
+      legacyPath,
+      JSON.stringify({
+        locSinceCommit: 0,
+        lastCommitHash: '',
+        activeTicket: 'NEW2',
+        recentFailures: [],
+        incrementedPatterns: [],
+      }),
+    );
+    utimesSync(legacyPath, newerDate, newerDate);
+
+    const claudeIdentity = resolveRunIdentity({ session_id: 'retained-s1' }, { runtime: 'claude' });
+    expect(readSessionState(projectDirectory, 'retained-s1')?.activeTicket).toBe('NEW2');
+    expect(readSessionState(projectDirectory, claudeIdentity)?.activeTicket).toBe('NEW2');
+
+    // Distinct ticket prerequisite blocks in one session must NOT collide into a false 2x bounce.
+    writeFileSync(nodePath.join(projectDirectory, '.safeword', 'enrolled'), '1\n');
+    const ticketFolder = nodePath.join(projectDirectory, '.project', 'tickets', 'NEW2-distinct');
+    mkdirSync(ticketFolder, { recursive: true });
+    const ticketFile = nodePath.join(ticketFolder, 'ticket.md');
+    const testDefinitionsFile = nodePath.join(ticketFolder, 'test-definitions.md');
+    writeFileSync(ticketFile, '# Missing YAML frontmatter\n');
+
+    const hookEnvironment: NodeJS.ProcessEnv = {
+      ...process.env,
+      CLAUDE_PROJECT_DIR: projectDirectory,
+    };
+    delete hookEnvironment.SAFEWORD_AGENT_RUNTIME;
+
+    const firstBlock = spawnSync('bun', [PRE_TOOL_HOOK], {
+      cwd: projectDirectory,
+      env: hookEnvironment,
+      input: JSON.stringify({
+        session_id: 'retained-s1',
+        cwd: projectDirectory,
+        tool_name: 'Write',
+        tool_input: { file_path: testDefinitionsFile, content: '## Scenario 1\n' },
+      }),
+      encoding: 'utf8',
+    });
+    expect(firstBlock.status).toBe(0);
+    expect(firstBlock.stdout).toContain('Ticket spec has no YAML frontmatter');
+
+    writeFileSync(
+      ticketFile,
+      [
+        '---',
+        'id: NEW2',
+        'type: feature',
+        'status: in_progress',
+        'phase: define-behavior',
+        'scope: test',
+        'out_of_scope: none',
+        'done_when: tests pass',
+        '---',
+        '',
+      ].join('\n'),
+    );
+    const secondDifferentBlock = spawnSync('bun', [PRE_TOOL_HOOK], {
+      cwd: projectDirectory,
+      env: hookEnvironment,
+      input: JSON.stringify({
+        session_id: 'retained-s1',
+        cwd: projectDirectory,
+        tool_name: 'Write',
+        tool_input: { file_path: testDefinitionsFile, content: '## Scenario 1\n' },
+      }),
+      encoding: 'utf8',
+    });
+    expect(secondDifferentBlock.status).toBe(0);
+    expect(secondDifferentBlock.stdout).toContain(
+      'Features require dimensions.md before test-definitions.md',
+    );
+    expect(readReports(projectDirectory)).toHaveLength(0);
+
+    // Repeating that second gate block in the same session DOES record a 2x+ bounce.
+    const repeatSameBlock = spawnSync('bun', [PRE_TOOL_HOOK], {
+      cwd: projectDirectory,
+      env: hookEnvironment,
+      input: JSON.stringify({
+        session_id: 'retained-s1',
+        cwd: projectDirectory,
+        tool_name: 'Write',
+        tool_input: { file_path: testDefinitionsFile, content: '## Scenario 1\n' },
+      }),
+      encoding: 'utf8',
+    });
+    expect(repeatSameBlock.status).toBe(0);
+    expect(readReports(projectDirectory)).toMatchObject([
+      {
+        source: 'auto',
+        type: 'rough-edge',
+        component: 'quality-gate',
+        summary: expect.stringContaining(
+          'Repeated gate block in one session: features-require-dimensions-md',
+        ),
+        occurrences: 1,
+      },
+    ]);
   });
 });

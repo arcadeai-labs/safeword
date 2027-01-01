@@ -257,29 +257,34 @@ function classifyGateDenialPattern(reason: string): string {
   }
   if (reason.startsWith("Shell commands can't change ")) return 'bash-ticket-write';
   if (reason.startsWith('Broad process kill blocked:')) return 'broad-process-kill';
-  if (
-    reason.includes('test-definitions.md') ||
-    reason.includes('dimensions.md') ||
-    reason.includes('Ticket ')
-  ) {
-    return 'ticket-prerequisite-denied';
+  if (reason.startsWith('spec.md JTBD gate:')) return 'spec-jtbd-gate';
+  if (reason.startsWith('spec.md criteria gate:')) return 'spec-criteria-gate';
+  if (reason.startsWith('Parent Product Plan reconciliation required:')) {
+    return 'parent-product-plan-reconciliation';
   }
-  if (
-    reason.startsWith('Cannot mark ') ||
-    reason.includes('MultiEdit ledger') ||
-    reason.includes('R/G/R ledger')
-  ) {
-    return 'ledger-transition-denied';
+  if (/^Phase "[^"]+" has no independent review stamp/u.test(reason)) {
+    return 'missing-phase-review-stamp';
   }
-  const head = (reason.split(/[.:(\n]/u)[0] ?? 'quality-gate-denied')
+  const unknownShaMatch =
+    /^Cannot mark "\[x\] (RED|GREEN|REFACTOR)" with [^:]+: no commit with that SHA exists/u.exec(
+      reason,
+    );
+  if (unknownShaMatch?.[1]) {
+    return `cannot-mark-${unknownShaMatch[1].toLowerCase()}-with-unknown-sha`;
+  }
+  const firstClause = (reason.split(/(?:\.\s|:\s|[(\n])/u)[0] ?? 'quality-gate-denied')
+    .replace(/\.+$/u, '')
+    .replaceAll(/"\[x\]\s*(RED|GREEN|REFACTOR)"/gu, '$1')
+    .replaceAll(/"[^"]*"/gu, '')
     .replaceAll(/`[^`]*`/gu, '')
     .replaceAll(/\b[0-9a-f]{7,40}\b/giu, '')
-    .replaceAll(/\b[A-Z0-9]{2,8}\b/gu, '')
+    .replaceAll(/\b(?=[A-Z0-9_-]*\d)[A-Z0-9][A-Z0-9_-]{1,11}\b/gu, '')
     .toLowerCase()
     .replaceAll(/[^a-z0-9]+/gu, '-')
     .replaceAll(/^-+|-+$/gu, '')
-    .slice(0, 48);
-  return head.length > 0 ? head : 'quality-gate-denied';
+    .slice(0, 56)
+    .replaceAll(/-+$/gu, '');
+  return firstClause.length > 0 ? firstClause : 'quality-gate-denied';
 }
 
 function recordGateFailure(pattern: string): void {
