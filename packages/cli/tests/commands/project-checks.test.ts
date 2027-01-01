@@ -218,6 +218,28 @@ describe('project evidence commands', () => {
     expect(disabled.stdout).toContain('noCheck');
   });
 
+  it('withdraws a previous pass when verification fails on the same commit', () => {
+    const { commit, git, ready } = evidenceFixture();
+    const { tsc, writeJson } = setupTypeScript();
+    writeJson('tsconfig.json', { compilerOptions: { skipLibCheck: true } });
+    commit();
+    git('checkout', '-qb', 'fix');
+    writeTestFile(cwd, 'value.ts', 'export const n = 1;');
+    commit();
+    const passed = invoke('verify');
+    expect(passed.status, passed.stdout).toBe(0);
+    expect(ready()).toBe(true);
+
+    // Restore the ignored compiler before asking for readiness. Only the
+    // failed verification distinguishes this checkout from the passing one.
+    const compiler = realpathSync(tsc);
+    rmSync(tsc);
+    const failed = invoke('verify');
+    symlinkSync(compiler, tsc);
+    expect(failed.stdout).toContain('No local TypeScript compiler');
+    expect(ready()).toBe(false);
+  });
+
   it('invalidates a pass if a generated declaration changes outside Git', () => {
     const { commit, done, ready } = evidenceFixture();
     const { writeJson } = setupTypeScript();
