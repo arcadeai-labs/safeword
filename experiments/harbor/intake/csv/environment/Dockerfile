@@ -6,6 +6,11 @@ ARG AGY_AMD64_URL
 ARG AGY_AMD64_SHA512
 ARG AGY_ARM64_URL
 ARG AGY_ARM64_SHA512
+ARG GROK_VERSION
+ARG GROK_AMD64_URL
+ARG GROK_AMD64_SHA256
+ARG GROK_ARM64_URL
+ARG GROK_ARM64_SHA256
 RUN npm install --global --no-audit --no-fund bun@1.4.4 \
     "@anthropic-ai/claude-code@${CLAUDE_VERSION}" "@openai/codex@${CODEX_VERSION}" \
     && if [ -n "${AGY_VERSION:-}" ]; then \
@@ -28,6 +33,21 @@ RUN npm install --global --no-audit --no-fund bun@1.4.4 \
             esac \
          && rm -rf "$tmp_dir" \
          && [ "$(agy --version)" = "${AGY_VERSION}" ]; \
+       fi \
+    && if [ -n "${GROK_VERSION:-}" ]; then \
+         case "$(uname -m)" in \
+           x86_64|amd64) grok_url="${GROK_AMD64_URL:-}"; grok_sha="${GROK_AMD64_SHA256:-}" ;; \
+           aarch64|arm64) grok_url="${GROK_ARM64_URL:-}"; grok_sha="${GROK_ARM64_SHA256:-}" ;; \
+           *) echo "Unsupported Linux architecture: $(uname -m)" >&2; exit 1 ;; \
+         esac \
+         && if [ -z "$grok_url" ] || [ -z "$grok_sha" ]; then \
+              echo "Missing pinned Grok Linux artifact URL/SHA256 for $(uname -m)" >&2; exit 1; \
+            fi \
+         && curl -fsSL "$grok_url" -o /tmp/grok \
+         && printf '%s  %s\n' "$grok_sha" /tmp/grok | sha256sum -c - \
+         && install -m 755 /tmp/grok /usr/local/bin/grok \
+         && rm -f /tmp/grok \
+         && [ "$(grok --version | awk '{print $2}')" = "${GROK_VERSION}" ]; \
        fi
 WORKDIR /app
 COPY package.json .gitignore ./

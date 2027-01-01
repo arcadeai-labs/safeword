@@ -36,7 +36,7 @@ describe('Cursor postToolUse transcript binding', () => {
 
     const beforeResult = spawnSync(
       'bun',
-      [nodePath.resolve('templates/hooks/cursor/before-shell-execution.ts')],
+      [nodePath.resolve('templates/hooks/grok/before-shell-execution.ts')],
       {
         cwd: projectDirectory,
         encoding: 'utf8',
@@ -54,7 +54,7 @@ describe('Cursor postToolUse transcript binding', () => {
 
     const result = spawnSync(
       'bun',
-      [nodePath.resolve('templates/hooks/cursor/post-tool-quality.ts')],
+      [nodePath.resolve('templates/hooks/grok/post-tool-quality.ts')],
       {
         cwd: projectDirectory,
         encoding: 'utf8',
@@ -79,7 +79,7 @@ describe('Cursor postToolUse transcript binding', () => {
 
     const missingPathResult = spawnSync(
       'bun',
-      [nodePath.resolve('templates/hooks/cursor/post-tool-quality.ts')],
+      [nodePath.resolve('templates/hooks/grok/post-tool-quality.ts')],
       {
         cwd: projectDirectory,
         encoding: 'utf8',

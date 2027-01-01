@@ -97,6 +97,27 @@ describe('commandInvokesWriteReviewStamp (#630)', () => {
       false,
     );
   });
+
+  it('recognizes the packaged project runtime stamp helper', () => {
+    expect(
+      commandInvokesWriteReviewStamp(
+        'bun "$SAFEWORD_PLUGIN_RUNTIME" project runtime write-review-stamp -- spec',
+      ),
+    ).toBe(true);
+    expect(
+      commandInvokesWriteReviewStamp(
+        'SAFEWORD_AGENT_RUNTIME=grok bun "$SAFEWORD_PLUGIN_RUNTIME" project runtime write-review-stamp -- --phase implement',
+      ),
+    ).toBe(true);
+  });
+
+  it('does not match a packaged stamp command mentioned only in a string', () => {
+    expect(
+      commandInvokesWriteReviewStamp(
+        String.raw`echo "bun \"$SAFEWORD_PLUGIN_RUNTIME\" project runtime write-review-stamp -- spec"`,
+      ),
+    ).toBe(false);
+  });
 });
 
 describe('parseRecordSkillInvocationCommand (shared tokenizer, EDDABK follow-up)', () => {

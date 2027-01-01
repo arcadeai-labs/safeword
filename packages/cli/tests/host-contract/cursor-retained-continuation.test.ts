@@ -23,7 +23,7 @@ it.each(['portable', 'project-hooks'] as const)(
       const args = stop.words.slice(1);
       const context = {
         workspace: fixture.actor.workspace,
-        version: hostReleases.cursorIde.version,
+        version: hostReleases.grokIde.version,
         conversation: stops[0]?.input.conversation_id ?? '',
       };
       const decode = (raw: string, command = args) =>

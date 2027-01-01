@@ -13,7 +13,7 @@ def forwarded_event(trace: Path, host: str, message: str) -> str | None:
     """Mirror the relay's terminal-event selection and require an exact text match."""
     last = None
     for number, event in trace_events(trace):
-        if host == "claude" and event.get("type") == "result":
+        if host in ("claude", "grok") and event.get("type") == "result":
             last = (number, event.get("result"))
         elif host == "codex" and event.get("type") == "item.completed":
             item = event.get("item", {})

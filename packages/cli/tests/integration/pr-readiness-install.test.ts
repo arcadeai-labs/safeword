@@ -128,7 +128,7 @@ function writeUnfinishedTicket(project: string, host: Host): void {
   const stateFile = {
     'Claude Code': 'quality-state-install-proof.json',
     'OpenAI Codex': 'quality-state-codex-install-proof.json',
-    Cursor: 'quality-state-cursor-install-proof.json',
+    Cursor: 'quality-state-grok-install-proof.json',
   }[host];
   writeTestFile(
     project,
@@ -184,9 +184,9 @@ function runInstalledReadyHook(
       hooks: { beforeShellExecution: { command: string }[] };
     };
     expect(hooks.hooks.beforeShellExecution[0]?.command).toContain(
-      '.safeword/hooks/cursor/before-shell-execution.ts',
+      '.safeword/hooks/grok/before-shell-execution.ts',
     );
-    command = [nodePath.join(project, '.safeword/hooks/cursor/before-shell-execution.ts')];
+    command = [nodePath.join(project, '.safeword/hooks/grok/before-shell-execution.ts')];
     input = {
       conversation_id: 'install-proof',
       workspace_roots: [project],
