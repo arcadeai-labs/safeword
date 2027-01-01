@@ -5,6 +5,9 @@ import path from 'node:path';
 
 import { afterEach, expect, it } from 'vitest';
 
+import { readSessionState } from '../../templates/hooks/lib/quality-state.js';
+import { resolveRunIdentity } from '../../templates/hooks/lib/run-identity.js';
+
 const roots: string[] = [];
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
@@ -79,10 +82,7 @@ it('pauses a feature for a ticketless patch and restores the gate in the same co
   expect(gate('author')).toContain('intake');
 });
 
-it.each([
-  ['before its state moves', ['cursor-conv']],
-  ['after its state moves', ['cursor-conv', 'grok-conv']],
-])('resumes a feature paused under its Cursor key from the Grok key %s', (_, keys) => {
+function pausedGrokSession(keys: readonly string[]) {
   const root = mkdtempSync(path.join(tmpdir(), 'feature-session-grok-'));
   roots.push(root);
   const project = path.join(root, '.project');
@@ -99,24 +99,80 @@ it.each([
   const formerMarker = path.join(project, 'quality-state.pause-cursor-conv.json');
   writeFileSync(formerMarker, '"FTR123"');
 
-  const result = spawnSync(
-    'bun',
-    [
-      path.resolve(import.meta.dirname, '../../dist/cli.js'),
-      'ticket',
-      'resume',
-      'FTR123',
-      'grok-conv',
-      '--cwd',
-      root,
-      '--json',
-    ],
-    { cwd: root, encoding: 'utf8' },
-  );
+  const active = (runtime: 'cursor' | 'grok') =>
+    readSessionState(root, resolveRunIdentity({ conversation_id: 'conv' }, { runtime }))
+      ?.activeTicket;
+  const ticket = (action: string, session: string, id = 'FTR123') =>
+    spawnSync(
+      'bun',
+      [
+        path.resolve(import.meta.dirname, '../../dist/cli.js'),
+        'ticket',
+        action,
+        id,
+        session,
+        '--cwd',
+        root,
+        '--json',
+      ],
+      { cwd: root, encoding: 'utf8' },
+    );
 
+  return { active, ticket, formerMarker, project };
+}
+
+it.each<[string, string[]]>([
+  ['before its state moves', ['cursor-conv']],
+  ['after its state moves', ['cursor-conv', 'grok-conv']],
+])('resumes a feature paused under its Cursor key from the Grok key %s', (_, keys) => {
+  const { ticket, formerMarker } = pausedGrokSession(keys);
+  const result = ticket('resume', 'grok-conv');
   expect(result.status, result.stderr || result.stdout).toBe(0);
   expect(JSON.parse(result.stdout)).toMatchObject({ state: 'changed' });
   expect(existsSync(formerMarker)).toBe(false);
+});
+
+it('keeps a later Cursor pause separate after a Grok detour', () => {
+  const { active, ticket, project } = pausedGrokSession(['cursor-conv']);
+  writeFileSync(path.join(project, 'quality-state-grok-conv.json'), '{"activeTicket":"OTH456"}');
+  const old = ticket('resume', 'cursor-conv');
+  expect(old.status).not.toBe(0);
+  expect(old.stdout + old.stderr).toContain('safeword ticket resume FTR123 grok-conv');
+  expect(active('grok')).toBe('OTH456');
+  expect(ticket('resume', 'grok-conv').status).toBe(0);
+  expect(active('grok')).toBe('FTR123');
+  expect(ticket('pause', 'cursor-conv').status).toBe(0);
+  expect(active('cursor')).toBeNull();
+  expect(active('grok')).toBe('FTR123');
+
+  expect(ticket('pause', 'grok-conv').status).toBe(0);
+  expect(active('grok')).toBeNull();
+  expect(ticket('resume', 'grok-conv').status).toBe(0);
+  expect(active('cursor')).toBeNull();
+  expect(ticket('resume', 'cursor-conv').status).toBe(0);
+  expect(active('cursor')).toBe('FTR123');
+});
+
+it('retains a pre-upgrade pause when Cursor pauses another feature first', () => {
+  const { active, ticket, project } = pausedGrokSession(['cursor-conv']);
+  const second = path.join(project, 'tickets/CUR789-second');
+  mkdirSync(second);
+  writeFileSync(
+    path.join(second, 'ticket.md'),
+    '---\nid: CUR789\nstatus: in_progress\ntype: feature\n---\n',
+  );
+  writeFileSync(path.join(project, 'quality-state-cursor-conv.json'), '{"activeTicket":"CUR789"}');
+  writeFileSync(path.join(project, 'quality-state-grok-conv.json'), '{"activeTicket":"OTH456"}');
+  const grokNote = path.join(project, 'quality-state.pause-grok-conv.json');
+  writeFileSync(grokNote, '["GRO777"]');
+
+  expect(ticket('pause', 'cursor-conv', 'CUR789').status).toBe(0);
+  expect(ticket('resume', 'grok-conv').status).toBe(0);
+  expect(active('grok')).toBe('FTR123');
+  expect(JSON.parse(readFileSync(grokNote, 'utf8'))).toEqual(['GRO777']);
+  expect(active('cursor')).toBeNull();
+  expect(ticket('resume', 'cursor-conv', 'CUR789').status).toBe(0);
+  expect(active('cursor')).toBe('CUR789');
 });
 
 it('resumes a paused feature after quality hooks persist session state', () => {

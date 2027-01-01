@@ -79,22 +79,19 @@ function showHelp(): never {
   process.exit(0);
 }
 
-// Codex and Cursor expose the session id only to their pre-shell hooks, not to
-// this helper's process env. Those hooks stash it in a short-lived cache right
-// before this command runs (mirroring record-skill-invocation.ts). Construct a
-// full RunIdentity — not a raw string — so the session-state key
-// (`codex-<id>` / `cursor-<id>`) matches the one the runtime's post-tool
-// adapter writes the active-ticket binding under.
+// The helper shell can lack both the host and the conversation ID. Use the
+// pre-shell hook's one-use binding to select the same ticket as post-tool.
 function readBridgedRunIdentity(): RunIdentity | undefined {
   const codexId = readFreshCodexReviewStampIdentity({ projectDirectory });
   if (codexId !== undefined) {
     return { runtime: 'codex', sessionKey: codexId, turnKey: null, source: 'review-stamp-bridge' };
   }
-  const cursorId = readFreshCursorReviewStampIdentity({ projectDirectory });
-  if (cursorId !== undefined) {
+  const binding = readFreshCursorReviewStampIdentity({ projectDirectory });
+  if (binding !== undefined) {
+    // Only pre-upgrade entries lack the hook runtime. The shell may have no runtime at all.
     return {
-      runtime: cursorPluginRuntime(),
-      sessionKey: cursorId,
+      runtime: binding.runtime ?? cursorPluginRuntime(),
+      sessionKey: binding.id,
       turnKey: null,
       source: 'review-stamp-bridge',
     };

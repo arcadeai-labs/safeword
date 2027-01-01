@@ -17,6 +17,7 @@ import nodePath from 'node:path';
 import process from 'node:process';
 
 import { spawnFailureError } from '../../templates/hooks/lib/child-exit.js';
+import { commandInvokesWriteReviewStamp } from '../../templates/hooks/lib/cursor-run-identity.js';
 import { FEATURE_EDIT_DENIED_EXIT_CODE } from '../../templates/hooks/lib/quality-state.js';
 import { scenarioAction, type ScenarioEvent } from '../../templates/hooks/lib/scenario-handoff.js';
 import { legacyCodexEventIsViable } from '../codex-plugin/legacy-authority.js';
@@ -100,9 +101,7 @@ const STOP_CONTINUATION_PATH = '.project/codex-stop-continuation.txt';
 const CODEX_RUN_IDENTITY_CACHE = 'codex-run-identity.json';
 const CODEX_REVIEW_STAMP_IDENTITY_CACHE = 'codex-review-stamp-identity.json';
 const RECORD_SKILL_INVOCATION_SCRIPT = '.safeword/hooks/record-skill-invocation.ts';
-const WRITE_REVIEW_STAMP_SCRIPT = '.safeword/hooks/write-review-stamp.ts';
 const PACKAGED_RECORD_SKILL_INVOCATION = 'project record-skill-invocation';
-const PACKAGED_WRITE_REVIEW_STAMP = 'project runtime write-review-stamp';
 const REVIEW_STAMP_CACHE_KEY = 'review-stamp';
 const SKILL_NAME_PATTERN = /^[a-z][a-z0-9-]*$/u;
 const SHELL_SEPARATORS = ';&|';
@@ -228,14 +227,6 @@ function parseRecordSkillInvocationCommand(command: string): string | undefined 
   const skillArgument = readShellArgument(command, projectArgument.nextIndex);
   const skillName = skillArgument?.value;
   return skillName && SKILL_NAME_PATTERN.test(skillName) ? skillName : undefined;
-}
-
-export function commandInvokesWriteReviewStamp(command: string): boolean {
-  const normalized = command.replaceAll('\\', '/');
-  return (
-    normalized.includes(WRITE_REVIEW_STAMP_SCRIPT) ||
-    normalized.includes(PACKAGED_WRITE_REVIEW_STAMP)
-  );
 }
 
 function writeCodexIdentityCache(input: {
@@ -1102,3 +1093,5 @@ export async function codexHook(
   }
   await CODEX_HOOK_RUNNERS[normalized](projectDirectory);
 }
+
+export { commandInvokesWriteReviewStamp } from '../../templates/hooks/lib/cursor-run-identity.js';

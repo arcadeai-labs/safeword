@@ -112,7 +112,7 @@ function stamped(
   if (data?.status !== 'approved') return false;
   const provenance = [
     data.review_kind === record.kind,
-    recordedAuthorMatchesCurrent(stamp.author, author),
+    stamp.author === data.author_agent,
     recordedAuthorMatchesCurrent(data.author_agent, author),
     stamp.reviewer === data.actual_reviewer,
     stamp.model === undefined || stamp.model === data.reviewer_model,

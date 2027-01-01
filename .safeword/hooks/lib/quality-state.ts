@@ -231,23 +231,35 @@ export function featurePausePath(stateFile: string): string {
   );
 }
 
-/** Features paused in this conversation. Earlier releases stored a single ticket ID. */
-export function pausedFeatures(stateFiles: readonly string[]): string[] {
-  const paused = stateFiles.flatMap(stateFile => {
-    try {
-      return [JSON.parse(readFileSync(featurePausePath(stateFile), 'utf8'))].flat() as unknown[];
-    } catch {
-      return [];
-    }
+// Only single-ticket notes predate separate Grok and Cursor identities.
+// A list under a Cursor key belongs to Cursor, even when Grok shares the ID.
+export function readPauseNote(stateFile: string): string | string[] {
+  try {
+    const note: unknown = JSON.parse(readFileSync(featurePausePath(stateFile), 'utf8'));
+    if (typeof note === 'string') return note;
+    return Array.isArray(note) ? note.filter(ticket => typeof ticket === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function pauseNotes(stateFiles: readonly string[]) {
+  const grok = nodePath.basename(stateFiles[0] ?? '').startsWith('quality-state-grok-');
+  return stateFiles.map((stateFile, index) => {
+    const note = readPauseNote(stateFile);
+    if (typeof note === 'string') return { stateFile, paused: [note] };
+    return { stateFile, paused: grok && index > 0 ? [] : note };
   });
-  return [...new Set(paused.filter(ticket => typeof ticket === 'string'))];
+}
+
+export function pausedFeatures(stateFiles: readonly string[]): string[] {
+  return [...new Set(pauseNotes(stateFiles).flatMap(note => note.paused))];
 }
 
 /** Remove a feature from the pause notes that name it, returning the notes that changed. */
 export function forgetPausedFeature(stateFiles: readonly string[], ticket: string): string[] {
   const notes: string[] = [];
-  for (const stateFile of stateFiles) {
-    const paused = pausedFeatures([stateFile]);
+  for (const { stateFile, paused } of pauseNotes(stateFiles)) {
     if (!paused.includes(ticket)) continue;
     const note = featurePausePath(stateFile);
     const remaining = paused.filter(other => other !== ticket);
