@@ -849,7 +849,17 @@ describe('package test runner lock (379)', () => {
     expectSerializedByRunner(readEvents(logPath));
   });
 
-  function defaultLockEnvironment(temporaryDirectory: string, binaryDirectory: string) {
+  // Fake the machine size, so both lock choices are tested on any machine.
+  function memoryNodeOptions(gibibytes: number): string {
+    const source = `import os from 'node:os'; import { syncBuiltinESMExports } from 'node:module'; os.totalmem = () => ${gibibytes} * 1024 ** 3; syncBuiltinESMExports();`;
+    return `--import=data:text/javascript,${encodeURIComponent(source)}`;
+  }
+
+  function defaultLockEnvironment(
+    temporaryDirectory: string,
+    binaryDirectory: string,
+    memoryGibibytes = 32,
+  ) {
     return {
       ...process.env,
       PATH: `${binaryDirectory}${nodePath.delimiter}${process.env.PATH ?? ''}`,
@@ -857,6 +867,7 @@ describe('package test runner lock (379)', () => {
       TMP: temporaryDirectory,
       TMPDIR: temporaryDirectory,
       SAFEWORD_TEST_LOCK_DIR: undefined,
+      NODE_OPTIONS: memoryNodeOptions(memoryGibibytes),
     };
   }
 
@@ -885,6 +896,35 @@ describe('package test runner lock (379)', () => {
       .slice(0, firstEnd)
       .filter(event => event.startsWith('build:start:'));
     expect(startsBeforeFirstEnd).toHaveLength(2);
+  });
+
+  it('serializes different checkout roots on a machine with little memory', async () => {
+    const temporaryDirectory = makeTemporaryDirectory();
+    const { binaryDirectory, logPath } = await createFakeTestBinaries(temporaryDirectory);
+    const firstRunner = await copyRunnerToCheckout(temporaryDirectory, 'checkout-a');
+    const secondRunner = await copyRunnerToCheckout(temporaryDirectory, 'checkout-b');
+    const env = {
+      ...defaultLockEnvironment(temporaryDirectory, binaryDirectory, 8),
+      SAFEWORD_TEST_LOCK_MAX_WAIT_MS: '10000',
+    };
+
+    const [first, second] = await Promise.all([
+      runNodeScript(firstRunner, ['tests/first.test.ts'], env),
+      runNodeScript(secondRunner, ['tests/second.test.ts'], env),
+    ]);
+
+    expectSuccessfulSerializedRun(first);
+    expectSuccessfulSerializedRun(second);
+    expectSerializedByRunner(readEvents(logPath));
+  });
+
+  it('shares the older machine-wide lock path only below 16 GB', () => {
+    const gibibyte = 1024 ** 3;
+    const sharedLock = nodePath.join('/tmp', 'safeword-test-locks', 'safeword-package-test.lock');
+
+    expect(defaultLockDirectory('/tmp', checkoutRoot, 8 * gibibyte)).toBe(sharedLock);
+    // A 16 GB Linux machine reports about 15.6 GiB.
+    expect(defaultLockDirectory('/tmp', checkoutRoot, 15.6 * gibibyte)).not.toBe(sharedLock);
   });
 
   it('serializes default package test locks within one checkout root', async () => {
@@ -919,7 +959,7 @@ describe('package test runner lock (379)', () => {
     // Keep the symlinked spelling visible to the runner, as Node does under this flag.
     const env = {
       ...defaultLockEnvironment(temporaryDirectory, binaryDirectory),
-      NODE_OPTIONS: '--preserve-symlinks-main',
+      NODE_OPTIONS: `--preserve-symlinks-main ${memoryNodeOptions(32)}`,
       SAFEWORD_TEST_LOCK_MAX_WAIT_MS: '2000',
     };
 
@@ -942,7 +982,7 @@ describe('package test runner lock (379)', () => {
       const recasedRunner = checkoutRunner.replace('checkout-a', 'CHECKOUT-A');
       const env = {
         ...defaultLockEnvironment(temporaryDirectory, binaryDirectory),
-        NODE_OPTIONS: '--preserve-symlinks-main',
+        NODE_OPTIONS: `--preserve-symlinks-main ${memoryNodeOptions(32)}`,
         SAFEWORD_TEST_LOCK_MAX_WAIT_MS: '2000',
       };
 
