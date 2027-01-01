@@ -781,6 +781,28 @@ The CLI installs the selected plugins in your profile. Available hooks vary by h
 3. Run the catalogue, package, cache, and parity tests
 4. Run `bunx safeword install` to sync the project plus Claude Code and Codex; add `--agents=claude,codex,cursor` when explicitly testing Cursor assets
 
+**Merging independent template edits on v3**
+
+If `git merge` conflicts on the lifecycle manifest's `templatesSha256`, leave
+the manifest and any conflicted historical catalogue unstaged. From the root run
+
+```sh
+scripts/dev bun packages/cli/scripts/recover-template-merge.ts
+```
+
+The normal fixer updates fixtures and can fail while loading a conflicted
+catalogue. Merge recovery compares the parents' expectations, rebuilds the
+catalogue from the merged sources and computes the combined template digest.
+It checks the catalogue and runs the lifecycle contract with updates disabled.
+You can repeat the command before staging.
+
+Only after verification succeeds, review the merged sources and stage the
+two generated paths with
+`git add packages/cli/tests/fixtures/lifecycle-origin-main/manifest.json packages/cli/src/claude-plugin/historical-catalogue.generated.ts`.
+If recovery stops, inspect the reported paths. Resolve source conflicts first.
+Review any fixture disagreement or lifecycle failure before deciding whether
+the behavior should change. Avoid running the normal fixer to clear a conflict.
+
 **Generating a cachebusted Codex bundle:**
 
 Use the generator's effective-version mode when a Codex development install

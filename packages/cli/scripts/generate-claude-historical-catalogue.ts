@@ -12,8 +12,10 @@ import { normalizeSafewordHookCommands } from '../src/utils/hooks.js';
 import { generatePlanningContracts } from './generate-planning-contracts.js';
 import { generateTestingCore } from './generate-testing-core.js';
 
-generateTestingCore(process.argv.includes('--check'));
-generatePlanningContracts(process.argv.includes('--check'));
+// Merge recovery may only write the catalogue itself.
+const checkInputs = process.argv.includes('--check') || process.argv.includes('--merge');
+generateTestingCore(checkInputs);
+generatePlanningContracts(checkInputs);
 
 interface ReleaseRecord {
   files: Record<string, string>;

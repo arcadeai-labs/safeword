@@ -2,10 +2,10 @@
 id: 8NDHW0
 slug: merge-independent-template-changes
 type: task
-phase: intake
+phase: verify
 status: in_progress
 created: 2027-01-01T21:12:37.430Z
-last_modified: 2027-01-01T21:13:59Z
+last_modified: 2027-01-01T21:40:00Z
 external_issue: https://github.com/arcadeai-labs/safeword/issues/153
 scope:
   - Check whether the existing v3 generated-file workflow can recover a conflicted manifest and catalogue. Document and test the smallest safe recovery path.
@@ -40,10 +40,10 @@ First try the supported `fix:generated-surfaces` workflow from a conflicted chec
 
 ## Tests
 
-- [ ] Both merge orders keep the source edits from each PR and yield the same generated content. Repeating the workflow produces no further changes.
-- [ ] With fixture updates disabled, the lifecycle contract and catalogue check pass. The expected results, closed release records and unrelated files stay intact.
-- [ ] A changed or missing fixture result, conflicting expectations or handwritten conflict leaves the decision to the maintainer and identifies the affected paths.
-- [ ] A failed or skipped verification never counts as a successful resolution.
+- [x] Both merge orders keep the source edits from each PR and yield the same generated content. Repeating the workflow produces no further changes.
+- [x] With fixture updates disabled, the lifecycle contract and catalogue check pass. The expected results, closed release records and unrelated files stay intact.
+- [x] A changed or missing fixture result, conflicting expectations or handwritten conflict leaves the decision to the maintainer and identifies the affected paths.
+- [x] A failed or skipped verification never counts as a successful resolution.
 
 ## Work Log
 
@@ -51,3 +51,4 @@ First try the supported `fix:generated-surfaces` workflow from a conflicted chec
 
 - 2027-01-01T21:12:37.430Z Created the task based on the ten-pair experiment.
 - 2027-01-01T21:13:59Z Reproduced both examples with pinned commits and verified the published [GitHub issue](https://github.com/arcadeai-labs/safeword/issues/153). Implementation remains open.
+- 2027-01-01T21:40:00Z The normal fixer failed to import the conflicted catalogue. Its manifest-only path requests fixture updates before verification. Added a recovery command with read-only expectations and verified both examples in both directions. Issue #143 remained open.

@@ -373,7 +373,7 @@ describe('origin/main integration contracts', () => {
       (JSON.parse(content) as { readonly result_sha256: string }).result_sha256;
     expect(
       resultDigest(actual),
-      `${contractCase} lifecycle result changed: this is a behavior change, not template drift. Inspect it before regenerating. ${REGENERATE_HINT}`,
+      `Lifecycle result changed for ${fixturePath}. Inspect the behavior change before regenerating. ${REGENERATE_HINT}`,
     ).toBe(resultDigest(expected));
     expect(
       actual,
