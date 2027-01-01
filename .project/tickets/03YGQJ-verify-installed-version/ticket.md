@@ -2,10 +2,10 @@
 id: 03YGQJ
 slug: verify-installed-version
 type: task
-phase: verify
-status: in_progress
+phase: done
+status: done
 created: 2026-12-31T00:06:24.673Z
-last_modified: 2027-01-01T02:06:48.000Z
+last_modified: 2027-01-01T02:43:57.000Z
 scope:
   - Verify the project version after installation and upgrade using the running installer's version.
   - On failure, direct users to inspect the project before retrying with their selected agents.
@@ -41,3 +41,4 @@ done_when:
 - 2027-01-01 All eight fault cases reproduced the wrong action. The first fix passed 104 tests. Review `8c22b19a-7c8e-405f-b75f-d6950033e35c` flagged an additional Codex handoff message, confirmed in all eight cases. Suppressed setup suggestions on version failures. All 112 tests across five suites passed offline.
 - 2027-01-01 Verified the built CLI in 11 temporary projects. A separate observer removed or changed the freshly written marker with a matching dependency. Missing, stale and malformed values all gave exit 1 and the doctor command in both terminal and JSON runs with no agents selected. Three retries using the same options succeeded. Five controls covered copied hooks, plugin-only use, unchanged source versions and downgrade refusal.
 - 2027-01-01 Claude Opus approved the refactored implementation in review `26ef7dfa-1863-443b-b881-ec7e80062fec`. Repeated the offline checks in 13 fresh projects, adding both remaining source-version combinations. With a newer source and no marker, the installer wrote its own version and left the source untouched. All 112 focused tests passed after refactoring.
+- 2027-01-01 Full verification on `7b4b89d8` passed with 12,499 tests, 479 scenarios and 45 additional proof checks. Repository lint and PR scope passed. Claude Opus approved the [verification record](verify.md) in review `9e001f42-32c4-459c-a089-4a4122f3af93`.
