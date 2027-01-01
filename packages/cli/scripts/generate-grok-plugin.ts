@@ -3,7 +3,11 @@ import nodePath from 'node:path';
 import { parseArgs } from 'node:util';
 
 import rootPackage from '../../../package.json' with { type: 'json' };
-import { cursorPluginHookManifest, grokCliHookManifest } from '../src/grok-plugin/bindings.js';
+import {
+  cursorPluginHookManifest,
+  GROK_RUNTIME_COMMAND,
+  grokCliHookManifest,
+} from '../src/grok-plugin/bindings.js';
 import { writePortableCoreCatalogue } from '../src/host-contract/portable-core.js';
 import { CURSOR_PLUGIN_LAYOUT, PORTABLE_PLUGIN_LAYOUT } from '../src/schema.js';
 import { VERSION } from '../src/version.js';
@@ -49,7 +53,13 @@ await publishFreshDirectory(nodePath.resolve(values.output), async output => {
   writeFileSync(nodePath.join(output, CURSOR_PLUGIN_LAYOUT.runtime), cli);
   if (values['core-output']) {
     await publishFreshDirectory(nodePath.resolve(values['core-output']), core => {
-      writePortableCoreCatalogue(nodePath.join(packageRoot, 'templates'), core, VERSION);
+      writePortableCoreCatalogue(
+        nodePath.join(packageRoot, 'templates'),
+        core,
+        VERSION,
+        {},
+        { runtimeCommand: GROK_RUNTIME_COMMAND },
+      );
       const runtime = nodePath.join(core, PORTABLE_PLUGIN_LAYOUT.runtime);
       mkdirSync(nodePath.dirname(runtime), { recursive: true });
       writeFileSync(runtime, cli);
