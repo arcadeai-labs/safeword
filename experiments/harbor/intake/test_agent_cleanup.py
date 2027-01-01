@@ -178,14 +178,14 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
     def test_agy_login_restores_host_ownership_and_writes_0600_archive(self) -> None:
         with TemporaryDirectory() as directory:
             output = Path(directory) / "auth.tar"
-            captured: list[str] = []
+            captured: dict[str, list[str]] = {}
 
             class FakeProc:
                 returncode = 0
                 args = ("docker", "run")
 
                 def __init__(self, args: list[str]) -> None:
-                    captured.extend(args)
+                    captured["args"] = args
                     mount = next(
                         item for item in args if item.endswith(":/work")
                     ).removesuffix(":/work")
@@ -210,7 +210,7 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
 
             self.assertEqual(output.read_bytes(), b"tar-bytes")
             self.assertEqual(output.stat().st_mode & 0o777, 0o600)
-            inner = captured[-1]
+            inner = captured["args"][-1]
             self.assertIn(f"chown {os.getuid()}:{os.getgid()} /work/auth.tar", inner)
             self.assertIn(f"chown -R {os.getuid()}:{os.getgid()} /work", inner)
 
