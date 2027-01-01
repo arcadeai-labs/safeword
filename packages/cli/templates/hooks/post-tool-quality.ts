@@ -186,10 +186,11 @@ function countLoc(): number {
   }
 }
 
-/** A closed or shelved feature is no longer paused, so reopening it restores its gates. */
-function forgetPause(ticketId: string): void {
+/** Only in-progress work can be paused, so leaving that status means its gates return on reopening. */
+function endPauseUnlessInProgress(ticketId?: string, status?: string): void {
   const identity = resolveQualityStateIdentity(input);
-  if (identity) forgetPausedFeature(readableStateFilePaths(projectDirectory, identity), ticketId);
+  if (!identity || !ticketId || !status || status === 'in_progress') return;
+  forgetPausedFeature(readableStateFilePaths(projectDirectory, identity), ticketId);
 }
 
 // --- Main ---
@@ -345,6 +346,7 @@ if (
 
     // Auto-clear binding when ticket reaches done or backlog
     const ticketStatus = frontmatterField(content, 'status');
+    endPauseUnlessInProgress(ticketId, ticketStatus);
     if (
       ticketStatus !== undefined &&
       ticketStatus !== 'done' &&
@@ -375,7 +377,6 @@ if (
         }
       }
       state.activeTicket = null;
-      if (ticketId !== undefined) forgetPause(ticketId);
     }
 
     // Per-phase review (enter-semantics, deduped). Fires on the first edit that
@@ -411,10 +412,10 @@ if (
     if (id !== undefined) {
       if (status === 'in_progress') {
         if (type !== 'epic') state.activeTicket = id;
-      } else if (status !== undefined) {
-        if (state.activeTicket === id) state.activeTicket = null;
-        forgetPause(id);
+      } else if (status !== undefined && state.activeTicket === id) {
+        state.activeTicket = null;
       }
+      endPauseUnlessInProgress(id, status);
     }
   }
 }

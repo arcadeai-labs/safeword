@@ -37,3 +37,12 @@ Eight of these cases failed before the change.
 
 Codex approved the code (`51580556-c69e-4edf-b561-662fafd3a136`) and this ticket
 (`346376db-b1c8-44a8-a7c9-37a60c1f0e43`), both cross-agent and with no findings.
+
+Cursor Bugbot then found that a paused feature marked `blocked` or `cancelled` kept or lost its pause
+depending on which of its files was saved. A pause now ends whenever the feature stops being in
+progress. Two new `feature-session` cases failed before that fix and pass now under Bun's test runner.
+The full suites run in CI on that commit.
+
+Codex's review of the fix (`bc328637-96a5-4ef1-bf22-08c0fb36f542`) asked for the pause to end in a
+repository with no commits too. That was declined: the hook stops there before it binds any ticket, so
+it leaves nothing to pause.

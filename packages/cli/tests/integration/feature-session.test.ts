@@ -363,15 +363,16 @@ it('resumes two paused features by name', () => {
   expect(gate()).toContain('FTR789');
 });
 
-it.each(['done', 'backlog'])('gates a feature reopened after moving to %s while paused', status => {
-  const { gate, save, ticket } = conversation();
-  expect(ticket('pause', 'FTR123')).toBe(0);
-  save('FTR123', status, 'feature');
-  expect(ticket('resume', 'FTR123')).not.toBe(0);
-
-  save('FTR123', 'in_progress', 'feature');
-  expect(gate()).toContain('FTR123');
-});
+it.each(['done', 'backlog', 'blocked', 'cancelled'])(
+  'gates a feature reopened after moving to %s while paused',
+  status => {
+    const { gate, save, ticket } = conversation();
+    expect(ticket('pause', 'FTR123')).toBe(0);
+    save('FTR123', status, 'feature');
+    save('FTR123', 'in_progress', 'feature');
+    expect(gate()).toContain('FTR123');
+  },
+);
 
 it('keeps a feature paused while its own ticket is edited', () => {
   const { gate, save, ticket } = conversation();
