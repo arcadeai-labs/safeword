@@ -317,6 +317,66 @@ class GepaProtocolTest(unittest.TestCase):
         self.assertEqual(pilot.seed, "### 2. Classify (Sizing)\n\nSEED SIZING TEXT")
         self.assertEqual(pilot.archive, archive)
 
+    def test_cached_rollout_does_not_reuse_a_score_from_another_revision(self) -> None:
+        from gepa_pilot import Pilot
+
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        archive = handbook_tar({"plugin/resources/SAFEWORD.md": HANDBOOK})
+        candidate = CANDIDATE
+
+        def fake_trial(self_pilot, _candidate, _case, trial_dir, _budget):
+            trial = trial_dir / "trial" / "one"
+            (trial / "agent").mkdir(parents=True)
+            (trial / "agent" / "01-claude.jsonl").write_text(
+                json.dumps(
+                    {
+                        "type": "user",
+                        "message": {
+                            "content": [
+                                {
+                                    "type": "tool_result",
+                                    "content": "ok",
+                                }
+                            ]
+                        },
+                    }
+                )
+                + "\n"
+            )
+            result = trial / "result.json"
+            result.write_text(
+                json.dumps(
+                    {
+                        "verifier_result": {"rewards": {"reward": 1}},
+                        "agent_result": {"cost_usd": 0.1},
+                    }
+                )
+            )
+            return result
+
+        with patch("gepa_pilot.subprocess.check_output", return_value=archive):
+            first = Pilot(root / "run", host="claude", revision="rev-a")
+            second = Pilot(root / "run", host="claude", revision="rev-b")
+
+        with (
+            patch.object(Pilot, "_legacy_claude_trial", fake_trial),
+            patch.object(
+                Pilot,
+                "complete",
+                side_effect=[
+                    '{"pass": true, "reason": "rev-a trace"}',
+                    '{"pass": false, "reason": "rev-b trace"}',
+                ],
+            ),
+        ):
+            first_score = first.rollout(candidate, "obvious-label", "train")
+            second_score = second.rollout(candidate, "obvious-label", "train")
+
+        self.assertEqual(first_score["feedback"], "rev-a trace")
+        self.assertEqual(second_score["feedback"], "rev-b trace")
+
     def test_out_of_section_candidate_is_rejected(self) -> None:
         from gepa_pilot import pack_host_bundle
 

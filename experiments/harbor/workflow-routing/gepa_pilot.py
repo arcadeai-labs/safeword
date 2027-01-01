@@ -370,7 +370,7 @@ class Pilot:
     def rollout(self, candidate: str, case: str, lane: str) -> Rollout:
         _, route, budget = CASES[case]
         digest = sha(candidate.encode())[:12]
-        directory = self.root / lane / digest / case
+        directory = self.root / self.revision / lane / digest / case
         directory.mkdir(parents=True, exist_ok=True)
         score_path = directory / "score.json"
         if score_path.exists():

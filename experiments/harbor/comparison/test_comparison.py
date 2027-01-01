@@ -131,6 +131,17 @@ class ComparisonFixtureTest(unittest.TestCase):
         self.assertIn("@openai/codex@", docker)
         self.assertLess(docker.index("FROM "), docker.index("ARG CLAUDE_VERSION"))
 
+    def test_hardcoded_claude_and_codex_dockerfile_still_receives_grok_and_agy(self) -> None:
+        from comparison.run import inject_host_clis
+
+        docker = inject_host_clis(
+            "FROM node:22-bookworm\n"
+            "RUN npm install -g @anthropic-ai/claude-code@2.1.0 @openai/codex@0.1.0\n"
+            "WORKDIR /app\n"
+        )
+        self.assertIn("/usr/local/bin/agy", docker)
+        self.assertIn("/usr/local/bin/grok", docker)
+
 
 class ComparisonLaunchTest(unittest.TestCase):
     def setUp(self) -> None:

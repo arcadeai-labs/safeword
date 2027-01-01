@@ -72,6 +72,7 @@ def host_cli_install() -> str:
 
 
 def inject_host_clis(text: str) -> str:
+    already_pinned = "ARG GROK_VERSION" in text and "ARG AGY_VERSION" in text
     if "ARG CLAUDE_VERSION" not in text:
         lines = text.splitlines(keepends=True)
         inserted = False
@@ -93,10 +94,9 @@ def inject_host_clis(text: str) -> str:
             raise ValueError("Proof-base comparison task must set WORKDIR /app")
         return text.replace(marker, marker + install, 1)
     if (
-        "@anthropic-ai/claude-code@" in text
+        already_pinned
+        and "@anthropic-ai/claude-code@" in text
         and "@openai/codex@" in text
-        and "ARG GROK_VERSION" in text
-        and "ARG AGY_VERSION" in text
     ):
         return text
     marker = "WORKDIR /app\n"
