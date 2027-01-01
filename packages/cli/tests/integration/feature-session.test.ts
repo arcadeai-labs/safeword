@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -77,4 +77,118 @@ it('pauses a feature for a ticketless patch and restores the gate in the same co
   switchWork('resume');
   switchWork('resume');
   expect(gate('author')).toContain('intake');
+});
+
+it('keeps the paused feature binding after quality hooks persist session state', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'feature-session-pause-'));
+  roots.push(root);
+  expect(spawnSync('git', ['init', '--quiet'], { cwd: root }).status).toBe(0);
+  const ticket = path.join(root, '.project/tickets/FTR123-delivery');
+  mkdirSync(ticket, { recursive: true });
+  mkdirSync(path.join(root, '.safeword'));
+  writeFileSync(path.join(root, '.safeword/enrolled'), '');
+  writeFileSync(
+    path.join(ticket, 'ticket.md'),
+    '---\nid: FTR123\nstatus: in_progress\ntype: feature\nphase: intake\n---\n',
+  );
+  writeFileSync(
+    path.join(root, '.project', 'quality-state-author.json'),
+    JSON.stringify({ activeTicket: 'FTR123' }),
+  );
+  writeFileSync(path.join(root, 'application.py'), 'export const n = 1;\n');
+  expect(spawnSync('git', ['add', 'application.py'], { cwd: root }).status).toBe(0);
+  expect(
+    spawnSync(
+      'git',
+      [
+        '-c',
+        'user.email=dev@example.com',
+        '-c',
+        'user.name=dev',
+        'commit',
+        '--quiet',
+        '-m',
+        'init',
+      ],
+      { cwd: root },
+    ).status,
+  ).toBe(0);
+
+  const switchWork = (action: string) => {
+    const result = spawnSync(
+      'bun',
+      [
+        path.resolve(import.meta.dirname, '../../dist/cli.js'),
+        'ticket',
+        action,
+        'FTR123',
+        'author',
+        '--cwd',
+        root,
+        '--json',
+      ],
+      { cwd: root, encoding: 'utf8' },
+    );
+    expect(result.status, result.stderr || result.stdout).toBe(0);
+  };
+  const state = () =>
+    JSON.parse(readFileSync(path.join(root, '.project', 'quality-state-author.json'), 'utf8')) as {
+      activeTicket: string | null;
+    };
+
+  switchWork('pause');
+  const postTool = spawnSync(
+    'bun',
+    [path.resolve(import.meta.dirname, '../../templates/hooks/post-tool-quality.ts')],
+    {
+      cwd: root,
+      env: { ...process.env, CLAUDE_PROJECT_DIR: root, SAFEWORD_AGENT_RUNTIME: 'claude' },
+      encoding: 'utf8',
+      input: JSON.stringify({
+        session_id: 'author',
+        cwd: root,
+        tool_name: 'Write',
+        tool_input: {
+          file_path: path.join(root, 'application.py'),
+          content: 'export const n = 2;\n',
+        },
+      }),
+    },
+  );
+  expect(postTool.status, postTool.stderr).toBe(0);
+  expect(state().activeTicket).toBe('FTR123');
+
+  const prompt = spawnSync(
+    'bun',
+    [path.resolve(import.meta.dirname, '../../templates/hooks/prompt-questions.ts')],
+    {
+      cwd: root,
+      env: { ...process.env, CLAUDE_PROJECT_DIR: root, SAFEWORD_AGENT_RUNTIME: 'claude' },
+      encoding: 'utf8',
+      input: JSON.stringify({ session_id: 'author', cwd: root, prompt: 'continue the patch' }),
+    },
+  );
+  expect(prompt.status, prompt.stderr).toBe(0);
+  expect(state().activeTicket).toBe('FTR123');
+
+  switchWork('resume');
+  const gate = spawnSync(
+    'bun',
+    [path.resolve(import.meta.dirname, '../../templates/hooks/pre-tool-quality.ts')],
+    {
+      cwd: root,
+      env: { ...process.env, CLAUDE_PROJECT_DIR: root, SAFEWORD_AGENT_RUNTIME: 'claude' },
+      encoding: 'utf8',
+      input: JSON.stringify({
+        session_id: 'author',
+        cwd: root,
+        tool_name: 'Write',
+        tool_input: { file_path: path.join(root, 'application.py'), content: 'fixed typo' },
+      }),
+    },
+  );
+  expect(gate.status, gate.stderr).toBe(0);
+  expect(JSON.parse(gate.stdout || '{}').hookSpecificOutput?.permissionDecisionReason).toContain(
+    'intake',
+  );
 });

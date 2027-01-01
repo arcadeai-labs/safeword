@@ -23,6 +23,7 @@ import {
   type QualityState,
   readSessionState,
   resolveQualityStateIdentity,
+  writeQualityState,
 } from './lib/quality-state.ts';
 import { getTicketInfo } from './lib/active-ticket.ts';
 import { shouldReviewPhase } from './lib/review-trigger.ts';
@@ -151,7 +152,7 @@ function saveState(state: QualityState): void {
       '/quality-state-*.json',
     );
   }
-  writeFileSync(stateFile, JSON.stringify(state, null, 2));
+  writeQualityState(projectDirectory, resolveQualityStateIdentity(input), state);
 }
 
 function getHeadHash(): string {
