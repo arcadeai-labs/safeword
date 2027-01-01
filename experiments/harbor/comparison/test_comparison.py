@@ -633,6 +633,64 @@ class ComparisonBaselineSetupTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(evidence["status"], "setup_failure")
         self.assertNotEqual(evidence.get("safeword"), "inactive")
 
+    async def test_baseline_setup_rejects_a_legacy_handbook_marker(self) -> None:
+        from comparison.agent import ComparisonHostAgent
+
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        write_json(root / "comparison.json", four_host_snapshot())
+        env = {
+            "ASSESS_HOST": "codex",
+            "INTAKE_RUN": str(root),
+            "ASSESS_RELAY": str(root / "relay"),
+            "CLAUDE_CODE_OAUTH_TOKEN": "test",
+            "SAFEWORD_EVAL_ARM": "baseline",
+            "SAFEWORD_EVAL_CODEX_REVIEW_AUTH": str(root / "codex-auth.json"),
+        }
+        (root / "codex-auth.json").write_text("{}")
+        recorded: dict[str, object] = {}
+
+        async def checked(_environment: object, command: str) -> str:
+            if command == "git rev-parse --show-toplevel":
+                return "/app"
+            if command == "git rev-parse HEAD":
+                return "abc123"
+            if "SAFEWORD.md" in command:
+                return "enrolled"
+            if command.endswith(" --version"):
+                versions = four_host_snapshot()["versions"]
+                for provider, version in versions.items():
+                    binary = {
+                        "claude": "claude",
+                        "codex": "codex",
+                        "antigravity": "agy",
+                        "grok": "grok",
+                    }[provider]
+                    if command.startswith(binary):
+                        return f"{provider} {version}"
+                return command
+            if command.startswith("command -v "):
+                raise RuntimeError("missing")
+            return "ok"
+
+        async def record(
+            _environment: object, name: str, details: dict[str, object]
+        ) -> None:
+            recorded[name] = details
+
+        with patch.dict(os.environ, env):
+            agent = ComparisonHostAgent(logs_dir=root)
+            agent.checked = checked  # type: ignore[method-assign]
+            agent.record = record  # type: ignore[method-assign]
+            environment = AsyncMock()
+            with self.assertRaisesRegex(ValueError, "safeword"):
+                await agent.setup(environment)
+
+        evidence = recorded["setup-evidence.json"]
+        self.assertEqual(evidence["status"], "setup_failure")
+        self.assertNotEqual(evidence.get("safeword"), "inactive")
+
 
 class ComparisonCliTest(unittest.TestCase):
     def test_cli_accepts_each_canonical_host(self) -> None:

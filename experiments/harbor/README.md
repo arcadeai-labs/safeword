@@ -460,7 +460,8 @@ discovery. Set `SAFEWORD_EVAL_BUDGET_USD` to override the selected task's
 budget for all arms in a run.
 
 Each comparison resolves models from the locally installed CLIs before the
-first trial and pins medium effort. Defaults are Haiku for the author, Opus
+first trial and pins medium effort, except Codex `app-server --stdio` reviews,
+which keep the effort selected by that protocol. Defaults are Haiku for the author, Opus
 for Claude review, and the newest Sol in the local Codex catalog when Codex
 review is enabled. `--grok` uses the default model marked by the locally
 installed Grok CLI, and `--antigravity` uses Carbon medium from the locally

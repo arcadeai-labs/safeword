@@ -45,7 +45,7 @@ await publishFreshDirectory(nodePath.resolve(values.output), async output => {
     nodePath.join(output, CURSOR_PLUGIN_LAYOUT.templates),
     { recursive: true },
   );
-  const cli = await buildPluginCliBundle(packageRoot, rootPackage.packageManager, 'Cursor');
+  const cli = await buildPluginCliBundle(packageRoot, rootPackage.packageManager, 'Grok');
   writeFileSync(nodePath.join(output, CURSOR_PLUGIN_LAYOUT.runtime), cli);
   if (values['core-output']) {
     await publishFreshDirectory(nodePath.resolve(values['core-output']), core => {
@@ -77,7 +77,7 @@ await publishFreshDirectory(nodePath.resolve(values.output), async output => {
     },
   });
   if (!dispatcher.success || dispatcher.outputs.length !== 1)
-    throw new Error('Cursor dispatcher bundle failed');
+    throw new Error('Grok dispatcher bundle failed');
   writeFileSync(
     nodePath.join(output, CURSOR_PLUGIN_LAYOUT.dispatcher),
     normalizePluginCliBundle(await dispatcher.outputs[0].text()),

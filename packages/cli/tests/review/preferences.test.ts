@@ -98,6 +98,29 @@ describe('review route preferences', () => {
     });
   });
 
+  it('prefers a user Grok route list over a project historical Cursor list', () => {
+    const { cwd, user } = fixture();
+    mkdirSync(nodePath.dirname(user), { recursive: true });
+    writeFileSync(
+      user,
+      JSON.stringify({
+        crossAgentReviewRoutes: { grok: [{ reviewer: 'codex', model: 'vendor/user-grok' }] },
+      }),
+    );
+    writeFileSync(
+      nodePath.join(cwd, '.safeword', 'config.json'),
+      JSON.stringify({
+        crossAgentReviewRoutes: {
+          cursor: [{ reviewer: 'claude', model: 'vendor/project-cursor' }],
+        },
+      }),
+    );
+    expect(effectiveConfiguredRoutes(cwd, 'grok')).toMatchObject({
+      source: 'user',
+      routes: [{ reviewer: 'codex', model: 'vendor/user-grok' }],
+    });
+  });
+
   it('sets and resets one author without changing unrelated content', () => {
     const { cwd, user } = fixture();
     mkdirSync(nodePath.dirname(user), { recursive: true });

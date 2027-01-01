@@ -90,7 +90,8 @@ class ComparisonHostAgent(DeliveryAgent):
             if root != "/app":
                 raise ValueError(f"wrong_workspace_root: expected /app, found {root}")
             enrolled = await self.checked(
-                env, "test -f /app/.safeword/enrolled && echo enrolled || true"
+                env,
+                "if test -f /app/.safeword/enrolled || test -f /app/.safeword/SAFEWORD.md; then echo enrolled; fi",
             )
             if enrolled.strip() == "enrolled":
                 raise ValueError("safeword_present: baseline workspace is enrolled")

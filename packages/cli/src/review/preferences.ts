@@ -158,18 +158,27 @@ export function effectiveConfiguredRoutes(
   author: ReviewAuthor,
 ): { readonly source: ReviewRouteScope; readonly routes: readonly ReviewRoute[] } | undefined {
   if (author === 'unknown') return undefined;
+  return (
+    scopedAuthorRoutes(cwd, author) ??
+    (author === 'grok' ? scopedAuthorRoutes(cwd, 'cursor') : undefined)
+  );
+}
+
+function scopedAuthorRoutes(
+  cwd: string,
+  author: SupportedReviewAuthor,
+): { readonly source: ReviewRouteScope; readonly routes: readonly ReviewRoute[] } | undefined {
   const projectPath = scopedConfigPath(cwd, 'project');
   const projectRoutes = parseConfiguredReviewRoutes(
     readConfigFile(projectPath),
     author,
     projectPath,
+    false,
   );
   if (projectRoutes !== undefined) return { source: 'project', routes: projectRoutes };
   const userPath = optionalCurrentUserConfigPath();
-  const userRoutes =
-    userPath === undefined
-      ? undefined
-      : parseConfiguredReviewRoutes(readConfigFile(userPath), author, userPath);
+  if (userPath === undefined) return undefined;
+  const userRoutes = parseConfiguredReviewRoutes(readConfigFile(userPath), author, userPath, false);
   return userRoutes === undefined ? undefined : { source: 'user', routes: userRoutes };
 }
 
