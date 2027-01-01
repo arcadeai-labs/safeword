@@ -32,25 +32,32 @@ export interface ClaudeHookInput {
  * self-report's detectAgent reads and what scopes the per-session state key).
  */
 export function runClaudeHookAsCodex(claudeHookPath: string, translated: ClaudeHookInput) {
+  const projectDirectory = translated.cwd ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
   return spawnSync('bun', [claudeHookPath], {
     cwd: process.cwd(),
-    input: JSON.stringify({ cwd: process.env.CLAUDE_PROJECT_DIR ?? process.cwd(), ...translated }),
+    input: JSON.stringify({ cwd: projectDirectory, ...translated }),
     encoding: 'utf8',
     env: {
       ...process.env,
-      CLAUDE_PROJECT_DIR: process.env.CLAUDE_PROJECT_DIR ?? process.cwd(),
+      CLAUDE_PROJECT_DIR: projectDirectory,
       SAFEWORD_AGENT_RUNTIME: 'codex',
     },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
 }
 
+interface PatchHunk {
+  old_string: string;
+  new_string: string;
+}
+
 interface PatchTarget {
   filePath: string;
-  toolName: 'Edit' | 'Write';
+  toolName: 'Edit' | 'MultiEdit' | 'Write';
   content?: string;
   oldString?: string;
   newString?: string;
+  edits?: PatchHunk[];
 }
 
 const DIRECT_TOOLS = new Set(['Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
@@ -82,6 +89,7 @@ export function translateCodexInputToClaudeInputs(input: CodexHookInput): Claude
       ...(patchTarget.content === undefined ? {} : { content: patchTarget.content }),
       ...(patchTarget.oldString === undefined ? {} : { old_string: patchTarget.oldString }),
       ...(patchTarget.newString === undefined ? {} : { new_string: patchTarget.newString }),
+      ...(patchTarget.edits === undefined ? {} : { edits: patchTarget.edits }),
     },
   }));
 }
@@ -126,8 +134,21 @@ function extractPatchTargets(command: string): PatchTarget[] {
       continue;
     }
 
-    const edit = operation === 'Update' ? extractUpdateStrings(lines.slice(index + 1)) : undefined;
-    targets.push({ filePath, toolName: 'Edit', ...edit });
+    if (operation === 'Update') {
+      const hunks = extractUpdateHunks(lines.slice(index + 1));
+      if (hunks.length > 1) {
+        targets.push({ filePath, toolName: 'MultiEdit', edits: hunks });
+      } else {
+        targets.push({
+          filePath,
+          toolName: 'Edit',
+          oldString: hunks[0]?.old_string ?? '',
+          newString: hunks[0]?.new_string ?? '',
+        });
+      }
+    } else {
+      targets.push({ filePath, toolName: 'Edit' });
+    }
     const move = operation === 'Update' && /^\*\*\* Move to: (.+)$/u.exec(lines[index + 1] ?? '');
     if (move && move[1]?.trim()) targets.push({ filePath: move[1].trim(), toolName: 'Write' });
   }
@@ -135,28 +156,45 @@ function extractPatchTargets(command: string): PatchTarget[] {
   return targets;
 }
 
-function extractUpdateStrings(linesAfterHeader: string[]): {
-  oldString: string;
-  newString: string;
-} {
-  const oldLines: string[] = [];
-  const newLines: string[] = [];
+function extractUpdateHunks(linesAfterHeader: string[]): PatchHunk[] {
+  const hunks: Array<{ oldLines: string[]; newLines: string[] }> = [];
+  let current: { oldLines: string[]; newLines: string[] } | undefined;
+
+  const ensureHunk = () => {
+    current ??= { oldLines: [], newLines: [] };
+    if (!hunks.includes(current)) hunks.push(current);
+    return current;
+  };
+
   for (const line of linesAfterHeader) {
     if (line.startsWith('*** ')) break;
-    if (line.startsWith('@@')) continue;
+    if (line.startsWith('@@')) {
+      if (current && (current.oldLines.length > 0 || current.newLines.length > 0)) {
+        current = { oldLines: [], newLines: [] };
+        hunks.push(current);
+      } else {
+        ensureHunk();
+      }
+      continue;
+    }
+    const active = ensureHunk();
     if (line.startsWith('+')) {
-      newLines.push(line.slice(1));
+      active.newLines.push(line.slice(1));
       continue;
     }
     if (line.startsWith('-')) {
-      oldLines.push(line.slice(1));
+      active.oldLines.push(line.slice(1));
       continue;
     }
     const context = line.startsWith(' ') ? line.slice(1) : line;
-    oldLines.push(context);
-    newLines.push(context);
+    active.oldLines.push(context);
+    active.newLines.push(context);
   }
-  return { oldString: oldLines.join('\n'), newString: newLines.join('\n') };
+
+  return hunks.map(hunk => ({
+    old_string: hunk.oldLines.join('\n'),
+    new_string: hunk.newLines.join('\n'),
+  }));
 }
 
 function extractAddedFileContent(linesAfterHeader: string[]): string {

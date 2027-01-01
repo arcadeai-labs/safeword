@@ -888,6 +888,84 @@ function tryFindEnclosingHeaderEnd(
     : enclosingEnd;
 }
 
+function countOpenFlowContainers(prefix: string): { braces: number; brackets: number } {
+  let braces = 0;
+  let brackets = 0;
+  let cursor = 0;
+  while (cursor < prefix.length) {
+    if (isQuoteStarterAt(prefix, cursor, true) || hasEscapedQuoteAt(prefix, cursor)) {
+      cursor = Math.max(cursor + 1, scanQuotedSegment(prefix, cursor, 'expr', false).end);
+      continue;
+    }
+    const ch = prefix[cursor];
+    if (ch === '{') braces += 1;
+    else if (ch === '}' && braces > 0) braces -= 1;
+    else if (ch === '[') brackets += 1;
+    else if (ch === ']' && brackets > 0) brackets -= 1;
+    cursor += 1;
+  }
+  return { braces, brackets };
+}
+
+function isOuterFlowCloser(
+  ch: string,
+  open: { braces: number; brackets: number },
+  inner: { braces: number; brackets: number },
+): boolean {
+  if (ch === '[') {
+    inner.brackets += 1;
+    return false;
+  }
+  if (ch === '{') {
+    inner.braces += 1;
+    return false;
+  }
+  if (ch === ']') {
+    if (inner.brackets > 0) {
+      inner.brackets -= 1;
+      return false;
+    }
+    return open.brackets > 0;
+  }
+  if (ch === '}') {
+    if (inner.braces > 0) {
+      inner.braces -= 1;
+      return false;
+    }
+    return open.braces > 0;
+  }
+  return false;
+}
+
+function scanCompositeColonScalarEnd(
+  text: string,
+  start: number,
+  rawStart: number,
+  tokenPrefix: string,
+  markdownFenceLength: number,
+): number {
+  const open = countOpenFlowContainers(tokenPrefix);
+  const inner = { braces: 0, brackets: 0 };
+  let cursor = start;
+  while (cursor < text.length) {
+    const ch = text[cursor] ?? '';
+    if (ch === '\r' || ch === '\n') break;
+    if (
+      markdownFenceLength > 0 &&
+      ch === '`' &&
+      countBacktickRun(text, cursor) === markdownFenceLength
+    ) {
+      break;
+    }
+    if ((open.braces > 0 || open.brackets > 0) && isOuterFlowCloser(ch, open, inner)) {
+      break;
+    }
+    cursor += 1;
+  }
+  const trimmed = text.slice(start, cursor).trimEnd();
+  return trimmed.length > 0 && trimmed !== '[REDACTED]' ? start + trimmed.length : rawStart;
+}
+
 function scanSecretValueEnd(
   fullText: string,
   rawStart: number,
@@ -973,9 +1051,10 @@ function scanSecretValueEnd(
       });
       return quotedCompoundEnd > start ? quotedCompoundEnd : rawStart;
     }
-    const colonScalar = (isCompositeColon ? /^[^}\]\r\n]+/u : /^[^,;}\]\r\n]+/u).exec(
-      text.slice(start),
-    );
+    if (isCompositeColon) {
+      return scanCompositeColonScalarEnd(text, start, rawStart, tokenPrefix, markdownFenceLength);
+    }
+    const colonScalar = /^[^,;}\]\r\n]+/u.exec(text.slice(start));
     const trimmed = colonScalar?.[0].trimEnd() ?? '';
     return trimmed.length > 0 && trimmed !== '[REDACTED]' ? start + trimmed.length : rawStart;
   }
@@ -1142,14 +1221,18 @@ function redactYamlSecretBlocks(text: string): string {
     const hasUnclosedFlowOpener =
       (strippedRest.startsWith('[') && !strippedRest.includes(']')) ||
       (strippedRest.startsWith('{') && !strippedRest.includes('}'));
+    const isPlainYamlScalarStart =
+      strippedRest !== '' &&
+      !/^\[REDACTED\](?:$|\s)/u.test(strippedRest) &&
+      !/^[A-Za-z_][\w.-]*:[ \t]+\S/u.test(strippedRest) &&
+      !/^(?:\\*['"`[{]|\$['"({]|[<>]\()/u.test(strippedRest) &&
+      !/,\s*[A-Za-z_][\w.-]*\s*[:=]/u.test(strippedRest);
     const canHaveIndentedContinuation =
-      strippedRest === '' ||
+      strippedRest === '' || isBlockScalarIndicator || isPlainYamlScalarStart;
+    const canRedactSingleLine =
       isBlockScalarIndicator ||
-      (!/^\[REDACTED\](?:$|\s)/u.test(strippedRest) &&
-        !/^[A-Za-z_][\w.-]*:[ \t]+\S/u.test(strippedRest) &&
+      (isPlainYamlScalarStart &&
         !/['"`]|\$[({]|[<>]\(/u.test(strippedRest) &&
-        !strippedRest.startsWith('{') &&
-        !strippedRest.startsWith('[') &&
         !hasUnclosedFlowOpener);
 
     if (canHaveIndentedContinuation) {
@@ -1176,7 +1259,7 @@ function redactYamlSecretBlocks(text: string): string {
         break;
       }
 
-      if (lastContentLine !== -1 || isBlockScalarIndicator || strippedRest !== '') {
+      if (lastContentLine !== -1 || canRedactSingleLine) {
         const lineEnding = rawLine.endsWith('\r') ? '\r' : '';
         output.push(`${indent}${listPrefix}${keyColon}[REDACTED]${lineEnding}`);
         index = lastContentLine !== -1 ? lastContentLine + 1 : index + 1;
@@ -1195,6 +1278,22 @@ export function isRetroFindingType(value: unknown): value is RetroFindingType {
   return typeof value === 'string' && VALID_TYPES.has(value as RetroFindingType);
 }
 
+function detectFallbackHostFromEnv(env: Record<string, string | undefined>): RetroAgentId {
+  if (Boolean(env.ANTIGRAVITY_AGENT) || Boolean(env.ANTIGRAVITY_CLI_ALIAS)) return 'antigravity';
+  if (Boolean(env.OPENCODE) || Boolean(env.OPENCODE_CONFIG_DIR)) return 'opencode';
+  if (Boolean(env.CURSOR_PLUGIN_ROOT) || Boolean(env.CURSOR_TRACE_ID)) return 'cursor';
+  if (env.CODEX_CI !== undefined && env.CODEX_CI !== '') return 'codex';
+  if (
+    Boolean(env.CLAUDECODE) ||
+    Boolean(env.CLAUDE_CODE_ENTRYPOINT) ||
+    Boolean(env.CLAUDE_PLUGIN_ROOT) ||
+    Boolean(env.CLAUDE_PROJECT_DIR)
+  ) {
+    return 'claude';
+  }
+  return 'unknown';
+}
+
 export function detectAgent(
   env: Record<string, string | undefined> = process.env,
   rawInput: unknown = {},
@@ -1206,7 +1305,8 @@ export function detectAgent(
   ) {
     return 'grok-build';
   }
-  return resolveRunIdentity(rawInput, { env }).runtime;
+  const resolved = resolveRunIdentity(rawInput, { env }).runtime;
+  return resolved === 'unknown' ? detectFallbackHostFromEnv(env) : resolved;
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -1436,7 +1536,7 @@ export const readReports = readRetroRecords;
 
 const LOCK_WAIT_BUFFER = new Int32Array(new SharedArrayBuffer(4));
 const LOCK_ACQUIRE_TIMEOUT_MS = 4000;
-const STALE_LOCK_CHECK_MS = 5000;
+const STALE_LOCK_CHECK_MS = 250;
 
 function isProcessAlive(pid: number): boolean {
   if (!Number.isInteger(pid) || pid <= 0) return false;
@@ -1770,6 +1870,7 @@ export function installCrashCapture(
   source: string,
   initialProjectDirectory?: string,
   runtime?: RetroAgentId,
+  exitCode = 0,
 ): { setProject(directory: string): void; capture(reason: unknown): void } {
   let hasExplicitProject = initialProjectDirectory !== undefined;
   let projectDirectory = initialProjectDirectory ?? process.env.CLAUDE_PROJECT_DIR;
@@ -1792,7 +1893,11 @@ export function installCrashCapture(
   };
   const onFatal = (reason: unknown): void => {
     capture(reason);
-    process.exit(0);
+    if (exitCode !== 0) {
+      const detail = reason instanceof Error ? reason.message : String(reason);
+      process.stderr.write(`Safeword ${source} failed: ${detail}\n`);
+    }
+    process.exit(exitCode);
   };
   process.on('uncaughtException', onFatal);
   process.on('unhandledRejection', onFatal);

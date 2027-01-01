@@ -6,8 +6,8 @@
  * "Repeated gate block in one session" retro entry.
  */
 
-import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
@@ -15,11 +15,31 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   ESCALATION_THRESHOLD,
+  getCounterFilePath,
   readCounters,
   readSessionState,
   recordFailure,
+  sessionStatePathForKey,
+  writeCounters,
 } from '../../templates/hooks/lib/quality-state.js';
-import { readReports } from '../../templates/hooks/lib/self-report.js';
+import {
+  readReports,
+  recordRetroEntry,
+  resolveRetrosPath,
+} from '../../templates/hooks/lib/self-report.js';
+
+const POST_TOOL_HOOK = nodePath.resolve(
+  import.meta.dirname,
+  '../../templates/hooks/post-tool-quality.ts',
+);
+const PRE_TOOL_HOOK = nodePath.resolve(
+  import.meta.dirname,
+  '../../templates/hooks/pre-tool-quality.ts',
+);
+const PROMPT_QUESTIONS_HOOK = nodePath.resolve(
+  import.meta.dirname,
+  '../../templates/hooks/prompt-questions.ts',
+);
 
 describe('gate-bounce local retro capture (recordFailure)', () => {
   let projectDirectory: string;
@@ -123,5 +143,278 @@ describe('gate-bounce local retro capture (recordFailure)', () => {
     );
     expect(readReports(projectDirectory)[0]?.occurrences).toBe(2);
     expect(readCounters(projectDirectory).loc?.count).toBe(8);
+  });
+
+  it('keeps claude-scoped state unshadowed across PostToolUse and UserPromptSubmit while ignoring narrative skip prose', () => {
+    expect(spawnSync('git', ['init', '-q'], { cwd: projectDirectory }).status).toBe(0);
+    writeFileSync(nodePath.join(projectDirectory, '.safeword', 'enrolled'), '1\n');
+    writeFileSync(nodePath.join(projectDirectory, 'README.md'), '# test\n');
+    expect(spawnSync('git', ['add', 'README.md'], { cwd: projectDirectory }).status).toBe(0);
+    expect(
+      spawnSync(
+        'git',
+        ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-qm', 'init'],
+        { cwd: projectDirectory, env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1' } },
+      ).status,
+    ).toBe(0);
+
+    const ticketDirectory = nodePath.join(projectDirectory, '.project', 'tickets', 'T1-demo');
+    mkdirSync(ticketDirectory, { recursive: true });
+    const ticketFile = nodePath.join(ticketDirectory, 'ticket.md');
+    writeFileSync(
+      ticketFile,
+      '---\nid: T1\nslug: demo\ntype: feature\nstatus: in_progress\nphase: define-behavior\n---\n',
+    );
+    const specFile = nodePath.join(ticketDirectory, 'spec.md');
+    const dimensionsFile = nodePath.join(ticketDirectory, 'dimensions.md');
+
+    const scopedPath = sessionStatePathForKey(projectDirectory, 'claude-sid1');
+    const rawPath = sessionStatePathForKey(projectDirectory, 'sid1');
+    writeFileSync(
+      scopedPath,
+      JSON.stringify({
+        locSinceCommit: 0,
+        lastCommitHash: '',
+        activeTicket: 'T1',
+        recentFailures: [{ pattern: 'loc', timestamp: '2026-01-01T00:00:00.000Z' }],
+        incrementedPatterns: ['loc'],
+        escalatedPatterns: ['loc'],
+      }),
+    );
+
+    const hookEnvironment: NodeJS.ProcessEnv = {
+      ...process.env,
+      CLAUDE_PROJECT_DIR: projectDirectory,
+    };
+    delete hookEnvironment.SAFEWORD_AGENT_RUNTIME;
+
+    // 1. Narrative prose mentioning `skip:` in spec.md must not record a skip override or shadow claude-sid1.
+    const proseNote =
+      'Either enumerate dimensions or write `skip: <reason>`; avoid casual skip: shortcuts.';
+    writeFileSync(specFile, proseNote);
+    const prosePost = spawnSync('bun', [POST_TOOL_HOOK], {
+      cwd: projectDirectory,
+      env: hookEnvironment,
+      input: JSON.stringify({
+        session_id: 'sid1',
+        cwd: projectDirectory,
+        tool_name: 'Write',
+        tool_input: { file_path: specFile, content: proseNote },
+      }),
+      encoding: 'utf8',
+    });
+    expect(prosePost.status).toBe(0);
+    expect(existsSync(rawPath)).toBe(false);
+    expect(readReports(projectDirectory)).toHaveLength(0);
+
+    // 2. UserPromptSubmit (`prompt-questions.ts`) also updates claude-sid1 without shadowing or dropping failure state.
+    const promptRun = spawnSync('bun', [PROMPT_QUESTIONS_HOOK], {
+      cwd: projectDirectory,
+      env: hookEnvironment,
+      input: JSON.stringify({ session_id: 'sid1', cwd: projectDirectory, prompt: 'continue' }),
+      encoding: 'utf8',
+    });
+    expect(promptRun.status).toBe(0);
+    expect(existsSync(rawPath)).toBe(false);
+    expect(readSessionState(projectDirectory, 'sid1')).toMatchObject({
+      activeTicket: 'T1',
+      incrementedPatterns: ['loc'],
+      escalatedPatterns: ['loc'],
+      lastPromptReminderKey: expect.any(String),
+    });
+
+    // 3. Real structured `skip: <reason>` declaration in dimensions.md records a skip override.
+    const realSkip = 'skip: single boolean flag with no combinatorial interaction';
+    writeFileSync(dimensionsFile, `${realSkip}\n`);
+    const skipPost = spawnSync('bun', [POST_TOOL_HOOK], {
+      cwd: projectDirectory,
+      env: hookEnvironment,
+      input: JSON.stringify({
+        session_id: 'sid1',
+        cwd: projectDirectory,
+        tool_name: 'Write',
+        tool_input: { file_path: dimensionsFile, content: `${realSkip}\n` },
+      }),
+      encoding: 'utf8',
+    });
+    expect(skipPost.status).toBe(0);
+    expect(readReports(projectDirectory)).toMatchObject([
+      {
+        source: 'auto',
+        type: 'rough-edge',
+        component: 'dimensions.md',
+        summary: 'Used skip override on dimensions.md',
+      },
+    ]);
+  });
+
+  it('recovers a freshly orphaned dead-PID lock within the acquire window and skips unlocked counter overwrites', () => {
+    // 1. Fresh (un-aged) dead-PID lock on retros.jsonl recovers within LOCK_ACQUIRE_TIMEOUT_MS.
+    const ledgerPath = resolveRetrosPath(projectDirectory);
+    mkdirSync(nodePath.dirname(ledgerPath), { recursive: true });
+    const ledgerLock = `${ledgerPath}.lock`;
+    mkdirSync(ledgerLock, { mode: 0o700 });
+    writeFileSync(nodePath.join(ledgerLock, 'owner-999999-fresh-crash'), '999999\n', {
+      mode: 0o600,
+    });
+
+    const recorded = recordRetroEntry(projectDirectory, {
+      source: 'agent',
+      type: 'bug',
+      component: 'lock-recovery',
+      summary: 'Reclaimed fresh dead-PID lock without waiting 5s',
+    });
+    expect(recorded?.component).toBe('lock-recovery');
+
+    // 2. When a live PID holds the counter lock, writeCounters refuses an unlocked clobber.
+    recordFailure(projectDirectory, 'c1', 'loc');
+    expect(readCounters(projectDirectory).loc?.count).toBe(1);
+    const counterPath = getCounterFilePath(projectDirectory);
+    const canonicalCounterLock = `${nodePath.join(
+      realpathSync(nodePath.dirname(counterPath)),
+      nodePath.basename(counterPath),
+    )}.lock`;
+    mkdirSync(canonicalCounterLock, { mode: 0o700 });
+    writeFileSync(
+      nodePath.join(canonicalCounterLock, `owner-${String(process.pid)}-held`),
+      `${String(process.pid)}\n`,
+      { mode: 0o600 },
+    );
+    try {
+      writeCounters(projectDirectory, {});
+      expect(readCounters(projectDirectory).loc?.count).toBe(1);
+    } finally {
+      rmSync(canonicalCounterLock, { recursive: true, force: true });
+    }
+  });
+
+  it('preserves every owed done gate across concurrent PostToolUse closing edits in one session', async () => {
+    expect(spawnSync('git', ['init', '-q'], { cwd: projectDirectory }).status).toBe(0);
+    writeFileSync(nodePath.join(projectDirectory, '.safeword', 'enrolled'), '1\n');
+    writeFileSync(nodePath.join(projectDirectory, 'README.md'), '# test\n');
+    expect(spawnSync('git', ['add', 'README.md'], { cwd: projectDirectory }).status).toBe(0);
+    expect(
+      spawnSync(
+        'git',
+        ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-qm', 'init'],
+        { cwd: projectDirectory, env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1' } },
+      ).status,
+    ).toBe(0);
+
+    const closeTickets = ['T10', 'T11', 'T12', 'T13'];
+    const ticketFiles = closeTickets.map(ticketId => {
+      const folder = nodePath.join(
+        projectDirectory,
+        '.project',
+        'tickets',
+        `${ticketId}-concurrent`,
+      );
+      mkdirSync(folder, { recursive: true });
+      const file = nodePath.join(folder, 'ticket.md');
+      writeFileSync(
+        file,
+        `---\nid: ${ticketId}\nslug: concurrent\ntype: task\nstatus: done\nphase: done\n---\n`,
+      );
+      return { ticketId, file };
+    });
+
+    const hookEnvironment: NodeJS.ProcessEnv = {
+      ...process.env,
+      CLAUDE_PROJECT_DIR: projectDirectory,
+    };
+    delete hookEnvironment.SAFEWORD_AGENT_RUNTIME;
+
+    await Promise.all(
+      ticketFiles.map(
+        ({ file }) =>
+          new Promise<void>((resolve, reject) => {
+            const child = spawn('bun', [POST_TOOL_HOOK], {
+              cwd: projectDirectory,
+              env: hookEnvironment,
+              stdio: ['pipe', 'ignore', 'inherit'],
+            });
+            child.on('error', reject);
+            child.on('exit', code => {
+              if (code === 0) resolve();
+              else reject(new Error(`exit ${String(code)}`));
+            });
+            child.stdin.end(
+              JSON.stringify({
+                session_id: 's-concurrent-close',
+                cwd: projectDirectory,
+                tool_name: 'Edit',
+                tool_input: {
+                  file_path: file,
+                  old_string: 'status: in_progress',
+                  new_string: 'status: done',
+                },
+              }),
+            );
+          }),
+      ),
+    );
+
+    const finalState = readSessionState(projectDirectory, 's-concurrent-close');
+    expect(new Set(finalState?.doneGateOwedTickets)).toEqual(new Set(closeTickets));
+    expect(finalState?.doneGateOwedTickets).toHaveLength(closeTickets.length);
+  });
+
+  it('captures 2x+ PreToolUse gate bounces under Codex Desktop CODEX_THREAD_ID when session_id is omitted', () => {
+    writeFileSync(nodePath.join(projectDirectory, '.safeword', 'enrolled'), '1\n');
+    const featureFolder = nodePath.join(projectDirectory, '.project', 'tickets', 'F1-codex');
+    mkdirSync(featureFolder, { recursive: true });
+    writeFileSync(
+      nodePath.join(featureFolder, 'ticket.md'),
+      '---\nid: F1\nslug: codex\ntype: feature\nstatus: in_progress\nphase: implement\n---\n',
+    );
+    writeFileSync(
+      sessionStatePathForKey(projectDirectory, 'codex-thread-99'),
+      JSON.stringify({
+        locSinceCommit: 0,
+        lastCommitHash: '',
+        activeTicket: 'F1',
+        recentFailures: [],
+        incrementedPatterns: [],
+      }),
+    );
+
+    const codexEnvironment: NodeJS.ProcessEnv = {
+      ...process.env,
+      CLAUDE_PROJECT_DIR: projectDirectory,
+      SAFEWORD_AGENT_RUNTIME: 'codex',
+      CODEX_THREAD_ID: 'thread-99',
+    };
+    const appTarget = nodePath.join(projectDirectory, 'src', 'app.ts');
+    const runPreTool = () =>
+      spawnSync('bun', [PRE_TOOL_HOOK], {
+        cwd: projectDirectory,
+        env: codexEnvironment,
+        input: JSON.stringify({
+          cwd: projectDirectory,
+          tool_name: 'Write',
+          tool_input: { file_path: appTarget, content: 'export const x = 1;\n' },
+        }),
+        encoding: 'utf8',
+      });
+
+    const firstAttempt = runPreTool();
+    expect(firstAttempt.status).toBe(0);
+    expect(firstAttempt.stdout).toContain('"permissionDecision":"deny"');
+    expect(readReports(projectDirectory)).toHaveLength(0);
+
+    const secondAttempt = runPreTool();
+    expect(secondAttempt.status).toBe(0);
+    expect(secondAttempt.stdout).toContain('"permissionDecision":"deny"');
+    expect(readReports(projectDirectory)).toMatchObject([
+      {
+        source: 'auto',
+        type: 'rough-edge',
+        agent: 'codex',
+        component: 'quality-gate',
+        summary: 'Repeated gate block in one session: implement-without-test-definitions',
+        occurrences: 1,
+      },
+    ]);
+    expect(readCounters(projectDirectory)['implement-without-test-definitions']?.count).toBe(1);
   });
 });

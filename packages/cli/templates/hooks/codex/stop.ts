@@ -32,7 +32,11 @@ import { changedFilesSinceHead, evaluateImplementStopTypecheck } from '../lib/ty
 import { resolveRunIdentity, type RunIdentity } from '../lib/run-identity.ts';
 import { installCrashCapture } from '../lib/self-report.ts';
 
-const crashCapture = installCrashCapture('codex-stop', undefined, 'codex');
+const crashCapture = installCrashCapture(
+  'codex-stop',
+  undefined,
+  process.env.SAFEWORD_AGENT_RUNTIME === 'opencode' ? 'opencode' : 'codex',
+);
 
 interface CodexStopInput {
   session_id?: string;

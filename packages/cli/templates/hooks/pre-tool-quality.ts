@@ -93,7 +93,7 @@ import {
 import { evaluateParentContract } from './lib/product-plan-contract.ts';
 import { installCrashCapture } from './lib/self-report.ts';
 
-const crashCapture = installCrashCapture('pre-tool-quality');
+const crashCapture = installCrashCapture('pre-tool-quality', undefined, undefined, 2);
 
 const EDIT_TOOLS = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
 
@@ -1470,7 +1470,7 @@ if (state.activeTicket) {
     if (isConfiguredArchitectureRecordEdit(editedFile, projectDirectory)) {
       allowEdit();
     }
-    recordFailure(projectDirectory, input.session_id, `${ticketInfo.phase}-code-freeze`);
+    recordFailure(projectDirectory, sessionIdentity, `${ticketInfo.phase}-code-freeze`);
     deny(
       `Feature at ${ticketInfo.phase} phase: application code stays untouched while planning. Finish the current plan, advance the ticket to implement, then write code.`,
       ticketInfo.phase === 'plan-implementation'
@@ -1510,13 +1510,13 @@ if (state.activeTicket) {
           file => physicalPath(nodePath.resolve(projectDirectory, file)) === edit,
         );
       if (!repair) {
-        recordFailure(projectDirectory, input.session_id, 'coding-authorization-denied');
+        recordFailure(projectDirectory, sessionIdentity, 'coding-authorization-denied');
         deny(authorization.reason, authorization.remediation);
       }
     }
     const redAction = firstNamedRedAction(projectDirectory, ticketInfo.folder);
     if (redAction !== undefined && !isTestFile(editedFile)) {
-      recordFailure(projectDirectory, input.session_id, 'production-before-named-red');
+      recordFailure(projectDirectory, sessionIdentity, 'production-before-named-red');
       deny(
         `Production code cannot precede the current scenario's named RED: ${redAction}`,
         `Run the named RED action first: ${redAction}`,
@@ -1533,7 +1533,7 @@ if (state.activeTicket) {
     );
 
     if (!existsSync(testDefinitionsPath)) {
-      recordFailure(projectDirectory, input.session_id, 'implement-without-test-definitions');
+      recordFailure(projectDirectory, sessionIdentity, 'implement-without-test-definitions');
       deny(
         'Feature at implement phase requires test-definitions.md before writing application code. Create test-definitions.md with scenarios first.',
         'Write scenarios (RED/GREEN/REFACTOR checkboxes) before implementation. Tasks are exempt from this gate.',
@@ -1574,7 +1574,7 @@ if (
   state.locSinceCommit >= LOC_LIMIT &&
   !isGitOperationInProgress(projectDirectory)
 ) {
-  recordFailure(projectDirectory, input.session_id, 'loc-exceeded');
+  recordFailure(projectDirectory, sessionIdentity, 'loc-exceeded');
   deny(`${state.locSinceCommit} LOC since last commit (limit: ${LOC_LIMIT}).
 
 Commit your progress before continuing.`);

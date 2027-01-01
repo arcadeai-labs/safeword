@@ -24,7 +24,11 @@ import {
 } from './pre-tool-quality-helpers.ts';
 import { installCrashCapture } from '../lib/self-report.ts';
 
-installCrashCapture('codex-post-tool-quality', undefined, 'codex');
+const crashCapture = installCrashCapture(
+  'codex-post-tool-quality',
+  undefined,
+  process.env.SAFEWORD_AGENT_RUNTIME === 'opencode' ? 'opencode' : 'codex',
+);
 
 async function readInput(): Promise<CodexHookInput | undefined> {
   try {
@@ -36,6 +40,9 @@ async function readInput(): Promise<CodexHookInput | undefined> {
 
 const input = await readInput();
 if (!input) process.exit(0);
+if (typeof input.cwd === 'string' && input.cwd.trim().length > 0) {
+  crashCapture.setProject(input.cwd);
+}
 
 const translatedInputs = translateCodexInputToClaudeInputs(input);
 if (translatedInputs.length === 0) process.exit(0);

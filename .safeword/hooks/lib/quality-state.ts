@@ -302,6 +302,20 @@ function readableStateFilePaths(
   return [primary];
 }
 
+export function resolveActiveStateFilePath(
+  projectDirectory: string,
+  sessionId: string | RunIdentity | undefined,
+): string {
+  if (!sessionId || (typeof sessionId === 'string' && sessionId.trim().length === 0)) {
+    return getStateFilePath(projectDirectory, sessionId);
+  }
+  const candidates = readableStateFilePaths(projectDirectory, sessionId);
+  return (
+    candidates.find(candidate => existsSync(candidate)) ??
+    getStateFilePath(projectDirectory, sessionId)
+  );
+}
+
 /**
  * Read and parse the per-session quality-state file, or `null` when it is absent
  * or unreadable/unparseable. Centralizes the read+parse+tolerate-failure idiom the
@@ -373,12 +387,18 @@ function commitSessionState(
   projectDirectory: string,
   sessionId: string | RunIdentity | undefined,
   mutate: (state: Partial<QualityState>) => void,
+  allowUndefinedSession = false,
 ): boolean {
-  if (!sessionId || (typeof sessionId === 'string' && sessionId.trim().length === 0)) {
+  const hasSession = Boolean(
+    sessionId && !(typeof sessionId === 'string' && sessionId.trim().length === 0),
+  );
+  if (!hasSession && !allowUndefinedSession) {
     return false;
   }
   try {
-    const candidates = readableStateFilePaths(projectDirectory, sessionId);
+    const candidates = hasSession
+      ? readableStateFilePaths(projectDirectory, sessionId as string | RunIdentity)
+      : [getStateFilePath(projectDirectory, undefined)];
     const preferred =
       candidates.find(candidate => existsSync(candidate)) ??
       getStateFilePath(projectDirectory, sessionId);
@@ -395,6 +415,14 @@ function commitSessionState(
   } catch {
     return false;
   }
+}
+
+export function saveLockedSessionState(
+  projectDirectory: string,
+  sessionId: string | RunIdentity | undefined,
+  mutate: (state: Partial<QualityState>) => void,
+): boolean {
+  return commitSessionState(projectDirectory, sessionId, mutate, true);
 }
 
 /**
@@ -501,13 +529,9 @@ export function writeCounters(
   counters: Record<string, CounterEntry>,
 ): void {
   const counterTarget = lockableCanonicalTarget(getCounterFilePath(projectDirectory));
-  const wroteUnderLock = withExclusivePathLock(counterTarget, true, () => {
+  withExclusivePathLock(counterTarget, true, () => {
     writeJsonAtomically(counterTarget, counters);
-    return true;
   });
-  if (!wroteUnderLock) {
-    writeJsonAtomically(counterTarget, counters);
-  }
 }
 
 function incrementPersistentCounter(projectDirectory: string, pattern: string): void {

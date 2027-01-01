@@ -6,8 +6,35 @@ import {
   resolveProjectDirectory,
 } from '../../templates/hooks/lib/project-directory.js';
 import { projectSelects } from '../lifecycle/project-selection.js';
+import { markCliCrashAlreadyRecorded, recordCliCrash } from '../self-report-capture.js';
 import { portableBindings } from './bindings.js';
 import { enableAntigravityCommand, hasUnselectedAntigravityProject } from './profile.js';
+
+const CHILD_OWNERS_WITH_CRASH_CAPTURE = new Set([
+  'hooks/pre-tool-quality.ts',
+  'hooks/post-tool-quality.ts',
+  'hooks/post-tool-lint.ts',
+  'hooks/stop-quality.ts',
+  'hooks/prompt-retro-nudge.ts',
+]);
+
+class PortableChildReportedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PortableChildReportedError';
+  }
+}
+
+function isUnexpectedRuntimeDefect(error: unknown): boolean {
+  return (
+    error instanceof TypeError ||
+    error instanceof ReferenceError ||
+    error instanceof SyntaxError ||
+    error instanceof RangeError ||
+    error instanceof URIError ||
+    error instanceof EvalError
+  );
+}
 
 interface PortableEvent {
   cwd: string;
@@ -100,7 +127,15 @@ function execute(owner: string, root: string, event: PortableEvent) {
       SAFEWORD_PLUGIN_CLI: nodePath.join(root, 'runtime/cli.js'),
     },
   });
-  if (result.status !== 0) throw new Error(result.stderr?.trim() || 'Safeword hook failed');
+  if (result.status !== 0) {
+    const message = result.stderr?.trim() || 'Safeword hook failed';
+    if (!result.error && CHILD_OWNERS_WITH_CRASH_CAPTURE.has(owner)) {
+      const reported = new PortableChildReportedError(message);
+      markCliCrashAlreadyRecorded(reported);
+      throw reported;
+    }
+    throw new Error(message);
+  }
   return translate(result.stdout.trim(), event.hook_event_name);
 }
 type Response = { decision?: string; reason?: string; additional_context?: string } | undefined;
@@ -120,23 +155,38 @@ function translate(output: string, event: string): Response {
   return undefined;
 }
 
+function recordPortableHookCrash(
+  error: unknown,
+  behavior: string,
+  pre: boolean,
+  resolvedCwd: string | undefined,
+): void {
+  if (!resolvedCwd || error instanceof PortableChildReportedError) return;
+  if (pre && !isUnexpectedRuntimeDefect(error)) return;
+  recordCliCrash(error, ['node', 'safeword', 'hook', 'portable', behavior], resolvedCwd);
+}
+
 /** A passing gate leaves the caller's own permissions intact. */
 export function dispatchPortableHook(
   behavior: string,
   event: PortableEvent,
   root: string,
 ): Response {
+  process.env.SAFEWORD_AGENT_RUNTIME ||= 'antigravity';
   const binding = portableBindings.find(row => row.behavior === behavior);
   const pre = event.hook_event_name === 'PreToolUse';
+  let resolvedCwd: string | undefined;
   try {
     if (!nodePath.isAbsolute(event.cwd)) throw new Error('Missing project directory');
     const cwd = resolveProjectDirectory({ launchDirectory: event.cwd, cwd: event.cwd });
+    resolvedCwd = cwd;
     const input = { ...event, cwd };
     if (!selected(binding, input)) {
       return unselectedSessionHint(binding, input.cwd);
     }
     return runHandlers(binding.owner, input, root);
   } catch (error) {
+    recordPortableHookCrash(error, behavior, pre, resolvedCwd);
     if (pre)
       return {
         decision: 'deny',

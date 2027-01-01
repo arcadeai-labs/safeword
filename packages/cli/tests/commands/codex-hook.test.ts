@@ -1525,4 +1525,58 @@ esac
     expect(result.stdout).toBe('');
     expect(result.stderr).toContain('unknown Codex hook event: before-tool-use');
   });
+
+  it('allows a canonical ticket.md apply_patch update with two non-contiguous hunks', () => {
+    const projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-codex-hook-'));
+    directories.push(projectDirectory);
+    markSafewordProject(projectDirectory);
+    const ticketFolder = nodePath.join(projectDirectory, '.project', 'tickets', 'MH1-multi-hunk');
+    mkdirSync(ticketFolder, { recursive: true });
+    writeFileSync(
+      nodePath.join(ticketFolder, 'ticket.md'),
+      [
+        '---',
+        'id: MH1',
+        'slug: multi-hunk',
+        'type: task',
+        'status: in_progress',
+        'phase: implement',
+        'updated: 2026-01-01',
+        '---',
+        '',
+        '## Goal',
+        'Keep unchanged middle section intact.',
+        '',
+        '## Acceptance Criteria',
+        '- [ ] First check',
+        '- [ ] Second check',
+        '',
+      ].join('\n'),
+    );
+
+    const patch = [
+      '*** Begin Patch',
+      '*** Update File: .project/tickets/MH1-multi-hunk/ticket.md',
+      '@@',
+      ' phase: implement',
+      '-updated: 2026-01-01',
+      '+updated: 2026-01-02',
+      ' ---',
+      '@@',
+      ' ## Acceptance Criteria',
+      '-- [ ] First check',
+      '+- [x] First check',
+      ' - [ ] Second check',
+      '*** End Patch',
+    ].join('\n');
+
+    const result = runCodexHook(projectDirectory, 'pre-tool-use', {
+      session_id: 'multi-hunk-session',
+      tool_name: 'apply_patch',
+      tool_input: { command: patch },
+    });
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout.trim()).toBe('');
+  });
 });

@@ -6,11 +6,14 @@
 
 import { existsSync } from 'node:fs';
 
-import { resolveProjectDirectory } from './lib/project-directory.ts';
-import { buildRetroFrictionNudge } from './lib/self-report.ts';
+import { resolveSessionProjectDirectory } from './lib/project-directory.ts';
+import { buildRetroFrictionNudge, installCrashCapture } from './lib/self-report.ts';
+
+const crashCapture = installCrashCapture('prompt-retro-nudge');
 
 interface HookInput {
   cwd?: string;
+  session_id?: string;
   prompt?: string;
   user_prompt?: string;
 }
@@ -25,7 +28,11 @@ try {
   input = {};
 }
 
-const projectDirectory = resolveProjectDirectory({ cwd: input.cwd });
+const projectDirectory = resolveSessionProjectDirectory({
+  sessionId: input.session_id,
+  cwd: input.cwd,
+});
+crashCapture.setProject(projectDirectory);
 
 if (existsSync(`${projectDirectory}/.safeword`)) {
   const promptText = input.prompt ?? input.user_prompt ?? '';

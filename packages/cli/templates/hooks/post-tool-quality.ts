@@ -13,7 +13,6 @@ import { finalizeReadinessReceipt } from './lib/pr-readiness-guard.ts';
 import { getQualityMessage } from './lib/quality.ts';
 import {
   awaitsIntakeApproval,
-  getStateFilePath,
   featureSwitchHint,
   stateStorageKey,
   LOC_LIMIT,
@@ -21,7 +20,9 @@ import {
   LOC_THRESHOLD,
   projectMetaPaths,
   type QualityState,
+  resolveActiveStateFilePath,
   resolveQualityStateIdentity,
+  saveLockedSessionState,
 } from './lib/quality-state.ts';
 import { getTicketInfo } from './lib/active-ticket.ts';
 import { shouldReviewPhase } from './lib/review-trigger.ts';
@@ -133,13 +134,14 @@ if (isEditTool(input.tool_name ?? '') && editedFile !== '') {
 
 // Stop resolves the same identity, so both hooks address one binding even when
 // Codex Desktop omits session_id (#5633).
-const stateFile = getStateFilePath(projectDirectory, resolveQualityStateIdentity(input));
+const stateIdentity = resolveQualityStateIdentity(input);
 
 // Load or create state
 function loadState(): QualityState {
-  if (existsSync(stateFile)) {
+  const target = resolveActiveStateFilePath(projectDirectory, stateIdentity);
+  if (existsSync(target)) {
     try {
-      return JSON.parse(readFileSync(stateFile, 'utf8'));
+      return JSON.parse(readFileSync(target, 'utf8'));
     } catch {
       // Corrupted file — reinitialize
     }
@@ -154,15 +156,82 @@ function loadState(): QualityState {
   };
 }
 
-function saveState(state: QualityState): void {
-  if (!existsSync(stateFile)) {
+function assignOptionalStateField<K extends keyof QualityState>(
+  target: Partial<QualityState>,
+  source: QualityState,
+  key: K,
+): void {
+  if (source[key] === undefined) {
+    delete target[key];
+  } else {
+    target[key] = source[key];
+  }
+}
+
+interface StateMutationFlags {
+  didMarkEdited: boolean;
+  locReminderCleared: boolean;
+  locReminderAdvancedTo?: number;
+  activeTicketMutated: boolean;
+  receiptStateMutated: boolean;
+  reviewedPhaseThisRun?: string;
+  newlyOwedDoneGateTickets: readonly string[];
+}
+
+function applyPostToolMutations(
+  current: Partial<QualityState>,
+  state: QualityState,
+  mutations: StateMutationFlags,
+): void {
+  current.locSinceCommit = state.locSinceCommit;
+  current.lastCommitHash = state.lastCommitHash;
+  current.gate = state.gate;
+  current.recentFailures ??= [];
+  current.incrementedPatterns ??= [];
+  if (mutations.locReminderCleared) {
+    delete current.locAtLastReminder;
+  } else if (mutations.locReminderAdvancedTo !== undefined) {
+    current.locAtLastReminder = Math.max(
+      current.locAtLastReminder ?? 0,
+      mutations.locReminderAdvancedTo,
+    );
+  }
+  if (mutations.activeTicketMutated) {
+    current.activeTicket = state.activeTicket;
+  } else if (current.activeTicket === undefined) {
+    current.activeTicket = null;
+  }
+  if (mutations.receiptStateMutated) {
+    assignOptionalStateField(current, state, 'recentCompletedTicket');
+    assignOptionalStateField(current, state, 'readinessReceiptPending');
+  }
+  if (mutations.newlyOwedDoneGateTickets.length > 0) {
+    const existing = current.doneGateOwedTickets ?? [];
+    current.doneGateOwedTickets = [
+      ...existing,
+      ...mutations.newlyOwedDoneGateTickets.filter(id => !existing.includes(id)),
+    ];
+  }
+  if (mutations.reviewedPhaseThisRun !== undefined) {
+    current.lastReviewedPhase = mutations.reviewedPhaseThisRun;
+  }
+  if (mutations.didMarkEdited) {
+    current.editedSinceLastStop = true;
+  }
+}
+
+function saveState(state: QualityState, mutations: StateMutationFlags): void {
+  const target = resolveActiveStateFilePath(projectDirectory, stateIdentity);
+  if (!existsSync(target)) {
     ensureTransientStateIgnore(
       projectDirectory,
-      nodePath.basename(stateFile),
+      nodePath.basename(target),
       '/quality-state-*.json',
     );
   }
-  writeFileSync(stateFile, JSON.stringify(state, null, 2));
+  saveLockedSessionState(projectDirectory, stateIdentity, current => {
+    applyPostToolMutations(current, state, mutations);
+  });
 }
 
 function getHeadHash(): string {
@@ -198,8 +267,17 @@ function countLoc(): number {
 // --- Main ---
 
 const state = loadState();
+const mutations: StateMutationFlags = {
+  didMarkEdited: false,
+  locReminderCleared: false,
+  activeTicketMutated: false,
+  receiptStateMutated: false,
+  newlyOwedDoneGateTickets: [],
+};
+const newlyOwedDoneGateTickets: string[] = [];
 if (isEditTool(input.tool_name ?? '') && editedFile !== '') {
   state.editedSinceLastStop = true;
+  mutations.didMarkEdited = true;
 }
 const previousTicket = state.activeTicket;
 const currentHead = getHeadHash();
@@ -216,12 +294,14 @@ if (headChanged) {
   state.lastCommitHash = currentHead;
   state.gate = null;
   delete state.locAtLastReminder;
+  mutations.locReminderCleared = true;
   if (
     state.readinessReceiptPending === true &&
     state.recentCompletedTicket &&
     finalizeReadinessReceipt(projectDirectory, state.recentCompletedTicket)
   ) {
     state.readinessReceiptPending = false;
+    mutations.receiptStateMutated = true;
   }
 }
 
@@ -235,6 +315,7 @@ state.locSinceCommit = countLoc();
 if (state.gate === 'loc' && state.locSinceCommit < LOC_THRESHOLD) {
   state.gate = null;
   delete state.locAtLastReminder;
+  mutations.locReminderCleared = true;
 }
 let commitReminder: string | null = null;
 if (state.locSinceCommit >= LOC_THRESHOLD && !isGitOperationInProgress(projectDirectory)) {
@@ -246,6 +327,8 @@ if (state.locSinceCommit >= LOC_THRESHOLD && !isGitOperationInProgress(projectDi
   if (state.locSinceCommit >= nextReminderAt) {
     commitReminder = `${state.locSinceCommit} lines of project code are uncommitted (guideline: ${LOC_THRESHOLD}; edits are blocked at ${LOC_LIMIT}). The next point where the change works is a good time to commit.`;
     state.locAtLastReminder = state.locSinceCommit;
+    mutations.locReminderCleared = false;
+    mutations.locReminderAdvancedTo = state.locSinceCommit;
   }
 }
 
@@ -344,6 +427,7 @@ if (
     const wasActiveTicket = ticketId !== undefined && state.activeTicket === ticketId;
     if (ticketId !== undefined) {
       state.activeTicket = ticketId;
+      mutations.activeTicketMutated = true;
     }
 
     // Auto-clear binding when ticket reaches done or backlog
@@ -356,12 +440,14 @@ if (
     ) {
       delete state.recentCompletedTicket;
       state.readinessReceiptPending = false;
+      mutations.receiptStateMutated = true;
     }
     if (ticketStatus === 'done' || ticketStatus === 'backlog') {
       if (ticketStatus === 'done' && ticketId !== undefined) {
         const previousStatus = ticketStatusAtHead(fullPath);
         const completedSinceHead = previousStatus !== undefined && previousStatus !== 'done';
         state.recentCompletedTicket = ticketId;
+        mutations.receiptStateMutated = true;
         // A closing edit may be the first ticket event observed in a resumed
         // session. Arm the receipt from the durable done state itself rather
         // than requiring a prior in-memory binding. The committed ticket must
@@ -373,11 +459,15 @@ if (
         // evidence that the ticket was already done rules a close out.
         const realClose = isTicketCloseEdit(content, input.tool_input);
         const owed = state.doneGateOwedTickets ?? [];
-        if (realClose && !owed.includes(ticketId)) {
-          state.doneGateOwedTickets = [...owed, ticketId];
+        if (realClose) {
+          newlyOwedDoneGateTickets.push(ticketId);
+          if (!owed.includes(ticketId)) {
+            state.doneGateOwedTickets = [...owed, ticketId];
+          }
         }
       }
       state.activeTicket = null;
+      mutations.activeTicketMutated = true;
     }
 
     // Per-phase review (enter-semantics, deduped). Fires on the first edit that
@@ -387,6 +477,7 @@ if (
     if (shouldReviewPhase(phase, state.lastReviewedPhase)) {
       reviewMessage = getQualityMessage(phase);
       state.lastReviewedPhase = phase;
+      mutations.reviewedPhaseThisRun = phase;
     }
   }
 } else if (
@@ -412,9 +503,13 @@ if (
     const type = frontmatterField(content, 'type');
     if (id !== undefined) {
       if (status === 'in_progress') {
-        if (type !== 'epic') state.activeTicket = id;
+        if (type !== 'epic') {
+          state.activeTicket = id;
+          mutations.activeTicketMutated = true;
+        }
       } else if (status !== undefined && state.activeTicket === id) {
         state.activeTicket = null;
+        mutations.activeTicketMutated = true;
       }
     }
   }
@@ -434,9 +529,10 @@ if (
 ) {
   state.recentCompletedTicket = receiptTicket;
   state.readinessReceiptPending = false;
+  mutations.receiptStateMutated = true;
 }
 
-saveState(state);
+saveState(state, { ...mutations, newlyOwedDoneGateTickets });
 
 if (
   state.activeTicket &&
@@ -448,8 +544,27 @@ if (
   reviewMessage = [reviewMessage, context].filter(Boolean).join('\n\n');
 }
 
+const STRUCTURED_SKIP_PATTERNS: readonly RegExp[] = [
+  /^[ \t]*skip:[ \t]+([^\r\n`<>]+)$/imu,
+  /^[ \t]*-\s*\[x\]\s+(?:RED|GREEN|REFACTOR|cross-scenario)\s+skip:[ \t]*([^\r\n`<>]+)$/imu,
+  /^[ \t]*(?:-\s*)?review:\S+[^\r\n]*\s+skip:[ \t]*([^\r\n`<>]+)$/imu,
+  /\|[ \t]*skip:[ \t]+([^|\r\n`<>]+)[ \t]*\|/iu,
+];
+
+function extractStructuredGateSkipReason(proposedText: string): string | undefined {
+  for (const pattern of STRUCTURED_SKIP_PATTERNS) {
+    const reason = pattern.exec(proposedText)?.[1]?.trim();
+    if (reason) return reason;
+  }
+  return undefined;
+}
+
 let retroNudge: string | undefined;
-if (editedFile !== '' && isNamespacePath(canonicalEditedFile, 'tickets/', projectDirectory)) {
+if (
+  editedFile !== '' &&
+  nodePath.basename(canonicalEditedFile) !== 'ticket.md' &&
+  isNamespacePath(canonicalEditedFile, 'tickets/', projectDirectory)
+) {
   const proposedText = [
     input.tool_input?.new_string,
     input.tool_input?.content,
@@ -457,9 +572,9 @@ if (editedFile !== '' && isNamespacePath(canonicalEditedFile, 'tickets/', projec
   ]
     .filter((value): value is string => typeof value === 'string')
     .join('\n');
-  const skipMatch = /\bskip:\s*([^\r\n]+)/iu.exec(proposedText);
-  if (skipMatch?.[1]?.trim()) {
-    captureSkipOverride(projectDirectory, nodePath.basename(editedFile), skipMatch[1].trim());
+  const skipReason = extractStructuredGateSkipReason(proposedText);
+  if (skipReason) {
+    captureSkipOverride(projectDirectory, nodePath.basename(editedFile), skipReason);
     retroNudge = buildRetroFrictionNudge(projectDirectory);
   }
 } else if (

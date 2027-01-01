@@ -1157,6 +1157,9 @@ for (let index = 0; index < 10; index += 1) {
         String.raw`curl -u \"alice\":\"first\"curlTailSecret99 https://example.com`,
         `{"cmd":"tool ${pwdFlag}=jsonEmbeddedSecret99","user":"alice"}`,
         String.raw`{\"cmd\":\"tool ${pwdFlag}=\\\"first\\\"nestedTailSecret99\",\"user\":\"bob\"}`,
+        '[info] Cookie: sid=prefix]tailSecret99; sid2=otherSecret99',
+        'headers: { Cookie: sid=flow]Secret99; sid2=flow2Secret99 }',
+        "api_key: first'part\n  secondYamlPlainSecret99\nuser: alice",
       ].join('\n'),
     });
     if (!first) throw new Error('expected first');
@@ -1170,6 +1173,9 @@ for (let index = 0; index < 10; index += 1) {
     expect(first.evidence).toContain(
       String.raw`{\"cmd\":\"tool ${pwdFlag}=[REDACTED]\",\"user\":\"bob\"}`,
     );
+    expect(first.evidence).toContain('[info] Cookie: [REDACTED]');
+    expect(first.evidence).toContain('headers: { Cookie: [REDACTED] }');
+    expect(first.evidence).toContain('api_key: [REDACTED] user: alice');
 
     const second = recordRetroEntry(directory, {
       source: 'agent',
@@ -1195,8 +1201,185 @@ for (let index = 0; index < 10; index += 1) {
       'curlTailSecret99',
       'jsonEmbeddedSecret99',
       'nestedTailSecret99',
+      'otherSecret99',
+      'flow]Secret99',
+      'flow2Secret99',
+      'secondYamlPlainSecret99',
     ]) {
       expect(rawLedger).not.toContain(leaked);
     }
+  });
+
+  it('captures real subprocess hook crashes across Claude, Cursor, Antigravity, and OpenCode entry points', () => {
+    const strippedKeys = new Set([
+      'SAFEWORD_AGENT_RUNTIME',
+      'CLAUDE_PROJECT_DIR',
+      'CLAUDECODE',
+      'CLAUDE_CODE_ENTRYPOINT',
+      'CODEX_THREAD_ID',
+      'CODEX_CI',
+      'CURSOR_PLUGIN_ROOT',
+      'CURSOR_TRACE_ID',
+      'GROK_PLUGIN_ROOT',
+      'GROK_HOME',
+      'OPENCODE',
+      'OPENCODE_CONFIG_DIR',
+      'ANTIGRAVITY_AGENT',
+      'ANTIGRAVITY_CLI_ALIAS',
+      'ANTIGRAVITY_CONVERSATION_ID',
+    ]);
+    const cleanEnvironment = (): NodeJS.ProcessEnv =>
+      Object.fromEntries(Object.entries(process.env).filter(([key]) => !strippedKeys.has(key)));
+
+    // 1. Claude (`stop-quality.ts`)
+    const claudeProject = nodePath.join(directory, 'host-claude');
+    mkdirSync(nodePath.join(claudeProject, '.safeword'), { recursive: true });
+    mkdirSync(nodePath.join(claudeProject, '.project'), { recursive: true });
+    writeFileSync(nodePath.join(claudeProject, '.safeword', 'enrolled'), '1\n');
+    writeFileSync(
+      nodePath.join(claudeProject, '.project', 'quality-state-claude-c1.json'),
+      JSON.stringify({ editedSinceLastStop: true, doneGateOwedTickets: 123 }),
+    );
+    const stopQualityHook = nodePath.resolve(
+      import.meta.dirname,
+      '../../templates/hooks/stop-quality.ts',
+    );
+    const claudeResult = spawnSync('bun', [stopQualityHook], {
+      cwd: claudeProject,
+      env: { ...cleanEnvironment(), CLAUDECODE: '1', CLAUDE_PROJECT_DIR: claudeProject },
+      input: JSON.stringify({ session_id: 'c1', cwd: claudeProject, stop_hook_active: false }),
+      encoding: 'utf8',
+    });
+    expect(claudeResult.status).toBe(0);
+    expect(readRetroRecords(claudeProject)).toMatchObject([
+      { source: 'auto', type: 'bug', agent: 'claude', component: 'stop-quality' },
+    ]);
+
+    // 2. Cursor (`cursor/stop.ts` without Grok markers)
+    const cursorProject = nodePath.join(directory, 'host-cursor');
+    mkdirSync(nodePath.join(cursorProject, '.safeword'), { recursive: true });
+    writeFileSync(
+      nodePath.join(cursorProject, '.safeword', 'config.json'),
+      JSON.stringify({ architectureReviewGate: true }),
+    );
+    const cursorTicket = nodePath.join(cursorProject, '.project', 'tickets', 'CUR1-crash');
+    mkdirSync(nodePath.join(cursorTicket, 'impl-plan.md'), { recursive: true });
+    writeFileSync(
+      nodePath.join(cursorTicket, 'ticket.md'),
+      '---\nid: CUR1\ntype: feature\nstatus: in_progress\nphase: verify\n---\n',
+    );
+    writeFileSync(nodePath.join(cursorTicket, 'spec.md'), '# Spec\n');
+    writeFileSync(
+      nodePath.join(cursorProject, '.project', 'quality-state-cursor-cur1.json'),
+      JSON.stringify({ activeTicket: 'CUR1' }),
+    );
+    const cursorStopHook = nodePath.resolve(
+      import.meta.dirname,
+      '../../templates/hooks/cursor/stop.ts',
+    );
+    const cursorResult = spawnSync('bun', [cursorStopHook], {
+      cwd: tmpdir(),
+      env: cleanEnvironment(),
+      input: JSON.stringify({
+        workspace_roots: [cursorProject],
+        status: 'completed',
+        conversation_id: 'cur1',
+      }),
+      encoding: 'utf8',
+    });
+    expect(cursorResult.status).toBe(0);
+    expect(readRetroRecords(cursorProject)).toMatchObject([
+      { source: 'auto', type: 'bug', agent: 'cursor', component: 'cursor-stop' },
+    ]);
+
+    // 3. Antigravity (`safeword hook portable quality.stop-continuation` invoked from tmpdir())
+    const antigravityProject = nodePath.join(directory, 'host-antigravity');
+    mkdirSync(nodePath.join(antigravityProject, '.safeword'), { recursive: true });
+    mkdirSync(nodePath.join(antigravityProject, '.project'), { recursive: true });
+    writeFileSync(nodePath.join(antigravityProject, '.safeword', 'enrolled'), '1\n');
+    writeFileSync(
+      nodePath.join(antigravityProject, '.safeword', 'config.json'),
+      JSON.stringify({ installAgents: 'antigravity' }),
+    );
+    writeFileSync(
+      nodePath.join(antigravityProject, '.project', 'quality-state-antigravity-agy1.json'),
+      JSON.stringify({ editedSinceLastStop: true, doneGateOwedTickets: 123 }),
+    );
+    const cliEntrypoint = nodePath.resolve(import.meta.dirname, '../../src/cli.ts');
+    const antigravityResult = spawnSync(
+      'bun',
+      [cliEntrypoint, 'hook', 'portable', 'quality.stop-continuation'],
+      {
+        cwd: tmpdir(),
+        env: cleanEnvironment(),
+        input: JSON.stringify({
+          cwd: antigravityProject,
+          session_id: 'agy1',
+          hook_event_name: 'Stop',
+          continuation_active: false,
+        }),
+        encoding: 'utf8',
+      },
+    );
+    expect(antigravityResult.status).toBe(0);
+    expect(readRetroRecords(antigravityProject)).toMatchObject([
+      { source: 'auto', type: 'bug', agent: 'antigravity', component: 'stop-quality' },
+    ]);
+
+    // 4. OpenCode (`dist/opencode/dispatcher.js` both `--observe-ticket` and `pre-tool-use`)
+    const openCodeProject = nodePath.join(directory, 'host-opencode');
+    mkdirSync(nodePath.join(openCodeProject, '.safeword'), { recursive: true });
+    writeFileSync(nodePath.join(openCodeProject, '.safeword', 'enrolled'), '1\n');
+    const openCodeTicketDirectory = nodePath.join(
+      openCodeProject,
+      '.project',
+      'tickets',
+      'OC1-crash',
+      'ticket.md',
+    );
+    mkdirSync(openCodeTicketDirectory, { recursive: true });
+    const openCodeDispatcher = nodePath.resolve(
+      import.meta.dirname,
+      '../../dist/opencode/dispatcher.js',
+    );
+    const observeCrash = spawnSync('bun', [openCodeDispatcher, '--observe-ticket'], {
+      cwd: openCodeProject,
+      env: cleanEnvironment(),
+      input: '{malformed-json',
+      encoding: 'utf8',
+    });
+    expect(observeCrash.status).toBe(0);
+    const preToolCrash = spawnSync('bun', [openCodeDispatcher], {
+      cwd: openCodeProject,
+      env: cleanEnvironment(),
+      input: JSON.stringify({
+        cwd: openCodeProject,
+        session_id: 'oc1',
+        tool_name: 'Edit',
+        tool_input: {
+          file_path: openCodeTicketDirectory,
+          old_string: 'status: in_progress',
+          new_string: 'status: done',
+        },
+      }),
+      encoding: 'utf8',
+    });
+    expect(preToolCrash.status).toBe(2);
+    expect(readRetroRecords(openCodeProject)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          source: 'auto',
+          type: 'bug',
+          agent: 'opencode',
+          component: 'opencode-dispatcher',
+        }),
+        expect.objectContaining({
+          source: 'auto',
+          type: 'bug',
+          agent: 'opencode',
+          component: 'pre-tool-quality',
+        }),
+      ]),
+    );
   });
 });

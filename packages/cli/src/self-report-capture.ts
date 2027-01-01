@@ -155,11 +155,27 @@ export function recordCliGap(
   });
 }
 
+const recordedCliCrashes = new WeakSet<object>();
+
+export function markCliCrashAlreadyRecorded(error: unknown): void {
+  if (typeof error === 'object' && error !== null) {
+    recordedCliCrashes.add(error);
+  }
+}
+
+function claimUnrecordedCrash(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return true;
+  if (recordedCliCrashes.has(error)) return false;
+  recordedCliCrashes.add(error);
+  return true;
+}
+
 export function recordCliCrash(
   error: unknown,
   argv: readonly string[] = process.argv,
   cwd: string = resolveCliProjectDirectory(argv),
 ): void {
+  if (!claimUnrecordedCrash(error)) return;
   if (!existsSync(nodePath.join(cwd, '.safeword')) || !readRetroConfig(cwd).capture) return;
   const thrown = error instanceof Error ? error : new Error(String(error));
   const subcommand = firstPositionalSubcommand(argv) ?? 'cli';

@@ -63,6 +63,7 @@ function registerInternalCommands(program: Command): void {
   hook
     .command(findCommandDefinition('hook portable').registration.syntax, { hidden: true })
     .action(async (behavior: string) => {
+      process.env.SAFEWORD_AGENT_RUNTIME ||= 'antigravity';
       const { readFileSync } = await import('node:fs');
       const { dispatchPortableHook } = await import('../antigravity/hooks.js');
       const raw = readFileSync(0, 'utf8').trim();

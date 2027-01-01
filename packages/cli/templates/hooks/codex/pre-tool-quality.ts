@@ -28,7 +28,12 @@ import {
 } from '../lib/cursor-run-identity.ts';
 import { installCrashCapture } from '../lib/self-report.ts';
 
-installCrashCapture('codex-pre-tool-quality', undefined, 'codex');
+const crashCapture = installCrashCapture(
+  'codex-pre-tool-quality',
+  undefined,
+  process.env.SAFEWORD_AGENT_RUNTIME === 'opencode' ? 'opencode' : 'codex',
+  2,
+);
 
 const EXIT_CODE_DENY_MODE = 'exit-code';
 // Exit 2 is a generic denial; exit 3 lets OpenCode show bounded close recovery.
@@ -92,6 +97,9 @@ function resolveProjectRoot(): string {
 
 const input = await readInput();
 if (!input) process.exit(0);
+crashCapture.setProject(
+  typeof input.cwd === 'string' && input.cwd.trim().length > 0 ? input.cwd : resolveProjectRoot(),
+);
 
 // Gate-proof bridge: Codex exposes session_id only to this hook, not to the
 // record-skill-invocation.ts command it precedes. Stash it in a short-lived,
