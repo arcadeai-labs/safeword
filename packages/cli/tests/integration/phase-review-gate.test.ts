@@ -324,6 +324,13 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
     expectHookAllow(runGateWrite('intake'));
   });
 
+  it('lets a task restart as a feature at intake and requires its first review', () => {
+    writeFileSync(ticketFile, ticketBody('implement').replace('type: feature', 'type: task'));
+    expectHookAllow(runGateWrite('intake'));
+    writeFileSync(ticketFile, ticketBody('intake'));
+    expectHookDeny(runGateWrite('define-behavior'), 'Phase "intake" has no independent');
+  });
+
   it('requires intake review when creating a feature or converting a task past intake', () => {
     const jump = 'define-behavior\nphase_skips:\n  - intake: work already scoped';
     rmSync(ticketFile);

@@ -7,8 +7,10 @@ A later regression test reproduced a missing recovery instruction before that wa
 
 **Whole-phase skips** — A disposable project reproduced an unreviewed jump to planning
 with only scenario review enabled. The installed hook now stops Write, Edit and MultiEdit
-at scenario review. All nine new cases passed in a standalone harness while the local
-Vitest runner was busy. All 34 phase-provenance scenarios passed with review disabled.
+at scenario review. Converting a task into a feature can restart at intake. The new
+feature must then pass its intake review. All ten new cases passed in a standalone
+harness while the local Vitest runner was busy. All 34 phase-provenance scenarios
+passed with review disabled.
 See the PR for the current Vitest and independent review results.
 
 **Build** — The test wrapper rebuilt the CLI. All five generated surfaces passed.

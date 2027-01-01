@@ -1221,6 +1221,9 @@ if (isCanonicalTicketEdit) {
   const nextPhase = frontmatterScalar(context.proposedMeta, 'phase');
   const enteringReview =
     feature && exitedPhase === 'define-behavior' && nextPhase === 'scenario-gate';
+  // A new or repaired feature starts its reviews at intake, even if the old
+  // ticket was a task with no implementation to review.
+  const startingFeature = context.proposedMeta.type === 'feature' && nextPhase === 'intake';
   // A feature goes forward again one reviewed phase at a time, so going back skips nothing.
   const goingBack =
     feature &&
@@ -1232,6 +1235,7 @@ if (isCanonicalTicketEdit) {
     exitedPhase !== undefined &&
     exitedPhase !== 'done' && // Leaving done reopens the ticket; it advances nothing.
     !enteringReview &&
+    !startingFeature &&
     !goingBack &&
     reviewGateAppliesTo(exitedPhase, feature)
   ) {

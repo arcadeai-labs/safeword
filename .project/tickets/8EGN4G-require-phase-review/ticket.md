@@ -5,7 +5,7 @@ type: task
 phase: verify
 status: in_progress
 created: 2026-12-31T16:50:17.923Z
-last_modified: 2027-01-01T17:44:29Z
+last_modified: 2027-01-01T17:49:40Z
 ---
 
 # Keep required reviews in place for builders
@@ -43,3 +43,4 @@ reopened tickets, a skip after a review, opt-outs and the optional checks.
 - 2026-12-31 Reproduced the shortcut in eight checks. Reject phase skips on write and read. Keep recorded asset skips and ordinary review receipts.
 - 2026-12-31 Claude identified a missing recovery command when the newest entry was a skip. Reproduced it and restored the full scenario instructions.
 - 2027-01-01 The edit hook checked only the phase being left. Reproduced jumps over required reviews through `phase_skips`, including on feature creation and conversion. Stop at the first required review and preserve skips for unguarded phases.
+- 2027-01-01 Claude caught a blocked recovery path for a task converted to a feature. Reproduced it and allowed a restart at intake. The new feature still needs intake review before advancing.

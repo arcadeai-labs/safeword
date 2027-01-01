@@ -41,8 +41,6 @@ export function skippedPhases(from: string | undefined, to: string): readonly st
 /** Whether a phase change goes back to an earlier phase. */
 export function movesBack(from: string, to: string): boolean {
   const target = canonicalIndex(to);
-  // A legacy name has no review to earn. Let the feature restart at intake.
-  if (to === 'intake' && from !== to) return true;
   return target !== -1 && target < canonicalIndex(from);
 }
 
