@@ -163,10 +163,17 @@ function coversArtifact(targets: readonly string[], claim: StampClaim, artifact:
 }
 
 /** Whether an exact file or reviewed parent directory covers a changed file. */
-function targetCoversFile(target: string, file: string, projectDirectory: string): boolean {
+function targetCoversFile(
+  target: string,
+  file: string,
+  projectDirectory: string,
+  removed: ReadonlySet<string | undefined>,
+): boolean {
   const resolvedTarget = resolveTarget(target, projectDirectory);
   const resolvedFile = resolveTarget(file, projectDirectory);
   if (resolvedTarget === undefined || resolvedFile === undefined) return false;
+  // Reviewing the former file says nothing about a directory that replaced it.
+  if (removed.has(resolvedTarget)) return resolvedTarget === resolvedFile;
   const relative = nodePath.relative(resolvedTarget, resolvedFile);
   return (
     relative === '' ||
@@ -217,7 +224,7 @@ function coversPhase(
     // a reviewed file is the implementation this phase produced.
     const changed = implementationChanges(claim, excludedTargets);
     if (changed.length === 0) return false;
-    return uncoveredFiles(changed, targets, claim.projectDirectory).length === 0;
+    return uncoveredFiles(changed, targets, claim).length === 0;
   }
   return false;
 }
@@ -243,10 +250,12 @@ function implementationChanges(claim: StampClaim, excludedTargets: readonly stri
 function uncoveredFiles(
   files: readonly string[],
   targets: readonly string[],
-  projectDirectory: string,
+  claim: StampClaim,
 ): string[] {
+  const { projectDirectory, removedFiles } = claim;
+  const removed = new Set(removedFiles?.map(file => resolveTarget(file, projectDirectory)));
   return files.filter(
-    file => !targets.some(target => targetCoversFile(target, file, projectDirectory)),
+    file => !targets.some(target => targetCoversFile(target, file, projectDirectory, removed)),
   );
 }
 
@@ -257,11 +266,7 @@ function uncoveredSuffix(
   excluded?: readonly string[],
 ): string {
   if (claim.phase !== 'implement') return '';
-  const missing = uncoveredFiles(
-    implementationChanges(claim, excluded ?? []),
-    targets,
-    claim.projectDirectory,
-  );
+  const missing = uncoveredFiles(implementationChanges(claim, excluded ?? []), targets, claim);
   return missing.length === 0 ? '' : `; not reviewed: ${missing.join(', ')}`;
 }
 

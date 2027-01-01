@@ -885,6 +885,17 @@ describe('durable review jobs', () => {
     });
   });
 
+  function readCliReceipt(id: string, cwd: string) {
+    const pluginRoot = createTrustedReviewerDirectory('receipt-real-cli-');
+    mkdirSync(nodePath.join(pluginRoot, 'runtime'));
+    writeFileSync(
+      nodePath.join(pluginRoot, 'runtime/cli.js'),
+      `await import(${JSON.stringify(SOURCE_CLI)});`,
+    );
+    vi.stubEnv('CLAUDE_PLUGIN_ROOT', pluginRoot);
+    return readReviewReceipt(id, cwd);
+  }
+
   it('lets an authenticated bounded lockfile review witness original-file implementation coverage', async () => {
     const cwd = project();
     try {
@@ -895,14 +906,7 @@ describe('durable review jobs', () => {
       const result = await startReviewJob({ cwd, kind: 'quality-review', targets: ['bun.lock'] });
       expect(result.data).toMatchObject({ status: 'approved', review_targets: ['bun.lock'] });
       const id = (result.data as { review_id: string }).review_id;
-      const pluginRoot = createTrustedReviewerDirectory('receipt-lockfile-real-cli-');
-      mkdirSync(nodePath.join(pluginRoot, 'runtime'));
-      writeFileSync(
-        nodePath.join(pluginRoot, 'runtime/cli.js'),
-        `await import(${JSON.stringify(SOURCE_CLI)});`,
-      );
-      vi.stubEnv('CLAUDE_PLUGIN_ROOT', pluginRoot);
-      const receipt = readReviewReceipt(id, cwd);
+      const receipt = readCliReceipt(id, cwd);
       const reviewBase = reviewBaseIdentity(resolveReviewBase(cwd));
       expect(receipt?.excludedTargets ?? []).toEqual([]);
       expect(
@@ -932,19 +936,39 @@ describe('durable review jobs', () => {
       f.git('add', 'before.ts');
       f.commit('initial file');
       f.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
-      f.git('mv', 'before.ts', 'after.ts');
+      f.git('rm', 'before.ts');
+      mkdirSync(nodePath.join(cwd, 'before.ts'));
+      const replacement = 'before.ts/after.ts';
+      writeFileSync(nodePath.join(cwd, replacement), 'export const x = 2;');
+      f.git('add', replacement);
       vi.stubEnv('SAFEWORD_CLI_ENTRYPOINT', worker(cwd, COMPLETE_WORKER));
       vi.stubEnv('SAFEWORD_REVIEW_FOREGROUND_MS', '3000');
-      const result = await startReviewJob({
-        cwd,
-        kind: 'quality-review',
-        targets: ['before.ts', 'after.ts'],
+      const claim = {
+        independence: 'cross-agent',
+        phase: 'implement',
+        ticketFolder: 'TST',
+        projectDirectory: cwd,
+        ticketDirectory: nodePath.join(cwd, '.project/tickets/TST'),
+        reviewBase: reviewBaseIdentity(resolveReviewBase(cwd)),
+        implementationFiles: ['before.ts', replacement],
+        removedFiles: ['before.ts'],
+      };
+      const review = async (targets: string[]) => {
+        const result = await startReviewJob({ cwd, kind: 'quality-review', targets });
+        return (result.data as { review_id: string }).review_id;
+      };
+      const partial = await review(['./before.ts']);
+      expect(receiptGateVerdict(claim, readCliReceipt(partial, cwd))).toMatchObject({
+        ok: false,
+        reason: expect.stringContaining(`not reviewed: ${replacement}`),
       });
-      const id = (result.data as { review_id: string }).review_id;
+      const id = await review(['before.ts', replacement]);
       expect(reviewJobStatus(cwd, id).data).toMatchObject({
         status: 'approved',
         review_removed_targets: ['before.ts'],
       });
+      expect(receiptGateVerdict(claim, readCliReceipt(id, cwd))).toEqual({ ok: true });
+      rmSync(nodePath.join(cwd, 'before.ts'), { recursive: true });
       writeFileSync(nodePath.join(cwd, 'before.ts'), 'export const x = 1;');
       expect(reviewJobStatus(cwd, id).data).toMatchObject({ status: 'stale' });
     } finally {
