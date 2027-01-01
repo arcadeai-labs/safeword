@@ -2,8 +2,8 @@
 id: EAKS54
 slug: identify-grok-build-sessions
 type: task
-phase: intake
-status: in_progress
+phase: done
+status: done
 created: 2026-12-28T17:28:09.824Z
 last_modified: 2026-12-28T22:07:03Z
 ---
@@ -46,3 +46,5 @@ last_modified: 2026-12-28T22:07:03Z
 - 2026-12-28T17:28:09.824Z Started: Created ticket EAKS54
 - 2026-12-28T20:51:35Z Identity tests passed after clearing a stale Vitest module cache that still imported an old Bun store copy of Vitest. `run-identity`, `cursor-gate-adapter`, `review-ledger`, `quality-state-read`, `review-wiring`, and `review-routes-wiring`: 270/270. Review-stamp integration 36/36 and Cursor stop-review 6/6 after the remaining `cursorPluginRuntime()` imports. Harbor `intake.test_agent_cleanup` is in the 74-test offline Harbor run. Tickets stay in intake.
 - 2026-12-28T22:07:03Z Finished remaining Grok identity leaks on the shared Cursor-plugin hooks: crash capture now records `cursorPluginRuntime()`, closeout and review-stamp bridges keep the Grok runtime, and host-contract ownership matches that call. Identity plus Cursor envelope suite 158/158; remaining identity wiring 228/228. Packaging names (`cursor-plugin`, `safeword-cursor`, `cursorCli`) and historical `cursor` stamp reads stay. Tickets stay in intake.
+- 2027-01-01T07:47:29Z Closed. Sessions upgraded midway now keep a paused feature paused, resume it with the Grok key, and find state for IDs that need sanitizing. XVQZSW supersedes the decision to keep Cloud Agents on `cursor`. Evidence is in `verify.md`.
+- 2027-01-01T07:46:12.246Z Phase: intake → done
