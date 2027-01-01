@@ -858,6 +858,9 @@ function installationGroups(root: string, javascript: PlanEntry[], delegated: st
   }
 
   function installationRoot(directory: string): string {
+    // Check explicit sibling projects without searching their ancestors for workspaces.
+    const relative = path.relative(root, directory);
+    if (path.isAbsolute(relative) || relative.split(path.sep)[0] === '..') return directory;
     for (let current = directory; ; current = path.dirname(current)) {
       if (workspace(current).has(directory)) return current;
       if (current === root || current === path.dirname(current)) return directory;

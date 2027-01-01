@@ -257,10 +257,12 @@ it.each([
   { child: 'custom/frontend', workspaces: undefined },
   { child: 'custom/frontend', workspaces: ['packages/*'] },
   { child: 'custom/frontend', before: 'node --version && ' },
+  { child: 'ignored/frontend' },
   { child: 'custom/frontend', script: 'test:ci -- --changed' },
 ])(
   'checks the independent install of $child delegated to by the root (workspaces=$workspaces)',
   ({ child, workspaces, before = '', script = 'test' }) => {
+    write('.gitignore', 'node_modules/\nignored/\n');
     write(
       'package.json',
       JSON.stringify({

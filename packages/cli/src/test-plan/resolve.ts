@@ -251,7 +251,7 @@ export function javascriptProjects(root: string, ignored = gitIgnoredPaths(root)
       excluded.every(pattern => !matchesWorkspacePattern(relative, pattern))
     );
   });
-  return { candidates, directories, workspace: declared !== undefined };
+  return { directories, workspace: declared !== undefined };
 }
 
 function pythonProjectMarkers(kind: PlanKind): readonly string[] {
@@ -560,25 +560,30 @@ function selectedScriptBody(root: string, kind: PlanKind): string | undefined {
   return name && scripts[name];
 }
 
+// Accept alternate option placement for installation checks only. It does
+// not prove that the script is equivalent to a whole test lane.
+function installationTarget(words: readonly string[]): string | undefined {
+  const args = words.flatMap(word => {
+    const flag = /^(--prefix|--cwd|--dir)=(.+)$/u.exec(word);
+    return flag ? flag.slice(1) : [word];
+  });
+  if (args[0] === 'npm' && args[1] === 'run' && args[3] === '--prefix') return args[4];
+  return delegationDirectory(args);
+}
+
 /** A conditional delegation still needs a fresh installation if it runs. */
-function delegatedInstallations(
-  root: string,
-  body: string,
-  projects: ReturnType<typeof javascriptProjects>,
-): string[] {
+function delegatedInstallations(root: string, body: string): Set<string> {
   const directories = new Set<string>();
   for (const { command } of parseShellCommandList(body)) {
     const change = directoryChange(command);
     if (change === 'shell') break;
     if (change === 'child') continue;
-    const target = delegationDirectory(commandWords(command));
+    const target = installationTarget(commandWords(command));
     if (target) directories.add(nodePath.resolve(root, target));
   }
-  // Conventional folders can contain independent projects with only a custom script.
-  const shared = new Set(projects.workspace ? projects.directories : [root]);
-  return projects.candidates.filter(
-    directory => !shared.has(directory) && directories.has(nodePath.resolve(directory)),
-  );
+  // An explicit target can be ignored by Git or outside the project walk.
+  // The dependency checker already groups members by their owning workspace.
+  return directories;
 }
 
 /** True when an indexed `file` contains `marker`. */
@@ -960,7 +965,7 @@ export function resolveTestPlan(root: string, options: ResolveOptions = {}): Pla
   const { directories, workspace: jsWorkspace } = projects;
   const rootBody = selectedScriptBody(root, kind);
   if (options.onDelegatedJavascript && rootBody) {
-    for (const directory of delegatedInstallations(root, rootBody, projects))
+    for (const directory of delegatedInstallations(root, rootBody))
       options.onDelegatedJavascript(directory);
   }
   const javascript = directories

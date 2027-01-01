@@ -1477,10 +1477,16 @@ describe('resolveTestPlan — root scripts that chain workspace runs (#9868)', (
     ).toEqual(['', 'packages/api', 'packages/cli', 'packages/web']);
   });
 
-  it('checks later root delegations after a process-local directory change', () => {
+  it.each([
+    ['env -C temp node --version && npm --prefix custom/ui run unit', 'custom/ui'],
+    ['npm --prefix ../frontend run unit', '../frontend'],
+    ['npm --prefix=custom/ui run unit', 'custom/ui'],
+    ['npm run unit --prefix custom/ui', 'custom/ui'],
+    ['bun --cwd=custom/ui run unit', 'custom/ui'],
+  ])('checks the target installation of %s', (test, expected) => {
     const root = makeRepo({
       'package.json': JSON.stringify({
-        scripts: { test: 'env -C temp node --version && npm --prefix custom/ui run unit' },
+        scripts: { test },
       }),
       'custom/ui/package.json': JSON.stringify({ scripts: { unit: 'node tests.js' } }),
     });
@@ -1492,7 +1498,7 @@ describe('resolveTestPlan — root scripts that chain workspace runs (#9868)', (
         installs.push(directory);
       },
     });
-    expect(installs).toEqual([nodePath.join(root, 'custom/ui')]);
+    expect(installs).toEqual([nodePath.resolve(root, expected)]);
   });
 
   it('keeps every lane after the script changes directory', () => {
