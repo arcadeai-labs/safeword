@@ -1,12 +1,17 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { runProjectChecks } from '../../src/commands/project-checks.js';
 import * as plans from '../../src/test-plan/resolve.js';
-import { createTemporaryDirectory, initGitRepo, removeTemporaryDirectory } from '../helpers.js';
+import {
+  createTemporaryDirectory,
+  initGitRepo,
+  removeTemporaryDirectory,
+  writeTestFile,
+} from '../helpers.js';
 
 const cli = nodePath.resolve(import.meta.dirname, '../../dist/cli.js');
 describe('project evidence commands', () => {
@@ -42,6 +47,79 @@ describe('project evidence commands', () => {
         })),
       },
     });
+  });
+
+  it.each([
+    { scenario: 'no typecheck script', config: 'tsconfig.json' },
+    {
+      scenario: 'a passing root script that skips the referenced app',
+      config: 'tsconfig.app.json',
+    },
+  ])('rejects a broken TypeScript caller with $scenario', ({ config }) => {
+    initGitRepo(cwd);
+    vi.stubEnv('npm_config_offline', 'true');
+    const tsc = nodePath.join(cwd, 'node_modules/.bin/tsc');
+    mkdirSync(nodePath.dirname(tsc), { recursive: true });
+    symlinkSync(
+      realpathSync(nodePath.resolve(import.meta.dirname, '../../node_modules/.bin/tsc')),
+      tsc,
+    );
+    const writeJson = (file: string, value: object) => {
+      writeTestFile(cwd, file, JSON.stringify(value));
+    };
+    const scripts: Record<string, string> = { test: 'node --check smoke.js' };
+    if (config !== 'tsconfig.json') {
+      scripts.typecheck = 'tsc --noEmit';
+      writeJson('tsconfig.json', { files: [], references: [{ path: `./${config}` }] });
+    }
+    writeJson('package.json', { name: 'fixture', version: '1.0.0', scripts });
+    writeJson('package-lock.json', { lockfileVersion: 3, packages: {} });
+    writeTestFile(cwd, 'smoke.js', 'console.log(42);');
+    writeJson(config, {
+      compilerOptions: { strict: true, skipLibCheck: true, types: [], target: 'ES2022' },
+      include: ['app/*.ts'],
+    });
+    writeTestFile(cwd, 'app/api.ts', 'export function nameOf(): string { return "A"; }');
+    writeTestFile(
+      cwd,
+      'app/caller.ts',
+      'import { nameOf } from "./api"; export const n = nameOf().length;',
+    );
+    writeTestFile(cwd, '.gitignore', 'node_modules/\n');
+    execFileSync('git', ['add', '.'], { cwd });
+    execFileSync('git', ['commit', '-qm', 'base'], { cwd });
+
+    // The smoke test stays green. Only the unchanged caller reveals the regression.
+    const compile = () => spawnSync(tsc, ['--noEmit', '-p', config], { cwd, encoding: 'utf8' });
+    expect(compile().status).toBe(0);
+    writeTestFile(cwd, 'app/api.ts', 'export function nameOf(): string | null { return null; }');
+    const diagnostic = compile();
+    expect(diagnostic.status).toBeGreaterThan(0);
+    expect(diagnostic.stdout).toMatch(/caller\.ts.*error TS2531/);
+    if (scripts.typecheck) execFileSync(tsc, ['--noEmit'], { cwd });
+
+    const broken = invoke('verify');
+
+    writeTestFile(
+      cwd,
+      'app/caller.ts',
+      'import { nameOf } from "./api"; export const n = nameOf()?.length ?? 0;',
+    );
+    expect(compile().status).toBe(0);
+    const repaired = invoke('verify');
+    expect(repaired.status).toBe(0);
+
+    const check = (name: string, status: string) => expect.objectContaining({ name, status });
+    const control = JSON.parse(repaired.stdout);
+    expect(control.state).toBe('healthy');
+    expect.soft(control.data.checks).toContainEqual(check('typecheck', 'completed'));
+
+    const report = JSON.parse(broken.stdout);
+    expect(report.data.checks).toContainEqual(check('verify', 'completed'));
+    expect(report.data.checks).toContainEqual(check('typecheck', 'failed'));
+    expect(report.state).toBe('failed');
+    expect(broken.status).toBeGreaterThan(0);
+    expect(broken.stdout).toContain('caller.ts');
   });
 
   it.each(['verify', 'bdd'])(
