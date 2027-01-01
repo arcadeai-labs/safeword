@@ -1004,6 +1004,7 @@ function setupGuidanceFindings(
 
 interface SetupResultInput {
   readonly codexSelected: boolean;
+  readonly versionMismatch: boolean;
   readonly packageJsonCreated: boolean;
   readonly installation: DependencyInstallResult;
   readonly eslintPolicy: VendoredIgnoresPolicyResult;
@@ -1077,6 +1078,17 @@ function completedSetupChanged(...effectGroups: readonly Effect[][]): boolean {
   return effectGroups.some(effects => effects.length > 0);
 }
 
+function canSuggestCodexSetup(input: SetupResultInput, findings: readonly Finding[]): boolean {
+  // A deferred handoff preserves legacy protection but cannot claim successful enrollment.
+  return (
+    input.codexSelected &&
+    !input.versionMismatch &&
+    findings.every(
+      finding => finding.severity === 'info' && finding.code !== 'CODEX_PLUGIN_HANDOFF_DEFERRED',
+    )
+  );
+}
+
 function setupResult(input: SetupResultInput): CliResult {
   const {
     packageJsonCreated,
@@ -1108,29 +1120,25 @@ function setupResult(input: SetupResultInput): CliResult {
   const actionRequired = findings.some(
     finding => finding.severity !== 'info' && finding.code !== 'CODEX_PLUGIN_HANDOFF_DEFERRED',
   );
-  const handoffDeferred = findings.some(
-    finding => finding.code === 'CODEX_PLUGIN_HANDOFF_DEFERRED',
-  );
   // `.claude/settings.json` records enrollment but not the enrolled version, so
   // it can only prove "already converged" when this run changed nothing. A run
   // that rewrote delivered files may have moved the templates past the version
   // Claude installed, and `/reload-plugins` re-reads the old build — the
   // install command is what actually converges that case.
-  const claudePluginReloadEligible = claudeProjectPluginEnrolled && !changed;
+  const claudePluginReloadEligible =
+    claudeProjectPluginEnrolled && !changed && !input.versionMismatch;
   const resultFindings = [
     ...findings,
-    // Suppressed while a handoff is deferred: claiming enrollment succeeded
-    // would contradict the warning this run just emitted.
-    ...(!input.codexSelected || actionRequired || handoffDeferred
-      ? []
-      : [
+    ...(canSuggestCodexSetup(input, findings)
+      ? [
           {
             code: 'SETUP_CODEX_PLUGIN_HANDOFF',
             message:
               'Each developer runs safeword install in this project to set up their Codex profile.',
             severity: 'info' as const,
           },
-        ]),
+        ]
+      : []),
     ...(claudePluginReloadEligible
       ? [
           {
@@ -1468,7 +1476,14 @@ async function applySetup(cwd: string, input: ApplySetupInput): Promise<CliResul
     observeFileStage(cwd, JAVASCRIPT_PACKAGE_FILES, completedEffects, () => {
       applyPackageCompatibility(cwd, completedEffects, input.offline);
     });
+    const health = await checkHealth(cwd, {
+      skipPackageChecks: setupPackageChecksAreSkipped(input.offline),
+      skipPythonToolChecks: !configured && pythonSetup.tools.length > 0 && !pythonSetup.installed,
+      schema: setupSchema,
+    });
+    const versionMismatch = installedVersionMismatch(cwd, setupSchema);
     const applied = setupResult({
+      versionMismatch,
       codexSelected: input.codexSelected,
       packageJsonCreated,
       installation,
@@ -1482,15 +1497,7 @@ async function applySetup(cwd: string, input: ApplySetupInput): Promise<CliResul
       completedEffects,
       claudeProjectPluginEnrolled: projectClaudePluginEnrolled(cwd),
     });
-    const health = await checkHealth(cwd, {
-      skipPackageChecks: setupPackageChecksAreSkipped(input.offline),
-      skipPythonToolChecks: !configured && pythonSetup.tools.length > 0 && !pythonSetup.installed,
-      schema: setupSchema,
-    });
-    return verifiedSetupResult(applied, health, {
-      wasConfigured: configured,
-      versionMismatch: installedVersionMismatch(cwd, setupSchema),
-    });
+    return verifiedSetupResult(applied, health, { wasConfigured: configured, versionMismatch });
   } catch (setupError) {
     throw new SetupApplyError(setupError, completedEffects);
   }
@@ -1536,10 +1543,15 @@ function verifiedSetupResult(
         ],
       };
     }
+    const diagnostic = 'safeword doctor --verbose';
     return {
       ...applied,
       ok: false,
       state: 'failed',
+      // The original next step assumes setup succeeded and may install an unselected agent.
+      nextActions: versionMismatch
+        ? [{ command: diagnostic, mutates: false, requiresHuman: true }]
+        : applied.nextActions,
       findings: [
         ...applied.findings,
         ...health.advisories.map(message => ({
@@ -1561,7 +1573,7 @@ function verifiedSetupResult(
       recovery: [
         ...applied.recovery,
         {
-          command: 'safeword doctor --verbose',
+          command: diagnostic,
           description: 'Inspect the failed install postcondition before retrying.',
           requiresHuman: true,
         },

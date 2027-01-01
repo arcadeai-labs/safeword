@@ -13,6 +13,7 @@ import nodePath from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { renderHumanResult } from '../../src/cli-protocol/result.js';
 import { convergeSetup } from '../../src/lifecycle/project-install.js';
 import { SAFEWORD_SCHEMA } from '../../src/schema.js';
 import { VERSION } from '../../src/version.js';
@@ -127,6 +128,13 @@ describe('convergent setup', () => {
         code: 'SETUP_POSTCONDITION_FAILED',
         message: expect.stringContaining('.safeword/version'),
       }),
+    );
+    expect(result.nextActions).toEqual([
+      { command: 'safeword doctor --verbose', mutates: false, requiresHuman: true },
+    ]);
+    expect(renderHumanResult(result)).toContain('Next: safeword doctor --verbose');
+    expect(result.findings).not.toContainEqual(
+      expect.objectContaining({ code: 'SETUP_CODEX_PLUGIN_HANDOFF' }),
     );
     expect(result.effects.files).toContainEqual(
       expect.objectContaining({ target: '.safeword/enrolled' }),
