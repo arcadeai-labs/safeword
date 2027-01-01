@@ -83,6 +83,7 @@ import {
 } from '../reconcile.js';
 import type { SafewordSchema } from '../schema.js';
 import { PLANNING_CONTRACT_TEMPLATE_PATHS } from '../schema.js';
+import { PROJECT_VERSION_PATH } from '../utils/configured-paths.js';
 import { createProjectContext } from '../utils/context.js';
 import {
   type DependencyInstallResult,
@@ -996,6 +997,7 @@ function setupGuidanceFindings(
 
 interface SetupResultInput {
   readonly codexSelected: boolean;
+  readonly versionMismatch: boolean;
   readonly packageJsonCreated: boolean;
   readonly installation: DependencyInstallResult;
   readonly eslintPolicy: VendoredIgnoresPolicyResult;
@@ -1069,6 +1071,17 @@ function completedSetupChanged(...effectGroups: readonly Effect[][]): boolean {
   return effectGroups.some(effects => effects.length > 0);
 }
 
+function canSuggestCodexSetup(input: SetupResultInput, findings: readonly Finding[]): boolean {
+  // A deferred handoff preserves legacy protection but cannot claim successful enrollment.
+  return (
+    input.codexSelected &&
+    !input.versionMismatch &&
+    findings.every(
+      finding => finding.severity === 'info' && finding.code !== 'CODEX_PLUGIN_HANDOFF_DEFERRED',
+    )
+  );
+}
+
 function setupResult(input: SetupResultInput): CliResult {
   const {
     packageJsonCreated,
@@ -1100,29 +1113,25 @@ function setupResult(input: SetupResultInput): CliResult {
   const actionRequired = findings.some(
     finding => finding.severity !== 'info' && finding.code !== 'CODEX_PLUGIN_HANDOFF_DEFERRED',
   );
-  const handoffDeferred = findings.some(
-    finding => finding.code === 'CODEX_PLUGIN_HANDOFF_DEFERRED',
-  );
   // `.claude/settings.json` records enrollment but not the enrolled version, so
   // it can only prove "already converged" when this run changed nothing. A run
   // that rewrote delivered files may have moved the templates past the version
   // Claude installed, and `/reload-plugins` re-reads the old build — the
   // install command is what actually converges that case.
-  const claudePluginReloadEligible = claudeProjectPluginEnrolled && !changed;
+  const claudePluginReloadEligible =
+    claudeProjectPluginEnrolled && !changed && !input.versionMismatch;
   const resultFindings = [
     ...findings,
-    // Suppressed while a handoff is deferred: claiming enrollment succeeded
-    // would contradict the warning this run just emitted.
-    ...(!input.codexSelected || actionRequired || handoffDeferred
-      ? []
-      : [
+    ...(canSuggestCodexSetup(input, findings)
+      ? [
           {
             code: 'SETUP_CODEX_PLUGIN_HANDOFF',
             message:
               'Each developer runs safeword install in this project to set up their Codex profile.',
             severity: 'info' as const,
           },
-        ]),
+        ]
+      : []),
     ...(claudePluginReloadEligible
       ? [
           {
@@ -1459,7 +1468,14 @@ async function applySetup(cwd: string, input: ApplySetupInput): Promise<CliResul
     observeFileStage(cwd, JAVASCRIPT_PACKAGE_FILES, completedEffects, () => {
       applyPackageCompatibility(cwd, completedEffects, input.offline);
     });
+    const health = await checkHealth(cwd, {
+      skipPackageChecks: setupPackageChecksAreSkipped(input.offline),
+      skipPythonToolChecks: !configured && pythonSetup.tools.length > 0 && !pythonSetup.installed,
+      schema: setupSchema,
+    });
+    const versionMismatch = installedVersionMismatch(cwd, setupSchema);
     const applied = setupResult({
+      versionMismatch,
       codexSelected: input.codexSelected,
       packageJsonCreated,
       installation,
@@ -1473,21 +1489,23 @@ async function applySetup(cwd: string, input: ApplySetupInput): Promise<CliResul
       completedEffects,
       claudeProjectPluginEnrolled: projectClaudePluginEnrolled(cwd),
     });
-    const health = await checkHealth(cwd, {
-      skipPackageChecks: setupPackageChecksAreSkipped(input.offline),
-      skipPythonToolChecks: !configured && pythonSetup.tools.length > 0 && !pythonSetup.installed,
-      schema: setupSchema,
-    });
-    return verifiedSetupResult(applied, health, configured);
+    return verifiedSetupResult(applied, health, { wasConfigured: configured, versionMismatch });
   } catch (setupError) {
     throw new SetupApplyError(setupError, completedEffects);
   }
 }
 
+function installedVersionMismatch(cwd: string, schema: SafewordSchema): boolean {
+  // Plugin-only installs can omit the file. Where it is required, read it
+  // directly because health.projectVersion can fall back to package.json.
+  if (schema.ownedFiles[PROJECT_VERSION_PATH] === undefined) return false;
+  return readProjectVersionFile(nodePath.join(cwd, PROJECT_VERSION_PATH), false) !== VERSION;
+}
+
 function verifiedSetupResult(
   applied: CliResult,
   health: HealthStatus,
-  wasConfigured: boolean,
+  { wasConfigured, versionMismatch }: { wasConfigured: boolean; versionMismatch: boolean },
 ): CliResult {
   const healthProblems = [
     ...health.issues,
@@ -1495,8 +1513,11 @@ function verifiedSetupResult(
     ...health.missingPacks.map(pack => `Missing language pack: ${pack}`),
     ...health.missingPythonTools.map(tool => `Missing Python tool: ${tool}`),
   ];
+  if (versionMismatch && !health.issues.includes(`Missing: ${PROJECT_VERSION_PATH}`)) {
+    healthProblems.push(`Expected ${PROJECT_VERSION_PATH} to record installer version ${VERSION}.`);
+  }
   if (!health.configured || healthProblems.length > 0) {
-    if (wasConfigured && health.configured) {
+    if (wasConfigured && health.configured && !versionMismatch) {
       return {
         ...applied,
         findings: [
@@ -1514,10 +1535,15 @@ function verifiedSetupResult(
         ],
       };
     }
+    const diagnostic = 'safeword doctor --verbose';
     return {
       ...applied,
       ok: false,
       state: 'failed',
+      // The original next step assumes setup succeeded and may install an unselected agent.
+      nextActions: versionMismatch
+        ? [{ command: diagnostic, mutates: false, requiresHuman: true }]
+        : applied.nextActions,
       findings: [
         ...applied.findings,
         ...health.advisories.map(message => ({
@@ -1539,7 +1565,7 @@ function verifiedSetupResult(
       recovery: [
         ...applied.recovery,
         {
-          command: 'safeword doctor --verbose',
+          command: diagnostic,
           description: 'Inspect the failed install postcondition before retrying.',
           requiresHuman: true,
         },
