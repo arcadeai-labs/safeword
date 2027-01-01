@@ -15,12 +15,14 @@ import {
   awaitsIntakeApproval,
   getStateFilePath,
   featureSwitchHint,
+  forgetPausedFeature,
   stateStorageKey,
   LOC_LIMIT,
   LOC_REMINDER_STEP,
   LOC_THRESHOLD,
   projectMetaPaths,
   type QualityState,
+  readableStateFilePaths,
   readStoredSessionState,
   resolveQualityStateIdentity,
 } from './lib/quality-state.ts';
@@ -131,7 +133,6 @@ const stateFile = getStateFilePath(projectDirectory, resolveQualityStateIdentity
 
 // Load or create state
 function loadState(): QualityState {
-  // The stored view, so closing a paused ticket clears its binding.
   const existing = readStoredSessionState(projectDirectory, resolveQualityStateIdentity(input));
   if (existing) return existing;
   return {
@@ -183,6 +184,12 @@ function countLoc(): number {
   } catch {
     return 0;
   }
+}
+
+/** A closed or shelved feature is no longer paused, so reopening it restores its gates. */
+function forgetPause(ticketId: string): void {
+  const identity = resolveQualityStateIdentity(input);
+  if (identity) forgetPausedFeature(readableStateFilePaths(projectDirectory, identity), ticketId);
 }
 
 // --- Main ---
@@ -368,6 +375,7 @@ if (
         }
       }
       state.activeTicket = null;
+      if (ticketId !== undefined) forgetPause(ticketId);
     }
 
     // Per-phase review (enter-semantics, deduped). Fires on the first edit that
@@ -403,8 +411,9 @@ if (
     if (id !== undefined) {
       if (status === 'in_progress') {
         if (type !== 'epic') state.activeTicket = id;
-      } else if (status !== undefined && state.activeTicket === id) {
-        state.activeTicket = null;
+      } else if (status !== undefined) {
+        if (state.activeTicket === id) state.activeTicket = null;
+        forgetPause(id);
       }
     }
   }
