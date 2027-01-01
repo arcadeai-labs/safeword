@@ -2,10 +2,10 @@
 id: 3X4B3A
 slug: require-evidence-on-retry
 type: task
-phase: verify
-status: in_progress
+phase: done
+status: done
 created: 2027-01-01T05:59:07.429Z
-last_modified: 2027-01-01T06:17:25.000Z
+last_modified: 2027-01-01T08:47:00.000Z
 scope:
   - Enforce the existing session skill requirements on every Stop handled by stop-quality.ts.
 out_of_scope:
@@ -37,3 +37,4 @@ done_when:
 - 2027-01-01T06:17:25.000Z Before the fix, five of 38 tests failed because a retry did not block. Reproduced missing audit, foreign session, missing whole-ticket review and a feature closed alone or behind a passing task.
 - 2027-01-01T06:17:25.000Z Removed only the skill check's retry exemption. All 73 tests in seven suites passed. The unfinished-scenario fixture now records required skills with the installed helper. Parity and all five generated surfaces passed. Only the template digest and hook catalogue entry changed in generated data.
 - 2027-01-01T06:17:25.000Z Exercised the candidate Claude plugin offline. In both queue positions it rejected incomplete and foreign records, then cleared the ticket when the session had both records. Confirmed the no-session path still completes. Claude Opus approved all nine changed implementation files in review `ba4ad49c-ba5b-4fe4-9b70-9c921fbb573f`.
+- 2027-01-01 Full verification on `7e2b9661` passed with 12,501 tests, 479 scenarios and 45 proof checks after an unrelated reviewer fixture timed out on the first run. Lint and diff audit passed. Claude Opus approved the [verification record](verify.md) in review `4a6d6d5b-9757-45a3-9c3e-68f523181eac`.
