@@ -2,10 +2,10 @@
 id: 5K7SG1
 slug: isolate-opencode-review-test
 type: task
-phase: verify
-status: in_progress
+phase: done
+status: done
 created: 2026-12-31T16:48:54.402Z
-last_modified: 2026-12-31T16:48:54.402Z
+last_modified: 2027-01-01T01:23:34.000Z
 scope:
   - Isolate the generated OpenCode and Claude review workflow tests that share the Codex fixture.
 out_of_scope:
@@ -34,3 +34,4 @@ done_when:
 - 2026-12-31T16:48:54.402Z Started: Created ticket 5K7SG1
 - 2026-12-31 Reproduced offline. The original launcher appended the contributor's search path. OpenCode invoked the recording Claude executable twice, failing the new assertion even though the fixture Codex could still answer.
 - 2026-12-31 Limited the child to the fixture tools and a temporary home. Neither workflow reached a recording command. The original packet and runtime checks still pass.
+- 2027-01-01 Full verification and lint passed after merging the shared repair. Review `dee4c0af-02de-484e-87f2-981d4f573b69` approved [the results](verify.md). Both workflows use the same launcher. OpenCode exposed the original leak because its policy tries Claude first.
