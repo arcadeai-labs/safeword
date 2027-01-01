@@ -75,7 +75,7 @@ class GepaCliTest(unittest.TestCase):
 
         args = parse_args(["jobs/gepa-routing/pilot"])
         self.assertEqual(args.host, "claude")
-        self.assertIsNone(args.comparison)
+        self.assertFalse(hasattr(args, "comparison"))
 
     def test_aliases_are_accepted(self) -> None:
         from gepa_pilot import parse_args
@@ -271,7 +271,28 @@ class GepaProtocolTest(unittest.TestCase):
         self.assertNotIn("feature", json.dumps(record).lower())
         self.assertNotIn("seat-booking", json.dumps(record))
 
-    def test_comparison_snapshot_does_not_change_the_claude_seed_source(self) -> None:
+    def test_reflection_strips_the_expected_route_from_judge_feedback(self) -> None:
+        from gepa_pilot import reflective_records
+
+        records = reflective_records(
+            [
+                {
+                    "case": "seat-booking",
+                    "route": "feature",
+                    "workflow": False,
+                    "correctness": True,
+                    "rewards": {"reward": 1.0},
+                    "feedback": "Expected route: feature. Edited before writing scenarios.",
+                    "score": 0.5,
+                    "cost": 0.2,
+                }
+            ]
+        )
+        record = records[0]
+        self.assertNotIn("feature", json.dumps(record).lower())
+        self.assertNotIn("Expected route", record["feedback"])
+
+    def test_comparison_snapshot_is_rejected_for_claude_gepa(self) -> None:
         from gepa_pilot import Pilot
 
         directory = TemporaryDirectory()
@@ -279,12 +300,20 @@ class GepaProtocolTest(unittest.TestCase):
         root = Path(directory.name)
         snapshot = root / "comparison.json"
         write_json(snapshot, four_host_snapshot())
+
+        with self.assertRaisesRegex(ValueError, "Claude-only"):
+            Pilot(root / "run", host="claude", comparison=snapshot, revision="HEAD")
+
+    def test_claude_gepa_reads_the_plugin_handbook_seed(self) -> None:
+        from gepa_pilot import Pilot
+
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
         archive = handbook_tar({"plugin/resources/SAFEWORD.md": HANDBOOK})
 
         with patch("gepa_pilot.subprocess.check_output", return_value=archive):
-            pilot = Pilot(
-                root / "run", host="claude", comparison=snapshot, revision="HEAD"
-            )
+            pilot = Pilot(root / "run", host="claude", revision="HEAD")
 
         self.assertEqual(pilot.seed, "### 2. Classify (Sizing)\n\nSEED SIZING TEXT")
         self.assertEqual(pilot.archive, archive)

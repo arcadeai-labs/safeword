@@ -100,3 +100,6 @@ class HandbookProbeCommandTest(unittest.TestCase):
                     self.assertIn(effort, command)
                     self.assertIn(supervisor, command)
                     self.assertIn(snapshot["models"][host], command)
+                    if host == "antigravity":
+                        self.assertIn("run-agy.sh", command)
+                        self.assertIn("/root/intake-agy", command)

@@ -161,11 +161,11 @@ def probe_launch(
             ],
         )
     if host == "antigravity":
-        from intake.agy_auth import DEFAULT_AGY_AUTH
+        from intake.agy_auth import AGY_HOME, DEFAULT_AGY_AUTH, run_agy_script
 
         auth = Path(os.environ.get("SAFEWORD_EVAL_AGY_AUTH") or DEFAULT_AGY_AUTH)
         argv = [
-            "agy",
+            "/log/run-agy.sh",
             "--no-server",
             "--dangerously-skip-permissions",
             "--output-format",
@@ -179,7 +179,11 @@ def probe_launch(
         ]
         return (
             ["-v", f"{auth}:/login/agy-auth.tar:ro"],
-            "mkdir -p /root/intake-agy; tar -xf /login/agy-auth.tar -C /root/intake-agy; ",
+            (
+                f"mkdir -p {AGY_HOME}; tar -xf /login/agy-auth.tar -C {AGY_HOME}; "
+                f"printf '%s' {shlex.quote(run_agy_script(AGY_HOME))} > /log/run-agy.sh; "
+                "chmod 755 /log/run-agy.sh; "
+            ),
             [
                 "node",
                 "/log/supervise-antigravity.mjs",

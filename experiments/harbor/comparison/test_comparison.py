@@ -97,6 +97,7 @@ class ComparisonFixtureTest(unittest.TestCase):
         self.assertIn("ARG AGY_VERSION=1.6.4", docker)
         self.assertIn("ARG GROK_VERSION=2.0.25", docker)
         self.assertIn("@openai/codex@", docker)
+        self.assertLess(docker.index("FROM "), docker.index("ARG CLAUDE_VERSION"))
         self.assertTrue((destination / "instruction.md").is_file())
         self.assertTrue((destination / "tests/test.sh").is_file())
 
@@ -120,6 +121,7 @@ class ComparisonFixtureTest(unittest.TestCase):
         self.assertIn("ARG GROK_VERSION", docker)
         self.assertIn("@anthropic-ai/claude-code@", docker)
         self.assertIn("@openai/codex@", docker)
+        self.assertLess(docker.index("FROM "), docker.index("ARG CLAUDE_VERSION"))
 
 
 class ComparisonLaunchTest(unittest.TestCase):
@@ -236,6 +238,32 @@ class ComparisonAgentArmTest(unittest.TestCase):
     def test_claude_on_off_uses_the_cheap_author_default(self) -> None:
         agent = self.agent("claude", "baseline")
         self.assertEqual(agent.expected, "claude-haiku-5-5")
+
+
+class ComparisonRouteTest(unittest.IsolatedAsyncioTestCase):
+    async def test_baseline_final_message_without_a_ticket_ends_the_run(self) -> None:
+        from comparison.agent import ComparisonHostAgent
+
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        write_json(root / "comparison.json", four_host_snapshot())
+        env = {
+            "ASSESS_HOST": "claude",
+            "INTAKE_RUN": str(root),
+            "ASSESS_RELAY": str(root / "relay"),
+            "CLAUDE_CODE_OAUTH_TOKEN": "test",
+            "SAFEWORD_EVAL_ARM": "baseline",
+        }
+        with patch.dict(os.environ, env):
+            agent = ComparisonHostAgent(logs_dir=root)
+        relay = root / "relay"
+        relay.mkdir()
+
+        action = await agent.route(relay, 1, "Fixed the lint error.")
+
+        self.assertEqual(action, ("finish", None))
+        self.assertEqual((relay / "01-request.md").read_text(), "Fixed the lint error.")
 
 
 class ComparisonBaselineSetupTest(unittest.IsolatedAsyncioTestCase):

@@ -8,7 +8,7 @@ import shlex
 from pathlib import Path
 from typing import Any
 
-from delivery.agent import DeliveryAgent
+from delivery.agent import REPLY, DeliveryAgent, answer
 from harbor.environments.base import BaseEnvironment
 from intake.agent import (
     AGY_HOME,
@@ -39,6 +39,15 @@ class ComparisonHostAgent(DeliveryAgent):
             raise ValueError(f"Unknown comparison arm: {arm}")
         self.arm = arm
         self.expected = coding_model(self.snapshot, self.host)
+
+    async def route(
+        self, directory: Path, step: int, message: str
+    ) -> tuple[str, str | None]:
+        (directory / f"{step:02d}-request.md").write_text(message)
+        reply = answer(message)
+        if reply != REPLY or message.rstrip().endswith("?"):
+            return "reply", reply
+        return "finish", None
 
     async def setup(self, environment: BaseEnvironment) -> None:
         if self.arm == "checkout":

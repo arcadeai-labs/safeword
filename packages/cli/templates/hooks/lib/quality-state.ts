@@ -309,7 +309,13 @@ export function readSessionState(
   for (const filePath of readableStateFilePaths(projectDirectory, sessionId)) {
     try {
       const state = JSON.parse(readFileSync(filePath, 'utf8')) as QualityState;
-      if (state.activeTicket && isFeatureSessionPaused(filePath, state.activeTicket)) {
+      const ticket = state.activeTicket;
+      if (
+        ticket &&
+        readableStateFilePaths(projectDirectory, sessionId).some(path =>
+          isFeatureSessionPaused(path, ticket),
+        )
+      ) {
         return { ...state, activeTicket: null };
       }
       return state;
@@ -378,8 +384,9 @@ export function writeQualityState(
         typeof storedTicket === 'string' &&
         storedTicket.length > 0 &&
         (persisted.activeTicket === null || persisted.activeTicket === undefined) &&
-        (isFeatureSessionPaused(stateFile, storedTicket) ||
-          isFeatureSessionPaused(sourceFile, storedTicket))
+        readableStateFilePaths(projectDirectory, sessionId).some(path =>
+          isFeatureSessionPaused(path, storedTicket),
+        )
       ) {
         persisted.activeTicket = storedTicket;
       }

@@ -72,7 +72,17 @@ def host_cli_install() -> str:
 
 def inject_host_clis(text: str) -> str:
     if "ARG CLAUDE_VERSION" not in text:
-        text = HOST_CLI_ARGS + text
+        lines = text.splitlines(keepends=True)
+        inserted = False
+        rebuilt: list[str] = []
+        for line in lines:
+            rebuilt.append(line)
+            if not inserted and line.startswith("FROM "):
+                rebuilt.append(HOST_CLI_ARGS)
+                inserted = True
+        if not inserted:
+            raise ValueError("Comparison task Dockerfile has no FROM stage")
+        text = "".join(rebuilt)
     install = host_cli_install()
     if CLAUDE_INSTALL in text:
         return text.replace(CLAUDE_INSTALL, install.rstrip(), 1)

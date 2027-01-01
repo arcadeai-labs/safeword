@@ -21,7 +21,7 @@ HARBOR = Path(__file__).resolve().parents[1]
 if str(HARBOR) not in sys.path:
     sys.path.insert(0, str(HARBOR))
 
-from comparison.run import coding_model, prepare_comparison  # noqa: E402
+from comparison.run import coding_model  # noqa: E402
 from intake.run import (  # noqa: E402
     HOST_CHOICES,
     ComparisonSnapshot,
@@ -78,7 +78,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("output", type=Path)
     parser.add_argument("--max-metric-calls", type=int, default=12)
     parser.add_argument("--host", choices=HOST_CHOICES, default="claude")
-    parser.add_argument("--comparison", type=Path)
     parser.add_argument("--revision", default=REVISION)
     return parser.parse_args(argv)
 
@@ -105,7 +104,9 @@ def reflective_records(rollouts: list[Rollout]) -> list[dict[str, object]]:
                 "rewards": row["rewards"],
             },
             "outputs": {"score": row["score"]},
-            "feedback": row["feedback"],
+            "feedback": re.sub(
+                r"(?i)expected route:\s*\S+\.?\s*", "", row["feedback"]
+            ).strip(),
             "constraint": ANTI_OVERFIT,
         }
         for row in rollouts
@@ -328,7 +329,8 @@ class Pilot:
         self.root = run_dir
         self.root.mkdir(parents=True, exist_ok=True)
         self.host = normalize_host(host)
-        self.comparison = comparison.resolve() if comparison else None
+        if comparison is not None:
+            raise ValueError("GEPA workflow routing stays Claude-only")
         self.revision = revision
         require_claude_gepa(self.host)
         self.archive = subprocess.check_output(
@@ -500,27 +502,6 @@ class Pilot:
         )
         return trial_path
 
-    def _host_trial(
-        self, candidate: str, case: str, directory: Path, budget: float
-    ) -> Path:
-        assert self.comparison is not None
-        run_dir = directory / "run"
-        if not run_dir.exists():
-            prepare_comparison(
-                run_dir,
-                self.comparison,
-                self.revision,
-                str(self.fixture_path(case)),
-            )
-        packed = directory / "bundle.tar"
-        pack_host_bundle(run_dir / "bundle.tar", packed, self.host, candidate, None)
-        shutil.copyfile(packed, run_dir / "bundle.tar")
-        lane = run_dir / "trials" / case / self.host
-        if not any(lane.glob("harbor/*/result.json")):
-            launch_rollout(run_dir, self.host, case, budget, self.snapshot)
-        (trial_path,) = lane.glob("harbor/*/result.json")
-        return trial_path
-
     def _trace_files(self, trial: Path) -> list[Path]:
         agent = trial / "agent"
         matches = sorted(agent.glob(f"*-{self.host}.jsonl"))
@@ -567,7 +548,6 @@ def main() -> None:
     pilot = Pilot(
         args.output.resolve(),
         host=args.host,
-        comparison=args.comparison,
         revision=args.revision,
     )
     train = split_cases("train")
