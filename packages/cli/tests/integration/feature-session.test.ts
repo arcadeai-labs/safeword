@@ -119,7 +119,7 @@ it.each([
   expect(existsSync(formerMarker)).toBe(false);
 });
 
-it('keeps the paused feature binding after quality hooks persist session state', () => {
+it('resumes a paused feature after quality hooks persist session state', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'feature-session-pause-'));
   roots.push(root);
   expect(spawnSync('git', ['init', '--quiet'], { cwd: root }).status).toBe(0);
@@ -171,11 +171,6 @@ it('keeps the paused feature binding after quality hooks persist session state',
     );
     expect(result.status, result.stderr || result.stdout).toBe(0);
   };
-  const state = () =>
-    JSON.parse(readFileSync(path.join(root, '.project', 'quality-state-author.json'), 'utf8')) as {
-      activeTicket: string | null;
-    };
-
   switchWork('pause');
   const postTool = spawnSync(
     'bun',
@@ -196,7 +191,6 @@ it('keeps the paused feature binding after quality hooks persist session state',
     },
   );
   expect(postTool.status, postTool.stderr).toBe(0);
-  expect(state().activeTicket).toBe('FTR123');
 
   const prompt = spawnSync(
     'bun',
@@ -209,7 +203,6 @@ it('keeps the paused feature binding after quality hooks persist session state',
     },
   );
   expect(prompt.status, prompt.stderr).toBe(0);
-  expect(state().activeTicket).toBe('FTR123');
 
   switchWork('resume');
   const gate = spawnSync(
@@ -275,4 +268,174 @@ it.each([
   const current = runtime === 'grok' ? `grok-${session}` : session;
   const stored = readFileSync(path.join(project, `quality-state-${current}.json`), 'utf8');
   expect((JSON.parse(stored) as { activeTicket: string | null }).activeTicket).toBeNull();
+});
+
+type Detour = readonly [id: string, status: string, type: 'feature' | 'task'];
+
+/** One conversation driven through the real hooks and CLI, already working on FTR123. */
+function conversation() {
+  const root = mkdtempSync(path.join(tmpdir(), 'feature-session-detour-'));
+  roots.push(root);
+  const git = (...args: string[]) =>
+    spawnSync('git', ['-c', 'user.email=dev@example.com', '-c', 'user.name=dev', ...args], {
+      cwd: root,
+    });
+  expect(git('init', '--quiet').status).toBe(0);
+  expect(git('commit', '--quiet', '--allow-empty', '--no-gpg-sign', '-m', 'init').status).toBe(0);
+  mkdirSync(path.join(root, '.safeword'));
+  writeFileSync(path.join(root, '.safeword/enrolled'), '');
+  const hook = (name: string, payload: object) => {
+    const result = spawnSync(
+      'bun',
+      [path.resolve(import.meta.dirname, '../../templates/hooks', name)],
+      {
+        cwd: root,
+        env: { ...process.env, CLAUDE_PROJECT_DIR: root, SAFEWORD_AGENT_RUNTIME: 'claude' },
+        encoding: 'utf8',
+        input: JSON.stringify({ session_id: 'author', cwd: root, ...payload }),
+      },
+    );
+    expect(result.status, result.stderr).toBe(0);
+    return result.stdout;
+  };
+  const save = (id: string, status: string, type: 'feature' | 'task') => {
+    const file = path.join(root, '.project/tickets', `${id}-work`, 'ticket.md');
+    mkdirSync(path.dirname(file), { recursive: true });
+    const content = `---\nid: ${id}\nstatus: ${status}\ntype: ${type}\nphase: intake\n---\n`;
+    writeFileSync(file, content);
+    hook('post-tool-quality.ts', { tool_name: 'Write', tool_input: { file_path: file, content } });
+  };
+  const ticket = (action: string, id: string) =>
+    spawnSync(
+      'bun',
+      [
+        path.resolve(import.meta.dirname, '../../dist/cli.js'),
+        'ticket',
+        action,
+        id,
+        'author',
+        '--json',
+      ],
+      { cwd: root, encoding: 'utf8' },
+    ).status;
+  const gate = () =>
+    hook('pre-tool-quality.ts', {
+      tool_name: 'Write',
+      tool_input: { file_path: path.join(root, 'application.py'), content: 'fixed typo' },
+    });
+  const prompt = () => hook('prompt-questions.ts', { prompt: 'continue' });
+  save('FTR123', 'in_progress', 'feature');
+  return { gate, prompt, save, ticket };
+}
+
+const detours: [string, Detour[]][] = [
+  ['starting another ticket', [['OTH456', 'in_progress', 'task']]],
+  ['closing another ticket', [['OTH456', 'done', 'task']]],
+  ['shelving another ticket', [['OTH456', 'backlog', 'task']]],
+  [
+    'starting and closing another ticket',
+    [
+      ['OTH456', 'in_progress', 'task'],
+      ['OTH456', 'done', 'task'],
+    ],
+  ],
+];
+
+it.each(detours)('resumes a paused feature after %s', (_, steps) => {
+  const { gate, save, ticket } = conversation();
+  expect(ticket('pause', 'FTR123')).toBe(0);
+  for (const step of steps) save(...step);
+  expect(gate()).not.toContain('FTR123');
+
+  expect(ticket('resume', 'FTR123')).toBe(0);
+  expect(gate()).toContain('FTR123');
+});
+
+it('resumes two paused features by name', () => {
+  const { gate, save, ticket } = conversation();
+  expect(ticket('pause', 'FTR123')).toBe(0);
+  save('FTR789', 'in_progress', 'feature');
+  expect(ticket('pause', 'FTR789')).toBe(0);
+
+  expect(ticket('resume', 'FTR123')).toBe(0);
+  expect(gate()).toContain('FTR123');
+  expect(ticket('resume', 'FTR789')).toBe(0);
+  expect(gate()).toContain('FTR789');
+});
+
+it.each(['done', 'backlog', 'blocked', 'cancelled'])(
+  'gates a feature reopened after moving to %s while paused',
+  status => {
+    const { gate, save, ticket } = conversation();
+    expect(ticket('pause', 'FTR123')).toBe(0);
+    save('FTR123', status, 'feature');
+    save('FTR123', 'in_progress', 'feature');
+    expect(gate()).toContain('FTR123');
+  },
+);
+
+it('keeps a feature paused while its own ticket is edited', () => {
+  const { gate, save, ticket } = conversation();
+  expect(ticket('pause', 'FTR123')).toBe(0);
+  save('FTR123', 'in_progress', 'feature');
+  expect(gate()).not.toContain('FTR123');
+});
+
+it('refuses to resume a feature this conversation never paused', () => {
+  const { save, ticket } = conversation();
+  save('OTH456', 'in_progress', 'task');
+  expect(ticket('resume', 'FTR123')).not.toBe(0);
+});
+
+it('reminds the agent about a paused feature until it is resumed', () => {
+  const { prompt, save, ticket } = conversation();
+  const reminder = 'safeword ticket resume FTR123 author';
+  expect(prompt()).not.toContain(reminder);
+  expect(ticket('pause', 'FTR123')).toBe(0);
+  save('OTH456', 'in_progress', 'task');
+  expect(prompt()).toContain(reminder);
+  expect(prompt()).not.toContain(reminder);
+
+  expect(ticket('resume', 'FTR123')).toBe(0);
+  expect(prompt()).not.toContain(reminder);
+});
+
+it('resumes after a detour when Claude state and its pause note use different keys', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'feature-session-scoped-'));
+  roots.push(root);
+  const project = path.join(root, '.project');
+  mkdirSync(path.join(project, 'tickets/FTR123-delivery'), { recursive: true });
+  mkdirSync(path.join(root, '.safeword'));
+  writeFileSync(path.join(root, '.safeword/enrolled'), '');
+  writeFileSync(
+    path.join(project, 'tickets/FTR123-delivery/ticket.md'),
+    '---\nid: FTR123\nstatus: in_progress\ntype: feature\nphase: intake\n---\n',
+  );
+  const scopedState = path.join(project, 'quality-state-claude-author.json');
+  writeFileSync(scopedState, '{"activeTicket":"TSK456","locSinceCommit":7}');
+  const rawNote = path.join(project, 'quality-state.pause-author.json');
+  writeFileSync(rawNote, '["FTR123","FTR789"]');
+
+  const result = spawnSync(
+    'bun',
+    [
+      path.resolve(import.meta.dirname, '../../dist/cli.js'),
+      'ticket',
+      'resume',
+      'FTR123',
+      'author',
+      '--cwd',
+      root,
+      '--json',
+    ],
+    { cwd: root, encoding: 'utf8' },
+  );
+
+  expect(result.status, result.stderr || result.stdout).toBe(0);
+  expect(JSON.parse(readFileSync(scopedState, 'utf8'))).toEqual({
+    activeTicket: 'FTR123',
+    locSinceCommit: 7,
+  });
+  expect(JSON.parse(readFileSync(rawNote, 'utf8'))).toEqual(['FTR789']);
+  expect(existsSync(path.join(project, 'quality-state-author.json'))).toBe(false);
 });

@@ -14,12 +14,14 @@ import { getQualityMessage } from './lib/quality.ts';
 import {
   awaitsIntakeApproval,
   featureSwitchHint,
+  forgetPausedFeature,
   stateStorageKey,
   LOC_LIMIT,
   LOC_REMINDER_STEP,
   LOC_THRESHOLD,
   projectMetaPaths,
   type QualityState,
+  readableStateFilePaths,
   readStoredSessionState,
   resolveActiveStateFilePath,
   resolveQualityStateIdentity,
@@ -139,7 +141,6 @@ const stateIdentity = resolveQualityStateIdentity(input);
 
 // Load or create state
 function loadState(): QualityState {
-  // The stored view, so closing a paused ticket clears its binding.
   const existing = readStoredSessionState(projectDirectory, stateIdentity);
   if (existing) return existing;
   return {
@@ -258,6 +259,12 @@ function countLoc(): number {
   } catch {
     return 0;
   }
+}
+
+/** Only in-progress work can be paused, so leaving that status means its gates return on reopening. */
+function endPauseUnlessInProgress(ticketId?: string, status?: string): void {
+  if (!stateIdentity || !ticketId || !status || status === 'in_progress') return;
+  forgetPausedFeature(readableStateFilePaths(projectDirectory, stateIdentity), ticketId);
 }
 
 // --- Main ---
@@ -428,6 +435,7 @@ if (
 
     // Auto-clear binding when ticket reaches done or backlog
     const ticketStatus = frontmatterField(content, 'status');
+    endPauseUnlessInProgress(ticketId, ticketStatus);
     if (
       ticketStatus !== undefined &&
       ticketStatus !== 'done' &&
@@ -507,6 +515,7 @@ if (
         state.activeTicket = null;
         mutations.activeTicketMutated = true;
       }
+      endPauseUnlessInProgress(id, status);
     }
   }
 }

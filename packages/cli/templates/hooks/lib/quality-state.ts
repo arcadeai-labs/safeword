@@ -10,6 +10,7 @@ import {
   readFileSync,
   realpathSync,
   renameSync,
+  rmSync,
   statSync,
   unlinkSync,
   writeFileSync,
@@ -233,8 +234,10 @@ export function sessionStatePathForKey(projectDirectory: string, key: string): s
   return nodePath.join(resolveNamespaceRoot(projectDirectory), `quality-state-${key}.json`);
 }
 
-// A separate, ignored record lets observers update quality state without
-// overwriting an explicit pause. The ticket ID limits it to that binding.
+/**
+ * The pause note: the only record of which features a conversation paused. It is
+ * separate from the state file, so other tickets can take over `activeTicket`.
+ */
 export function featurePausePath(stateFile: string): string {
   return nodePath.join(
     nodePath.dirname(stateFile),
@@ -242,17 +245,31 @@ export function featurePausePath(stateFile: string): string {
   );
 }
 
-export function isFeatureSessionPaused(stateFile: string, ticket: string): boolean {
-  try {
-    return readFileSync(featurePausePath(stateFile), 'utf8') === JSON.stringify(ticket);
-  } catch {
-    return false;
-  }
+/** Features paused in this conversation. Earlier releases stored a single ticket ID. */
+export function pausedFeatures(stateFiles: readonly string[]): string[] {
+  const paused = stateFiles.flatMap(stateFile => {
+    try {
+      return [JSON.parse(readFileSync(featurePausePath(stateFile), 'utf8'))].flat() as unknown[];
+    } catch {
+      return [];
+    }
+  });
+  return [...new Set(paused.filter(ticket => typeof ticket === 'string'))];
 }
 
-/** State can move to a new session key while its pause marker stays under the old one. */
-function isPausedAtAnyPath(stateFiles: readonly string[], ticket: string): boolean {
-  return stateFiles.some(stateFile => isFeatureSessionPaused(stateFile, ticket));
+/** Remove a feature from the pause notes that name it, returning the notes that changed. */
+export function forgetPausedFeature(stateFiles: readonly string[], ticket: string): string[] {
+  const notes: string[] = [];
+  for (const stateFile of stateFiles) {
+    const paused = pausedFeatures([stateFile]);
+    if (!paused.includes(ticket)) continue;
+    const note = featurePausePath(stateFile);
+    const remaining = paused.filter(other => other !== ticket);
+    if (remaining.length === 0) rmSync(note, { force: true });
+    else writeFileSync(note, JSON.stringify(remaining));
+    notes.push(note);
+  }
+  return notes;
 }
 
 function isRunIdentity(value: string | RunIdentity | undefined): value is RunIdentity {
@@ -418,7 +435,7 @@ function formerCursorStateFilePath(projectDirectory: string, conversationId: str
   );
 }
 
-function readableStateFilePaths(
+export function readableStateFilePaths(
   projectDirectory: string,
   sessionId: string | RunIdentity,
 ): string[] {
@@ -435,8 +452,7 @@ export function resolveActiveStateFilePath(
 
 /**
  * The stored per-session state, including a paused feature binding, or `null` when
- * it is absent or unreadable/unparseable. Only writers that must be able to clear a
- * paused binding need this view; everything else uses `readSessionState`.
+ * it is absent or unreadable/unparseable. Gates and reminders use `readSessionState`.
  */
 export function readStoredSessionState(
   projectDirectory: string,
@@ -479,54 +495,43 @@ function writeJsonAtomically(filePath: string, value: unknown): void {
   }
 }
 
-function migrateConsolidatedPauseMarker(
-  candidate: string,
-  activeTarget: string,
-  currentTicket: string | undefined,
-  activePausedForCurrent: boolean,
-): boolean {
-  const candidatePausePath = featurePausePath(candidate);
-  if (!existsSync(candidatePausePath)) return activePausedForCurrent;
-  const activePausePath = featurePausePath(activeTarget);
-  const candidatePausesCurrent =
-    currentTicket !== undefined && isFeatureSessionPaused(candidate, currentTicket);
-  try {
-    if ((!activePausedForCurrent && candidatePausesCurrent) || !existsSync(activePausePath)) {
-      renameSync(candidatePausePath, activePausePath);
-      return activePausedForCurrent || candidatePausesCurrent;
-    }
-    unlinkSync(candidatePausePath);
-  } catch {
-    // Best-effort pause-marker migration across consolidated Claude session paths.
-  }
-  return activePausedForCurrent;
+/** Combine pause notes before a duplicate state file goes, so no paused feature is lost. */
+function mergePauseNotes(candidates: readonly string[], activeTarget: string): void {
+  const duplicates = candidates
+    .filter(candidate => candidate !== activeTarget)
+    .map(candidate => featurePausePath(candidate))
+    .filter(note => existsSync(note));
+  if (duplicates.length === 0) return;
+  const paused = pausedFeatures([activeTarget, ...candidates]);
+  if (paused.length > 0) writeJsonAtomically(featurePausePath(activeTarget), paused);
+  for (const note of duplicates) rmSync(note, { force: true });
 }
 
 function consolidateClaudeSessionSiblings(
   candidates: readonly string[],
   activeTarget: string,
-  state: Partial<QualityState>,
 ): void {
-  const currentTicket =
-    typeof state.activeTicket === 'string' && state.activeTicket !== ''
-      ? state.activeTicket
-      : undefined;
-  let activePausedForCurrent =
-    currentTicket !== undefined && isFeatureSessionPaused(activeTarget, currentTicket);
-  for (const candidate of candidates) {
-    if (candidate === activeTarget) continue;
-    activePausedForCurrent = migrateConsolidatedPauseMarker(
-      candidate,
-      activeTarget,
-      currentTicket,
-      activePausedForCurrent,
-    );
-    try {
-      unlinkSync(candidate);
-    } catch {
-      // Stale or corrupt duplicate was already absent.
-    }
+  try {
+    mergePauseNotes(candidates, activeTarget);
+  } catch {
+    // Keep the duplicates: readers still check every candidate's pause note.
+    return;
   }
+  for (const candidate of candidates) {
+    if (candidate !== activeTarget) rmSync(candidate, { force: true });
+  }
+}
+
+/**
+ * Run `action` under the lock every writer of this state file takes. Throws when the lock
+ * stays busy, so an explicit command never reports a switch that did not happen.
+ */
+export function withSessionStateLock<T>(stateFile: string, action: () => T): T {
+  const outcome = withExclusivePathLock(lockableCanonicalTarget(stateFile), true, () => ({
+    value: action(),
+  }));
+  if (!outcome) throw new Error(`Session state is busy: ${stateFile}. Run the command again.`);
+  return outcome.value;
 }
 
 function commitSessionState(
@@ -564,7 +569,7 @@ function commitSessionState(
         writeJsonAtomically(activeTarget, state);
         // A former Cursor-keyed file stays readable; only Claude duplicates merge.
         if (writeTarget === undefined) {
-          consolidateClaudeSessionSiblings(candidates, activeTarget, state);
+          consolidateClaudeSessionSiblings(candidates, activeTarget);
         }
         return true;
       }) === true
@@ -593,10 +598,8 @@ export function readSessionState(
 ): QualityState | null {
   const state = readStoredSessionState(projectDirectory, sessionId);
   if (!sessionId || !state?.activeTicket) return state;
-  const filePaths = readableStateFilePaths(projectDirectory, sessionId);
-  return isPausedAtAnyPath(filePaths, state.activeTicket)
-    ? { ...state, activeTicket: null }
-    : state;
+  const paused = pausedFeatures(readableStateFilePaths(projectDirectory, sessionId));
+  return paused.includes(state.activeTicket) ? { ...state, activeTicket: null } : state;
 }
 
 /**

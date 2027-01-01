@@ -25,6 +25,7 @@ import {
   ESCALATION_THRESHOLD,
   featurePausePath,
   getCounterFilePath,
+  pausedFeatures,
   readCounters,
   readSessionState,
   recordFailure,
@@ -736,7 +737,8 @@ describe('gate-bounce local retro capture (recordFailure)', () => {
     expect(readSessionState(projectDirectory, 'paused-s3')?.activeTicket).toBeNull();
     recordFailure(projectDirectory, 'paused-s3', 'loc-exceeded');
     expect(existsSync(pausedLegacyPath)).toBe(false);
-    expect(existsSync(featurePausePath(pausedScopedPath))).toBe(true);
+    expect(existsSync(featurePausePath(pausedLegacyPath))).toBe(false);
+    expect(pausedFeatures([pausedScopedPath])).toEqual(['STALE0', 'NEW2']);
     expect(readSessionState(projectDirectory, 'paused-s3')?.activeTicket).toBeNull();
   });
 });

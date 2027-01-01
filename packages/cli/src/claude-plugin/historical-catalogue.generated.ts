@@ -70,7 +70,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/post-tool-lint.ts':
         'a1779513108c3f0dc6296bb765752507c65f3ff9c29af35e1e28878ace079f06',
       '.safeword/hooks/post-tool-quality.ts':
-        'c5f64db804b5837ee76c9a6b84993e26fcb703a84b2ade6a34163d0a319f29f9',
+        'd022701ab773dd68de2113cc04f34e3596c24ad35ae50bdf4fef17bbcc33c887',
       '.safeword/hooks/post-tool-skill-nudge.ts':
         'f4d019b562b3de9256ff1a7e206e38650a6d13297d1908e61a8868792756c872',
       '.safeword/hooks/pre-tool-git-bare-fix.sh':
@@ -78,7 +78,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/pre-tool-quality.ts':
         'a3f6056f94a9c358869697adf715e9af4d6761940a1f19c6f44e818129c24ef3',
       '.safeword/hooks/prompt-questions.ts':
-        '051e9b2653d71a013c7f821fce07bd089c2bf36f8afa0113ca41bccb6e5c12cc',
+        'a3f88301c6fbc9f8bdd6d19d2cf6e7085211b188e6c9eecf09f4de2f3125d20d',
       '.safeword/hooks/prompt-retro-nudge.ts':
         'ce9e935842e5e580f77c6c548e08f12719d9331ded07b7a644cba708427cfcab',
       '.safeword/hooks/scenario-handoff.ts':

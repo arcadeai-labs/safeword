@@ -15,8 +15,12 @@ import { READINESS_POINTER, shouldSurfaceReadiness } from './lib/readiness-point
 import type { BddPhase } from './lib/quality.ts';
 import {
   type FailureEntry,
+  pausedFeatures,
   type QualityState,
+  readableStateFilePaths,
   readSessionState,
+  safeSessionOperand,
+  stateStorageKey,
   updateSessionState,
 } from './lib/quality-state.ts';
 import { resolveSessionProjectDirectory } from './lib/project-directory.ts';
@@ -144,6 +148,18 @@ if (loadedState) {
       }
     } else {
       reminderLines.push('- No active ticket. Classify (patch/task/feature/epic) before starting.');
+    }
+
+    // Nothing else shows that a paused feature's gates are off, so name it until it is resumed.
+    const session = stateStorageKey(input.session_id);
+    for (const ticket of pausedFeatures(
+      readableStateFilePaths(projectDirectory, input.session_id ?? ''),
+    )) {
+      const info = getTicketInfo(projectDirectory, ticket);
+      if (info.status !== 'in_progress' || ![ticket, session].every(safeSessionOperand)) continue;
+      reminderLines.push(
+        `- Paused feature: ${info.slug ? `${info.slug} (${ticket})` : ticket}. Before returning to it, run safeword ticket resume ${ticket} ${session}.`,
+      );
     }
 
     derivationSucceeded = true;
