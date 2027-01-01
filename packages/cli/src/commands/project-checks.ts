@@ -4,7 +4,11 @@ import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
 import { verificationTree } from '../../templates/hooks/lib/test-runner.js';
-import { recordTypecheck, typecheckScope } from '../../templates/hooks/lib/typecheck-evidence.js';
+import {
+  invalidateTypecheck,
+  recordTypecheckPass,
+  typecheckScope,
+} from '../../templates/hooks/lib/typecheck-evidence.js';
 import { type CliResult, createResult, type Finding } from '../cli-protocol/result.js';
 import { renderShellPlan } from '../test-plan/render.js';
 import { type PlanKind, resolveTestPlan } from '../test-plan/resolve.js';
@@ -62,8 +66,7 @@ function runPlan(
 function runTypecheck(cwd: string): Check {
   const scope = typecheckScope(cwd);
   if (!scope) return runPlan(cwd, 'typecheck');
-  // Invalidate an earlier pass before a failed or interrupted rerun can leave it behind.
-  recordTypecheck(scope);
+  invalidateTypecheck(scope);
   const tree = verificationTree(cwd);
   if (!tree)
     throw new Error('Could not snapshot the TypeScript changes. Check Git status and retry.');
@@ -80,7 +83,7 @@ function runTypecheck(cwd: string): Check {
   if (exitCode === 0) {
     if (verificationTree(cwd) !== tree)
       throw new Error('Files changed during typechecking. Run verification again.');
-    recordTypecheck(scope, { cwd, tree, declarations });
+    recordTypecheckPass(scope, { cwd, tree, declarations });
   }
   return {
     name: 'typecheck',

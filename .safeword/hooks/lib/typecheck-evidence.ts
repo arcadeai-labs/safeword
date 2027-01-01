@@ -104,18 +104,19 @@ function declarationsMatch(cwd: string, declarations: DeclarationProof[]): boole
   return true;
 }
 
-// Worktree-local proof for closure. Verification itself always runs afresh.
-export function recordTypecheck(
+// Clear the previous pass before a failed or interrupted run can leave it behind.
+export function invalidateTypecheck(scope: TypecheckScope): void {
+  atomicWriteFile(scope.record, JSON.stringify({ files: scope.files }));
+}
+
+export function recordTypecheckPass(
   scope: TypecheckScope,
-  pass?: { cwd: string; tree: string; declarations: DeclarationProof[] },
+  { cwd, tree, declarations }: { cwd: string; tree: string; declarations: DeclarationProof[] },
 ): void {
-  if (pass && !declarationsMatch(pass.cwd, pass.declarations)) {
+  if (!declarationsMatch(cwd, declarations)) {
     throw new Error('TypeScript declarations changed during verification. Run verification again.');
   }
-  atomicWriteFile(
-    scope.record,
-    JSON.stringify({ files: scope.files, tree: pass?.tree, declarations: pass?.declarations }),
-  );
+  atomicWriteFile(scope.record, JSON.stringify({ files: scope.files, tree, declarations }));
 }
 
 export function typecheckEvidenceError(cwd: string, tree?: string): string | undefined {
