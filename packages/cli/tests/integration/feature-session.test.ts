@@ -192,3 +192,66 @@ it('keeps the paused feature binding after quality hooks persist session state',
     'intake',
   );
 });
+
+it('resumes a Grok session that was paused under the historical Cursor marker', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'feature-session-grok-resume-'));
+  roots.push(root);
+  expect(spawnSync('git', ['init', '--quiet'], { cwd: root }).status).toBe(0);
+  const ticket = path.join(root, '.project/tickets/FTR123-delivery');
+  mkdirSync(ticket, { recursive: true });
+  mkdirSync(path.join(root, '.safeword'));
+  writeFileSync(path.join(root, '.safeword/enrolled'), '');
+  writeFileSync(
+    path.join(ticket, 'ticket.md'),
+    '---\nid: FTR123\nstatus: in_progress\ntype: feature\nphase: intake\n---\n',
+  );
+  writeFileSync(
+    path.join(root, '.project', 'quality-state-cursor-same-session.json'),
+    JSON.stringify({ activeTicket: 'FTR123' }),
+  );
+  writeFileSync(
+    path.join(root, '.project', 'quality-state.pause-cursor-same-session.json'),
+    JSON.stringify('FTR123'),
+  );
+  writeFileSync(
+    path.join(root, '.project', 'quality-state-grok-same-session.json'),
+    JSON.stringify({ activeTicket: 'FTR123' }),
+  );
+
+  const resume = spawnSync(
+    'bun',
+    [
+      path.resolve(import.meta.dirname, '../../dist/cli.js'),
+      'ticket',
+      'resume',
+      'FTR123',
+      'grok-same-session',
+      '--cwd',
+      root,
+      '--json',
+    ],
+    { cwd: root, encoding: 'utf8' },
+  );
+  expect(resume.status, resume.stderr || resume.stdout).toBe(0);
+
+  const gate = spawnSync(
+    'bun',
+    [path.resolve(import.meta.dirname, '../../templates/hooks/pre-tool-quality.ts')],
+    {
+      cwd: root,
+      env: { ...process.env, CLAUDE_PROJECT_DIR: root, SAFEWORD_AGENT_RUNTIME: 'grok' },
+      encoding: 'utf8',
+      input: JSON.stringify({
+        session_id: 'same-session',
+        conversation_id: 'same-session',
+        cwd: root,
+        tool_name: 'Write',
+        tool_input: { file_path: path.join(root, 'application.py'), content: 'fixed typo' },
+      }),
+    },
+  );
+  expect(gate.status, gate.stderr).toBe(0);
+  expect(JSON.parse(gate.stdout || '{}').hookSpecificOutput?.permissionDecisionReason).toContain(
+    'intake',
+  );
+});

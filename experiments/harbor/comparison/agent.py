@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 from pathlib import Path
 from typing import Any
 
-from delivery.agent import REPLY, DeliveryAgent, answer
+from delivery.agent import MAX_REPLIES, REPLY, DeliveryAgent, answer
 from harbor.environments.base import BaseEnvironment
 from intake.agent import (
     AGY_HOME,
@@ -25,6 +26,9 @@ from intake.grok_auth import DEFAULT_GROK_AUTH, GROK_HOME
 from .run import ARMS, coding_model
 
 Q = shlex.quote
+APPROVAL_REQUEST = re.compile(
+    r"(?i)(?:\?|\b(?:approv(?:e|es|ed|al)|confirm(?:s|ed|ation)?|proceed|permission)\b)"
+)
 
 
 class ComparisonHostAgent(DeliveryAgent):
@@ -44,8 +48,10 @@ class ComparisonHostAgent(DeliveryAgent):
         self, directory: Path, step: int, message: str
     ) -> tuple[str, str | None]:
         (directory / f"{step:02d}-request.md").write_text(message)
+        if step > MAX_REPLIES:
+            return "finish", None
         reply = answer(message)
-        if reply != REPLY or message.rstrip().endswith("?"):
+        if reply != REPLY or APPROVAL_REQUEST.search(message):
             return "reply", reply
         return "finish", None
 

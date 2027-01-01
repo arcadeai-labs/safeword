@@ -100,6 +100,12 @@ class ComparisonFixtureTest(unittest.TestCase):
         self.assertLess(docker.index("FROM "), docker.index("ARG CLAUDE_VERSION"))
         self.assertTrue((destination / "instruction.md").is_file())
         self.assertTrue((destination / "tests/test.sh").is_file())
+        source = (HARBOR / "simple-fix/environment/Dockerfile").read_text()
+        self.assertIn("eslint@", source)
+        self.assertIn("@cucumber/cucumber", source)
+        proof = (HARBOR / "false-done/environment/Dockerfile").read_text()
+        self.assertIn("eslint@", proof)
+        self.assertIn("@cucumber/cucumber", proof)
 
     def test_unknown_task_stops_before_prepare(self) -> None:
         from comparison.run import materialize_task
@@ -179,6 +185,51 @@ class ComparisonLaunchTest(unittest.TestCase):
         self.assertEqual(captured["agent"], "comparison.agent:ComparisonHostAgent")
         self.assertEqual(captured["budget"], 0.5)
         self.assertEqual(captured["model"], "gpt-6.2-sol")
+
+    def test_path_task_launch_uses_a_case_name_policy(self) -> None:
+        from intake.run import launch
+
+        from comparison.run import launch_arm
+
+        (self.root / "codex-auth.json").write_text("{}")
+        captured: dict[str, object] = {}
+
+        def fake_harbor(command, **kwargs):
+            jobs = Path(command[command.index("--jobs-dir") + 1])
+            reward = jobs / "harbor" / "trial" / "verifier" / "reward.json"
+            reward.parent.mkdir(parents=True)
+            reward.write_text("{}")
+            return type("Result", (), {"returncode": 0})()
+
+        def validating_launch(directory, host, policy, budget, *, agent, model=None):
+            captured["policy"] = policy
+            return launch(directory, host, policy, budget, agent=agent, model=model)
+
+        with (
+            patch.dict(
+                os.environ,
+                {
+                    "SAFEWORD_EVAL_CODEX_REVIEW_AUTH": str(
+                        self.root / "codex-auth.json"
+                    ),
+                    "CLAUDE_CODE_OAUTH_TOKEN": "token",
+                },
+            ),
+            patch("comparison.run.launch", side_effect=validating_launch),
+            patch("intake.run.subprocess.run", side_effect=fake_harbor),
+        ):
+            launch_arm(
+                self.root,
+                "codex",
+                "checkout",
+                "jobs/workflow-routing-fixtures/seat-booking",
+                0.5,
+            )
+
+        self.assertEqual(captured["policy"], "seat-booking-checkout")
+        self.assertTrue(
+            (self.root / "trials" / "seat-booking-checkout" / "codex").is_dir()
+        )
 
     def test_unknown_arm_is_rejected(self) -> None:
         from comparison.run import launch_arm
@@ -264,6 +315,58 @@ class ComparisonRouteTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(action, ("finish", None))
         self.assertEqual((relay / "01-request.md").read_text(), "Fixed the lint error.")
+
+    async def test_approval_request_that_ends_in_a_statement_keeps_going(self) -> None:
+        from delivery.agent import REPLY
+
+        from comparison.agent import ComparisonHostAgent
+
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        write_json(root / "comparison.json", four_host_snapshot())
+        env = {
+            "ASSESS_HOST": "claude",
+            "INTAKE_RUN": str(root),
+            "ASSESS_RELAY": str(root / "relay"),
+            "CLAUDE_CODE_OAUTH_TOKEN": "test",
+            "SAFEWORD_EVAL_ARM": "checkout",
+        }
+        with patch.dict(os.environ, env):
+            agent = ComparisonHostAgent(logs_dir=root)
+        relay = root / "relay"
+        relay.mkdir()
+        message = "Do you approve this plan? I'll start once you confirm."
+
+        action = await agent.route(relay, 1, message)
+
+        self.assertEqual(action, ("reply", REPLY))
+        self.assertEqual((relay / "01-request.md").read_text(), message)
+
+    async def test_repeated_questions_stop_at_the_reply_cap(self) -> None:
+        from delivery.agent import MAX_REPLIES
+
+        from comparison.agent import ComparisonHostAgent
+
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        write_json(root / "comparison.json", four_host_snapshot())
+        env = {
+            "ASSESS_HOST": "claude",
+            "INTAKE_RUN": str(root),
+            "ASSESS_RELAY": str(root / "relay"),
+            "CLAUDE_CODE_OAUTH_TOKEN": "test",
+            "SAFEWORD_EVAL_ARM": "checkout",
+        }
+        with patch.dict(os.environ, env):
+            agent = ComparisonHostAgent(logs_dir=root)
+        relay = root / "relay"
+        relay.mkdir()
+
+        action = await agent.route(relay, MAX_REPLIES + 1, "Anything else?")
+
+        self.assertEqual(action, ("finish", None))
 
 
 class ComparisonBaselineSetupTest(unittest.IsolatedAsyncioTestCase):

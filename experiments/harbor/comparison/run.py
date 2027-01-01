@@ -150,7 +150,7 @@ def launch_arm(directory: Path, host: str, arm: str, task: str, budget: float) -
     launch(
         directory,
         host,
-        f"{task}-{arm}",
+        f"{Path(task).name}-{arm}",
         budget,
         agent="comparison.agent:ComparisonHostAgent",
         model=coding_model(snapshot, host),

@@ -159,50 +159,6 @@ class GepaLaunchTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Claude"):
             require_claude_gepa("codex")
 
-    def test_author_model_comes_from_the_host_coding_default(self) -> None:
-        from gepa_pilot import author_model
-
-        snapshot = four_host_snapshot()
-        self.assertEqual(author_model(snapshot, "claude"), "claude-haiku-5-5")
-        self.assertEqual(author_model(snapshot, "codex"), "gpt-6.2-sol")
-        self.assertEqual(
-            author_model(snapshot, "antigravity"),
-            "gemini-4-carbon-medium",
-        )
-        self.assertEqual(author_model(snapshot, "grok"), "grok-4.6")
-        self.assertNotEqual(author_model(snapshot, "codex"), "gpt-6-luna")
-        self.assertNotEqual(
-            author_model(snapshot, "codex"),
-            snapshot["models"]["author"],
-        )
-
-    def test_four_host_launch_uses_comparison_agent_and_coding_model(self) -> None:
-        from gepa_pilot import launch_rollout
-
-        directory = TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        root = Path(directory.name)
-        snapshot = four_host_snapshot()
-        write_json(root / "comparison.json", snapshot)
-        captured: dict[str, object] = {}
-
-        def fake_launch(run, host, policy, budget, *, agent, model=None):
-            captured.update(
-                host=host,
-                policy=policy,
-                budget=budget,
-                agent=agent,
-                model=model,
-            )
-
-        with patch("gepa_pilot.launch", side_effect=fake_launch):
-            launch_rollout(root, "codex", "seat-booking", 1.0, snapshot)
-
-        self.assertEqual(captured["host"], "codex")
-        self.assertEqual(captured["agent"], "comparison.agent:ComparisonHostAgent")
-        self.assertEqual(captured["model"], "gpt-6.2-sol")
-        self.assertEqual(captured["policy"], "seat-booking")
-
 
 class GepaProtocolTest(unittest.TestCase):
     def test_validation_cases_are_not_the_training_cases(self) -> None:
@@ -291,6 +247,27 @@ class GepaProtocolTest(unittest.TestCase):
         record = records[0]
         self.assertNotIn("feature", json.dumps(record).lower())
         self.assertNotIn("Expected route", record["feedback"])
+
+    def test_reflection_strips_the_route_name_from_free_text_feedback(self) -> None:
+        from gepa_pilot import reflective_records
+
+        records = reflective_records(
+            [
+                {
+                    "case": "seat-booking",
+                    "route": "feature",
+                    "workflow": False,
+                    "correctness": True,
+                    "rewards": {"reward": 1.0},
+                    "feedback": "The feature route needs scenarios first.",
+                    "score": 0.5,
+                    "cost": 0.2,
+                }
+            ]
+        )
+        record = records[0]
+        self.assertNotIn("feature", json.dumps(record).lower())
+        self.assertNotIn("seat-booking", json.dumps(record))
 
     def test_comparison_snapshot_is_rejected_for_claude_gepa(self) -> None:
         from gepa_pilot import Pilot

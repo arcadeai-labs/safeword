@@ -21,13 +21,7 @@ HARBOR = Path(__file__).resolve().parents[1]
 if str(HARBOR) not in sys.path:
     sys.path.insert(0, str(HARBOR))
 
-from comparison.run import coding_model  # noqa: E402
-from intake.run import (  # noqa: E402
-    HOST_CHOICES,
-    ComparisonSnapshot,
-    launch,
-    normalize_host,
-)
+from intake.run import HOST_CHOICES, normalize_host
 
 REVISION = "HEAD"
 HANDBOOKS = {
@@ -95,6 +89,13 @@ def split_cases(split: str) -> list[str]:
     return [case for case, (name, *_) in CASES.items() if name == split]
 
 
+def sanitized_feedback(feedback: str, route: str) -> str:
+    text = re.sub(r"(?i)expected route:\s*\S+\.?\s*", "", feedback)
+    if route:
+        text = re.sub(rf"(?i)\b{re.escape(route)}\b", "requested", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def reflective_records(rollouts: list[Rollout]) -> list[dict[str, object]]:
     return [
         {
@@ -104,9 +105,7 @@ def reflective_records(rollouts: list[Rollout]) -> list[dict[str, object]]:
                 "rewards": row["rewards"],
             },
             "outputs": {"score": row["score"]},
-            "feedback": re.sub(
-                r"(?i)expected route:\s*\S+\.?\s*", "", row["feedback"]
-            ).strip(),
+            "feedback": sanitized_feedback(row["feedback"], row["route"]),
             "constraint": ANTI_OVERFIT,
         }
         for row in rollouts
@@ -121,10 +120,6 @@ def keep_candidate(baseline: list[Rollout], candidate: list[Rollout]) -> bool:
     return (
         candidate_workflow > baseline_workflow and candidate_hidden >= baseline_hidden
     )
-
-
-def author_model(snapshot: ComparisonSnapshot, host: str) -> str:
-    return coding_model(snapshot, host)
 
 
 def split_handbook(handbook: str) -> tuple[str, str, str]:
@@ -192,25 +187,6 @@ def pack_host_bundle(
                     target.addfile(
                         item, archive.extractfile(item) if item.isfile() else None
                     )
-
-
-def launch_rollout(
-    directory: Path,
-    host: str,
-    case: str,
-    budget: float,
-    snapshot: ComparisonSnapshot,
-) -> None:
-    host = normalize_host(host)
-    os.environ["SAFEWORD_EVAL_ARM"] = "checkout"
-    launch(
-        directory,
-        host,
-        case,
-        budget,
-        agent="comparison.agent:ComparisonHostAgent",
-        model=author_model(snapshot, host),
-    )
 
 
 def host_trace(trial: Path, host: str) -> Path:

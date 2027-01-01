@@ -68,6 +68,10 @@ class HandbookProbeCommandTest(unittest.TestCase):
             root = Path(directory)
             comparison = root / "comparison.json"
             comparison.write_text(json.dumps(snapshot))
+            agy_auth = root / "agy-auth.tar"
+            grok_auth = root / "grok-auth.json"
+            agy_auth.write_text("agy")
+            grok_auth.write_text("grok")
             for host in HOSTS:
                 with self.subTest(host=host):
                     captured: list[list[str]] = []
@@ -88,7 +92,14 @@ class HandbookProbeCommandTest(unittest.TestCase):
                         image="handbook-probe:test",
                     )
                     with (
-                        patch.dict(os.environ, {"CLAUDE_CODE_OAUTH_TOKEN": "token"}),
+                        patch.dict(
+                            os.environ,
+                            {
+                                "CLAUDE_CODE_OAUTH_TOKEN": "token",
+                                "SAFEWORD_EVAL_AGY_AUTH": str(agy_auth),
+                                "SAFEWORD_EVAL_GROK_AUTH": str(grok_auth),
+                            },
+                        ),
                         patch("handbook.probes.subprocess.run", side_effect=fake_run),
                     ):
                         run(args, "base", "HEAD", host, "design")
@@ -103,3 +114,51 @@ class HandbookProbeCommandTest(unittest.TestCase):
                     if host == "antigravity":
                         self.assertIn("run-agy.sh", command)
                         self.assertIn("/root/intake-agy", command)
+
+    def test_probe_auth_paths_expand_home_and_require_the_file(self) -> None:
+        from handbook.probes import probe_launch
+
+        with TemporaryDirectory() as directory:
+            home = Path(directory)
+            agy = home / "agy-auth.tar"
+            grok = home / "grok-auth.json"
+            agy.write_text("agy")
+            grok.write_text("grok")
+            with patch.dict(
+                os.environ,
+                {
+                    "HOME": str(home),
+                    "SAFEWORD_EVAL_AGY_AUTH": "~/agy-auth.tar",
+                    "SAFEWORD_EVAL_GROK_AUTH": "~/grok-auth.json",
+                },
+            ):
+                agy_mounts, _, _ = probe_launch(
+                    "antigravity", "gemini-4-carbon-medium", "medium", "Go"
+                )
+                grok_mounts, _, _ = probe_launch("grok", "grok-4.6", "medium", "Go")
+            self.assertIn(f"{agy.resolve()}:/login/agy-auth.tar:ro", agy_mounts)
+            self.assertIn(f"{grok.resolve()}:/login/grok-auth.json:ro", grok_mounts)
+
+            with (
+                patch.dict(
+                    os.environ,
+                    {
+                        "HOME": str(home),
+                        "SAFEWORD_EVAL_AGY_AUTH": "~/missing-agy.tar",
+                        "SAFEWORD_EVAL_GROK_AUTH": "~/missing-grok.json",
+                    },
+                ),
+                self.assertRaises(FileNotFoundError),
+            ):
+                probe_launch("antigravity", "gemini-4-carbon-medium", "medium", "Go")
+            with (
+                patch.dict(
+                    os.environ,
+                    {
+                        "HOME": str(home),
+                        "SAFEWORD_EVAL_GROK_AUTH": "~/missing-grok.json",
+                    },
+                ),
+                self.assertRaises(FileNotFoundError),
+            ):
+                probe_launch("grok", "grok-4.6", "medium", "Go")

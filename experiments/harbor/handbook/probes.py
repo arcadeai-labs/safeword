@@ -163,7 +163,14 @@ def probe_launch(
     if host == "antigravity":
         from intake.agy_auth import AGY_HOME, DEFAULT_AGY_AUTH, run_agy_script
 
-        auth = Path(os.environ.get("SAFEWORD_EVAL_AGY_AUTH") or DEFAULT_AGY_AUTH)
+        auth = Path(
+            os.environ.get("SAFEWORD_EVAL_AGY_AUTH") or DEFAULT_AGY_AUTH
+        ).expanduser()
+        if not auth.is_file():
+            raise FileNotFoundError(
+                f"Missing Antigravity auth archive at {auth}; run 'uv run --locked python -m intake.agy_auth login' once or set SAFEWORD_EVAL_AGY_AUTH"
+            )
+        auth = auth.resolve(strict=True)
         argv = [
             "/log/run-agy.sh",
             "--no-server",
@@ -197,7 +204,14 @@ def probe_launch(
     if host == "grok":
         from intake.grok_auth import DEFAULT_GROK_AUTH
 
-        auth = Path(os.environ.get("SAFEWORD_EVAL_GROK_AUTH") or DEFAULT_GROK_AUTH)
+        auth = Path(
+            os.environ.get("SAFEWORD_EVAL_GROK_AUTH") or DEFAULT_GROK_AUTH
+        ).expanduser()
+        if not auth.is_file():
+            raise FileNotFoundError(
+                f"Missing Grok auth file at {auth}; run 'uv run --locked python -m intake.grok_auth login' once or set SAFEWORD_EVAL_GROK_AUTH"
+            )
+        auth = auth.resolve(strict=True)
         argv = [
             "grok",
             "--no-auto-update",

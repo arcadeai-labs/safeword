@@ -14,6 +14,13 @@ import type { CommandInvocation } from '../cli-protocol/handler.js';
 import { type CliResult, createResult, invalidOperand } from '../cli-protocol/result.js';
 import { writeDurableFile } from '../codex-plugin/durable-write.js';
 
+function compatibleSessionKeys(session: string): string[] {
+  if (session.startsWith('grok-')) {
+    return [session, `cursor-${session.slice('grok-'.length)}`];
+  }
+  return [session];
+}
+
 function boundFeature(project: string, stateFile: string, ticket: string): boolean {
   if (!hasSafewordProjectMarker(project)) return false;
   try {
@@ -22,6 +29,19 @@ function boundFeature(project: string, stateFile: string, ticket: string): boole
   } catch {
     return false;
   }
+}
+
+function applyPauseChange(
+  action: 'pause' | 'resume',
+  ticket: string,
+  marker: string,
+  markers: string[],
+): void {
+  if (action === 'pause') {
+    writeDurableFile(marker, JSON.stringify(ticket), { mode: 0o600 });
+    return;
+  }
+  for (const pauseMarker of markers) rmSync(pauseMarker, { force: true });
 }
 
 export function switchFeatureSession(
@@ -37,21 +57,21 @@ export function switchFeatureSession(
     );
   }
   const project = resolveProjectDirectory({ launchDirectory: invocation.cwd, cwd: invocation.cwd });
-  const stateFile = sessionStatePathForKey(project, session);
-  if (!boundFeature(project, stateFile, ticket)) {
+  const stateFiles = compatibleSessionKeys(session).map(key =>
+    sessionStatePathForKey(project, key),
+  );
+  if (stateFiles.every(file => !boundFeature(project, file, ticket))) {
     return invalidOperand(
       command,
       'This conversation is not bound to that feature in this checkout.',
     );
   }
-  const marker = featurePausePath(stateFile);
-  const paused = isFeatureSessionPaused(stateFile, ticket);
+  const markers = stateFiles.map(file => featurePausePath(file));
+  const marker = featurePausePath(sessionStatePathForKey(project, session));
+  const paused = stateFiles.some(file => isFeatureSessionPaused(file, ticket));
   const changed = paused !== (action === 'pause');
   const markerOperation = action === 'pause' ? 'write' : 'remove';
-  if (changed) {
-    if (action === 'pause') writeDurableFile(marker, JSON.stringify(ticket), { mode: 0o600 });
-    else rmSync(marker, { force: true });
-  }
+  if (changed) applyPauseChange(action, ticket, marker, markers);
   return createResult({
     state: changed ? 'changed' : 'healthy',
     changed,
