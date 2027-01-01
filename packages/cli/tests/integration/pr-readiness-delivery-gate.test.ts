@@ -15,6 +15,8 @@ import {
   writeTestFile,
 } from '../helpers.js';
 
+// Hooks key shared /tmp files by conversation, so keep the ID per process.
+const CURSOR_CONVERSATION_ID = `cursor-test-${process.pid}`;
 const REPO_ROOT = nodePath.resolve(import.meta.dirname, '../../../..');
 const PRE_TOOL_QUALITY = nodePath.join(
   REPO_ROOT,
@@ -137,7 +139,7 @@ function verifiedReceipt(directory: string) {
 const SESSION_STATE_FILES = [
   'quality-state-claude-test.json',
   'quality-state-codex-codex-test.json',
-  'quality-state-grok-cursor-test.json',
+  `quality-state-grok-${CURSOR_CONVERSATION_ID}.json`,
 ];
 
 function clearSessionBindings(directory: string): void {
@@ -191,7 +193,7 @@ function runHostShellHook(
   const input =
     host === 'Cursor'
       ? {
-          conversation_id: 'cursor-test',
+          conversation_id: CURSOR_CONVERSATION_ID,
           workspace_roots: [directory],
           command,
         }
@@ -234,7 +236,7 @@ function runHostPostTool(
   const input =
     host === 'Cursor'
       ? {
-          conversation_id: 'cursor-test',
+          conversation_id: CURSOR_CONVERSATION_ID,
           workspace_roots: [directory],
           tool_name: 'Write',
           tool_input: { file_path: filePath },
@@ -255,7 +257,7 @@ function runHostPostTool(
   const stateFile = {
     'Claude Code': 'quality-state-claude-test.json',
     'OpenAI Codex': 'quality-state-codex-codex-test.json',
-    Cursor: 'quality-state-grok-cursor-test.json',
+    Cursor: `quality-state-grok-${CURSOR_CONVERSATION_ID}.json`,
   }[host];
   return JSON.parse(readFileSync(nodePath.join(directory, '.project', stateFile), 'utf8')) as {
     activeTicket?: string | null;
@@ -657,21 +659,21 @@ const ADAPTER_SESSIONS = {
   Cursor: {
     observeEdit: (session: WorktreeSession, filePath: string) =>
       runAdapterFromLaunch(CURSOR_POST_TOOL_QUALITY, session.launchDirectory, {
-        conversation_id: 'cursor-test',
+        conversation_id: CURSOR_CONVERSATION_ID,
         workspace_roots: [session.launchDirectory],
         tool_name: 'Write',
         tool_input: { file_path: filePath },
       }),
     shell: (session: WorktreeSession, command: string) =>
       runAdapterFromLaunch(CURSOR_BEFORE_SHELL, session.launchDirectory, {
-        conversation_id: 'cursor-test',
+        conversation_id: CURSOR_CONVERSATION_ID,
         workspace_roots: [session.launchDirectory],
         cwd: session.worktreeDirectory,
         command,
       }),
     observeShell: (session: WorktreeSession, command: string) =>
       runAdapterFromLaunch(CURSOR_POST_TOOL_QUALITY, session.launchDirectory, {
-        conversation_id: 'cursor-test',
+        conversation_id: CURSOR_CONVERSATION_ID,
         workspace_roots: [session.launchDirectory],
         tool_name: 'Shell',
         tool_input: { command },
