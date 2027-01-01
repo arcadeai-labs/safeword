@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import subprocess
@@ -226,24 +227,20 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
         )
         self.assertIn("evidence unavailable", caught.exception.__notes__[0])
 
-    async def test_setup_error_removes_the_grok_login(self) -> None:
-        agent = Mock(
-            spec=IntakeAgent,
-            host="grok",
-            expected="fixture",
-            checked=AsyncMock(side_effect=[None, RuntimeError("setup failed"), None]),
-            record=AsyncMock(),
-        )
-        env = AsyncMock()
-        with self.assertRaisesRegex(RuntimeError, "setup failed"):
-            await IntakeAgent.setup(agent, env)
-        self.assertTrue(
-            any(
-                "/root/intake-grok" in call.args[1]
-                for call in agent.checked.await_args_list
-                if len(call.args) > 1
-            )
-        )
+    async def test_setup_failure_or_cancellation_removes_the_grok_login(self) -> None:
+        for failure in (RuntimeError("setup failed"), asyncio.CancelledError()):
+            with self.subTest(failure=type(failure).__name__):
+                agent = Mock(
+                    spec=IntakeAgent,
+                    host="grok",
+                    expected="fixture",
+                    checked=AsyncMock(side_effect=[None, failure, None]),
+                    record=AsyncMock(),
+                )
+                with self.assertRaises(type(failure)):
+                    await IntakeAgent.setup(agent, AsyncMock())
+                self.assertIn("/root/intake-grok", agent.checked.await_args.args[1])
+                self.assertIn("rm -rf", agent.checked.await_args.args[1])
 
     async def test_later_setup_failures_remove_every_login(self) -> None:
         from delivery.agent import DeliveryAgent

@@ -304,8 +304,9 @@ class IntakeAgent(BaseAgent):
             details["reviewer_model"] = self.snapshot["models"][provider]
             details["status"] = "ready"
             await self.record(env, "setup-evidence.json", details)
-        except Exception as error:
-            details.update(status="setup_failure", reason=str(error))
+        except BaseException as error:
+            # Harbor cancels setup at its timeout, and the logins must still go.
+            details.update(status="setup_failure", reason=str(error) or repr(error))
             for operation in (
                 lambda: self.checked(env, WIPE_LOGINS),
                 lambda: self.record(env, "setup-evidence.json", details),
