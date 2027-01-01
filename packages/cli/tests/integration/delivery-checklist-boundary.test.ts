@@ -350,7 +350,7 @@ describe('Delivery Checklist installed command boundary', () => {
     expect(git(root, 'status', '--porcelain')).toBe('');
   });
 
-  it('keeps report approval across a committed refresh of the same successful checks', async () => {
+  it.each([false, true])('keeps report approval on refresh (ticket: %s)', async includeTicket => {
     const { root, planPath, invoke } = await fixture(planWithApplicableItems(4));
     const folder = nodePath.dirname(planPath);
     const ticket = nodePath.join(folder, 'ticket.md');
@@ -398,6 +398,7 @@ describe('Delivery Checklist installed command boundary', () => {
       nodePath.relative(root, report),
       '--context',
       nodePath.relative(root, planPath),
+      ...(includeTicket ? [nodePath.relative(root, ticket)] : []),
       nodePath.relative(root, nodePath.join(folder, 'spec.md')),
     );
     expect(approval.output.data.status).toBe('approved');

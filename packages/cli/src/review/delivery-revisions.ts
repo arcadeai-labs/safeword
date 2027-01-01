@@ -125,23 +125,28 @@ function closedReport(
   return { folder, plan, ticket: metadata.id };
 }
 
-// A report can cite the checklist it was audited against. Reuse only that version of
-// this one context file. The review fingerprint still binds the report and all other inputs.
-function auditedChecklist(
+function passedAuditHead(log: string, ticket: string): string | undefined {
+  const audit = latestAudit(log.split(/\r?\n/u), ticket)?.scope;
+  if (audit?.verdict !== 'pass' || !/^(?:[\da-f]{40}|[\da-f]{64})$/u.test(audit.head)) return;
+  return audit.head;
+}
+
+// Compare only the records reviewed alongside the report. The report itself stays exact.
+function* auditedReportContext(
   root: string,
   context: ReadonlySet<string>,
   targets: ReadonlySet<string>,
-): ReadonlyMap<string, string> | undefined {
+) {
   const report = closedReport(root, context, targets);
   if (!report) return;
   const { folder, plan, ticket } = report;
   const ledger = paths.join(resolveNamespaceRoot(root), SKILL_INVOCATIONS_LOG);
   const log = readFileSync(ledger, 'utf8');
-  const audit = latestAudit(log.split(/\r?\n/u), ticket)?.scope;
-  if (audit?.verdict !== 'pass' || !/^(?:[\da-f]{40}|[\da-f]{64})$/u.test(audit.head)) return;
-  gitText(root, ['merge-base', '--is-ancestor', audit.head, 'HEAD']);
+  const head = passedAuditHead(log, ticket);
+  if (!head) return;
+  gitText(root, ['merge-base', '--is-ancestor', head, 'HEAD']);
   const originals = new Map<string, string>();
-  if (closurePreimages({ root, folder, head: 'HEAD' }, audit.head, originals)) return;
+  if (closurePreimages({ root, folder, head: 'HEAD' }, head, originals)) return;
   const original = originals.get(plan);
   if (!original) return;
   const executionPlanPath = paths.resolve(root, plan);
@@ -161,7 +166,15 @@ function auditedChecklist(
     });
     return subject.ok && subject.current;
   });
-  return fresh ? new Map([[plan, original]]) : undefined;
+  if (!fresh) return;
+  const checklist = new Map([[plan, original]]);
+  yield checklist;
+
+  // Closure can advance both records. Use the ticket from this same audit,
+  // never a combination of records from different points in history.
+  const file = `${folder}/ticket.md`;
+  const prior = originals.get(file);
+  if (prior && context.has(file)) yield new Map([...checklist, [file, prior]]);
 }
 
 // closurePreimages already compared the plan outside progress cells. Its broader
@@ -200,14 +213,12 @@ function refreshedRevisions(
   return revisions.size > 0 ? revisions : undefined;
 }
 
-// Only one context file can advance. Never substitute the report itself.
 export function* closedTicketContext(
   root: string,
   context: ReadonlySet<string>,
   targets: ReadonlySet<string>,
 ) {
-  const checklist = auditedChecklist(root, context, targets);
-  if (checklist) yield checklist;
+  yield* auditedReportContext(root, context, targets);
 
   const ticketsIn = (files: ReadonlySet<string>) =>
     [...files].filter(path => isTicketFile(root, path, 'ticket.md'));
