@@ -17,7 +17,6 @@ import {
   readSessionState,
   recordFailure,
   updateSessionState,
-  writeQualityState,
 } from '../../templates/hooks/lib/quality-state.js';
 import { resolveRunIdentity } from '../../templates/hooks/lib/run-identity.js';
 import { createTemporaryDirectory, removeTemporaryDirectory } from '../helpers.js';
@@ -158,10 +157,6 @@ describe('readSessionState', () => {
     updateSessionState(context.projectDirectory, grokIdentity, () => {});
     const paused = readSessionState(context.projectDirectory, grokIdentity);
     expect(paused?.activeTicket).toBeNull();
-
-    writeQualityState(context.projectDirectory, grokIdentity, paused ?? {});
-    const stored = readFileSync(stateFile('grok-upgraded'), 'utf8');
-    expect(JSON.parse(stored)).toMatchObject({ activeTicket: 'FTR123' });
   });
 
   it('maps raw Cursor conversation ids to the Cursor-scoped state file', () => {

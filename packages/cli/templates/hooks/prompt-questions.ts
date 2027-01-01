@@ -3,7 +3,7 @@
 // Injects propose-and-converge principles + phase-aware status reminder
 
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 
 import {
   deriveTddStep,
@@ -15,9 +15,13 @@ import { READINESS_POINTER, shouldSurfaceReadiness } from './lib/readiness-point
 import type { BddPhase } from './lib/quality.ts';
 import {
   type FailureEntry,
+  getStateFilePath,
+  pausedFeatures,
   type QualityState,
+  readableStateFilePaths,
   readSessionState,
-  writeQualityState,
+  safeSessionOperand,
+  stateStorageKey,
 } from './lib/quality-state.ts';
 import { resolveSessionProjectDirectory } from './lib/project-directory.ts';
 
@@ -146,6 +150,18 @@ if (loadedState) {
       reminderLines.push('- No active ticket. Classify (patch/task/feature/epic) before starting.');
     }
 
+    // Nothing else shows that a paused feature's gates are off, so name it until it is resumed.
+    const session = stateStorageKey(input.session_id);
+    for (const ticket of pausedFeatures(
+      readableStateFilePaths(projectDirectory, input.session_id ?? ''),
+    )) {
+      const info = getTicketInfo(projectDirectory, ticket);
+      if (info.status !== 'in_progress' || ![ticket, session].every(safeSessionOperand)) continue;
+      reminderLines.push(
+        `- Paused feature: ${info.slug ? `${info.slug} (${ticket})` : ticket}. Before returning to it, run safeword ticket resume ${ticket} ${session}.`,
+      );
+    }
+
     derivationSucceeded = true;
   } catch {
     // State file corrupted or unreadable — skip reminder, keep core principles
@@ -155,7 +171,10 @@ if (loadedState) {
     // final state write itself fails.
     if (!derivationSucceeded && stateDirty && parsedState !== undefined) {
       try {
-        writeQualityState(projectDirectory, input.session_id, parsedState);
+        writeFileSync(
+          getStateFilePath(projectDirectory, input.session_id),
+          JSON.stringify(parsedState, null, 2),
+        );
       } catch {
         // State write failed — preserve core prompt guidance
       }
@@ -183,7 +202,10 @@ if (hasSessionId && derivationSucceeded && parsedState !== undefined) {
   }
   if (stateDirty) {
     try {
-      writeQualityState(projectDirectory, input.session_id, parsedState);
+      writeFileSync(
+        getStateFilePath(projectDirectory, input.session_id),
+        JSON.stringify(parsedState, null, 2),
+      );
     } catch {
       // State write failed — preserve core prompt guidance
     }
