@@ -3,7 +3,7 @@
  * Used by both post-tool-quality.ts (observer) and pre-tool-quality.ts (enforcer).
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 import {
   DONE_GATED_TICKET_TYPES,
@@ -229,9 +229,25 @@ export function featurePausePath(stateFile: string): string {
   );
 }
 
+// A pause created before the rename came with a cursor-… resume command. Bind
+// the migrated pause to that exact marker, so replacing it cannot pause Grok again.
+function inheritedPause(stateFile: string, ticket: string): string | undefined {
+  const marker = statSync(featurePausePath(stateFile), { bigint: true, throwIfNoEntry: false });
+  return marker && JSON.stringify({ ticket, inherited: `${marker.ino}:${marker.mtimeNs}` });
+}
+
 export function isFeatureSessionPaused(stateFile: string, ticket: string): boolean {
   try {
-    return readFileSync(featurePausePath(stateFile), 'utf8') === JSON.stringify(ticket);
+    const marker = readFileSync(featurePausePath(stateFile), 'utf8');
+    if (marker === JSON.stringify(ticket)) return true;
+    const name = nodePath.basename(stateFile);
+    const legacy = name
+      .replace(/^quality-state-grok-/u, 'quality-state-cursor-')
+      .replace(/^quality-state-claude-/u, 'quality-state-');
+    return (
+      name !== legacy &&
+      marker === inheritedPause(nodePath.join(nodePath.dirname(stateFile), legacy), ticket)
+    );
   } catch {
     return false;
   }
@@ -287,7 +303,12 @@ export function sessionStateFiles(
 ): StateFiles {
   const destination = getStateFilePath(projectDirectory, sessionId);
   const runtime = isRunIdentity(sessionId) ? sessionId.runtime : process.env.SAFEWORD_AGENT_RUNTIME;
-  if (runtime === 'grok' && !existsSync(destination)) {
+  if (existsSync(destination)) return { source: destination, destination };
+  if (isRunIdentity(sessionId) && runtime === 'claude' && sessionId.sessionKey) {
+    const source = legacyStateFilePath(projectDirectory, sessionId.sessionKey);
+    if (existsSync(source)) return { source, destination };
+  }
+  if (runtime === 'grok') {
     const key = stateStorageKey(sessionId);
     if (key.startsWith('grok-')) {
       const source = sessionStatePathForKey(projectDirectory, key.replace(/^grok-/u, 'cursor-'));
@@ -297,7 +318,7 @@ export function sessionStateFiles(
   return { source: destination, destination };
 }
 
-/** Preserve a pending pause when a partial update first creates the Grok copy. */
+/** Keep the original resume command working when writing the first scoped copy. */
 export function writeSessionState(files: StateFiles, state: Partial<QualityState>): void {
   const { source, destination } = files;
   if (
@@ -305,7 +326,8 @@ export function writeSessionState(files: StateFiles, state: Partial<QualityState
     state.activeTicket &&
     isFeatureSessionPaused(source, state.activeTicket)
   ) {
-    writeFileSync(featurePausePath(destination), JSON.stringify(state.activeTicket));
+    const marker = inheritedPause(source, state.activeTicket);
+    if (marker) writeFileSync(featurePausePath(destination), marker);
   }
   writeFileSync(destination, JSON.stringify(state, null, 2));
 }
@@ -314,11 +336,13 @@ function readableStateFilePaths(
   projectDirectory: string,
   sessionId: string | RunIdentity,
 ): string[] {
-  const { source } = sessionStateFiles(projectDirectory, sessionId);
   if (isRunIdentity(sessionId) && sessionId.runtime === 'claude' && sessionId.sessionKey) {
-    return [source, legacyStateFilePath(projectDirectory, sessionId.sessionKey)];
+    return [
+      getStateFilePath(projectDirectory, sessionId),
+      legacyStateFilePath(projectDirectory, sessionId.sessionKey),
+    ];
   }
-  return [source];
+  return [sessionStateFiles(projectDirectory, sessionId).source];
 }
 
 /**
