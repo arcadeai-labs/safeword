@@ -3,7 +3,7 @@
  * Used by both post-tool-quality.ts (observer) and pre-tool-quality.ts (enforcer).
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 import {
   DONE_GATED_TICKET_TYPES,
@@ -220,8 +220,10 @@ export function sessionStatePathForKey(projectDirectory: string, key: string): s
   return nodePath.join(resolveNamespaceRoot(projectDirectory), `quality-state-${key}.json`);
 }
 
-// A separate, ignored record lets observers update quality state without
-// overwriting an explicit pause. The ticket ID limits it to that binding.
+/**
+ * The pause note: the only record of which features a conversation paused. It is
+ * separate from the state file, so other tickets can take over `activeTicket`.
+ */
 export function featurePausePath(stateFile: string): string {
   return nodePath.join(
     nodePath.dirname(stateFile),
@@ -229,17 +231,31 @@ export function featurePausePath(stateFile: string): string {
   );
 }
 
-export function isFeatureSessionPaused(stateFile: string, ticket: string): boolean {
-  try {
-    return readFileSync(featurePausePath(stateFile), 'utf8') === JSON.stringify(ticket);
-  } catch {
-    return false;
-  }
+/** Features paused in this conversation. Earlier releases stored a single ticket ID. */
+export function pausedFeatures(stateFiles: readonly string[]): string[] {
+  const paused = stateFiles.flatMap(stateFile => {
+    try {
+      return [JSON.parse(readFileSync(featurePausePath(stateFile), 'utf8'))].flat() as unknown[];
+    } catch {
+      return [];
+    }
+  });
+  return [...new Set(paused.filter(ticket => typeof ticket === 'string'))];
 }
 
-/** State can move to a new session key while its pause marker stays under the old one. */
-function isPausedAtAnyPath(stateFiles: readonly string[], ticket: string): boolean {
-  return stateFiles.some(stateFile => isFeatureSessionPaused(stateFile, ticket));
+/** Remove a feature from the pause notes that name it, returning the notes that changed. */
+export function forgetPausedFeature(stateFiles: readonly string[], ticket: string): string[] {
+  const notes: string[] = [];
+  for (const stateFile of stateFiles) {
+    const paused = pausedFeatures([stateFile]);
+    if (!paused.includes(ticket)) continue;
+    const note = featurePausePath(stateFile);
+    const remaining = paused.filter(other => other !== ticket);
+    if (remaining.length === 0) rmSync(note, { force: true });
+    else writeFileSync(note, JSON.stringify(remaining));
+    notes.push(note);
+  }
+  return notes;
 }
 
 function isRunIdentity(value: string | RunIdentity | undefined): value is RunIdentity {
@@ -287,7 +303,7 @@ function formerCursorStateFilePath(projectDirectory: string, conversationId: str
   );
 }
 
-function readableStateFilePaths(
+export function readableStateFilePaths(
   projectDirectory: string,
   sessionId: string | RunIdentity,
 ): string[] {
@@ -309,8 +325,7 @@ function readableStateFilePaths(
 
 /**
  * The stored per-session state, including a paused feature binding, or `null` when
- * it is absent or unreadable/unparseable. Only writers that must be able to clear a
- * paused binding need this view; everything else uses `readSessionState`.
+ * it is absent or unreadable/unparseable. Gates and reminders use `readSessionState`.
  */
 export function readStoredSessionState(
   projectDirectory: string,
@@ -338,10 +353,8 @@ export function readSessionState(
 ): QualityState | null {
   const state = readStoredSessionState(projectDirectory, sessionId);
   if (!sessionId || !state?.activeTicket) return state;
-  const filePaths = readableStateFilePaths(projectDirectory, sessionId);
-  return isPausedAtAnyPath(filePaths, state.activeTicket)
-    ? { ...state, activeTicket: null }
-    : state;
+  const paused = pausedFeatures(readableStateFilePaths(projectDirectory, sessionId));
+  return paused.includes(state.activeTicket) ? { ...state, activeTicket: null } : state;
 }
 
 /**
@@ -375,40 +388,6 @@ export function updateSessionState(
     writeFileSync(stateFile, JSON.stringify(state, null, 2));
   } catch {
     // Best effort — a state write failure must not crash the hook.
-  }
-}
-
-/**
- * Persist session state without dropping a paused feature binding. Readers hide
- * `activeTicket` while the pause marker matches, so a later write of that view
- * would erase the ticket `ticket resume` needs.
- */
-export function writeQualityState(
-  projectDirectory: string,
-  sessionId: string | RunIdentity | undefined,
-  state: Partial<QualityState>,
-): void {
-  if (!sessionId) return;
-  const stateFile = getStateFilePath(projectDirectory, sessionId);
-  const persisted: Partial<QualityState> = { ...state };
-  try {
-    const filePaths = readableStateFilePaths(projectDirectory, sessionId);
-    const sourceFile = filePaths.find(path => existsSync(path));
-    if (sourceFile) {
-      const stored = JSON.parse(readFileSync(sourceFile, 'utf8')) as Partial<QualityState>;
-      const storedTicket = stored.activeTicket;
-      if (
-        typeof storedTicket === 'string' &&
-        storedTicket.length > 0 &&
-        (persisted.activeTicket === null || persisted.activeTicket === undefined) &&
-        isPausedAtAnyPath(filePaths, storedTicket)
-      ) {
-        persisted.activeTicket = storedTicket;
-      }
-    }
-    writeFileSync(stateFile, JSON.stringify(persisted, null, 2));
-  } catch {
-    writeFileSync(stateFile, JSON.stringify(persisted, null, 2));
   }
 }
 
