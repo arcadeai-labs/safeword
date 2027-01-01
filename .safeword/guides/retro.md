@@ -6,7 +6,7 @@ Safeword collects runtime faults and workflow friction **100% locally** in `<git
 
 1. **`source: "auto"` (Deterministic code sensors — always on unless `capture: false`):**
    - Uncaught hook or CLI crashes (`bug`)
-   - Unknown or invalid `safeword` CLI flags/subcommands (`rough-edge`)
+   - Unknown or invalid `safeword` CLI flags/subcommands (`gap`)
    - Repeated quality-gate blocks (`2x+`) in one session (`rough-edge`)
    - `skip: <reason>` escape-hatch overrides (`rough-edge`)
 2. **`source: "agent"` (Qualitative session notes — opt-in via `"retro": true` in `.safeword/config.json`, or manual `/retro`):**

@@ -128,7 +128,7 @@ const PENDING: Record<string, string> = {
   'templates/hooks/codex/pre-tool-quality-helpers.ts': 'PR 4',
   'templates/hooks/codex/stop.ts': 'PR 4',
   'templates/hooks/lib/safeword-context.ts': 'PR 4',
-  'templates/hooks/cursor/gate-adapter.ts': 'PR 4',
+  'templates/hooks/grok/gate-adapter.ts': 'PR 4',
   'src/claude-plugin/catalogue.ts': 'PR 4',
   'src/claude-plugin/project-root.ts': 'PR 4',
   'src/codex-plugin/project-directory.ts': 'PR 4',

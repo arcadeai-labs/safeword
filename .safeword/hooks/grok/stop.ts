@@ -8,14 +8,14 @@ import { unlink } from 'node:fs/promises';
 
 import { architectureDocumentNudgeForProject } from '../lib/architecture-document-nudge.ts';
 import { architectureReviewReason } from '../lib/architecture-review-gate.ts';
-import { cursorEditedMarkerPath } from '../lib/cursor-state.ts';
+import { cursorEditedMarkerReadPath } from '../lib/cursor-state.ts';
 import { evaluateSessionDoneEvidence } from '../lib/done-gate.ts';
 import { readSessionActiveTicket, recordFailure } from '../lib/quality-state.ts';
-import { resolveRunIdentity } from '../lib/run-identity.ts';
+import { cursorPluginRuntime, resolveRunIdentity } from '../lib/run-identity.ts';
 import { installCrashCapture } from '../lib/self-report.ts';
 import { changedFilesSinceHead, evaluateImplementStopTypecheck } from '../lib/typecheck-gate.ts';
 
-const crashCapture = installCrashCapture('cursor-stop', undefined, 'cursor');
+const crashCapture = installCrashCapture('cursor-stop', undefined, cursorPluginRuntime());
 
 interface CursorInput {
   workspace_roots?: string[];
@@ -72,7 +72,10 @@ if (input.status !== 'completed') {
   process.exit(0);
 }
 
-const runIdentity = resolveRunIdentity(input, { runtime: 'cursor' });
+// Completion evidence outranks optional nudges. The
+// host enforces the loop_limit from the canonical hook declaration; emitting a
+// follow-up requests continuation and does not claim an unlimited Stop block.
+const runIdentity = resolveRunIdentity(input, { runtime: cursorPluginRuntime() });
 const completion = evaluateSessionDoneEvidence(process.cwd(), runIdentity);
 if (completion && !completion.verdict.ok) {
   recordFailure(process.cwd(), runIdentity, 'done-gate-tests-failed');
@@ -95,12 +98,12 @@ if ((input.loop_count ?? 0) === 0 && runIdentity.sessionKey !== null) {
   }
 }
 
-const markerFile = cursorEditedMarkerPath(input);
+const markerFile = cursorEditedMarkerReadPath(input);
 const hasSessionEdit = await Bun.file(markerFile).exists();
 
 if (hasSessionEdit) {
   await unlink(markerFile).catch(error => {
-    if (process.env.DEBUG) console.error('[cursor/stop] marker cleanup failed:', error);
+    if (process.env.DEBUG) console.error('[grok/stop] marker cleanup failed:', error);
   });
 
   const phase =

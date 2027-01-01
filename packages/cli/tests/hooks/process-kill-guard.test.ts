@@ -11,7 +11,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { requiresFailClosedShellGate } from '../../templates/hooks/cursor/gate-adapter.js';
+import { requiresFailClosedShellGate } from '../../templates/hooks/grok/gate-adapter.js';
 import { detectBroadProcessKill } from '../../templates/hooks/lib/process-kill-guard.js';
 
 describe('detectBroadProcessKill', () => {

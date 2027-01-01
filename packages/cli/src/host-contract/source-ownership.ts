@@ -28,7 +28,7 @@ export function policyOptionFindings(root: string, sources: readonly string[]): 
   const options = new Set(['architectureReviewGate', 'crossModelReview', 'designApprovalGate']);
   const adapters = new Set([
     CODEX_ADAPTER,
-    ...sources.filter(path => /^packages\/cli\/templates\/hooks\/(?:cursor|codex)\//u.test(path)),
+    ...sources.filter(path => /^packages\/cli\/templates\/hooks\/(?:grok|codex)\//u.test(path)),
   ]);
   const findings: Finding[] = [];
   const fail = (path: string, option: string, cause: string) => {
@@ -970,10 +970,10 @@ export function hasCursorEnvelopeProvenance(
   root: string,
   composition: HandlerComposition,
 ): boolean {
-  const owner = 'packages/cli/templates/hooks/cursor/stop.ts';
+  const owner = 'packages/cli/templates/hooks/grok/stop.ts';
   if (
     composition.envelope?.owner !== owner ||
-    composition.delegate !== 'hooks/cursor/stop.ts' ||
+    composition.delegate !== 'hooks/grok/stop.ts' ||
     composition.event !== 'stop'
   )
     return false;
@@ -998,9 +998,9 @@ export function hasCursorEnvelopeProvenance(
   );
   const required = [
     ['process.chdir', 'workspace'],
-    ['resolveRunIdentity', 'input', "{ runtime: 'cursor' }"],
+    ['resolveRunIdentity', 'input', '{ runtime: cursorPluginRuntime() }'],
     ['evaluateSessionDoneEvidence', 'process.cwd()', 'runIdentity'],
-    ['cursorEditedMarkerPath', 'input'],
+    ['cursorEditedMarkerReadPath', 'input'],
     ['isAutomatedEvidenceRun', 'process.cwd()', 'runIdentity'],
   ];
   return (
@@ -1034,15 +1034,10 @@ function cursorProtocolConditions(file: ts.SourceFile): boolean {
 function cursorEnvelopeTransport(root: string, family: string | undefined): boolean {
   if (family === undefined) return true;
   if (family !== 'cursor-native') return false;
-  const owner = 'packages/cli/src/cursor-plugin/dispatch.ts';
+  const owner = 'packages/cli/src/grok-plugin/dispatch.ts';
   const file = source(root, owner);
   return (
-    hasOwnerCall(
-      root,
-      owner,
-      'packages/cli/src/cursor-plugin/bindings.ts',
-      'cursorPluginBindings',
-    ) &&
+    hasOwnerCall(root, owner, 'packages/cli/src/grok-plugin/bindings.ts', 'cursorPluginBindings') &&
     [...callSignatures(file, file)].some(value => {
       const [callee, binary, args] = JSON.parse(value) as string[];
       return (

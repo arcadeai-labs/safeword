@@ -250,6 +250,11 @@ export function isFeatureSessionPaused(stateFile: string, ticket: string): boole
   }
 }
 
+/** State can move to a new session key while its pause marker stays under the old one. */
+function isPausedAtAnyPath(stateFiles: readonly string[], ticket: string): boolean {
+  return stateFiles.some(stateFile => isFeatureSessionPaused(stateFile, ticket));
+}
+
 function isRunIdentity(value: string | RunIdentity | undefined): value is RunIdentity {
   return typeof value === 'object' && value !== null && 'runtime' in value && 'sessionKey' in value;
 }
@@ -265,11 +270,14 @@ export function stateStorageKey(sessionId: string | RunIdentity | undefined): st
   if (
     runtime === 'codex' ||
     runtime === 'cursor' ||
+    runtime === 'grok' ||
     runtime === 'opencode' ||
     runtime === 'antigravity'
   ) {
     const identityInput =
-      runtime === 'cursor' ? { conversation_id: sessionId } : { session_id: sessionId };
+      runtime === 'cursor' || runtime === 'grok'
+        ? { conversation_id: sessionId }
+        : { session_id: sessionId };
     const identity = resolveRunIdentity(identityInput, { runtime });
     const scopedKey = getRunStorageKey(identity);
     if (scopedKey !== null) return scopedKey;
@@ -287,6 +295,8 @@ function legacyStateFilePath(projectDirectory: string, sessionId: string): strin
 interface SessionStateTargets {
   readonly candidates: readonly string[];
   readonly defaultTarget: string;
+  /** Set when every write must land here, whichever candidate was read. */
+  readonly writeTarget?: string;
 }
 
 function claudeCompatibleSessionKey(
@@ -303,6 +313,13 @@ function claudeCompatibleSessionKey(
     return sessionId;
   }
   return undefined;
+}
+
+function grokConversationKey(sessionId: string | RunIdentity | undefined): string | undefined {
+  if (isRunIdentity(sessionId)) {
+    return sessionId.runtime === 'grok' && sessionId.sessionKey ? sessionId.sessionKey : undefined;
+  }
+  return process.env.SAFEWORD_AGENT_RUNTIME === 'grok' && sessionId?.trim() ? sessionId : undefined;
 }
 
 interface StateCandidateSnapshot {
@@ -379,10 +396,26 @@ function resolveSessionStateTargets(
     };
   }
   const primary = getStateFilePath(projectDirectory, sessionId);
+  const grokKey = grokConversationKey(sessionId);
+  if (grokKey !== undefined) {
+    return {
+      candidates: [primary, formerCursorStateFilePath(projectDirectory, grokKey)],
+      defaultTarget: primary,
+      writeTarget: primary,
+    };
+  }
   return {
     candidates: [primary],
     defaultTarget: primary,
   };
+}
+
+/** Where releases before the Grok rename kept this conversation's state. */
+function formerCursorStateFilePath(projectDirectory: string, conversationId: string): string {
+  return getStateFilePath(
+    projectDirectory,
+    resolveRunIdentity({ conversation_id: conversationId }, { runtime: 'cursor' }),
+  );
 }
 
 function readableStateFilePaths(
@@ -401,30 +434,18 @@ export function resolveActiveStateFilePath(
 }
 
 /**
- * Read and parse the per-session quality-state file, or `null` when it is absent
- * or unreadable/unparseable. Centralizes the read+parse+tolerate-failure idiom the
- * quality hooks share; read-only callers use this directly, while read-modify-write
- * callers (post-tool, prompt-questions, the stop-quality writer) still own their
- * own read+write so the write half stays explicit.
+ * The stored per-session state, including a paused feature binding, or `null` when
+ * it is absent or unreadable/unparseable. Only writers that must be able to clear a
+ * paused binding need this view; everything else uses `readSessionState`.
  */
-export function readSessionState(
+export function readStoredSessionState(
   projectDirectory: string,
   sessionId: string | RunIdentity | undefined,
 ): QualityState | null {
   if (!sessionId || (typeof sessionId === 'string' && sessionId.trim().length === 0)) return null;
-  const candidatePaths = readableStateFilePaths(projectDirectory, sessionId);
-  for (const filePath of candidatePaths) {
-    const parsed = readParsedPlainState(filePath);
-    if (!parsed) continue;
-    const state = parsed as QualityState;
-    const activeTicket = state.activeTicket;
-    if (
-      activeTicket &&
-      candidatePaths.some(candidate => isFeatureSessionPaused(candidate, activeTicket))
-    ) {
-      return { ...state, activeTicket: null };
-    }
-    return state;
+  for (const filePath of readableStateFilePaths(projectDirectory, sessionId)) {
+    const state = readParsedPlainState(filePath);
+    if (state) return state as QualityState;
   }
   return null;
 }
@@ -456,10 +477,6 @@ function writeJsonAtomically(filePath: string, value: unknown): void {
       // Temporary file was already renamed into place or never created.
     }
   }
-}
-
-function parsePlainState(filePath: string): Partial<QualityState> {
-  return readParsedPlainState(filePath) ?? {};
 }
 
 function migrateConsolidatedPauseMarker(
@@ -525,7 +542,7 @@ function commitSessionState(
     return false;
   }
   try {
-    const initialTargets = hasSession
+    const initialTargets: SessionStateTargets = hasSession
       ? resolveSessionStateTargets(projectDirectory, sessionId)
       : {
           candidates: [getStateFilePath(projectDirectory, undefined)],
@@ -534,14 +551,21 @@ function commitSessionState(
     const lockTarget = lockableCanonicalTarget(initialTargets.defaultTarget);
     return (
       withExclusivePathLock(lockTarget, true, () => {
-        const { candidates, defaultTarget } = hasSession
+        const { candidates, defaultTarget, writeTarget } = hasSession
           ? resolveSessionStateTargets(projectDirectory, sessionId)
           : initialTargets;
-        const activeTarget = candidates.find(candidate => existsSync(candidate)) ?? defaultTarget;
-        const state = parsePlainState(activeTarget);
+        const source =
+          candidates.find(candidate => readParsedPlainState(candidate) !== undefined) ??
+          candidates.find(candidate => existsSync(candidate)) ??
+          defaultTarget;
+        const activeTarget = writeTarget ?? source;
+        const state = readParsedPlainState(source) ?? {};
         mutate(state);
         writeJsonAtomically(activeTarget, state);
-        consolidateClaudeSessionSiblings(candidates, activeTarget, state);
+        // A former Cursor-keyed file stays readable; only Claude duplicates merge.
+        if (writeTarget === undefined) {
+          consolidateClaudeSessionSiblings(candidates, activeTarget, state);
+        }
         return true;
       }) === true
     );
@@ -556,6 +580,23 @@ export function saveLockedSessionState(
   mutate: (state: Partial<QualityState>) => void,
 ): boolean {
   return commitSessionState(projectDirectory, sessionId, mutate, true);
+}
+
+/**
+ * Read the per-session quality state with a paused feature hidden, or `null` when it
+ * is absent or unreadable/unparseable. Centralizes the read+parse+tolerate-failure
+ * idiom the quality hooks share; read-modify-write callers still own their write.
+ */
+export function readSessionState(
+  projectDirectory: string,
+  sessionId: string | RunIdentity | undefined,
+): QualityState | null {
+  const state = readStoredSessionState(projectDirectory, sessionId);
+  if (!sessionId || !state?.activeTicket) return state;
+  const filePaths = readableStateFilePaths(projectDirectory, sessionId);
+  return isPausedAtAnyPath(filePaths, state.activeTicket)
+    ? { ...state, activeTicket: null }
+    : state;
 }
 
 /**

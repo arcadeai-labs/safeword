@@ -128,8 +128,8 @@ export async function generatePropagationPackage(
     portable: 'generate-codex-plugin.ts',
     codex: 'generate-codex-plugin.ts',
     opencode: 'generate-opencode-v2-plugin.ts',
-    cursor: 'generate-cursor-plugin.ts',
-    'grok-cli': 'generate-cursor-plugin.ts',
+    cursor: 'generate-grok-plugin.ts',
+    'grok-cli': 'generate-grok-plugin.ts',
   }[host];
   await command(
     'bun',

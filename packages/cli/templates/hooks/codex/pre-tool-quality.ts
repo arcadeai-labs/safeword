@@ -17,7 +17,7 @@ import {
   runClaudeHookAsCodex,
   translateCodexInputToClaudeInputs,
 } from './pre-tool-quality-helpers.ts';
-import { classifyDoneTransition, parseTicketType } from '../cursor/gate-adapter.ts';
+import { classifyDoneTransition, parseTicketType } from '../grok/gate-adapter.ts';
 import { checkFeatureScenarios } from '../lib/done-gate.ts';
 import { canonicalPathForGate, resolveNamespaceRoot } from '../lib/namespace-root.ts';
 import { resolveProjectDirectory } from '../lib/project-directory.ts';

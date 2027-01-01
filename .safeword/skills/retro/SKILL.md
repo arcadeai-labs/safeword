@@ -25,11 +25,13 @@ Capture Safeword friction from the current session into the **local-only** ledge
 
 3. **Record each finding locally (max 3):**
 
+   Use one of `bug`, `rough-edge`, or `gap` for `--type`:
+
    ```bash
    safeword retro record \
-     --type < bug | rough-edge | gap > \
-   --component < hook-skill-or-command > \
-   --summary "<one-line symptom>" \
+     --type rough-edge \
+     --component "<hook, skill, or command>" \
+     --summary "<one-line symptom>" \
      --evidence "<exact user quote or command>"
    ```
 

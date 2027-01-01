@@ -51,18 +51,23 @@ describe('unified local retro ledger (hooks/lib/self-report.ts)', () => {
     expect(detectAgent({ ANTIGRAVITY_CONVERSATION_ID: 'conv-1' })).toBe('antigravity');
     expect(detectAgent({ SAFEWORD_AGENT_RUNTIME: 'antigravity' })).toBe('antigravity');
     expect(detectAgent({ GROK_PLUGIN_ROOT: '/Users/dev/.grok/plugins/safeword-cursor' })).toBe(
-      'grok-build',
+      'grok',
     );
     expect(
       detectAgent({
         SAFEWORD_AGENT_RUNTIME: 'cursor',
         CURSOR_PLUGIN_ROOT: '/Users/dev/.grok/plugins/safeword-cursor',
       }),
-    ).toBe('grok-build');
+    ).toBe('cursor');
+    expect(detectAgent({ CURSOR_PLUGIN_ROOT: '/Users/dev/.grok/plugins/safeword-cursor' })).toBe(
+      'grok',
+    );
+    // A configured Grok profile directory says nothing about the running host.
+    expect(detectAgent({ GROK_HOME: '/Users/dev/.grok', CLAUDECODE: '1' })).toBe('claude');
     expect(detectAgent({ CLAUDE_SESSION_ID: 'claude-1' })).toBe('claude');
     expect(detectAgent({ CODEX_THREAD_ID: 'codex-1' })).toBe('codex');
     expect(detectAgent({ SAFEWORD_AGENT_RUNTIME: 'opencode' })).toBe('opencode');
-    expect(detectAgent({}, { conversation_id: 'cursor-1' })).toBe('cursor');
+    expect(detectAgent({}, { conversation_id: 'grok-1' })).toBe('grok');
     expect(detectAgent({})).toBe('unknown');
   });
 
@@ -91,7 +96,7 @@ describe('unified local retro ledger (hooks/lib/self-report.ts)', () => {
       type: 'rough-edge',
       component: 'quality-gate',
       summary: 'Repeated gate block in one session:   LOC ',
-      agent: 'grok-build',
+      agent: 'grok',
       evidence: '1250 uncommitted lines',
     });
 
@@ -101,7 +106,7 @@ describe('unified local retro ledger (hooks/lib/self-report.ts)', () => {
       occurrences: 2,
       type: 'rough-edge',
       component: 'quality-gate',
-      agent: 'grok-build',
+      agent: 'grok',
       evidence: '1250 uncommitted lines',
     });
 
@@ -929,6 +934,71 @@ for (let index = 0; index < 10; index += 1) {
     expect(readRetroRecords(directory)).toHaveLength(totalAccepted);
   });
 
+  it('compacts repeats at the cap so a new finding is still recorded', () => {
+    const repeated = {
+      source: 'auto',
+      type: 'bug',
+      component: 'crashing-hook',
+      summary: 'Uncaught TypeError in crashing-hook',
+    } as const;
+    recordRetroEntry(directory, repeated);
+    const ledgerPath = resolveRetrosPath(directory);
+    const row = readFileSync(ledgerPath, 'utf8');
+    const repeats = Math.floor(MAX_RETRO_LEDGER_BYTES / Buffer.byteLength(row)) - 1;
+    writeFileSync(ledgerPath, `${row.repeat(repeats)}unreadable future row\n`, { mode: 0o600 });
+    while (statSync(ledgerPath).size + Buffer.byteLength(row) <= MAX_RETRO_LEDGER_BYTES) {
+      fs.appendFileSync(ledgerPath, row);
+    }
+    const before = readRetroRecords(directory)[0]?.occurrences ?? 0;
+
+    const added = recordRetroEntry(directory, {
+      source: 'agent',
+      type: 'gap',
+      component: 'another-hook',
+      summary: 'A different finding recorded once the ledger is full',
+    });
+
+    expect(added?.occurrences).toBe(1);
+    expect(recordRetroEntry(directory, repeated)?.occurrences).toBe(before + 1);
+    expect(readRetroRecords(directory)).toHaveLength(2);
+    expect(statSync(ledgerPath).size).toBeLessThan(4096);
+    expect(statSync(ledgerPath).mode & 0o777).toBe(0o600);
+    expect(readFileSync(ledgerPath, 'utf8')).toContain('unreadable future row');
+    expect(
+      readdirSync(nodePath.dirname(ledgerPath)).filter(name => name !== 'config.json'),
+    ).toEqual(['retros.jsonl']);
+  });
+
+  it.each([
+    ['hyphenated', 'ab-'.repeat(20_000)],
+    ['dotted', 'ab.'.repeat(20_000)],
+    ['credential-word', 'token-'.repeat(5000)],
+    ['spaced', `${'ab-'.repeat(1000)} `.repeat(20)],
+  ])('redacts long %s evidence without stalling the hook', (_name, evidence) => {
+    const startedAt = performance.now();
+    const record = recordRetroEntry(directory, {
+      source: 'agent',
+      type: 'bug',
+      component: 'slow-redaction',
+      summary: 'Long evidence',
+      evidence: `token=firstSecret99 ${evidence}`,
+    });
+    expect(performance.now() - startedAt).toBeLessThan(2000);
+    expect(record?.evidence).toMatch(/^token=\[REDACTED\]/u);
+  });
+
+  it('never keeps a credential fragment cut off by the input bound', () => {
+    const record = recordRetroEntry(directory, {
+      source: 'agent',
+      type: 'bug',
+      component: 'bounded-input',
+      summary: 'Credential at the boundary',
+      evidence: `password="${'a'.repeat(4000)}" ${'z'.repeat(40)} ${['ghp', 'SplitSecret'.repeat(10)].join('_')}`,
+    });
+    expect(record?.evidence).toContain('password=[REDACTED]');
+    expect(record?.evidence).not.toContain('SplitSecret');
+  });
+
   it('rolls back partial short appends and refuses to return an existing record as a new capture', () => {
     const first = recordRetroEntry(directory, {
       source: 'agent',
@@ -1188,7 +1258,7 @@ for (let index = 0; index < 10; index += 1) {
     });
   });
 
-  it('attributes cursor/stop.ts crashes to grok-build when GROK_PLUGIN_ROOT is active', () => {
+  it('attributes cursor/stop.ts crashes to grok when GROK_PLUGIN_ROOT is active', () => {
     writeFileSync(
       nodePath.join(directory, '.safeword', 'config.json'),
       JSON.stringify({ architectureReviewGate: true }),
@@ -1209,7 +1279,7 @@ for (let index = 0; index < 10; index += 1) {
     );
     const cursorStopHook = nodePath.resolve(
       import.meta.dirname,
-      '../../templates/hooks/cursor/stop.ts',
+      '../../templates/hooks/grok/stop.ts',
     );
     const env: NodeJS.ProcessEnv = {
       ...process.env,
@@ -1234,7 +1304,7 @@ for (let index = 0; index < 10; index += 1) {
     expect(records[0]).toMatchObject({
       source: 'auto',
       type: 'bug',
-      agent: 'grok-build',
+      agent: 'grok',
       component: 'cursor-stop',
     });
   });
@@ -1433,7 +1503,7 @@ for (let index = 0; index < 10; index += 1) {
     );
     const cursorStopHook = nodePath.resolve(
       import.meta.dirname,
-      '../../templates/hooks/cursor/stop.ts',
+      '../../templates/hooks/grok/stop.ts',
     );
     const cursorResult = spawnSync('bun', [cursorStopHook], {
       cwd: tmpdir(),
@@ -1447,7 +1517,7 @@ for (let index = 0; index < 10; index += 1) {
     });
     expect(cursorResult.status).toBe(0);
     expect(readRetroRecords(cursorProject)).toMatchObject([
-      { source: 'auto', type: 'bug', agent: 'cursor', component: 'cursor-stop' },
+      { source: 'auto', type: 'bug', agent: 'grok', component: 'cursor-stop' },
     ]);
 
     // 3. Antigravity (`safeword hook portable quality.stop-continuation` invoked from tmpdir())

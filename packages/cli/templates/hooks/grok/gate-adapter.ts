@@ -19,11 +19,8 @@ import { spawnFailureError } from '../lib/child-exit.js';
 import { classifyPrReadinessCommand } from '../lib/pr-readiness-guard.js';
 import { detectBroadProcessKill } from '../lib/process-kill-guard.js';
 import { resolveProjectDirectory } from '../lib/project-directory.js';
-import {
-  CRASH_CAPTURE_ACK_ENV,
-  detectAgent,
-  finalizeSpawnedChildHookCapture,
-} from '../lib/self-report.js';
+import { CRASH_CAPTURE_ACK_ENV, finalizeSpawnedChildHookCapture } from '../lib/self-report.js';
+import { cursorPluginRuntime } from '../lib/run-identity.js';
 import { commandWordIndex, parseShellWords, splitShellSegments } from '../lib/shell-segments.js';
 
 /** Fields present on every Cursor agent hook request (the "common schema"). */
@@ -335,7 +332,7 @@ export function runClaudeHook(options: RunClaudeHookOptions): ClaudeGateResult {
       ...process.env,
       [CRASH_CAPTURE_ACK_ENV]: childAckToken,
       CLAUDE_PROJECT_DIR: launchDirectory,
-      SAFEWORD_AGENT_RUNTIME: 'cursor',
+      SAFEWORD_AGENT_RUNTIME: cursorPluginRuntime(),
     },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
@@ -349,7 +346,7 @@ export function runClaudeHook(options: RunClaudeHookOptions): ClaudeGateResult {
       projectDirectory: resolveProjectDirectory({ launchDirectory, cwd: input.cwd }),
       childAckToken,
       outerAckToken: process.env[CRASH_CAPTURE_ACK_ENV],
-      agent: detectAgent(process.env, input),
+      agent: cursorPluginRuntime(),
       rawStderr: result.stderr ?? '',
       status: result.status ?? undefined,
       error: spawnError,

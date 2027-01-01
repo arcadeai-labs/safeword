@@ -786,6 +786,8 @@ class OrderedCheckpointTest(unittest.TestCase):
                         "assert review_policy.expected_reviewer('claude') == 'codex'\n"
                         "assert review_policy.expected_reviewer('codex') == 'claude'\n"
                         "assert review_policy.expected_reviewer('antigravity') == 'codex'\n"
+                        "assert review_policy.expected_reviewer('grok') == 'codex'\n"
+                        "assert review_policy.expected_reviewer('grok-build') == 'codex'\n"
                     ),
                 ],
                 cwd=base,

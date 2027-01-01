@@ -47,8 +47,8 @@ describe('review route policy', () => {
     },
   );
 
-  it('routes Cursor and Antigravity through Codex first then Claude without a same-host CLI', () => {
-    for (const author of ['cursor', 'antigravity'] as const) {
+  it('routes Cursor, Grok and Antigravity through Codex first then Claude without a same-host CLI', () => {
+    for (const author of ['cursor', 'grok', 'antigravity'] as const) {
       expect(reviewRoutePlan(author)).toEqual({
         author,
         preferred: 'codex',
@@ -60,6 +60,29 @@ describe('review route policy', () => {
       expect(routes.at(-1)?.reviewer).toBe('claude');
     }
     expect(reviewRoutePlan('unknown')).toBeUndefined();
+  });
+
+  it('lets a Grok author reuse historical Cursor route configuration', () => {
+    const cwd = project({
+      crossAgentReviewRoutes: { cursor: [{ reviewer: 'codex', model: 'model-a' }] },
+    });
+
+    expect(readConfiguredReviewRoutes(cwd, 'grok')).toEqual([
+      { reviewer: 'codex', model: 'model-a', independence: 'cross-agent' },
+    ]);
+  });
+
+  it('prefers an explicit Grok route list over historical Cursor routes', () => {
+    const cwd = project({
+      crossAgentReviewRoutes: {
+        cursor: [{ reviewer: 'claude' }],
+        grok: [{ reviewer: 'codex' }],
+      },
+    });
+
+    expect(readConfiguredReviewRoutes(cwd, 'grok')).toEqual([
+      { reviewer: 'codex', independence: 'cross-agent' },
+    ]);
   });
 
   it('uses an ordered reviewer and model list as the complete route authority', () => {
@@ -100,6 +123,15 @@ describe('review route policy', () => {
   ])('rejects invalid ordered route configuration %#', config => {
     expect(() => readConfiguredReviewRoutes(project(config), 'claude')).toThrow(
       'crossAgentReviewRoutes',
+    );
+  });
+
+  it('rejects a malformed Grok entry even with a valid historical Cursor route', () => {
+    const cwd = project(
+      JSON.parse('{"crossAgentReviewRoutes":{"grok":null,"cursor":[{"reviewer":"codex"}]}}'),
+    );
+    expect(() => readConfiguredReviewRoutes(cwd, 'grok')).toThrow(
+      '.grok must be a non-empty array',
     );
   });
 

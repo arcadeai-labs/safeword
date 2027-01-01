@@ -1,4 +1,4 @@
-import { readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
 import { getTicketInfo } from '../../templates/hooks/lib/active-ticket.js';
@@ -26,45 +26,53 @@ function boundFeature(project: string, stateFile: string, ticket: string): boole
   }
 }
 
-function resolveSessionPauseTargets(
-  project: string,
-  session: string,
-): { stateFile: string; candidateStateFiles: string[] } {
-  if (/^(?:codex|cursor|opencode|antigravity)-/u.test(session)) {
-    const stateFile = sessionStatePathForKey(project, session);
-    return { stateFile, candidateStateFiles: [stateFile] };
+/**
+ * State files one conversation key may use, marker target first. Claude sessions can
+ * hold a raw or a scoped key; a Grok session upgraded midway can still be bound or
+ * paused under its former cursor key.
+ */
+function sessionStateFiles(project: string, session: string): string[] {
+  if (session.startsWith('grok-')) {
+    return [
+      sessionStatePathForKey(project, session),
+      sessionStatePathForKey(project, session.replace(/^grok-/u, 'cursor-')),
+    ];
   }
-  const claudeRawKey =
-    session.startsWith('claude-') && session.length > 'claude-'.length
-      ? session.slice('claude-'.length)
-      : session;
-  const stateFile = resolveActiveStateFilePath(
+  if (/^(?:codex|cursor|opencode|antigravity)-/u.test(session)) {
+    return [sessionStatePathForKey(project, session)];
+  }
+  const claudeKey = session.replace(/^claude-(?=.)/u, '');
+  const active = resolveActiveStateFilePath(
     project,
-    resolveRunIdentity({ session_id: claudeRawKey }, { runtime: 'claude' }),
+    resolveRunIdentity({ session_id: claudeKey }, { runtime: 'claude' }),
   );
-  const candidateStateFiles = [
+  return [
     ...new Set([
-      stateFile,
-      sessionStatePathForKey(project, claudeRawKey),
-      sessionStatePathForKey(project, `claude-${claudeRawKey}`),
+      active,
+      sessionStatePathForKey(project, claudeKey),
+      sessionStatePathForKey(project, `claude-${claudeKey}`),
     ]),
   ];
-  return { stateFile, candidateStateFiles };
 }
 
-function applyPauseTransition(
+/** Pause or resume the binding, returning the markers that changed. */
+function switchMarkers(
   action: 'pause' | 'resume',
-  marker: string,
-  candidateStateFiles: readonly string[],
+  stateFiles: readonly string[],
   ticket: string,
-): void {
-  if (action === 'pause') {
+): string[] {
+  const paused = stateFiles.filter(file => isFeatureSessionPaused(file, ticket));
+  if (action === 'resume') {
+    const markers = paused.map(file => featurePausePath(file));
+    for (const marker of markers) rmSync(marker, { force: true });
+    return markers;
+  }
+  if (paused.length > 0) return [];
+  const markers = stateFiles.slice(0, 1).map(file => featurePausePath(file));
+  for (const marker of markers) {
     writeDurableFile(marker, JSON.stringify(ticket), { mode: 0o600 });
-    return;
   }
-  for (const candidate of candidateStateFiles) {
-    rmSync(featurePausePath(candidate), { force: true });
-  }
+  return markers;
 }
 
 export function switchFeatureSession(
@@ -80,32 +88,26 @@ export function switchFeatureSession(
     );
   }
   const project = resolveProjectDirectory({ launchDirectory: invocation.cwd, cwd: invocation.cwd });
-  const { stateFile, candidateStateFiles } = resolveSessionPauseTargets(project, session);
-  if (!boundFeature(project, stateFile, ticket)) {
+  const stateFiles = sessionStateFiles(project, session);
+  const savedState = stateFiles.find(file => existsSync(file)) ?? stateFiles[0] ?? '';
+  if (!boundFeature(project, savedState, ticket)) {
     return invalidOperand(
       command,
       'This conversation is not bound to that feature in this checkout.',
     );
   }
-  const marker = featurePausePath(stateFile);
-  const paused = candidateStateFiles.some(candidate => isFeatureSessionPaused(candidate, ticket));
-  const changed = paused !== (action === 'pause');
-  const markerOperation = action === 'pause' ? 'write' : 'remove';
-  if (changed) applyPauseTransition(action, marker, candidateStateFiles, ticket);
+  const markers = switchMarkers(action, stateFiles, ticket);
+  const changed = markers.length > 0;
   return createResult({
     state: changed ? 'changed' : 'healthy',
     changed,
     data: { command, ticket, session, paused: action === 'pause' },
     effects: {
-      files: changed
-        ? [
-            {
-              kind: 'file',
-              target: path.relative(invocation.cwd, marker),
-              operation: markerOperation,
-            },
-          ]
-        : [],
+      files: markers.map(marker => ({
+        kind: 'file',
+        target: path.relative(invocation.cwd, marker),
+        operation: action === 'pause' ? 'write' : 'remove',
+      })),
     },
     nextActions:
       action === 'pause'

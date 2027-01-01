@@ -330,7 +330,7 @@ export const CURSOR_HOOKS = {
   // suite, so its host budget must cover the longer acceptance lane too.
   preToolUse: [
     {
-      command: 'bun ./.safeword/hooks/cursor/pre-tool-quality.ts',
+      command: 'bun ./.safeword/hooks/grok/pre-tool-quality.ts',
       matcher: 'Write',
       failClosed: true,
       timeout: COMPLETION_HOOK_TIMEOUT_SECONDS,
@@ -341,28 +341,41 @@ export const CURSOR_HOOKS = {
   // clear denial message before Cursor falls back to opaque cancellation.
   beforeShellExecution: [
     {
-      command: 'bun ./.safeword/hooks/cursor/before-shell-execution.ts',
+      command: 'bun ./.safeword/hooks/grok/before-shell-execution.ts',
       failClosed: true,
       timeout: 12,
     },
   ],
   // Observational: triggers lint on edited files. Fail-open — a lint crash must
   // not block the edit.
-  afterFileEdit: [{ command: 'bun ./.safeword/hooks/cursor/after-file-edit.ts' }],
+  afterFileEdit: [{ command: 'bun ./.safeword/hooks/grok/after-file-edit.ts' }],
   // Observational: maintains the per-session quality state (LOC, commit-clears-gate,
   // ticket binding) the blocking edit gate reads. Matched to edits + shell only.
   // Fail-open — if it crashes the gate simply lacks fuel and degrades to allow,
   // which must never block work.
   postToolUse: [
-    { command: 'bun ./.safeword/hooks/cursor/post-tool-quality.ts', matcher: 'Write|Shell' },
+    { command: 'bun ./.safeword/hooks/grok/post-tool-quality.ts', matcher: 'Write|Shell' },
   ],
   // Observational: nudges a quality review. Cursor `stop` cannot block anyway —
   // the real done enforcement lives in preToolUse (above). loop_limit:1 is
   // intentional: this is a one-shot reminder (the hook clears its edit marker after
   // firing), NOT a drive-to-done loop, so a single auto-continue is enough and a
   // higher cap would just re-nudge noisily.
-  stop: [{ command: 'bun ./.safeword/hooks/cursor/stop.ts', loop_limit: 1 }],
+  stop: [{ command: 'bun ./.safeword/hooks/grok/stop.ts', loop_limit: 1 }],
 };
+
+/** Current Grok Build hooks plus the same entries under their former hooks/cursor path. */
+export function ownedGrokHooks(event: string): unknown[] {
+  const current: readonly { command: string }[] =
+    CURSOR_HOOKS[event as keyof typeof CURSOR_HOOKS] ?? [];
+  return [
+    ...current,
+    ...current.map(entry => ({
+      ...entry,
+      command: entry.command.replace('/hooks/grok/', '/hooks/cursor/'),
+    })),
+  ];
+}
 
 // Claude Code hooks configuration (.claude/settings.json format)
 

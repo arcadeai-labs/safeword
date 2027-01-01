@@ -54,7 +54,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/refactor/SKILL.md':
         '5f72899fba5ecc93dcaf5acb739f24a0fec72f5a246aa8d98a4413b1bf691a6a',
       '.claude/skills/retro/SKILL.md':
-        'd49fb909c8e99a0dfc44028ba3cb9aebaf784964413380b1309d5cbb35805511',
+        '7dce570d8748e48c36e717dbdbe75ccd7fdd568eb5b067c6dc1ad227be1e47cd',
       '.claude/skills/review-spec/REVIEW.md':
         '560fe3b468361ada77db60ce9a4c6bab64bba8e43d7ab44136fca846aa1d876f',
       '.claude/skills/review-spec/SKILL.md':
@@ -70,15 +70,15 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/post-tool-lint.ts':
         'a1779513108c3f0dc6296bb765752507c65f3ff9c29af35e1e28878ace079f06',
       '.safeword/hooks/post-tool-quality.ts':
-        '896b88f0bf88c3ca40031aaa96bb60a3ffb05e5d3f4acf669ca0a441314991f9',
+        'c5f64db804b5837ee76c9a6b84993e26fcb703a84b2ade6a34163d0a319f29f9',
       '.safeword/hooks/post-tool-skill-nudge.ts':
-        'd71158796facccdd5cbf7b64f460b36ebef0b92c41ee3a2f2a09625483e7af39',
+        'f4d019b562b3de9256ff1a7e206e38650a6d13297d1908e61a8868792756c872',
       '.safeword/hooks/pre-tool-git-bare-fix.sh':
         '0c75b7be01af1312cbbe86cf5964fb23520c8b9ef90f49075dd74e27ba58d414',
       '.safeword/hooks/pre-tool-quality.ts':
-        'e4187362cc68e40ca961267d807af1c56feda79a57ccd9d7e6834c207ee1948e',
+        'a3f6056f94a9c358869697adf715e9af4d6761940a1f19c6f44e818129c24ef3',
       '.safeword/hooks/prompt-questions.ts':
-        'fcf4e89509998b524bfdbd4d80188886e74ff93f115e4686c30ab364c065b3f4',
+        '051e9b2653d71a013c7f821fce07bd089c2bf36f8afa0113ca41bccb6e5c12cc',
       '.safeword/hooks/prompt-retro-nudge.ts':
         'ce9e935842e5e580f77c6c548e08f12719d9331ded07b7a644cba708427cfcab',
       '.safeword/hooks/scenario-handoff.ts':
@@ -90,7 +90,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/session-cleanup-quality.ts':
         'cfabcc1d6b07b9423f497d32624e99824631131c3749ae1d1ff615b054d49e64',
       '.safeword/hooks/session-compact-context.ts':
-        'c34dd2af7157baac304d27fb54e477c9109ee8db0eba5a8a5306eeaf1f227ff8',
+        '4c105db85c14a629870c1984c9a83d0ecfb0af678c9e1689e988b7b175255089',
       '.safeword/hooks/session-safeword-context.ts':
         '0c54231000694c482d4b2c92fa1bf55f4c6211910c310f2d29836cdb61719937',
       '.safeword/hooks/stop-quality.ts':

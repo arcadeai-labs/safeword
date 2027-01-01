@@ -28,7 +28,7 @@ function fixture() {
   function startup(session: string, roots = [project]) {
     return cursorCliStartupObservation(
       JSON.stringify({
-        cursor_version: targets.cursorCli.version,
+        cursor_version: targets.grokCli.version,
         hook_event_name: 'sessionStart',
         conversation_id: session,
         workspace_roots: roots,

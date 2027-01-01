@@ -1578,7 +1578,7 @@ it('blocks Codex planning without a recorded acceptance', async () => {
   expectHookDeny(runScenarioPhaseGate(root, ticket), 'acceptance');
 });
 
-it.each(['cursor', 'opencode'])(
+it.each(['cursor', 'grok', 'opencode'])(
   'preserves the existing %s phase exit until native handoff is available',
   async runtime => {
     const created = mkdtempSync(join(tmpdir(), 'safeword-host-compat-'));

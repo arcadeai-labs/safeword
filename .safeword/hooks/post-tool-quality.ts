@@ -20,6 +20,7 @@ import {
   LOC_THRESHOLD,
   projectMetaPaths,
   type QualityState,
+  readStoredSessionState,
   resolveActiveStateFilePath,
   resolveQualityStateIdentity,
   saveLockedSessionState,
@@ -138,14 +139,9 @@ const stateIdentity = resolveQualityStateIdentity(input);
 
 // Load or create state
 function loadState(): QualityState {
-  const target = resolveActiveStateFilePath(projectDirectory, stateIdentity);
-  if (existsSync(target)) {
-    try {
-      return JSON.parse(readFileSync(target, 'utf8'));
-    } catch {
-      // Corrupted file — reinitialize
-    }
-  }
+  // The stored view, so closing a paused ticket clears its binding.
+  const existing = readStoredSessionState(projectDirectory, stateIdentity);
+  if (existing) return existing;
   return {
     locSinceCommit: 0,
     lastCommitHash: '',

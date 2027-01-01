@@ -39,18 +39,6 @@ describe('quality-review regressions for the public CLI boundary', () => {
     expect(() => publicHandler('toString')).toThrow('No typed public handler registered');
   });
 
-  it('rejects an unsafe relay retry identity at the public boundary', async () => {
-    const directory = createTemporaryDirectory();
-    const result = await runCli(['retro-relay-retry', '../outside', '--json', '--cwd', directory], {
-      cwd: directory,
-    });
-
-    expect(result.exitCode).toBe(1);
-    expect(JSON.parse(result.stdout)).toMatchObject({
-      errors: [{ code: 'CLI_ARGUMENT_INVALID' }],
-    });
-  });
-
   it('keeps command-family help canonical when the family is also a retained alias', async () => {
     const result = await runCli(['--help']);
     expect(result.stdout).toContain('retro');

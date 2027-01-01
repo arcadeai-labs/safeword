@@ -11,6 +11,15 @@ import * as syncConfigModule from '../../src/commands/sync-config.js';
 import { readRetroRecords, resolveRetrosPath } from '../../templates/hooks/lib/self-report.js';
 import { testCliPath, TIMEOUT_SYNC } from '../helpers.js';
 
+/** This process's environment without the agent session the tests may be running inside. */
+function hostlessEnvironment(): NodeJS.ProcessEnv {
+  return Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([key]) => !/^(?:CLAUDE|CODEX|CURSOR|GROK|ANTIGRAVITY|OPENCODE|SAFEWORD_AGENT)/u.test(key),
+    ),
+  );
+}
+
 describe('safeword retro local CLI commands', () => {
   let directory: string;
 
@@ -27,7 +36,7 @@ describe('safeword retro local CLI commands', () => {
   function runCli(args: string[], extraEnvironment: Record<string, string> = {}) {
     return spawnSync('node', [testCliPath, ...args], {
       cwd: directory,
-      env: { ...process.env, CLAUDE_PROJECT_DIR: directory, ...extraEnvironment },
+      env: { ...hostlessEnvironment(), CLAUDE_PROJECT_DIR: directory, ...extraEnvironment },
       encoding: 'utf8',
       timeout: TIMEOUT_SYNC,
     });
@@ -78,7 +87,7 @@ describe('safeword retro local CLI commands', () => {
     );
     expect(record2.status, record2.stderr).toBe(0);
     expect(JSON.parse(record2.stdout).data.record.occurrences).toBe(2);
-    expect(JSON.parse(record2.stdout).data.record.agent).toBe('grok-build');
+    expect(JSON.parse(record2.stdout).data.record.agent).toBe('grok');
 
     const listed = runCli(['retro', 'list']);
     expect(listed.status).toBe(0);
@@ -248,7 +257,7 @@ describe('safeword retro local CLI commands', () => {
     const crashedHook = spawnSync('node', [testCliPath, 'hook', 'scenario-handoff'], {
       cwd: directory,
       env: {
-        ...process.env,
+        ...hostlessEnvironment(),
         CLAUDE_PROJECT_DIR: directory,
         ANTIGRAVITY_CONVERSATION_ID: 'agy-crash-1',
       },

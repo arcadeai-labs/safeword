@@ -355,7 +355,7 @@ function claudeHookAssets(templatesRoot: string): GeneratedClaudePluginAsset[] {
     .filter(asset => {
       const relativeHookPath = nodePath.relative('runtime/hooks', asset.relativePath);
       const hostDirectory = relativeHookPath.split(nodePath.sep, 1)[0];
-      return hostDirectory !== 'codex' && hostDirectory !== 'cursor';
+      return hostDirectory !== 'codex' && hostDirectory !== 'grok';
     })
     .map(asset => ({
       ...asset,

@@ -2,7 +2,13 @@ import { readFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { readCrossAgentReviewPolicy } from '../../templates/hooks/lib/review-ledger.js';
-import type { ReviewAgent, ReviewAuthor, ReviewPolicy, SupportedReviewAuthor } from './contract.js';
+import {
+  isAuthorOnlyHost,
+  type ReviewAgent,
+  type ReviewAuthor,
+  type ReviewPolicy,
+  type SupportedReviewAuthor,
+} from './contract.js';
 import { effectiveConfiguredRoutes } from './preferences.js';
 import { MODEL_NAME, type ReviewRoute } from './route-config.js';
 
@@ -40,7 +46,7 @@ export function reviewRoutePlan(author: ReviewAuthor): ReviewRoutePlan | undefin
       degradedFallback: author,
     };
   }
-  if (author === 'cursor' || author === 'antigravity') {
+  if (isAuthorOnlyHost(author)) {
     return {
       author,
       preferred: 'codex',

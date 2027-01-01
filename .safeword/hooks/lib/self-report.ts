@@ -28,7 +28,7 @@ import {
 } from './safeword-cli.js';
 
 export type RetroAgentId =
-  'claude' | 'codex' | 'antigravity' | 'grok-build' | 'cursor' | 'opencode' | 'unknown';
+  'claude' | 'codex' | 'antigravity' | 'grok' | 'cursor' | 'opencode' | 'unknown';
 
 export type RetroFindingType = 'bug' | 'rough-edge' | 'gap';
 export type RetroSource = 'auto' | 'agent';
@@ -57,13 +57,15 @@ const VALID_AGENTS = new Set<RetroAgentId>([
   'claude',
   'codex',
   'antigravity',
-  'grok-build',
+  'grok',
   'cursor',
   'opencode',
   'unknown',
 ]);
 const SAFE_SEMVER_PATTERN = /^[vV]?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u;
 export const MAX_RETRO_LEDGER_BYTES = 2 * 1024 * 1024;
+/** Redaction runs inside hooks, so its input is bounded before any pattern scans it. */
+const MAX_REDACTION_INPUT_CHARS = 4 * 1024;
 
 const PEM_REDACTION_PATTERNS: readonly RegExp[] = [
   /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/gu,
@@ -115,10 +117,14 @@ const INLINE_SECRET_ENV_TAIL_PATTERN = new RegExp(
 const NORMALIZED_REDACTED_ENV_TAIL_PATTERN =
   /^\[REDACTED\](?:[ \t]+(?:(?:export[ \t]+)?[A-Za-z_][\w.-]*=\[REDACTED\]|[A-Za-z_][\w.-]*:[ \t]*\[REDACTED\]|[A-Z_][A-Z0-9_]*=\S+))+[ \t]*$/u;
 
+// Start once per identifier run, at its first letter. Starting at every word boundary
+// rescans the rest of a long hyphenated or dotted run and takes quadratic time.
+const IDENTIFIER_RUN_START = String.raw`(?<=(?:^|[^\w.-])[\d.-]*)`;
+
 const KEY_PREFIX_PATTERN = new RegExp(
   String.raw`(^|[\s'"` +
     '`' +
-    String.raw`{([,;])(--?(?=[A-Za-z_])(?:${SECRET_KEY_IDENTIFIER}))((?:[\s]|\\\r?\n)+|=(?:\\\r?\n)*)|((?:\b|(?<=-D))(?=[A-Za-z_])(?:${SECRET_KEY_IDENTIFIER})(?:\\*['"])?(?:\])?[ \t]*([:=])(?:[\s]|\\\r?\n)*)`,
+    String.raw`{([,;])(--?(?=[A-Za-z_])(?:${SECRET_KEY_IDENTIFIER}))((?:[\s]|\\\r?\n)+|=(?:\\\r?\n)*)|((?:${IDENTIFIER_RUN_START}|(?<=-D))(?=[A-Za-z_])(?:${SECRET_KEY_IDENTIFIER})(?:\\*['"])?(?:\])?[ \t]*([:=])(?:[\s]|\\\r?\n)*)`,
   'giu',
 );
 
@@ -1404,12 +1410,15 @@ export function detectAgent(
   env: Record<string, string | undefined> = process.env,
   rawInput: unknown = {},
 ): RetroAgentId {
+  // The adapter's declaration wins over inherited host variables. GROK_HOME only
+  // names a profile directory, so it never identifies the running host.
+  const declared = env.SAFEWORD_AGENT_RUNTIME as RetroAgentId | undefined;
+  if (declared && declared !== 'unknown' && VALID_AGENTS.has(declared)) return declared;
   if (
     Boolean(env.GROK_PLUGIN_ROOT) ||
-    Boolean(env.GROK_HOME) ||
     env.CURSOR_PLUGIN_ROOT?.includes(`${nodePath.sep}.grok${nodePath.sep}`) === true
   ) {
-    return 'grok-build';
+    return 'grok';
   }
   const resolved = resolveRunIdentity(rawInput, { env }).runtime;
   return resolved === 'unknown' ? detectFallbackHostFromEnv(env) : resolved;
@@ -1568,8 +1577,20 @@ export function redactSecrets(value: string): string {
   return sanitized;
 }
 
+/** Cut at whitespace so a split credential never survives as an unrecognized fragment. */
+function boundRedactionInput(value: string): string {
+  if (value.length <= MAX_REDACTION_INPUT_CHARS) return value;
+  const head = value.slice(0, MAX_REDACTION_INPUT_CHARS);
+  const lastWhitespace = head.search(/\s\S*$/u);
+  return lastWhitespace <= 0 ? '[oversized value omitted]' : head.slice(0, lastWhitespace);
+}
+
 function normalizeField(value: string, maxLength: number): string {
-  return redactSecrets(value).replaceAll(/\s+/gu, ' ').trim().slice(0, maxLength).trimEnd();
+  return redactSecrets(boundRedactionInput(value))
+    .replaceAll(/\s+/gu, ' ')
+    .trim()
+    .slice(0, maxLength)
+    .trimEnd();
 }
 
 export function retroFingerprint(
@@ -1689,6 +1710,15 @@ function foldRetroText(content: string): RetroRecord[] {
     }
   }
   return [...folded.values()];
+}
+
+/** One row per finding. Lines this version cannot parse are kept verbatim. */
+function compactRetroText(content: string): string {
+  const unparsed = content
+    .split('\n')
+    .filter(line => line.trim().length > 0 && parseLedgerLine(line) === undefined);
+  const rows = foldRetroText(content).map(row => JSON.stringify(row));
+  return `${[...unparsed, ...rows].join('\n')}\n`;
 }
 
 function readRetroRecordsFromPath(filePath: string): RetroRecord[] {
@@ -1870,6 +1900,43 @@ function withRetroLedgerLock<T>(
 
 export const withExclusivePathLock = withRetroLedgerLock;
 
+/**
+ * Replace a full ledger with its folded rows plus the new event. The caller holds the
+ * lock; the rename keeps unlocked readers on either the old or the new complete file.
+ */
+function compactLedgerWithEvent(
+  filePath: string,
+  original: string,
+  payload: string,
+  eventId: string,
+): RetroRecord | undefined {
+  const compacted = compactRetroText(`${original}\n${payload}`);
+  const buffer = Buffer.from(compacted, 'utf8');
+  if (buffer.length > MAX_RETRO_LEDGER_BYTES) return undefined;
+  const temporaryPath = `${filePath}.compact-${String(process.pid)}-${randomUUID()}`;
+  let descriptor: number | undefined;
+  try {
+    descriptor = openSync(
+      temporaryPath,
+      fsConstants.O_CREAT |
+        fsConstants.O_EXCL |
+        fsConstants.O_WRONLY |
+        (fsConstants.O_NOFOLLOW ?? 0),
+      0o600,
+    );
+    if (!writeAllBytes(descriptor, buffer)) return undefined;
+    renameSync(temporaryPath, filePath);
+    return foldRetroText(compacted).find(row => row.id === eventId);
+  } finally {
+    if (descriptor !== undefined) closeSync(descriptor);
+    try {
+      unlinkSync(temporaryPath);
+    } catch {
+      // Already renamed into place, or never created.
+    }
+  }
+}
+
 function appendAndVerifyRetroEvent(filePath: string, event: RetroRecord): RetroRecord | undefined {
   const payload = `${JSON.stringify(event)}\n`;
   if (Buffer.byteLength(payload, 'utf8') > MAX_RETRO_LEDGER_BYTES) return undefined;
@@ -1899,7 +1966,7 @@ function appendAndVerifyRetroEvent(filePath: string, event: RetroRecord): RetroR
         originalBytes.length > 0 && originalBytes[originalBytes.length - 1] !== 0x0a;
       const framedBuffer = Buffer.from(needsLeadingNewline ? `\n${payload}` : payload, 'utf8');
       if (originalBytes.length + framedBuffer.length > MAX_RETRO_LEDGER_BYTES) {
-        return undefined;
+        return compactLedgerWithEvent(filePath, originalBytes.toString('utf8'), payload, event.id);
       }
       if (!writeAllBytes(descriptor, framedBuffer)) {
         try {
@@ -2082,9 +2149,7 @@ export function installCrashCapture(
     const target = projectDirectory ?? process.cwd();
     if (hasExplicitProject || existsSync(nodePath.join(target, '.safeword'))) {
       const thrown = reason instanceof Error ? reason : new Error(String(reason));
-      const detected = detectAgent();
-      const agent =
-        runtime === 'cursor' && detected === 'grok-build' ? 'grok-build' : (runtime ?? detected);
+      const agent = runtime ?? detectAgent();
       const recorded = recordRetroEntry(target, {
         source: 'auto',
         type: 'bug',
@@ -2152,7 +2217,7 @@ export function captureSkipOverride(
 }
 
 export function extractRedactedCrashEvidence(rawDetail: string): string | undefined {
-  return redactSecrets(rawDetail)
+  return redactSecrets(boundRedactionInput(rawDetail))
     .split(/\r?\n/u)
     .find(line => line.trim().length > 0);
 }
@@ -2196,7 +2261,7 @@ export function finalizeSpawnedChildHookCapture(options: {
       const parentDirectory = nodePath.basename(nodePath.dirname(hookPath));
       const stem = nodePath.basename(hookPath, nodePath.extname(hookPath));
       const component =
-        parentDirectory === 'codex' || parentDirectory === 'cursor'
+        parentDirectory === 'codex' || parentDirectory === 'grok'
           ? `${parentDirectory}-${stem}`
           : stem;
       const rawDetail =
