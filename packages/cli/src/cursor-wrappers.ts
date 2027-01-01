@@ -31,7 +31,6 @@ interface FrontmatterField {
 const CURSOR_ACTION_SKILLS = [
   'lint',
   'verify',
-  'closeout',
   'audit',
   'explain',
   'cleanup-zombies',

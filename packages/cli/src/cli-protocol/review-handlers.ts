@@ -1,6 +1,6 @@
 /**
- * Handlers for the `review` command family — run, status, cancel, the ranked
- * route configuration commands, and the review-pr publication commands.
+ * Handlers for the `review` command family — run, status, cancel, and the
+ * ranked route configuration commands.
  *
  * A sibling module, matching retro-handlers.ts and codex-handlers.ts: the
  * routing table stays in public-handlers.ts, and heavy implementations stay
@@ -34,7 +34,6 @@ import { ReviewRouteConfigError } from '../review/route-config.js';
 import { resolveTicketsDirectory } from '../utils/configured-paths.js';
 import type { CommandInvocation } from './handler.js';
 import { onlineRequired } from './online-required.js';
-import { shellQuote } from './replay-command.js';
 import { type CliResult, createResult, invalidOperand } from './result.js';
 
 export async function reviewRunHandler(invocation: CommandInvocation): Promise<CliResult> {
@@ -740,135 +739,4 @@ export async function reviewCancelHandler(invocation: CommandInvocation): Promis
   const id = typeof invocation.operands[0] === 'string' ? invocation.operands[0] : undefined;
   const { cancelReviewJob } = await import('../review/job.js');
   return cancelReviewJob(invocation.cwd, id);
-}
-
-export async function reviewPrInspectHandler(invocation: CommandInvocation): Promise<CliResult> {
-  if (invocation.offline) return onlineRequired('review-pr inspect');
-  const inputPath = invocation.operands[0];
-  const outputPath = invocation.options.output;
-  if (typeof inputPath !== 'string' || typeof outputPath !== 'string') {
-    return createResult({
-      state: 'failed',
-      errors: [
-        {
-          code: 'PR_REVIEW_ARGUMENT_INVALID',
-          message: 'review-pr inspect requires an input path and --output path.',
-          retryable: false,
-        },
-      ],
-    });
-  }
-  const { inspectPullRequestCommand } = await import('../commands/review-pr.js');
-  let receipt;
-  try {
-    receipt = await inspectPullRequestCommand({
-      cwd: invocation.cwd,
-      inputPath,
-      outputPath,
-    });
-  } catch {
-    return createResult({
-      state: 'failed',
-      errors: [
-        {
-          code: 'PR_REVIEW_INSPECT_FAILED',
-          message: 'Pull-request inspection failed before a publishable handoff was produced.',
-          retryable: false,
-        },
-      ],
-      recovery: [
-        {
-          command: `safeword review-pr inspect ${shellQuote(inputPath)} --output ${shellQuote(outputPath)}`,
-          description:
-            'Check .safeword/config.json, the input artifact, and OPENAI_API_KEY, then retry.',
-          requiresHuman: true,
-        },
-      ],
-    });
-  }
-  return createResult({
-    state: 'changed',
-    effects: {
-      files: [{ kind: 'advisory-result', target: outputPath, operation: 'write' }],
-      network: [{ kind: 'model-review', target: 'OpenAI', operation: 'read-write' }],
-    },
-    data: { command: 'review-pr inspect', receipt },
-  });
-}
-
-export async function reviewPrReadinessHandler(invocation: CommandInvocation): Promise<CliResult> {
-  if (invocation.offline) return onlineRequired('review-pr readiness');
-  try {
-    const { createGitHubReadinessBoundary, reportReadinessCommand } =
-      await import('../commands/review-pr-readiness.js');
-    const outcome = await reportReadinessCommand(createGitHubReadinessBoundary());
-    return createResult({
-      // Publishing the signal succeeded even when the signal itself is a
-      // failure. Keep the Actions job green and let the named commit status
-      // carry the readiness verdict.
-      state: 'healthy',
-      changed: true,
-      findings: [
-        {
-          code: 'PR_READINESS_REPORTED',
-          message: `Published ${outcome.state} readiness verdict: ${outcome.description}`,
-          severity: outcome.state === 'success' ? 'info' : 'warning',
-        },
-      ],
-      effects: {
-        network: [{ kind: 'commit-status', target: 'GitHub', operation: 'read-write' }],
-      },
-      data: { command: 'review-pr readiness', outcome },
-    });
-  } catch (error: unknown) {
-    return createResult({
-      state: 'failed',
-      errors: [
-        {
-          code: 'PR_READINESS_REPORT_FAILED',
-          message: `Pull-request readiness reporting failed: ${error instanceof Error ? error.message : String(error)}`,
-          retryable: true,
-        },
-      ],
-    });
-  }
-}
-
-export async function reviewPrPublicationHandler(
-  stage: 'invalidate' | 'publish',
-  invocation: CommandInvocation,
-): Promise<CliResult> {
-  if (invocation.offline) return onlineRequired(`review-pr ${stage}`);
-  const resultPath = invocation.operands[0];
-  if (stage === 'publish' && typeof resultPath !== 'string') {
-    return invalidOperand('review-pr publish', 'review-pr publish requires a result path.');
-  }
-  try {
-    const { createGitHubReviewBoundary, invalidatePullRequestCommand, publishPullRequestCommand } =
-      await import('../commands/review-pr-publication.js');
-    const github = createGitHubReviewBoundary();
-    const outcome =
-      stage === 'publish' && typeof resultPath === 'string'
-        ? await publishPullRequestCommand(github, resultPath)
-        : await invalidatePullRequestCommand(github);
-    return createResult({
-      state: outcome.changed ? 'changed' : 'healthy',
-      changed: outcome.changed,
-      effects: {
-        network: [{ kind: 'ordinary-issue-comment', target: 'GitHub', operation: 'read-write' }],
-      },
-      data: { command: `review-pr ${stage}`, outcome },
-    });
-  } catch (error: unknown) {
-    return createResult({
-      state: 'failed',
-      errors: [
-        {
-          code: 'PR_REVIEW_PUBLICATION_FAILED',
-          message: `Pull-request ${stage} failed: ${error instanceof Error ? error.message : String(error)}`,
-          retryable: false,
-        },
-      ],
-    });
-  }
 }

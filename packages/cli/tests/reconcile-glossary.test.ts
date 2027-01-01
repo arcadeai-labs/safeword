@@ -32,7 +32,6 @@ const DEFAULT_PROJECT_TYPE = {
   existingFormatter: false,
   existingPrettierConfig: false,
   existingEslintConfig: undefined,
-  legacyEslint: false,
   existingRuffConfig: undefined,
   existingMypyConfig: false,
   existingImportLinterConfig: false,

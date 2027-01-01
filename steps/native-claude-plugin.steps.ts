@@ -95,9 +95,13 @@ function executionProofV2Path(pluginData: string, project: string): string {
 function installLegacyConfigGuard(world: NativeClaudePluginWorld): void {
   const fixture = world.cacheFixture;
   assert.ok(fixture);
-  const fingerprint = CLAUDE_HISTORICAL_CATALOGUE.current.hooks.PreToolUse.find(candidate =>
-    JSON.stringify(historicalHookEntry(candidate)).includes('pre-tool-config-guard'),
-  );
+  const fingerprint = CLAUDE_HISTORICAL_CATALOGUE.current.hooks.PreToolUse.find(candidate => {
+    const entry = historicalHookEntry(candidate) as { matcher?: string };
+    return (
+      entry.matcher === 'Edit|Write|MultiEdit|NotebookEdit' &&
+      JSON.stringify(entry).includes('pre-tool-quality')
+    );
+  });
   assert.ok(fingerprint, 'catalogue has no accepted legacy config guard');
   const entry = historicalHookEntry(fingerprint);
   const reference = /\.safeword\/hooks\/[\w./-]+/u.exec(JSON.stringify(entry))?.[0];
@@ -107,6 +111,15 @@ function installLegacyConfigGuard(world: NativeClaudePluginWorld): void {
   cpSync(
     nodePath.join(REPO_ROOT, 'packages/cli/templates', reference.replace('.safeword/', '')),
     target,
+  );
+  cpSync(
+    nodePath.join(REPO_ROOT, 'packages/cli/templates/hooks/run-review.ts'),
+    nodePath.join(fixture.project, '.safeword/hooks/run-review.ts'),
+  );
+  cpSync(
+    nodePath.join(REPO_ROOT, 'packages/cli/templates/hooks/lib'),
+    nodePath.join(fixture.project, '.safeword/hooks/lib'),
+    { recursive: true },
   );
   const settings = nodePath.join(fixture.project, '.claude/settings.json');
   mkdirSync(nodePath.dirname(settings), { recursive: true });

@@ -5,7 +5,6 @@ import nodePath from 'node:path';
 import { expect } from 'vitest';
 
 import { cursorEditedMarkerPath } from '../../templates/hooks/lib/cursor-state.js';
-import { QUALITY_REVIEW_MESSAGE } from '../../templates/hooks/lib/quality.js';
 
 /** Actual installed commands; fixtures are ordinary domain state, never admitted proof. */
 export function characterizeCursorStopOptions(
@@ -15,11 +14,10 @@ export function characterizeCursorStopOptions(
 ) {
   const temporary = nodePath.join(project, '.owned-runtime-tmp');
   mkdirSync(temporary);
-  const config = (review = false, surface = false, file = false) => {
+  const config = (surface = false, file = false) => {
     writeFileSync(
       nodePath.join(project, '.safeword/config.json'),
       JSON.stringify({
-        stopQualityReview: review,
         selfReport: { capture: false, surface, file },
       }),
     );
@@ -140,10 +138,6 @@ export function characterizeCursorStopOptions(
   try {
     config(false, false);
     expect(invoke(id)).toEqual({});
-    config(true, false, false);
-    writeFileSync(marker, '');
-    expect(invoke(id).followup_message).toBe(QUALITY_REVIEW_MESSAGE);
-    config(false, false, false);
     writeFileSync(marker, '');
     expect(invoke(id)).toEqual({});
     for (const status of ['aborted', 'error']) expect(invoke(id, { status })).toEqual({});

@@ -19,6 +19,7 @@ type Facet = {
 };
 const intended = [
   ['completion.session-evidence', 'hooks/lib/done-gate.ts', 'bounded_continuation'],
+  ['typecheck.implement-advice', 'hooks/lib/typecheck-gate.ts', 'observe'],
   ['architecture.done-advice', 'hooks/lib/architecture-document-nudge.ts', 'observe'],
 ] as const;
 const roots: string[] = [];
@@ -77,7 +78,7 @@ it.each([
   [
     'wrong owner',
     'packages/cli/src/lifecycle/integrations.ts',
-    "c.facets[0].behavior='review.stop-option';",
+    "c.facets[0].behavior='retrospective.availability';",
     'HOST_CONTRACT_FACET_SOURCE_MISSING',
   ],
   [

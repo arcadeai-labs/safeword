@@ -42,7 +42,7 @@ const TICKET_ID = 'PLAN42';
 const TICKET_FOLDER = `${TICKET_ID}-review-the-approach`;
 const WORK_LOG_HOOK = nodePath.resolve(
   import.meta.dirname,
-  '../../../../.safeword/hooks/post-tool-work-log.ts',
+  '../../../../.safeword/hooks/post-tool-quality.ts',
 );
 const EXECUTION_PLAN_TEMPLATE = readFileSync(
   nodePath.resolve(__dirname, '../../templates/doc-templates/execution-plan-template.md'),

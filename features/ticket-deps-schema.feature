@@ -1,8 +1,7 @@
 # Acceptance is proven by the vitest lanes, not cucumber step definitions: the
 # hook gate is driven via stdin payloads in
 # packages/cli/tests/integration/blocked-on-gate.test.ts; warn-only validation +
-# stale-override in tests/commands/check.test.ts; INDEX/override surfacing in
-# packages/cli/tests/ticket-sync/ticket-sync.test.ts. Tagged @proof.vitest to exclude this feature
+# stale-override in tests/commands/check.test.ts. Tagged @proof.vitest to exclude this feature
 # from the cucumber acceptance lane (proof lives in vitest), while staying
 # discoverable for `safeword check` AC-coverage.
 @ticket-deps-schema.TB1 @proof.vitest
@@ -103,12 +102,6 @@ Feature: epic + blocked_on schema and the blocked_on phase gate
         | cancelled  |
         | superseded |
         | wontfix    |
-
-    @ticket-deps-schema.TB1.AC4
-    Scenario: An override's reason is surfaced in the INDEX
-      Given a ticket that advanced past a cancelled blocker via blocked_on_override
-      When the ticket INDEX is regenerated
-      Then the override reason appears against that ticket in the INDEX
 
   Rule: The override must be honest
 

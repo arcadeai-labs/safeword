@@ -15,20 +15,6 @@ export function isGitRepo(cwd: string): boolean {
   return exists(nodePath.join(cwd, '.git'));
 }
 
-/** The git worktree root at/above cwd, or undefined outside any repository. */
-export function gitToplevel(cwd: string): string | undefined {
-  try {
-    const top = execFileSync('git', ['rev-parse', '--show-toplevel'], {
-      cwd,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-    }).trim();
-    return top === '' ? undefined : top;
-  } catch {
-    return undefined;
-  }
-}
-
 /**
  * Absolute paths git ignores beneath cwd, both folders and files; empty outside a repository.
  * `--directory` reports a wholly ignored folder once instead of listing its contents. A folder

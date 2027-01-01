@@ -327,7 +327,6 @@ function detectCoreTooling(
   | 'existingFormatter'
   | 'existingPrettierConfig'
   | 'existingEslintConfig'
-  | 'legacyEslint'
   | 'existingRuffConfig'
   | 'existingMypyConfig'
   | 'existingImportLinterConfig'
@@ -341,7 +340,6 @@ function detectCoreTooling(
     existingFormatter: cwd ? hasExistingFormatter(cwd, scripts) : 'format' in scripts,
     existingPrettierConfig: cwd ? hasExistingPrettierConfig(cwd) : false,
     existingEslintConfig: eslintConfig,
-    legacyEslint: eslintConfig?.startsWith('.eslintrc') ?? false,
     existingRuffConfig: cwd ? findExistingRuffConfig(cwd) : undefined,
     existingMypyConfig: cwd ? hasExistingMypyConfig(cwd) : false,
     existingImportLinterConfig: cwd ? hasExistingImportLinterConfig(cwd) : false,
@@ -380,7 +378,6 @@ function detectExistingTooling(
   | 'existingFormatter'
   | 'existingPrettierConfig'
   | 'existingEslintConfig'
-  | 'legacyEslint'
   | 'existingRuffConfig'
   | 'existingMypyConfig'
   | 'existingImportLinterConfig'

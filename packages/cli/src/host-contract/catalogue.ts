@@ -373,10 +373,6 @@ const SCRIPT_REWRITES: readonly { readonly invocation: string; readonly replacem
     replacement: '{cli} project review-knowledge --json',
   },
   {
-    invocation: 'source "$PROJECT_DIR/.safeword/hooks/lib/audit-scope.sh"',
-    replacement: 'source /dev/stdin <<< "$({cli} project audit-scope)"',
-  },
-  {
     invocation: 'bun "$PROJECT_DIR/.safeword/hooks/record-skill-invocation.ts" "$PROJECT_DIR" ',
     replacement: '{cli} project record-skill-invocation --cwd "$PROJECT_DIR" ',
   },
@@ -395,10 +391,6 @@ const SCRIPT_REWRITES: readonly { readonly invocation: string; readonly replacem
   {
     invocation: 'bun .safeword/hooks/write-review-stamp.ts ',
     replacement: '{cli} project runtime write-review-stamp -- ',
-  },
-  {
-    invocation: 'bun .safeword/scripts/closeout-cleanup.ts ',
-    replacement: '{cli} project runtime closeout-cleanup -- ',
   },
   {
     invocation: './.safeword/scripts/cleanup-zombies.sh',

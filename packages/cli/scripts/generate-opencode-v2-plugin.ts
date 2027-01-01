@@ -17,8 +17,7 @@ import {
 } from '../src/opencode/catalogue.js';
 import { openCodeWorkflowName } from '../src/opencode/names.js';
 import { openCodeV2PayloadDigest } from '../src/opencode/v2-enrollment.js';
-import { generateOwnedPathsModule } from '../src/owned-paths.js';
-import { OPENCODE_V2_PLUGIN_LAYOUT as layout, SAFEWORD_SCHEMA } from '../src/schema.js';
+import { OPENCODE_V2_PLUGIN_LAYOUT as layout } from '../src/schema.js';
 import { VERSION } from '../src/version.js';
 import { generateTestingCore } from './generate-testing-core.js';
 import { buildPluginCliBundle, normalizePluginCliBundle } from './lib/build-plugin-cli-bundle.js';
@@ -81,10 +80,6 @@ await publishFreshDirectory(packageDirectory, async output => {
       undefined,
       2,
     )}\n`,
-  );
-  writeFileSync(
-    nodePath.join(output, layout.templates, 'hooks/lib/owned-paths.ts'),
-    generateOwnedPathsModule(SAFEWORD_SCHEMA),
   );
   writeFileSync(
     nodePath.join(output, layout.runtime),

@@ -59,20 +59,6 @@ export function recordCursorEdit(input: CursorStateInput): void {
   );
 }
 
-/** Unknown or earlier-turn metadata cannot supply handoff's current-edit evidence. */
-export function hasCurrentCursorEdit(input: CursorStateInput): boolean {
-  const generation = rawGeneration(input);
-  if (generation === undefined) return false;
-  try {
-    const marker = JSON.parse(readFileSync(cursorEditedMarkerPath(input), 'utf8')) as {
-      generation_id?: unknown;
-    } | null;
-    return marker?.generation_id === generation;
-  } catch {
-    return false;
-  }
-}
-
 function rawGeneration(input: CursorStateInput): string | undefined {
   const generation = input.generation_id;
   return typeof generation === 'string' && generation.trim().length > 0 ? generation : undefined;

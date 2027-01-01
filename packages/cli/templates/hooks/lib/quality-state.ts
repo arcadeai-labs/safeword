@@ -171,37 +171,17 @@ export interface QualityState {
   recentFailures: FailureEntry[];
   incrementedPatterns: string[];
   /**
-   * Files under `<namespace-root>/learnings/*.md` edited this session whose
-   * "novel claim — verify with /quality-review" nudge has not yet been shown.
-   * Append-only per-fingerprint; cleared atomically by prompt-questions when
-   * the nudge fires (entries move to `learningsNudgesAcknowledged`).
-   */
-  learningsNudgesPending?: string[];
-  /**
-   * Files whose nudge has already been shown this session. Append-only.
-   * Used by the setter to skip re-arming a file that was already nudged.
-   */
-  learningsNudgesAcknowledged?: string[];
-  /**
    * The BDD phase last surfaced for review. Dedups the per-phase review across
    * the PostToolUse trigger (autonomous-safe) and the Stop backstop, so each
    * phase boundary is reviewed once (ticket SXSCJQ).
    */
   lastReviewedPhase?: string;
   /**
-   * The generic Stop quality review has already been surfaced for this session.
-   * A later idle Stop callback must stay silent until UserPromptSubmit clears
-   * this flag, preventing a stale review continuation from manufacturing an
-   * assistant reply (issue #1492).
+   * Set by PostToolUse on file edits and cleared by Stop after turn-end
+   * checks run, so non-edit follow-up turns skip turn-end typecheck advice
+   * without scanning large JSONL transcripts.
    */
-  stopQualityReviewAwaitingUserPrompt?: boolean;
-  /**
-   * HEAD sha at which the replan-on-resume heads-up last fired (ticket 153).
-   * Suppresses re-firing every turn while HEAD is unchanged; a new session has
-   * no marker and re-evaluates from the ticket's `last_modified`. Stored here —
-   * never by bumping `last_modified`, which is also the active-ticket mtime.
-   */
-  replanPromptedHead?: string;
+  editedSinceLastStop?: boolean;
   /**
    * Fingerprint of the steady-state prompt reminder last emitted for this session.
    * Suppresses repeating unchanged prompt guidance every turn while phase, TDD
@@ -435,7 +415,6 @@ export function getCounterFilePath(projectDirectory: string): string {
 export interface CounterEntry {
   count: number;
   lastSeen: string;
-  countAtLastSuggestion: number | null;
 }
 
 /** Read the counter file. Returns empty object if missing or corrupted. */
@@ -487,7 +466,7 @@ export function recordFailure(
 
         // Increment persistent counter
         const counters = readCounters(projectDirectory);
-        const entry = counters[pattern] ?? { count: 0, lastSeen: '', countAtLastSuggestion: null };
+        const entry = counters[pattern] ?? { count: 0, lastSeen: '' };
         entry.count += 1;
         entry.lastSeen = new Date().toISOString().slice(0, 10);
         counters[pattern] = entry;

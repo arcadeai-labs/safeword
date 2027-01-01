@@ -1,17 +1,11 @@
 #!/usr/bin/env bun
-// Safeword: Auto Quality Review Stop Hook
-// Triggers quality review when edit tools (Write/Edit/MultiEdit/NotebookEdit) are used
-// Phase-aware: reads ticket phase for context-appropriate review questions
+// Safeword: Completion & Evidence Stop Hook
+// Enforces cumulative artifacts, parent-plan/impl-plan/architecture prerequisites,
+// done-phase evidence gates, and implement-phase incremental typecheck advice.
 
 import { existsSync, readFileSync } from 'node:fs';
 
-import {
-  deriveTddStep,
-  getActiveTicket,
-  getTicketInfo,
-  resolveStopPhase,
-} from './lib/active-ticket.ts';
-import { formatDependencyRecovery, getDependencyReadiness } from './lib/dependency-readiness.ts';
+import { getActiveTicket, getTicketInfo, resolveStopPhase } from './lib/active-ticket.ts';
 import { checkFeatureScenarios, checkVerifyArtifact } from './lib/done-gate.ts';
 import { findNextWork, updateTicketStatus } from './lib/hierarchy.ts';
 import {
@@ -20,24 +14,19 @@ import {
 } from './lib/architecture-review-gate.ts';
 import { createLedgerShaResolver } from './lib/ledger-git.ts';
 import { validateLedger, wholeTicketPassApplies } from './lib/ledger-validation.ts';
-import { isStopQualityReviewEnabled } from './lib/review-ledger.ts';
-import { type BddPhase, getDisqualificationMessage, getQualityMessage } from './lib/quality.ts';
+import type { BddPhase } from './lib/quality.ts';
 import {
   EXPLAIN_HINT,
-  type FailureEntry,
   laterOwedDoneGatesMessage,
   nextOwedDoneGate,
   type OwedDoneGate,
-  type QualityState,
   readSessionState,
   recordFailure,
   resolveQualityStateIdentity,
   settleOwedDoneGate,
   updateSessionState,
 } from './lib/quality-state.ts';
-import { claudeScenarioEvent } from './lib/scenario-handoff.ts';
 import type { RunIdentity } from './lib/run-identity.ts';
-import { shouldReviewPhase } from './lib/review-trigger.ts';
 import { checkSkillInvocations, requiredSkillsForDone } from './lib/skill-invocation-log.ts';
 import { runTests } from './lib/test-runner.ts';
 import { changedFilesSinceHead, evaluateImplementStopTypecheck } from './lib/typecheck-gate.ts';
@@ -45,6 +34,7 @@ import { resolveNamespaceRoot } from './lib/namespace-root.ts';
 import { resolveSessionProjectDirectory } from './lib/project-directory.ts';
 import { architectureDocumentNudgeForProject } from './lib/architecture-document-nudge.ts';
 import { evaluateParentContract } from './lib/product-plan-contract.ts';
+import { claudeScenarioEvent } from './lib/scenario-handoff.ts';
 import { installCrashCapture } from './lib/self-report.ts';
 
 const crashCapture = installCrashCapture('stop-quality');
@@ -63,39 +53,18 @@ type StateIdentity = string | RunIdentity | undefined;
 interface ContentItem {
   type: string;
   text?: string;
-  name?: string; // tool_use: tool name
 }
 
 interface TranscriptMessage {
-  type: string; // "assistant" | "user" | etc at top level
-  isMeta?: boolean;
+  type: string;
   message?: {
     role?: string;
     content?: ContentItem[] | string;
   };
 }
 
-const EDIT_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
-/** How many recent assistant messages to scan for edit tool usage. */
-const MAX_MESSAGES_FOR_TOOLS = 5;
+/** Short usage notices can share a JSONL record with much larger metadata. */
 const MAX_TRANSCRIPT_TAIL_BYTES = 256 * 1024;
-const MAX_CURRENT_TURN_SCAN_RECORDS = 512;
-const CURRENT_TURN_BOUNDARY_EXHAUSTED = 'boundary-exhausted' as const;
-const TRANSCRIPT_SYSTEM_MESSAGE_PATTERN = /^\s*<(?:system-reminder|task-notification)\b/i;
-/**
- * A background-task completion the harness injects as a user-role message. It
- * re-invokes the agent as a fresh turn, so it ends the previous one — unlike a
- * `<system-reminder>`, which rides along inside a turn that is still running.
- */
-const TRANSCRIPT_TURN_START_NOTIFICATION_PATTERN = /^\s*<task-notification\b/i;
-/**
- * A complete system block the harness injects into a user message. A genuine
- * prompt routinely carries one ahead of the human's own text (SessionStart
- * project instructions, UserPromptSubmit hook output), so the boundary check
- * removes these before asking whether any human text is left.
- */
-const TRANSCRIPT_SYSTEM_BLOCK_PATTERN = /<(system-reminder|task-notification)\b[\s\S]*?<\/\1>/gi;
-
 const USAGE_LIMIT_PATTERN = /\b(usage limit reached|5-hour limit reached)\b/i;
 
 interface TicketInfo {
@@ -147,17 +116,6 @@ function getCurrentTicketInfo(sessionId: StateIdentity): TicketInfo {
 
 /** The owed done gate this Stop is running, settled once it passes. */
 let owedDoneGate: OwedDoneGate | undefined;
-
-/**
- * Record state for a generic Stop review: phase boundaries are deduped against
- * PostToolUse, and the idle-review marker stays set until UserPromptSubmit.
- */
-function recordStopReviewState(
-  sessionId: StateIdentity,
-  patch: Pick<QualityState, 'lastReviewedPhase' | 'stopQualityReviewAwaitingUserPrompt'>,
-): void {
-  updateSessionState(projectDir, sessionId, state => Object.assign(state, patch));
-}
 
 /** Global scan fallback — used when no session state exists */
 function fallbackGlobalScan(): TicketInfo {
@@ -242,8 +200,6 @@ const stateIdentity = resolveQualityStateIdentity(input);
 const skillSessionId =
   typeof stateIdentity === 'string' ? stateIdentity : (stateIdentity?.sessionKey ?? undefined);
 
-// Loop guard: if stop hook already triggered a continuation and no new edits,
-// allow Claude to stop. Prevents infinite quality review loops.
 const stopHookActive = input.stop_hook_active ?? false;
 
 const transcriptFile = input.transcript_path ? Bun.file(input.transcript_path) : undefined;
@@ -254,18 +210,19 @@ const lines =
 
 checkUsageLimit(lines);
 
-// Get ticket info for phase-aware decision logic. Resolved BEFORE the edit-tools
-// gate so the done-phase branch runs on any stop at phase: done — closing and its
-// evidence enforcement depend on ticket state, not recent edit activity (ticket
-// AP3FGJ). The edit-tools gate below then guards only the review/backstop path.
 const ticketInfo = getCurrentTicketInfo(stateIdentity);
 const currentPhase = ticketInfo.phase;
 const sessionState = readSessionState(projectDir, stateIdentity);
+const hadTurnEdit = sessionState?.editedSinceLastStop === true;
+function consumeEdit(): void {
+  updateSessionState(projectDir, stateIdentity, state => {
+    delete state.editedSinceLastStop;
+  });
+}
 
-// Artifact gates are phase/state-driven, not edit-activity-driven, so they run BEFORE the
-// edit-tools early-exit below — a missing impl-plan or an unreviewed design must block a stop
-// whether or not the recent transcript window contained an edit (ticket MR5M3A). The edit-tools
-// gate then guards only the review/backstop path.
+// Done runs its own checks. Earlier phases keep the edit pending across hard blocks.
+if (hadTurnEdit && currentPhase === 'done') consumeEdit();
+
 checkCumulativeArtifacts(ticketInfo);
 checkParentProductPlan(ticketInfo);
 const implPlanReason = implPlanPrerequisiteReason(projectDir, ticketInfo);
@@ -273,19 +230,15 @@ if (implPlanReason) hardBlockDone(implPlanReason);
 const architectureReason = architectureReviewReason(projectDir, ticketInfo);
 if (architectureReason) hardBlockDone(architectureReason);
 
-// No edit tools used in the current user turn → skip the review path (a
-// conversational follow-up has nothing to review). If the record cap is
-// exhausted before a boundary, review conservatively instead of pretending the
-// recent window can be attributed to this turn. A byte-truncated tail retains
-// the prior bounded fallback. The done phase always falls through to its gate.
-// Advance scenario-handoff state unconditionally first so a prepared approval
+// Advance scenario-handoff state unconditionally so a prepared approval
 // question transitions to 'presented' (or displaces if stale) even on non-edit
-// turns or when stopQualityReview is disabled.
+// turns. When a scenario question was just presented outside done phase, let
+// Claude stop cleanly to await the user's answer.
 const scenarioQuestionPresented = presentedScenarioQuestion();
-if (currentPhase !== 'done' && (scenarioQuestionPresented || !detectEditsToReview(lines))) {
+if (currentPhase !== 'done' && scenarioQuestionPresented) {
+  if (hadTurnEdit) consumeEdit();
   process.exit(0);
 }
-
 /**
  * Check last transcript line for usage limit phrases.
  * Exits with code 1 if found — avoids false positives from conversation content
@@ -297,7 +250,7 @@ function checkUsageLimit(transcriptLines: string[]): void {
     const lastMessage: TranscriptMessage = JSON.parse(lastLine);
     const textContent =
       normalizeContentItems(lastMessage.message?.content)
-        ?.filter(
+        .filter(
           (item): item is ContentItem & { text: string } => item.type === 'text' && !!item.text,
         )
         .map(item => item.text)
@@ -315,35 +268,6 @@ function checkUsageLimit(transcriptLines: string[]): void {
   }
 }
 
-/**
- * Scan the last MAX_MESSAGES_FOR_TOOLS assistant messages for edit tool usage.
- * Returns true if Write/Edit/MultiEdit/NotebookEdit appears in any recent message.
- */
-function detectEditToolsUsed(transcriptLines: string[]): boolean {
-  let checked = 0;
-  for (let i = transcriptLines.length - 1; i >= 0 && checked < MAX_MESSAGES_FOR_TOOLS; i--) {
-    const message = parseTranscriptLine(transcriptLines[i]);
-    if (message === undefined) continue;
-    if (isAssistantMessage(message)) {
-      checked++;
-      if (containsEditToolUse(normalizeContentItems(message.message?.content))) return true;
-    }
-  }
-  return false;
-}
-
-/** Resolve bounded current-turn attribution, including its legacy tail fallback. */
-function detectEditsToReview(transcriptLines: string[]): boolean {
-  const editsInCurrentTurn = detectEditToolsUsedInCurrentUserTurn(transcriptLines);
-  if (editsInCurrentTurn === CURRENT_TURN_BOUNDARY_EXHAUSTED) return true;
-  return editsInCurrentTurn ?? detectEditToolsUsed(transcriptLines);
-}
-
-/**
- * Read a byte-bounded JSONL tail without discarding a complete first record.
- * The byte immediately before the slice distinguishes an aligned record from
- * a partial one; it does not expand the effective payload budget.
- */
 async function readBoundedTranscriptLines(
   transcriptFile: ReturnType<typeof Bun.file>,
   maxBytes = MAX_TRANSCRIPT_TAIL_BYTES,
@@ -363,154 +287,9 @@ async function readBoundedTranscriptLines(
   return trimmedTranscript.length === 0 ? [] : trimmedTranscript.split('\n');
 }
 
-/**
- * Stop at whatever started this turn — a human prompt, or a background-task
- * notification that re-invoked the agent — but not at the user-role tool-result
- * message Claude emits while completing that same turn. The transcript is
- * already bounded by bytes; cap record traversal too. Exhausting that cap is
- * explicitly unknown because neither edits nor boundaries in the recent window
- * can be attributed to the current turn. Returns undefined only when the entire
- * available tail has no turn boundary, preserving the legacy fallback for a
- * byte-truncated transcript.
- */
-function detectEditToolsUsedInCurrentUserTurn(
-  transcriptLines: string[],
-): boolean | typeof CURRENT_TURN_BOUNDARY_EXHAUSTED | undefined {
-  let foundTool = false;
-  const walk = currentUserTurnMessages(transcriptLines);
-  for (let step = walk.next(); ; step = walk.next()) {
-    if (step.done) {
-      if (step.value === 'turn-start') return foundTool;
-      return step.value === 'exhausted' ? CURRENT_TURN_BOUNDARY_EXHAUSTED : undefined;
-    }
-    if (isAssistantMessage(step.value)) {
-      foundTool ||= containsEditToolUse(normalizeContentItems(step.value.message?.content));
-    }
-  }
-}
-
-/**
- * Yield the current user turn's messages newest-first. The return value says how
- * the walk ended: at the turn's start, at the record cap, or at the start of an
- * unbounded (byte-truncated) tail with no turn boundary.
- */
-function* currentUserTurnMessages(
-  transcriptLines: string[],
-): Generator<TranscriptMessage, 'turn-start' | 'exhausted' | 'no-boundary'> {
-  const firstRecord = Math.max(0, transcriptLines.length - MAX_CURRENT_TURN_SCAN_RECORDS);
-  for (let i = transcriptLines.length - 1; i >= firstRecord; i--) {
-    // An unparseable line is skipped, not a boundary: preserve the legacy
-    // fallback when no turn start is found.
-    const message = parseTranscriptLine(transcriptLines[i]);
-    if (message === undefined) continue;
-    const precedingMessage = i > 0 ? parseTranscriptLine(transcriptLines[i - 1]) : undefined;
-    if (startsNewTurn(message, precedingMessage)) return 'turn-start';
-    yield message;
-  }
-  return firstRecord > 0 ? 'exhausted' : 'no-boundary';
-}
-
 function normalizeContentItems(content: ContentItem[] | string | undefined): ContentItem[] {
   if (typeof content === 'string') return [{ type: 'text', text: content }];
   return Array.isArray(content) ? content : [];
-}
-
-/** Joined text of a message's text blocks — empty for a pure tool-result message. */
-function userMessageText(message: TranscriptMessage): string {
-  if (message.type !== 'user' || message.isMeta) return '';
-
-  const content = normalizeContentItems(message.message?.content);
-
-  // A message that answers a tool call belongs to the turn already running, even
-  // when text follows the results — the API allows that ordering and the harness
-  // uses it to append notes to tool output. Reading such a note as a human prompt
-  // would end the turn early and skip the review on a turn that did edit files.
-  if (content.some(item => item.type === 'tool_result')) return '';
-
-  return content
-    .filter((item): item is ContentItem & { text: string } => item.type === 'text' && !!item.text)
-    .map(item => item.text)
-    .join('\n')
-    .trim();
-}
-
-/** User text with complete harness-injected system blocks removed. */
-function humanPromptText(message: TranscriptMessage): string {
-  return userMessageText(message).replace(TRANSCRIPT_SYSTEM_BLOCK_PATTERN, '').trim();
-}
-
-function isGenuineUserPrompt(message: TranscriptMessage): boolean {
-  const text = humanPromptText(message);
-
-  // The leading-tag check still guards a system block that arrives unclosed or
-  // truncated, which the block pattern cannot strip.
-  return text.length > 0 && !TRANSCRIPT_SYSTEM_MESSAGE_PATTERN.test(text);
-}
-
-/**
- * A background-task completion re-invokes the agent, so it starts a new turn:
- * edits before it belong to an earlier unit of work that was reviewed on its
- * own stop. Without this the widened boundary walk (V8Z1NP) reaches past the
- * notification and requests another review for a status turn that edited
- * nothing — the false positive issue #1431 describes.
- */
-function isBackgroundTaskNotification(message: TranscriptMessage): boolean {
-  return TRANSCRIPT_TURN_START_NOTIFICATION_PATTERN.test(userMessageText(message));
-}
-
-/**
- * A user-role record made entirely of reminder markup is ambiguous unless the
- * adjacent older record proves it belongs to an active tool exchange. Treat an
- * unproven record as human input so quoted markup cannot erase a turn boundary.
- */
-function isUnprovenSystemOnlyPrompt(
-  message: TranscriptMessage,
-  precedingMessage: TranscriptMessage | undefined,
-): boolean {
-  const text = userMessageText(message);
-  if (
-    text.length === 0 ||
-    !TRANSCRIPT_SYSTEM_MESSAGE_PATTERN.test(text) ||
-    humanPromptText(message).length > 0
-  ) {
-    return false;
-  }
-
-  const precedingContent = normalizeContentItems(precedingMessage?.message?.content);
-  const followsToolExchange = precedingContent.some(
-    item => item.type === 'tool_use' || item.type === 'tool_result',
-  );
-  return !followsToolExchange;
-}
-
-/** Whether this message opened the turn the transcript currently ends in. */
-function startsNewTurn(
-  message: TranscriptMessage,
-  precedingMessage: TranscriptMessage | undefined,
-): boolean {
-  return (
-    isGenuineUserPrompt(message) ||
-    isBackgroundTaskNotification(message) ||
-    isUnprovenSystemOnlyPrompt(message, precedingMessage)
-  );
-}
-
-function containsEditToolUse(content: ContentItem[]): boolean {
-  return content.some(item => item.type === 'tool_use' && item.name && EDIT_TOOLS.has(item.name));
-}
-
-/** A transcript JSONL line, or undefined when it is not parseable. */
-function parseTranscriptLine(transcriptLine: string | undefined): TranscriptMessage | undefined {
-  if (transcriptLine === undefined) return undefined;
-  try {
-    return JSON.parse(transcriptLine) as TranscriptMessage;
-  } catch {
-    return undefined;
-  }
-}
-
-function isAssistantMessage(message: TranscriptMessage): boolean {
-  return message.type === 'assistant' && message.message?.content !== undefined;
 }
 
 /**
@@ -518,8 +297,6 @@ function isAssistantMessage(message: TranscriptMessage): boolean {
  * No bypass: stop_hook_active does not skip this check.
  */
 function hardBlockDone(reason: string): never {
-  // systemMessage surfaces the hint to the USER (the `reason` field reaches the
-  // model, not reliably the human — issue #17356). Additive: reason unchanged.
   console.log(
     JSON.stringify({
       decision: 'block',
@@ -532,8 +309,7 @@ function hardBlockDone(reason: string): never {
 
 /**
  * Bypassable block — delivers a reason or instruction to Claude via JSON decision:block.
- * The stop_hook_active guard (below) allows one bypass per review cycle to prevent loops.
- * Used for: quality review prompts, navigation instructions.
+ * The stop_hook_active guard (below) allows one bypass per continuation cycle.
  */
 function softBlock(reason: string): never {
   console.log(JSON.stringify({ decision: 'block', reason }));
@@ -544,39 +320,14 @@ function presentedScenarioQuestion(): boolean {
   return claudeScenarioEvent({ ...input, hook_event_name: 'Stop' }).status === 'presented';
 }
 
-// Decision logic:
-// 1. Cumulative artifact missing/empty → hardBlockDone (no bypass; a feature with no scenarios is broken)
-// 2. Done phase with missing evidence → hardBlockDone (no bypass; loops until evidence present)
-// 3. Done phase with evidence → allow (exit 0)
-// 4. Other phases → softBlock with quality review prompt (one-shot judgment; not enforcement)
-
-// Cumulative-artifact, impl-plan, and architecture-review gates ran earlier (hoisted above the
-// edit-tools early-exit) so they enforce on phase/state, not on recent edit activity.
-
 if (currentPhase === 'done') {
-  // Done phase: require evidence before allowing stop.
-  // Features need test + Gherkin acceptance + scenario + audit evidence; tasks need test only.
   const isFeature = ticketInfo.type === 'feature';
-
-  // Dependencies must be installed before the test gate can run. Otherwise a
-  // missing toolchain surfaces as a false "tests failed" (the runner's command
-  // exits 127). Fail closed with the install recovery instead — a verification
-  // gate that cannot run its check must not pass. The recovery (`bun ci`) is
-  // idempotent and re-stamps the freshness marker, so even a false `stale`
-  // self-heals on the next install. (Issue #325.)
-  const readiness = getDependencyReadiness(projectDir);
-  if (readiness.status === 'missing' || readiness.status === 'stale') {
-    recordFailure(projectDir, stateIdentity, 'done-gate-deps-missing');
-    hardBlockDone(formatDependencyRecovery(readiness));
-  }
 
   // Run tests directly — authoritative external gate, cannot be gamed by prose.
   // An empty test plan leaves verification to the ticket report below.
   const testResult = runTests(projectDir);
   if (!testResult.skipped && !testResult.passed) {
-    // toolchainMissing covers the readiness check's blind spot: an `unsupported`
-    // project (no recognized lockfile) whose test binary is still absent. Surface
-    // the missing-toolchain cause, not a misleading red-test verdict.
+    // Surface a missing-toolchain cause (exit 127), not a misleading red-test verdict.
     if (testResult.toolchainMissing) {
       recordFailure(projectDir, stateIdentity, 'done-gate-toolchain-missing');
       hardBlockDone(
@@ -597,9 +348,6 @@ if (currentPhase === 'done') {
       ? checkFeatureScenarios(projectDir, `${ticketsDir}/${ticketInfo.folder}`)
       : { ok: !isFeature };
 
-  // Read the ledger once: the whole-ticket quality-review + refactor pass
-  // (W610WW) gates on whether it applies to this ledger, and ledger validation
-  // reuses the same content. A ticket with no test-definitions.md → pass N/A.
   let ledgerContent: string | undefined;
   let wholeTicketPass = false;
   if (ticketInfo.folder) {
@@ -610,9 +358,6 @@ if (currentPhase === 'done') {
     }
   }
 
-  // Verify.md artifact gate — replaces text-pattern matching for audit evidence.
-  // verify.md is written by /verify skill when all checks pass, including the
-  // PR-scope evidence that keeps unrelated work out of the closing change.
   if (ticketInfo.folder) {
     const verifyPath = `${ticketsDir}/${ticketInfo.folder}/verify.md`;
     const verifyExists = existsSync(verifyPath);
@@ -633,13 +378,6 @@ if (currentPhase === 'done') {
     }
   }
 
-  // Skill-invocation gate (ticket 147 + W610WW) — required skills follow the
-  // whole-ticket pass: features keep /verify + /audit; any ticket the pass
-  // applies to (≥2 annotated loops — see wholeTicketPassApplies) also needs
-  // /quality-review (the review half of the cross-scenario pass). Single-loop and
-  // pure-legacy tickets require nothing, so the gate is silent for them. Helper
-  // invocation in those skills writes the log; hand-written verify.md cannot
-  // produce the entries. Honors stop_hook_active.
   const requiredSkills = requiredSkillsForDone(isFeature, wholeTicketPass);
   if (requiredSkills.length > 0 && !stopHookActive && skillSessionId) {
     const skillCheck = checkSkillInvocations({
@@ -656,20 +394,11 @@ if (currentPhase === 'done') {
     }
   }
 
-  if (isFeature) {
-    // Features: require complete scenarios and a referenced Gherkin source without @wip.
-    if (!featureScenarioVerdict.ok) {
-      recordFailure(projectDir, stateIdentity, 'done-gate-tests-failed');
-      hardBlockDone(featureScenarioVerdict.reason ?? 'Feature scenario evidence is incomplete.');
-    }
+  if (isFeature && !featureScenarioVerdict.ok) {
+    recordFailure(projectDir, stateIdentity, 'done-gate-tests-failed');
+    hardBlockDone(featureScenarioVerdict.reason ?? 'Feature scenario evidence is incomplete.');
   }
 
-  // Annotation ledger validation (ticket J7VBGJ, Rules 3 + 4 + W610WW): runs for
-  // ANY build ticket with a test-definitions.md — task or feature, not fenced to
-  // features. Every [x] R/G/R checkbox must carry a SHA or skip:<reason>; SHAs
-  // distinct and reachable; at least one real SHA per scenario; the cross-scenario
-  // refactor row present and valid when the whole-ticket pass applies (≥2 annotated
-  // loops). Pure-legacy and single-loop tickets are exempt inside validateLedger.
   if (ledgerContent !== undefined) {
     const validation = validateLedger(ledgerContent, createLedgerShaResolver(projectDir));
     if (!validation.ok) {
@@ -680,26 +409,18 @@ if (currentPhase === 'done') {
     }
   }
 
-  // Every done-gate check passed. Settle an owed close before the navigation
-  // and architecture nudges below exit, or the gate reruns on every Stop.
   if (owedDoneGate !== undefined) {
     settleOwedDoneGate(projectDir, stateIdentity, owedDoneGate.ticketId);
     if (owedDoneGate.later.length > 0) softBlock(laterOwedDoneGatesMessage(owedDoneGate));
   }
 
-  // Evidence passed — mark current ticket done and navigate hierarchy
   if (ticketInfo.folder) {
     const currentTicketDirectory = `${ticketsDir}/${ticketInfo.folder}`;
     updateTicketStatus(currentTicketDirectory, 'done', 'done');
 
-    // AXRC4D: non-blocking ARCHITECTURE.md staleness nudge. If this ticket moved the
-    // top-level architecture fingerprint and a human ARCHITECTURE.md exists, advise a
-    // reconcile. Prepended to whatever done-message we surface; the ticket is already
-    // marked done above, so this never blocks the transition.
     const archDriftNudge = architectureDocumentNudgeForProject(projectDir);
     const donePrefix = archDriftNudge === null ? '' : `${archDriftNudge}\n\n`;
 
-    // Walk hierarchy: cascade done status up and navigate to next sibling
     let directory = currentTicketDirectory;
     const MAX_CASCADE = 10;
     for (let depth = 0; depth < MAX_CASCADE; depth++) {
@@ -711,111 +432,31 @@ if (currentPhase === 'done') {
           `${donePrefix}Ticket complete! Next up: read ${next.ticketDirectory}/ticket.md and begin work on ${nextLabel}.`,
         );
       } else if (next.type === 'cascade-done') {
-        // Mark parent done and continue walking up
         updateTicketStatus(next.ticketDirectory, 'done', 'done');
         directory = next.ticketDirectory;
       } else {
-        // all-done — no more work in hierarchy
         break;
       }
     }
 
-    // No onward navigation, but the shape moved — still surface the advisory once.
     if (archDriftNudge !== null) softBlock(archDriftNudge);
   }
 
   process.exit(0);
 }
 
-// Heavyweight tier: quality review prompt (judgment-based, not enforcement).
-// Loop prevention: if stop_hook_active, the previous review cycle already ran — allow stop.
-if (stopHookActive) {
+if (stopHookActive || !hadTurnEdit) {
   process.exit(0);
 }
 
-// SW1SE5: implement-phase incremental typecheck. Runs BEFORE the LOC review
-// throttle — a small change can break types — and surfaces tsc errors as advice
-// via the soft (non-blocking) path. Silent when clean (the gate skips non-TS
-// projects, no-TS-change stops, and the done phase). The done gate stays the
-// hard backstop; this never hard-blocks.
 const typecheckAdvice = evaluateImplementStopTypecheck({
   projectDirectory: projectDir,
   changedFiles: changedFilesSinceHead(projectDir),
   phase: currentPhase,
 });
+consumeEdit();
 if (typecheckAdvice.advice !== null) {
-  // "reported by" rather than "in your changed files": the gate guarantees the
-  // config covers something you touched, not that every diagnostic sits in it.
-  // A narrowed export surfaces in an unchanged consumer, and that is the catch
-  // worth keeping — so the header says what it actually means.
   softBlock(
     `TypeScript errors reported by the configs covering your changes — advisory, not a block (fix now, or stop and address later). Some may sit in files you did not touch. The done gate still requires a clean typecheck.\n\n${typecheckAdvice.advice}`,
   );
 }
-
-// Optional phase review runs only after the evidence gates above.
-const stopReviewConfigPath = `${projectDir}/.safeword/config.json`;
-const stopReviewConfig = existsSync(stopReviewConfigPath)
-  ? readFileSync(stopReviewConfigPath, 'utf8')
-  : undefined;
-if (!isStopQualityReviewEnabled(stopReviewConfig)) process.exit(0);
-
-const tddStep =
-  currentPhase === 'implement' && ticketInfo.folder
-    ? deriveTddStep(projectDir, ticketInfo.folder)
-    : null;
-
-const phaseFailurePatterns: Record<string, string> = {
-  implement: 'loc-exceeded',
-  done: 'done-gate-tests-failed',
-};
-const relevantPattern = currentPhase ? (phaseFailurePatterns[currentPhase] ?? null) : null;
-const recentRelevant = relevantPattern
-  ? (sessionState?.recentFailures ?? []).find((f: FailureEntry) => f.pattern === relevantPattern)
-      ?.pattern
-  : undefined;
-const disqual = getDisqualificationMessage({
-  pendingLearningsNudges: sessionState?.learningsNudgesPending ?? [],
-  recentRelevantFailure: recentRelevant,
-});
-
-// Boundary backstop: phase reviews are no longer LOC-throttled. Implement-step
-// TDD reviews are quiet by default; the real work still happens internally and
-// hard/anomaly gates above still surface when action is needed.
-
-// No resolvable phase: dedupe a generic review against the next
-// UserPromptSubmit. This is broader than "no active ticket" — resolveStopPhase
-// also yields no phase for an in_progress ticket missing `phase:`, for any
-// status escape hatch, and for a done-status patch/typeless/scenario-less
-// ticket. With a phase, reviews remain deduped per phase against PostToolUse;
-// implement-step reviews stay quiet.
-const isImplementStep = currentPhase === 'implement' && tddStep !== null;
-let fireReview: boolean;
-if (currentPhase === undefined) {
-  fireReview = !sessionState?.stopQualityReviewAwaitingUserPrompt;
-} else if (isImplementStep) {
-  fireReview = false;
-} else {
-  fireReview = shouldReviewPhase(currentPhase, sessionState?.lastReviewedPhase);
-}
-
-if (!fireReview) {
-  process.exit(0);
-}
-
-// A host without a final reply can still run all evidence gates above.
-if (input.last_assistant_message === undefined) {
-  process.exit(0);
-}
-
-recordStopReviewState(
-  stateIdentity,
-  currentPhase === undefined
-    ? { stopQualityReviewAwaitingUserPrompt: true }
-    : { lastReviewedPhase: currentPhase },
-);
-
-if (disqual) {
-  softBlock(`${getQualityMessage(currentPhase, tddStep)}\n\n${disqual}`);
-}
-softBlock(getQualityMessage(currentPhase, tddStep));

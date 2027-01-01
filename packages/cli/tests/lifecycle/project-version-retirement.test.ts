@@ -10,7 +10,6 @@ import nodePath from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { writeClaudePluginMode } from '../../src/claude-plugin/migration-state.js';
-import { setupManagedRemoteWorkflow } from '../../src/commands/test-execution.js';
 import { checkHealth } from '../../src/health.js';
 import { convergeSetup } from '../../src/lifecycle/project-install.js';
 import { projectLifecycleSchema } from '../../src/lifecycle/schema.js';
@@ -91,12 +90,6 @@ describe('the project version file', () => {
 
   it.each([
     ['a project that runs copied Claude hooks', '.claude/settings.json', '{ retained legacy', []],
-    [
-      'a project with the cloud test workflow',
-      '.github/workflows/safeword-remote-tests.yml',
-      '',
-      [],
-    ],
     ['a Cursor project', '.cursor/rules/mine.mdc', '', ['cursor']],
   ])('is kept for %s', (_project, path, content, agents) => {
     const schema = projectLifecycleSchema(project({ [path]: content }), agents);
@@ -137,13 +130,9 @@ describe('a plugin project without a version file', () => {
     expect(readReports(cwd).map(report => report.version)).toEqual(['7.7.7']);
   });
 
-  it.each([
-    ['', () => {}],
-    [' after it adds the cloud test workflow', setupManagedRemoteWorkflow],
-  ])('still refuses an install from an older Safeword%s', async (_when, prepare) => {
+  it('still refuses an install from an older Safeword', async () => {
     const manifest = withSafeword('^999.0.0');
     const cwd = project({ '.safeword/enrolled': '', 'package.json': manifest });
-    prepare(cwd);
 
     const result = await install(cwd, ['claude']);
 

@@ -35,7 +35,7 @@ it('accounts both exact Cursor Stop compositions without closing the facet/lane 
     expect(row.owner).toBe('packages/cli/templates/hooks/cursor/stop.ts');
     expect(row.facet_behaviors).toEqual([
       'completion.session-evidence',
-      'review.stop-option',
+      'typecheck.implement-advice',
       'architecture.done-advice',
     ]);
     expect(row.local_policy_scopes).toEqual([
@@ -50,7 +50,7 @@ it('accounts both exact Cursor Stop compositions without closing the facet/lane 
       ),
     ).toBe(false);
   }
-  expect(report.data.handler_facets).toHaveLength(13);
+  expect(report.data.handler_facets).toHaveLength(14);
   expect(
     report.findings.filter((finding: { severity: string }) => finding.severity === 'error'),
   ).toEqual([]);
@@ -81,7 +81,7 @@ it.each([
     'process.chdir(workspace)',
     'process.chdir(process.cwd())',
   ],
-  ['missing scope', 'packages/cli/src/lifecycle/integrations.ts', "          '<module>',\n", ''],
+  ['missing scope', 'packages/cli/src/lifecycle/integrations.ts', "'<module>', ", ''],
   [
     'native target',
     'packages/cli/src/cursor-plugin/dispatch.ts',

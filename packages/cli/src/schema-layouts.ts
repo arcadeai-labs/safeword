@@ -35,9 +35,6 @@ export const PROJECT_GUIDE_FILES: Readonly<Record<string, { readonly template: s
   '.safeword/guides/retro.md': {
     template: 'guides/retro.md',
   },
-  '.safeword/guides/cold-start-check.md': {
-    template: 'guides/cold-start-check.md',
-  },
   '.safeword/guides/context-files-guide.md': {
     template: 'guides/context-files-guide.md',
   },
@@ -46,9 +43,6 @@ export const PROJECT_GUIDE_FILES: Readonly<Record<string, { readonly template: s
   },
   '.safeword/guides/interface-contract-guide.md': {
     template: 'guides/interface-contract-guide.md',
-  },
-  '.safeword/guides/learning-extraction.md': {
-    template: 'guides/learning-extraction.md',
   },
   '.safeword/guides/llm-evals-guide.md': {
     template: 'guides/llm-evals-guide.md',
@@ -64,8 +58,5 @@ export const PROJECT_GUIDE_FILES: Readonly<Record<string, { readonly template: s
   },
   '.safeword/guides/testing-guide.md': {
     template: 'guides/testing-guide.md',
-  },
-  '.safeword/guides/zombie-process-cleanup.md': {
-    template: 'guides/zombie-process-cleanup.md',
   },
 };

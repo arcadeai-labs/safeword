@@ -1,21 +1,19 @@
 #!/usr/bin/env bun
 // Safeword: Cursor / Grok Desktop IDE adapter for stop hook
-// Checks done-gate completion evidence, architecture-review gate, and optional
-// stopQualityReview follow-up after file edits.
+// Checks done-gate completion evidence, architecture-review gate, and
+// implement-phase incremental typecheck advice once per marked edit.
 
 import { existsSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
-import nodePath from 'node:path';
 
 import { architectureDocumentNudgeForProject } from '../lib/architecture-document-nudge.ts';
 import { architectureReviewReason } from '../lib/architecture-review-gate.ts';
 import { cursorEditedMarkerPath } from '../lib/cursor-state.ts';
 import { evaluateSessionDoneEvidence } from '../lib/done-gate.ts';
-import { QUALITY_REVIEW_MESSAGE } from '../lib/quality.ts';
 import { readSessionActiveTicket } from '../lib/quality-state.ts';
-import { isStopQualityReviewEnabled } from '../lib/review-ledger.ts';
 import { resolveRunIdentity } from '../lib/run-identity.ts';
 import { installCrashCapture } from '../lib/self-report.ts';
+import { changedFilesSinceHead, evaluateImplementStopTypecheck } from '../lib/typecheck-gate.ts';
 
 installCrashCapture('cursor-stop', undefined, 'cursor');
 
@@ -103,26 +101,36 @@ if (hasSessionEdit) {
     if (process.env.DEBUG) console.error('[cursor/stop] marker cleanup failed:', error);
   });
 
+  const phase =
+    runIdentity.sessionKey === null
+      ? undefined
+      : readSessionActiveTicket(process.cwd(), runIdentity)?.phase;
+  const typecheckAdvice = evaluateImplementStopTypecheck({
+    projectDirectory: process.cwd(),
+    changedFiles: changedFilesSinceHead(process.cwd()),
+    phase,
+  });
+  if (typecheckAdvice.advice !== null) {
+    console.log(
+      JSON.stringify({
+        followup_message: `TypeScript errors reported by the configs covering your changes — advisory, not a block (fix now, or stop and address later). Some may sit in files you did not touch. The done gate still requires a clean typecheck.\n\n${typecheckAdvice.advice}`,
+      } satisfies StopOutput),
+    );
+    process.exit(0);
+  }
+
   const architectureNudge = architectureNudgeForDonePhase(process.cwd(), runIdentity);
   if (isAutomatedEvidenceRun(process.cwd(), runIdentity) && architectureNudge === null) {
     console.log('{}');
     process.exit(0);
   }
 
-  const cursorStopReviewOn = isStopQualityReviewEnabled(
-    await Bun.file(nodePath.join(process.cwd(), '.safeword', 'config.json'))
-      .text()
-      .catch(() => undefined),
-  );
-  if (!cursorStopReviewOn && architectureNudge === null) {
+  if (architectureNudge === null) {
     console.log('{}');
     process.exit(0);
   }
 
-  const followupMessage = [architectureNudge, cursorStopReviewOn ? QUALITY_REVIEW_MESSAGE : null]
-    .filter(Boolean)
-    .join('\n\n');
-  console.log(JSON.stringify({ followup_message: followupMessage } satisfies StopOutput));
+  console.log(JSON.stringify({ followup_message: architectureNudge } satisfies StopOutput));
 } else {
   console.log('{}');
 }
