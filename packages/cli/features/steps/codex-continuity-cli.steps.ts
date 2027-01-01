@@ -551,7 +551,7 @@ When('the builder migrates Codex', function (this: ContinuityCliWorld) {
 When(
   'the builder upgrades only the Safeword project with legacy Codex protection',
   function (this: ContinuityCliWorld) {
-    run(this, ['install', '--agents', 'none', '--no-migrate-namespace']);
+    run(this, ['install', '--agents', 'none']);
   },
 );
 

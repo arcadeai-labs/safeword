@@ -17,7 +17,7 @@ import { reconcileGeneratedTree } from '../../scripts/generated-tree-differences
 import { shellQuote } from '../../src/cli-protocol/replay-command.js';
 import hostReleases from '../../src/lifecycle/host-releases.json' with { type: 'json' };
 import { CURSOR_PLUGIN_LAYOUT, PORTABLE_PLUGIN_LAYOUT } from '../../src/schema.js';
-import { extractFilePath, extractWriteContent } from '../../templates/hooks/cursor/gate-adapter.js';
+import { extractFilePath, extractWriteContent } from '../../templates/hooks/grok/gate-adapter.js';
 import {
   observedHelperProgram,
   observedNativeShellResults,
@@ -267,7 +267,7 @@ export class CursorCliCatalogueActor {
 
   async prepare(host: string, version: string, runtime: string): Promise<void> {
     assert.equal(host, 'Grok Build');
-    assert.equal(version, hostReleases.cursorCli.version);
+    assert.equal(version, hostReleases.grokCli.version);
     assert.equal(runtime, 'CLI');
     assert.ok(nodePath.isAbsolute(this.executable));
     const actualVersion = await command(this.executable, ['--version']);

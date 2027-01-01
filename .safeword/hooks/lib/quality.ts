@@ -58,24 +58,3 @@ export const QUALITY_REVIEW_MESSAGE = PHASE_EVIDENCE.implement;
 export function getQualityMessage(phase?: BddPhase | string, tddStep?: string | null): string {
   return getQualityEvidence(phase, tddStep);
 }
-
-/** Flag unresolved evidence for the optional phase review. */
-export function getDisqualificationMessage(options: {
-  pendingLearningsNudges?: string[];
-  recentRelevantFailure?: string;
-}): string | undefined {
-  const messages: string[] = [];
-  const pending = options.pendingLearningsNudges ?? [];
-  if (pending.length > 0) {
-    const files = pending.map(f => f.split('/').pop() ?? f).join(', ');
-    messages.push(
-      `Novel-claim nudge pending for: ${files}. The next user prompt will clear it automatically. If any claim is load-bearing, run /quality-review now to verify against primary sources before relying on it.`,
-    );
-  }
-  if (options.recentRelevantFailure) {
-    messages.push(
-      `Check the previously observed failure and report the evidence for ${options.recentRelevantFailure}.`,
-    );
-  }
-  return messages.length > 0 ? messages.join('\n') : undefined;
-}

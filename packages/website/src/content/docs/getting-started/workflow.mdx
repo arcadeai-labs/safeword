@@ -22,9 +22,9 @@ flowchart TD
 
     converged -->|"yes"| classify{"2 · Classify<br/>how big is it?"}
 
-    classify -->|"1 file, no new behavior"| patch["patch — fix it directly"]
-    classify -->|"1–2 files, one behavior"| task["task — TDD"]
-    classify -->|"3+ files · new state · many flows"| feature["feature — BDD"]
+    classify -->|"mechanical, no new behavior"| patch["patch — fix it directly"]
+    classify -->|"isolated behavior or bug fix"| task["task — TDD"]
+    classify -->|"new capability · new state · many flows"| feature["feature — BDD"]
 
     feature --> phase0["Phase 0 spec:<br/>Intake Brief → Jobs To Be Done → Product Inspiration → Rules → scope"]
     phase0 --> g1{{"Phase gate:<br/>scope / out_of_scope / done_when"}}
@@ -57,10 +57,10 @@ For a **feature**, this is also where the product framing gets written, in order
 
 The agent sizes the work — it doesn't announce a label, it just picks the right track:
 
-- **patch** — one file, no real behavior change. Fix it directly.
-- **task** — one or two files, one testable behavior. Test-driven.
-- **feature** — three or more files, new state, or multiple user flows. Behavior-first.
-- **epic** — work too big for one feature (several user stories or a vague scope) is split into an epic whose child feature tickets link back with `parent:`.
+- **patch** — mechanical or cosmetic edit with no behavior to discover. Fix it directly.
+- **task** — bug fix or isolated testable behavior change. Test-driven.
+- **feature** — adds a user capability, persistent state, or connects multiple user flows. Behavior-first.
+- **epic** — work too big for one feature (several jobs or broad scope) is split into an epic whose child feature tickets link back with `parent:`.
 
 ## 3 · Build
 

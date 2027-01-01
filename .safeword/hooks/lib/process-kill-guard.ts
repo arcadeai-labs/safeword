@@ -4,9 +4,9 @@
 // machine — on a multi-project box they kill every project's dev servers,
 // test runners, and build processes, not just this project's. This predicate
 // detects a killall/pkill invocation whose target is a bare shared-runtime
-// name so the Bash gate can deny it and point to the project-scoped
-// alternatives in zombie-process-cleanup.md (port-scoped `lsof -ti:<port>`,
-// path-scoped `pkill -f "<pattern>.*$(pwd)"`, or cleanup-zombies.sh).
+// name so the Bash gate can deny it and point to project-scoped alternatives
+// (port-scoped `lsof -ti:<port>`, path-scoped `pkill -f "<pattern>.*$(pwd)"`,
+// or cleanup-zombies.sh).
 //
 // ## Detection limits (deliberate — this is not a shell parser)
 //

@@ -11,7 +11,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { requiresFailClosedShellGate } from '../../templates/hooks/cursor/gate-adapter.js';
+import { requiresFailClosedShellGate } from '../../templates/hooks/grok/gate-adapter.js';
 import { detectBroadProcessKill } from '../../templates/hooks/lib/process-kill-guard.js';
 
 describe('detectBroadProcessKill', () => {
@@ -126,7 +126,7 @@ describe('detectBroadProcessKill', () => {
 
   describe('Rule: project-scoped kill patterns stay allowed', () => {
     it('Scenario: the guide-sanctioned scoped patterns pass', () => {
-      // These are the exact alternatives zombie-process-cleanup.md recommends.
+      // These are the exact project-scoped alternatives the Bash gate recommends.
       expect(detectBroadProcessKill('pkill -f "playwright.*$(pwd)"')).toBeUndefined();
       expect(
         detectBroadProcessKill('lsof -ti:3000 -ti:4000 | xargs kill -9 2> /dev/null'),

@@ -147,7 +147,7 @@ function runDiffScopedAuditAutomation(options: {
   baseRefOverride?: string;
   baselineFiles: Record<string, string>;
   changedFiles: Record<string, string>;
-  section?: 'learnings' | 'domains';
+  section?: 'domains';
   deletedFiles?: string[];
   includeOriginMain?: boolean;
   staleLocalMain?: boolean;
@@ -212,7 +212,7 @@ describe('audit documentation source guidance', () => {
   it.each(AUDIT_SURFACES)('%s scopes principle checks to the current ticket', relativePath => {
     const content = readAuditSurface(relativePath);
     expect(content).toContain('project audit --json');
-    expect(content).toContain('### 6. Principle Trace Integrity');
+    expect(content).toContain('### 5. Principle Trace Integrity');
     const principleSection = readAuditSurface('packages/cli/templates/scripts/audit.sh');
     expect(principleSection).toContain('resolve-verify-ticket.ts');
     expect(principleSection).toContain('PLAN_PATH="$(dirname "$TICKET_PATH")/impl-plan.md"');
@@ -260,8 +260,8 @@ describe('audit test quality severity', () => {
   it.each(AUDIT_SURFACES)('%s reports sampled test-quality issues as errors', relativePath => {
     const content = readAuditSurface(relativePath);
     const testQualitySection = content
-      .split('### 4. Test Quality Review', 2)[1]
-      ?.split('### 5. Project Documentation Checks', 2)[0];
+      .split('### 3. Test Quality Review', 2)[1]
+      ?.split('### 4. Project Documentation Checks', 2)[0];
 
     expect(testQualitySection).toBeDefined();
     expect(testQualitySection).not.toContain('| warn');
@@ -691,21 +691,5 @@ describe('audit diff scope', () => {
 
     expect(result.status).toBe(0);
     expect(result.stdout).toContain('[E008] Surface drift');
-  });
-
-  it('checks unchanged learning files in an explicit repository audit', () => {
-    const result = runDiffScopedAuditAutomation({
-      baselineFiles: {
-        ...javascriptProject,
-        '.project/learnings/without-covers.md': '# Learning\n\nMissing Covers line\n',
-      },
-      changedFiles: { 'README.md': '# Updated fixture\n' },
-      section: 'learnings',
-      includeOriginMain: true,
-      scopeRequest: 'repository',
-    });
-
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain('[W006] Missing Covers: line on line 3');
   });
 });

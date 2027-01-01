@@ -61,8 +61,12 @@ receipts use a review `kind` and project-contained `targets`. `Qualifies as` is
 
 ## Delivery checklist
 
-Replace every bracketed value. Keep all eleven categories. Contributor items
-reference a real-boundary Proof ID. Human items leave `Required proof` empty and
+Replace every bracketed value. Keep all eleven categories. Applicable
+contributor items reference a real-boundary Proof ID (at least one applicable
+contributor `testing` item must reference a `command` proof); genuinely
+inapplicable contributor items leave `Required proof` empty, use
+`not_applicable` with `missing` evidence class, and state the reason in
+`Evidence, reason, or dependency`. Human items leave `Required proof` empty and
 use `pending_human` with a named dependency or reviewed `not_applicable` with a
 reason. The earlier `approve-plan` outcome is carried by the ticket's approval
 context, not a new checklist disposition. For an accepted quantitative promise,

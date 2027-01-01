@@ -14,8 +14,8 @@ import {
 import nodePath from 'node:path';
 
 import { reconcileGeneratedTree } from '../../scripts/generated-tree-differences.js';
-import { cursorPluginBindings, cursorPluginHookCommand } from '../../src/cursor-plugin/bindings.js';
 import { renderCursorCommandWrapper } from '../../src/cursor-wrappers.js';
+import { cursorPluginBindings, cursorPluginHookCommand } from '../../src/grok-plugin/bindings.js';
 import { readCanonicalCommandWrappers } from '../../src/host-contract/catalogue.js';
 import hostReleases from '../../src/lifecycle/host-releases.json' with { type: 'json' };
 import {
@@ -625,7 +625,7 @@ export class CursorNativeCatalogueActor extends CursorNativeWindowActor {
     const context = {
       conversation,
       workspace: realpathSync(this.workspace),
-      version: hostReleases.cursorIde.version,
+      version: hostReleases.grokIde.version,
     };
     const setupStops = nativeArchitectureStops(
       setup.map(row => row.raw).join('\n'),
@@ -752,7 +752,7 @@ export class CursorNativeCatalogueActor extends CursorNativeWindowActor {
     const observed = nativeVerificationObservation(raw, {
       ...transport.binding,
       workspace: realpathSync(this.workspace),
-      version: hostReleases.cursorIde.version,
+      version: hostReleases.grokIde.version,
       command: fixture.command,
       observer: nodePath.join(fixtureSources, 'cursor-hook-observer.ts'),
     });
@@ -832,7 +832,7 @@ export class CursorNativeCatalogueActor extends CursorNativeWindowActor {
         action: action.args,
         stop,
         workspace: realpathSync(this.workspace),
-        version: hostReleases.cursorIde.version,
+        version: hostReleases.grokIde.version,
         file: prepared.file,
         content: prepared.after,
       }),

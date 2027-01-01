@@ -80,13 +80,6 @@ export const SHARED_BEHAVIOR_BINDINGS: SharedBehaviorBinding[] = [
         claudeHook,
       ],
       [
-        'scenario.check-review-status',
-        'hooks/scenario-handoff.ts',
-        'pre_tool',
-        'reject_action',
-        claudeHook,
-      ],
-      [
         'scenario.prepare-review-handoff',
         'hooks/scenario-handoff.ts',
         'post_tool',
@@ -129,10 +122,7 @@ export const SHARED_BEHAVIOR_BINDINGS: SharedBehaviorBinding[] = [
   ...(
     [
       ['session.runtime-readiness', 'hooks/session-bun-check.sh', claudeHook],
-      ['session.dependencies', 'hooks/session-dependency-readiness.ts', claudeHook],
       ['session.standing-context', 'hooks/session-safeword-context.ts', projectStartup],
-      ['session.version-advice', 'hooks/session-version.ts', claudeHook],
-      ['session.lint-advice', 'hooks/session-lint-check.ts', claudeHook],
       ['session.compact-context', 'hooks/session-compact-context.ts', claudeHook],
     ] as const
   ).map(([id, owner, scope]) => ({
@@ -145,26 +135,6 @@ export const SHARED_BEHAVIOR_BINDINGS: SharedBehaviorBinding[] = [
   })),
   ...(
     [
-      [
-        'dependencies.pre-tool',
-        'hooks/pre-tool-dependency-readiness.ts',
-        'reject_action',
-        claudeHook,
-      ],
-      // Approval requests are not unconditional denial or bounded continuation.
-      ['config.approval-request', 'hooks/pre-tool-config-guard.ts', 'observe', claudeHook],
-      ['git.stale-branch-warning', 'hooks/pre-tool-stale-main.ts', 'observe', claudeHook],
-    ] as const
-  ).map(([id, owner, guarantee, scope]) => ({
-    id,
-    owner,
-    requireExplicitRoutes: true,
-    trigger: 'pre_tool' as const,
-    scope,
-    guarantees: [guarantee],
-  })),
-  ...(
-    [
       ['feedback.quality', 'hooks/post-tool-quality.ts'],
       [
         'feedback.language-skill',
@@ -174,9 +144,6 @@ export const SHARED_BEHAVIOR_BINDINGS: SharedBehaviorBinding[] = [
           reason: 'These hosts deliver language skill guidance after an edit.',
         },
       ],
-      ['learning.index-sync', 'hooks/post-tool-sync-learnings.ts', claudeHook],
-      ['ticket.phase-work-log', 'hooks/post-tool-work-log.ts', claudeHook],
-      ['dependencies.install-stamp', 'hooks/post-tool-dependency-readiness.ts', claudeHook],
     ] as const
   ).map(([id, owner, scope]) => ({
     id,
@@ -203,7 +170,13 @@ export const SHARED_BEHAVIOR_BINDINGS: SharedBehaviorBinding[] = [
         'reject_action',
         sharedStop,
       ],
-      ['review.stop-option', 'review-ledger', 'isStopQualityReviewEnabled', 'observe', editorStop],
+      [
+        'typecheck.implement-advice',
+        'typecheck-gate',
+        'evaluateImplementStopTypecheck',
+        'observe',
+        sharedStop,
+      ],
       [
         'architecture.done-advice',
         'architecture-document-nudge',

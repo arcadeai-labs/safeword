@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   existsSync,
@@ -10,11 +11,24 @@ import {
 import { homedir } from 'node:os';
 import nodePath from 'node:path';
 
-import { resolveGitCommonDirectory } from './auto-upgrade-lock.js';
 import { isDogfoodRepo } from './dogfood.js';
 import { releaseAgeStatus, type UpdateCache } from './update-cache.js';
 import { bumpType, upgradeDecision } from './version.js';
 import { packageSafewordVersion } from './safeword-cli.js';
+
+function resolveGitCommonDirectory({ projectDir }: { projectDir: string }): string | undefined {
+  try {
+    const output = execFileSync('git', ['rev-parse', '--git-common-dir'], {
+      cwd: projectDir,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    if (!output) return undefined;
+    return nodePath.resolve(projectDir, output);
+  } catch {
+    return undefined;
+  }
+}
 
 export const CHECK_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 3000;

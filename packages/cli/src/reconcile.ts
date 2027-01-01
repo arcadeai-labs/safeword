@@ -5,6 +5,7 @@
  * This is the single source of truth for all file/dir/config operations.
  */
 
+import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync, readlinkSync, unlinkSync } from 'node:fs';
 import nodePath from 'node:path';
 
@@ -20,7 +21,12 @@ import type {
   SafewordSchema,
   TextPatchDefinition,
 } from './schema.js';
-import { PLANNING_CONTRACT_TEMPLATE_PATHS } from './schema.js';
+import {
+  PLANNING_CONTRACT_TEMPLATE_PATHS,
+  REMOTE_WORKFLOW_DIGESTS,
+  RETIRED_REMOTE_WORKFLOW,
+  RETIRED_REVIEW_WORKFLOWS,
+} from './schema.js';
 import { assertTestingCore } from './testing/shared-core.js';
 import {
   NAMESPACE_ROOT_LEGACY,
@@ -56,7 +62,7 @@ const PLANNING_CONTRACT_TEMPLATES: ReadonlySet<string> = new Set(
  * Directories containing executable scripts that need chmod +x.
  * Used by both install and upgrade plans.
  */
-const CHMOD_PATHS = ['.safeword/hooks', '.safeword/hooks/cursor', '.safeword/scripts'];
+const CHMOD_PATHS = ['.safeword/hooks', '.safeword/hooks/grok', '.safeword/scripts'];
 
 /**
  * Prettier-related packages that should be skipped for projects with existing formatter.
@@ -405,6 +411,61 @@ function planOmittedManagedRemoval(
   return { actions, removed };
 }
 
+function matchesReviewTemplate(path: string, content: string): boolean {
+  if (content.includes('__SAFEWORD_VERSION__')) return false;
+  const prefix = 'npx --yes safeword@';
+  const version = content.split(prefix, 2)[1]?.split(' ', 1)[0] ?? '';
+  // A second, different pin or any other edit still changes the template digest.
+  const template = content.replaceAll(
+    `${prefix}${version} `,
+    'npx --yes safeword@__SAFEWORD_VERSION__ ',
+  );
+  const digest = createHash('sha256').update(template).digest('hex');
+  return RETIRED_REVIEW_WORKFLOWS.get(path)?.get(digest)?.split(' ').includes(version) ?? false;
+}
+
+function hasWorkflowDirectory(cwd: string): boolean {
+  const workflows = nodePath.dirname(nodePath.join(cwd, RETIRED_REMOTE_WORKFLOW));
+  return (
+    lstatIfExists(nodePath.dirname(workflows))?.isDirectory() === true &&
+    lstatIfExists(workflows)?.isDirectory() === true
+  );
+}
+
+function needsPreservation(cwd: string, path: string): boolean {
+  const fullPath = nodePath.join(cwd, path);
+  const stat = lstatIfExists(fullPath);
+  if (!stat) return false;
+  if (!stat.isFile()) return true;
+  const content = readFileSafe(fullPath)?.replaceAll('\r\n', '\n');
+  if (content === undefined) return true;
+  return path === RETIRED_REMOTE_WORKFLOW
+    ? !REMOTE_WORKFLOW_DIGESTS.has(createHash('sha256').update(content).digest('hex'))
+    : !matchesReviewTemplate(path, content);
+}
+
+function preserveReviewGroup(cwd: string): boolean {
+  return RETIRED_REVIEW_WORKFLOWS.keys().some(path => needsPreservation(cwd, path));
+}
+
+export function preservedWorkflowGroups(cwd: string): string[] {
+  // Never follow a linked directory or claim its contents were inspected.
+  if (!hasWorkflowDirectory(cwd)) return [];
+  const groups: string[] = [];
+  if (preserveReviewGroup(cwd)) groups.push('PR review');
+  if (needsPreservation(cwd, RETIRED_REMOTE_WORKFLOW)) groups.push('remote tests');
+  return groups;
+}
+
+// Check again at execution in case any member changed after planning.
+function permitsFileRemoval(cwd: string, path: string): boolean {
+  if (path === RETIRED_REMOTE_WORKFLOW)
+    return hasWorkflowDirectory(cwd) && !needsPreservation(cwd, path);
+  if (RETIRED_REVIEW_WORKFLOWS.has(path))
+    return hasWorkflowDirectory(cwd) && !preserveReviewGroup(cwd);
+  return true;
+}
+
 function planExistingFilesRemoval(
   files: string[],
   cwd: string,
@@ -412,6 +473,7 @@ function planExistingFilesRemoval(
   const actions: Action[] = [];
   const removed: string[] = [];
   for (const filePath of files) {
+    if (!permitsFileRemoval(cwd, filePath)) continue;
     const fullPath = nodePath.join(cwd, filePath);
     const stat = lstatIfExists(fullPath);
     if (stat === undefined) continue;
@@ -867,6 +929,7 @@ function computeUpgradePlan(schema: SafewordSchema, ctx: ProjectContext): Reconc
     ctx.projectType,
     ctx.developmentDeps,
     ctx.cwd,
+    ctx.productionDeps,
   );
 
   // 9. Compute deprecated packages to remove (only those actually installed)
@@ -898,6 +961,13 @@ function computeUninstallPlan(
   // and must survive uninstall (ticket 56JCFZ, TB1.AC3).
   const removableOwnedPaths = Object.keys(schema.ownedFiles).filter(
     filePath => filePath !== 'cucumber.mjs' || ctx.projectType.scaffoldBddLane,
+  );
+  // A retired workflow can still run after uninstall. Only include paths in this
+  // delivery schema, with the same content checks used during upgrades.
+  removableOwnedPaths.push(
+    ...schema.deprecatedFiles.filter(
+      path => path === RETIRED_REMOTE_WORKFLOW || RETIRED_REVIEW_WORKFLOWS.has(path),
+    ),
   );
   const ownedFiles = planExistingFilesRemoval(removableOwnedPaths, ctx.cwd);
   actions.push(...ownedFiles.actions);
@@ -1252,6 +1322,7 @@ function executeAction(action: Action, ctx: ProjectContext, result: ExecutionRes
 }
 
 function executeFileRemoval(cwd: string, path: string, result: ExecutionResult): void {
+  if (!permitsFileRemoval(cwd, path)) return;
   const fullPath = nodePath.join(cwd, path);
   const stat = lstatIfExists(fullPath);
   if (stat === undefined) return;
@@ -1325,6 +1396,7 @@ export function computePackagesToInstall(
   projectType: ProjectType,
   installedDevelopmentDependencies: Record<string, string>,
   cwd?: string,
+  installedProductionDependencies: Record<string, string> = {},
 ): string[] {
   // Combine base packages with conditional packages
   const needed = [
@@ -1338,7 +1410,11 @@ export function computePackagesToInstall(
   // Strip version specifier (e.g. 'eslint@^9' → 'eslint') when checking installed deps
   return needed.filter(pkg => {
     const name = stripVersionSpecifier(pkg);
-    return !workspaceMembers.has(name) && !Object.hasOwn(installedDevelopmentDependencies, name);
+    return (
+      !workspaceMembers.has(name) &&
+      !Object.hasOwn(installedDevelopmentDependencies, name) &&
+      !Object.hasOwn(installedProductionDependencies, name)
+    );
   });
 }
 
@@ -1478,7 +1554,14 @@ function stripRerenderBlock(content: string, definition: ResolvedTextPatch): str
   let endIndex = startIndex;
   let expected = 0;
   while (endIndex + 1 < lines.length) {
-    const nextLine = lines[endIndex + 1] ?? '';
+    // Compare the rule without its CR while preserving customer line endings on disk.
+    const nextLine = (lines[endIndex + 1] ?? '').replace(/\r$/u, '');
+    if (definition.rerenderRetiredLinePattern?.test(nextLine) === true) {
+      endIndex += 1;
+      continue;
+    }
+    // A custom root changes paths, not the number of rules. After the last slot,
+    // a matching rule can belong to the customer. Retired lines are handled above.
     const expectedLine = blockLines[expected];
     if (!isOwnedRerenderLine(nextLine, expectedLine, definition)) break;
     endIndex += 1;

@@ -103,7 +103,7 @@ function collectFindings(cwd: string, check: Check, findings: Finding[]): void {
 
 export function runAuditSection(
   cwd: string,
-  name: 'quality' | 'learnings' | 'principles' | 'domains',
+  name: 'quality' | 'principles' | 'domains',
   env: NodeJS.ProcessEnv,
 ) {
   const script = nodePath.join(packageRoot(), 'templates/scripts/audit.sh');
@@ -120,7 +120,7 @@ function audit(cwd: string, findings: Finding[]): Check[] {
     SAFEWORD_PLUGIN_CLI: packagedCliPath(),
   };
   const checks: Check[] = [];
-  for (const name of ['quality', 'learnings', 'principles', 'domains'] as const) {
+  for (const name of ['quality', 'principles', 'domains'] as const) {
     const { check, findings: observations } = runAuditSection(cwd, name, env);
     checks.push(check);
     findings.push(...observations);

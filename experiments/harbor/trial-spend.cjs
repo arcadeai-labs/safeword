@@ -8,6 +8,7 @@ function priceUsage(prices, provider, model, usage, { aggregate = false } = {}) 
   const output = usage.output_tokens ?? usage.outputTokens;
   const cached =
     usage.cache_read_input_tokens ??
+    usage.cache_read_tokens ??
     usage.cached_input_tokens ??
     usage.cachedInputTokens ??
     usage.cacheReadInputTokens ??
@@ -18,14 +19,15 @@ function priceUsage(prices, provider, model, usage, { aggregate = false } = {}) 
     usage.cacheWriteInputTokens ??
     usage.cacheCreationInputTokens ??
     0;
-  const uncached = provider === 'claude' ? input : input - cached - writes;
+  const separateCache = provider === 'claude' || provider === 'antigravity' || provider === 'grok';
+  const uncached = separateCache ? input : input - cached - writes;
   if (![input, output, cached, writes, uncached].every(n => Number.isSafeInteger(n) && n >= 0)) {
     return null;
   }
   const longWrites =
     usage.cache_creation?.ephemeral_1h_input_tokens ??
     usage.cacheCreationEphemeral1hInputTokens ??
-    (provider === 'claude' ? 0 : writes);
+    (separateCache ? 0 : writes);
   if (!Number.isSafeInteger(longWrites) || longWrites < 0 || longWrites > writes) return null;
   // A session aggregate cannot reveal which individual requests crossed a tier.
   const over = !aggregate && uncached + cached + writes > (rate.above ?? Infinity);

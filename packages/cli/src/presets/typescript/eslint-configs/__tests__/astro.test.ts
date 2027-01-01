@@ -8,11 +8,17 @@ import { getAllRules, getRuleConfig, getSeverity } from './test-utilities.js';
 
 async function readCliPackageJson(): Promise<{
   dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+  peerDependenciesMeta?: Record<string, { optional?: boolean }>;
   engines?: Record<string, string>;
 }> {
   const packageJsonUrl = new URL('../../../../../package.json', import.meta.url);
   return JSON.parse(await readFile(packageJsonUrl, 'utf8')) as {
     dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+    peerDependencies?: Record<string, string>;
+    peerDependenciesMeta?: Record<string, { optional?: boolean }>;
     engines?: Record<string, string>;
   };
 }
@@ -23,10 +29,13 @@ describe('Astro config', () => {
     expect(astroConfig.length).toBeGreaterThan(0);
   });
 
-  it('ships latest Astro 3 linting with a matching Node engine contract', async () => {
+  it('declares Astro 3 linting as an optional peer dependency with a matching Node engine contract', async () => {
     const packageJson = await readCliPackageJson();
 
-    expect(packageJson.dependencies?.['eslint-plugin-astro']).toBe('~3.2.3');
+    expect(packageJson.dependencies?.['eslint-plugin-astro']).toBeUndefined();
+    expect(packageJson.devDependencies?.['eslint-plugin-astro']).toBe('~3.2.3');
+    expect(packageJson.peerDependencies?.['eslint-plugin-astro']).toBe('^3.0.0');
+    expect(packageJson.peerDependenciesMeta?.['eslint-plugin-astro']).toEqual({ optional: true });
     expect(packageJson.engines?.node).toBe('^22.22.3 || ^24.16.0 || >=26.3.0');
   });
 
@@ -209,6 +218,10 @@ describe('Astro config', () => {
       expect(getSeverity(getRuleConfig(config, 'astro/valid-compile'))).toBe('error');
       expect(getRuleConfig(config, 'astro/jsx-a11y/alt-text')).toBeUndefined();
       expect(getSeverity(getRuleConfig(config, 'astro/no-set-html-directive'))).toBe('error');
+    });
+
+    it('returns an empty config array when optional eslint-plugin-astro is unavailable', () => {
+      expect(buildAstroConfig({ astroPlugin: undefined })).toEqual([]);
     });
   });
 });

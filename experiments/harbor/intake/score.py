@@ -14,7 +14,7 @@ from intake_cutoff import verified_plan
 from report_trials import json_file, report, urls
 
 from .review_rounds import archived_reviews, read_member
-from .run import document, write_json
+from .run import HOSTS, document, expected_reviewer, write_json
 
 
 def codex_activity(relay: Path) -> dict[str, Any]:
@@ -62,6 +62,57 @@ def codex_activity(relay: Path) -> dict[str, Any]:
             arguments = json.dumps(
                 [item.get(key) for key in ("command", "changes", "arguments", "query")]
             )
+            mentions.update(urls(arguments))
+            references.update(
+                path
+                for path in re.findall(r"(?:[\w.-]+/)*[\w.-]+\.md\b", arguments)
+                if "skills/" in path or path.endswith("SAFEWORD.md")
+            )
+    return {
+        "tools": dict(counts),
+        "errors": errors,
+        "references_mentioned_in_inputs": sorted(references),
+        "urls_mentioned_in_inputs": sorted(mentions),
+        "completed_turns": turns,
+    }
+
+
+def antigravity_activity(relay: Path) -> dict[str, Any]:
+    """Antigravity emits step_update tool steps and result envelopes in stream-json."""
+    counts: Counter[str] = Counter()
+    errors: list[dict[str, Any]] = []
+    references: set[str] = set()
+    mentions: set[str] = set()
+    turns = 0
+    for trace in sorted(relay.glob("*-antigravity.jsonl")):
+        for line, event in trace_events(trace):
+            location = f"{trace.name}:{line}"
+            if event.get("event") == "result":
+                result = event.get("result") or {}
+                if result.get("status") == "SUCCESS":
+                    turns += 1
+                else:
+                    errors.append(
+                        {
+                            "evidence": location,
+                            "status": result.get("status"),
+                            "error": result.get("error"),
+                        }
+                    )
+                continue
+            if event.get("event") != "step_update":
+                continue
+            step = event.get("step_update") or {}
+            if step.get("state") != "DONE" or step.get("step_type") != "tool":
+                continue
+            info = step.get("tool_info") or {}
+            tool = step.get("tool_name") or info.get("name") or "tool"
+            counts[tool] += 1
+            if info.get("error"):
+                errors.append(
+                    {"evidence": location, "tool": tool, "error": info.get("error")}
+                )
+            arguments = json.dumps([info.get("parameters"), info.get("output")])
             mentions.update(urls(arguments))
             references.update(
                 path
@@ -139,7 +190,7 @@ def trial_result(
     expected = "budget_before_gate" if interrupted else boundary.get("outcome")
     if reward != int(passed) or ((interrupted or boundary) and outcome != expected):
         raise ValueError("Verifier and observed intake boundary disagree")
-    reviewer = "codex" if host == "claude" else "claude"
+    reviewer = expected_reviewer(host)
     approval = boundary.get("approval") or {}
     if passed and not (
         boundary.get("boundary") == "phase_advance"
@@ -153,6 +204,8 @@ def trial_result(
     evidence = report(trial, lane / "relay")
     if host == "codex":
         evidence["codex_activity"] = codex_activity(lane / "relay")
+    elif host == "antigravity":
+        evidence["antigravity_activity"] = antigravity_activity(lane / "relay")
     evidence["boundary"] = boundary
     ticket = boundary.get("ticket")
     observed = boundary.get("observed_intake_tickets", [])
@@ -224,10 +277,11 @@ def score(
         document(directory / "comparison.json")["models"],
     )
     lanes = {path for path in directory.glob("trials/*/*") if path.is_dir()}
+    expected_hosts = [host for host in HOSTS if host in models] or ["claude", "codex"]
     for case in expected_cases:
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", case):
             raise ValueError("Invalid answer-key case name")
-        lanes.update(directory / "trials" / case / host for host in ("claude", "codex"))
+        lanes.update(directory / "trials" / case / host for host in expected_hosts)
     if not lanes:
         raise ValueError("No intake trials found")
     scores = {}

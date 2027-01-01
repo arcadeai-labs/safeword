@@ -9,6 +9,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from human_relay import trace_events
+from intake_cutoff import authored_by
 from model_spend import METER_LOG, reviewer_spend
 
 
@@ -74,7 +75,7 @@ def rounds(lane: Path) -> dict[str, Any]:
             independent = (
                 receipt["state"] == "completed"
                 and data.get("independence") == "cross-agent"
-                and data.get("author_agent") == lane.name
+                and authored_by(data.get("author_agent"), lane.name)
                 and reviewer
                 and reviewer != lane.name
                 and output.get("reviewer_agent") == reviewer

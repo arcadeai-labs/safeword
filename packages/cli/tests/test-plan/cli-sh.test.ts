@@ -151,24 +151,8 @@ describe('safeword test-plan', () => {
     });
   });
 
-  it('--format json carries the same unavailable-runner diagnostic as the envelope', async () => {
-    const result = await runCli(['project', 'test-plan', '--kind', 'deps', '--format', 'json'], {
-      cwd: makeRepo({ 'requirements.txt': 'requests==2.32.0\n' }),
-      env: { SAFEWORD_FAKE_TOOLS: 'only:go' },
-    });
-
-    expect(result.exitCode).toBe(2);
-    expect(JSON.parse(result.stdout)).toMatchObject([
-      {
-        available: false,
-        runner: 'pip-audit',
-        unavailableReason: 'Python dependency lane skipped: pip-audit is not installed.',
-      },
-    ]);
-  });
-
   it('ignores SAFEWORD_FAKE_TOOLS outside the test environment', async () => {
-    const result = await runCli(['project', 'test-plan', '--format', 'json'], {
+    const result = await runCli(['project', 'test-plan', '--json'], {
       cwd: makeRepo({
         'bun.lock': '',
         'package.json': JSON.stringify({ scripts: { test: 'echo real-tool-probe' } }),
@@ -177,7 +161,8 @@ describe('safeword test-plan', () => {
     });
 
     expect(result.exitCode).toBe(0);
-    expect(JSON.parse(result.stdout)).toMatchObject([
+    const envelope = JSON.parse(result.stdout) as { data: { plan: unknown[] } };
+    expect(envelope.data.plan).toMatchObject([
       { available: true, language: 'javascript', runner: 'bun' },
     ]);
   });

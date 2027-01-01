@@ -19,18 +19,6 @@
         "keeps repair available when an otherwise verified cache has an unlisted asset"
       ]
     ],
-    "A packaged shared-shell helper executes without project runtime": [
-      "packages/cli/tests/commands/audit-scope.test.ts",
-      "executes the shared-shell helper without project runtime"
-    ],
-    "A sourced helper failure preserves the caller shell": [
-      "packages/cli/tests/commands/audit-scope.test.ts",
-      "preserves the caller shell and empty exports when merge-base resolution fails"
-    ],
-    "A packaged shared-shell helper exports an empty changed-file list": [
-      "packages/cli/tests/commands/audit-scope.test.ts",
-      "exports an empty changed-file list through a sourced caller shell"
-    ],
     "Legacy project runtime cannot regain native workflow authority": [
       "packages/cli/tests/integration/self-contained-agent-workflows.test.ts",
       "executes the pinned Codex audit beside %s legacy project runtime"
@@ -42,18 +30,6 @@
     "Legacy project hooks cannot regain OpenCode workflow authority": [
       "packages/cli/tests/commands/codex-hook.test.ts",
       "keeps packaged OpenCode hooks authoritative when legacy project hooks exist"
-    ],
-    "A Cursor workflow executes from its complete project authority": [
-      "packages/cli/tests/commands/audit-scope.test.ts",
-      "executes the installed Cursor audit workflow from project authority"
-    ],
-    "A sourced Cursor helper failure preserves the caller shell": [
-      "packages/cli/tests/commands/audit-scope.test.ts",
-      "preserves the caller shell when the sourced Cursor helper cannot resolve a merge base"
-    ],
-    "A sourced Cursor helper exports an empty changed-file list": [
-      "packages/cli/tests/commands/audit-scope.test.ts",
-      "exports an empty changed-file list through the sourced Cursor helper"
     ],
     "An unavailable pinned package never falls back to project runtime": [
       "packages/cli/tests/integration/self-contained-agent-workflows.test.ts",

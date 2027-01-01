@@ -49,10 +49,6 @@
       "packages/cli/tests/integration/blocked-on-gate.test.ts",
       "allows past a %s blocker with a substantive override"
     ],
-    "An override's reason is surfaced in the INDEX": [
-      "packages/cli/tests/ticket-sync/ticket-sync.test.ts",
-      "surfaces the override reason in the INDEX"
-    ],
     "An override with a trivial reason is rejected": [
       "packages/cli/tests/integration/blocked-on-gate.test.ts",
       "rejects a trivial override reason"

@@ -279,7 +279,7 @@ describe('planning fallback after independent route exhaustion', () => {
       expect.objectContaining({ code: 'REVIEW_INDEPENDENCE_DEGRADED' }),
     );
     if (author === 'cursor') {
-      const shellGate = spawnSync('bun', ['.safeword/hooks/cursor/before-shell-execution.ts'], {
+      const shellGate = spawnSync('bun', ['.safeword/hooks/grok/before-shell-execution.ts'], {
         cwd: project,
         encoding: 'utf8',
         input: JSON.stringify({
@@ -317,6 +317,7 @@ describe('planning fallback after independent route exhaustion', () => {
         CLAUDE_SESSION_ID: author === 'claude' ? 'fallback-fixture' : undefined,
         CLAUDE_CODE_SESSION_ID: undefined,
         CODEX_THREAD_ID: undefined,
+        ANTIGRAVITY_CONVERSATION_ID: undefined,
       },
     };
     if (author === 'opencode') {

@@ -9,7 +9,9 @@ from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
 from human_relay import CONTINUE_PROMPT, final_result, request_action, trace_events
 
-from .run import ComparisonSnapshot
+from .agy_auth import AGY_HOME, DEFAULT_AGY_AUTH, run_agy_script
+from .grok_auth import DEFAULT_GROK_AUTH, GROK_HOME
+from .run import ComparisonSnapshot, expected_reviewer, normalize_host
 
 Q = shlex.quote
 ROOT = Path(__file__).resolve().parent
@@ -17,9 +19,18 @@ HARBOR = ROOT.parent
 BASE = "/opt/intake-assessment"
 CLAUDE = f"{BASE}/bundle/plugin"
 CODEX = f"{BASE}/bundle/packages/cli/codex-plugin"
+ANTIGRAVITY = f"{BASE}/bundle/antigravity-plugin"
+GROK = f"{BASE}/bundle/grok-plugin"
 CODEX_HOME = "/root/intake-codex"
 CLAUDE_HOME = "/tmp/intake-claude"
 LOG = "/logs/agent"
+WIPE_LOGINS = f"rm -f {CODEX_HOME}/auth.json && rm -rf {AGY_HOME} {GROK_HOME}"
+CLI_BINARIES = {
+    "claude": "claude",
+    "codex": "codex",
+    "antigravity": "agy",
+    "grok": "grok",
+}
 
 
 class IntakeAgent(BaseAgent):
@@ -29,23 +40,36 @@ class IntakeAgent(BaseAgent):
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self.host = os.environ["ASSESS_HOST"]
+        self.host = normalize_host(os.environ["ASSESS_HOST"])
         self.bundle = Path(os.environ["INTAKE_RUN"])
         self.snapshot: ComparisonSnapshot = json.loads(
             (self.bundle / "comparison.json").read_text()
         )
         self.expected = self.snapshot["models"][self.host]
+        self.effort = str(self.snapshot.get("effort") or "medium")
         self.relay = Path(os.environ["ASSESS_RELAY"])
         self.budget = float(os.environ.get("ASSESS_BUDGET", "3"))
-        self.runtime = (CLAUDE if self.host == "claude" else CODEX) + "/runtime/cli.js"
-        self.reviewer = "codex" if self.host == "claude" else "claude"
+        runtimes = {
+            "claude": CLAUDE,
+            "codex": CODEX,
+            "antigravity": ANTIGRAVITY,
+            "grok": GROK,
+        }
+        self.runtime = f"{runtimes[self.host]}/runtime/cli.js"
+        self.reviewer = expected_reviewer(self.host)
+        self.agy_conversation: str | None = None
+        self.grok_session: str | None = None
         self.env = {
             "CODEX_HOME": CODEX_HOME,
             "CLAUDE_CONFIG_DIR": CLAUDE_HOME,
+            "XDG_STATE_HOME": "/root/.local/state",
             "CLAUDE_CODE_OAUTH_TOKEN": os.environ["CLAUDE_CODE_OAUTH_TOKEN"],
             "CLAUDE_FORCE_OAUTH": "1",
             "OPENAI_API_KEY": "",
             "CODEX_API_KEY": "",
+            "GEMINI_API_KEY": "",
+            "GOOGLE_API_KEY": "",
+            "GROK_HOME": GROK_HOME,
             "SAFEWORD_AGENT_RUNTIME": self.host,
             "SAFEWORD_EVAL_LOCAL_MARKETPLACE": "1",
             "ANTHROPIC_API_KEY": "",
@@ -54,6 +78,7 @@ class IntakeAgent(BaseAgent):
             "SAFEWORD_REVIEW_ALTERNATE_MODEL_CODEX": self.snapshot["models"]["codex"],
             "SAFEWORD_REVIEW_PRIMARY_MODEL_CLAUDE": self.snapshot["models"]["claude"],
             "SAFEWORD_REVIEW_ALTERNATE_MODEL_CLAUDE": self.snapshot["models"]["claude"],
+            "SAFEWORD_REVIEW_EFFORT_CLAUDE": self.effort,
         }
 
     def version(self) -> str:
@@ -76,7 +101,7 @@ class IntakeAgent(BaseAgent):
         env = environment
         await self.checked(
             env,
-            f"mkdir -p {LOG} {BASE}/bundle {CODEX_HOME} {CLAUDE_HOME} && install -d -m 755 {BASE} {BASE}/meter",
+            f"mkdir -p {LOG} {BASE}/bundle {CODEX_HOME} {CLAUDE_HOME} {AGY_HOME} {GROK_HOME} && chmod 700 {AGY_HOME} {GROK_HOME} && install -d -m 755 {BASE} {BASE}/meter",
         )
         details: dict[str, object] = {
             "host": self.host,
@@ -105,6 +130,14 @@ class IntakeAgent(BaseAgent):
                     f"{CODEX}/skills/bdd/SKILL.md",
                     f"{CODEX}/skills/bdd/references/DISCOVERY.md",
                 ],
+                "antigravity": [
+                    f"{ANTIGRAVITY}/skills/bdd/SKILL.md",
+                    f"{ANTIGRAVITY}/skills/bdd/references/DISCOVERY.md",
+                ],
+                "grok": [
+                    f"{GROK}/dist/grok-core/skills/bdd/SKILL.md",
+                    f"{GROK}/dist/grok-extension/.cursor-plugin/plugin.json",
+                ],
             }
             skill, guide = paths[self.host]
             for path in (skill, guide):
@@ -123,7 +156,8 @@ class IntakeAgent(BaseAgent):
             cli_versions: dict[str, str] = {}
             details["cli_versions"] = cli_versions
             for provider, version in self.snapshot["versions"].items():
-                actual = await self.checked(env, f"{provider} --version")
+                binary = CLI_BINARIES.get(provider, provider)
+                actual = await self.checked(env, f"{binary} --version")
                 if version not in actual.split():
                     raise ValueError(f"agent_version_mismatch: {provider} {actual}")
                 cli_versions[provider] = actual
@@ -136,18 +170,78 @@ class IntakeAgent(BaseAgent):
             if "logged in using chatgpt" not in login.lower():
                 raise RuntimeError("Expected native Codex account login")
             details["codex_auth"] = "ChatGPT"
-            await self.checked(
-                env, f"bun {runtime} install --agents none --no-input --offline"
-            )
-            if self.host == "claude":
+            if self.host == "antigravity":
                 await self.checked(
                     env,
-                    f"claude plugin marketplace add {BASE}/bundle --scope project && claude plugin install safeword@safeword --scope project",
+                    f"printf '%s' {Q(run_agy_script(AGY_HOME))} > {BASE}/run-agy.sh && chmod 755 {BASE}/run-agy.sh",
                 )
+                await env.upload_file(
+                    Path(
+                        os.environ.get("SAFEWORD_EVAL_AGY_AUTH") or DEFAULT_AGY_AUTH
+                    ).expanduser(),
+                    f"{AGY_HOME}/auth.tar",
+                )
+                await self.checked(
+                    env,
+                    f"chmod 600 {AGY_HOME}/auth.tar && tar -xf {AGY_HOME}/auth.tar -C {AGY_HOME} && rm -f {AGY_HOME}/auth.tar",
+                )
+                await self.checked(env, f"{BASE}/run-agy.sh login --status 2>&1")
+                details["antigravity_auth"] = "GoogleOAuth"
+                await self.checked(
+                    env,
+                    f"HOME={AGY_HOME} SAFEWORD_NO_AUTO_UPGRADE=1 bun {runtime} install --agents=antigravity --no-input --offline",
+                )
+                installed_plugin = f"{AGY_HOME}/.gemini/config/plugins/safeword"
+                await self.checked(
+                    env,
+                    f"{BASE}/run-agy.sh plugin validate {Q(installed_plugin)} --strict --json",
+                )
+                inventory = json.loads(
+                    await self.checked(env, f"{BASE}/run-agy.sh plugin list --json")
+                )
+                if not any(
+                    row.get("name") == "safeword" and row.get("enabled") is True
+                    for row in inventory
+                ):
+                    raise RuntimeError(
+                        "Antigravity did not discover an enabled Safeword plugin"
+                    )
+            elif self.host == "grok":
+                await env.upload_file(
+                    Path(
+                        os.environ.get("SAFEWORD_EVAL_GROK_AUTH") or DEFAULT_GROK_AUTH
+                    ).expanduser(),
+                    f"{GROK_HOME}/auth.json",
+                )
+                await self.checked(env, f"chmod 600 {GROK_HOME}/auth.json")
+                await self.checked(
+                    env,
+                    f"GROK_HOME={GROK_HOME} SAFEWORD_NO_AUTO_UPGRADE=1 bun {runtime} install --agents=grok-build --no-input --offline",
+                )
+                enabled = await self.checked(
+                    env, f"grep -q safeword {GROK_HOME}/config.toml && echo enabled"
+                )
+                if enabled != "enabled":
+                    raise RuntimeError(
+                        "Grok Build did not enable the Safeword profile plugins"
+                    )
             else:
                 await self.checked(
+                    env, f"bun {runtime} install --agents none --no-input --offline"
+                )
+                if self.host == "claude":
+                    await self.checked(
+                        env,
+                        f"claude plugin marketplace add {BASE}/bundle --scope project && claude plugin install safeword@safeword --scope project",
+                    )
+                else:
+                    await self.checked(
+                        env,
+                        f"codex plugin marketplace add {BASE}/bundle && codex plugin add safeword@safeword",
+                    )
+                await self.checked(
                     env,
-                    f"codex plugin marketplace add {BASE}/bundle && codex plugin add safeword@safeword",
+                    f'node -e \'const fs=require("node:fs"),p="/app/.safeword/config.json",c=JSON.parse(fs.readFileSync(p,"utf8"));c.installAgents={json.dumps(self.host)};fs.writeFileSync(p,JSON.stringify(c,null,2)+"\\n");\'',
                 )
             await env.upload_file(
                 self.bundle / "comparison.json", f"{LOG}/comparison.json"
@@ -158,6 +252,13 @@ class IntakeAgent(BaseAgent):
             )
             await env.upload_file(
                 ROOT / "supervise-codex.mjs", f"{LOG}/supervise-codex.mjs"
+            )
+            await env.upload_file(
+                HARBOR / "supervise-antigravity.mjs",
+                f"{LOG}/supervise-antigravity.mjs",
+            )
+            await env.upload_file(
+                HARBOR / "supervise-grok.mjs", f"{LOG}/supervise-grok.mjs"
             )
             await env.upload_file(ROOT / "stamp_trace.py", f"{BASE}/stamp_trace.py")
             await env.upload_file(
@@ -203,10 +304,11 @@ class IntakeAgent(BaseAgent):
             details["reviewer_model"] = self.snapshot["models"][provider]
             details["status"] = "ready"
             await self.record(env, "setup-evidence.json", details)
-        except Exception as error:
-            details.update(status="setup_failure", reason=str(error))
+        except BaseException as error:
+            # Harbor cancels setup at its timeout, and the logins must still go.
+            details.update(status="setup_failure", reason=str(error) or repr(error))
             for operation in (
-                lambda: self.checked(env, f"rm -f {CODEX_HOME}/auth.json"),
+                lambda: self.checked(env, WIPE_LOGINS),
                 lambda: self.record(env, "setup-evidence.json", details),
             ):
                 try:
@@ -221,7 +323,7 @@ class IntakeAgent(BaseAgent):
             tools = f"Read(/{CLAUDE}/**),Skill(safeword:*),Bash"
             resume = "--continue " if step > 1 else ""
             command = (
-                f"{prefix}claude {resume}-p --model {Q(self.expected)} "
+                f"{prefix}claude {resume}-p --model {Q(self.expected)} --effort {Q(self.effort)} "
                 f"--verbose --output-format=stream-json --include-hook-events --strict-mcp-config "
                 f"--permission-mode acceptEdits --allowedTools {Q(tools)} "
                 f"--disallowedTools {Q('Bash(gh *),Bash(git push *)')} "
@@ -229,12 +331,39 @@ class IntakeAgent(BaseAgent):
             )
             supervisor = f"node {LOG}/supervise-claude.mjs"
             args = f"60 {LOG}/comparison.json {self.budget} {Q(self.expected)}"
+        elif self.host == "antigravity":
+            resume = (
+                f"--conversation {Q(self.agy_conversation)} "
+                if step > 1 and self.agy_conversation
+                else ("--continue " if step > 1 else "")
+            )
+            command = (
+                f"{prefix}{BASE}/run-agy.sh --no-server --dangerously-skip-permissions "
+                f"--output-format stream-json --model {Q(self.expected)} --effort {Q(self.effort)} "
+                f"{resume}--print {Q(instruction)}"
+            )
+            supervisor = f"node {LOG}/supervise-antigravity.mjs"
+            args = f"60 {LOG}/comparison.json {self.budget} {Q(self.expected)}"
+        elif self.host == "grok":
+            resume = (
+                f"--resume {Q(self.grok_session)} "
+                if step > 1 and self.grok_session
+                else ""
+            )
+            command = (
+                f"{prefix}grok --no-auto-update --always-approve --disable-web-search "
+                f"--model {Q(self.expected)} --reasoning-effort {Q(self.effort)} "
+                f"--output-format streaming-messages-json "
+                f"{resume}-p {Q(instruction)}"
+            )
+            supervisor = f"node {LOG}/supervise-grok.mjs"
+            args = f"60 {LOG}/comparison.json {self.budget} {Q(self.expected)}"
         else:
             resume = " resume --last" if step > 1 else ""
             command = (
                 f"{prefix}codex -a never -c sandbox_mode=danger-full-access exec{resume} "
                 f"--trust --dangerously-bypass-hook-trust -c web_search=disabled "
-                f"--model {Q(self.expected)} --json -- {Q(instruction)}"
+                f"--model {Q(self.expected)} --effort {Q(self.effort)} --json -- {Q(instruction)}"
             )
             supervisor = f"node {LOG}/supervise-codex.mjs"
             args = f"{LOG}/comparison.json {self.budget} {CODEX_HOME}"
@@ -256,20 +385,26 @@ class IntakeAgent(BaseAgent):
         self, instruction: str, environment: BaseEnvironment, context: AgentContext
     ) -> None:
         env = environment
-        self.relay.mkdir(parents=True, exist_ok=True)
-        await self.checked(
-            env,
-            f"git status --porcelain --untracked-files=all > {LOG}/initial-worktree-status.txt",
-        )
         step = 1
         primary_error = None
         try:
+            self.relay.mkdir(parents=True, exist_ok=True)
+            await self.checked(
+                env,
+                f"git status --porcelain --untracked-files=all > {LOG}/initial-worktree-status.txt",
+            )
             while True:
                 output = f"{LOG}/{step:02}-{self.host}.jsonl"
                 invocation = self.author_command(instruction, output, step)
                 run = await env.exec(command=invocation, cwd="/app", env=self.env)
                 host_log = self.relay / Path(output).name
-                await env.download_file(output, host_log)
+                try:
+                    await env.download_file(output, host_log)
+                except Exception as download_error:
+                    detail = (run.stderr or run.stdout or "").strip()
+                    if detail:
+                        download_error.add_note(f"Author command output: {detail}")
+                    raise
                 await self.checked(
                     env,
                     f"""find .project/tickets -name ticket.md -exec grep -m1 -H '^phase:' {{}} + >> {LOG}/ticket-phases.txt || true""",
@@ -282,6 +417,27 @@ class IntakeAgent(BaseAgent):
                     return
                 if self.host == "claude":
                     message = final_result(host_log).get("result")
+                elif self.host == "antigravity":
+                    agy_results = [
+                        entry.get("result") or {}
+                        for _, entry in trace_events(host_log)
+                        if entry.get("event") == "result"
+                    ]
+                    latest = agy_results[-1] if agy_results else {}
+                    if latest.get("conversation_id"):
+                        self.agy_conversation = latest["conversation_id"]
+                    if latest.get("status") and latest.get("status") != "SUCCESS":
+                        raise RuntimeError(
+                            f"Antigravity invocation failed ({latest.get('status')}); see trial trace"
+                        )
+                    message = latest.get("response")
+                elif self.host == "grok":
+                    latest = final_result(host_log)
+                    if latest.get("session_id"):
+                        self.grok_session = latest["session_id"]
+                    if latest.get("is_error"):
+                        raise RuntimeError("Grok invocation failed; see trial trace")
+                    message = latest.get("result")
                 else:
                     messages = [
                         entry.get("item", {}).get("text")
@@ -292,7 +448,7 @@ class IntakeAgent(BaseAgent):
                     message = messages[-1] if messages else None
                 if run.return_code:
                     raise RuntimeError("Author invocation failed; see trial trace")
-                if not message:
+                if not message or not message.strip():
                     return
                 await self.checked(
                     env,
@@ -309,7 +465,7 @@ class IntakeAgent(BaseAgent):
             raise
         finally:
             try:
-                await self.checked(env, f"rm -f {CODEX_HOME}/auth.json")
+                await self.checked(env, WIPE_LOGINS)
                 try:
                     await self.checked(
                         env,
@@ -321,7 +477,8 @@ class IntakeAgent(BaseAgent):
                     )
                 await self.checked(
                     env,
-                    "find .project/tickets .safeword/state features src test tests README.md task.mjs "
+                    "find .project/tickets .project/principles.md .project/personas.md .project/surfaces.md .project/glossary.md "
+                    ".safeword/state features src test tests README.md task.mjs "
                     f"-type f 2>/dev/null | tar -czf {LOG}/workflow-artifacts.tar.gz -T -",
                 )
             except Exception as error:

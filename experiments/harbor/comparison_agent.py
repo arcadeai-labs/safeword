@@ -174,7 +174,8 @@ class ComparisonAgent(ClaudeCode):
                     f"mkdir -p {root} && tar -xf {root}.tar -C {root} && "
                     f"{cli} install --agents none --no-input{offline_flag} && "
                     f"claude plugin marketplace add {root} --scope project && "
-                    "claude plugin install safeword@safeword --scope project"
+                    "claude plugin install safeword@safeword --scope project && "
+                    'node -e \'const fs=require("node:fs"),p="/app/.safeword/config.json",c=JSON.parse(fs.readFileSync(p,"utf8"));c.installAgents="claude";fs.writeFileSync(p,JSON.stringify(c,null,2)+"\\n");\''
                 )
             else:
                 install = (
@@ -315,9 +316,13 @@ class ComparisonAgent(ClaudeCode):
             project_bin = (
                 ":/app/node_modules/.bin" if self.comparison and self.arm_bundle else ""
             )
+            effort = "medium"
+            if self.comparison is not None:
+                effort = str(self.comparison.get("effort") or "medium")
             command = command.replace(
                 invocation,
                 f'env PATH="{REVIEW_METER_BIN}{project_bin}:$PATH" {shlex.quote(self.claude_executable)} '
+                f"--effort {shlex.quote(effort)} "
                 "--verbose --output-format=stream-json --include-hook-events ",
                 1,
             )

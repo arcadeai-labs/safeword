@@ -38,11 +38,7 @@ export interface CommandDefinition {
       readonly description: string;
       readonly defaultValue?: string;
       readonly valueKind?:
-        | 'claude-plugin-scope'
-        | 'execution-mode-list'
-        | 'plan-identity'
-        | 'review-route-list'
-        | 'review-route-scope';
+        'claude-plugin-scope' | 'plan-identity' | 'review-route-list' | 'review-route-scope';
       readonly hidden?: boolean;
     }[];
   };
@@ -207,35 +203,22 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
     fixture: { argv: ['install', '--offline'], environment: MACHINE_ENVIRONMENT },
     commandOptions: [
       agentSelectionOption(),
-      claudeScopeOption(),
+      {
+        flags: '--profile',
+        description: 'Install selected plugins in the user profile without reconciling the project',
+      },
       { flags: '--no-modify', description: 'Do not edit the project ESLint configuration' },
-      {
-        flags: '--migrate-namespace',
-        description: 'Move the legacy project namespace to .project',
-      },
-      { flags: '--no-migrate-namespace', description: 'Keep the legacy project namespace' },
-      {
-        flags: '--repair-version-marker',
-        description: 'Replace an unreadable project version marker',
-      },
     ],
   }),
   command('plan', 'Preview reconciliation effects', 'plan', {
     syntax: 'plan [operation]',
     commandOptions: [
-      { flags: '--profile', description: 'Preview removal from the user profile for all projects' },
+      {
+        flags: '--profile',
+        description: 'Preview user-profile install or removal without reconciling the project',
+      },
       agentSelectionOption(),
-      claudeScopeOption(),
       { flags: '--no-modify', description: 'Do not plan an ESLint configuration edit' },
-      {
-        flags: '--migrate-namespace',
-        description: 'Plan moving the legacy project namespace to .project',
-      },
-      { flags: '--no-migrate-namespace', description: 'Keep the legacy project namespace' },
-      {
-        flags: '--repair-version-marker',
-        description: 'Plan replacement of an unreadable project version marker',
-      },
     ],
   }),
   command('doctor', 'Diagnose project configuration', 'observe', {
@@ -251,7 +234,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
       fixture: { argv: ['uninstall', '--offline'], environment: MACHINE_ENVIRONMENT },
       commandOptions: [
         agentSelectionOption(),
-        claudeScopeOption(),
         {
           flags: '--profile',
           description: 'Remove selected plugins for all projects, leaving repositories untouched',
@@ -271,8 +253,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
   command('project sync-config', 'Regenerate dependency-cruiser configuration', 'mutate', {
     commandOptions: [{ flags: '--check', description: 'Report drift without writing' }],
   }),
-  command('project sync-learnings', 'Refresh the project learning index', 'mutate'),
-  command('project sync-tickets', 'Refresh project ticket indexes', 'mutate'),
   command('project test-plan', 'Describe repository test commands', 'observe', {
     syntax: 'test-plan [dir]',
     commandOptions: [
@@ -284,7 +264,7 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
       {
         flags: '--format <format>',
         description:
-          'human, sh, or legacy raw json; sh must be evaluated to obtain lane status; use global --json for machine output',
+          'human or sh; sh must be evaluated to obtain lane status; use global --json for machine output',
         defaultValue: 'human',
       },
     ],
@@ -299,53 +279,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
     fixture: { argv: ['project', 'verify', '--offline'], environment: MACHINE_ENVIRONMENT },
     syntax: 'verify',
   }),
-  command('project test', 'Run repository test commands', 'mutate', {
-    networkPolicy: 'declared',
-    fixture: { argv: ['project', 'test', '--offline'], environment: MACHINE_ENVIRONMENT },
-    syntax: 'test',
-    commandOptions: [
-      {
-        flags: '--lane <lane>',
-        description: 'done or full',
-        defaultValue: 'done',
-      },
-      {
-        flags: '--execution <mode>',
-        description: 'local or remote-preferred',
-        valueKind: 'execution-mode-list',
-      },
-      {
-        flags: '--prepare-remote',
-        description: 'Run the project remote-test setup command before tests',
-      },
-    ],
-  }),
-  command(
-    'project test-execution status',
-    'Show the effective test execution preference',
-    'observe',
-    {
-      syntax: 'status',
-    },
-  ),
-  command(
-    'project test-execution remote status',
-    'Show managed remote-test workflow status',
-    'observe',
-    { syntax: 'status' },
-  ),
-  command(
-    'project test-execution remote setup',
-    'Install the managed remote-test workflow',
-    'mutate',
-    { syntax: 'setup' },
-  ),
-  command(
-    'project test-execution remote disable',
-    'Remove the managed remote-test workflow',
-    'mutate',
-    { syntax: 'disable' },
-  ),
   command('project lint-gherkin', 'Validate executable feature files', 'observe', {
     syntax: 'lint-gherkin [files...]',
   }),
@@ -353,9 +286,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
     syntax: 'pr-ready [pull]',
     networkPolicy: 'declared',
     fixture: { argv: ['project', 'pr-ready', '--offline'], environment: MACHINE_ENVIRONMENT },
-  }),
-  command('project audit-scope', 'Print the packaged audit scope shell contract', 'observe', {
-    syntax: 'audit-scope',
   }),
   command('project record-skill-invocation', 'Record current-run workflow proof', 'mutate', {
     syntax: 'record-skill-invocation <skill> [session-id]',
@@ -440,10 +370,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
       ],
     },
   ),
-  command('codex bootstrap', 'Keep the project Codex plugin available', 'mutate', {
-    networkPolicy: 'declared',
-    fixture: { argv: ['codex', 'bootstrap', '--offline'], environment: MACHINE_ENVIRONMENT },
-  }),
   command('codex status', 'Report Codex plugin and migration state', 'observe'),
   command('claude status', 'Report Claude plugin and migration state', 'observe'),
   command(
@@ -464,20 +390,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
     'claude recover',
     'Restore recognized Claude state from its cleanup backup without replacing unrelated content',
     'mutate',
-  ),
-  command(
-    'codex clean-guidance',
-    'Deactivate exact legacy Safeword profile guidance, preserve unrelated content, and retain a recovery backup',
-    'destructive',
-    {
-      promptPolicy: 'confirm',
-      commandOptions: [
-        ...planConfirmationOptions({
-          confirm: 'Confirm cleanup of the observed exact revision',
-          plan: 'Identity of the exact profile-guidance cleanup plan',
-        }),
-      ],
-    },
   ),
   command(
     'codex recover',
@@ -548,18 +460,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
         argv: ['ticket', 'approve-plan', 'fixture', '--no-input'],
         environment: MACHINE_ENVIRONMENT,
       },
-    },
-  ),
-  command(
-    'ticket record-review-disposition',
-    'Decline one optional reviewed suggestion',
-    'mutate',
-    {
-      promptPolicy: 'confirm',
-      syntax: 'record-review-disposition <ticketId> <reviewId> <findingNumber>',
-      commandOptions: [
-        { flags: '--reason <reason>', description: 'Explain why the suggestion is declined' },
-      ],
     },
   ),
   command(
@@ -823,38 +723,6 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
       environment: MACHINE_ENVIRONMENT,
     },
   }),
-  command(
-    'review-pr inspect',
-    'Inspect bounded pull-request evidence as untrusted data',
-    'mutate',
-    {
-      networkPolicy: 'declared',
-      syntax: 'inspect <input>',
-      commandOptions: [
-        { flags: '--output <path>', description: 'Write the validated advisory result artifact' },
-      ],
-      fixture: {
-        argv: ['review-pr', 'inspect', 'fixture', '--output', 'fixture-output'],
-        environment: MACHINE_ENVIRONMENT,
-      },
-    },
-  ),
-  command('review-pr invalidate', 'Remove an obsolete advisory route', 'mutate', {
-    networkPolicy: 'declared',
-    fixture: { argv: ['review-pr', 'invalidate', '--offline'], environment: MACHINE_ENVIRONMENT },
-  }),
-  command('review-pr readiness', 'Publish readiness; verdict is in data.outcome', 'mutate', {
-    networkPolicy: 'declared',
-    fixture: { argv: ['review-pr', 'readiness', '--offline'], environment: MACHINE_ENVIRONMENT },
-  }),
-  command('review-pr publish', 'Publish a validated advisory result', 'mutate', {
-    networkPolicy: 'declared',
-    syntax: 'publish <result>',
-    fixture: {
-      argv: ['review-pr', 'publish', 'fixture'],
-      environment: MACHINE_ENVIRONMENT,
-    },
-  }),
   command('retro run', 'Extract and file session findings', 'mutate', {
     networkPolicy: 'declared',
     commandOptions: [
@@ -874,13 +742,10 @@ const CANONICAL_COMMANDS: readonly CommandDefinition[] = [
     commandOptions: [
       {
         flags: '--format <format>',
-        description: 'human, issue, or legacy raw json; use global --json for machine output',
+        description: 'human or issue; use global --json for machine output',
         defaultValue: 'human',
       },
     ],
-  }),
-  command('retro reconcile', 'Reconcile open retro findings', 'mutate', {
-    networkPolicy: 'declared',
   }),
   command(
     'retro-relay-retry',
@@ -991,27 +856,12 @@ export const publicCommands = commandCatalog.filter(
 
 export const commandFamilies = [
   { route: 'project', description: 'Manage project-local Safeword state', visibility: 'public' },
-  {
-    route: 'project test-execution',
-    description: 'Manage test execution preferences',
-    visibility: 'public',
-  },
-  {
-    route: 'project test-execution remote',
-    description: 'Manage remote test execution',
-    visibility: 'public',
-  },
   { route: 'codex', description: 'Manage the Safeword Codex plugin', visibility: 'public' },
   { route: 'claude', description: 'Manage the Safeword Claude plugin', visibility: 'public' },
   { route: 'ticket', description: 'Manage project tickets', visibility: 'public' },
   { route: 'review', description: 'Run independent adversarial reviews', visibility: 'public' },
   { route: 'review gate', description: 'Check review admission gates', visibility: 'public' },
   { route: 'review routes', description: 'Manage ranked review routes', visibility: 'public' },
-  {
-    route: 'review-pr',
-    description: 'Inspect and publish pull request reviews',
-    visibility: 'public',
-  },
   {
     route: 'retro',
     description: 'Inspect and file Safeword runtime findings',

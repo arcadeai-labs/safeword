@@ -5,7 +5,7 @@
     "runtimes": ["CLI"],
     "delivery_variants": ["native"]
   },
-  "cursorCli": {
+  "grokCli": {
     "agent": "cursor",
     "version": "2.0.25",
     "runtimes": ["CLI"],
@@ -23,7 +23,7 @@
     "runtimes": ["CLI"],
     "delivery_variants": ["native"]
   },
-  "cursorIde": {
+  "grokIde": {
     "agent": "cursor",
     "version": "3.35.11",
     "runtimes": ["IDE"],
