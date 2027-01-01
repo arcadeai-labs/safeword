@@ -4,7 +4,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { lifecycleFixtureTemplatesDigest } from './lib/lifecycle-fixtures.js';
+import {
+  isTemplateDigestInput,
+  lifecycleFixtureTemplatesDigest,
+} from './lib/lifecycle-fixtures.js';
 import { mergedManifest, verifyReport } from './lib/merge-lifecycle.js';
 
 const cli = 'packages/cli';
@@ -33,7 +36,7 @@ function prepare() {
   const extra = git('ls-files', '--others', '-z', '--', templates).split('\0');
   unexpected.push(
     ...paths('--', templates),
-    ...extra.filter(file => file && path.basename(file) !== '.DS_Store'),
+    ...extra.filter(file => file && isTemplateDigestInput(path.basename(file))),
   );
   for (const file of [
     ...paths('HEAD', 'MERGE_HEAD', '--', fixtures),
