@@ -314,6 +314,9 @@ function scanEscapedQuotedSegment(text: string, start: number): QuotedScanResult
   let cursor = contentStart;
 
   while (cursor < text.length) {
+    if (text[cursor] === '\r' || text[cursor] === '\n') {
+      return { end: cursor, closed: false, nonEmpty: cursor > contentStart };
+    }
     if (text[cursor] === '\\') {
       const run = countBackslashesAt(text, cursor);
       const afterRun = cursor + run;
@@ -324,7 +327,15 @@ function scanEscapedQuotedSegment(text: string, start: number): QuotedScanResult
           nonEmpty: afterRun - openerBackslashes > contentStart || run >= stride,
         };
       }
-      cursor = afterRun + (text[afterRun] === quoteChar ? 1 : 0);
+      if (text[afterRun] === '\r' && text[afterRun + 1] === '\n') {
+        cursor = afterRun + 2;
+        continue;
+      }
+      if (text[afterRun] === '\n' || text[afterRun] === quoteChar) {
+        cursor = afterRun + 1;
+        continue;
+      }
+      cursor = afterRun;
       continue;
     }
     cursor += 1;
@@ -480,6 +491,23 @@ function scanShellLikeValue(text: string, start: number, options: ShellScanOptio
       continue;
     }
 
+    if (hasEscapedQuoteAt(text, cursor)) {
+      const escaped = scanEscapedQuotedSegment(text, cursor);
+      if (cursor > start && !escaped.closed) {
+        const backslashes = countBackslashesAt(text, cursor);
+        const afterQuote = cursor + backslashes + 1;
+        if (afterQuote >= text.length || /[\s,;}\])]/u.test(text[afterQuote] ?? '')) {
+          break;
+        }
+        hasNonEmptyContent = true;
+        cursor = afterQuote;
+        continue;
+      }
+      if (escaped.nonEmpty) hasNonEmptyContent = true;
+      cursor = escaped.end;
+      continue;
+    }
+
     if (!options.stopAtColonDelimiters) {
       if (ch === '$' && text[cursor + 1] === '(') {
         cursor = scanShellExpansionGroup(text, cursor + 1, '(', ')', 0);
@@ -604,6 +632,128 @@ const COMPOSITE_ASSIGN_KEY_PATTERN = /connection[_.-]?string/iu;
 const CONDITIONAL_CLI_FLAG_PATTERN =
   /(^|[\s'"`{([,;])(?:(-[sSkLfIvqiN]*[uUb])((?:[\s]|\\\r?\n)*)|(--(?:proxy-)?user)((?:[\s]|\\\r?\n)+|=(?:\\\r?\n)*))/gu;
 
+interface EnclosingQuote {
+  openerStart: number;
+  quoteChar: '"' | "'";
+  backslashes: number;
+  ansi: boolean;
+}
+
+function countBackslashesBounded(text: string, from: number, limit: number): number {
+  let count = 0;
+  while (from + count < limit && text[from + count] === '\\') count += 1;
+  return count;
+}
+
+function stepOutsideEnclosingQuote(
+  text: string,
+  cursor: number,
+  limit: number,
+): { next: number; quote?: EnclosingQuote } {
+  const ch = text[cursor] ?? '';
+  if (
+    ch === '$' &&
+    cursor + 1 < limit &&
+    (text[cursor + 1] === '"' || text[cursor + 1] === "'") &&
+    isEnclosingQuotePosition(text, cursor)
+  ) {
+    const quoteChar = text[cursor + 1] as '"' | "'";
+    return {
+      next: cursor + 2,
+      quote: { openerStart: cursor, quoteChar, backslashes: 0, ansi: quoteChar === "'" },
+    };
+  }
+  if (ch === '\\') {
+    const run = countBackslashesBounded(text, cursor, limit);
+    const afterIndex = cursor + run;
+    const after = afterIndex < limit ? text[afterIndex] : undefined;
+    if ((after === '"' || after === "'") && isEnclosingQuotePosition(text, cursor)) {
+      return {
+        next: afterIndex + 1,
+        quote: { openerStart: cursor, quoteChar: after, backslashes: run, ansi: false },
+      };
+    }
+    return { next: afterIndex + (afterIndex < limit ? 1 : 0) };
+  }
+  if ((ch === '"' || ch === "'") && isEnclosingQuotePosition(text, cursor)) {
+    return {
+      next: cursor + 1,
+      quote: { openerStart: cursor, quoteChar: ch, backslashes: 0, ansi: false },
+    };
+  }
+  return { next: cursor + 1 };
+}
+
+function stepInsideEnclosingQuote(
+  current: EnclosingQuote,
+  text: string,
+  cursor: number,
+  limit: number,
+): { next: number; quote?: EnclosingQuote } {
+  const ch = text[cursor] ?? '';
+  if (ch === '\n' || ch === '\r') return { next: cursor + 1 };
+  if (current.backslashes === 0) {
+    if (ch === '\\') {
+      const step = current.quoteChar === '"' || current.ansi ? 2 : 1;
+      return { next: Math.min(limit, cursor + step), quote: current };
+    }
+    if (ch === current.quoteChar) {
+      if (ch === "'" && !current.ansi && cursor + 1 < limit && text[cursor + 1] === "'") {
+        return { next: cursor + 2, quote: current };
+      }
+      return { next: cursor + 1 };
+    }
+    return { next: cursor + 1, quote: current };
+  }
+  if (ch === '\\') {
+    const run = countBackslashesBounded(text, cursor, limit);
+    const afterIndex = cursor + run;
+    const after = afterIndex < limit ? text[afterIndex] : undefined;
+    const stride = 2 * (current.backslashes + 1);
+    if (after === current.quoteChar && run % stride === current.backslashes) {
+      return { next: afterIndex + 1 };
+    }
+    return {
+      next: afterIndex + (after === current.quoteChar ? 1 : 0),
+      quote: current,
+    };
+  }
+  return { next: cursor + 1, quote: current };
+}
+
+function advanceEnclosingQuote(
+  initial: EnclosingQuote | undefined,
+  text: string,
+  from: number,
+  to: number,
+): EnclosingQuote | undefined {
+  let current = initial;
+  let cursor = from;
+  while (cursor < to) {
+    const stepped =
+      current === undefined
+        ? stepOutsideEnclosingQuote(text, cursor, to)
+        : stepInsideEnclosingQuote(current, text, cursor, to);
+    cursor = stepped.next;
+    current = stepped.quote;
+  }
+  return current;
+}
+
+function resolveEnclosingContentEnd(
+  text: string,
+  enclosing: EnclosingQuote | undefined,
+  valueStart: number,
+): number | undefined {
+  if (!enclosing) return undefined;
+  const scanned =
+    enclosing.backslashes > 0
+      ? scanEscapedQuotedSegment(text, enclosing.openerStart)
+      : scanQuotedSegment(text, enclosing.openerStart, enclosing.ansi ? 'ansi' : 'expr', true);
+  if (scanned.end <= valueStart) return undefined;
+  return scanned.closed ? scanned.end - (enclosing.backslashes + 1) : scanned.end;
+}
+
 function isEnclosingQuotePosition(text: string, openerStart: number): boolean {
   if (openerStart <= 0) return true;
   const before = text[openerStart - 1] ?? '';
@@ -713,17 +863,48 @@ function scanUrlParameterValue(text: string, start: number): number {
   return cursor;
 }
 
-function scanSecretValueEnd(
-  text: string,
+const NEWLINE_STRUCTURED_VALUE_PREFIX = /^(?:\r?\n[ \t]*)+(?=(?:\\*['"`[{]|\$['"({]|[<>]\())/u;
+
+function tryFindEnclosingHeaderEnd(
+  fullText: string,
   rawStart: number,
   separator: SecretSeparator,
   keyIndex: number,
   keyPrefix: string,
+): number | undefined {
+  if (separator !== ':' || /['"]/u.test(keyPrefix)) return undefined;
+  const lineStart =
+    Math.max(fullText.lastIndexOf('\n', rawStart - 1), fullText.lastIndexOf('\r', rawStart - 1)) +
+    1;
+  if (/[a-z][a-z\d+.-]*:\/\/[^\s/?#]*$/iu.test(fullText.slice(lineStart, rawStart))) {
+    return undefined;
+  }
+  const headerStart =
+    rawStart + (NEWLINE_STRUCTURED_VALUE_PREFIX.exec(fullText.slice(rawStart))?.[0].length ?? 0);
+  const enclosingEnd = findEnclosingHeaderValueEnd(fullText, keyIndex, headerStart);
+  if (enclosingEnd === undefined) return undefined;
+  return fullText.slice(headerStart, enclosingEnd).trim() === '[REDACTED]'
+    ? rawStart
+    : enclosingEnd;
+}
+
+function scanSecretValueEnd(
+  fullText: string,
+  rawStart: number,
+  separator: SecretSeparator,
+  keyIndex: number,
+  keyPrefix: string,
+  enclosingContentEnd?: number,
 ): number {
+  const headerEnd = tryFindEnclosingHeaderEnd(fullText, rawStart, separator, keyIndex, keyPrefix);
+  if (headerEnd !== undefined) return headerEnd;
+
+  const text =
+    enclosingContentEnd !== undefined && enclosingContentEnd < fullText.length
+      ? fullText.slice(0, enclosingContentEnd)
+      : fullText;
   let start = rawStart;
-  const newlineStructured = /^(?:\r?\n[ \t]*)+(?=(?:\\*['"`[{]|\$['"({]|[<>]\())/u.exec(
-    text.slice(start),
-  );
+  const newlineStructured = NEWLINE_STRUCTURED_VALUE_PREFIX.exec(text.slice(start));
   if (newlineStructured?.[0]) {
     start += newlineStructured[0].length;
   }
@@ -736,14 +917,8 @@ function scanSecretValueEnd(
     Math.max(text.lastIndexOf('\n', rawStart - 1), text.lastIndexOf('\r', rawStart - 1)) + 1;
   const tokenPrefix = text.slice(lineStart, rawStart);
 
-  if (separator === ':') {
-    if (/[a-z][a-z\d+.-]*:\/\/[^\s/?#]*$/iu.test(tokenPrefix)) return rawStart;
-    if (!/['"]/u.test(keyPrefix)) {
-      const enclosingEnd = findEnclosingHeaderValueEnd(text, keyIndex, start);
-      if (enclosingEnd !== undefined) {
-        return text.slice(start, enclosingEnd).trim() === '[REDACTED]' ? rawStart : enclosingEnd;
-      }
-    }
+  if (separator === ':' && /[a-z][a-z\d+.-]*:\/\/[^\s/?#]*$/iu.test(tokenPrefix)) {
+    return rawStart;
   }
 
   const inUrlQuery =
@@ -784,17 +959,12 @@ function scanSecretValueEnd(
     return rawStart;
   }
 
-  if (hasEscapedQuoteAt(text, start)) {
-    const escaped = scanEscapedQuotedSegment(text, start);
-    return escaped.nonEmpty ? escaped.end : rawStart;
-  }
-
   const markdownFenceLength = activeMarkdownBacktickFence(tokenPrefix);
 
   if (separator === ':') {
     const containerEnd = scanBalancedContainer(text, start);
     if (containerEnd > start) return containerEnd;
-    if (isQuoteStarterAt(text, start, true)) {
+    if (isQuoteStarterAt(text, start, true) || hasEscapedQuoteAt(text, start)) {
       const quotedCompoundEnd = scanShellLikeValue(text, start, {
         singleQuoteMode: 'expr',
         allowCommaSplit: true,
@@ -840,6 +1010,8 @@ function scanSecretValueEnd(
 function replaceConditionalCliFlags(text: string): string {
   let result = '';
   let lastIndex = 0;
+  let enclosingQuote: EnclosingQuote | undefined;
+  let quoteScannedTo = 0;
   CONDITIONAL_CLI_FLAG_PATTERN.lastIndex = 0;
 
   let match = CONDITIONAL_CLI_FLAG_PATTERN.exec(text);
@@ -850,27 +1022,37 @@ function replaceConditionalCliFlags(text: string): string {
     const sep = isShort ? (match[3] ?? '') : (match[5] ?? '');
     const prefix = `${leading}${flagName}${sep}`;
     const valueStart = match.index + prefix.length;
+    enclosingQuote = advanceEnclosingQuote(enclosingQuote, text, quoteScannedTo, valueStart);
+    quoteScannedTo = valueStart;
+    const enclosingEnd = resolveEnclosingContentEnd(text, enclosingQuote, valueStart);
+    const boundedText =
+      enclosingEnd !== undefined && enclosingEnd < text.length ? text.slice(0, enclosingEnd) : text;
     const isEquals = !isShort && sep.startsWith('=');
     const hasWhitespaceSep = sep.length > 0 && !isEquals;
     if (
-      valueStart >= text.length ||
-      /\s/u.test(text[valueStart] ?? '') ||
-      (hasWhitespaceSep && text[valueStart] === '-')
+      valueStart >= boundedText.length ||
+      /\s/u.test(boundedText[valueStart] ?? '') ||
+      (hasWhitespaceSep && boundedText[valueStart] === '-')
     ) {
       CONDITIONAL_CLI_FLAG_PATTERN.lastIndex = Math.max(valueStart, match.index + 1);
       match = CONDITIONAL_CLI_FLAG_PATTERN.exec(text);
       continue;
     }
     const lineStart =
-      Math.max(text.lastIndexOf('\n', valueStart - 1), text.lastIndexOf('\r', valueStart - 1)) + 1;
-    const markdownFenceLength = activeMarkdownBacktickFence(text.slice(lineStart, valueStart));
-    const valueEnd = scanShellLikeValue(text, valueStart, {
+      Math.max(
+        boundedText.lastIndexOf('\n', valueStart - 1),
+        boundedText.lastIndexOf('\r', valueStart - 1),
+      ) + 1;
+    const markdownFenceLength = activeMarkdownBacktickFence(
+      boundedText.slice(lineStart, valueStart),
+    );
+    const valueEnd = scanShellLikeValue(boundedText, valueStart, {
       singleQuoteMode: 'posix',
       allowCommaSplit: false,
       stopAtColonDelimiters: false,
       markdownFenceLength,
     });
-    const rawValue = text.slice(valueStart, valueEnd);
+    const rawValue = boundedText.slice(valueStart, valueEnd);
     const isCookieShortFlag = isShort && flagName.endsWith('b');
     const hasCredentialShape = isCookieShortFlag
       ? rawValue.includes('=')
@@ -878,6 +1060,7 @@ function replaceConditionalCliFlags(text: string): string {
     if (valueEnd > valueStart && rawValue !== '[REDACTED]' && hasCredentialShape) {
       result += `${text.slice(lastIndex, match.index)}${prefix}[REDACTED]`;
       lastIndex = valueEnd;
+      quoteScannedTo = valueEnd;
       CONDITIONAL_CLI_FLAG_PATTERN.lastIndex = valueEnd;
     } else {
       CONDITIONAL_CLI_FLAG_PATTERN.lastIndex = Math.max(valueStart, match.index + 1);
@@ -891,6 +1074,8 @@ function replaceConditionalCliFlags(text: string): string {
 function replaceKeyedSecrets(text: string): string {
   let result = '';
   let lastIndex = 0;
+  let enclosingQuote: EnclosingQuote | undefined;
+  let quoteScannedTo = 0;
   KEY_PREFIX_PATTERN.lastIndex = 0;
 
   let match = KEY_PREFIX_PATTERN.exec(text);
@@ -905,11 +1090,22 @@ function replaceKeyedSecrets(text: string): string {
         ? ':'
         : '=';
     const valueStart = match.index + prefix.length;
-    const valueEnd = scanSecretValueEnd(text, valueStart, separator, match.index, prefix);
+    enclosingQuote = advanceEnclosingQuote(enclosingQuote, text, quoteScannedTo, valueStart);
+    quoteScannedTo = valueStart;
+    const enclosingEnd = resolveEnclosingContentEnd(text, enclosingQuote, valueStart);
+    const valueEnd = scanSecretValueEnd(
+      text,
+      valueStart,
+      separator,
+      match.index,
+      prefix,
+      enclosingEnd,
+    );
 
     if (valueEnd > valueStart) {
       result += `${text.slice(lastIndex, match.index)}${prefix}[REDACTED]`;
       lastIndex = valueEnd;
+      quoteScannedTo = valueEnd;
       KEY_PREFIX_PATTERN.lastIndex = valueEnd;
     } else {
       KEY_PREFIX_PATTERN.lastIndex = Math.max(valueStart, match.index + 1);

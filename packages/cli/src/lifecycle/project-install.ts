@@ -1633,6 +1633,28 @@ function setupFailureDetails(setupError: unknown): Pick<CliResult, 'findings' | 
   };
 }
 
+function isRuntimeCodeDefect(error: unknown): boolean {
+  return (
+    error instanceof TypeError ||
+    error instanceof ReferenceError ||
+    error instanceof RangeError ||
+    error instanceof URIError ||
+    error instanceof EvalError
+  );
+}
+
+export function setupPreflightFailure(
+  setupError: unknown,
+  command?: 'plan' | 'uninstall',
+): CliResult {
+  if (isRuntimeCodeDefect(setupError)) throw setupError;
+  return createResult({
+    state: 'failed',
+    ...setupFailureDetails(setupError),
+    ...(command !== undefined && { data: { command } }),
+  });
+}
+
 function setupFailure(setupError: unknown, initialEffects: Partial<Effects>): CliResult {
   const reconciliationEffects =
     setupError instanceof ReconcileExecutionError

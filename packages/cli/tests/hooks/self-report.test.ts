@@ -1144,4 +1144,59 @@ for (let index = 0; index < 10; index += 1) {
       component: 'cursor-stop',
     });
   });
+
+  it('redacts compound escaped-quote shell arguments and commands embedded in JSON or escaped JSON', () => {
+    const pwdFlag = ['--pass', 'word'].join('');
+    const first = recordRetroEntry(directory, {
+      source: 'agent',
+      type: 'rough-edge',
+      component: 'auth-cli',
+      summary: String.raw`tool ${pwdFlag}=\"first\"tailSecret99 --mode fast`,
+      evidence: [
+        String.raw`tool ${pwdFlag}=\"\"emptyPrefixTail99 --token=head\"mid space\"midTailSecret99 --api-key=mid\"singleQuoteSecret99 --mode fast`,
+        String.raw`curl -u \"alice\":\"first\"curlTailSecret99 https://example.com`,
+        `{"cmd":"tool ${pwdFlag}=jsonEmbeddedSecret99","user":"alice"}`,
+        String.raw`{\"cmd\":\"tool ${pwdFlag}=\\\"first\\\"nestedTailSecret99\",\"user\":\"bob\"}`,
+      ].join('\n'),
+    });
+    if (!first) throw new Error('expected first');
+
+    expect(first.summary).toBe(`tool ${pwdFlag}=[REDACTED] --mode fast`);
+    expect(first.evidence).toContain(
+      `tool ${pwdFlag}=[REDACTED] --token=[REDACTED] --api-key=[REDACTED] --mode fast`,
+    );
+    expect(first.evidence).toContain('curl -u [REDACTED] https://example.com');
+    expect(first.evidence).toContain(`{"cmd":"tool ${pwdFlag}=[REDACTED]","user":"alice"}`);
+    expect(first.evidence).toContain(
+      String.raw`{\"cmd\":\"tool ${pwdFlag}=[REDACTED]\",\"user\":\"bob\"}`,
+    );
+
+    const second = recordRetroEntry(directory, {
+      source: 'agent',
+      type: 'rough-edge',
+      component: first.component,
+      summary: first.summary,
+      evidence: first.evidence,
+    });
+    expect(second).toMatchObject({
+      id: first.id,
+      summary: first.summary,
+      evidence: first.evidence,
+      occurrences: 2,
+    });
+
+    const rawLedger = readFileSync(resolveRetrosPath(directory), 'utf8');
+    for (const leaked of [
+      'tailSecret99',
+      'emptyPrefixTail99',
+      'mid space',
+      'midTailSecret99',
+      'singleQuoteSecret99',
+      'curlTailSecret99',
+      'jsonEmbeddedSecret99',
+      'nestedTailSecret99',
+    ]) {
+      expect(rawLedger).not.toContain(leaked);
+    }
+  });
 });
