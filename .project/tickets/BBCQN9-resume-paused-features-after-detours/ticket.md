@@ -2,8 +2,8 @@
 id: BBCQN9
 slug: resume-paused-features-after-detours
 type: task
-phase: intake
-status: in_progress
+phase: done
+status: done
 created: 2027-01-01T16:13:18.534Z
 last_modified: 2027-01-01T16:13:18.534Z
 ---
@@ -43,3 +43,5 @@ last_modified: 2027-01-01T16:13:18.534Z
 <!-- Progress history, not part of the accepted contract: record scope, Out of Scope, Done When, decisions, and inline task Tests above; log failed attempts and bug root causes below so retries do not loop. -->
 
 - 2027-01-01T16:13:18.534Z Started: Created ticket BBCQN9
+- 2027-01-01T16:50:22Z Closed. The pause note now owns paused features, so `ticket resume` works after any detour. Evidence is in `verify.md`.
+- 2027-01-01T16:51:00.539Z Phase: intake → done
