@@ -16,6 +16,10 @@ import { promisify } from 'node:util';
 
 import { After, Given, Then, When } from '@cucumber/cucumber';
 
+import {
+  resolveReviewBase,
+  reviewBaseIdentity,
+} from '../../templates/hooks/lib/closest-base-ref.js';
 import { readReviewReceipt } from '../../templates/hooks/lib/read-receipt.js';
 import { receiptGateVerdict } from '../../templates/hooks/lib/review-receipt.js';
 import { largeLockfileFixture } from '../../tests/helpers/large-lockfile.js';
@@ -368,6 +372,9 @@ Then(
       assert.equal(receipt.status, 'approved');
       assert.deepEqual(receipt.targets, ['bun.lock']);
       assert.deepEqual(receipt.excludedTargets, []);
+      const reviewBase = reviewBaseIdentity(resolveReviewBase(current.project));
+      assert.ok(reviewBase);
+      assert.equal(receipt.reviewBase, reviewBase);
       assert.deepEqual(
         receiptGateVerdict(
           {
@@ -377,6 +384,7 @@ Then(
             projectDirectory: current.project,
             ticketDirectory: nodePath.join(current.project, '.project/tickets/TST'),
             implementationFiles: ['bun.lock'],
+            reviewBase,
           },
           receipt,
         ),

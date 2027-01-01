@@ -33,6 +33,10 @@ import {
   submitReviewContinuation,
 } from '../../src/review/job.js';
 import { prepareReviewPacket } from '../../src/review/packet.js';
+import {
+  resolveReviewBase,
+  reviewBaseIdentity,
+} from '../../templates/hooks/lib/closest-base-ref.js';
 import { readReviewReceipt } from '../../templates/hooks/lib/read-receipt.js';
 import { hashArtifact, parseReviewStamps } from '../../templates/hooks/lib/review-ledger.js';
 import { receiptGateVerdict } from '../../templates/hooks/lib/review-receipt.js';
@@ -899,6 +903,7 @@ describe('durable review jobs', () => {
       );
       vi.stubEnv('CLAUDE_PLUGIN_ROOT', pluginRoot);
       const receipt = readReviewReceipt(id, cwd);
+      const reviewBase = reviewBaseIdentity(resolveReviewBase(cwd));
       expect(receipt?.excludedTargets ?? []).toEqual([]);
       expect(
         receiptGateVerdict(
@@ -908,11 +913,40 @@ describe('durable review jobs', () => {
             ticketFolder: 'TST',
             projectDirectory: cwd,
             ticketDirectory: nodePath.join(cwd, '.project/tickets/TST'),
+            reviewBase,
             implementationFiles: ['bun.lock'],
           },
           receipt,
         ),
       ).toEqual({ ok: true });
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it('binds a signed removal to its deleted state and refuses a restored copy', async () => {
+    const cwd = project();
+    try {
+      const f = largeLockfileFixture(cwd);
+      writeFileSync(nodePath.join(cwd, 'before.ts'), 'export const x = 1;');
+      f.git('add', 'before.ts');
+      f.commit('initial file');
+      f.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+      f.git('mv', 'before.ts', 'after.ts');
+      vi.stubEnv('SAFEWORD_CLI_ENTRYPOINT', worker(cwd, COMPLETE_WORKER));
+      vi.stubEnv('SAFEWORD_REVIEW_FOREGROUND_MS', '3000');
+      const result = await startReviewJob({
+        cwd,
+        kind: 'quality-review',
+        targets: ['before.ts', 'after.ts'],
+      });
+      const id = (result.data as { review_id: string }).review_id;
+      expect(reviewJobStatus(cwd, id).data).toMatchObject({
+        status: 'approved',
+        review_removed_targets: ['before.ts'],
+      });
+      writeFileSync(nodePath.join(cwd, 'before.ts'), 'export const x = 1;');
+      expect(reviewJobStatus(cwd, id).data).toMatchObject({ status: 'stale' });
     } finally {
       rmSync(cwd, { recursive: true, force: true });
     }

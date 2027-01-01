@@ -316,7 +316,7 @@ describe('resolve-verify-ticket', () => {
   });
 
   it.each(['local', 'remote'] as const)(
-    'selects the current ticket when the %s default ref is closer to HEAD',
+    'uses the remote ticket range when the %s default ref is closer to HEAD',
     closerReference => {
       const baseline = git('rev-parse', 'HEAD');
       writeTicket('OLD1234-unrelated-ticket', 'OLD1234');
@@ -335,6 +335,11 @@ describe('resolve-verify-ticket', () => {
 
       const result = runResolver();
 
+      if (closerReference === 'local') {
+        expect(result.status).toBe(1);
+        expect(result.stderr).toContain('Multiple current-work ticket candidates');
+        return;
+      }
       expect(result.status).toBe(0);
       expect(result.stdout.trim()).toBe(currentTicket);
     },

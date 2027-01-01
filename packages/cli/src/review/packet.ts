@@ -19,6 +19,7 @@ import {
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
+import { resolveReviewBase, reviewFileStat } from '../../templates/hooks/lib/closest-base-ref.js';
 import {
   createExecutionPlanDeliveryDefinition,
   hasCanonicalDeliveryContractIdentity,
@@ -355,8 +356,9 @@ interface CapturedFile {
   readonly sourceRoot: string;
   readonly snapshot: string;
   readonly sha256: string;
-  readonly device: number;
-  readonly inode: number;
+  readonly removed?: boolean;
+  readonly device?: number;
+  readonly inode?: number;
   readonly sourceSha256?: string;
   readonly sourceByteLimit?: number;
   readonly executable?: boolean;
@@ -951,6 +953,7 @@ function capturedSourceChanged(file: CapturedFile, descriptor: number, mode: num
 function sourceFileChanged(file: CapturedFile): boolean {
   let descriptor: number | undefined;
   try {
+    if (file.removed) return reviewFileStat(file.sourceRoot, file.source) !== undefined;
     descriptor = openSync(file.source, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
     const current = fstatSync(descriptor);
     if (!current.isFile() || current.dev !== file.device || current.ino !== file.inode) return true;
@@ -1110,6 +1113,52 @@ function projectedText(root: string, sourceRoot: string, candidate: FileCandidat
   };
 }
 
+// Only an explicit quality-review target can represent a deletion. Read the raw
+// regular blob from the same merge base the coordinator uses for receipt identity.
+function captureRemoval(root: string, path: string, commit: string): CapturedText {
+  const env = { ...gitEnvironment(), GIT_NO_REPLACE_OBJECTS: '1', GIT_NO_LAZY_FETCH: '1' };
+  const entry = gitOutput(
+    ['-C', root, '--literal-pathspecs', 'ls-tree', '-l', '-z', commit, '--', path],
+    env,
+  ).toString('utf8');
+  const tab = entry.indexOf('\t');
+  const [mode, type, oid, size] = entry.slice(0, tab).split(/ +/u, 4);
+  if (
+    (mode !== '100644' && mode !== '100755') ||
+    type !== 'blob' ||
+    !oid ||
+    entry.slice(tab + 1) !== `${path}\0`
+  )
+    throw new ReviewPacketError(
+      `Review target is missing and has no regular file at the review base: ${path}`,
+    );
+  if (Number(size) > MAX_FILE_BYTES)
+    throw new ReviewPacketError(
+      `Review target exceeds the ${MAX_FILE_BYTES}-byte limit: ${path}`,
+      'REVIEW_TARGET_TOO_LARGE',
+    );
+  const bytes = gitOutput(['-C', root, 'cat-file', 'blob', oid], env);
+  if (bytes.length !== Number(size) || bytes.includes(0))
+    throw new ReviewPacketError(
+      `Review needs the complete removed text file: ${path}`,
+      'REVIEW_TARGET_INVALID_TEXT',
+    );
+  return {
+    removed: true,
+    bytes,
+    file: {
+      path,
+      content: decodeReviewText(bytes, path),
+      representation: {
+        kind: 'git-deletion',
+        base_commit: commit,
+        base_blob: oid,
+        base_mode: mode,
+      },
+    },
+  };
+}
+
 function captureText(
   root: string,
   sourceRoot: string,
@@ -1216,6 +1265,61 @@ function prepareReviewPacketUnsafe(
   let deliveryDefinition: ExecutionPlanDeliveryDefinition | undefined;
   try {
     let packetBytes = 0;
+    let removalBase: string | undefined;
+    const captureTarget = (
+      sourceRoot: string,
+      source: string,
+      relative: string,
+      index: number,
+      allowGenerated: boolean,
+    ): CapturedText | undefined => {
+      const allowRemoval = allowGenerated && kind === 'quality-review';
+      const stats = allowRemoval
+        ? reviewFileStat(sourceRoot, source)
+        : lstatSync(source, { throwIfNoEntry: false });
+      if (stats) {
+        if (escapes(sourceRoot, realpathSync(source))) {
+          throw new ReviewPacketError(
+            `Review target escapes the project: ${relative}`,
+            'REVIEW_TARGET_OUTSIDE_PROJECT',
+          );
+        }
+        if (!stats.isFile()) {
+          throw new ReviewPacketError(
+            `Review target is not a regular file: ${relative}`,
+            'REVIEW_TARGET_NOT_REGULAR',
+          );
+        }
+        const candidate: FileCandidate = {
+          index,
+          source,
+          relative: toReviewPath(relative),
+          device: stats.dev,
+          inode: stats.ino,
+          size: stats.size,
+        };
+        const policy = capturePolicy(canonicalRoot, kind, candidate, allowGenerated);
+        if (policy === 'deferred') {
+          oversized.push(candidate);
+          return;
+        }
+        // Hard links remain regular contained files; capture copies exact bytes.
+        return captureText(
+          canonicalRoot,
+          sourceRoot,
+          candidate,
+          policy,
+          MAX_PACKET_BYTES - packetBytes,
+        );
+      }
+      if (!allowRemoval) throw new Error('Missing source');
+      if (!removalBase) {
+        const base = resolveReviewBase(canonicalRoot, { environment: gitEnvironment() });
+        if (base.state !== 'found') throw new Error('Missing source');
+        removalBase = base.sha;
+      }
+      return captureRemoval(canonicalRoot, toReviewPath(relative), removalBase);
+    };
     const captureFiles = (
       files: readonly string[],
       allowGenerated: boolean,
@@ -1237,40 +1341,15 @@ function prepareReviewPacketUnsafe(
             projectSource,
             allowPackagedGuide,
           );
-          const stats = lstatSync(source);
-          if (escapes(sourceRoot, realpathSync(source))) {
-            throw new ReviewPacketError(
-              `Review target escapes the project: ${target}`,
-              'REVIEW_TARGET_OUTSIDE_PROJECT',
-            );
-          }
-          if (!stats.isFile()) {
-            throw new ReviewPacketError(
-              `Review target is not a regular file: ${target}`,
-              'REVIEW_TARGET_NOT_REGULAR',
-            );
-          }
-          const candidate: FileCandidate = {
-            index: offset + index,
-            source,
-            relative: toReviewPath(relative),
-            device: stats.dev,
-            inode: stats.ino,
-            size: stats.size,
-          };
-          const policy = capturePolicy(canonicalRoot, kind, candidate, allowGenerated);
-          if (policy === 'deferred') {
-            oversized.push(candidate);
-            return [];
-          }
-          // Hard links remain regular contained files; capture copies exact bytes.
-          const { file, bytes, ...identity } = captureText(
-            canonicalRoot,
+          const capture = captureTarget(
             sourceRoot,
-            candidate,
-            policy,
-            MAX_PACKET_BYTES - packetBytes,
+            source,
+            relative,
+            offset + index,
+            allowGenerated,
           );
+          if (!capture) return [];
+          const { file, bytes, ...identity } = capture;
           const fileBytes = bytes.byteLength;
           if (fileBytes > MAX_FILE_BYTES) {
             throw new Error(`Review target exceeds the ${MAX_FILE_BYTES}-byte limit: ${target}`);
@@ -1283,14 +1362,18 @@ function prepareReviewPacketUnsafe(
             );
           }
           const snapshot = nodePath.join(workspace, relative);
-          mkdirSync(nodePath.dirname(snapshot), { recursive: true });
-          writeFileSync(snapshot, bytes, { mode: 0o600 });
-          let parent = nodePath.dirname(relative);
-          while (parent !== '.') {
-            expectedSnapshotEntries.add(`directory:${parent}`);
-            parent = nodePath.dirname(parent);
+          // Deleted text is supplied in the packet. Recreating its old path
+          // here could overwrite a replacement or block a new directory.
+          if (!identity.removed) {
+            mkdirSync(nodePath.dirname(snapshot), { recursive: true });
+            writeFileSync(snapshot, bytes, { mode: 0o600 });
+            let parent = nodePath.dirname(relative);
+            while (parent !== '.') {
+              expectedSnapshotEntries.add(`directory:${parent}`);
+              parent = nodePath.dirname(parent);
+            }
+            expectedSnapshotEntries.add(`file:${relative}`);
           }
-          expectedSnapshotEntries.add(`file:${relative}`);
           tracked.push({ source, sourceRoot, snapshot, sha256: digest(bytes), ...identity });
           captured.push({ index: offset + index, context: !allowGenerated, file });
           return [file];
@@ -1427,7 +1510,8 @@ function prepareReviewPacketUnsafe(
       tracked.some(file => sourceFileChanged(file)) ||
       designApprovalConfigChanged(kind, canonicalRoot, deliveryDefinition),
     snapshotChanged: () => {
-      if (tracked.some(file => fileDigest(file.snapshot) !== file.sha256)) return true;
+      if (tracked.some(file => !file.removed && fileDigest(file.snapshot) !== file.sha256))
+        return true;
       try {
         const actualEntries = snapshotEntries(workspace);
         return (

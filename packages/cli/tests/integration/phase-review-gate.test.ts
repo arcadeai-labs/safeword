@@ -13,6 +13,10 @@ import nodePath from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import {
+  resolveReviewBase,
+  reviewBaseIdentity,
+} from '../../templates/hooks/lib/closest-base-ref.js';
 import { expectHookAllow, expectHookDeny, type HookResult } from '../helpers';
 
 const GATE_PATH = nodePath.resolve(__dirname, '../../templates/hooks/pre-tool-quality.ts');
@@ -112,6 +116,7 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
       phase === 'scenario-gate'
         ? 'b3f1c2d4-0000-4000-8000-000000000004'
         : 'b3f1c2d4-0000-4000-8000-000000000003';
+    const base = resolveReviewBase(projectRoot);
     const target =
       phase === 'implement'
         ? 'packages/cli/src/feature.ts'
@@ -121,12 +126,15 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
       JSON.stringify({
         data: {
           review_id: reviewId,
+          review_base: reviewBaseIdentity(base),
           status: 'approved',
           review_kind: phase === 'scenario-gate' ? 'scenario-gate' : 'quality-review',
           review_started_at: '2026-06-03T01:00:00Z',
           review_completed_at: '2026-06-03T01:30:00Z',
           review_targets:
-            phase === 'implement' ? [target, '.safeword/config.json'] : [target, ...extraTargets],
+            phase === 'implement'
+              ? [target, '.safeword/config.json', ...extraTargets]
+              : [target, ...extraTargets],
           independence: 'cross-agent',
           author_agent: author,
           actual_reviewer: reviewer,
@@ -296,7 +304,54 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
     },
   );
 
+  it('accepts a verified Cursor stamp in Codex without allowing a relabeled receipt', () => {
+    expect(spawnSync('git', ['-C', projectRoot, 'checkout', '-b', 'feature/handoff']).status).toBe(
+      0,
+    );
+    writeFileSync(ticketFile, ticketBody('implement'));
+    const advance = () => runGateEdit('implement', 'verify', { SAFEWORD_AGENT_RUNTIME: 'codex' });
+    expectHookDeny(advance(), 'no independent review stamp');
+    stampVerifiedPhase('implement', 'cursor');
+    expectHookAllow(advance());
+
+    // The current runtime can change. The recorded author must still match the stamp.
+    const file = nodePath.join(pluginRoot, 'response-b3f1c2d4-0000-4000-8000-000000000003.json');
+    const response = JSON.parse(readFileSync(file, 'utf8'));
+    response.data.author_agent = 'codex';
+    writeFileSync(file, JSON.stringify(response));
+    expectHookDeny(advance(), 'no independent review stamp');
+  });
+
+  it('requires committed work on local main at both stamp write and phase exit', () => {
+    const git = (...args: string[]) => {
+      expect(spawnSync('git', ['-C', projectRoot, ...args]).status).toBe(0);
+    };
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    writeFileSync(nodePath.join(projectRoot, 'committed.ts'), 'export const value = 1;');
+    git('add', 'committed.ts');
+    git(
+      '-c',
+      'commit.gpgsign=false',
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.com',
+      'commit',
+      '-m',
+      'local work',
+    );
+    writeFileSync(ticketFile, ticketBody('implement'));
+    expect(stampVerifiedPhase('implement', 'claude', 1)).toContain('committed.ts');
+    stampVerifiedPhase('implement', 'claude', 0, ['committed.ts']);
+    expectHookAllow(runGateEdit('implement', 'verify'));
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    expectHookDeny(runGateEdit('implement', 'verify'), 'no independent review stamp');
+  });
+
   it('says why the newest recorded review no longer counts', () => {
+    expect(spawnSync('git', ['-C', projectRoot, 'checkout', '-b', 'feature/review']).status).toBe(
+      0,
+    );
     writeFileSync(ticketFile, ticketBody('implement'));
     stampVerifiedPhase('implement');
     expectHookAllow(runGateEdit('implement', 'verify'));
@@ -355,7 +410,7 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
   });
 
   it.each(['local', 'remote'] as const)(
-    'accepts an implement review when the %s default ref is closer to HEAD',
+    'requires all work since the remote base when the %s default ref is closer to HEAD',
     closerReference => {
       const baseline = spawnSync('git', ['-C', projectRoot, 'rev-parse', 'HEAD'], {
         encoding: 'utf8',
@@ -414,7 +469,15 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
       commitFeature();
       writeFileSync(ticketFile, ticketBody('implement'));
 
-      stampVerifiedPhase('implement');
+      if (closerReference === 'local') {
+        expect(stampVerifiedPhase('implement', 'claude', 1)).toContain('historical.txt');
+      }
+      stampVerifiedPhase(
+        'implement',
+        'claude',
+        0,
+        closerReference === 'local' ? ['historical.txt'] : [],
+      );
       expectHookAllow(runGateEdit('implement', 'verify'));
     },
   );
@@ -484,7 +547,7 @@ describe('NMSD94 Tier 2 phase-advance gate (wired)', () => {
     commitFeature();
     writeFileSync(ticketFile, ticketBody('implement'));
 
-    stampVerifiedPhase('implement');
+    stampVerifiedPhase('implement', 'claude', 0, ['historical.txt']);
     const responsePath = nodePath.join(
       pluginRoot,
       'response-b3f1c2d4-0000-4000-8000-000000000003.json',

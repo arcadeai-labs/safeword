@@ -301,6 +301,13 @@ const TRUSTED_ENVIRONMENT = new Set([
     'PATH',
     'SystemRoot',
     'NODE_ENV',
+    // Bind review status to the same host-provided PR target as dispatch.
+    'GITHUB_ACTIONS',
+    'GITHUB_BASE_REF',
+    'GITHUB_EVENT_PATH',
+    'GITHUB_WORKSPACE',
+    'GITHUB_REPOSITORY',
+    'GITHUB_SHA',
     // `bun x safeword@<version>` needs the host's registry and proxy settings.
     'BUN_CONFIG_REGISTRY',
     'NPM_CONFIG_REGISTRY',

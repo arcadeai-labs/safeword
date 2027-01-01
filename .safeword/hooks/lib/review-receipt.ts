@@ -43,6 +43,10 @@ export interface StampClaim {
   readonly implementationFiles?: readonly string[];
   /** No default branch shares history with HEAD, so Git cannot say what changed. */
   readonly missingBase?: boolean;
+  readonly coverageError?: string;
+  readonly removedFiles?: readonly string[];
+  readonly unavailableFiles?: readonly string[];
+  readonly reviewBase?: string;
   /** Scenario source declared by this ticket, which may live outside its folder. */
   readonly scenarioArtifact?: string;
   /** Author runtime the stamp reports, when it reports one. */
@@ -54,10 +58,12 @@ export interface StampClaim {
 /** The fields `review status <id> --json` reports about a review. */
 export interface ReviewReceipt {
   readonly reviewId?: string;
+  readonly reviewBase?: string;
   readonly startedAt?: string;
   readonly completedAt?: string;
   readonly status?: string;
   readonly kind?: string;
+  readonly removedTargets?: readonly string[];
   readonly targets?: readonly string[];
   /** Exact generated files excluded by authenticated, current coordinator scope. */
   readonly excludedTargets?: readonly string[];
@@ -320,14 +326,45 @@ export function receiptGateVerdict(claim: StampClaim, receipt?: ReviewReceipt): 
         ok: false,
         reason: `review ${receipt.reviewId} is a "${receipt.kind ?? 'unknown'}" review, but the "${claim.phase}" exit needs a "${requiredKind}" review`,
       };
-    if (claim.phase === 'implement' && claim.missingBase === true)
-      return {
-        ok: false,
-        reason:
-          'Git cannot tell what this branch changed: no default branch (main or master, on origin or local) ' +
-          'exists and shares history with HEAD. Fetch the branch this work started from, then retry',
-        namesNextStep: true,
-      };
+    if (claim.phase === 'implement') {
+      if (claim.missingBase || claim.coverageError)
+        return {
+          ok: false,
+          reason:
+            'Git cannot tell what this branch changed. ' +
+            (claim.coverageError ?? 'Fetch a target that shares history with HEAD'),
+          namesNextStep: true,
+        };
+      if (claim.reviewBase !== receipt.reviewBase)
+        return {
+          ok: false,
+          reason:
+            'The review target changed or the receipt has no matching Git base. Run a new review against the current target',
+          namesNextStep: true,
+        };
+      const changed = implementationChanges(claim, receipt.excludedTargets ?? []);
+      const unavailable = changed.filter(path => claim.unavailableFiles?.includes(path));
+      if (unavailable.length > 0)
+        return {
+          ok: false,
+          reason:
+            'The review cannot witness multiple versions of ' +
+            unavailable.join(', ') +
+            '. Reconcile the committed, staged and working copies before reviewing again.',
+          namesNextStep: true,
+        };
+      const missingRemovals = changed.filter(
+        path => claim.removedFiles?.includes(path) && !receipt.removedTargets?.includes(path),
+      );
+      if (missingRemovals.length > 0)
+        return {
+          ok: false,
+          reason:
+            'Include the removed paths in the quality review together with the current files: ' +
+            missingRemovals.join(', '),
+          namesNextStep: true,
+        };
+    }
     if (!coversPhase(targets, claim, claim.phase, receipt.excludedTargets))
       return {
         ok: false,

@@ -206,6 +206,50 @@ function insideGitTree(start: string): boolean {
   return nearestGitTree(start) !== undefined;
 }
 
+type GitRead = (...args: string[]) => string | undefined;
+type WorkspaceMatch = 'same' | 'different' | 'unknown';
+
+/**
+ * Check workspace ownership here so review uses the same canonical checkout boundaries
+ * as the hooks. A linked worktree can live outside the workspace, while an unrelated
+ * repository can live inside it.
+ */
+export function gitWorkspaceMatch(
+  git: GitRead,
+  workspace: string,
+  revision: string | undefined,
+): WorkspaceMatch {
+  const checkout = git('rev-parse', '--show-toplevel');
+  if (!checkout) return 'unknown';
+  try {
+    const root = realpathSync(workspace);
+    const tree = realpathSync(checkout);
+    if (tree === root) return 'same';
+    return otherCheckoutMatch(git, root, tree, revision);
+  } catch {
+    // An unresolved path cannot establish that the event belongs to another checkout.
+    return 'unknown';
+  }
+}
+
+function otherCheckoutMatch(
+  git: GitRead,
+  root: string,
+  tree: string,
+  revision: string | undefined,
+): WorkspaceMatch {
+  const worktrees = git('worktree', 'list', '--porcelain', '-z');
+  if (!worktrees) return 'unknown';
+  const linked = worktrees.split('\0').includes(`worktree ${root}`);
+  if (!linked && !tree.startsWith(nodePath.join(root, nodePath.sep))) return 'different';
+
+  // Falling back to the default branch could hide work on a release PR.
+  if (!revision) return 'unknown';
+  if (git('rev-parse', 'HEAD') === revision) return 'same';
+  if (linked || !existsSync(nodePath.join(root, '.git'))) return 'unknown';
+  return git('-C', root, 'rev-parse', 'HEAD') === revision ? 'different' : 'unknown';
+}
+
 /** The first directory at or above `start` holding `.git` (a directory or gitfile). */
 export function nearestGitTree(start: string): string | undefined {
   for (let directory = start; ; directory = nodePath.dirname(directory)) {

@@ -9,7 +9,7 @@ import { getTicketInfo } from './lib/active-ticket.ts';
 import { resolveNamespaceRoot } from './lib/namespace-root.ts';
 import { readSessionState } from './lib/quality-state.ts';
 import { resolveRunIdentity, type RunIdentity } from './lib/run-identity.ts';
-import { closestDefaultMergeBase } from './lib/closest-base-ref.ts';
+import { resolveReviewBase } from './lib/closest-base-ref.ts';
 
 export type VerifyTicketResolution =
   | { state: 'resolved'; ticketPath: string; source: 'explicit' | 'session' | 'diff' }
@@ -80,19 +80,13 @@ function changedPaths(projectDirectory: string): ChangedPathsResult {
   const hasHead = runGit(projectDirectory, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']);
 
   if (hasHead.status === 0) {
-    const base = closestDefaultMergeBase(projectDirectory);
-    if (base.state === 'missing-ref') {
+    const base = resolveReviewBase(projectDirectory, { ticketDiscovery: true });
+    if (base.state !== 'found') {
+      const subject = base.state === 'missing-merge-base' ? 'merge base' : 'base';
+      const reason = base.state === 'unborn' ? 'Git history changed' : base.reason;
       return {
         state: 'error',
-        message:
-          'Unable to determine the current-work Git base; fetch the default branch or pass --ticket <id>',
-      };
-    }
-    if (base.state === 'missing-merge-base') {
-      return {
-        state: 'error',
-        message:
-          'Unable to determine the current-work Git merge base; fetch the default branch or pass --ticket <id>',
+        message: `Unable to determine the current-work Git ${subject}. ${reason} or pass --ticket <id>`,
       };
     }
     const committed = runGit(projectDirectory, [

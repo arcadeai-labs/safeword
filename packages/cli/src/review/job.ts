@@ -18,6 +18,10 @@ import {
 import { homedir } from 'node:os';
 import nodePath from 'node:path';
 
+import {
+  resolveReviewBase,
+  reviewBaseIdentity,
+} from '../../templates/hooks/lib/closest-base-ref.js';
 import { isTestFile } from '../../templates/hooks/lib/project-directory.js';
 import { reviewGateAppliesToPhase } from '../../templates/hooks/lib/review-ledger.js';
 import { appendWorkLogEntry } from '../../templates/hooks/lib/work-log-stamp.js';
@@ -29,6 +33,7 @@ import {
   executionPlanReviewIdentity,
   hasExecutionPlanDeliveryChecklist,
 } from '../execution-plan/review-identity.js';
+import { resolveTicketsDirectory } from '../utils/configured-paths.js';
 import { readFileSafe } from '../utils/fs.js';
 import { computeSkipMask, parseHeading } from '../utils/markdown-sections.js';
 import { parseTicketMetadata } from '../utils/ticket-metadata.js';
@@ -81,6 +86,7 @@ interface ReviewJobRecord {
   readonly context?: readonly string[];
   readonly execution?: RedExecutionRequest;
   readonly source_fingerprint: string;
+  readonly review_base?: string;
   /** What the review judged, apart from edits to its background that `reviewHashes` leaves out. */
   readonly plan_fingerprint?: string;
   readonly open_delivery_cells?: readonly string[];
@@ -373,6 +379,23 @@ function beforeScenarioProgress(packet: ReviewPacket, progress?: ProgressPoint):
   };
 }
 
+// A reusable general implementation review is tied to the same target and merge
+// base. Planning has its own identity and proceeds without a Git comparison.
+function bindReviewBase(
+  cwd: string,
+  packet: ReviewPacket,
+  hashes: ReturnType<typeof reviewHashes>,
+) {
+  const tickets = resolveTicketsDirectory(cwd) + nodePath.sep;
+  const implementation =
+    packet.kind === 'quality-review' &&
+    !packet.planning_context &&
+    packet.logical_files.some(file => !nodePath.resolve(cwd, file.path).startsWith(tickets));
+  const base = implementation ? reviewBaseIdentity(resolveReviewBase(cwd)) : undefined;
+  if (base) hashes.add(`base\0${base}\0`);
+  return base;
+}
+
 function reviewIdentity(
   cwd: string,
   kind: ReviewKind,
@@ -388,7 +411,9 @@ function reviewIdentity(
   fingerprint: string;
   planFingerprint?: string;
   excludedTargets: readonly string[];
+  removedTargets: string[];
   reviewIdentity?: PlanningReviewIdentity;
+  reviewBase?: string;
   deliveryPlan?: ReviewPacketFile;
   ledger?: ReviewPacketFile;
   testRows?: number[];
@@ -412,6 +437,7 @@ function reviewIdentity(
     const domain = representationDomain(prepared.packet);
     const hashes = reviewHashes(packet, domain);
     hashes.add(domain);
+    const reviewBase = bindReviewBase(cwd, packet, hashes);
     hashes.add(`kind\0${kind}\0`);
     hashes.add(planningIdentityFingerprint(planningIdentity));
     if (execution !== undefined) hashes.add(`execution\0${JSON.stringify(execution)}\0`);
@@ -447,7 +473,11 @@ function reviewIdentity(
     }
     return {
       ...hashes.digest(),
+      reviewBase,
       excludedTargets: prepared.excludedTargets,
+      removedTargets: packet.logical_files
+        .filter(file => file.representation?.kind === 'git-deletion')
+        .map(file => file.path),
       reviewIdentity: planningIdentity,
       deliveryPlan: deliveryPlanContext(cwd, execution, packet),
       ledger: scenarioLedger(packet),
@@ -1304,7 +1334,7 @@ function acceptedScenarioResult(cwd: string, record: ReviewJobRecord): CliResult
     ticketPreimage,
   });
   if (!matchesReview(cwd, record, accepted)) return;
-  return withReviewProvenance(cwd, record, record.result, accepted.excludedTargets);
+  return withReviewProvenance(cwd, record, record.result, accepted);
 }
 
 type Identity = ReturnType<typeof reviewIdentity>;
@@ -1406,8 +1436,7 @@ function terminalResult(cwd: string, record: ReviewJobRecord): CliResult {
     }
     if (record.result !== undefined)
       return (
-        supersededResult(cwd, record) ??
-        withReviewProvenance(cwd, record, record.result, current.excludedTargets)
+        supersededResult(cwd, record) ?? withReviewProvenance(cwd, record, record.result, current)
       );
   } catch {
     return staleResult(record);
@@ -1644,11 +1673,19 @@ function scenarioNextStep(
   );
 }
 
+function reviewCoverage(cwd: string, record: ReviewJobRecord, current: Identity) {
+  return {
+    review_targets: effectiveReviewTargets(cwd, record) ?? [],
+    review_excluded_targets: verifiedExcludedTargets(record, current.excludedTargets),
+    ...(current.removedTargets.length > 0 && { review_removed_targets: current.removedTargets }),
+  };
+}
+
 function withReviewProvenance(
   cwd: string,
   record: ReviewJobRecord,
   result: CliResult,
-  currentExclusions: readonly string[],
+  current: Identity,
 ): CliResult {
   const source =
     typeof result.data === 'object' && result.data !== null && !Array.isArray(result.data)
@@ -1658,10 +1695,10 @@ function withReviewProvenance(
     ...source,
     review_id: record.id,
     review_kind: record.kind,
+    review_base: record.review_base,
     review_started_at: record.started_at,
     review_completed_at: record.updated_at,
-    review_targets: effectiveReviewTargets(cwd, record) ?? [],
-    review_excluded_targets: verifiedExcludedTargets(record, currentExclusions),
+    ...reviewCoverage(cwd, record, current),
     ...(record.review_identity !== undefined && { review_identity: record.review_identity }),
   };
   const next = intakeNextStep(cwd, data, record) ?? scenarioNextStep(cwd, data, record);
@@ -1833,6 +1870,7 @@ export async function startReviewJob(input: {
   const context = input.context ?? [];
   const {
     fingerprint: sourceFingerprint,
+    reviewBase,
     planFingerprint,
     reviewIdentity: planningIdentity,
     deliveryPlan,
@@ -1858,6 +1896,7 @@ export async function startReviewJob(input: {
       context,
       execution: input.execution,
       source_fingerprint: sourceFingerprint,
+      ...(reviewBase && { review_base: reviewBase }),
       ...(planFingerprint && { plan_fingerprint: planFingerprint }),
       ...(testRows && { recorded_test_rows: testRows }),
       ...(deliveryPlan && { open_delivery_cells: openDeliveryCells(deliveryPlan.content) }),

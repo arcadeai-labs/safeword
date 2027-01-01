@@ -29,17 +29,11 @@ import {
 } from './review-receipt.js';
 import type { GateVerdict, ReviewStamp } from './review-ledger.js';
 import { resolveNamespaceRoot } from './namespace-root.js';
-import { closestDefaultMergeBase } from './closest-base-ref.js';
+import { resolveReviewBase, reviewBaseIdentity, reviewFileStat } from './closest-base-ref.js';
 
 function runGit(projectDirectory: string, args: string[]): string | undefined {
   const result = spawnSync('git', ['-C', projectDirectory, ...args], { encoding: 'utf8' });
   return result.status === 0 ? result.stdout : undefined;
-}
-
-function addPaths(paths: Set<string>, output: string | undefined): boolean {
-  if (output === undefined) return false;
-  for (const path of output.split('\0')) if (path !== '') paths.add(path);
-  return true;
 }
 
 const EXEMPT_ATTRIBUTES = ['linguist-generated', 'linguist-vendored'] as const;
@@ -140,31 +134,53 @@ function baseExemptFiles(projectDirectory: string, base: string, files: string[]
  * Current branch plus staged, unstaged, and untracked work, relative to the
  * project directory, less what the merge base marks generated or vendored.
  */
-function currentWorkFiles(projectDirectory: string, base: string): string[] {
+function currentWorkFiles(projectDirectory: string, base?: string) {
   const paths = new Set<string>();
-  const diff = (...range: string[]): string | undefined =>
+  const diff = (...range: string[]) =>
     runGit(projectDirectory, ['diff', '--no-renames', '--relative', '--name-only', '-z', ...range]);
-  // Staged and unstaged are collected separately: `diff HEAD` alone misses a
-  // staged edit whose working-tree copy was restored to HEAD. `--no-renames`
-  // keeps both sides of a rename, so moving an authored file into a generated
-  // folder still requires review of its removal.
-  if (
-    !addPaths(paths, diff(`${base}...HEAD`)) ||
-    !addPaths(paths, diff('--cached')) ||
-    !addPaths(paths, diff()) ||
-    !addPaths(paths, runGit(projectDirectory, ['ls-files', '--others', '--exclude-standard', '-z']))
-  )
-    return [];
+  const committed = base ? diff(`${base}...HEAD`) : '';
+  const staged = diff('--cached');
+  const working = diff();
+  const untracked = runGit(projectDirectory, ['ls-files', '--others', '--exclude-standard', '-z']);
+  // A single removal can be reviewed against the base. Overlapping versions still
+  // require reconciliation because one packet entry cannot witness both.
+  const removedFiles: string[] = [];
+  const unavailable = new Set<string>();
+  for (const output of [committed, staged, working, untracked]) {
+    if (output === undefined)
+      return { coverageError: 'Git could not enumerate all changes. Retry the review' };
+    for (const path of output.split('\0')) {
+      if (!path) continue;
+      if (paths.has(path)) unavailable.add(path);
+      else if (!reviewFileStat(projectDirectory, nodePath.join(projectDirectory, path)))
+        removedFiles.push(path);
+      paths.add(path);
+    }
+  }
   const files = [...paths];
-  const exempt = baseExemptFiles(projectDirectory, base, files);
-  return files.filter(file => !exempt.has(file));
+  const exempt = base ? baseExemptFiles(projectDirectory, base, files) : new Set<string>();
+  return {
+    implementationFiles: files.filter(file => !exempt.has(file)),
+    unavailableFiles: [...unavailable],
+    removedFiles,
+  };
 }
 
 /** Dynamic project facts needed to bind a receipt to the phase's real work. */
 export function reviewClaimContext(
   projectDirectory: string,
   ticketDirectory: string,
-): Pick<StampClaim, 'intakeArtifact' | 'implementationFiles' | 'missingBase' | 'scenarioArtifact'> {
+): Pick<
+  StampClaim,
+  | 'intakeArtifact'
+  | 'implementationFiles'
+  | 'missingBase'
+  | 'coverageError'
+  | 'unavailableFiles'
+  | 'removedFiles'
+  | 'reviewBase'
+  | 'scenarioArtifact'
+> {
   const ledgerPath = nodePath.join(ticketDirectory, 'test-definitions.md');
   const scenarioArtifact = (() => {
     if (!existsSync(ledgerPath)) return undefined;
@@ -184,12 +200,15 @@ export function reviewClaimContext(
       return ledgerPath;
     }
   })();
-  const base = closestDefaultMergeBase(projectDirectory);
+  const base = resolveReviewBase(projectDirectory);
   return {
     intakeArtifact: existsSync(nodePath.join(ticketDirectory, 'spec.md')) ? 'spec.md' : 'ticket.md',
-    ...(base.state === 'found'
-      ? { implementationFiles: currentWorkFiles(projectDirectory, base.sha) }
-      : { missingBase: true }),
+    ...(base.state === 'found' || base.state === 'unborn'
+      ? {
+          ...currentWorkFiles(projectDirectory, base.state === 'found' ? base.sha : undefined),
+          reviewBase: reviewBaseIdentity(base),
+        }
+      : { missingBase: true, coverageError: base.reason }),
     ...(scenarioArtifact !== undefined && { scenarioArtifact }),
   };
 }

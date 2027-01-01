@@ -553,6 +553,57 @@ describe('cross-agent review public-command wiring', () => {
     expect(existsSync(nodePath.join(directory, '.safeword', 'state', 'reviews'))).toBe(false);
   });
 
+  it.each([
+    ['review-input.md', 'stale'],
+    ['.project/tickets/ABC123-example/verify.md', 'approved'],
+  ])('keeps %s %s when only the remote target advances', async (target, expected) => {
+    const directory = createTestDirectory();
+    const git = (...args: string[]) => {
+      const result = spawnSync(
+        'git',
+        [
+          '-c',
+          'commit.gpgsign=false',
+          '-c',
+          'user.name=Fixture',
+          '-c',
+          'user.email=test@example.com',
+          ...args,
+        ],
+        { cwd: directory, encoding: 'utf8' },
+      );
+      expect(result.status, result.stderr).toBe(0);
+      return result.stdout.trim();
+    };
+    git('init', '-q', '-b', 'main');
+    git('commit', '--allow-empty', '-m', 'initial');
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    mkdirSync(nodePath.dirname(nodePath.join(directory, target)), { recursive: true });
+    writeFileSync(nodePath.join(directory, target), 'work');
+    const bin = installFakeReviewer(directory, 'codex');
+    const result = await runCli(
+      ['review', 'run', 'quality-review', target, '--json', '--no-input', '--cwd', directory],
+      {
+        cwd: directory,
+        env: {
+          PATH: `${bin}:/usr/bin:/bin`,
+          SAFEWORD_AGENT_RUNTIME: 'claude',
+          SAFEWORD_REVIEW_LOG: nodePath.join(directory, 'review.log'),
+        },
+      },
+    );
+    expect(result.exitCode, result.stdout).toBe(0);
+    const data = JSON.parse(result.stdout).data;
+    if (expected === 'stale') expect(data.review_base).toContain('refs/remotes/origin/main');
+    const next = git('commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'same tree');
+    git('update-ref', 'refs/remotes/origin/main', next);
+    const status = await runCli(
+      ['review', 'status', data.review_id, '--json', '--cwd', directory],
+      { cwd: directory },
+    );
+    expect(JSON.parse(status.stdout).data.status).toBe(expected);
+  });
+
   it('collects review status offline because durable job state is local', async () => {
     const directory = createTestDirectory();
 
