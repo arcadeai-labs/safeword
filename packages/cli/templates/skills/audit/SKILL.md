@@ -40,9 +40,8 @@ For task, patch, or no-ticket work, this proof isn't required — note it's miss
 
 ## Scope
 
-The invocation captures the feature, inspected commits and verification report.
-Leave that evidence unchanged until the checks finish. Record the outcome in
-**Summary** below. Repeat the audit if the evidence or scope changes.
+Keep the inspected commit and `verify.md` unchanged until the helper records
+the verdict. If the evidence or scope changes, audit the new version.
 
 Use the remote default branch, falling back to an unambiguous `main` or
 `master`. The shared scope helper prints its exact merge-base SHA and changed
@@ -236,6 +235,23 @@ facts only). Report and offer help without rewriting a doc.
 
 ## Report Format
 
+**For a feature, record the verdict before editing `verify.md`.** After the
+checks finish, run this once in the same project. Use `audit-passed` for a
+pass including warnings, or `audit-failed` for a failure. An interrupted
+audit has no verdict.
+
+```bash
+PROJECT_DIR="$(
+  top=$(git rev-parse --show-toplevel 2> /dev/null)
+  if [ -f "$top/.safeword/SAFEWORD.md" ]; then echo "$top"; else echo "${CLAUDE_PROJECT_DIR:-${top:-$PWD}}"; fi
+)"
+bun "$PROJECT_DIR/.safeword/hooks/record-skill-invocation.ts" "$PROJECT_DIR" audit-passed "${CLAUDE_SESSION_ID:-}"
+```
+
+The helper appends the verdict to `verify.md`. Then add your findings below
+it, naming the inspected commit and merge base once. If recording fails,
+resolve the reported cause first.
+
 Report findings by severity with codes:
 
 ### Errors (must fix)
@@ -285,22 +301,6 @@ Report findings by severity with codes:
 ---
 
 ### Summary
-
-For a feature, run this once from the same project after completing the checks.
-Use `audit-passed` for a pass including warnings, or substitute `audit-failed`
-for a failure. An interrupted audit has no result.
-
-```bash
-PROJECT_DIR="$(
-  top=$(git rev-parse --show-toplevel 2> /dev/null)
-  if [ -f "$top/.safeword/SAFEWORD.md" ]; then echo "$top"; else echo "${CLAUDE_PROJECT_DIR:-${top:-$PWD}}"; fi
-)"
-bun "$PROJECT_DIR/.safeword/hooks/record-skill-invocation.ts" "$PROJECT_DIR" audit-passed "${CLAUDE_SESSION_ID:-}"
-```
-
-The helper records the verdict and appends it to `verify.md`. Add findings in
-your own words below it. Name the inspected commit and merge base once.
-If recording fails, resolve the reported cause before closing.
 
 ```
 Errors: N | Warnings: N | Passed: N

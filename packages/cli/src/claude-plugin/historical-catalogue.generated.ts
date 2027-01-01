@@ -8,7 +8,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/agents/safeword-reviewer.md':
         '54f2b47dec3639b711b7c2557b017c452b4667aa7092296a01328c7b5668efaf',
       '.claude/skills/audit/SKILL.md':
-        '58fcd0862e625e1553478f20390d7fea33f59ce449ced2cb86c8352476ffa417',
+        'f1451d4e847611d7c23c00e0a8ec41644512e8fd7e7045c12702d58676e9ff63',
       '.claude/skills/bdd/DISCOVERY.md':
         '189f1fdd4495a69ca619165297e47a9bece535be39ff064b12924a0fe0023384',
       '.claude/skills/bdd/DONE.md':
