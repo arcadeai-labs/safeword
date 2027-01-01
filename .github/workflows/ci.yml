@@ -236,7 +236,7 @@ jobs:
   test:
     if: github.event_name != 'merge_group'
     name: test (node ${{ matrix.node-version }})
-    needs: [host-contract-tests, relay-inputs]
+    needs: [relay-inputs]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -488,7 +488,14 @@ jobs:
     # High and critical advisories block automatic production delivery. The
     # environment-protected deploy-retro-relay workflow stays the manual
     # break-glass path for an urgent relay security fix.
-    needs: [dogfood-parity, dependency-audit, opencode-conformance, test, lint, relay-inputs]
+    needs:
+      - dogfood-parity
+      - dependency-audit
+      - opencode-conformance
+      - host-contract-tests
+      - test
+      - lint
+      - relay-inputs
     if: github.ref == 'refs/heads/main' && needs.relay-inputs.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     environment: retro-relay-production
@@ -553,7 +560,14 @@ jobs:
 
   deploy-retro-collector:
     name: Deploy Retro Collector
-    needs: [dogfood-parity, dependency-audit, opencode-conformance, test, lint, collector-inputs]
+    needs:
+      - dogfood-parity
+      - dependency-audit
+      - opencode-conformance
+      - host-contract-tests
+      - test
+      - lint
+      - collector-inputs
     if: github.ref == 'refs/heads/main' && needs.collector-inputs.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     environment: retro-relay-production
@@ -621,7 +635,14 @@ jobs:
 
   deploy-retro-worker:
     name: Deploy Retro Worker
-    needs: [dogfood-parity, dependency-audit, opencode-conformance, test, lint, worker-inputs]
+    needs:
+      - dogfood-parity
+      - dependency-audit
+      - opencode-conformance
+      - host-contract-tests
+      - test
+      - lint
+      - worker-inputs
     if: github.ref == 'refs/heads/main' && needs.worker-inputs.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     environment: retro-relay-production

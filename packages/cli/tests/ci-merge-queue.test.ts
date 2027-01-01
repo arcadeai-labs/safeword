@@ -123,6 +123,15 @@ describe('merge queue', () => {
     }
   });
 
+  it('runs the main suite alongside the host contract tests but deploys only after both pass', () => {
+    expect(ci.jobs.test?.needs).not.toContain('host-contract-tests');
+    // GitHub skips a job when a job it needs fails, so each deploy must name both suites itself.
+    for (const [id, job] of Object.entries(ci.jobs)) {
+      if (!id.startsWith('deploy-')) continue;
+      expect(job.needs, id).toEqual(expect.arrayContaining(['host-contract-tests', 'test']));
+    }
+  });
+
   it.each(['pull_request', 'push', 'merge_group'])(
     'rejects missing, failed, cancelled and unexpectedly skipped %s jobs',
     event => {
