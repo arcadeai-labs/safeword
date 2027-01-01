@@ -12,6 +12,11 @@ below is a candidate to test, not a promise about the current implementation.
 
 ## What should improve
 
+The [Claude Code pilot](../../experiments/harbor/typescript-stop-scorecard.md)
+found nine unnecessary continuations in 18 trials without an active ticket.
+Keep the defaults while testing unprompted verification and simultaneous
+failures across packages. The pilot used explicit verification guidance.
+
 An agent can pause mid-refactor, explain a failure or ask a question without
 waiting for the compiler or receiving a forced continuation for type errors.
 Before claiming the work is complete, the agent should be able to show what
