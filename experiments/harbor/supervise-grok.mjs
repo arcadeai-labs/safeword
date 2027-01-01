@@ -76,9 +76,24 @@ function checkBudget() {
 const budgetCheck = comparison && setInterval(checkBudget, 250);
 budgetCheck?.unref?.();
 
-function recordAuthorCost(settledCost = 0) {
-  const observed = Object.values(messages).reduce((sum, cost) => sum + cost, 0);
-  const unseen = Math.max(0, settledCost - observed);
+const TOKEN_FIELDS = [
+  'input_tokens',
+  'output_tokens',
+  'cache_read_input_tokens',
+  'cache_creation_input_tokens',
+];
+
+/** Usage in the run total that no assistant event reported, such as subagent work. */
+function unseenUsage(total) {
+  const seen = field =>
+    Object.values(messages).reduce((sum, { usage }) => sum + (usage[field] ?? 0), 0);
+  return Object.fromEntries(
+    TOKEN_FIELDS.map(field => [field, Math.max(0, (total[field] ?? 0) - seen(field))]),
+  );
+}
+
+function recordAuthorCost(unseen = 0) {
+  const observed = Object.values(messages).reduce((sum, { cost }) => sum + cost, 0);
   author.settled_delta_usd = earlier.settled_delta_usd + unseen;
   author.cost_usd = earlier.cost_usd + observed + unseen;
   saveJson(authorFile, author);
@@ -109,17 +124,21 @@ stream.on('line', line => {
     const cost = priceUsage(comparison.pricing, 'grok', message.model, message.usage);
     if (cost === null || message.model !== expectedModel) {
       stopForModel(message.model);
-    } else if (messages[message.id] !== cost) {
-      messages[message.id] = cost;
+    } else if (messages[message.id]?.cost !== cost) {
+      messages[message.id] = { cost, usage: message.usage };
       recordAuthorCost();
     }
   }
   if (event?.type === 'result') {
     if (author && event.usage) {
-      const settled = priceUsage(comparison.pricing, 'grok', expectedModel, event.usage, {
-        aggregate: true,
-      });
-      if (settled !== null) recordAuthorCost(settled);
+      // Unseen tokens above the long-context threshold may be one long request, so charge that rate.
+      const unseen = priceUsage(
+        comparison.pricing,
+        'grok',
+        expectedModel,
+        unseenUsage(event.usage),
+      );
+      if (unseen !== null) recordAuthorCost(unseen);
     }
     terminalResult = event;
     clearTimeout(timer);

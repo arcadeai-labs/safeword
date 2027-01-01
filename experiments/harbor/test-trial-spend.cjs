@@ -386,6 +386,39 @@ test('Grok prices uncached input and cache reads, including the long-context tie
   }
 });
 
+test('Grok charges unseen long-context usage at the higher tier and keeps smaller remainders exact', t => {
+  const grokModel = 'grok-4.6';
+  const supervisor = join(__dirname, 'supervise-grok.mjs');
+  // Subagents and contentless replies reach the run total without an assistant event.
+  for (const [total, expected] of [
+    [300_000, 0.2 + (200_000 * 2) / 1_000_000],
+    [300_001, 0.2 + (200_001 * 2 * 2) / 1_000_000],
+  ]) {
+    const logs = mkdtempSync(join(tmpdir(), 'harbor-grok-unseen-'));
+    t.after(() => rmSync(logs, { recursive: true, force: true }));
+    const comparison = join(logs, 'comparison.json');
+    saveJson(comparison, { pricing, models: { grok: grokModel } });
+    const trace = join(logs, 'trace.jsonl');
+    const seen = { input_tokens: 100_000, output_tokens: 0, cache_read_input_tokens: 0 };
+    writeFileSync(
+      trace,
+      [
+        { type: 'assistant', message: { id: 'msg_0', model: grokModel, usage: seen } },
+        { type: 'result', subtype: 'success', usage: { ...seen, input_tokens: total } },
+      ]
+        .map(event => JSON.stringify(event))
+        .join('\n') + '\n',
+    );
+    const turn = spawnSync(
+      process.execPath,
+      [supervisor, 'cat ' + JSON.stringify(trace), '5', comparison, '3', grokModel],
+      { encoding: 'utf8', timeout: 8000 },
+    );
+    assert.equal(turn.status, 0, turn.stderr);
+    assert.ok(Math.abs(trialSpend(logs) - expected) < 1e-12, `spent ${trialSpend(logs)}`);
+  }
+});
+
 test('Antigravity prices uncached input and cache_read_tokens and reconciles cumulative sessions across resumes', t => {
   const agyModel = 'gemini-4-carbon-medium';
   assert.equal(
