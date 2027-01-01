@@ -7,7 +7,7 @@ import { verificationTree } from '../../templates/hooks/lib/test-runner.js';
 import { recordTypecheck, typecheckScope } from '../../templates/hooks/lib/typecheck-evidence.js';
 import { type CliResult, createResult, type Finding } from '../cli-protocol/result.js';
 import { renderShellPlan } from '../test-plan/render.js';
-import { type PlanEntry, type PlanKind, resolveTestPlan } from '../test-plan/resolve.js';
+import { type PlanKind, resolveTestPlan } from '../test-plan/resolve.js';
 import { affectedTypechecks, checkAffectedProjects } from '../test-plan/typescript.js';
 import { packagedCliPath, packageRoot } from '../utils/package-paths.js';
 import { validatePersonaReference } from '../utils/personas.js';
@@ -49,7 +49,11 @@ function canInitializeGit(): boolean {
   }
 }
 
-function runPlan(cwd: string, name: PlanKind, entries: PlanEntry[]): Check {
+function runPlan(
+  cwd: string,
+  name: PlanKind,
+  entries = resolveTestPlan(cwd, { kind: name }),
+): Check {
   const plan = renderShellPlan(entries, name);
   if (!plan) return { name, status: 'skipped', exitCode: 0, stdout: '', stderr: '' };
   return run(cwd, name, ['-c', plan]);
@@ -57,7 +61,7 @@ function runPlan(cwd: string, name: PlanKind, entries: PlanEntry[]): Check {
 
 function runTypecheck(cwd: string): Check {
   const scope = typecheckScope(cwd);
-  if (!scope) return runPlan(cwd, 'typecheck', resolveTestPlan(cwd, { kind: 'typecheck' }));
+  if (!scope) return runPlan(cwd, 'typecheck');
   // Invalidate an earlier pass before a failed or interrupted rerun can leave it behind.
   recordTypecheck(scope);
   const tree = verificationTree(cwd);
@@ -98,7 +102,7 @@ function verify(cwd: string, findings: Finding[]): Check[] {
   return (['verify', 'bdd', 'build', 'typecheck', 'deps'] as const).map((name): Check => {
     try {
       if (name === 'typecheck') return runTypecheck(cwd);
-      return runPlan(cwd, name, resolveTestPlan(cwd, { kind: name }));
+      return runPlan(cwd, name);
     } catch (error) {
       return {
         name,
