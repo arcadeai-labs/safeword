@@ -342,9 +342,17 @@ async function fileDirectly(
   encounters: Encounter[],
   drops: RetroOutcome['drops'],
   dependencies: RetroDependencies,
+  savedLocally: boolean,
 ): Promise<RetroOutcome> {
   const { projectDirectory, sessionId } = dependencies;
   if (projectDirectory !== undefined && !readSelfReportConfig(projectDirectory).file) {
+    if (!savedLocally) {
+      return {
+        ok: false,
+        errorMessage:
+          'Could not save all local findings. Check draft storage and write permissions, then retry. No GitHub issues were opened.',
+      };
+    }
     return { ok: true, agentFilingNeeded: false, drops, notPosted: encounters.length };
   }
   const provenance = dependencies.resolveProvenance?.();
@@ -419,6 +427,7 @@ export async function runRetro(
   const sourceSession =
     sessionId.trim().length === 0 || sessionId === 'unknown' ? options.transcript : sessionId;
 
+  let savedLocally = false;
   // Preserve private recovery before the best-effort public handoff. A process
   // interruption during that network attempt must not lose the durable draft.
   if (projectDirectory !== undefined && relay?.readiness.enabled !== true) {
@@ -431,7 +440,7 @@ export async function runRetro(
       skippedAppend: drafts.length === 0,
       spoolFile: nodePath.relative(projectDirectory, draftSpoolPath(projectDirectory, sessionId)),
     });
-    spoolDrafts(projectDirectory, sessionId, drafts);
+    savedLocally = spoolDrafts(projectDirectory, sessionId, drafts);
   }
 
   // Cloud-filing spool (BNGK9W): persist the post-egress drafts BEFORE filing so a
@@ -489,7 +498,7 @@ export async function runRetro(
       drops,
     };
   }
-  return fileDirectly(encounters, drops, dependencies);
+  return fileDirectly(encounters, drops, dependencies, savedLocally);
 }
 
 export interface RetroCliOptions {
@@ -1102,6 +1111,14 @@ function renderDropReport(drops: RetroOutcome['drops']): string | undefined {
   return `retro: ${parts.join(', ')} (egress fail-closed)`;
 }
 
+function directRetroSummary({ result, notPosted }: RetroOutcome): string | undefined {
+  if (notPosted !== undefined) {
+    return `Saved ${notPosted} finding${notPosted === 1 ? '' : 's'} locally. No GitHub issues were opened.`;
+  }
+  if (!result) return undefined;
+  return `retro: ${result.created.length} filed, ${result.bumped.length} recurrence(s) counted, ${result.commented.length} new manifestation(s), ${result.deferred.length} deferred, ${result.failed.length} failed`;
+}
+
 export function reportRetroCommandOutcome(
   outcome: RetroOutcome,
   options: {
@@ -1127,11 +1144,9 @@ export function reportRetroCommandOutcome(
 
   if (outcome.relay !== undefined) return;
 
-  const r = outcome.result;
-  if (!r) return;
-  info(
-    `retro: ${r.created.length} filed, ${r.bumped.length} recurrence(s) counted, ${r.commented.length} new manifestation(s), ${r.deferred.length} deferred, ${r.failed.length} failed`,
-  );
+  const summary = directRetroSummary(outcome);
+  if (!summary) return;
+  info(summary);
   const dropLine = renderDropReport(outcome.drops);
   if (dropLine) info(dropLine);
   if (outcome.agentFilingNeeded) {
