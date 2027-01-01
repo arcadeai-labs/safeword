@@ -1268,17 +1268,7 @@ function validatePlanEvidence(kind: ReviewKind, files: readonly ReviewPacketFile
 }
 
 // Pin both the deletion list and the job identity to one resolution of the target.
-function qualityReviewBase(root: string, paths: readonly string[]) {
-  // Reject escapes before any Git lookup, including when a later target escapes.
-  // Capture checks containment again before reading each file.
-  for (const path of paths) {
-    const source = nodePath.resolve(root, path);
-    if (escapes(root, source) || (existsSync(source) && escapes(root, realpathSync(source))))
-      throw new ReviewPacketError(
-        `Review target escapes the project: ${path}`,
-        'REVIEW_TARGET_OUTSIDE_PROJECT',
-      );
-  }
+function qualityReviewBase(root: string) {
   const environment = gitEnvironment();
   const base = resolveReviewBase(root, { environment });
   const identity = reviewBaseIdentity(base);
@@ -1322,23 +1312,17 @@ function prepareReviewPacketUnsafe(
       allowGenerated: boolean,
     ): CapturedText | undefined => {
       const path = toReviewPath(relative);
-      if (
-        allowGenerated &&
-        base?.commit &&
-        (base.removed.has(path) || unstagedRemoval(canonicalRoot, path))
-      )
-        return captureRemoval(canonicalRoot, path, base.commit);
+      // Resolve Git only after containment, inside the ordered target checks.
+      if (allowGenerated && kind === 'quality-review') {
+        base ??= qualityReviewBase(canonicalRoot);
+        if (base.commit && (base.removed.has(path) || unstagedRemoval(canonicalRoot, path)))
+          return captureRemoval(canonicalRoot, path, base.commit);
+      }
       const stats = lstatSync(source, { throwIfNoEntry: false });
       if (!stats)
         throw new ReviewPacketError(
           `Missing review file: ${path}. Only confirmed Git deletions can be reviewed without a working copy. Check that every other target and context file exists and is readable.`,
         );
-      if (escapes(sourceRoot, realpathSync(source))) {
-        throw new ReviewPacketError(
-          `Review target escapes the project: ${relative}`,
-          'REVIEW_TARGET_OUTSIDE_PROJECT',
-        );
-      }
       if (!stats.isFile()) {
         throw new ReviewPacketError(
           `Review target is not a regular file: ${relative}`,
@@ -1388,6 +1372,12 @@ function prepareReviewPacketUnsafe(
             projectSource,
             allowPackagedGuide,
           );
+          if (existsSync(source) && escapes(sourceRoot, realpathSync(source))) {
+            throw new ReviewPacketError(
+              `Review target escapes the project: ${relative}`,
+              'REVIEW_TARGET_OUTSIDE_PROJECT',
+            );
+          }
           const capture = captureTarget(
             sourceRoot,
             source,
@@ -1445,8 +1435,6 @@ function prepareReviewPacketUnsafe(
       uniqueTargets.push(target);
     }
     requirePacketFileCount(uniqueTargets.length + context.length);
-    if (kind === 'quality-review')
-      base = qualityReviewBase(canonicalRoot, [...uniqueTargets, ...context]);
     logicalFiles = captureFiles(uniqueTargets, true, 0);
     const productTarget = productPlanWorkTarget(canonicalRoot, kind, logicalFiles);
     context = resolvedPlanningContext(canonicalRoot, kind, uniqueTargets, context, productTarget);
