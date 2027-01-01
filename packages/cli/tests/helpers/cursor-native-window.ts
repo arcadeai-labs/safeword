@@ -24,11 +24,11 @@ const fixtureSources = nodePath.join(cliRoot, 'tests', 'fixtures', 'host-contrac
 export function requiredCursorIdeTarget(version: string, delivery = 'native') {
   assert.equal(
     version,
-    hostReleases.cursorIde.version,
+    hostReleases.grokIde.version,
     'CURSOR_SETUP_UNAVAILABLE: unsupported exact delivery',
   );
   assert.ok(
-    hostReleases.cursorIde.delivery_variants.includes(delivery),
+    hostReleases.grokIde.delivery_variants.includes(delivery),
     'CURSOR_SETUP_UNAVAILABLE: unsupported exact delivery',
   );
   const matrix = JSON.parse(

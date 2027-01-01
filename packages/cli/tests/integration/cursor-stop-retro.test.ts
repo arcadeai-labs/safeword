@@ -1,5 +1,5 @@
 /**
- * Integration test: the cursor/stop.ts retro path fires retro via followup_message
+ * Integration test: the grok/stop.ts retro path fires retro via followup_message
  * once per substantial Cursor session, and coexists with the existing
  * quality-review followup (ticket KHYXY4).
  *
@@ -28,7 +28,7 @@ import {
 } from '../helpers';
 
 const SAFEWORD_ROOT = nodePath.resolve(import.meta.dirname, '../../../..');
-const HOOK = nodePath.join(SAFEWORD_ROOT, '.safeword/hooks/cursor/stop.ts');
+const HOOK = nodePath.join(SAFEWORD_ROOT, '.safeword/hooks/grok/stop.ts');
 
 // Claude-shaped transcript (Cursor's documented shape): n assistant tool_use blocks.
 function writeTranscript(directory: string, name: string, toolUses: number): string {
@@ -75,7 +75,7 @@ function runHook(directory: string, input: unknown) {
   return result;
 }
 
-describe('cursor/stop.ts retro path (KHYXY4)', () => {
+describe('grok/stop.ts retro path (KHYXY4)', () => {
   let dir: string;
   const conversationIds: string[] = [];
 

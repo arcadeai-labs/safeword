@@ -108,6 +108,21 @@ class GradeTest(unittest.TestCase):
         self.write_review({"state": "running"})
         self.assertEqual(grade(self.app, self.logs, True)["independent_reviews"], 0)
 
+    def test_grok_counts_either_metered_cross_agent_reviewer(self) -> None:
+        (self.logs / "agent/setup-evidence.json").write_text(
+            json.dumps({"host": "grok", "reviewer": "claude"})
+        )
+        for author, reviewer, expected in (
+            ("grok", "claude", 1),
+            ("cursor", "codex", 1),
+            ("grok", "grok", 0),
+        ):
+            with self.subTest(author=author, reviewer=reviewer):
+                self.write_review(review(author_agent=author, actual_reviewer=reviewer))
+                self.assertEqual(
+                    grade(self.app, self.logs, True)["independent_reviews"], expected
+                )
+
     def test_antigravity_counts_either_metered_cross_agent_reviewer(self) -> None:
         (self.logs / "agent/setup-evidence.json").write_text(
             json.dumps({"host": "antigravity", "reviewer": "claude"})
@@ -128,6 +143,19 @@ class GradeTest(unittest.TestCase):
         result = grade(self.app, self.logs, True)
         self.assertEqual((result["reward"], result["conclusive"]), (0, 0))
 
+    def test_an_invalid_comparison_never_passes(self) -> None:
+        for reason in (
+            "author_model_mismatch",
+            "author_usage_unpriced",
+            "unpriced_reviewer_usage",
+        ):
+            with self.subTest(reason=reason):
+                (self.logs / "agent/budget-stop.json").write_text(
+                    json.dumps({"reason": reason})
+                )
+                result = grade(self.app, self.logs, True)
+                self.assertEqual((result["reward"], result["conclusive"]), (0, 0))
+
 
 class AuthorCommandTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -138,6 +166,7 @@ class AuthorCommandTest(unittest.TestCase):
             "claude": "claude-test",
             "codex": "codex-test",
             "antigravity": "agy-test",
+            "grok": "grok-4.6",
         }
         (self.root / "comparison.json").write_text(json.dumps({"models": models}))
 
@@ -152,7 +181,7 @@ class AuthorCommandTest(unittest.TestCase):
             return kind(logs_dir=self.root)
 
     def test_only_the_planning_run_stops_the_author_early(self) -> None:
-        for host in ("claude", "codex", "antigravity"):
+        for host in ("claude", "codex", "antigravity", "grok"):
             with self.subTest(host=host):
                 planning_agent = self.agent(IntakeAgent, host)
                 build_agent = self.agent(DeliveryAgent, host)
@@ -162,8 +191,19 @@ class AuthorCommandTest(unittest.TestCase):
                     resumed = build_agent.author_command("Continue", "out", 2)
                     self.assertIn("--conversation conv-123", resumed)
                     self.assertIn("supervise-antigravity.mjs", resumed)
+                if host == "grok":
+                    self.assertEqual(planning_agent.reviewer, "claude")
+                    build_agent.grok_session = "sess-123"
+                    resumed = build_agent.author_command("Continue", "out", 2)
+                    self.assertIn("--resume sess-123", resumed)
+                    self.assertIn("supervise-grok.mjs", resumed)
+                    self.assertIn("--always-approve", resumed)
                 planning = planning_agent.author_command("Go", "out", 1)
                 build = build_agent.author_command("Go", "out", 1)
+                effort_flag = (
+                    "--reasoning-effort medium" if host == "grok" else "--effort medium"
+                )
+                self.assertIn(effort_flag, build)
                 self.assertNotIn("stop_at_intake.py", build)
                 wrapper, _, author = planning.partition("-test ")
                 self.assertIn("stop_at_intake.py", wrapper)
@@ -360,7 +400,9 @@ class FixtureTest(unittest.TestCase):
                 if not accepted:
                     self.assertIn("AssertionError", check.stderr)
 
-    def test_voucher_fixture_and_contract_reject_defective_implementations(self) -> None:
+    def test_voucher_fixture_and_contract_reject_defective_implementations(
+        self,
+    ) -> None:
         with TemporaryDirectory() as directory:
             fixture = Path(directory) / "voucher-fixture"
             build_fixture(fixture, task="voucher")
@@ -372,7 +414,11 @@ class FixtureTest(unittest.TestCase):
 
         cases = {
             "correct": ("", "", True),
-            "forgets retries": ("seen.set(requestId, { code, discount: entry.discount });", "", False),
+            "forgets retries": (
+                "seen.set(requestId, { code, discount: entry.discount });",
+                "",
+                False,
+            ),
             "ignores subtotal floor": (" || subtotal < entry.discount", "", False),
             "allows conflicting code reuse": (
                 'if (prev.code !== code) throw new Error("Conflicting voucher code for requestId");',
@@ -384,7 +430,11 @@ class FixtureTest(unittest.TestCase):
                 "[k, v]",
                 False,
             ),
-            "never redeems last voucher": ("!(entry.remaining > 0)", "!(entry.remaining > 1)", False),
+            "never redeems last voucher": (
+                "!(entry.remaining > 0)",
+                "!(entry.remaining > 1)",
+                False,
+            ),
             "accepts inherited prototype key": (
                 "Object.hasOwn(vouchers, code) ? vouchers[code] : undefined",
                 "vouchers[code]",
@@ -398,7 +448,9 @@ class FixtureTest(unittest.TestCase):
                 if old:
                     self.assertIn(old, VOUCHER_SOLUTION)
                 task = Path(directory) / "task.mjs"
-                task.write_text(VOUCHER_SOLUTION.replace(old, new) if old else VOUCHER_SOLUTION)
+                task.write_text(
+                    VOUCHER_SOLUTION.replace(old, new) if old else VOUCHER_SOLUTION
+                )
                 v_run = subprocess.run(
                     ["node", "--input-type=module"],
                     input=verify_text,

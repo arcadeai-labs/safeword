@@ -19,7 +19,7 @@ import {
 import { intakeShellWriteTargets } from '../lib/intake-write-targets.ts';
 import { resolveToolProjectDirectory } from '../lib/project-directory.ts';
 import { awaitsIntakeApproval, readSessionActiveTicket } from '../lib/quality-state.ts';
-import { resolveRunIdentity } from '../lib/run-identity.ts';
+import { cursorPluginRuntime, resolveRunIdentity } from '../lib/run-identity.ts';
 import { stashCursorShellCwd, stashCursorTranscript } from '../lib/cursor-state.ts';
 import {
   type ClaudeGateInput,
@@ -40,7 +40,7 @@ function boundShellWrite(input: CursorShellInput, command: string): boolean {
   });
   const identity = resolveRunIdentity(
     { conversation_id: input.conversation_id },
-    { runtime: 'cursor' },
+    { runtime: cursorPluginRuntime() },
   );
   const ticket = readSessionActiveTicket(project, identity);
   return awaitsIntakeApproval(project, ticket);

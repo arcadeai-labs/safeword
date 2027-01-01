@@ -3,7 +3,11 @@ import nodePath from 'node:path';
 import { parseArgs } from 'node:util';
 
 import rootPackage from '../../../package.json' with { type: 'json' };
-import { cursorPluginHookManifest, grokCliHookManifest } from '../src/cursor-plugin/bindings.js';
+import {
+  cursorPluginHookManifest,
+  GROK_RUNTIME_COMMAND,
+  grokCliHookManifest,
+} from '../src/grok-plugin/bindings.js';
 import { writePortableCoreCatalogue } from '../src/host-contract/portable-core.js';
 import { CURSOR_PLUGIN_LAYOUT, PORTABLE_PLUGIN_LAYOUT } from '../src/schema.js';
 import { VERSION } from '../src/version.js';
@@ -29,14 +33,14 @@ await publishFreshDirectory(nodePath.resolve(values.output), async output => {
     writeFileSync(nodePath.join(output, relative), `${JSON.stringify(value, undefined, 2)}\n`);
   };
   writeJson(CURSOR_PLUGIN_LAYOUT.manifest, {
-    name: 'safeword-cursor',
+    name: 'safeword-grok',
     version: VERSION,
     hooks: `./${CURSOR_PLUGIN_LAYOUT.hooks}`,
   });
   const manifest = values['grok-cli'] ? grokCliHookManifest() : cursorPluginHookManifest();
   writeFileSync(nodePath.join(output, CURSOR_PLUGIN_LAYOUT.hooks), manifest);
   writeJson('package.json', {
-    name: 'safeword-cursor-plugin',
+    name: 'safeword-grok-plugin',
     version: VERSION,
     type: 'module',
   });
@@ -49,7 +53,13 @@ await publishFreshDirectory(nodePath.resolve(values.output), async output => {
   writeFileSync(nodePath.join(output, CURSOR_PLUGIN_LAYOUT.runtime), cli);
   if (values['core-output']) {
     await publishFreshDirectory(nodePath.resolve(values['core-output']), core => {
-      writePortableCoreCatalogue(nodePath.join(packageRoot, 'templates'), core, VERSION);
+      writePortableCoreCatalogue(
+        nodePath.join(packageRoot, 'templates'),
+        core,
+        VERSION,
+        {},
+        { runtimeCommand: GROK_RUNTIME_COMMAND },
+      );
       const runtime = nodePath.join(core, PORTABLE_PLUGIN_LAYOUT.runtime);
       mkdirSync(nodePath.dirname(runtime), { recursive: true });
       writeFileSync(runtime, cli);
@@ -58,7 +68,7 @@ await publishFreshDirectory(nodePath.resolve(values.output), async output => {
   }
   // @ts-expect-error -- this generator executes under pinned Bun.
   const dispatcher = await Bun.build({
-    entrypoints: [nodePath.join(packageRoot, 'src/cursor-plugin/dispatch.ts')],
+    entrypoints: [nodePath.join(packageRoot, 'src/grok-plugin/dispatch.ts')],
     target: 'bun',
     format: 'esm',
     splitting: false,

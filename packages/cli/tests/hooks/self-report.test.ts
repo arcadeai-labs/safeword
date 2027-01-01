@@ -419,6 +419,9 @@ describe('self-report capture (QYYC5Y)', () => {
       expect(detectAgent({ SAFEWORD_AGENT_RUNTIME: 'codex', CLAUDE_PROJECT_DIR: '/x' })).toBe(
         'codex',
       );
+      expect(detectAgent({ SAFEWORD_AGENT_RUNTIME: 'grok', CURSOR_PLUGIN_ROOT: '/plugin' })).toBe(
+        'grok',
+      );
       // A bogus declaration is ignored, falling back to env detection.
       expect(detectAgent({ SAFEWORD_AGENT_RUNTIME: 'bogus', CLAUDE_PROJECT_DIR: '/x' })).toBe(
         'claude',

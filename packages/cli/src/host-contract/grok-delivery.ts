@@ -1,5 +1,5 @@
 import type { Finding } from '../cli-protocol/result.js';
-import { cursorPluginBindings, grokRoute } from '../cursor-plugin/bindings.js';
+import { cursorPluginBindings, grokRoute } from '../grok-plugin/bindings.js';
 import { CURSOR_PLUGIN_LAYOUT } from '../schema.js';
 
 interface Command {

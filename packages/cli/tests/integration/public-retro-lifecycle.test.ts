@@ -33,7 +33,7 @@ const HOOKS = {
 } as const;
 const CURSOR_BINDING_HOOK = path.join(
   CLI_PACKAGE,
-  'templates/hooks/cursor/before-shell-execution.ts',
+  'templates/hooks/grok/before-shell-execution.ts',
 );
 const temporaryDirectories: string[] = [];
 const cursorSessions: string[] = [];
@@ -161,8 +161,8 @@ async function primeCursorBindingIfNeeded(input: {
 it('ships Cursor retro wiring with public delivery and paired conversation identity', () => {
   const skill = readFileSync(path.join(CLI_PACKAGE, 'templates/skills/retro/SKILL.md'), 'utf8');
 
-  expect(skill).toContain('/tmp/safeword-cursor-transcript-');
-  expect(skill).toContain('/tmp/safeword-cursor-conversation-$key');
+  expect(skill).toContain('/tmp/safeword-grok-transcript-');
+  expect(skill).toContain('/tmp/safeword-grok-conversation-$key');
   expect(skill).toContain('bind that transcript and conversation to the current');
   expect(skill).toContain(
     'safeword retro run --public-retro --transcript <path> --findings <findings.json> --session-id <session-id>',
