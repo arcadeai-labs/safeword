@@ -194,6 +194,55 @@ describe('unified local retro ledger (hooks/lib/self-report.ts)', () => {
       summary: first.summary,
     });
     expect(second).toMatchObject({ id: first.id, occurrences: 2 });
+
+    const passwordKey = ['pass', 'word'].join('');
+    const rawSummaryA = `${passwordKey}: exampleSecret99\nFailed loading profile A`;
+    const rawSummaryB = `${passwordKey}: exampleSecret99\nFailed loading profile B`;
+    const profileA = recordRetroEntry(directory, {
+      source: 'agent',
+      type: 'bug',
+      component: 'profile-loader',
+      summary: rawSummaryA,
+      evidence: 'Cookie: sid=firstCookie99; sid2=secondCookie99\nHost: service-a.internal',
+    });
+    const profileB = recordRetroEntry(directory, {
+      source: 'agent',
+      type: 'bug',
+      component: 'profile-loader',
+      summary: rawSummaryB,
+      evidence: `Failed — ${passwordKey}:\n  wrappedNextLineSecret99\nHost: service-b.internal`,
+    });
+    if (!profileA || !profileB) throw new Error('expected multiline credential records');
+
+    expect(profileA.summary).toBe('password: [REDACTED] Failed loading profile A');
+    expect(profileB.summary).toBe('password: [REDACTED] Failed loading profile B');
+    expect(profileA.id).not.toBe(profileB.id);
+    expect(profileA.id).toBe(retroFingerprint('bug', 'profile-loader', rawSummaryA));
+    expect(profileB.id).toBe(retroFingerprint('bug', 'profile-loader', rawSummaryB));
+    expect(profileA.id).toBe(retroFingerprint('bug', profileA.component, profileA.summary));
+    expect(profileA.evidence).toBe('Cookie: [REDACTED] Host: service-a.internal');
+    expect(profileB.evidence).toBe('Failed — password: [REDACTED] Host: service-b.internal');
+
+    const profileARepeat = recordRetroEntry(directory, {
+      source: 'agent',
+      type: 'bug',
+      component: profileA.component,
+      summary: profileA.summary,
+      evidence: profileA.evidence,
+    });
+    expect(profileARepeat).toMatchObject({
+      id: profileA.id,
+      summary: 'password: [REDACTED] Failed loading profile A',
+      evidence: 'Cookie: [REDACTED] Host: service-a.internal',
+      occurrences: 2,
+    });
+    expect(readRetroRecords(directory)).toHaveLength(3);
+
+    const rawLedger = readFileSync(resolveRetrosPath(directory), 'utf8');
+    expect(rawLedger).not.toContain('exampleSecret99');
+    expect(rawLedger).not.toContain('firstCookie99');
+    expect(rawLedger).not.toContain('secondCookie99');
+    expect(rawLedger).not.toContain('wrappedNextLineSecret99');
   });
 
   it('preserves every write and occurrence count across concurrent processes', async () => {
@@ -290,6 +339,7 @@ for (let index = 0; index < 10; index += 1) {
         'https://admin:superSecretPass@example.com/hook?access_token=querySecretToken99&ok=1',
         'secret=x password=admin pwd=sixchr',
         'passwd="correcthorse battery staple"',
+        'secret="multilineFirst\nmultilineSecond", host="local"',
         "client_secret: 'longfirstword trailingphrase', user='alice'",
         '{"password":"jsonSecretValue999","user":"bob"}',
         String.raw`{\"api_key\":\"escapedJsonSecret888\",\"mode\":\"dev\"}`,
@@ -307,6 +357,49 @@ for (let index = 0; index < 10; index += 1) {
     });
     if (!unterminatedPemRecord) throw new Error('expected unterminatedPemRecord');
     expect(unterminatedPemRecord.evidence).toBe('Loaded key: [REDACTED]');
+
+    const structuredFormatsRecord = recordRetroEntry(directory, {
+      source: 'agent',
+      type: 'rough-edge',
+      component: 'config-parser',
+      summary: 'Failed loading YAML, TOML, dotenv, and CLI credential formats',
+      evidence: [
+        'password: |\n  correct-horse-battery-staple\n  second-yaml-line\nuser: alice',
+        'api_key: >-\n  folded-yaml-secret\nhost: local',
+        'secret_key: first,SecondHalfYamlSecret999',
+        'PASSWORD=dotenv#HashSecret777',
+        'redis://:redisEmptyUserSecret555@localhost:6379/0',
+        'api_token: [plainSecret123, backupSecret456]',
+        'secret: { primary: flowMapSecret789, nested: [innerSecret321] }',
+        "passwd: 'first''secondYamlSecret', pwd: '''leadingQuoteYamlSecret'",
+        'auth_token:\n- listSecretOne\n- listSecretTwo\nrole: reader',
+        'client_secret = """tomlTriple\nSecretValue"""',
+        'safeword auth --password cliFlagSecret99 --user bob',
+      ].join('\n'),
+    });
+    if (!structuredFormatsRecord) throw new Error('expected structuredFormatsRecord');
+    expect(structuredFormatsRecord.evidence).not.toContain('correct-horse-battery-staple');
+    expect(structuredFormatsRecord.evidence).not.toContain('second-yaml-line');
+    expect(structuredFormatsRecord.evidence).not.toContain('folded-yaml-secret');
+    expect(structuredFormatsRecord.evidence).not.toContain('SecondHalfYamlSecret999');
+    expect(structuredFormatsRecord.evidence).not.toContain('HashSecret777');
+    expect(structuredFormatsRecord.evidence).not.toContain('redisEmptyUserSecret555');
+    expect(structuredFormatsRecord.evidence).not.toContain('plainSecret123');
+    expect(structuredFormatsRecord.evidence).not.toContain('backupSecret456');
+    expect(structuredFormatsRecord.evidence).not.toContain('flowMapSecret789');
+    expect(structuredFormatsRecord.evidence).not.toContain('innerSecret321');
+    expect(structuredFormatsRecord.evidence).not.toContain('secondYamlSecret');
+    expect(structuredFormatsRecord.evidence).not.toContain('leadingQuoteYamlSecret');
+    expect(structuredFormatsRecord.evidence).not.toContain('listSecretOne');
+    expect(structuredFormatsRecord.evidence).not.toContain('listSecretTwo');
+    expect(structuredFormatsRecord.evidence).not.toContain('tomlTriple');
+    expect(structuredFormatsRecord.evidence).not.toContain('SecretValue');
+    expect(structuredFormatsRecord.evidence).not.toContain('cliFlagSecret99');
+    expect(structuredFormatsRecord.evidence).toContain('user: alice');
+    expect(structuredFormatsRecord.evidence).toContain('host: local');
+    expect(structuredFormatsRecord.evidence).toContain('role: reader');
+    expect(structuredFormatsRecord.evidence).toContain('--password [REDACTED] --user bob');
+
     // Re-recording the already-normalized summary/evidence must stay idempotent and never leak.
     const secondRecord = recordRetroEntry(directory, {
       source: 'agent',
@@ -319,38 +412,365 @@ for (let index = 0; index < 10; index += 1) {
     expect(secondRecord.id).toBe(firstRecord.id);
     expect(secondRecord.occurrences).toBe(2);
 
-    const rawLedger = readFileSync(resolveRetrosPath(directory), 'utf8');
-    expect(rawLedger).not.toContain(fakeGithub);
-    expect(rawLedger).not.toContain(fakeSk);
-    expect(rawLedger).not.toContain('myCustomSecret999');
-    expect(rawLedger).not.toContain('superSecretPass');
-    expect(rawLedger).not.toContain('querySecretToken99');
-    expect(rawLedger).not.toContain('password=admin');
-    expect(rawLedger).not.toContain('sixchr');
-    expect(rawLedger).not.toContain('secret=x');
-    expect(rawLedger).toContain('secret=[REDACTED] password=[REDACTED] pwd=[REDACTED]');
-    expect(rawLedger).not.toContain('correct horse');
-    expect(rawLedger).not.toContain('battery staple');
-    expect(rawLedger).not.toContain('correcthorse');
-    expect(rawLedger).not.toContain('longfirstword');
-    expect(rawLedger).not.toContain('trailingphrase');
-    expect(rawLedger).not.toContain('jsonSecretValue999');
-    expect(rawLedger).not.toContain('escapedJsonSecret888');
-    expect(rawLedger).not.toContain(terminatedPemBody);
-    expect(rawLedger).not.toContain(unterminatedPemBody);
-    expect(rawLedger).not.toContain('TerminatedKeyMaterial');
-    expect(rawLedger).not.toContain('TruncatedKeyMaterial');
-    expect(rawLedger).toContain('api_key=[REDACTED]');
-    expect(rawLedger).toContain('password=[REDACTED]');
-    expect(rawLedger).toContain('passwd=[REDACTED]');
-    expect(rawLedger).toContain('client_secret: [REDACTED]');
-    expect(rawLedger).toContain("user='alice'");
+    const firstLedger = readFileSync(resolveRetrosPath(directory), 'utf8');
+    expect(firstLedger).not.toContain(fakeGithub);
+    expect(firstLedger).not.toContain(fakeSk);
+    expect(firstLedger).not.toContain('myCustomSecret999');
+    expect(firstLedger).not.toContain('superSecretPass');
+    expect(firstLedger).not.toContain('querySecretToken99');
+    expect(firstLedger).not.toContain('password=admin');
+    expect(firstLedger).not.toContain('sixchr');
+    expect(firstLedger).not.toContain('secret=x');
+    expect(firstLedger).toContain('secret=[REDACTED] password=[REDACTED] pwd=[REDACTED]');
+    expect(firstLedger).not.toContain('correct horse');
+    expect(firstLedger).not.toContain('battery staple');
+    expect(firstLedger).not.toContain('correcthorse');
+    expect(firstLedger).not.toContain('multilineFirst');
+    expect(firstLedger).not.toContain('multilineSecond');
+    expect(secondRecord.evidence).toContain('secret=[REDACTED], host="local"');
+    expect(firstLedger).not.toContain('longfirstword');
+    expect(firstLedger).not.toContain('trailingphrase');
+    expect(firstLedger).not.toContain('jsonSecretValue999');
+    expect(firstLedger).not.toContain('escapedJsonSecret888');
+    expect(firstLedger).not.toContain(terminatedPemBody);
+    expect(firstLedger).not.toContain(unterminatedPemBody);
+    expect(firstLedger).not.toContain('TerminatedKeyMaterial');
+    expect(firstLedger).not.toContain('TruncatedKeyMaterial');
+    expect(firstLedger).not.toContain('correct-horse-battery-staple');
+    expect(firstLedger).not.toContain('folded-yaml-secret');
+    expect(firstLedger).not.toContain('SecondHalfYamlSecret999');
+    expect(firstLedger).not.toContain('HashSecret777');
+    expect(firstLedger).not.toContain('redisEmptyUserSecret555');
+    expect(firstLedger).not.toContain('plainSecret123');
+    expect(firstLedger).not.toContain('backupSecret456');
+    expect(firstLedger).not.toContain('flowMapSecret789');
+    expect(firstLedger).not.toContain('innerSecret321');
+    expect(firstLedger).not.toContain('secondYamlSecret');
+    expect(firstLedger).not.toContain('leadingQuoteYamlSecret');
+    expect(firstLedger).not.toContain('listSecretOne');
+    expect(firstLedger).not.toContain('listSecretTwo');
+    expect(firstLedger).not.toContain('tomlTriple');
+    expect(firstLedger).not.toContain('cliFlagSecret99');
+    expect(firstLedger).toContain('api_key=[REDACTED]');
+    expect(firstLedger).toContain('password=[REDACTED]');
+    expect(firstLedger).toContain('passwd=[REDACTED]');
+    expect(firstLedger).toContain('client_secret: [REDACTED]');
+    expect(firstLedger).toContain("user='alice'");
     expect(secondRecord.evidence).toContain('"password":[REDACTED],"user":"bob"');
     expect(secondRecord.evidence).toContain(String.raw`\"api_key\":[REDACTED],\"mode\":\"dev\"`);
-    expect(rawLedger).toContain(String.raw`\"password\":[REDACTED],\"user\":\"bob\"`);
-    expect(rawLedger).toContain(String.raw`\\\"api_key\\\":[REDACTED],\\\"mode\\\":\\\"dev\\\"`);
-    expect(rawLedger).toContain('access_token=[REDACTED]&ok=1');
-    expect(rawLedger).toContain('https://[REDACTED]@example.com/hook');
+    expect(firstLedger).toContain(String.raw`\"password\":[REDACTED],\"user\":\"bob\"`);
+    expect(firstLedger).toContain(String.raw`\\\"api_key\\\":[REDACTED],\\\"mode\\\":\\\"dev\\\"`);
+    expect(firstLedger).toContain('access_token=[REDACTED]&ok=1');
+    expect(firstLedger).toContain('https://[REDACTED]@example.com/hook');
+  });
+
+  it('redacts compound shell arguments, expansions, prefixed env keys, and HTTP/CLI headers', () => {
+    const posixQuotedCommand = String.raw`tool -password 'it'\''sPosixSecret99'`;
+    const compoundCliRecord = recordRetroEntry(directory, {
+      source: 'agent',
+      type: 'rough-edge',
+      component: 'shell-runner',
+      summary: 'Failed executing compound shell and CLI credential arguments',
+      evidence: [
+        "tool --password 'first'actualSecretSuffix99 --user eve",
+        String.raw`tool --api_key=prefix99"midSecret"'endSecret'\ tailSecret99 --mode fast`,
+        "tool --secret ''emptyQuotePrefixSecret99 --with-token $'ansiLine1\nansiLine2Secret99' --password \"\" --user carol",
+        `Command \`${posixQuotedCommand}\` failed`,
+        'https://bareUserinfoToken99@github.com/org/repo.git',
+        "config['password'] = 'indexedSecretValue99', java -Dapi_key=jvmPropSecret99",
+      ].join('\n'),
+    });
+    if (!compoundCliRecord) throw new Error('expected compoundCliRecord');
+    expect(compoundCliRecord.evidence).not.toContain('actualSecretSuffix99');
+    expect(compoundCliRecord.evidence).not.toContain('prefix99');
+    expect(compoundCliRecord.evidence).not.toContain('midSecret');
+    expect(compoundCliRecord.evidence).not.toContain('endSecret');
+    expect(compoundCliRecord.evidence).not.toContain('tailSecret99');
+    expect(compoundCliRecord.evidence).not.toContain('emptyQuotePrefixSecret99');
+    expect(compoundCliRecord.evidence).not.toContain('ansiLine1');
+    expect(compoundCliRecord.evidence).not.toContain('ansiLine2Secret99');
+    expect(compoundCliRecord.evidence).not.toContain('sPosixSecret99');
+    expect(compoundCliRecord.evidence).not.toContain('bareUserinfoToken99');
+    expect(compoundCliRecord.evidence).not.toContain('indexedSecretValue99');
+    expect(compoundCliRecord.evidence).not.toContain('jvmPropSecret99');
+    expect(compoundCliRecord.evidence).toContain('tool --password [REDACTED] --user eve');
+    expect(compoundCliRecord.evidence).toContain('tool --api_key=[REDACTED] --mode fast');
+    expect(compoundCliRecord.evidence).toContain('--password "" --user carol');
+    expect(compoundCliRecord.evidence).toContain('Command `tool -password [REDACTED]` failed');
+    expect(compoundCliRecord.evidence).toContain('https://[REDACTED]@github.com/org/repo.git');
+    expect(compoundCliRecord.evidence).toContain(
+      "config['password'] = [REDACTED], java -Dapi_key=[REDACTED]",
+    );
+
+    const awsSecretValue = `AbCdEfGh${'IjKlMnOp12'.repeat(3)}`;
+    const prefixedCredentialsRecord = recordRetroEntry(directory, {
+      source: 'agent',
+      type: 'rough-edge',
+      component: 'env-loader',
+      summary: 'Failed loading prefixed cloud, database, and service credentials',
+      evidence: [
+        `AWS_SECRET_ACCESS_KEY=${awsSecretValue}`,
+        'MY_API_KEY=customPrefixedApiKey999 DB_PASSWORD=postgresDbSecret999',
+        'SLACK_BOT_TOKEN=customSlackToken999 AZURE_STORAGE_KEY=azureStorageSecret999',
+        'deploy --aws-secret-access-key cliAwsSecret999 --db-password=cliDbPassword999',
+        'https://auth-token.example.com:8443/v1?my_api_key=urlPrefixedSecret99&token_type=bearer&max_tokens=100',
+      ].join('\n'),
+    });
+    if (!prefixedCredentialsRecord) throw new Error('expected prefixedCredentialsRecord');
+    expect(prefixedCredentialsRecord.evidence).not.toContain(awsSecretValue);
+    expect(prefixedCredentialsRecord.evidence).not.toContain('AbCdEfGh');
+    expect(prefixedCredentialsRecord.evidence).not.toContain('customPrefixedApiKey999');
+    expect(prefixedCredentialsRecord.evidence).not.toContain('postgresDbSecret999');
+    expect(prefixedCredentialsRecord.evidence).not.toContain('customSlackToken999');
+    expect(prefixedCredentialsRecord.evidence).not.toContain('azureStorageSecret999');
+    expect(prefixedCredentialsRecord.evidence).not.toContain('cliAwsSecret999');
+    expect(prefixedCredentialsRecord.evidence).not.toContain('cliDbPassword999');
+    expect(prefixedCredentialsRecord.evidence).not.toContain('urlPrefixedSecret99');
+    expect(prefixedCredentialsRecord.evidence).toContain('AWS_SECRET_ACCESS_KEY=[REDACTED]');
+    expect(prefixedCredentialsRecord.evidence).toContain(
+      'MY_API_KEY=[REDACTED] DB_PASSWORD=[REDACTED]',
+    );
+    expect(prefixedCredentialsRecord.evidence).toContain(
+      'SLACK_BOT_TOKEN=[REDACTED] AZURE_STORAGE_KEY=[REDACTED]',
+    );
+    expect(prefixedCredentialsRecord.evidence).toContain(
+      'deploy --aws-secret-access-key [REDACTED] --db-password=[REDACTED]',
+    );
+    expect(prefixedCredentialsRecord.evidence).toContain(
+      'https://auth-token.example.com:8443/v1?my_api_key=[REDACTED]&token_type=bearer&max_tokens=100',
+    );
+
+    const passwordFlag = ['--pass', 'word'].join('');
+    const passwordEnvironmentKey = ['PASS', 'WORD'].join('');
+    const shellExpansionsRecord = recordRetroEntry(directory, {
+      source: 'agent',
+      type: 'rough-edge',
+      component: 'subshell-runner',
+      summary: 'Failed expanding shell command and parameter credential arguments',
+      evidence: [
+        `tool ${passwordFlag}=cmdSubPrefix99$(printf 'tailSecret99') --user bob`,
+        'tool --api-key "outerSub99 $(printf "innerDoubleQuotedSecret99") endSub99" --mode ci',
+        'tool --secret=paramPre99${FALLBACK_SECRET:-spaced fallbackSecret99}paramPost99',
+        "tool --auth-token=btPre99`printf 'backtickSecret99'`btPost99 --private-key=<(printf 'procSubSecret99')",
+        `${passwordEnvironmentKey}=$(\n  printf 'multiLineSubshellSecret99'\n)\nUSER=alice`,
+      ].join('\n'),
+    });
+    if (!shellExpansionsRecord) throw new Error('expected shellExpansionsRecord');
+    expect(shellExpansionsRecord.evidence).not.toContain('cmdSubPrefix99');
+    expect(shellExpansionsRecord.evidence).not.toContain('tailSecret99');
+    expect(shellExpansionsRecord.evidence).not.toContain('outerSub99');
+    expect(shellExpansionsRecord.evidence).not.toContain('innerDoubleQuotedSecret99');
+    expect(shellExpansionsRecord.evidence).not.toContain('endSub99');
+    expect(shellExpansionsRecord.evidence).not.toContain('paramPre99');
+    expect(shellExpansionsRecord.evidence).not.toContain('fallbackSecret99');
+    expect(shellExpansionsRecord.evidence).not.toContain('paramPost99');
+    expect(shellExpansionsRecord.evidence).not.toContain('btPre99');
+    expect(shellExpansionsRecord.evidence).not.toContain('backtickSecret99');
+    expect(shellExpansionsRecord.evidence).not.toContain('btPost99');
+    expect(shellExpansionsRecord.evidence).not.toContain('procSubSecret99');
+    expect(shellExpansionsRecord.evidence).not.toContain('multiLineSubshellSecret99');
+    expect(shellExpansionsRecord.evidence).toContain('tool --password=[REDACTED] --user bob');
+    expect(shellExpansionsRecord.evidence).toContain('tool --api-key [REDACTED] --mode ci');
+    expect(shellExpansionsRecord.evidence).toContain('PASSWORD=[REDACTED] USER=alice');
+
+    const ansiMultilineSecret = String.raw`$'ansiEsc1\'\nansiEsc2Secret99'`.replace(
+      String.raw`\n`,
+      '\n',
+    );
+    const trailingSlash = String.raw`\ `;
+    const lineContinuation = `${trailingSlash.trim()}\n`;
+    const nestedQuoteExpansionsRecord = recordRetroEntry(directory, {
+      source: 'agent',
+      type: 'rough-edge',
+      component: 'nested-quote-runner',
+      summary: 'Failed expanding backticks inside double quotes and continued flag lines',
+      evidence: [
+        `tool ${passwordFlag} "dqBtPre99\`printf "dqBtFirst99 dqBtSecond99"\`dqBtSuf99" --user bob`,
+        `tool --secret ${ansiMultilineSecret} --api-key ${lineContinuation}  lineContinuedFlagSecret99 --mode prod`,
+      ].join('\n'),
+    });
+    if (!nestedQuoteExpansionsRecord) throw new Error('expected nestedQuoteExpansionsRecord');
+    expect(nestedQuoteExpansionsRecord.evidence).not.toContain('dqBtPre99');
+    expect(nestedQuoteExpansionsRecord.evidence).not.toContain('dqBtFirst99');
+    expect(nestedQuoteExpansionsRecord.evidence).not.toContain('dqBtSecond99');
+    expect(nestedQuoteExpansionsRecord.evidence).not.toContain('dqBtSuf99');
+    expect(nestedQuoteExpansionsRecord.evidence).not.toContain('ansiEsc1');
+    expect(nestedQuoteExpansionsRecord.evidence).not.toContain('ansiEsc2Secret99');
+    expect(nestedQuoteExpansionsRecord.evidence).not.toContain('lineContinuedFlagSecret99');
+    expect(nestedQuoteExpansionsRecord.evidence).toContain('tool --password [REDACTED] --user bob');
+    expect(nestedQuoteExpansionsRecord.evidence).toContain(
+      String.raw`--api-key \ [REDACTED] --mode prod`,
+    );
+
+    const compositeHeadersRecord = recordRetroEntry(directory, {
+      source: 'agent',
+      type: 'rough-edge',
+      component: 'http-client',
+      summary: 'Failed sending composite Cookie, Digest Authorization, and connection headers',
+      evidence: [
+        "curl -H 'Cookie: sid=firstCookieSecret123; sid2=secondCookieSecret456' https://example.invalid",
+        'curl -H"Authorization: Digest username=alice, response=digestHeaderSecret99" -b \'c1=cookieFlagOne99; c2=cookieFlagTwo99\' -u admin:curlBasicSecret99',
+        'env AZURE_STORAGE_CONNECTION_STRING=AccountName=acct;AccountKey=connAccountSecret99;SharedAccessSignature=connSasSecret99 git checkout -b feat/keep-branch',
+      ].join('\n'),
+    });
+    if (!compositeHeadersRecord) throw new Error('expected compositeHeadersRecord');
+    expect(compositeHeadersRecord.evidence).not.toContain('firstCookieSecret123');
+    expect(compositeHeadersRecord.evidence).not.toContain('secondCookieSecret456');
+    expect(compositeHeadersRecord.evidence).not.toContain('digestHeaderSecret99');
+    expect(compositeHeadersRecord.evidence).not.toContain('cookieFlagOne99');
+    expect(compositeHeadersRecord.evidence).not.toContain('cookieFlagTwo99');
+    expect(compositeHeadersRecord.evidence).not.toContain('curlBasicSecret99');
+    expect(compositeHeadersRecord.evidence).not.toContain('connAccountSecret99');
+    expect(compositeHeadersRecord.evidence).not.toContain('connSasSecret99');
+    expect(compositeHeadersRecord.evidence).toContain(
+      "curl -H 'Cookie: [REDACTED]' https://example.invalid",
+    );
+    expect(compositeHeadersRecord.evidence).toContain(
+      'curl -H"Authorization: [REDACTED]" -b [REDACTED] -u [REDACTED]',
+    );
+    expect(compositeHeadersRecord.evidence).toContain(
+      'AZURE_STORAGE_CONNECTION_STRING=[REDACTED] git checkout -b feat/keep-branch',
+    );
+
+    const attachedShortFlagsRecord = recordRetroEntry(directory, {
+      source: 'agent',
+      type: 'rough-edge',
+      component: 'curl-short-flags',
+      summary: 'Failed sending attached and bundled short CLI credential arguments',
+      evidence: [
+        'curl -ualice:localPass99 -bsid=localCookie99 https://example.invalid',
+        "curl -sSualice:bundledPass99 -sSb'c1=bundledOne99; c2=bundledTwo99' https://example.invalid",
+      ].join('\n'),
+    });
+    if (!attachedShortFlagsRecord) throw new Error('expected attachedShortFlagsRecord');
+    expect(attachedShortFlagsRecord.evidence).not.toContain('alice:localPass99');
+    expect(attachedShortFlagsRecord.evidence).not.toContain('localPass99');
+    expect(attachedShortFlagsRecord.evidence).not.toContain('localCookie99');
+    expect(attachedShortFlagsRecord.evidence).not.toContain('bundledPass99');
+    expect(attachedShortFlagsRecord.evidence).not.toContain('bundledOne99');
+    expect(attachedShortFlagsRecord.evidence).not.toContain('bundledTwo99');
+    expect(attachedShortFlagsRecord.evidence).toContain(
+      'curl -u[REDACTED] -b[REDACTED] https://example.invalid',
+    );
+    expect(attachedShortFlagsRecord.evidence).toContain(
+      'curl -sSu[REDACTED] -sSb[REDACTED] https://example.invalid',
+    );
+
+    const rawLedger = readFileSync(resolveRetrosPath(directory), 'utf8');
+    expect(rawLedger).not.toContain('alice:localPass99');
+    expect(rawLedger).not.toContain('localPass99');
+    expect(rawLedger).not.toContain('localCookie99');
+    expect(rawLedger).not.toContain('bundledPass99');
+    expect(rawLedger).not.toContain('bundledOne99');
+    expect(rawLedger).not.toContain('bundledTwo99');
+    expect(rawLedger).not.toContain('firstCookieSecret123');
+    expect(rawLedger).not.toContain('secondCookieSecret456');
+    expect(rawLedger).not.toContain('digestHeaderSecret99');
+    expect(rawLedger).not.toContain('cookieFlagOne99');
+    expect(rawLedger).not.toContain('cookieFlagTwo99');
+    expect(rawLedger).not.toContain('curlBasicSecret99');
+    expect(rawLedger).not.toContain('connAccountSecret99');
+    expect(rawLedger).not.toContain('connSasSecret99');
+    expect(rawLedger).not.toContain('dqBtPre99');
+    expect(rawLedger).not.toContain('dqBtFirst99');
+    expect(rawLedger).not.toContain('dqBtSecond99');
+    expect(rawLedger).not.toContain('dqBtSuf99');
+    expect(rawLedger).not.toContain('ansiEsc1');
+    expect(rawLedger).not.toContain('ansiEsc2Secret99');
+    expect(rawLedger).not.toContain('lineContinuedFlagSecret99');
+    expect(rawLedger).not.toContain('cmdSubPrefix99');
+    expect(rawLedger).not.toContain('tailSecret99');
+    expect(rawLedger).not.toContain('outerSub99');
+    expect(rawLedger).not.toContain('innerDoubleQuotedSecret99');
+    expect(rawLedger).not.toContain('endSub99');
+    expect(rawLedger).not.toContain('paramPre99');
+    expect(rawLedger).not.toContain('fallbackSecret99');
+    expect(rawLedger).not.toContain('paramPost99');
+    expect(rawLedger).not.toContain('btPre99');
+    expect(rawLedger).not.toContain('backtickSecret99');
+    expect(rawLedger).not.toContain('btPost99');
+    expect(rawLedger).not.toContain('procSubSecret99');
+    expect(rawLedger).not.toContain('multiLineSubshellSecret99');
+    expect(rawLedger).not.toContain(awsSecretValue);
+    expect(rawLedger).not.toContain('AbCdEfGh');
+    expect(rawLedger).not.toContain('customPrefixedApiKey999');
+    expect(rawLedger).not.toContain('postgresDbSecret999');
+    expect(rawLedger).not.toContain('customSlackToken999');
+    expect(rawLedger).not.toContain('azureStorageSecret999');
+    expect(rawLedger).not.toContain('cliAwsSecret999');
+    expect(rawLedger).not.toContain('cliDbPassword999');
+    expect(rawLedger).not.toContain('urlPrefixedSecret99');
+    expect(rawLedger).not.toContain('actualSecretSuffix99');
+    expect(rawLedger).not.toContain('prefix99');
+    expect(rawLedger).not.toContain('midSecret');
+    expect(rawLedger).not.toContain('endSecret');
+    expect(rawLedger).not.toContain('tailSecret99');
+    expect(rawLedger).not.toContain('emptyQuotePrefixSecret99');
+    expect(rawLedger).not.toContain('ansiLine2Secret99');
+    expect(rawLedger).not.toContain('sPosixSecret99');
+    expect(rawLedger).not.toContain('bareUserinfoToken99');
+    expect(rawLedger).not.toContain('indexedSecretValue99');
+    expect(rawLedger).not.toContain('jvmPropSecret99');
+  });
+
+  it('redacts doubly and triply escaped JSON payloads containing embedded quotes and trailing backslashes', () => {
+    const keyName = ['pass', 'word'].join('');
+    const doubleStringified = JSON.stringify(
+      JSON.stringify({
+        [keyName]: 'first"secondSecret999',
+        secret: String.raw`trailingSlashSecret888\ `.trimEnd(),
+        user: 'bob',
+      }),
+    );
+    const tripleStringified = JSON.stringify(
+      JSON.stringify(
+        JSON.stringify({
+          api_key: String.raw`triple"Escaped\Secret777`,
+          mode: 'dev',
+        }),
+      ),
+    );
+
+    const escapedRecord = recordRetroEntry(directory, {
+      source: 'agent',
+      type: 'rough-edge',
+      component: 'escaped-json-logger',
+      summary: 'Failed parsing nested escaped JSON log payloads and semicolon URL query secrets',
+      evidence: [
+        doubleStringified,
+        tripleStringified,
+        'GET https://example.invalid/?password=alpha;betaSecret99,gamma(deltaSecret99)&ok=1#frag',
+        '(https://example.invalid/callback#access_token=fragAlpha;fragBetaSecret99)',
+      ].join(' '),
+    });
+    if (!escapedRecord) throw new Error('expected escapedRecord');
+    expect(escapedRecord.evidence).not.toContain('first');
+    expect(escapedRecord.evidence).not.toContain('secondSecret999');
+    expect(escapedRecord.evidence).not.toContain('trailingSlashSecret888');
+    expect(escapedRecord.evidence).not.toContain('triple');
+    expect(escapedRecord.evidence).not.toContain('Escaped');
+    expect(escapedRecord.evidence).not.toContain('Secret777');
+    expect(escapedRecord.evidence).not.toContain('alpha');
+    expect(escapedRecord.evidence).not.toContain('betaSecret99');
+    expect(escapedRecord.evidence).not.toContain('deltaSecret99');
+    expect(escapedRecord.evidence).not.toContain('fragAlpha');
+    expect(escapedRecord.evidence).not.toContain('fragBetaSecret99');
+    expect(escapedRecord.evidence).toContain(String.raw`\"user\":\"bob\"`);
+    expect(escapedRecord.evidence).toContain(String.raw`\\\"mode\\\":\\\"dev\\\"`);
+    expect(escapedRecord.evidence).toContain(
+      'GET https://example.invalid/?password=[REDACTED]&ok=1#frag',
+    );
+    expect(escapedRecord.evidence).toContain(
+      '(https://example.invalid/callback#access_token=[REDACTED])',
+    );
+
+    const rawLedger = readFileSync(resolveRetrosPath(directory), 'utf8');
+    expect(rawLedger).not.toContain('secondSecret999');
+    expect(rawLedger).not.toContain('trailingSlashSecret888');
+    expect(rawLedger).not.toContain('Secret777');
+    expect(rawLedger).not.toContain('betaSecret99');
+    expect(rawLedger).not.toContain('deltaSecret99');
+    expect(rawLedger).not.toContain('fragBetaSecret99');
   });
 
   it('enforces the 2 MiB ledger size cap including boundary overshoot and concurrent writers', async () => {

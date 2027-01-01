@@ -11,7 +11,8 @@ export async function retroListHandler(invocation: CommandInvocation): Promise<C
   const ledgerPath = resolveRetrosPath(invocation.cwd);
   const records = readRetroRecords(invocation.cwd).toSorted(
     (left, right) =>
-      right.occurrences - left.occurrences || right.lastSeen.localeCompare(left.lastSeen),
+      right.occurrences - left.occurrences ||
+      (right.lastSeen ?? '').localeCompare(left.lastSeen ?? ''),
   );
   const displayPath = nodePath.relative(invocation.cwd, ledgerPath) || ledgerPath;
   const body =

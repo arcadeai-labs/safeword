@@ -4,13 +4,17 @@ import process from 'node:process';
 import type { OutputConfiguration } from 'commander';
 import { Command, CommanderError } from 'commander';
 
-import { installCliCrashCapture } from '../self-report-capture.js';
+import { installCliCrashCapture, recordCliCrash, recordCliGap } from '../self-report-capture.js';
 import { error } from '../utils/output.js';
 import { VERSION } from '../version.js';
 import { commandFamilies, findCommandDefinition } from './catalog.js';
 import { addGlobalOptions } from './execute.js';
 import { machineOutputRequested } from './machine-output.js';
-import { addDefinitionOptions, registerPublicCommandCatalog } from './register.js';
+import {
+  addDefinitionOptions,
+  type RegisterCatalogOptions,
+  registerPublicCommandCatalog,
+} from './register.js';
 import { createResult, renderJsonResult } from './result.js';
 
 function isCommanderError(value: unknown): value is CommanderError {
@@ -96,14 +100,14 @@ function registerInternalCommands(program: Command): void {
     });
 }
 
-export function createCliProgram(): Command {
+export function createCliProgram(catalogOptions?: RegisterCatalogOptions): Command {
   const program = new Command()
     .name('safeword')
     .description('CLI for setting up and managing Safeword development environments')
     .version(VERSION);
   program.exitOverride();
   addGlobalOptions(program);
-  registerPublicCommandCatalog(program);
+  registerPublicCommandCatalog(program, catalogOptions);
   registerInternalCommands(program);
   return program;
 }
@@ -149,7 +153,12 @@ function configureMigrationHints(program: Command): () => string {
 export async function runCli(argv: readonly string[]): Promise<void> {
   installCliCrashCapture();
   const machineOutput = machineOutputRequested(argv.slice(2));
-  const program = createCliProgram();
+  const program = createCliProgram({
+    onHandlerCrash: (handlerError, commandName, cwd) => {
+      const topCommand = commandName.split(' ', 1)[0] ?? 'cli';
+      recordCliCrash(handlerError, ['node', 'safeword', topCommand], cwd);
+    },
+  });
   configureCliOutput(program, {
     writeErr: output => {
       if (!machineOutput) process.stderr.write(output);
@@ -163,6 +172,7 @@ export async function runCli(argv: readonly string[]): Promise<void> {
     if (isCommanderError(parseError) && parseError.exitCode === 0) {
       process.exitCode = 0;
     } else if (machineOutput && isCommanderError(parseError)) {
+      recordCliGap(parseError, argv);
       const result = createResult({
         state: 'failed',
         errors: [
@@ -176,8 +186,10 @@ export async function runCli(argv: readonly string[]): Promise<void> {
       process.stdout.write(`${renderJsonResult(result)}\n`);
       process.exitCode = 1;
     } else if (isCommanderError(parseError)) {
+      recordCliGap(parseError, argv);
       process.exitCode = parseError.exitCode;
     } else {
+      recordCliCrash(parseError, argv);
       error(parseError instanceof Error ? parseError.message : String(parseError));
       process.exitCode = 1;
     }

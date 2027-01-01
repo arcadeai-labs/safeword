@@ -103,14 +103,14 @@ it('preserves emitted Codex startup, prompt, lint and quality-state context in a
     writeGateConfig(project, { retro: true });
     const prompt = (promptText = 'Why did safeword block me?') =>
       JSON.parse(invoke('UserPromptSubmit', { prompt: promptText })).hookSpecificOutput
-        ?.additionalContext ?? '';
+        .additionalContext;
     expect(prompt()).toContain('safeword retro record');
-    expect(invoke('UserPromptSubmit', { prompt: 'Ordinary implementation prompt' })).toBe('');
+    expect(prompt('Ordinary implementation prompt')).toBe('');
     const promptQueue = nodePath.join(project, '.project/codex-prompt-context.txt');
     writeFileSync(promptQueue, 'OWNED PROMPT CONTEXT\n');
     expect(prompt('Ordinary implementation prompt')).toContain('OWNED PROMPT CONTEXT');
     rmSync(promptQueue);
-    expect(invoke('UserPromptSubmit', { prompt: 'Ordinary implementation prompt' })).toBe('');
+    expect(prompt('Ordinary implementation prompt')).toBe('');
     expect(invoke('PostToolUse', { tool_name: 'Write', tool_input: {} })).toBe('');
     const postQueue = nodePath.join(project, '.project/codex-post-tool-guidance.txt');
     writeFileSync(postQueue, 'OWNED POST CONTEXT\n');

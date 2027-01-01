@@ -3,8 +3,18 @@
  * Used by both post-tool-quality.ts (observer) and pre-tool-quality.ts (enforcer).
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import nodePath from 'node:path';
+import process from 'node:process';
 import {
   DONE_GATED_TICKET_TYPES,
   getTicketInfo,
@@ -18,7 +28,7 @@ import {
 } from './namespace-root.js';
 import { reviewGateAppliesToPhase } from './review-ledger.js';
 import { getRunStorageKey, resolveRunIdentity, type RunIdentity } from './run-identity.js';
-import { captureGateEscalation } from './self-report.js';
+import { captureGateEscalation, withExclusivePathLock } from './self-report.js';
 
 // The OpenCode profile maps this status to a bounded, actionable message.
 export const FEATURE_EDIT_DENIED_EXIT_CODE = 4;
@@ -318,6 +328,75 @@ export function readSessionState(
   return null;
 }
 
+function lockableCanonicalTarget(filePath: string): string {
+  const directory = nodePath.dirname(filePath);
+  mkdirSync(directory, { recursive: true });
+  try {
+    return nodePath.join(realpathSync(directory), nodePath.basename(filePath));
+  } catch {
+    return filePath;
+  }
+}
+
+function writeJsonAtomically(filePath: string, value: unknown): void {
+  const directory = nodePath.dirname(filePath);
+  mkdirSync(directory, { recursive: true });
+  const temporaryPath = nodePath.join(
+    directory,
+    `.${nodePath.basename(filePath)}.tmp-${String(process.pid)}-${randomUUID()}`,
+  );
+  try {
+    writeFileSync(temporaryPath, JSON.stringify(value, null, 2));
+    renameSync(temporaryPath, filePath);
+  } finally {
+    try {
+      unlinkSync(temporaryPath);
+    } catch {
+      // Temporary file was already renamed into place or never created.
+    }
+  }
+}
+
+function parsePlainState(filePath: string): Partial<QualityState> {
+  if (!existsSync(filePath)) return {};
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(filePath, 'utf8'));
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+      ? (parsed as Partial<QualityState>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function commitSessionState(
+  projectDirectory: string,
+  sessionId: string | RunIdentity | undefined,
+  mutate: (state: Partial<QualityState>) => void,
+): boolean {
+  if (!sessionId || (typeof sessionId === 'string' && sessionId.trim().length === 0)) {
+    return false;
+  }
+  try {
+    const candidates = readableStateFilePaths(projectDirectory, sessionId);
+    const preferred =
+      candidates.find(candidate => existsSync(candidate)) ??
+      getStateFilePath(projectDirectory, sessionId);
+    const lockTarget = lockableCanonicalTarget(preferred);
+    return (
+      withExclusivePathLock(lockTarget, true, () => {
+        const activeTarget = candidates.find(candidate => existsSync(candidate)) ?? preferred;
+        const state = parsePlainState(activeTarget);
+        mutate(state);
+        writeJsonAtomically(activeTarget, state);
+        return true;
+      }) === true
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Read-modify-write this run's state file, best effort. The state is Partial:
  * the file may be absent (fresh session) or predate a field, and a torn or
@@ -328,25 +407,7 @@ export function updateSessionState(
   sessionId: string | RunIdentity | undefined,
   mutate: (state: Partial<QualityState>) => void,
 ): void {
-  if (!sessionId) return;
-  const stateFile = getStateFilePath(projectDirectory, sessionId);
-  try {
-    mkdirSync(nodePath.dirname(stateFile), { recursive: true });
-    let parsed: unknown = {};
-    if (existsSync(stateFile)) {
-      try {
-        parsed = JSON.parse(readFileSync(stateFile, 'utf8'));
-      } catch {
-        // Recover to an empty root and replace it below.
-      }
-    }
-    const state: Partial<QualityState> =
-      typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? parsed : {};
-    mutate(state);
-    writeFileSync(stateFile, JSON.stringify(state, null, 2));
-  } catch {
-    // Best effort — a state write failure must not crash the hook.
-  }
+  commitSessionState(projectDirectory, sessionId, mutate);
 }
 
 /** A done gate this run owes for a ticket it closed by an edit (#5546). */
@@ -439,7 +500,33 @@ export function writeCounters(
   projectDirectory: string,
   counters: Record<string, CounterEntry>,
 ): void {
-  writeFileSync(getCounterFilePath(projectDirectory), JSON.stringify(counters, null, 2));
+  const counterTarget = lockableCanonicalTarget(getCounterFilePath(projectDirectory));
+  const wroteUnderLock = withExclusivePathLock(counterTarget, true, () => {
+    writeJsonAtomically(counterTarget, counters);
+    return true;
+  });
+  if (!wroteUnderLock) {
+    writeJsonAtomically(counterTarget, counters);
+  }
+}
+
+function incrementPersistentCounter(projectDirectory: string, pattern: string): void {
+  try {
+    const counterTarget = lockableCanonicalTarget(getCounterFilePath(projectDirectory));
+    withExclusivePathLock(counterTarget, true, () => {
+      const counters = readCounters(projectDirectory);
+      const existing = counters[pattern];
+      const count =
+        typeof existing?.count === 'number' && Number.isFinite(existing.count) ? existing.count : 0;
+      counters[pattern] = {
+        count: count + 1,
+        lastSeen: new Date().toISOString().slice(0, 10),
+      };
+      writeJsonAtomically(counterTarget, counters);
+    });
+  } catch {
+    // Best effort — counter persistence must not crash hooks.
+  }
 }
 
 /**
@@ -451,52 +538,49 @@ export function recordFailure(
   sessionId: string | RunIdentity | undefined,
   pattern: string,
 ): void {
-  // Write to session state (recentFailures)
-  if (sessionId && (typeof sessionId !== 'string' || sessionId.trim().length > 0)) {
-    const stateFile = getStateFilePath(projectDirectory, sessionId);
-    try {
-      mkdirSync(nodePath.dirname(stateFile), { recursive: true });
-      const state = existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : {};
-      const failures: FailureEntry[] = state.recentFailures ?? [];
-      // Per-pattern dedup: keep entries for other patterns, then append this
-      // one with a fresh timestamp. Bounds the array by distinct pattern
-      // count instead of letting it grow with repeats, and keeps the array
-      // ordered by last-occurrence so `failures[last]` is the most-recent
-      // pattern (prompt-questions relies on this). Ticket 8CMXNG.
-      const updated = failures.filter(f => f.pattern !== pattern);
-      updated.push({ pattern, timestamp: new Date().toISOString() });
-      state.recentFailures = updated;
+  let shouldIncrementCounter = false;
+  let shouldCaptureEscalation = false;
 
-      // Per-session dedup for persistent cross-session counter (prompt-questions CLAUDE.md hint).
-      // Local retro rough-edge capture fires on 2x+ bounces within the same session (once per
-      // session/pattern episode) so single blocks across separate sessions are never misreported
-      // as a repeated in-session bounce.
-      const incremented: string[] = state.incrementedPatterns ?? [];
-      if (!incremented.includes(pattern)) {
-        incremented.push(pattern);
+  const committed = commitSessionState(projectDirectory, sessionId, state => {
+    const failures = Array.isArray(state.recentFailures) ? state.recentFailures : [];
+    // Per-pattern dedup: keep entries for other patterns, then append this
+    // one with a fresh timestamp. Bounds the array by distinct pattern
+    // count instead of letting it grow with repeats, and keeps the array
+    // ordered by last-occurrence so `failures[last]` is the most-recent
+    // pattern (prompt-questions relies on this). Ticket 8CMXNG.
+    const updated = failures.filter(f => f?.pattern !== pattern);
+    updated.push({ pattern, timestamp: new Date().toISOString() });
+    state.recentFailures = updated;
 
-        const counters = readCounters(projectDirectory);
-        const entry = counters[pattern] ?? { count: 0, lastSeen: '' };
-        entry.count += 1;
-        entry.lastSeen = new Date().toISOString().slice(0, 10);
-        counters[pattern] = entry;
-        writeCounters(projectDirectory, counters);
-      } else {
-        const escalated: string[] = state.escalatedPatterns ?? [];
-        if (!escalated.includes(pattern)) {
-          escalated.push(pattern);
-          state.escalatedPatterns = escalated;
-          const escalationKey = isRunIdentity(sessionId)
-            ? (getRunStorageKey(sessionId) ?? undefined)
-            : sessionId;
-          captureGateEscalation(projectDirectory, escalationKey, pattern);
-        }
+    // Per-session dedup for persistent cross-session counter (prompt-questions CLAUDE.md hint).
+    // Local retro rough-edge capture fires on 2x+ bounces within the same session (once per
+    // session/pattern episode) so single blocks across separate sessions are never misreported
+    // as a repeated in-session bounce.
+    const incremented = Array.isArray(state.incrementedPatterns)
+      ? [...state.incrementedPatterns]
+      : [];
+    if (!incremented.includes(pattern)) {
+      incremented.push(pattern);
+      shouldIncrementCounter = true;
+    } else {
+      const escalated = Array.isArray(state.escalatedPatterns) ? [...state.escalatedPatterns] : [];
+      if (!escalated.includes(pattern)) {
+        escalated.push(pattern);
+        state.escalatedPatterns = escalated;
+        shouldCaptureEscalation = true;
       }
-      state.incrementedPatterns = incremented;
-
-      writeFileSync(stateFile, JSON.stringify(state, null, 2));
-    } catch {
-      // Best effort — don't crash hooks on state write failure
     }
+    state.incrementedPatterns = incremented;
+  });
+
+  if (!committed) return;
+  if (shouldIncrementCounter) {
+    incrementPersistentCounter(projectDirectory, pattern);
+  }
+  if (shouldCaptureEscalation) {
+    const escalationKey = isRunIdentity(sessionId)
+      ? (getRunStorageKey(sessionId) ?? undefined)
+      : sessionId;
+    captureGateEscalation(projectDirectory, escalationKey, pattern);
   }
 }

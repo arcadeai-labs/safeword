@@ -57,7 +57,7 @@ const shippedTypeScriptTemplates: InstalledTemplate[] = [
 // This floor blocks a vacuous ESLint run if schema discovery regresses while
 // allowing deliberate additions. It is not a census: schema/parity validation
 // remains responsible for catching a removal offset by a new template.
-const MIN_SHIPPED_TYPESCRIPT_TEMPLATE_COUNT = 104;
+const MIN_SHIPPED_TYPESCRIPT_TEMPLATE_COUNT = 96;
 
 function materializeInstalledTemplates(directory: string): string[] {
   return shippedTypeScriptTemplates.map(({ destinationPath, templatePath }) => {

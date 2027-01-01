@@ -1,10 +1,12 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { findCommandDefinition } from '../../src/cli-protocol/catalog.js';
+import { runCli as runInProcessCli } from '../../src/cli-protocol/program.js';
 import { readRetroRecords, resolveRetrosPath } from '../../templates/hooks/lib/self-report.js';
 import { testCliPath, TIMEOUT_SYNC } from '../helpers.js';
 
@@ -148,5 +150,154 @@ describe('safeword retro local CLI commands', () => {
     ]);
     expect(badType.status).toBe(1);
     expect(readRetroRecords(directory)).toEqual([]);
+  });
+
+  it('automatically records sanitized cli_gap findings for unknown commands and options while preserving CLI failure outputs', () => {
+    const unknownTop = runCli(['definitely-not-a-command'], {
+      ANTIGRAVITY_CONVERSATION_ID: 'agy-gap-1',
+    });
+    expect(unknownTop.status).toBe(1);
+    expect(unknownTop.stderr).toContain('definitely-not-a-command');
+
+    const unknownSubcommand = runCli(['retro', 'missing-subcommand', '--json'], {
+      CODEX_THREAD_ID: 'codex-gap-1',
+    });
+    expect(unknownSubcommand.status).toBe(1);
+    expect(JSON.parse(unknownSubcommand.stdout)).toMatchObject({
+      ok: false,
+      state: 'failed',
+      changed: false,
+      errors: [{ code: 'CLI_ARGUMENT_INVALID', retryable: false }],
+    });
+
+    const unknownOption = runCli([
+      'retro',
+      'list',
+      '--json',
+      '--unrecognized-flag=attachedFlagSecret999',
+    ]);
+    expect(unknownOption.status).toBe(1);
+    expect(JSON.parse(unknownOption.stdout)).toMatchObject({
+      ok: false,
+      state: 'failed',
+      errors: [{ code: 'CLI_ARGUMENT_INVALID', retryable: false }],
+    });
+
+    const unknownUrlCommand = runCli(['https://admin:cliGapUrlSecret999@example.invalid']);
+    expect(unknownUrlCommand.status).toBe(1);
+
+    const records = readRetroRecords(directory);
+    expect(records).toHaveLength(4);
+    expect(records).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          source: 'auto',
+          type: 'gap',
+          agent: 'antigravity',
+          component: 'cli',
+          summary: "Unknown CLI command 'definitely-not-a-command'",
+          occurrences: 1,
+        }),
+        expect.objectContaining({
+          source: 'auto',
+          type: 'gap',
+          agent: 'codex',
+          component: 'cli:retro',
+          summary: "Unknown CLI command 'missing-subcommand' in safeword retro",
+          occurrences: 1,
+        }),
+        expect.objectContaining({
+          source: 'auto',
+          type: 'gap',
+          component: 'cli:retro',
+          summary: "Unknown CLI option '--unrecognized-flag' in safeword retro",
+          occurrences: 1,
+        }),
+        expect.objectContaining({
+          source: 'auto',
+          type: 'gap',
+          component: 'cli',
+          summary: "Unknown CLI command 'https://[REDACTED]@example.invalid'",
+          occurrences: 1,
+        }),
+      ]),
+    );
+
+    const rawLedger = readFileSync(resolveRetrosPath(directory), 'utf8');
+    expect(rawLedger).not.toContain('attachedFlagSecret999');
+    expect(rawLedger).not.toContain('cliGapUrlSecret999');
+  });
+
+  it('captures unexpected exceptions thrown inside runCli for both internal and catalog commands and tolerates partial ledger timestamps', async () => {
+    // 1. Real subprocess crash in an internal command registered on program (`runCli` catch branch).
+    const crashedHook = spawnSync('node', [testCliPath, 'hook', 'scenario-handoff'], {
+      cwd: directory,
+      env: {
+        ...process.env,
+        CLAUDE_PROJECT_DIR: directory,
+        ANTIGRAVITY_CONVERSATION_ID: 'agy-crash-1',
+      },
+      input: '{malformed-json',
+      encoding: 'utf8',
+      timeout: TIMEOUT_SYNC,
+    });
+    expect(crashedHook.status).toBe(1);
+
+    // 2. Unexpected exception thrown by a public catalog command handler (`executeDefinition` catch branch).
+    const definition = findCommandDefinition('capabilities');
+    const originalHandler = Object.getOwnPropertyDescriptor(definition, 'handler');
+    Object.defineProperty(definition, 'handler', {
+      configurable: true,
+      value: () => Promise.reject(new TypeError('unexpected capabilities crash')),
+    });
+    const stdoutChunks: string[] = [];
+    const stdoutSpy = vi.spyOn(process.stdout, 'write').mockImplementation(chunk => {
+      stdoutChunks.push(String(chunk));
+      return true;
+    });
+    const previousExitCode = process.exitCode;
+    try {
+      await runInProcessCli(['node', 'safeword', 'capabilities', '--json', '--cwd', directory]);
+      expect(process.exitCode).toBe(1);
+      expect(JSON.parse(stdoutChunks.join(''))).toMatchObject({
+        ok: false,
+        state: 'failed',
+        errors: [{ code: 'COMMAND_EXECUTION_FAILED', retryable: false }],
+      });
+    } finally {
+      stdoutSpy.mockRestore();
+      process.exitCode = previousExitCode;
+      if (originalHandler) Object.defineProperty(definition, 'handler', originalHandler);
+    }
+
+    const records = readRetroRecords(directory);
+    expect(records).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          source: 'auto',
+          type: 'bug',
+          agent: 'antigravity',
+          component: 'cli:hook',
+          summary: 'Uncaught SyntaxError in safeword hook',
+        }),
+        expect.objectContaining({
+          source: 'auto',
+          type: 'bug',
+          component: 'cli:capabilities',
+          summary: 'Uncaught TypeError in safeword capabilities',
+        }),
+      ]),
+    );
+
+    // 3. Partial ledger rows missing timestamps must still fold and list cleanly without crashing.
+    const ledgerPath = resolveRetrosPath(directory);
+    const partialRows = [
+      JSON.stringify({ id: 'partial-a', type: 'gap', component: 'cli', summary: 'Partial row A' }),
+      JSON.stringify({ id: 'partial-b', type: 'gap', component: 'cli', summary: 'Partial row B' }),
+    ].join('\n');
+    writeFileSync(ledgerPath, `${readFileSync(ledgerPath, 'utf8')}${partialRows}\n`, 'utf8');
+    const listed = runCli(['retro', 'list', '--json']);
+    expect(listed.status, listed.stderr).toBe(0);
+    expect(JSON.parse(listed.stdout).data.total).toBe(4);
   });
 });

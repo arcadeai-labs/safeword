@@ -11,18 +11,162 @@ import {
 } from '../templates/hooks/lib/self-report.js';
 import { VERSION } from './version.js';
 
+const GLOBAL_BOOLEAN_FLAGS = new Set([
+  '--json',
+  '--quiet',
+  '--no-input',
+  '--offline',
+  '-y',
+  '--yes',
+]);
+
+function extractExplicitCwd(argumentsList: readonly string[]): string | undefined {
+  for (let index = 0; index < argumentsList.length; index += 1) {
+    const item = argumentsList[index] ?? '';
+    if (item === '--') return undefined;
+    if (item === '--cwd') {
+      const next = argumentsList[index + 1];
+      return next && !next.startsWith('-') ? next : undefined;
+    }
+    if (item.startsWith('--cwd=')) {
+      const inline = item.slice('--cwd='.length);
+      return inline.length > 0 ? inline : undefined;
+    }
+  }
+  return undefined;
+}
+
+export function resolveCliProjectDirectory(
+  argv: readonly string[] = process.argv,
+  fallbackCwd: string = process.cwd(),
+): string {
+  const explicitCwd = extractExplicitCwd(argv.slice(2));
+  if (explicitCwd !== undefined) {
+    return nodePath.resolve(fallbackCwd, explicitCwd);
+  }
+  return resolveProjectDirectory({ cwd: fallbackCwd });
+}
+
+function firstPositionalSubcommand(argv: readonly string[]): string | undefined {
+  const items = argv.slice(2);
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index] ?? '';
+    if (item.length === 0 || item === '--') return undefined;
+    if (item === '--cwd') {
+      index += 1;
+      continue;
+    }
+    if (!item.startsWith('--cwd=') && !GLOBAL_BOOLEAN_FLAGS.has(item) && !item.startsWith('-')) {
+      return item;
+    }
+  }
+  return undefined;
+}
+
+function extractSingleQuotedLabel(line: string, prefix: string): string | undefined {
+  if (!line.startsWith(prefix)) return undefined;
+  const closingQuote = line.indexOf("'", prefix.length);
+  return closingQuote === -1 ? undefined : line.slice(prefix.length, closingQuote);
+}
+
+function stripAttachedOptionValue(label: string): string {
+  const equalsIndex = label.indexOf('=');
+  return equalsIndex === -1 ? label : label.slice(0, equalsIndex);
+}
+
+function redactAttachedCommandValue(label: string): string {
+  const equalsIndex = label.indexOf('=');
+  return equalsIndex > 0 ? `${label.slice(0, equalsIndex)}=[REDACTED]` : label;
+}
+
+function buildUnknownOptionGap(firstLine: string, positional: string | undefined) {
+  const rawOption = extractSingleQuotedLabel(firstLine, "error: unknown option '");
+  const cleanOption = stripAttachedOptionValue(rawOption ?? '--unknown');
+  const component = positional ? `cli:${positional}` : 'cli';
+  const summary = positional
+    ? `Unknown CLI option '${cleanOption}' in safeword ${positional}`
+    : `Unknown CLI option '${cleanOption}'`;
+  const evidence = rawOption === undefined ? firstLine : `error: unknown option '${cleanOption}'`;
+  return { component, summary, evidence };
+}
+
+function buildUnknownCommandGap(firstLine: string, positional: string | undefined) {
+  const rawCommand = extractSingleQuotedLabel(firstLine, "error: unknown command '");
+  const cleanCommand = redactAttachedCommandValue(rawCommand ?? positional ?? 'unknown');
+  const parent = positional && rawCommand && positional !== rawCommand ? positional : undefined;
+  const component = parent ? `cli:${parent}` : 'cli';
+  const summary = parent
+    ? `Unknown CLI command '${cleanCommand}' in safeword ${parent}`
+    : `Unknown CLI command '${cleanCommand}'`;
+  const evidence =
+    rawCommand === undefined ? firstLine : `error: unknown command '${cleanCommand}'`;
+  return { component, summary, evidence };
+}
+
+function isRootUnknownCommandError(code: string, firstLine: string, positional?: string): boolean {
+  return (
+    code === 'commander.excessArguments' && positional !== undefined && !firstLine.includes("for '")
+  );
+}
+
+function firstMessageLine(message: string): string {
+  const newlineIndex = message.indexOf('\n');
+  return (newlineIndex === -1 ? message : message.slice(0, newlineIndex)).trim();
+}
+
+function classifyCliGap(
+  parseError: { code: string; message: string },
+  argv: readonly string[],
+): { component: string; summary: string; evidence: string } | undefined {
+  const firstLine = firstMessageLine(parseError.message);
+  const positional = firstPositionalSubcommand(argv);
+  if (parseError.code === 'commander.unknownOption') {
+    return buildUnknownOptionGap(firstLine, positional);
+  }
+  if (parseError.code === 'commander.unknownCommand') {
+    return buildUnknownCommandGap(firstLine, positional);
+  }
+  if (isRootUnknownCommandError(parseError.code, firstLine, positional)) {
+    return buildUnknownCommandGap(
+      `error: unknown command '${positional ?? 'unknown'}'`,
+      positional,
+    );
+  }
+  return undefined;
+}
+
+export function recordCliGap(
+  parseError: { code: string; message: string },
+  argv: readonly string[] = process.argv,
+  cwd: string = resolveCliProjectDirectory(argv),
+): void {
+  const gap = classifyCliGap(parseError, argv);
+  if (!gap) return;
+  if (!existsSync(nodePath.join(cwd, '.safeword')) || !readRetroConfig(cwd).capture) return;
+
+  recordRetroEntry(cwd, {
+    source: 'auto',
+    type: 'gap',
+    component: gap.component,
+    summary: gap.summary,
+    evidence: gap.evidence,
+    agent: detectAgent(),
+    version: VERSION,
+  });
+}
+
 export function recordCliCrash(
   error: unknown,
   argv: readonly string[] = process.argv,
-  cwd: string = resolveProjectDirectory({ cwd: process.cwd() }),
+  cwd: string = resolveCliProjectDirectory(argv),
 ): void {
   if (!existsSync(nodePath.join(cwd, '.safeword')) || !readRetroConfig(cwd).capture) return;
   const thrown = error instanceof Error ? error : new Error(String(error));
-  const subcommand = argv[2] && !argv[2].startsWith('-') ? argv[2] : 'cli';
+  const subcommand = firstPositionalSubcommand(argv) ?? 'cli';
   recordRetroEntry(cwd, {
     source: 'auto',
     type: 'bug',
-    component: `cli:${subcommand}`,
+    component: subcommand === 'cli' ? 'cli' : `cli:${subcommand}`,
     summary: `Uncaught ${thrown.name || 'Error'} in safeword ${subcommand}`,
     evidence: sanitizeInternalStack(thrown.stack),
     agent: detectAgent(),
@@ -30,12 +174,17 @@ export function recordCliCrash(
   });
 }
 
+function handleFatalCliCrash(reason: unknown): void {
+  recordCliCrash(reason);
+  console.error(reason instanceof Error ? (reason.stack ?? reason.message) : reason);
+  process.exit(1);
+}
+
 export function installCliCrashCapture(): void {
-  const handler = (reason: unknown): void => {
-    recordCliCrash(reason);
-    console.error(reason instanceof Error ? (reason.stack ?? reason.message) : reason);
-    process.exit(1);
-  };
-  process.on('uncaughtException', handler);
-  process.on('unhandledRejection', handler);
+  if (!process.listeners('uncaughtException').includes(handleFatalCliCrash)) {
+    process.on('uncaughtException', handleFatalCliCrash);
+  }
+  if (!process.listeners('unhandledRejection').includes(handleFatalCliCrash)) {
+    process.on('unhandledRejection', handleFatalCliCrash);
+  }
 }
