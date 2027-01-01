@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { resolveProjectDirectory } from './project-directory.js';
+import { resolveProjectDirectory, resolveSessionProjectDirectory } from './project-directory.js';
 import { trustedSafewordClis, trustedEnvironment } from './safeword-cli.js';
 import { commandWords, splitShellSegments } from './shell-segments.js';
 
@@ -62,7 +62,10 @@ export function scenarioAction(cwd: string, event: ScenarioEvent) {
 
 /** Project-installed Claude hooks ask the same distribution-owned runtime that validates reviews. */
 export function claudeScenarioEvent(event: ScenarioEvent): { status?: string; context?: string } {
-  const cwd = resolveProjectDirectory({ cwd: event.cwd });
+  const cwd =
+    event.hook_event_name === 'Stop' || event.hook_event_name === 'UserPromptSubmit'
+      ? resolveSessionProjectDirectory({ sessionId: event.session_id, cwd: event.cwd })
+      : resolveProjectDirectory({ cwd: event.cwd });
   if (!scenarioAction(cwd, event)) return {};
   const cli = trustedSafewordClis(cwd).find(candidate => !candidate.downloads);
   if (cli) {

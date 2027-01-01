@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import fs, {
   closeSync,
   constants as fsConstants,
@@ -9,8 +9,11 @@ import fs, {
   lstatSync,
   mkdirSync,
   openSync,
+  readdirSync,
   readFileSync,
   readSync,
+  renameSync,
+  rmdirSync,
   statSync,
   unlinkSync,
 } from 'node:fs';
@@ -53,23 +56,23 @@ const VALID_TYPES = new Set<RetroFindingType>(['bug', 'rough-edge', 'gap']);
 export const MAX_RETRO_LEDGER_BYTES = 2 * 1024 * 1024;
 
 const SECRET_REDACTION_PATTERNS: readonly RegExp[] = [
-  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/gu,
-  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/gu,
-  /\bBearer\s+[\w.~+/=-]{16,}\b/gu,
-  /\beyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,}\b/gu,
+  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/gu,
+  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*/gu,
+  /\b(?:Bearer|Basic)\s+(?!\[REDACTED\])[\w.~+/=-]{4,}/giu,
+  /\beyJ[\w-]{4,}\.eyJ[\w-]{4,}\.[\w-]*/gu,
   /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{24,}\b/gu,
   /\bgithub_pat_\w{24,}\b/gu,
   /\bnpm_[A-Za-z0-9]{24,}\b/gu,
   /\bpypi-[\w-]{24,}\b/gu,
   /\bAIza[\w-]{30,}\b/gu,
   /\bsk-[\w-]{16,}\b/gu,
-  /\bAKIA[0-9A-Z]{16}\b/gu,
-  /\bxox[baprs]-[A-Za-z0-9-]{16,}\b/gu,
+  /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/gu,
+  /\b(?:xox[baprs]|xapp)-[A-Za-z0-9-]{16,}\b/gu,
 ];
 
-const URL_CREDENTIAL_PATTERN = /\b([a-z][a-z\d+.-]*:\/\/)[^\s/@:]+:[^\s/@]+@/giu;
+const URL_CREDENTIAL_PATTERN = /\b([a-z][a-z\d+.-]*:\/\/)[^\s/@:"']+:[^\s/@"']+@/giu;
 const KEY_VALUE_SECRET_PATTERN =
-  /\b(api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|password|passwd|secret)\s*([:=])\s*['"]?(?!\[REDACTED\])[^\s'",;]{8,}['"]?/giu;
+  /\b(api[_-]?key|access[_-]?token|auth[_-]?token|refresh[_-]?token|id[_-]?token|client[_-]?secret|private[_-]?key|secret[_-]?key|password|passwd|pwd|secret)((?:\\?['"])?\s*[:=]\s*)(?:\\"(?!\[REDACTED\](?:\\"|$))(?:\\\\|\\(?!["\r\n])|[^\\\r\n])+\\"?|"(?!\[REDACTED\](?:"|$))(?:\\.|[^"\\\r\n])+"?|'(?!\[REDACTED\](?:'|$))(?:\\.|[^'\\\r\n])+'?|(?!(?:\\?['"\s]))(?!\[REDACTED\])[^\s'",;&}\]]+)/giu;
 
 export function isRetroFindingType(value: unknown): value is RetroFindingType {
   return typeof value === 'string' && VALID_TYPES.has(value as RetroFindingType);
@@ -310,7 +313,6 @@ export const readReports = readRetroRecords;
 const LOCK_WAIT_BUFFER = new Int32Array(new SharedArrayBuffer(4));
 const LOCK_ACQUIRE_TIMEOUT_MS = 4000;
 const STALE_LOCK_CHECK_MS = 5000;
-const STALE_LOCK_FORCE_MS = 30_000;
 
 function isProcessAlive(pid: number): boolean {
   if (!Number.isInteger(pid) || pid <= 0) return false;
@@ -322,23 +324,111 @@ function isProcessAlive(pid: number): boolean {
   }
 }
 
+const OWNER_TOKEN_PATTERN = /^owner-(\d+)-/u;
+
+function parseOwnerTokenPid(entryName: string): number | undefined {
+  const match = OWNER_TOKEN_PATTERN.exec(entryName);
+  if (!match?.[1]) return undefined;
+  const pid = Number(match[1]);
+  return Number.isInteger(pid) && pid > 0 ? pid : undefined;
+}
+
+function cleanupLockDirectory(directoryPath: string, tokenName: string): void {
+  try {
+    unlinkSync(nodePath.join(directoryPath, tokenName));
+  } catch {
+    // Token was already removed.
+  }
+  try {
+    rmdirSync(directoryPath);
+  } catch {
+    // Non-empty (already replaced by a new live owner) or already removed.
+  }
+}
+
 function tryBreakStaleLedgerLock(lockPath: string): boolean {
   const stats = lstatSync(lockPath, { throwIfNoEntry: false });
   if (stats === undefined) return true;
-  if (stats.isSymbolicLink() || !stats.isFile() || stats.nlink !== 1) return false;
-  const ageMs = Date.now() - stats.mtimeMs;
-  if (ageMs < STALE_LOCK_CHECK_MS) return true;
-  const rawPid = Number(readSafeLedgerText(lockPath)?.trim() ?? '');
-  if (ageMs >= STALE_LOCK_FORCE_MS || !isProcessAlive(rawPid)) {
-    try {
-      if (lstatSync(lockPath, { throwIfNoEntry: false })?.ino === stats.ino) {
-        unlinkSync(lockPath);
+  if (stats.isSymbolicLink() || !stats.isDirectory()) return false;
+
+  let entries: string[];
+  try {
+    entries = readdirSync(lockPath);
+  } catch (error) {
+    return (error as NodeJS.ErrnoException)?.code === 'ENOENT';
+  }
+
+  const now = Date.now();
+  if (entries.length === 0) {
+    if (now - stats.mtimeMs >= STALE_LOCK_CHECK_MS) {
+      try {
+        rmdirSync(lockPath);
+      } catch {
+        // Another contender already replaced or removed the empty directory.
       }
+    }
+    return true;
+  }
+
+  let removedDeadToken = false;
+  for (const entryName of entries) {
+    const pid = parseOwnerTokenPid(entryName);
+    if (pid === undefined) return false;
+    const entryPath = nodePath.join(lockPath, entryName);
+    const entryStats = lstatSync(entryPath, { throwIfNoEntry: false });
+    if (entryStats === undefined) continue;
+    if (entryStats.isSymbolicLink() || !entryStats.isFile()) return false;
+    if (now - entryStats.mtimeMs < STALE_LOCK_CHECK_MS) continue;
+    if (!isProcessAlive(pid)) {
+      try {
+        unlinkSync(entryPath);
+        removedDeadToken = true;
+      } catch {
+        // Another reclaimer already removed this exact dead owner token.
+      }
+    }
+  }
+
+  if (removedDeadToken) {
+    try {
+      rmdirSync(lockPath);
     } catch {
-      // Another contender already removed the stale lock.
+      // Non-empty (a live contender already published its replacement lock) or already removed.
     }
   }
   return true;
+}
+
+function createStagedLockDirectory(
+  parentDirectory: string,
+): { stagingPath: string; tokenName: string } | undefined {
+  const suffix = `${String(process.pid)}-${randomUUID()}`;
+  const stagingPath = nodePath.join(parentDirectory, `.retros-lock-stage-${suffix}`);
+  const tokenName = `owner-${suffix}`;
+  let tokenFd: number | undefined;
+  try {
+    mkdirSync(stagingPath, { mode: 0o700 });
+    const dirStats = lstatSync(stagingPath, { throwIfNoEntry: false });
+    if (!dirStats?.isDirectory() || dirStats.isSymbolicLink()) return undefined;
+    tokenFd = openSync(
+      nodePath.join(stagingPath, tokenName),
+      fsConstants.O_CREAT |
+        fsConstants.O_EXCL |
+        fsConstants.O_WRONLY |
+        (fsConstants.O_NOFOLLOW ?? 0),
+      0o600,
+    );
+    if (!writeAllBytes(tokenFd, Buffer.from(`${String(process.pid)}\n`, 'utf8'))) {
+      cleanupLockDirectory(stagingPath, tokenName);
+      return undefined;
+    }
+    return { stagingPath, tokenName };
+  } catch {
+    cleanupLockDirectory(stagingPath, tokenName);
+    return undefined;
+  } finally {
+    if (tokenFd !== undefined) closeSync(tokenFd);
+  }
 }
 
 function withRetroLedgerLock<T>(
@@ -348,52 +438,39 @@ function withRetroLedgerLock<T>(
 ): T | undefined {
   const directory = nodePath.dirname(filePath);
   if (!isSafeParentDirectory(directory, createDirectory)) return undefined;
+  const staged = createStagedLockDirectory(directory);
+  if (!staged) return undefined;
+
   const lockPath = `${filePath}.lock`;
   const deadline = Date.now() + LOCK_ACQUIRE_TIMEOUT_MS;
-  let ownedInode: number | undefined;
-
-  while (ownedInode === undefined) {
-    let lockFd: number | undefined;
-    try {
-      lockFd = openSync(
-        lockPath,
-        fsConstants.O_CREAT |
-          fsConstants.O_EXCL |
-          fsConstants.O_WRONLY |
-          (fsConstants.O_NOFOLLOW ?? 0),
-        0o600,
-      );
-      const lockStat = fstatSync(lockFd);
-      if (!lockStat.isFile() || lockStat.nlink !== 1) return undefined;
-      if (!writeAllBytes(lockFd, Buffer.from(`${String(process.pid)}\n`, 'utf8'))) {
-        try {
-          if (lstatSync(lockPath, { throwIfNoEntry: false })?.ino === lockStat.ino) {
-            unlinkSync(lockPath);
-          }
-        } catch {
-          // Ignore cleanup failure after partial lock write.
-        }
-        return undefined;
-      }
-      ownedInode = lockStat.ino;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException)?.code !== 'EEXIST') return undefined;
-      if (!tryBreakStaleLedgerLock(lockPath) || Date.now() >= deadline) return undefined;
-      Atomics.wait(LOCK_WAIT_BUFFER, 0, 0, 2);
-    } finally {
-      if (lockFd !== undefined) closeSync(lockFd);
-    }
-  }
+  let acquired = false;
 
   try {
+    while (!acquired) {
+      try {
+        const existing = lstatSync(lockPath, { throwIfNoEntry: false });
+        if (existing !== undefined && (existing.isSymbolicLink() || !existing.isDirectory())) {
+          return undefined;
+        }
+        renameSync(staged.stagingPath, lockPath);
+        acquired = true;
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException)?.code;
+        if (code !== 'EEXIST' && code !== 'ENOTEMPTY' && code !== 'EBUSY') {
+          return undefined;
+        }
+        if (!tryBreakStaleLedgerLock(lockPath) || Date.now() >= deadline) {
+          return undefined;
+        }
+        Atomics.wait(LOCK_WAIT_BUFFER, 0, 0, 2);
+      }
+    }
     return action();
   } finally {
-    try {
-      if (lstatSync(lockPath, { throwIfNoEntry: false })?.ino === ownedInode) {
-        unlinkSync(lockPath);
-      }
-    } catch {
-      // Lock was already cleaned up.
+    if (acquired) {
+      cleanupLockDirectory(lockPath, staged.tokenName);
+    } else {
+      cleanupLockDirectory(staged.stagingPath, staged.tokenName);
     }
   }
 }
@@ -406,7 +483,7 @@ function appendAndVerifyRetroEvent(filePath: string, event: RetroRecord): RetroR
     if (!isSafeLedgerEntry(filePath)) return undefined;
     let descriptor: number | undefined;
     try {
-      descriptor = openSync(
+      descriptor = fs.openSync(
         filePath,
         fsConstants.O_RDWR |
           fsConstants.O_CREAT |
@@ -562,31 +639,38 @@ export function installCrashCapture(
   source: string,
   initialProjectDirectory?: string,
   runtime?: RetroAgentId,
-): { setProject(directory: string): void } {
+): { setProject(directory: string): void; capture(reason: unknown): void } {
   let hasExplicitProject = initialProjectDirectory !== undefined;
   let projectDirectory = initialProjectDirectory ?? process.env.CLAUDE_PROJECT_DIR;
   const capture = (reason: unknown): void => {
     const target = projectDirectory ?? process.cwd();
     if (hasExplicitProject || existsSync(nodePath.join(target, '.safeword'))) {
       const thrown = reason instanceof Error ? reason : new Error(String(reason));
+      const detected = detectAgent();
+      const agent =
+        runtime === 'cursor' && detected === 'grok-build' ? 'grok-build' : (runtime ?? detected);
       recordRetroEntry(target, {
         source: 'auto',
         type: 'bug',
         component: source,
         summary: `Uncaught ${thrown.name || 'Error'} in ${source}`,
         evidence: sanitizeInternalStack(thrown.stack),
-        ...(runtime && { agent: runtime }),
+        agent,
       });
     }
+  };
+  const onFatal = (reason: unknown): void => {
+    capture(reason);
     process.exit(0);
   };
-  process.on('uncaughtException', capture);
-  process.on('unhandledRejection', capture);
+  process.on('uncaughtException', onFatal);
+  process.on('unhandledRejection', onFatal);
   return {
     setProject(directory: string): void {
       hasExplicitProject = true;
       projectDirectory = directory;
     },
+    capture,
   };
 }
 

@@ -170,6 +170,8 @@ export interface QualityState {
   locAtLastReminder?: number;
   recentFailures: FailureEntry[];
   incrementedPatterns: string[];
+  /** Patterns that already bounced 2x+ in this session and recorded a local retro rough-edge. */
+  escalatedPatterns?: string[];
   /**
    * The BDD phase last surfaced for review. Dedups the per-phase review across
    * the PostToolUse trigger (autonomous-safe) and the Stop backstop, so each
@@ -448,7 +450,8 @@ export function recordFailure(
   if (sessionId && (typeof sessionId !== 'string' || sessionId.trim().length > 0)) {
     const stateFile = getStateFilePath(projectDirectory, sessionId);
     try {
-      const state = JSON.parse(readFileSync(stateFile, 'utf8'));
+      mkdirSync(nodePath.dirname(stateFile), { recursive: true });
+      const state = existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : {};
       const failures: FailureEntry[] = state.recentFailures ?? [];
       // Per-pattern dedup: keep entries for other patterns, then append this
       // one with a fresh timestamp. Bounds the array by distinct pattern
@@ -459,26 +462,25 @@ export function recordFailure(
       updated.push({ pattern, timestamp: new Date().toISOString() });
       state.recentFailures = updated;
 
-      // Per-session dedup for counter increment
+      // Per-session dedup for persistent cross-session counter (prompt-questions CLAUDE.md hint).
+      // Local retro rough-edge capture fires on 2x+ bounces within the same session (once per
+      // session/pattern episode) so single blocks across separate sessions are never misreported
+      // as a repeated in-session bounce.
       const incremented: string[] = state.incrementedPatterns ?? [];
       if (!incremented.includes(pattern)) {
         incremented.push(pattern);
 
-        // Increment persistent counter
         const counters = readCounters(projectDirectory);
         const entry = counters[pattern] ?? { count: 0, lastSeen: '' };
         entry.count += 1;
         entry.lastSeen = new Date().toISOString().slice(0, 10);
         counters[pattern] = entry;
         writeCounters(projectDirectory, counters);
-
-        // Self-observation (#344): a gate that escalates is worth a maintainer's
-        // look — it may be a too-aggressive gate OR a correct gate firing on a
-        // recurring problem (e.g. tests-failed). The record is a candidate for
-        // review, not an asserted false-positive. Emit once at the crossing; the
-        // bound is one signal per counter-file lifetime (a counter reset re-arms
-        // it). Best-effort — never affects this function's callers.
-        if (entry.count === ESCALATION_THRESHOLD) {
+      } else {
+        const escalated: string[] = state.escalatedPatterns ?? [];
+        if (!escalated.includes(pattern)) {
+          escalated.push(pattern);
+          state.escalatedPatterns = escalated;
           const escalationKey = isRunIdentity(sessionId)
             ? (getRunStorageKey(sessionId) ?? undefined)
             : sessionId;

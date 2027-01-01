@@ -32,7 +32,7 @@ import { changedFilesSinceHead, evaluateImplementStopTypecheck } from '../lib/ty
 import { resolveRunIdentity, type RunIdentity } from '../lib/run-identity.ts';
 import { installCrashCapture } from '../lib/self-report.ts';
 
-installCrashCapture('codex-stop', undefined, 'codex');
+const crashCapture = installCrashCapture('codex-stop', undefined, 'codex');
 
 interface CodexStopInput {
   session_id?: string;
@@ -147,6 +147,7 @@ async function main(): Promise<string> {
   const continuation = input.stop_hook_active === true;
   const projectDirectory = input.cwd ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
   if (!existsSync(`${projectDirectory}/.safeword`)) return SILENT;
+  crashCapture.setProject(projectDirectory);
 
   const runIdentity = resolveRunIdentity(input, { runtime: 'codex' });
   const hadTurnEdit =
@@ -206,7 +207,8 @@ async function main(): Promise<string> {
 let output: string;
 try {
   output = await main();
-} catch {
+} catch (error) {
+  crashCapture.capture(error);
   output = SILENT;
 }
 process.stdout.write(`${output}\n`);

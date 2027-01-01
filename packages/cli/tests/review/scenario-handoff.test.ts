@@ -1381,6 +1381,78 @@ it('defers a launch-checkout reminder while Claude presents approval in a linked
   expect(status()).toContain('already accepted');
 });
 
+it('presents and accepts linked-worktree scenario approval via the recorded session pointer when Stop/UserPromptSubmit report launch cwd', async () => {
+  const sandbox = mkdtempSync(join(tmpdir(), 'safeword-handoff-pointer-'));
+  roots.push(sandbox);
+  const launch = join(sandbox, 'launch');
+  const active = join(sandbox, 'active');
+  mkdirSync(launch);
+  initGitRepo(launch);
+  execFileSync('git', ['-c', 'commit.gpgSign=false', 'commit', '--allow-empty', '-m', 'fixture'], {
+    cwd: launch,
+  });
+  execFileSync('git', ['worktree', 'add', '--quiet', '--detach', active], { cwd: launch });
+  for (const project of [launch, active]) {
+    mkdirSync(join(project, '.safeword'));
+    writeFileSync(join(project, '.safeword/enrolled'), '');
+  }
+
+  vi.stubEnv('SAFEWORD_REVIEW_KEY_ROOT', join(sandbox, 'state'));
+  vi.stubEnv('XDG_STATE_HOME', join(sandbox, 'state'));
+  const { review, ticket } = setupReviewProject(active);
+  appendFileSync(
+    join(active, '.project/tickets/AAA111-first/test-definitions.md'),
+    '- [ ] Pointer-resolved scenario\n',
+  );
+  const specialist = await review('scenario-gate');
+
+  const sessionId = 'first';
+  const { recordSessionProject } = await import('../../templates/hooks/lib/project-directory.js');
+  recordSessionProject(sessionId, active);
+  try {
+    const hooks = nodePath.join(candidatePlugin, 'runtime/hooks');
+    function hook(script: string, fields: Record<string, unknown>, hookCwd = launch): string {
+      return execFileSync('bun', [join(hooks, script)], {
+        cwd: launch,
+        env: {
+          ...process.env,
+          CLAUDE_PROJECT_DIR: launch,
+          SAFEWORD_PLUGIN_CLI: join(hooks, '../cli.js'),
+        },
+        input: JSON.stringify({ ...fields, cwd: hookCwd, session_id: sessionId }),
+        encoding: 'utf8',
+      }).trim();
+    }
+    const status = (hookCwd = active) =>
+      JSON.parse(
+        hook(
+          'scenario-handoff.ts',
+          {
+            hook_event_name: 'PostToolUse',
+            tool_input: { command: `safeword review status ${specialist}` },
+          },
+          hookCwd,
+        ),
+      ).hookSpecificOutput.additionalContext as string;
+    const prepared = status(active);
+    const brief = prepared.split('End with this exact block:\n\n', 2)[1] ?? '';
+    expect(brief).toContain('Approve these scenarios and start planning?');
+    // Stop and UserPromptSubmit arrive with cwd still pointing at launch checkout.
+    expect(
+      hook('stop-quality.ts', { hook_event_name: 'Stop', last_assistant_message: brief }, launch),
+    ).toBe('');
+    expect(status(active)).toContain('already presented');
+    expect(
+      hook('scenario-handoff.ts', { hook_event_name: 'UserPromptSubmit', prompt: 'yes' }, launch),
+    ).toContain('already accepted');
+    expect(readFileSync(join(active, ticket), 'utf8').match(/Human decision:/g)).toHaveLength(1);
+  } finally {
+    rmSync(join(tmpdir(), `safeword-session-project-${sessionId.replaceAll(/[^\w.-]/g, '_')}`), {
+      force: true,
+    });
+  }
+});
+
 it('admits planning only from the newest finished scenario review', async () => {
   const root = mkdtempSync(join(tmpdir(), 'safeword-newest-admission-'));
   roots.push(root);

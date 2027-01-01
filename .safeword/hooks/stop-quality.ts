@@ -93,6 +93,7 @@ function getCurrentTicketInfo(sessionId: StateIdentity): TicketInfo {
     if (owedDoneGate)
       return { phase: 'done', type: owedDoneGate.type, folder: owedDoneGate.folder };
 
+    if (state.activeTicket === undefined) return fallbackGlobalScan();
     if (!state.activeTicket) return empty;
 
     const ticket = getTicketInfo(projectDir, state.activeTicket);
@@ -193,6 +194,11 @@ if (!existsSync(safewordDir)) {
   process.exit(0);
 }
 
+// Dispatch scenario-handoff Stop unconditionally before any terminating gate
+// (usage limit, owed done gate, cumulative artifacts, or planning prerequisites)
+// while keeping all hard-block enforcement intact below.
+const scenarioQuestionPresented = presentedScenarioQuestion();
+
 // Every state read and write below goes through the identity PostToolUse
 // wrote under, so a Codex run without session_id still finds its state (#5633).
 const stateIdentity = resolveQualityStateIdentity(input);
@@ -230,11 +236,6 @@ if (implPlanReason) hardBlockDone(implPlanReason);
 const architectureReason = architectureReviewReason(projectDir, ticketInfo);
 if (architectureReason) hardBlockDone(architectureReason);
 
-// Advance scenario-handoff state unconditionally so a prepared approval
-// question transitions to 'presented' (or displaces if stale) even on non-edit
-// turns. When a scenario question was just presented outside done phase, let
-// Claude stop cleanly to await the user's answer.
-const scenarioQuestionPresented = presentedScenarioQuestion();
 if (currentPhase !== 'done' && scenarioQuestionPresented) {
   if (hadTurnEdit) consumeEdit();
   process.exit(0);
@@ -317,7 +318,10 @@ function softBlock(reason: string): never {
 }
 
 function presentedScenarioQuestion(): boolean {
-  return claudeScenarioEvent({ ...input, hook_event_name: 'Stop' }).status === 'presented';
+  return (
+    claudeScenarioEvent({ ...input, cwd: projectDir, hook_event_name: 'Stop' }).status ===
+    'presented'
+  );
 }
 
 if (currentPhase === 'done') {

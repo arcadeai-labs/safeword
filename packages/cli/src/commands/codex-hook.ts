@@ -995,6 +995,7 @@ async function runUserPromptSubmit(projectDirectory: string): Promise<void> {
 
   const queuedContext = readProjectTextFile(projectDirectory, PROMPT_CONTEXT_PATH)?.trim();
   if (queuedContext) contexts.push(queuedContext);
+  if (contexts.length === 0) return;
 
   emitAdditionalContext({
     hookSpecificOutput: {

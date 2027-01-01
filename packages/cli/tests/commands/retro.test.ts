@@ -112,7 +112,12 @@ describe('safeword retro local CLI commands', () => {
 
     const ledgerPath = resolveRetrosPath(directory);
     const lockPath = `${ledgerPath}.lock`;
-    writeFileSync(lockPath, `${String(process.pid)}\n`, { mode: 0o600 });
+    mkdirSync(lockPath, { mode: 0o700 });
+    writeFileSync(
+      nodePath.join(lockPath, `owner-${String(process.pid)}-held`),
+      `${String(process.pid)}\n`,
+      { mode: 0o600 },
+    );
     try {
       const blocked = runCli(['retro', 'clear', '--json']);
       expect(blocked.status).toBe(1);
@@ -125,7 +130,7 @@ describe('safeword retro local CLI commands', () => {
       });
       expect(readRetroRecords(directory)).toHaveLength(1);
     } finally {
-      rmSync(lockPath, { force: true });
+      rmSync(lockPath, { recursive: true, force: true });
     }
   });
 

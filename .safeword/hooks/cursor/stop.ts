@@ -15,7 +15,7 @@ import { resolveRunIdentity } from '../lib/run-identity.ts';
 import { installCrashCapture } from '../lib/self-report.ts';
 import { changedFilesSinceHead, evaluateImplementStopTypecheck } from '../lib/typecheck-gate.ts';
 
-installCrashCapture('cursor-stop', undefined, 'cursor');
+const crashCapture = installCrashCapture('cursor-stop', undefined, 'cursor');
 
 interface CursorInput {
   workspace_roots?: string[];
@@ -65,6 +65,7 @@ if (!existsSync('.safeword')) {
   console.log('{}');
   process.exit(0);
 }
+crashCapture.setProject(process.cwd());
 
 if (input.status !== 'completed') {
   console.log('{}');

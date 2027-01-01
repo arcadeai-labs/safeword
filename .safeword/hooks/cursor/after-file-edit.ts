@@ -8,7 +8,7 @@ import { recordCursorEdit, stashCursorTranscript } from '../lib/cursor-state.ts'
 import { lintFile } from '../lib/lint.ts';
 import { installCrashCapture } from '../lib/self-report.ts';
 
-installCrashCapture('cursor-after-file-edit', undefined, 'cursor');
+const crashCapture = installCrashCapture('cursor-after-file-edit', undefined, 'cursor');
 
 interface CursorInput {
   workspace_roots?: string[];
@@ -44,6 +44,7 @@ if (workspace) {
 if (!existsSync('.safeword')) {
   process.exit(0);
 }
+crashCapture.setProject(process.cwd());
 
 // Set marker file for stop hook to know edits were made
 recordCursorEdit(input);
