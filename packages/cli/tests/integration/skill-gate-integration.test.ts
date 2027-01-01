@@ -60,11 +60,13 @@ describe('skill-invocation gate: end-to-end (147)', () => {
     writeFeatureTicketAtDone(projectDirectory, '902');
     writeSkillLog(projectDirectory, ['2026-05-15T00:00:00Z session-902 verify']);
 
-    const result = runDoneGate(projectDirectory, 'session-902');
-
-    expect(result.exitCode).toBe(0);
-    expect(result.reason).toContain('/audit');
-    expect(result.reason).not.toMatch(/Run \/verify/);
+    for (const stopHookActive of [false, true]) {
+      const result = runDoneGate(projectDirectory, 'session-902', undefined, { stopHookActive });
+      expect(result.exitCode).toBe(0);
+      expect(result.decision).toBe('block');
+      expect(result.reason).toContain('/audit');
+      expect(result.reason).not.toMatch(/Run \/verify/);
+    }
   });
 
   it('feature done passes (skill gate) when both /verify and /audit logged in this session', () => {
@@ -90,10 +92,12 @@ describe('skill-invocation gate: end-to-end (147)', () => {
       '2026-05-15T00:00:01Z some-other-session audit',
     ]);
 
-    const result = runDoneGate(projectDirectory, 'session-904');
-
-    expect(result.exitCode).toBe(0);
-    expect(result.reason).toContain('/verify');
-    expect(result.reason).toContain('/audit');
+    for (const stopHookActive of [false, true]) {
+      const result = runDoneGate(projectDirectory, 'session-904', undefined, { stopHookActive });
+      expect(result.exitCode).toBe(0);
+      expect(result.decision).toBe('block');
+      expect(result.reason).toContain('/verify');
+      expect(result.reason).toContain('/audit');
+    }
   });
 });

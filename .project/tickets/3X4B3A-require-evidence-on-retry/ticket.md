@@ -1,0 +1,39 @@
+---
+id: 3X4B3A
+slug: require-evidence-on-retry
+type: task
+phase: verify
+status: in_progress
+created: 2027-01-01T05:59:07.429Z
+last_modified: 2027-01-01T06:17:25.000Z
+scope:
+  - Enforce the existing session skill requirements on every Stop handled by stop-quality.ts.
+out_of_scope:
+  - Batching, state recovery, changing other hosts' requirements or adding ticket-specific skill attribution.
+done_when:
+  - Missing required skill records block the first attempt and every retry, even behind a passing ticket.
+  - Supplying the missing records lets the ticket finish if all other checks pass.
+  - Optional reminders and ordinary tasks keep their existing behavior.
+---
+
+# Keep verification requirements in force when agents retry
+
+**Goal:** Keep a closed feature pending until the required session evidence exists, including on automatic retries.
+
+**Why:** A second Stop can currently clear a feature after the first Stop reports missing verification or audit records.
+
+## Tests
+
+- Close a feature through the edit hook, alone and after a passing task. Check the Stop decision and saved pending IDs before and after recording the required skills.
+- Exercise missing audit, another session's records and a missing whole-ticket quality review on retries.
+- Keep the unfinished-scenario check effective with valid skill records. Verify ordinary tasks and generated hook delivery.
+
+## Work Log
+
+<!-- Progress history, not part of the accepted contract: record scope, Out of Scope, Done When, decisions, and inline task Tests above; log failed attempts and bug root causes below so retries do not loop. -->
+
+- 2027-01-01T05:59:07.429Z Started: Created ticket 3X4B3A
+- 2027-01-01T06:00:27.000Z Claude Opus approved intake in review `d53b4d51-a624-4d4d-9575-36f47933a790`. Keep the existing behavior when there is no session identity. Include a multi-scenario task that requires quality review and a task with no skill requirement.
+- 2027-01-01T06:17:25.000Z Before the fix, five of 38 tests failed because a retry did not block. Reproduced missing audit, foreign session, missing whole-ticket review and a feature closed alone or behind a passing task.
+- 2027-01-01T06:17:25.000Z Removed only the skill check's retry exemption. All 73 tests in seven suites passed. The unfinished-scenario fixture now records required skills with the installed helper. Parity and all five generated surfaces passed. Only the template digest and hook catalogue entry changed in generated data.
+- 2027-01-01T06:17:25.000Z Exercised the candidate Claude plugin offline. In both queue positions it rejected incomplete and foreign records, then cleared the ticket when the session had both records. Confirmed the no-session path still completes. Claude Opus approved all nine changed implementation files in review `ba4ad49c-ba5b-4fe4-9b70-9c921fbb573f`.

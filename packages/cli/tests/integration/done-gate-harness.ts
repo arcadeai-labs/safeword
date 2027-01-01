@@ -13,6 +13,18 @@ import nodePath from 'node:path';
 
 import { writeTestFile } from '../helpers.js';
 
+/** Use the installed helper so recovery exercises the same session lookup as the hook. */
+export function recordFeatureSkills(directory: string, sessionId: string): void {
+  for (const skill of ['verify', 'audit']) {
+    const result = spawnSync(
+      'bun',
+      ['.safeword/hooks/record-skill-invocation.ts', directory, skill, sessionId],
+      { cwd: directory, encoding: 'utf8' },
+    );
+    if (result.status !== 0) throw new Error(result.stderr || `Failed to record ${skill}`);
+  }
+}
+
 /**
  * A feature ticket at done-phase with verify.md + test-definitions.md present,
  * so only the skill-invocation gate is in play (other done-gate checks pass).

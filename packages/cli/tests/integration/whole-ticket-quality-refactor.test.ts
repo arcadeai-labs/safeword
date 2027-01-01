@@ -8,7 +8,7 @@
  *    a ticket with >=2 ANNOTATED loops needs /quality-review; single-loop and
  *    pure-legacy (unannotated) tickets do not.
  */
-import { execSync, spawnSync } from 'node:child_process';
+import { execSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
@@ -23,6 +23,7 @@ import {
   writeTestFile,
 } from '../helpers.js';
 import { prepareLegacyProject } from '../helpers/legacy-project.js';
+import { runDoneGate as runStop } from './done-gate-harness.js';
 
 const shared: { projectDirectory: string; ticketSeq: number } = {
   projectDirectory: '',
@@ -116,36 +117,8 @@ function twoReachableShas(): [string, string] {
   return [a, b];
 }
 
-function runDoneGate(sessionId: string): { exitCode: number; reason: string } {
-  const transcriptPath = nodePath.join(shared.projectDirectory, 'transcript.jsonl');
-  writeFileSync(
-    transcriptPath,
-    `${JSON.stringify({
-      type: 'assistant',
-      message: {
-        role: 'assistant',
-        content: [
-          { type: 'text', text: 'done' },
-          { type: 'tool_use', name: 'Edit' },
-        ],
-      },
-    })}\n`,
-  );
-  const result = spawnSync('bun', ['.safeword/hooks/stop-quality.ts'], {
-    input: JSON.stringify({
-      transcript_path: transcriptPath,
-      session_id: sessionId,
-    }),
-    cwd: shared.projectDirectory,
-    env: { ...process.env, CLAUDE_PROJECT_DIR: shared.projectDirectory },
-    encoding: 'utf8',
-  });
-  const exitCode = result.status ?? 0;
-  try {
-    return { exitCode, reason: JSON.parse(result.stdout.trim()).reason ?? '' };
-  } catch {
-    return { exitCode, reason: '' };
-  }
+function runDoneGate(sessionId: string, stopHookActive = false) {
+  return runStop(shared.projectDirectory, sessionId, undefined, { stopHookActive });
 }
 
 describe('whole-ticket quality-review + refactor gate (W610WW)', () => {
@@ -179,6 +152,9 @@ describe('whole-ticket quality-review + refactor gate (W610WW)', () => {
 
     expect(result.reason).toContain('/quality-review');
     expect(result.reason.toLowerCase()).toContain('missing');
+    const retry = runDoneGate('session-w2', true);
+    expect(retry.decision).toBe('block');
+    expect(retry.reason).toContain('/quality-review');
   });
 
   it('an annotated two-loop feature without a logged quality review is blocked for it', () => {

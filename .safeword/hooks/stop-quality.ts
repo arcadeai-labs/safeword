@@ -365,7 +365,7 @@ if (currentPhase === 'done') {
   }
 
   const requiredSkills = requiredSkillsForDone(isFeature, wholeTicketPass);
-  if (requiredSkills.length > 0 && !stopHookActive && skillSessionId) {
+  if (requiredSkills.length > 0 && skillSessionId) {
     const skillCheck = checkSkillInvocations({
       sessionId: skillSessionId,
       required: requiredSkills,

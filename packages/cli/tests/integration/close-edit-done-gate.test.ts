@@ -24,7 +24,7 @@ import {
   writeTestFile,
 } from '../helpers.js';
 import { prepareLegacyProject } from '../helpers/legacy-project.js';
-import { runDoneGate } from './done-gate-harness.js';
+import { recordFeatureSkills, runDoneGate, writeFeatureTicketAtDone } from './done-gate-harness.js';
 
 const fixture: { projectDirectory: string; setupCommit: string } = {
   projectDirectory: '',
@@ -246,6 +246,48 @@ describe('closing a ticket by edit owes the Stop done gate (#5546)', () => {
     );
     return ticketFile;
   }
+
+  it.each(['alone', 'after a task'])(
+    'keeps a closed feature pending on retries until its session records both skills (%s)',
+    order => {
+      const directory = fixture.projectDirectory;
+      const afterTask = order === 'after a task';
+      const session = afterTask ? 'queued-feature' : 'single-feature';
+      const id = '5612';
+      setTestExitCode(directory, 0);
+      if (afterTask) closeCommittedTicket('5611', session);
+      writeFeatureTicketAtDone(directory, id);
+      const file = nodePath.join(directory, '.project', 'tickets', id, 'ticket.md');
+      replaceInTicketThroughPostToolUse(
+        directory,
+        session,
+        file,
+        'status: in_progress',
+        'status: done',
+      );
+      const pending = () => {
+        const state = nodePath.join(directory, '.project', `quality-state-${session}.json`);
+        return (JSON.parse(readFileSync(state, 'utf8')) as { doneGateOwedTickets: string[] })
+          .doneGateOwedTickets;
+      };
+
+      const first = runDoneGate(directory, session);
+      expect(first.decision).toBe('block');
+      expect(pending()).toEqual([id]);
+      const retry = () => runDoneGate(directory, session, undefined, { stopHookActive: true });
+      const blocked = retry();
+      expect(blocked.decision).toBe('block');
+      expect(blocked.reason).toContain('/verify');
+      expect(blocked.reason).toContain('/audit');
+      expect(pending()).toEqual([id]);
+
+      recordFeatureSkills(directory, session);
+      const allowed = retry();
+      expect(allowed.exitCode).toBe(0);
+      expect(allowed.stdout.trim()).toBe('');
+      expect(pending()).toEqual([]);
+    },
+  );
 
   it('blocks the Stop after the close when tests fail', () => {
     const directory = fixture.projectDirectory;
