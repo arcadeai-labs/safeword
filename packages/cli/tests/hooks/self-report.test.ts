@@ -24,7 +24,7 @@ import { recordFailure } from '../../templates/hooks/lib/quality-state.js';
 import {
   buildRetroFrictionNudge,
   captureSkipOverride,
-  clearRetroRecords,
+  clearRetroLedger,
   detectAgent,
   MAX_RETRO_LEDGER_BYTES,
   readRetroConfig,
@@ -110,7 +110,7 @@ describe('unified local retro ledger (hooks/lib/self-report.ts)', () => {
       evidence: '1250 uncommitted lines',
     });
 
-    expect(clearRetroRecords(directory)).toBe(true);
+    expect(clearRetroLedger(directory)).toBe('cleared');
     expect(readRetroRecords(directory)).toEqual([]);
   });
 
@@ -347,7 +347,7 @@ for (let index = 0; index < 10; index += 1) {
       }),
     ).toBeUndefined();
     expect(readRetroRecords(symlinkProject)).toEqual([]);
-    expect(clearRetroRecords(symlinkProject)).toBe(false);
+    expect(clearRetroLedger(symlinkProject)).toBe('failed');
     expect(readFileSync(outsideVictim, 'utf8')).toBe('UNTOUCHED\n');
 
     const nativeStack = [

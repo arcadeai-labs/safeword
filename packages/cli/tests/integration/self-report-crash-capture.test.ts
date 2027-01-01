@@ -14,7 +14,7 @@ import nodePath from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { readReports } from '../../templates/hooks/lib/self-report.js';
+import { readRetroRecords } from '../../templates/hooks/lib/self-report.js';
 import { createTemporaryDirectory, removeTemporaryDirectory, TIMEOUT_QUICK } from '../helpers';
 
 const LIB = nodePath.resolve(import.meta.dirname, '../../templates/hooks/lib/self-report.ts');
@@ -50,7 +50,7 @@ describe('installCrashCapture (QYYC5Y)', () => {
     // Swallow-and-continue preserved: the host session is never broken.
     expect(result.status).toBe(0);
 
-    const records = readReports(directory);
+    const records = readRetroRecords(directory);
     expect(records).toHaveLength(1);
     expect(records[0]?.component).toBe('crashy-hook');
     expect(records[0]?.summary).toContain('TypeError');
@@ -79,7 +79,7 @@ describe('installCrashCapture (QYYC5Y)', () => {
     });
 
     expect(result.status).toBe(0);
-    const records = readReports(directory);
+    const records = readRetroRecords(directory);
     expect(records).toHaveLength(1);
     expect(records[0]?.agent).toBe('cursor');
     expect(records[0]?.component).toBe('cursor-after-file-edit');
@@ -109,7 +109,7 @@ describe('installCrashCapture (QYYC5Y)', () => {
     });
 
     expect(result.status).toBe(0);
-    const records = readReports(directory);
+    const records = readRetroRecords(directory);
     expect(records).toHaveLength(1);
     expect(records[0]?.agent).toBe('grok');
     expect(records[0]?.component).toBe('cursor-after-file-edit');
@@ -139,7 +139,7 @@ describe('installCrashCapture (QYYC5Y)', () => {
     });
 
     expect(result.status).toBe(0);
-    expect(readReports(worktree)).toHaveLength(1);
-    expect(readReports(launch)).toHaveLength(0);
+    expect(readRetroRecords(worktree)).toHaveLength(1);
+    expect(readRetroRecords(launch)).toHaveLength(0);
   });
 });

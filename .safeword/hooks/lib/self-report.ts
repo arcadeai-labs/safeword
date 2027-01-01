@@ -1445,8 +1445,6 @@ export function readRetroConfig(projectDirectory: string): RetroConfig {
   }
 }
 
-export const readSelfReportConfig = readRetroConfig;
-
 function canonicalPath(targetPath: string): string {
   try {
     return nodePath.resolve(process.cwd(), targetPath);
@@ -1731,8 +1729,6 @@ export function readRetroRecords(projectDirectory: string): RetroRecord[] {
   return readRetroRecordsFromPath(resolveRetrosPath(projectDirectory));
 }
 
-export const readReports = readRetroRecords;
-
 const LOCK_WAIT_BUFFER = new Int32Array(new SharedArrayBuffer(4));
 const LOCK_ACQUIRE_TIMEOUT_MS = 4000;
 const STALE_LOCK_CHECK_MS = 250;
@@ -1854,7 +1850,7 @@ function createStagedLockDirectory(
   }
 }
 
-function withRetroLedgerLock<T>(
+export function withExclusivePathLock<T>(
   filePath: string,
   createDirectory: boolean,
   action: () => T,
@@ -1898,8 +1894,6 @@ function withRetroLedgerLock<T>(
   }
 }
 
-export const withExclusivePathLock = withRetroLedgerLock;
-
 /**
  * Replace a full ledger with its folded rows plus the new event. The caller holds the
  * lock; the rename keeps unlocked readers on either the old or the new complete file.
@@ -1941,7 +1935,7 @@ function appendAndVerifyRetroEvent(filePath: string, event: RetroRecord): RetroR
   const payload = `${JSON.stringify(event)}\n`;
   if (Buffer.byteLength(payload, 'utf8') > MAX_RETRO_LEDGER_BYTES) return undefined;
 
-  return withRetroLedgerLock(filePath, true, () => {
+  return withExclusivePathLock(filePath, true, () => {
     if (!isSafeLedgerEntry(filePath)) return undefined;
     let descriptor: number | undefined;
     try {
@@ -2078,7 +2072,7 @@ export function clearRetroLedger(projectDirectory: string): ClearRetroOutcome {
   if (!directoryStats.isDirectory() || directoryStats.isSymbolicLink()) return 'failed';
 
   return (
-    withRetroLedgerLock<ClearRetroOutcome>(filePath, false, () => {
+    withExclusivePathLock<ClearRetroOutcome>(filePath, false, () => {
       const stats = lstatSync(filePath, { throwIfNoEntry: false });
       if (stats === undefined) return 'absent';
       if (!isSafeLedgerEntry(filePath)) return 'failed';
@@ -2090,10 +2084,6 @@ export function clearRetroLedger(projectDirectory: string): ClearRetroOutcome {
       }
     }) ?? 'failed'
   );
-}
-
-export function clearRetroRecords(projectDirectory: string): boolean {
-  return clearRetroLedger(projectDirectory) === 'cleared';
 }
 
 export function sanitizeInternalStack(stack: string | undefined): string | undefined {

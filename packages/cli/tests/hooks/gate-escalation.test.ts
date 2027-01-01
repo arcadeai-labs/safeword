@@ -34,7 +34,7 @@ import {
 } from '../../templates/hooks/lib/quality-state.js';
 import { resolveRunIdentity } from '../../templates/hooks/lib/run-identity.js';
 import {
-  readReports,
+  readRetroRecords,
   recordRetroEntry,
   resolveRetrosPath,
 } from '../../templates/hooks/lib/self-report.js';
@@ -67,10 +67,10 @@ describe('gate-bounce local retro capture (recordFailure)', () => {
 
   it('captures a rough-edge on the 2nd block in the same session and bounds 3x+ in that session to one episode', () => {
     recordFailure(projectDirectory, 's1', 'loc');
-    expect(readReports(projectDirectory)).toHaveLength(0);
+    expect(readRetroRecords(projectDirectory)).toHaveLength(0);
 
     recordFailure(projectDirectory, 's1', 'loc');
-    const afterSecondBounce = readReports(projectDirectory);
+    const afterSecondBounce = readRetroRecords(projectDirectory);
     expect(afterSecondBounce).toHaveLength(1);
     expect(afterSecondBounce[0]).toMatchObject({
       source: 'auto',
@@ -82,13 +82,13 @@ describe('gate-bounce local retro capture (recordFailure)', () => {
 
     // Additional bounces of the same pattern in s1 do not spam extra occurrences.
     recordFailure(projectDirectory, 's1', 'loc');
-    expect(readReports(projectDirectory)[0]?.occurrences).toBe(1);
+    expect(readRetroRecords(projectDirectory)[0]?.occurrences).toBe(1);
 
     // A second session also bouncing 2x+ increments occurrences to 2.
     recordFailure(projectDirectory, 's2', 'loc');
-    expect(readReports(projectDirectory)[0]?.occurrences).toBe(1);
+    expect(readRetroRecords(projectDirectory)[0]?.occurrences).toBe(1);
     recordFailure(projectDirectory, 's2', 'loc');
-    expect(readReports(projectDirectory)[0]?.occurrences).toBe(2);
+    expect(readRetroRecords(projectDirectory)[0]?.occurrences).toBe(2);
   });
 
   it('does not emit an in-session gate-bounce retro record for single blocks across separate sessions', () => {
@@ -96,7 +96,7 @@ describe('gate-bounce local retro capture (recordFailure)', () => {
       recordFailure(projectDirectory, `separate-${i}`, 'loc');
     }
 
-    expect(readReports(projectDirectory)).toHaveLength(0);
+    expect(readRetroRecords(projectDirectory)).toHaveLength(0);
     expect(readCounters(projectDirectory).loc?.count).toBe(ESCALATION_THRESHOLD + 1);
   });
 
@@ -129,7 +129,7 @@ describe('gate-bounce local retro capture (recordFailure)', () => {
 
     // Two simultaneous blocks in s-pair must capture exactly 1 rough-edge and 1 counter increment.
     await Promise.all([runConcurrentFailure('s-pair'), runConcurrentFailure('s-pair')]);
-    expect(readReports(projectDirectory)).toMatchObject([
+    expect(readRetroRecords(projectDirectory)).toMatchObject([
       {
         type: 'rough-edge',
         component: 'quality-gate',
@@ -145,14 +145,14 @@ describe('gate-bounce local retro capture (recordFailure)', () => {
 
     // Eight simultaneous blocks in s-burst must still emit only 1 episode and 1 counter increment.
     await Promise.all(Array.from({ length: 8 }, () => runConcurrentFailure('s-burst')));
-    expect(readReports(projectDirectory)[0]?.occurrences).toBe(2);
+    expect(readRetroRecords(projectDirectory)[0]?.occurrences).toBe(2);
     expect(readCounters(projectDirectory).loc?.count).toBe(2);
 
     // Six simultaneous single blocks across distinct sessions increment counters without escalating.
     await Promise.all(
       Array.from({ length: 6 }, (_, index) => runConcurrentFailure(`s-distinct-${String(index)}`)),
     );
-    expect(readReports(projectDirectory)[0]?.occurrences).toBe(2);
+    expect(readRetroRecords(projectDirectory)[0]?.occurrences).toBe(2);
     expect(readCounters(projectDirectory).loc?.count).toBe(8);
   });
 
@@ -216,7 +216,7 @@ describe('gate-bounce local retro capture (recordFailure)', () => {
     });
     expect(prosePost.status).toBe(0);
     expect(existsSync(rawPath)).toBe(false);
-    expect(readReports(projectDirectory)).toHaveLength(0);
+    expect(readRetroRecords(projectDirectory)).toHaveLength(0);
 
     // 2. UserPromptSubmit (`prompt-questions.ts`) also updates claude-sid1 without shadowing or dropping failure state.
     const promptRun = spawnSync('bun', [PROMPT_QUESTIONS_HOOK], {
@@ -249,7 +249,7 @@ describe('gate-bounce local retro capture (recordFailure)', () => {
       encoding: 'utf8',
     });
     expect(skipPost.status).toBe(0);
-    expect(readReports(projectDirectory)).toMatchObject([
+    expect(readRetroRecords(projectDirectory)).toMatchObject([
       {
         source: 'auto',
         type: 'rough-edge',
@@ -411,12 +411,12 @@ describe('gate-bounce local retro capture (recordFailure)', () => {
     const firstAttempt = runPreTool();
     expect(firstAttempt.status).toBe(0);
     expect(firstAttempt.stdout).toContain('"permissionDecision":"deny"');
-    expect(readReports(projectDirectory)).toHaveLength(0);
+    expect(readRetroRecords(projectDirectory)).toHaveLength(0);
 
     const secondAttempt = runPreTool();
     expect(secondAttempt.status).toBe(0);
     expect(secondAttempt.stdout).toContain('"permissionDecision":"deny"');
-    expect(readReports(projectDirectory)).toMatchObject([
+    expect(readRetroRecords(projectDirectory)).toMatchObject([
       {
         source: 'auto',
         type: 'rough-edge',
@@ -532,7 +532,7 @@ describe('gate-bounce local retro capture (recordFailure)', () => {
       incrementedPatterns: ['intake-code-freeze'],
       recentFailures: [expect.objectContaining({ pattern: 'intake-code-freeze' })],
     });
-    expect(readReports(projectDirectory)).toHaveLength(0);
+    expect(readRetroRecords(projectDirectory)).toHaveLength(0);
 
     const secondShellWrite = spawnSync('bun', [PRE_TOOL_HOOK], {
       cwd: projectDirectory,
@@ -547,7 +547,7 @@ describe('gate-bounce local retro capture (recordFailure)', () => {
     });
     expect(secondShellWrite.status).toBe(0);
     expect(secondShellWrite.stdout).toContain('"permissionDecision":"deny"');
-    expect(readReports(projectDirectory)).toMatchObject([
+    expect(readRetroRecords(projectDirectory)).toMatchObject([
       {
         source: 'auto',
         type: 'rough-edge',
@@ -650,7 +650,7 @@ describe('gate-bounce local retro capture (recordFailure)', () => {
     expect(secondDifferentBlock.stdout).toContain(
       'Features require dimensions.md before test-definitions.md',
     );
-    expect(readReports(projectDirectory)).toHaveLength(0);
+    expect(readRetroRecords(projectDirectory)).toHaveLength(0);
 
     // Repeating that second gate block in the same session DOES record a 2x+ bounce.
     const repeatSameBlock = spawnSync('bun', [PRE_TOOL_HOOK], {
@@ -665,7 +665,7 @@ describe('gate-bounce local retro capture (recordFailure)', () => {
       encoding: 'utf8',
     });
     expect(repeatSameBlock.status).toBe(0);
-    expect(readReports(projectDirectory)).toMatchObject([
+    expect(readRetroRecords(projectDirectory)).toMatchObject([
       {
         source: 'auto',
         type: 'rough-edge',
