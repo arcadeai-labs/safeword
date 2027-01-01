@@ -22,7 +22,9 @@ export function mergedManifest(left: Manifest, right: Manifest, digest: string) 
 
 interface Report {
   success: boolean;
-  testResults: { assertionResults: { title: string; status: string }[] }[];
+  testResults: {
+    assertionResults: { title: string; status: string; meta?: { fixture?: string } }[];
+  }[];
 }
 
 export function verifyReport(report: Report, fixtures: Manifest['fixtures']) {
@@ -31,7 +33,7 @@ export function verifyReport(report: Report, fixtures: Manifest['fixtures']) {
     if (assertion.status !== 'passed') throw new Error(`${assertion.status}: ${assertion.title}`);
   }
   for (const name of Object.keys(fixtures)) {
-    if (assertions.every(test => !test.title.endsWith(`preserves ${name} byte-for-byte`))) {
+    if (assertions.every(test => test.meta?.fixture !== name)) {
       throw new Error(`Missing lifecycle verification for ${name}.json`);
     }
   }

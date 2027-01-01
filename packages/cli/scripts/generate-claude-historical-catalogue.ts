@@ -13,7 +13,8 @@ import { generatePlanningContracts } from './generate-planning-contracts.js';
 import { generateTestingCore } from './generate-testing-core.js';
 
 // Merge recovery may only write the catalogue itself.
-const checkInputs = process.argv.includes('--check') || process.argv.includes('--merge');
+const merge = process.argv.includes('--merge');
+const checkInputs = process.argv.includes('--check') || merge;
 generateTestingCore(checkInputs);
 generatePlanningContracts(checkInputs);
 
@@ -279,12 +280,17 @@ async function main(): Promise<void> {
     if (committed !== content) {
       throw new Error(catalogueDriftMessage(committed, { current, releases }));
     }
-    console.log(
-      `Claude historical catalogue covers ${String(Object.keys(releases).length)} releases.`,
-    );
+    reportVerifiedCatalogue(content, Object.keys(releases).length);
     return;
   }
   writeFileSync(outputPath, content);
+}
+
+function reportVerifiedCatalogue(content: string, count: number): void {
+  // Merge recovery verifies the checked bytes independently of the human summary.
+  console.log(
+    merge ? sha256(content) : `Claude historical catalogue covers ${String(count)} releases.`,
+  );
 }
 
 await main();

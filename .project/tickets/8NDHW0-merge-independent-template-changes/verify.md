@@ -36,3 +36,16 @@ to 1 in the calling shell. Both checksums matched. Changed and deleted fixture
 files and a handwritten conflict each stopped recovery with the path named.
 A forced lock timeout restored the original files. The regression suite also
 checks missing assertions, skipped verification and conflicting expectations.
+
+## Draft review follow-up
+
+Replayed all four merges with the updated generator and lifecycle test in
+the pinned worktrees. Repeated recovery before staging for one direction
+of each pair. All six runs passed 14 tests apiece and reproduced the
+checksums above. The #119 pair needed its merged lockfile installed for
+the CLI build to resolve semver.
+
+The regression suite covers untracked and unstaged templates, edits to
+a cleanly merged catalogue, unrelated local work and invocation outside a
+merge. Verification uses the checked catalogue digest and per-case Vitest
+metadata. Changing a test title no longer invalidates the evidence.

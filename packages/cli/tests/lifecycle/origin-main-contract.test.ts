@@ -357,7 +357,8 @@ describe('origin/main integration contracts', () => {
     ).toBe(false);
   });
 
-  it.each(CONTRACT_CASES)('SWM1.R3.S04 preserves %s byte-for-byte', contractCase => {
+  it.for(CONTRACT_CASES)('SWM1.R3.S04 preserves %s byte-for-byte', (contractCase, { task }) => {
+    Object.assign(task.meta, { fixture: contractCase });
     const fixturePath = nodePath.join(FIXTURE_ROOT, `${contractCase}.json`);
     const expected = readFileSync(fixturePath, 'utf8');
     const manifest = JSON.parse(

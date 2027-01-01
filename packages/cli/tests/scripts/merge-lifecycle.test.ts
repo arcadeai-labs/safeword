@@ -30,7 +30,7 @@ it.each(disagreements)('rejects missing or different expectations %j', fixtures 
   );
 });
 
-const passed = { title: 'SWM1.R3.S04 preserves install byte-for-byte', status: 'passed' };
+const passed = { title: 'renamed test', meta: { fixture: 'install' }, status: 'passed' };
 it('requires a passing assertion for every fixture and no skipped checks', () => {
   const report = (assertionResults: (typeof passed)[]) => ({
     success: true,
@@ -44,7 +44,7 @@ it('requires a passing assertion for every fixture and no skipped checks', () =>
   }).toThrow('install.json');
   for (const status of ['pending', 'failed']) {
     expect(() => {
-      verifyReport(report([passed, { title: 'other', status }]), manifest.fixtures);
+      verifyReport(report([passed, { ...passed, title: 'other', status }]), manifest.fixtures);
     }).toThrow('other');
   }
 });
@@ -69,7 +69,7 @@ it('leaves Git conflicts intact when source, expectations or catalogue verificat
   function commit(side: string) {
     write(source, side);
     write(file, JSON.stringify({ ...manifest, templatesSha256: side }));
-    write(catalogue, `${side}\n  releases: {}\n`);
+    write(catalogue, 'current\n  releases: {}\n');
     git('add', '.');
     git(
       '-c',
@@ -89,8 +89,9 @@ it('leaves Git conflicts intact when source, expectations or catalogue verificat
   commit('right');
   expect(() => git('merge', '--no-commit', left)).toThrow();
   const read = (name: string) => readFileSync(path.join(cwd, name), 'utf8');
-  const before = [read(file), read(catalogue)];
+
   function refuse(reason: string) {
+    const before = [read(file), read(catalogue)];
     const result = spawnSync(
       'bun',
       [path.resolve(import.meta.dirname, '../../scripts/recover-template-merge.ts')],
@@ -107,5 +108,26 @@ it('leaves Git conflicts intact when source, expectations or catalogue verificat
   write(path.join(fixtures, 'install.json'), 'changed');
   refuse('install.json');
   write(path.join(fixtures, 'install.json'), 'expected');
-  refuse('Check skipped:');
+  write('packages/cli/templates/local-only.md', 'extra');
+  refuse('local-only.md');
+  rmSync(path.join(cwd, 'packages/cli/templates/local-only.md'));
+  write(source, 'unstaged');
+  refuse(source);
+  write(source, 'resolved');
+  const original = read(catalogue);
+  write(catalogue, 'local change');
+  refuse('local edits');
+  write(catalogue, original);
+  write('unrelated.md', 'keep me');
+  refuse('Catalogue check');
+  expect(read('unrelated.md')).toBe('keep me');
+  git('merge', '--abort');
+  const result = spawnSync(
+    'bun',
+    [path.resolve(import.meta.dirname, '../../scripts/recover-template-merge.ts')],
+    { cwd, encoding: 'utf8' },
+  );
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain('git merge');
+  expect(result.stderr).not.toContain('MERGE_HEAD');
 });

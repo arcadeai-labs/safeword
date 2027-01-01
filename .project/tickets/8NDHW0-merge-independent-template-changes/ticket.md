@@ -5,7 +5,7 @@ type: task
 phase: verify
 status: in_progress
 created: 2027-01-01T21:12:37.430Z
-last_modified: 2027-01-01T21:40:00Z
+last_modified: 2027-01-01T22:11:00Z
 external_issue: https://github.com/arcadeai-labs/safeword/issues/153
 scope:
   - Check whether the existing v3 generated-file workflow can recover a conflicted manifest and catalogue. Document and test the smallest safe recovery path.
@@ -45,6 +45,15 @@ First try the supported `fix:generated-surfaces` workflow from a conflicted chec
 - [x] A changed or missing fixture result, conflicting expectations or handwritten conflict leaves the decision to the maintainer and identifies the affected paths.
 - [x] A failed or skipped verification never counts as a successful resolution.
 
+## Follow-up plan after the draft review
+
+1. Reject untracked and unstaged template inputs that would change the digest. Allow unrelated local work.
+2. Preserve local catalogue edits. Accept original merge output and already regenerated content so repeating recovery stays safe.
+3. Verify the catalogue and each lifecycle case independently of human-readable messages and test titles.
+4. Explain missing merge state and failed checks succinctly. Keep staging manual and avoid adding an alias, hooks or configuration.
+
+Prove both observed failures with disposable Git merges, then check repeat recovery, skipped checks, the lifecycle contract and CI.
+
 ## Work Log
 
 <!-- Progress history, not part of the accepted contract: record scope, Out of Scope, Done When, decisions, and inline task Tests above; log failed attempts and bug root causes below so retries do not loop. -->
@@ -52,3 +61,4 @@ First try the supported `fix:generated-surfaces` workflow from a conflicted chec
 - 2027-01-01T21:12:37.430Z Created the task based on the ten-pair experiment.
 - 2027-01-01T21:13:59Z Reproduced both examples with pinned commits and verified the published [GitHub issue](https://github.com/arcadeai-labs/safeword/issues/153). Implementation remains open.
 - 2027-01-01T21:40:00Z The normal fixer failed to import the conflicted catalogue. Its manifest-only path requests fixture updates before verification. Added a recovery command with read-only expectations and verified both examples in both directions. Issue #143 remained open.
+- 2027-01-01T22:10:00Z Addressed the draft review. An untracked template made verified output stale on a clean checkout, and regeneration discarded local catalogue edits. Recovery now checks template inputs and compares the catalogue with Git's original merge snapshot. Generating only in a temporary directory failed because the planning generator imports the conflicted catalogue via the schema. Recovery seeds the original path only when untouched.
