@@ -397,7 +397,8 @@ verification, human approval and merge authority remain separate. Codex Cloud
 and OpenCode Desktop guidance remains advisory.
 
 Cursor- and Antigravity-authored planning work tries Codex and then Claude as
-external reviewers; neither host has a built-in headless reviewer route. If those
+external reviewers; Cursor itself has no headless reviewer route (nor does
+Antigravity). If those
 routes fail, the host can review the same sealed packet and record a
 reduced-independence receipt. A current receipt is still required at the phase
 gate. The retired `require` policy is read as `prefer`.

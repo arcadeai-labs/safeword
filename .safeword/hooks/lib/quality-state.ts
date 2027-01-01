@@ -284,6 +284,11 @@ function readableStateFilePaths(
     }
     return [primary];
   }
+  const runtime = process.env.SAFEWORD_AGENT_RUNTIME;
+  if (runtime === undefined || runtime === '' || runtime === 'claude') {
+    const claudeScoped = sessionStatePathForKey(projectDirectory, `claude-${sessionId}`);
+    if (claudeScoped !== primary) return [primary, claudeScoped];
+  }
   return [primary];
 }
 

@@ -1363,10 +1363,7 @@ esac
       prompt: 'fix the typo in README',
     });
     expect(second.status, second.stderr).toBe(0);
-    const secondOutput = JSON.parse(second.stdout) as {
-      hookSpecificOutput?: { additionalContext?: unknown };
-    };
-    expect(String(secondOutput.hookSpecificOutput?.additionalContext)).toBe('');
+    expect(second.stdout).toBe('');
   });
 
   it('propagates an exit-code denial from the packaged PreToolUse adapter', () => {

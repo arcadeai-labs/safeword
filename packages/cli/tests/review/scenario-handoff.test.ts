@@ -1355,6 +1355,7 @@ it('defers a launch-checkout reminder while Claude presents approval in a linked
         ...process.env,
         CLAUDE_PROJECT_DIR: launch,
         SAFEWORD_PLUGIN_CLI: join(hooks, '../cli.js'),
+        TMPDIR: sandbox,
       },
       input: JSON.stringify({ ...fields, cwd: active, session_id: 'first' }),
       encoding: 'utf8',
@@ -1408,49 +1409,44 @@ it('presents and accepts linked-worktree scenario approval via the recorded sess
 
   const sessionId = 'first';
   const { recordSessionProject } = await import('../../templates/hooks/lib/project-directory.js');
-  recordSessionProject(sessionId, active);
-  try {
-    const hooks = nodePath.join(candidatePlugin, 'runtime/hooks');
-    function hook(script: string, fields: Record<string, unknown>, hookCwd = launch): string {
-      return execFileSync('bun', [join(hooks, script)], {
-        cwd: launch,
-        env: {
-          ...process.env,
-          CLAUDE_PROJECT_DIR: launch,
-          SAFEWORD_PLUGIN_CLI: join(hooks, '../cli.js'),
-        },
-        input: JSON.stringify({ ...fields, cwd: hookCwd, session_id: sessionId }),
-        encoding: 'utf8',
-      }).trim();
-    }
-    const status = (hookCwd = active) =>
-      JSON.parse(
-        hook(
-          'scenario-handoff.ts',
-          {
-            hook_event_name: 'PostToolUse',
-            tool_input: { command: `safeword review status ${specialist}` },
-          },
-          hookCwd,
-        ),
-      ).hookSpecificOutput.additionalContext as string;
-    const prepared = status(active);
-    const brief = prepared.split('End with this exact block:\n\n', 2)[1] ?? '';
-    expect(brief).toContain('Approve these scenarios and start planning?');
-    // Stop and UserPromptSubmit arrive with cwd still pointing at launch checkout.
-    expect(
-      hook('stop-quality.ts', { hook_event_name: 'Stop', last_assistant_message: brief }, launch),
-    ).toBe('');
-    expect(status(active)).toContain('already presented');
-    expect(
-      hook('scenario-handoff.ts', { hook_event_name: 'UserPromptSubmit', prompt: 'yes' }, launch),
-    ).toContain('already accepted');
-    expect(readFileSync(join(active, ticket), 'utf8').match(/Human decision:/g)).toHaveLength(1);
-  } finally {
-    rmSync(join(tmpdir(), `safeword-session-project-${sessionId.replaceAll(/[^\w.-]/g, '_')}`), {
-      force: true,
-    });
+  recordSessionProject(sessionId, active, sandbox);
+  const hooks = nodePath.join(candidatePlugin, 'runtime/hooks');
+  function hook(script: string, fields: Record<string, unknown>, hookCwd = launch): string {
+    return execFileSync('bun', [join(hooks, script)], {
+      cwd: launch,
+      env: {
+        ...process.env,
+        CLAUDE_PROJECT_DIR: launch,
+        SAFEWORD_PLUGIN_CLI: join(hooks, '../cli.js'),
+        TMPDIR: sandbox,
+      },
+      input: JSON.stringify({ ...fields, cwd: hookCwd, session_id: sessionId }),
+      encoding: 'utf8',
+    }).trim();
   }
+  const status = (hookCwd = active) =>
+    JSON.parse(
+      hook(
+        'scenario-handoff.ts',
+        {
+          hook_event_name: 'PostToolUse',
+          tool_input: { command: `safeword review status ${specialist}` },
+        },
+        hookCwd,
+      ),
+    ).hookSpecificOutput.additionalContext as string;
+  const prepared = status(active);
+  const brief = prepared.split('End with this exact block:\n\n', 2)[1] ?? '';
+  expect(brief).toContain('Approve these scenarios and start planning?');
+  // Stop and UserPromptSubmit arrive with cwd still pointing at launch checkout.
+  expect(
+    hook('stop-quality.ts', { hook_event_name: 'Stop', last_assistant_message: brief }, launch),
+  ).toBe('');
+  expect(status(active)).toContain('already presented');
+  expect(
+    hook('scenario-handoff.ts', { hook_event_name: 'UserPromptSubmit', prompt: 'yes' }, launch),
+  ).toContain('already accepted');
+  expect(readFileSync(join(active, ticket), 'utf8').match(/Human decision:/g)).toHaveLength(1);
 });
 
 it('admits planning only from the newest finished scenario review', async () => {
