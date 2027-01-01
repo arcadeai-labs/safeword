@@ -16,6 +16,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 import { resolveNamespaceRoot } from './namespace-root.js';
 import { safewordCli } from './safeword-cli.js';
@@ -24,6 +25,7 @@ import { projectEnvironment } from './project-directory.js';
 type TestCommand = {
   /** Label for output/diagnostics (the runner or script name). */
   script: string;
+  dependencyKey?: string;
   /** Concrete shell command to execute. */
   command: string;
   /** Directory to run the command in (the resolved entry's cwd). */
@@ -50,10 +52,14 @@ interface TestPlanEnvelope {
   schema_version: 1;
   data?: {
     plan?: PlanEntry[];
+    bddPlan?: PlanEntry[];
+    dependencies?: { key?: string; error?: string };
   };
 }
 
-type TestPlanResolution = { ok: true; commands: TestCommand[] } | { ok: false; reason: string };
+type TestPlanResolution =
+  | { ok: true; commands: TestCommand[]; includesBdd?: boolean }
+  | { ok: false; reason: string; dependenciesInvalid?: boolean };
 
 export interface TestResult {
   /** Whether tests passed (exit code 0). */
@@ -64,6 +70,7 @@ export interface TestResult {
   skipped: boolean;
   /** true when the canonical test-plan command failed or returned invalid output. */
   resolutionFailed?: boolean;
+  dependenciesInvalid?: boolean;
   /**
    * true when a command failed because its binary was not found (exit 127 /
    * "command not found") — an environment problem (uninstalled toolchain), not a
@@ -156,7 +163,7 @@ function pinnedToolchainEnvironment(projectDirectory: string): ToolchainEnvironm
   const environment = process.env;
   const notApplied = (detail: string): ToolchainEnvironment => ({
     environment,
-    note: `Pinned toolchain not applied; tests ran with the inherited PATH. ${detail}`,
+    note: `Pinned toolchain not applied. Using the inherited PATH. ${detail}`,
   });
   const configList = runMise(projectDirectory, ['config', 'ls', '--json']);
   // No mise installed: nothing can honor a pin, and the PATH stays as it was.
@@ -223,7 +230,11 @@ function resolvePlanCommands(
     {
       encoding: 'utf8',
       timeout: TEST_TIMEOUT_MS,
-      env: { ...projectEnvironment(cwd, environment), SAFEWORD_NO_UPDATE_CHECK: '1' },
+      env: {
+        ...projectEnvironment(cwd, environment),
+        SAFEWORD_NO_UPDATE_CHECK: '1',
+        SAFEWORD_CHECK_TEST_DEPENDENCIES: '1',
+      },
     },
   );
   if (result.error || !result.stdout) {
@@ -235,7 +246,12 @@ function resolvePlanCommands(
     if (envelope.schema_version !== 1 || !Array.isArray(envelope.data?.plan)) {
       return { ok: false, reason: 'Test plan could not be resolved: invalid response.' };
     }
-    const invalidEntry = envelope.data.plan.find(
+    const { plan, bddPlan, dependencies: evidence } = envelope.data;
+    if (bddPlan !== undefined && !Array.isArray(bddPlan)) {
+      return { ok: false, reason: 'Test plan could not be resolved: invalid acceptance plan.' };
+    }
+    const entries = [...plan, ...(bddPlan ?? [])];
+    const invalidEntry = entries.find(
       entry =>
         typeof entry.command !== 'string' ||
         entry.command.trim().length === 0 ||
@@ -250,7 +266,7 @@ function resolvePlanCommands(
     if (invalidEntry) {
       return { ok: false, reason: 'Test plan could not be resolved: invalid plan entry.' };
     }
-    const unavailableWithoutReason = envelope.data.plan.find(
+    const unavailableWithoutReason = entries.find(
       entry => !entry.available && !entry.unavailableReason,
     );
     if (unavailableWithoutReason) {
@@ -262,20 +278,37 @@ function resolvePlanCommands(
     // The resolver exits nonzero to flag unavailable runners; any other failed run
     // (an error exit, or a signal) must not pass as a valid plan.
     const failedRun = result.signal !== null || result.status !== 0;
-    if (failedRun && envelope.data.plan.every(entry => entry.available)) {
+    if (failedRun && entries.every(entry => entry.available)) {
       const detail =
         result.signal === null ? `exited ${result.status}` : `killed by ${result.signal}`;
       return { ok: false, reason: `Test plan could not be resolved: ${detail}.` };
     }
+    const needsEvidence = entries.some(
+      entry =>
+        entry.language === 'javascript' &&
+        entry.available &&
+        ['npm', 'pnpm', 'yarn', 'bun'].includes(entry.runner),
+    );
+    if (needsEvidence && (evidence?.error || typeof evidence?.key !== 'string' || !evidence.key)) {
+      return {
+        ok: false,
+        dependenciesInvalid: true,
+        reason:
+          evidence?.error ||
+          'Cannot verify test dependencies. Update the Safeword CLI and retry after a clean install.',
+      };
+    }
     return {
       ok: true,
-      commands: envelope.data.plan.map(entry => ({
+      includesBdd: bddPlan !== undefined,
+      commands: entries.map((entry, index) => ({
         script: entry.runner,
+        dependencyKey: entry.language === 'javascript' ? evidence?.key : undefined,
         command: entry.command,
         cwd: entry.cwd,
         available: entry.available,
         unavailableReason: entry.unavailableReason,
-        kind,
+        kind: index < plan.length ? kind : 'bdd',
       })),
     };
   } catch (error) {
@@ -287,7 +320,8 @@ function resolvePlanCommands(
 /** Resolved unit/native and acceptance suites, both owned by test-plan. */
 function getTestCommands(cwd: string, environment: NodeJS.ProcessEnv): TestPlanResolution {
   const tests = resolvePlanCommands(cwd, 'test', environment);
-  if (!tests.ok) return tests;
+  if (!tests.ok || tests.includesBdd) return tests;
+  // Older resolvers return a single lane per request.
   const acceptance = resolvePlanCommands(cwd, 'bdd', environment);
   if (!acceptance.ok) return acceptance;
   return { ok: true, commands: [...tests.commands, ...acceptance.commands] };
@@ -449,12 +483,7 @@ function ignoredTrackedPathspecs(cwd: string, pathspec: string[]): string[] | un
  * simply means "always run".
  */
 function passFingerprint(cwd: string, commands: TestCommand[]): PassFingerprint | undefined {
-  const recordPath = gitOutput(cwd, [
-    'rev-parse',
-    '--path-format=absolute',
-    '--git-path',
-    PASS_RECORD_NAME,
-  ]);
+  const recordPath = passRecordPath(cwd);
   if (recordPath === undefined) return undefined;
 
   // `:/` is the whole repository from any subdirectory; the exclusion is relative to cwd and
@@ -473,7 +502,12 @@ function passFingerprint(cwd: string, commands: TestCommand[]): PassFingerprint 
 
   const contents = workingTreeDigest(cwd, pathspec, forced);
   if (contents === undefined) return undefined;
-  const planned = commands.map(({ command, cwd: directory, kind }) => [command, directory, kind]);
+  const planned = commands.map(({ command, cwd: directory, kind, dependencyKey }) => [
+    command,
+    directory,
+    kind,
+    dependencyKey,
+  ]);
   const key = createHash('sha256').update(JSON.stringify({ contents, planned })).digest('hex');
   return { recordPath, key };
 }
@@ -577,6 +611,30 @@ function recordPass(fingerprint: PassFingerprint): void {
   }
 }
 
+function passRecordPath(cwd: string): string | undefined {
+  return gitOutput(cwd, ['rev-parse', '--path-format=absolute', '--git-path', PASS_RECORD_NAME]);
+}
+
+function invalidatePass(cwd: string): void {
+  const file = passRecordPath(cwd);
+  if (!file) return;
+  try {
+    rmSync(file, { force: true });
+  } catch (error) {
+    console.error(`[test-runner] could not remove the stale pass: ${String(error)}`);
+  }
+}
+
+function invalidDependencies(cwd: string, output: string, note: string | undefined): TestResult {
+  invalidatePass(cwd);
+  return {
+    passed: false,
+    skipped: false,
+    dependenciesInvalid: true,
+    output: withToolchainNote(note, output),
+  };
+}
+
 /**
  * Run the project's test suite and return the result.
  *
@@ -589,6 +647,8 @@ export function runTests(cwd: string): TestResult {
   const toolchain = pinnedToolchainEnvironment(cwd);
   const resolution = getTestCommands(cwd, toolchain.environment);
   if (!resolution.ok) {
+    if (resolution.dependenciesInvalid)
+      return invalidDependencies(cwd, resolution.reason, toolchain.note);
     return {
       passed: false,
       output: withToolchainNote(toolchain.note, truncateOutput(resolution.reason)),
@@ -602,9 +662,9 @@ export function runTests(cwd: string): TestResult {
   }
 
   // A missing runner must fail closed below, so an earlier pass never stands in for it.
-  const fingerprint = commands.every(command => command.available)
-    ? passFingerprint(cwd, commands)
-    : undefined;
+  const allAvailable = commands.every(command => command.available);
+  if (!allAvailable) invalidatePass(cwd);
+  const fingerprint = allAvailable ? passFingerprint(cwd, commands) : undefined;
   const earlierPass = fingerprint === undefined ? undefined : recordedPass(fingerprint);
   if (earlierPass !== undefined) {
     return {
@@ -638,6 +698,19 @@ export function runTests(cwd: string): TestResult {
     omittedDiagnostics.length === 0
       ? truncatedOutput
       : truncateOutput(`${truncatedOutput}\n\n${omittedDiagnostics.join('\n')}`);
+
+  // A successful script can change ignored packages. Recheck before accepting its result.
+  if (passed && commands.some(command => command.dependencyKey)) {
+    const after = getTestCommands(cwd, toolchain.environment);
+    if (!after.ok) return invalidDependencies(cwd, after.reason, toolchain.note);
+    if (!isDeepStrictEqual(after.commands, commands)) {
+      return invalidDependencies(
+        cwd,
+        'Test commands or dependencies changed during the run. Check the installation and retry.',
+        toolchain.note,
+      );
+    }
+  } else if (toolchainMissing) invalidatePass(cwd);
 
   // Record only when the suite left the tree as it found it: a run that rewrote source
   // validated different code than the fingerprint names.

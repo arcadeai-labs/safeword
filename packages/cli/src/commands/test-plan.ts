@@ -6,7 +6,8 @@
 
 import nodePath from 'node:path';
 
-import { type CliResult, createResult } from '../cli-protocol/result.js';
+import { type CliResult, createResult, type Finding } from '../cli-protocol/result.js';
+import { checkTestDependencies } from '../test-plan/dependencies.js';
 import { PLAN_LANE_NAMES, renderShellPlan, unavailablePlanMessage } from '../test-plan/render.js';
 import { type PlanKind, resolveTestPlan } from '../test-plan/resolve.js';
 
@@ -38,6 +39,45 @@ function rawTestPlanPresentation(
 ): CliResult['presentation'] {
   if (format === 'sh') return { kind: 'raw', body: renderShellPlan(plan, kind) };
   return undefined;
+}
+
+function resolveLanes(root: string, kind: PlanKind) {
+  const check = process.env.SAFEWORD_CHECK_TEST_DEPENDENCIES === '1';
+  const delegated: string[] = [];
+  const findings: Finding[] = [];
+  function lane(laneKind: PlanKind) {
+    return resolveTestPlan(root, {
+      kind: laneKind,
+      onDelegatedJavascript: check
+        ? directory => {
+            delegated.push(directory);
+          }
+        : undefined,
+    }).map(entry => {
+      if (entry.available) return entry;
+      const unavailableReason = unavailablePlanMessage(entry, laneKind);
+      findings.push({
+        code: 'TEST_PLAN_RUNNER_UNAVAILABLE',
+        message: unavailableReason,
+        severity: 'warning',
+        metadata: {
+          kind: laneKind,
+          language: entry.language,
+          runner: entry.runner,
+          command: entry.command,
+          cwd: entry.cwd,
+        },
+      });
+      return { ...entry, unavailableReason };
+    });
+  }
+  const plan = lane(kind);
+  // The completion hook runs both suites. Verify the union of their installation roots once.
+  const bddPlan = check && kind === 'test' ? lane('bdd') : undefined;
+  const dependencies = check
+    ? checkTestDependencies(root, [...plan, ...(bddPlan ?? [])], delegated)
+    : undefined;
+  return { plan, bddPlan, dependencies, findings };
 }
 
 export function observeTestPlan(
@@ -82,25 +122,7 @@ export function observeTestPlan(
     );
   }
   const root = dir === undefined ? cwd : nodePath.resolve(cwd, dir);
-  const plan = resolveTestPlan(root, { kind });
-  const findings = plan
-    .filter(entry => !entry.available)
-    .map(entry => ({
-      code: 'TEST_PLAN_RUNNER_UNAVAILABLE',
-      message: unavailablePlanMessage(entry, kind),
-      severity: 'warning' as const,
-      metadata: {
-        kind,
-        language: entry.language,
-        runner: entry.runner,
-        command: entry.command,
-        cwd: entry.cwd,
-      },
-    }));
-  const machinePlan = plan.map(entry => ({
-    ...entry,
-    unavailableReason: entry.available ? undefined : unavailablePlanMessage(entry, kind),
-  }));
+  const { plan, bddPlan, dependencies, findings } = resolveLanes(root, kind);
   return Promise.resolve(
     createResult({
       // Shell output carries its own per-lane failure status. Return it so the
@@ -108,10 +130,16 @@ export function observeTestPlan(
       // still receive action_required immediately for missing runners.
       state: findings.length === 0 || formatValue === 'sh' ? 'healthy' : 'action_required',
       findings,
-      presentation: rawTestPlanPresentation(formatValue, machinePlan, kind),
+      presentation: rawTestPlanPresentation(formatValue, plan, kind),
       // Compatibility aliases normalize to the canonical command in machine
       // output, matching the deprecation metadata emitted by the CLI layer.
-      data: { command: 'project test-plan', kind, plan: machinePlan },
+      data: {
+        command: 'project test-plan',
+        kind,
+        plan,
+        bddPlan,
+        dependencies,
+      },
     }),
   );
 }

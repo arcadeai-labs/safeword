@@ -148,6 +148,7 @@ export function evaluateDoneEvidence(params: DoneEvidenceParams): DoneEvidenceVe
   //    evidence in that case.
   const testResult = runTests(projectDir);
   if (!testResult.skipped && !testResult.passed) {
+    if (testResult.dependenciesInvalid) return { ok: false, reason: testResult.output };
     if (testResult.toolchainMissing) {
       return {
         ok: false,
@@ -166,7 +167,7 @@ export function evaluateDoneEvidence(params: DoneEvidenceParams): DoneEvidenceVe
     };
   }
 
-  // 3. verify.md — written by /verify when all checks pass, including the PR-scope
+  // 2. verify.md — written by /verify when all checks pass, including the PR-scope
   //    evidence that keeps unrelated work out of the closing change.
   const verifyPath = nodePath.join(ticketDir, 'verify.md');
   const verifyContent = existsSync(verifyPath) ? readFileSync(verifyPath, 'utf8') : '';
@@ -182,7 +183,7 @@ export function evaluateDoneEvidence(params: DoneEvidenceParams): DoneEvidenceVe
     return { ok: false, reason: verifyStatus.reason };
   }
 
-  // 4. Features must have every scenario checked off in test-definitions.md and
+  // 3. Features must have every scenario checked off in test-definitions.md and
   //    their referenced Gherkin source must no longer carry development-only @wip.
   if (ticketType === 'feature') {
     const scenarioVerdict = checkFeatureScenarios(projectDir, ticketDir);

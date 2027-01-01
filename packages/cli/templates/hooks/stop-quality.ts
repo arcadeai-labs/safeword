@@ -313,6 +313,10 @@ if (currentPhase === 'done') {
   // An empty test plan leaves verification to the ticket report below.
   const testResult = runTests(projectDir);
   if (!testResult.skipped && !testResult.passed) {
+    if (testResult.dependenciesInvalid) {
+      recordFailure(projectDir, stateIdentity, 'done-gate-dependencies');
+      hardBlockDone(testResult.output);
+    }
     // Surface a missing-toolchain cause (exit 127), not a misleading red-test verdict.
     if (testResult.toolchainMissing) {
       recordFailure(projectDir, stateIdentity, 'done-gate-toolchain-missing');

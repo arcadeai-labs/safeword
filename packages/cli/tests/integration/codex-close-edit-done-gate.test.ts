@@ -200,7 +200,8 @@ describe.each(Object.entries(RUNS))(
     it('verifies the linked ticket after the session returns to its primary checkout', () => {
       const primary = fixture.projectDirectory;
       const temporary = createTemporaryDirectory();
-      const linked = nodePath.join(temporary, 'linked');
+      // Keep relative file: links in the npm lockfile at the same depth as the primary checkout.
+      const linked = createTemporaryDirectory();
       const profile = nodePath.join(temporary, 'profile');
       const session = makeRun(nodePath.basename(temporary));
       const other = makeRun(`${nodePath.basename(temporary)}-other`);
@@ -231,7 +232,16 @@ describe.each(Object.entries(RUNS))(
         const primaryBaseline = testRunCount(primary);
         expect(runCodexStop(primary, other)).toEqual({});
         expect(testRunCount(linked)).toBe(0);
+        // An executable and a partial install cannot stand in for the linked checkout's dependencies.
         expect(runCodexStop(primary, session)).toMatchObject({
+          decision: 'block',
+          reason: expect.stringContaining('dependencies'),
+        });
+        expect(testRunCount(linked)).toBe(0);
+        const modules = nodePath.join(linked, 'node_modules');
+        rmSync(modules, { recursive: true });
+        symlinkSync(nodePath.join(primary, 'node_modules'), modules, 'dir');
+        expect(runCodexStop(primary, session, true)).toMatchObject({
           decision: 'block',
           reason: expect.stringContaining('Tests failed'),
         });

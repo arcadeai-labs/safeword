@@ -387,6 +387,39 @@ describe('resolveTestPlan — the command reflects the detected runner', () => {
     ).toBe(expected('build'));
   });
 
+  it.each(['test', 'bdd'] as const)('selects only pnpm workspace members for %s', kind => {
+    const pkg = JSON.stringify({ scripts: { test: 'vitest', 'test:bdd': 'cucumber-js' } });
+    const root = makeRepo({
+      'package.json': '{}',
+      'pnpm-workspace.yaml': "packages:\n  - 'components/*'\n  - '!components/archive'\n",
+      'components/site/package.json': pkg,
+      'components/archive/package.json': pkg,
+      'packages/other/package.json': pkg,
+    });
+    const plan = resolveTestPlan(root, { kind, isToolAvailable: allTools });
+    expect(plan).toEqual([
+      expect.objectContaining({
+        cwd: nodePath.join(root, 'components/site'),
+        command: kind === 'test' ? 'pnpm run test' : 'pnpm run test:bdd',
+      }),
+    ]);
+  });
+
+  it.each(['packages: []', 'autoInstallPeers: true'])(
+    'keeps a root-only pnpm workspace with %s',
+    config => {
+      const pkg = JSON.stringify({ scripts: { test: 'vitest' } });
+      const root = makeRepo({
+        'package.json': pkg,
+        'pnpm-workspace.yaml': config,
+        'packages/other/package.json': pkg,
+      });
+      expect(resolveTestPlan(root, { isToolAvailable: allTools }).map(entry => entry.cwd)).toEqual([
+        root,
+      ]);
+    },
+  );
+
   it('a pnpm JS repo runs its test script through pnpm', () => {
     const root = makeRepo({
       'package.json': JSON.stringify({ scripts: { test: 'vitest' } }),
@@ -1442,6 +1475,33 @@ describe('resolveTestPlan — root scripts that chain workspace runs (#9868)', (
         'env -C other bun run --cwd packages/api test && bun run --cwd packages/web test',
       ),
     ).toEqual(['', 'packages/api', 'packages/cli', 'packages/web']);
+  });
+
+  it.each([
+    ['env -C temp node --version && npm --prefix custom/ui run unit', 'custom/ui'],
+    ['npm --prefix ../frontend run unit', '../frontend'],
+    ['npm --prefix=custom/ui run unit', 'custom/ui'],
+    ['npm run unit --prefix custom/ui', 'custom/ui'],
+    ['npm run --prefix custom/ui unit', 'custom/ui'],
+    ['npm --silent run-script --prefix=custom/ui unit', 'custom/ui'],
+    ['bun --cwd=custom/ui run unit', 'custom/ui'],
+    ['npm run unit -- --prefix other', undefined],
+  ])('checks the target installation of %s', (test, expected) => {
+    const root = makeRepo({
+      'package.json': JSON.stringify({
+        scripts: { test },
+      }),
+      'custom/ui/package.json': JSON.stringify({ scripts: { unit: 'node tests.js' } }),
+    });
+    const installs: string[] = [];
+    resolveTestPlan(root, {
+      kind: 'verify',
+      isToolAvailable: allTools,
+      onDelegatedJavascript: directory => {
+        installs.push(directory);
+      },
+    });
+    expect(installs).toEqual(expected ? [nodePath.resolve(root, expected)] : []);
   });
 
   it('keeps every lane after the script changes directory', () => {
