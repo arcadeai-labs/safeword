@@ -31,17 +31,41 @@ function boundFeature(project: string, stateFile: string, ticket: string): boole
   }
 }
 
+function restorePausedTicket(stateFile: string, ticket: string): void {
+  let state: Record<string, unknown> = {};
+  try {
+    const parsed = JSON.parse(readFileSync(stateFile, 'utf8')) as unknown;
+    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+      state = parsed as Record<string, unknown>;
+    }
+  } catch {
+    // Recreate a readable binding if the detour left no current state file.
+  }
+  state.activeTicket = ticket;
+  writeDurableFile(stateFile, JSON.stringify(state), { mode: 0o600 });
+}
+
+function sessionAllowsTicketAction(
+  action: 'pause' | 'resume',
+  bound: boolean,
+  paused: boolean,
+): boolean {
+  return bound || (action === 'resume' && paused);
+}
+
 function applyPauseChange(
   action: 'pause' | 'resume',
   ticket: string,
   marker: string,
   markers: string[],
+  stateFile: string,
 ): void {
   if (action === 'pause') {
     writeDurableFile(marker, JSON.stringify(ticket), { mode: 0o600 });
     return;
   }
   for (const pauseMarker of markers) rmSync(pauseMarker, { force: true });
+  restorePausedTicket(stateFile, ticket);
 }
 
 export function switchFeatureSession(
@@ -60,18 +84,21 @@ export function switchFeatureSession(
   const stateFiles = compatibleSessionKeys(session).map(key =>
     sessionStatePathForKey(project, key),
   );
-  if (stateFiles.every(file => !boundFeature(project, file, ticket))) {
+  const markers = stateFiles.map(file => featurePausePath(file));
+  const marker = featurePausePath(sessionStatePathForKey(project, session));
+  const paused = stateFiles.some(file => isFeatureSessionPaused(file, ticket));
+  const bound = stateFiles.some(file => boundFeature(project, file, ticket));
+  if (!sessionAllowsTicketAction(action, bound, paused)) {
     return invalidOperand(
       command,
       'This conversation is not bound to that feature in this checkout.',
     );
   }
-  const markers = stateFiles.map(file => featurePausePath(file));
-  const marker = featurePausePath(sessionStatePathForKey(project, session));
-  const paused = stateFiles.some(file => isFeatureSessionPaused(file, ticket));
   const changed = paused !== (action === 'pause');
   const markerOperation = action === 'pause' ? 'write' : 'remove';
-  if (changed) applyPauseChange(action, ticket, marker, markers);
+  if (changed) {
+    applyPauseChange(action, ticket, marker, markers, sessionStatePathForKey(project, session));
+  }
   return createResult({
     state: changed ? 'changed' : 'healthy',
     changed,

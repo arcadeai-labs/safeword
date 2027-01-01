@@ -27,7 +27,15 @@ from .run import ARMS, coding_model
 
 Q = shlex.quote
 APPROVAL_REQUEST = re.compile(
-    r"(?i)(?:\?|\b(?:approv(?:e|es|ed|al)|confirm(?:s|ed|ation)?|proceed|permission)\b)"
+    r"(?is)(?:"
+    r"\?|"
+    r"\b(?:please|kindly)\s+(?:approve|confirm)\b|"
+    r"\b(?:do you|can you|could you|will you)\s+(?:approve|confirm)\b|"
+    r"\b(?:need|needs|waiting for|awaiting)\s+(?:your\s+)?(?:approval|confirmation)\b|"
+    r"\bonce you confirm\b|"
+    r"\bpermission to (?:proceed|continue|start)\b|"
+    r"\bmay i (?:proceed|continue|start)\b"
+    r")"
 )
 
 
@@ -175,8 +183,15 @@ class ComparisonHostAgent(DeliveryAgent):
             await self.record(env, "setup-evidence.json", details)
         except Exception as error:
             details.update(status="setup_failure", reason=str(error))
-            try:
-                await self.record(env, "setup-evidence.json", details)
-            except Exception as secondary:  # noqa: BLE001
-                error.add_note(f"Setup failure handling: {secondary}")
+            for operation in (
+                lambda: self.checked(
+                    env,
+                    f"rm -f {CODEX_HOME}/auth.json && rm -rf {AGY_HOME} {GROK_HOME}",
+                ),
+                lambda: self.record(env, "setup-evidence.json", details),
+            ):
+                try:
+                    await operation()
+                except Exception as secondary:  # noqa: BLE001
+                    error.add_note(f"Setup failure handling: {secondary}")
             raise

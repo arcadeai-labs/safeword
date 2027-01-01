@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import os
 import shutil
+import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -195,6 +196,7 @@ def main() -> None:
         RuntimeError,
         OSError,
         KeyError,
+        subprocess.CalledProcessError,
     ) as error:
         raise SystemExit(f"{error}\n") from error
 

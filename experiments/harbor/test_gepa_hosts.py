@@ -77,11 +77,13 @@ class GepaCliTest(unittest.TestCase):
         self.assertEqual(args.host, "claude")
         self.assertFalse(hasattr(args, "comparison"))
 
-    def test_aliases_are_accepted(self) -> None:
+    def test_non_claude_hosts_are_rejected(self) -> None:
         from gepa_pilot import parse_args
 
-        self.assertEqual(parse_args(["out", "--host", "agy"]).host, "agy")
-        self.assertEqual(parse_args(["out", "--host", "grok-build"]).host, "grok-build")
+        with self.assertRaises(SystemExit):
+            parse_args(["out", "--host", "agy"])
+        with self.assertRaises(SystemExit):
+            parse_args(["out", "--host", "grok-build"])
 
     def test_unknown_host_is_rejected(self) -> None:
         from gepa_pilot import parse_args

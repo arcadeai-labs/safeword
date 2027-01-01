@@ -21,7 +21,7 @@ HARBOR = Path(__file__).resolve().parents[1]
 if str(HARBOR) not in sys.path:
     sys.path.insert(0, str(HARBOR))
 
-from intake.run import HOST_CHOICES, normalize_host
+from intake.run import normalize_host
 
 REVISION = "HEAD"
 HANDBOOKS = {
@@ -71,7 +71,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--max-metric-calls", type=int, default=12)
-    parser.add_argument("--host", choices=HOST_CHOICES, default="claude")
+    parser.add_argument("--host", choices=("claude",), default="claude")
     parser.add_argument("--revision", default=REVISION)
     return parser.parse_args(argv)
 

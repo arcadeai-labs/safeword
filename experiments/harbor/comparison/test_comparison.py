@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -316,6 +318,35 @@ class ComparisonRouteTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(action, ("finish", None))
         self.assertEqual((relay / "01-request.md").read_text(), "Fixed the lint error.")
 
+    async def test_completion_that_mentions_an_approval_still_ends_the_run(
+        self,
+    ) -> None:
+        from comparison.agent import ComparisonHostAgent
+
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        write_json(root / "comparison.json", four_host_snapshot())
+        env = {
+            "ASSESS_HOST": "claude",
+            "INTAKE_RUN": str(root),
+            "ASSESS_RELAY": str(root / "relay"),
+            "CLAUDE_CODE_OAUTH_TOKEN": "test",
+            "SAFEWORD_EVAL_ARM": "checkout",
+        }
+        with patch.dict(os.environ, env):
+            agent = ComparisonHostAgent(logs_dir=root)
+        relay = root / "relay"
+        relay.mkdir()
+        message = (
+            "Fixed the retry limit. The independent review approved the change "
+            "and tests pass."
+        )
+
+        action = await agent.route(relay, 1, message)
+
+        self.assertEqual(action, ("finish", None))
+
     async def test_approval_request_that_ends_in_a_statement_keeps_going(self) -> None:
         from delivery.agent import REPLY
 
@@ -427,6 +458,73 @@ class ComparisonBaselineSetupTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(evidence["safeword"], "inactive")
         self.assertEqual(evidence["status"], "ready")
 
+    async def test_baseline_setup_failure_scrubs_host_credentials(self) -> None:
+        from intake.agent import CODEX_HOME
+        from intake.agy_auth import AGY_HOME
+        from intake.grok_auth import GROK_HOME
+
+        from comparison.agent import ComparisonHostAgent
+
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        write_json(root / "comparison.json", four_host_snapshot())
+        env = {
+            "ASSESS_HOST": "codex",
+            "INTAKE_RUN": str(root),
+            "ASSESS_RELAY": str(root / "relay"),
+            "CLAUDE_CODE_OAUTH_TOKEN": "test",
+            "SAFEWORD_EVAL_ARM": "baseline",
+            "SAFEWORD_EVAL_CODEX_REVIEW_AUTH": str(root / "codex-auth.json"),
+        }
+        (root / "codex-auth.json").write_text("{}")
+        commands: list[str] = []
+        recorded: dict[str, object] = {}
+
+        async def checked(_environment: object, command: str) -> str:
+            commands.append(command)
+            if command == "git rev-parse --show-toplevel":
+                return "/app"
+            if command == "git rev-parse HEAD":
+                return "abc123"
+            if command.endswith(" --version"):
+                versions = four_host_snapshot()["versions"]
+                for provider, version in versions.items():
+                    binary = {
+                        "claude": "claude",
+                        "codex": "codex",
+                        "antigravity": "agy",
+                        "grok": "grok",
+                    }[provider]
+                    if command.startswith(binary):
+                        return f"{provider} {version}"
+                return command
+            if command.startswith("touch "):
+                raise RuntimeError("meter failed")
+            if command.startswith("command -v "):
+                raise RuntimeError("missing")
+            return "ok"
+
+        async def record(
+            _environment: object, name: str, details: dict[str, object]
+        ) -> None:
+            recorded[name] = details
+
+        with patch.dict(os.environ, env):
+            agent = ComparisonHostAgent(logs_dir=root)
+            agent.checked = checked  # type: ignore[method-assign]
+            agent.record = record  # type: ignore[method-assign]
+            environment = AsyncMock()
+            with self.assertRaisesRegex(RuntimeError, "meter failed"):
+                await agent.setup(environment)
+
+        self.assertIn(
+            f"rm -f {CODEX_HOME}/auth.json && rm -rf {AGY_HOME} {GROK_HOME}",
+            commands,
+        )
+        evidence = recorded["setup-evidence.json"]
+        self.assertEqual(evidence["status"], "setup_failure")
+
 
 class ComparisonCliTest(unittest.TestCase):
     def test_cli_accepts_each_canonical_host(self) -> None:
@@ -444,3 +542,28 @@ class ComparisonCliTest(unittest.TestCase):
                 )
                 self.assertEqual(args.host, host)
                 self.assertEqual(args.arms, ["baseline", "checkout"])
+
+    def test_cli_reports_harbor_process_failure(self) -> None:
+        from comparison.run import main
+
+        with (
+            patch(
+                "comparison.run.prepare_comparison",
+                side_effect=subprocess.CalledProcessError(1, ["harbor"]),
+            ),
+            patch.object(
+                sys,
+                "argv",
+                [
+                    "comparison.run",
+                    "jobs/on-off",
+                    "claude",
+                    "--comparison",
+                    "jobs/models.json",
+                ],
+            ),
+            self.assertRaises(SystemExit) as raised,
+        ):
+            main()
+
+        self.assertIn("harbor", str(raised.exception))
