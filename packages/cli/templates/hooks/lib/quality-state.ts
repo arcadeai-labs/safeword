@@ -305,31 +305,59 @@ function claudeCompatibleSessionKey(
   return undefined;
 }
 
-function fileMtimeMs(filePath: string): number | undefined {
+interface StateCandidateSnapshot {
+  readonly filePath: string;
+  readonly index: number;
+  readonly exists: boolean;
+  readonly valid: boolean;
+  readonly mtimeNs: bigint;
+  readonly ctimeNs: bigint;
+}
+
+function readParsedPlainState(filePath: string): Partial<QualityState> | undefined {
+  if (!existsSync(filePath)) return undefined;
   try {
-    return statSync(filePath).mtimeMs;
+    const parsed: unknown = JSON.parse(readFileSync(filePath, 'utf8'));
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+      ? (parsed as Partial<QualityState>)
+      : undefined;
   } catch {
     return undefined;
   }
 }
 
+function snapshotStateCandidate(filePath: string, index: number): StateCandidateSnapshot {
+  try {
+    const stats = statSync(filePath, { bigint: true });
+    return {
+      filePath,
+      index,
+      exists: true,
+      valid: readParsedPlainState(filePath) !== undefined,
+      mtimeNs: stats.mtimeNs,
+      ctimeNs: stats.ctimeNs,
+    };
+  } catch {
+    return {
+      filePath,
+      index,
+      exists: false,
+      valid: false,
+      mtimeNs: 0n,
+      ctimeNs: 0n,
+    };
+  }
+}
+
 function orderStateCandidates(candidates: readonly string[]): string[] {
   if (candidates.length <= 1) return [...candidates];
-  const decorated = candidates.map((filePath, index) => ({
-    filePath,
-    index,
-    mtimeMs: fileMtimeMs(filePath),
-  }));
+  const decorated = candidates.map((filePath, index) => snapshotStateCandidate(filePath, index));
   decorated.sort((left, right) => {
-    const leftExists = left.mtimeMs !== undefined;
-    const rightExists = right.mtimeMs !== undefined;
-    if (leftExists !== rightExists) return leftExists ? -1 : 1;
-    if (
-      left.mtimeMs !== undefined &&
-      right.mtimeMs !== undefined &&
-      left.mtimeMs !== right.mtimeMs
-    ) {
-      return right.mtimeMs - left.mtimeMs;
+    if (left.valid !== right.valid) return left.valid ? -1 : 1;
+    if (left.exists !== right.exists) return left.exists ? -1 : 1;
+    if (left.exists && right.exists) {
+      if (left.mtimeNs !== right.mtimeNs) return right.mtimeNs > left.mtimeNs ? 1 : -1;
+      if (left.ctimeNs !== right.ctimeNs) return right.ctimeNs > left.ctimeNs ? 1 : -1;
     }
     return left.index - right.index;
   });
@@ -344,8 +372,9 @@ function resolveSessionStateTargets(
   if (claudeKey !== undefined) {
     const legacy = legacyStateFilePath(projectDirectory, claudeKey);
     const scoped = sessionStatePathForKey(projectDirectory, `claude-${claudeKey}`);
+    const naturalOrder = isRunIdentity(sessionId) ? [scoped, legacy] : [legacy, scoped];
     return {
-      candidates: scoped === legacy ? [legacy] : orderStateCandidates([legacy, scoped]),
+      candidates: scoped === legacy ? [legacy] : orderStateCandidates(naturalOrder),
       defaultTarget: legacy,
     };
   }
@@ -384,15 +413,13 @@ export function readSessionState(
 ): QualityState | null {
   if (!sessionId || (typeof sessionId === 'string' && sessionId.trim().length === 0)) return null;
   for (const filePath of readableStateFilePaths(projectDirectory, sessionId)) {
-    try {
-      const state = JSON.parse(readFileSync(filePath, 'utf8')) as QualityState;
-      if (state.activeTicket && isFeatureSessionPaused(filePath, state.activeTicket)) {
-        return { ...state, activeTicket: null };
-      }
-      return state;
-    } catch {
-      // Try the next compatible path.
+    const parsed = readParsedPlainState(filePath);
+    if (!parsed) continue;
+    const state = parsed as QualityState;
+    if (state.activeTicket && isFeatureSessionPaused(filePath, state.activeTicket)) {
+      return { ...state, activeTicket: null };
     }
+    return state;
   }
   return null;
 }
@@ -427,15 +454,7 @@ function writeJsonAtomically(filePath: string, value: unknown): void {
 }
 
 function parsePlainState(filePath: string): Partial<QualityState> {
-  if (!existsSync(filePath)) return {};
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(filePath, 'utf8'));
-    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-      ? (parsed as Partial<QualityState>)
-      : {};
-  } catch {
-    return {};
-  }
+  return readParsedPlainState(filePath) ?? {};
 }
 
 function commitSessionState(
@@ -451,21 +470,31 @@ function commitSessionState(
     return false;
   }
   try {
-    const { candidates, defaultTarget } = hasSession
+    const initialTargets = hasSession
       ? resolveSessionStateTargets(projectDirectory, sessionId)
       : {
           candidates: [getStateFilePath(projectDirectory, undefined)],
           defaultTarget: getStateFilePath(projectDirectory, undefined),
         };
-    const lockTarget = lockableCanonicalTarget(defaultTarget);
+    const lockTarget = lockableCanonicalTarget(initialTargets.defaultTarget);
     return (
       withExclusivePathLock(lockTarget, true, () => {
-        const orderedCandidates = orderStateCandidates(candidates);
-        const activeTarget =
-          orderedCandidates.find(candidate => existsSync(candidate)) ?? defaultTarget;
+        const { candidates, defaultTarget } = hasSession
+          ? resolveSessionStateTargets(projectDirectory, sessionId)
+          : initialTargets;
+        const activeTarget = candidates.find(candidate => existsSync(candidate)) ?? defaultTarget;
         const state = parsePlainState(activeTarget);
         mutate(state);
         writeJsonAtomically(activeTarget, state);
+        for (const candidate of candidates) {
+          if (candidate !== activeTarget) {
+            try {
+              unlinkSync(candidate);
+            } catch {
+              // Stale or corrupt duplicate was already absent.
+            }
+          }
+        }
         return true;
       }) === true
     );

@@ -674,5 +674,34 @@ describe('gate-bounce local retro capture (recordFailure)', () => {
         occurrences: 1,
       },
     ]);
+    // Locked writes consolidate onto the active state file and remove the stale sibling.
+    expect(existsSync(scopedPath)).toBe(false);
+
+    // If a newer legacy file is corrupt while a claude-scoped file is valid, reads and writes
+    // preserve the valid session instead of resetting to an empty root.
+    const corruptLegacyPath = sessionStatePathForKey(projectDirectory, 'corrupt-s2');
+    const validScopedPath = sessionStatePathForKey(projectDirectory, 'claude-corrupt-s2');
+    writeFileSync(
+      validScopedPath,
+      JSON.stringify({
+        locSinceCommit: 12,
+        lastCommitHash: 'abc1234',
+        activeTicket: 'KEEP2',
+        recentFailures: [],
+        incrementedPatterns: [],
+      }),
+    );
+    utimesSync(validScopedPath, olderDate, olderDate);
+    writeFileSync(corruptLegacyPath, '{corrupt-json');
+    utimesSync(corruptLegacyPath, newerDate, newerDate);
+
+    expect(readSessionState(projectDirectory, 'corrupt-s2')?.activeTicket).toBe('KEEP2');
+    recordFailure(projectDirectory, 'corrupt-s2', 'loc-exceeded');
+    expect(readSessionState(projectDirectory, 'corrupt-s2')).toMatchObject({
+      activeTicket: 'KEEP2',
+      locSinceCommit: 12,
+      incrementedPatterns: ['loc-exceeded'],
+    });
+    expect(existsSync(corruptLegacyPath)).toBe(false);
   });
 });

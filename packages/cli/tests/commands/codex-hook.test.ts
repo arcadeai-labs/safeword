@@ -1728,8 +1728,8 @@ esac
       tool_name: 'Edit',
       tool_input: {
         file_path: ticketDirectoryCollision,
-        old_string: 'status: in_progress',
-        new_string: 'status: done',
+        old_string: 'phase: intake',
+        new_string: 'phase: implement',
       },
     });
     expect(runtimeCrashResult.status).toBe(2);

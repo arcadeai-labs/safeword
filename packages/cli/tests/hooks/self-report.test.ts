@@ -1512,8 +1512,8 @@ for (let index = 0; index < 10; index += 1) {
         tool_name: 'Edit',
         tool_input: {
           file_path: openCodeTicketDirectory,
-          old_string: 'status: in_progress',
-          new_string: 'status: done',
+          old_string: 'phase: intake',
+          new_string: 'phase: implement',
         },
       }),
       encoding: 'utf8',

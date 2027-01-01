@@ -19,7 +19,7 @@ import {
 } from './pre-tool-quality-helpers.ts';
 import { classifyDoneTransition, parseTicketType } from '../cursor/gate-adapter.ts';
 import { checkFeatureScenarios } from '../lib/done-gate.ts';
-import { resolveNamespaceRoot } from '../lib/namespace-root.ts';
+import { canonicalPathForGate, resolveNamespaceRoot } from '../lib/namespace-root.ts';
 import { resolveProjectDirectory } from '../lib/project-directory.ts';
 import { recordFailure, resolveQualityStateIdentity } from '../lib/quality-state.ts';
 import {
@@ -143,8 +143,8 @@ for (const translated of translatedInputs) {
   const projectRoot = resolveProjectRoot();
   const ticketPath = nodePath.resolve(projectRoot, filePath);
   const relativeTicketPath = nodePath.relative(
-    nodePath.join(resolveNamespaceRoot(projectRoot), 'tickets'),
-    ticketPath,
+    canonicalPathForGate(nodePath.join(resolveNamespaceRoot(projectRoot), 'tickets')),
+    canonicalPathForGate(ticketPath),
   );
   if (nodePath.isAbsolute(relativeTicketPath) || relativeTicketPath.startsWith('..')) continue;
   const ticketDirectory = nodePath.dirname(ticketPath);

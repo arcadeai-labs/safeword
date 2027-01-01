@@ -214,6 +214,7 @@ export function evaluateExecutionPlanningEntry(
   const planPath = nodePath.join(ticketDirectory, 'impl-plan.md');
   const planVerdict = evaluateImplementEntry(ticketDirectory, options);
   if (!planVerdict.ok) return planVerdict;
+  if (!existsSync(planPath)) return OK;
 
   const unresolved = unresolvedDecisionNames(readFileSync(planPath, 'utf8'));
   if (unresolved.length === 0) return OK;
