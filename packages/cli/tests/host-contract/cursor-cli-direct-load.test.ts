@@ -15,7 +15,7 @@ import nodePath from 'node:path';
 
 import { expect, it, onTestFinished } from 'vitest';
 
-import { cursorPluginBindings } from '../../src/cursor-plugin/bindings.js';
+import { cursorPluginBindings } from '../../src/grok-plugin/bindings.js';
 import {
   enrollCursorCli,
   hasCurrentCursorCliSession,
@@ -43,7 +43,7 @@ function fixture() {
   const pkg = nodePath.join(root, 'plugin');
   const generated = spawnSync(
     'bun',
-    ['scripts/generate-cursor-plugin.ts', '--grok-cli', '--output', pkg],
+    ['scripts/generate-grok-plugin.ts', '--grok-cli', '--output', pkg],
     {
       cwd: nodePath.resolve(import.meta.dirname, '../..'),
       encoding: 'utf8',
@@ -65,7 +65,7 @@ function fixture() {
     XDG_CONFIG_HOME: nodePath.join(root, 'config'),
   };
   delete env.GROK_HOME;
-  env.SAFEWORD_GROK_LAUNCH_VERSION = targets.cursorCli.version;
+  env.SAFEWORD_GROK_LAUNCH_VERSION = targets.grokCli.version;
   function deliver(
     event: 'SessionStart' | 'PreToolUse',
     cwd: string,
@@ -79,6 +79,7 @@ function fixture() {
         ? (hooks.SessionStart ?? []).flatMap(group => group.hooks)
         : shellHandlers;
     expect(handlers.length).toBeGreaterThan(0);
+    const contexts: string[] = [];
     for (const { command } of handlers) {
       const result = spawnSync('/bin/sh', ['-c', command], {
         cwd,
@@ -102,11 +103,54 @@ function fixture() {
       expect(result.status, result.stderr).toBe(expectedStatus);
       if (expectedStatus !== 0) break;
       if (event === 'PreToolUse') return JSON.parse(result.stdout);
+      contexts.push(result.stdout);
     }
-    return {};
+    return { contexts };
   }
   return { root, project, pkg, manifestPath, manifest, env, deliver };
 }
+
+it('Grok startup reports a minor release without upgrading, staging or committing', () => {
+  const { root, project, env, deliver } = fixture();
+  delete env.CI;
+  delete env.SAFEWORD_NO_AUTO_UPGRADE;
+  env.XDG_CACHE_HOME = nodePath.join(root, 'cache');
+  const cache = nodePath.join(env.XDG_CACHE_HOME, 'safeword');
+  mkdirSync(cache, { recursive: true });
+  writeFileSync(
+    nodePath.join(cache, 'update.json'),
+    JSON.stringify({ latestVersion: '1.1.0', checkedAt: Date.now(), publishedAt: 1 }),
+  );
+  writeFileSync(nodePath.join(project, '.safeword/version'), '1.0.0');
+  writeFileSync(
+    nodePath.join(project, '.safeword/config.json'),
+    JSON.stringify({ installAgents: 'grok-build', autoUpgrade: true }),
+  );
+  function git(...args: string[]) {
+    const result = spawnSync('git', args, { cwd: project, env, encoding: 'utf8' });
+    expect(result.status, result.stderr).toBe(0);
+    return result.stdout.trim();
+  }
+  git('init');
+  git('add', '.');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=test@example.org', 'commit', '-m', 'initial');
+  const head = git('rev-parse', 'HEAD');
+  const { contexts } = deliver('SessionStart', project);
+  expect(contexts.filter(Boolean).map((output: string) => JSON.parse(output))).toContainEqual({
+    hookSpecificOutput: {
+      hookEventName: 'SessionStart',
+      additionalContext: expect.stringContaining('v1.1.0 available'),
+    },
+  });
+  expect(
+    deliver('SessionStart', project, undefined, 0, {
+      plugin: nodePath.join(root, 'plugin'),
+      session: 'second',
+    }).contexts.join(' '),
+  ).not.toContain('v1.1.0 available');
+  expect(git('rev-parse', 'HEAD')).toBe(head);
+  expect(git('status', '--porcelain')).toBe('');
+});
 
 it('checks the resulting ticket for partial edits and full Grok writes', () => {
   const { project, pkg, env, manifest } = fixture();
@@ -186,7 +230,7 @@ function traceShellGuard(root: string, pkg: string) {
   const handler = nodePath.join(
     pkg,
     CURSOR_PLUGIN_LAYOUT.templates,
-    'hooks/cursor/before-shell-execution.ts',
+    'hooks/grok/before-shell-execution.ts',
   );
   // Instrument the generated test copy without substituting its policy or dispatcher.
   const source = readFileSync(handler, 'utf8');

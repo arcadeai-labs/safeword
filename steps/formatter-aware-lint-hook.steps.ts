@@ -26,7 +26,6 @@ import type { SafewordWorld } from './world.js';
 
 const PROJECT_ROOT = nodePath.resolve(import.meta.dirname, '..');
 const POST_TOOL_LINT = nodePath.join(PROJECT_ROOT, '.safeword/hooks/post-tool-lint.ts');
-const SESSION_LINT_CHECK = nodePath.join(PROJECT_ROOT, '.safeword/hooks/session-lint-check.ts');
 const REPO_NODE_MODULES = nodePath.join(PROJECT_ROOT, 'node_modules');
 
 const SAFEWORD_PRETTIERRC = `${JSON.stringify({ singleQuote: true, semi: true })}\n`;
@@ -210,34 +209,11 @@ When('the agent edits a TypeScript file', function (this: FormatterWorld) {
   runLintHookOn(this, 'greeting.ts');
 });
 
-When('safeword runs its session lint check', function (this: FormatterWorld) {
-  const directory = projectDir(this);
-  const result = spawnSync('bun', [SESSION_LINT_CHECK], {
-    cwd: directory,
-    env: { ...process.env, CLAUDE_PROJECT_DIR: directory },
-    encoding: 'utf8',
-  });
-  assert.equal(result.error, undefined, 'session hook process must start');
-  assert.equal(result.status, 0, result.stderr);
-  this.result = {
-    stdout: result.stdout ?? '',
-    stderr: result.stderr ?? '',
-    exitCode: result.status ?? -1,
-  };
-});
-
 // --- Then ---------------------------------------------------------------------
 
 Then(
   "the file's formatting is left as written, not reformatted to Prettier's defaults",
   function (this: FormatterWorld) {
     assert.equal(readPending(this), this.contentsBefore, 'the hook reformatted the file');
-  },
-);
-
-Then(
-  'it emits no warning that Prettier is missing or should be installed',
-  function (this: FormatterWorld) {
-    assert.doesNotMatch(this.result.stdout, /prettier/i, 'session check nagged about Prettier');
   },
 );

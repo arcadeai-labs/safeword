@@ -50,7 +50,7 @@ it.each(['pre-tool-quality.ts', 'before-shell-execution.ts'])(
   adapter => {
     const root = createContractRepoFixture();
     roots.push(root);
-    const path = nodePath.join(root, 'packages/cli/templates/hooks/cursor', adapter),
+    const path = nodePath.join(root, 'packages/cli/templates/hooks/grok', adapter),
       original = readFileSync(path, 'utf8');
     writeFileSync(
       path,
@@ -145,7 +145,7 @@ it.each(['insert', 'replace'] as const)(
       'bun',
       [
         '--eval',
-        "import {cursorPluginBindings} from './packages/cli/src/cursor-plugin/bindings.ts';console.log(JSON.stringify(cursorPluginBindings()));",
+        "import {cursorPluginBindings} from './packages/cli/src/grok-plugin/bindings.ts';console.log(JSON.stringify(cursorPluginBindings()));",
       ],
       { cwd: root, encoding: 'utf8', timeout: 30_000 },
     );
@@ -166,9 +166,7 @@ it.each(['insert', 'replace'] as const)(
         actual.find(binding => binding.id === id)?.path,
         'CURSOR_NATIVE_QUALITY_WRONG_BINDING_ADOPTED',
       ).toBe(
-        row.event === 'preToolUse'
-          ? 'cursor/pre-tool-quality.ts'
-          : 'cursor/before-shell-execution.ts',
+        row.event === 'preToolUse' ? 'grok/pre-tool-quality.ts' : 'grok/before-shell-execution.ts',
       );
     }
     if (mutation === 'replace') {

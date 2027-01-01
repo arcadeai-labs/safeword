@@ -17,13 +17,8 @@ const CUSTOMER_GUIDANCE_SURFACES = [
   ['packages/cli/templates', '**/*.{md,mdx,feature,ts,sh,json,yml,yaml}'],
   ['packages/cli/codex-plugin/skills', '**/*.{md,mdx}'],
   ['packages/cli/src/health.ts', ''],
-  ['packages/cli/src/commands/architecture.ts', ''],
-  ['packages/cli/src/learning-sync/index.ts', ''],
-  ['packages/cli/src/ticket-sync/index.ts', ''],
   ['packages/cli/src/retro/finding.ts', ''],
-  ['packages/cli/src/utils/architecture-document.ts', ''],
   ['packages/cli/src/utils/test-skeleton.ts', ''],
-  ['packages/cli/src/utils/ticket-index-warnings.ts', ''],
   ['packages/cli/src/packs', '**/files.ts'],
   ['packages/cli/src/templates/config.ts', ''],
   ['.claude/skills', '**/*.{md,mdx}'],
@@ -47,16 +42,6 @@ function surfaceFiles(path: string, pattern: string): string[] {
 
 describe('public CLI documentation', () => {
   it('teaches canonical v0.70 command names instead of retained aliases', () => {
-    const learningsIndexHeader = readFileSync(
-      nodePath.join(REPO_ROOT, '.project/learnings/INDEX.md'),
-      'utf8',
-    )
-      .split('\n')
-      .slice(0, 4);
-    expect(learningsIndexHeader).toEqual(
-      expect.arrayContaining([expect.stringContaining('safeword project sync-learnings')]),
-    );
-
     const staleInvocations = CUSTOMER_GUIDANCE_SURFACES.flatMap(([path, pattern]) =>
       surfaceFiles(path, pattern),
     ).flatMap(file => {
@@ -134,21 +119,6 @@ describe('public CLI documentation', () => {
     expect(sharedContext).toContain('Publish is CI-driven via OIDC trusted publishing');
   });
 
-  it('keeps generated architecture prose ready for human architecture review', () => {
-    const generatedArchitectureFiles = [
-      '.project/architecture.generated.md',
-      'packages/cli/architecture.generated.md',
-      'packages/website/architecture.generated.md',
-    ];
-
-    for (const file of generatedArchitectureFiles) {
-      const content = readFileSync(nodePath.join(REPO_ROOT, file), 'utf8');
-      expect(content, file).not.toContain('No description yet');
-      expect(content, file).not.toContain('⚠ stale');
-      expect(content, file).not.toContain('⚠ orphaned');
-    }
-  });
-
   it('publishes the exhaustive lifecycle and compatibility reference', () => {
     const reference = readFileSync(
       nodePath.join(REPO_ROOT, 'packages/website/src/content/docs/reference/cli.mdx'),
@@ -167,8 +137,6 @@ describe('public CLI documentation', () => {
     expect(reference).toContain('safeword review run <kind> <targets...> [--context <paths...>]');
     expect(reference).toContain('safeword retro-relay-retry [request-id]');
     expect(reference).toContain('safeword retro-relay-discard <request-id> [--confirm]');
-    expect(reference).toContain('### safeword codex clean-guidance');
-    expect(reference).toContain('destructive deactivation');
     expect(reference).toContain('Selects which user-profile plugins run in this project');
   });
 });

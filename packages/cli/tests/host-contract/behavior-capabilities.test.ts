@@ -35,7 +35,7 @@ function report(root: string) {
 it.each([
   [
     'observe',
-    'prompt.timestamp',
+    'retrospective.filing-nudge',
     "(capabilities.lifecycle as Record<string,string>).prompt_submit = 'unavailable';",
     2,
   ],

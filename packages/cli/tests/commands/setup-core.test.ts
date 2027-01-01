@@ -61,9 +61,9 @@ describe('Test Suite 2: Setup - Core Files', () => {
       // Core structure
       expect(fileExists(temporaryDirectory, '.safeword')).toBe(true);
       expect(fileExists(temporaryDirectory, '.safeword/enrolled')).toBe(true);
-      // No selected host reads a project handbook copy; native plugins ship their own.
+      // No selected host reads a project handbook or version; native plugins ship their own.
       expect(fileExists(temporaryDirectory, '.safeword/SAFEWORD.md')).toBe(false);
-      expect(fileExists(temporaryDirectory, '.safeword/version')).toBe(true);
+      expect(fileExists(temporaryDirectory, '.safeword/version')).toBe(false);
 
       // Subdirectories
       expect(fileExists(temporaryDirectory, '.safeword/guides')).toBe(false);
@@ -72,18 +72,6 @@ describe('Test Suite 2: Setup - Core Files', () => {
       expect(fileExists(temporaryDirectory, '.agents/skills/safeword-plugin-setup/SKILL.md')).toBe(
         false,
       );
-    });
-
-    it('should write CLI version to .safeword/version', async () => {
-      createTypeScriptProjectReadyForSetup(temporaryDirectory);
-      initGitRepo(temporaryDirectory);
-
-      await runCli(['install', '--agents', 'none'], { cwd: temporaryDirectory });
-
-      const version = readTestFile(temporaryDirectory, '.safeword/version').trim();
-      // Should be semver format.
-
-      expect(version).toMatch(/^\d{1,4}\.\d{1,4}\.\d{1,4}[-+\w.]{0,80}$/);
     });
   });
 
@@ -176,10 +164,9 @@ describe('Test Suite 2: Setup - Core Files', () => {
 
       const config = readSafewordConfig(temporaryDirectory);
       expect(config.installedPacks).toContain('python');
-      expect(config.architectureDocEnforcement).toBe(false);
     });
 
-    it('defaults architecture-doc enforcement off and records packs in a partial config', async () => {
+    it('records packs in a partial config', async () => {
       createTypeScriptProjectReadyForSetup(temporaryDirectory);
       writeTestFile(temporaryDirectory, 'pyproject.toml', `[project]\nname = "test"\n`);
       writeTestFile(temporaryDirectory, '.safeword/config.json', JSON.stringify({}));
@@ -191,11 +178,10 @@ describe('Test Suite 2: Setup - Core Files', () => {
       });
 
       const config = readSafewordConfig(temporaryDirectory);
-      expect(config.architectureDocEnforcement).toBe(false);
       expect(config.installedPacks).toContain('python');
     });
 
-    it('preserves the legacy default for an already-installed project', async () => {
+    it('records detected packs for an already-installed project', async () => {
       createTypeScriptProjectReadyForSetup(temporaryDirectory);
       writeTestFile(
         temporaryDirectory,
@@ -213,10 +199,9 @@ describe('Test Suite 2: Setup - Core Files', () => {
       const config = readSafewordConfig(temporaryDirectory);
       expect(result.exitCode).toBe(0);
       expect(config.installedPacks).toContain('typescript');
-      expect(config.architectureDocEnforcement).toBeUndefined();
     });
 
-    it('preserves the legacy default when an installed project has no config', async () => {
+    it('creates config when an installed project has no config', async () => {
       createTypeScriptProjectReadyForSetup(temporaryDirectory);
       writeTestFile(temporaryDirectory, '.safeword/version', '0.82.0\n');
       initGitRepo(temporaryDirectory);
@@ -229,7 +214,6 @@ describe('Test Suite 2: Setup - Core Files', () => {
       const config = readSafewordConfig(temporaryDirectory);
       expect(result.exitCode).toBe(0);
       expect(config.installedPacks).toContain('typescript');
-      expect(config.architectureDocEnforcement).toBeUndefined();
     });
   });
 });

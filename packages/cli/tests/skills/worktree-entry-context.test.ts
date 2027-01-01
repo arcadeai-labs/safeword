@@ -22,7 +22,7 @@ describe('worktree entry context', () => {
     expect(content).toContain('git branch --show-current');
     expect(content).toContain('git rev-parse --short HEAD');
     expect(content).toContain('Do not guess a package directory or probe a speculative path');
-    expect(content).toContain('<namespace-root>/architecture.generated.md');
+    expect(content).toContain('inspect `ARCHITECTURE.md` or the root workspace manifests once');
     expect(content).not.toContain('**Root moves (Cursor).**');
   });
 });

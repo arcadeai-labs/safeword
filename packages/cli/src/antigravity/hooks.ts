@@ -7,6 +7,7 @@ import {
 } from '../../templates/hooks/lib/project-directory.js';
 import { projectSelects } from '../lifecycle/project-selection.js';
 import { portableBindings } from './bindings.js';
+import { enableAntigravityCommand, hasUnselectedAntigravityProject } from './profile.js';
 
 interface PortableEvent {
   cwd: string;
@@ -56,21 +57,35 @@ function fileCalls(profile: PortableEvent['tool_profile'], native: Record<string
   return [...new Set(paths)].map(file => {
     if (typeof file !== 'string' || !file.trim()) throw new Error('Missing file target');
     const content = native.Content ?? native.content;
-    return typeof content === 'string'
-      ? { tool_name: 'Write', tool_input: { file_path: file, content } }
-      : {
-          tool_name: 'Edit',
-          tool_input: {
-            file_path: file,
-            old_string: native.Target,
-            new_string: native.Replacement,
-          },
-        };
+    if (typeof content === 'string') {
+      return { tool_name: 'Write', tool_input: { file_path: file, content } };
+    }
+    if (Array.isArray(native.Edits)) {
+      return {
+        tool_name: 'MultiEdit',
+        tool_input: {
+          file_path: file,
+          edits: native.Edits.map(entry => {
+            const edit = entry as Record<string, unknown> | undefined;
+            return { old_string: edit?.Target, new_string: edit?.Replacement };
+          }),
+        },
+      };
+    }
+    return {
+      tool_name: 'Edit',
+      tool_input: {
+        file_path: file,
+        old_string: native.Target,
+        new_string: native.Replacement,
+      },
+    };
   });
 }
 
 function execute(owner: string, root: string, event: PortableEvent) {
-  const result = spawnSync('bun', ['--no-env-file', nodePath.join(root, 'templates', owner)], {
+  const bun = process.versions.bun ? process.execPath : 'bun';
+  const result = spawnSync(bun, ['--no-env-file', nodePath.join(root, 'templates', owner)], {
     cwd: event.cwd,
     input: JSON.stringify({
       ...event,
@@ -117,7 +132,9 @@ export function dispatchPortableHook(
     if (!nodePath.isAbsolute(event.cwd)) throw new Error('Missing project directory');
     const cwd = resolveProjectDirectory({ launchDirectory: event.cwd, cwd: event.cwd });
     const input = { ...event, cwd };
-    if (!selected(binding, input)) return undefined;
+    if (!selected(binding, input)) {
+      return unselectedSessionHint(binding, input.cwd);
+    }
     return runHandlers(binding.owner, input, root);
   } catch (error) {
     if (pre)
@@ -127,6 +144,15 @@ export function dispatchPortableHook(
       };
     throw error;
   }
+}
+
+function unselectedSessionHint(binding: Binding | undefined, cwd: string): Response {
+  if (binding?.behavior !== 'session.standing-context' || !hasUnselectedAntigravityProject(cwd)) {
+    return undefined;
+  }
+  return {
+    additional_context: `Safeword note: Antigravity profile plugin is installed globally, but this project does not include antigravity in .safeword/config.json installAgents — project hooks are inactive here. Run \`${enableAntigravityCommand(cwd)}\` to enable them.`,
+  };
 }
 
 type Binding = (typeof portableBindings)[number];

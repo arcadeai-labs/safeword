@@ -29,6 +29,8 @@ export interface ProjectType {
   astro: boolean;
   vitest: boolean;
   playwright: boolean;
+  storybook: boolean;
+  turbo: boolean;
   tailwind: boolean;
   tanstackQuery: boolean;
   publishableLibrary: boolean;
@@ -57,8 +59,6 @@ export interface ProjectType {
   existingPrettierConfig: boolean;
   /** Path to existing ESLint config if present (e.g., 'eslint.config.mjs' or '.eslintrc.json') */
   existingEslintConfig: string | undefined;
-  /** True if existing ESLint config is legacy format (.eslintrc.*) requiring FlatCompat */
-  legacyEslint: boolean;
   /** Path to existing ruff config ('ruff.toml' or 'pyproject.toml'), undefined if none */
   existingRuffConfig: 'ruff.toml' | 'pyproject.toml' | undefined;
   /** True if project has [tool.mypy] in pyproject.toml or mypy.ini */

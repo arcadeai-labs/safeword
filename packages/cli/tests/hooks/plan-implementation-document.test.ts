@@ -108,9 +108,9 @@ describe('PLAN_IMPLEMENTATION.md contract (TXRHMD)', () => {
     }
   });
 
-  it('never writes decision records into generated architecture state docs (TB1.R4)', () => {
+  it('never writes decision records into generated structure (TB1.R4)', () => {
     for (const { path, text } of planCopies) {
-      expect(text, path).toMatch(/architecture\.generated\.md|generated architecture state/i);
+      expect(text, path).toMatch(/generated structure|configured architecture record/i);
       expect(text, path).toMatch(/never|not a destination|don't write/i);
     }
   });

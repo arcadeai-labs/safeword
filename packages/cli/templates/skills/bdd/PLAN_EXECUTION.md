@@ -176,7 +176,14 @@ from outside those sources.
   Delivery Checklist. Judge whether each method can exercise its named boundary
   and whether its currency policy is defensible. Every contributor Required
   proof must resolve to a unique proof classified `real_boundary`; partial or
-  structural support cannot satisfy completion.
+  structural support cannot satisfy completion. Scope obligations are proven by
+  exercising the accepted behavior at its real boundary while scope exclusions
+  constrain the reviewed diff—never require self-referential tests over
+  untouched code (map the behavioral acceptance or regression proof to
+  `outcome-scope`, or mark a standalone exclusion row `not_applicable` with that
+  reason). Likewise, categories with no decoupled operational transition or
+  persisted state change in `impl-plan.md` (such as `rollout-rollback`) remain
+  `not_applicable` rather than inventing synthetic operational proofs.
 - **Current-to-target truthfulness:** Require every obligation to distinguish
   current implementation from target work. Absent implementation is target work
   with missing proof. Only matching implementation with current-revision,

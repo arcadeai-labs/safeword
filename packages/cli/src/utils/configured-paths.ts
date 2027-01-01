@@ -58,13 +58,9 @@ export type ConfiguredDocumentationSourceDecision =
 
 interface SafewordConfigShape {
   paths?: Partial<Record<ConfiguredPathKey | ConfiguredDirectoryKey, unknown>>;
-  bdd?: {
-    conventions?: unknown;
-  };
   docs?: {
     sources?: unknown;
   };
-  architectureDocEnforcement?: unknown;
 }
 
 const CONFIG_SUBPATH = ['.safeword', 'config.json'];
@@ -72,6 +68,8 @@ const CONFIG_SUBPATH = ['.safeword', 'config.json'];
 export const SAFEWORD_ENROLLMENT_MARKER = '.safeword/enrolled';
 /** Project copy of the handbook, read only by project-delivered hosts. */
 export const PROJECT_HANDBOOK_PATH = '.safeword/SAFEWORD.md';
+/** Safeword version for hooks copied into the project; host plugins carry their own. */
+export const PROJECT_VERSION_PATH = '.safeword/version';
 /**
  * Pre-marker enrollment evidence. Older installs only carry the project
  * handbook copy; plugin-mode upgrades replace it with the dedicated marker.
@@ -183,33 +181,6 @@ export function resolveConfiguredLaneDirectory(
   return nodePath.isAbsolute(configured) ? configured : nodePath.join(cwd, configured);
 }
 
-/**
- * The host-owned BDD conventions doc (`bdd.conventions`, ticket 7CK2KP): a
- * path to a document describing the host harness's house style — stub shape,
- * spec-ahead verification lane, tag rules, step layout. Agents read and follow
- * it over safeword's defaults; safeword only surfaces the pointer (codify,
- * installed prose). Returned as configured (repo-relative or absolute) —
- * nothing here dereferences or validates the file, so a stale pointer is
- * visible rather than silently dropped.
- */
-export function readBddConventionsPath(cwd: string): string | undefined {
-  const raw = readSafewordConfig(cwd)?.bdd?.conventions;
-  return nonEmptyString(raw) ? raw : undefined;
-}
-
-/**
- * Whether architecture-doc staleness enforcement is active (ticket FPV0E4,
- * Slice 2). Existing projects remain default-on for compatibility; new installs
- * explicitly write `false` to keep generated architecture local-only.
- *
- * Read by both enforcement surfaces — the commit-time stage hook and the CI
- * `safeword project architecture --check` backstop.
- */
-export function isArchitectureDocumentEnforcementEnabled(cwd: string): boolean {
-  const parsed = readSafewordConfig(cwd);
-  return parsed?.architectureDocEnforcement !== false;
-}
-
 function parseConfiguredDocumentationSource(
   cwd: string,
   source: unknown,
@@ -302,31 +273,6 @@ export function ticketDirectoriesForConfiguredRoot(
   const projectRoot = toRepoDirectory(cwd, configuredProjectRoot);
   if (projectRoot === undefined) return [];
   return [nodePath.posix.join(projectRoot, 'tickets')];
-}
-
-/** Absolute learnings directory under the resolved namespace root. */
-export function resolveLearningsDirectory(cwd: string): string {
-  return nodePath.join(resolveNamespaceRoot(cwd), 'learnings');
-}
-
-/**
- * Fixed filename of the auto-generated architecture state document — used both
- * for the namespace-root doc/root index and for colocated monorepo leaf docs
- * (`packages/<pkg>/architecture.generated.md`, ticket XG9SFP).
- */
-export const GENERATED_ARCHITECTURE_FILENAME = 'architecture.generated.md';
-
-/**
- * Absolute path of the auto-generated architecture state document, under the
- * resolved namespace root (e.g. `.project/architecture.generated.md`).
- *
- * Deliberately fixed, NOT overridable via `paths.architecture`: the generated
- * point-in-time state doc is a separate artifact from the hand-curated
- * decision/ADR record that `paths.architecture` points to. The `.generated.`
- * infix marks it as machine-owned (do not hand-edit).
- */
-export function resolveGeneratedArchitecturePath(cwd: string): string {
-  return nodePath.join(resolveNamespaceRoot(cwd), GENERATED_ARCHITECTURE_FILENAME);
 }
 
 /**

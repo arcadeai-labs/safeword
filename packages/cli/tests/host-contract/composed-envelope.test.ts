@@ -36,7 +36,7 @@ it('joins four Codex composed outer registrations without upgrading their facets
   expect(current.data.handler_facets).toHaveLength(19);
   expect(current.data).toMatchObject({ inventory_complete: true, admission_eligible: false });
   expect(rows.map((row: { facet_behaviors: string[] }) => row.facet_behaviors.length)).toEqual([
-    1, 3, 2, 3,
+    1, 3, 1, 4,
   ]);
   for (const row of rows)
     expect(

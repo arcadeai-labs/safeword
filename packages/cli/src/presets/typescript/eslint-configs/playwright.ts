@@ -12,11 +12,8 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- ESLint config types are incompatible across plugin packages */
 
-import { createRequire } from 'node:module';
-
 import { lazyConfigArray } from './lazy.js';
-
-const requireFromHere = createRequire(import.meta.url);
+import { optionalRequire } from './optional-dependency.js';
 
 /**
  * Playwright e2e test linting config
@@ -30,7 +27,8 @@ const requireFromHere = createRequire(import.meta.url);
  * Plugin is loaded lazily — only when this config is actually accessed.
  */
 export const playwrightConfig: any[] = lazyConfigArray(() => {
-  const playwrightPlugin = requireFromHere('eslint-plugin-playwright');
+  const playwrightPlugin = optionalRequire('eslint-plugin-playwright');
+  if (!playwrightPlugin) return [];
   return [
     {
       name: 'safeword/playwright',

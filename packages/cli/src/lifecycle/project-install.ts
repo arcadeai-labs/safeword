@@ -15,6 +15,7 @@ import {
 } from 'node:fs';
 import nodePath from 'node:path';
 
+import { packageSafewordVersion } from '../../templates/hooks/lib/safeword-cli.js';
 import { schemaForClaudeDelivery } from '../claude-plugin/delivery-schema.js';
 import { CLAUDE_PLUGIN_ID } from '../claude-plugin/inventory.js';
 import { diffFileSnapshots } from '../cli-protocol/file-effects.js';
@@ -25,7 +26,7 @@ import {
   effectsForReconciliation,
   preconditionDigestForPaths,
 } from '../cli-protocol/reconciliation.js';
-import { buildReplayCommand, shellQuote } from '../cli-protocol/replay-command.js';
+import { shellQuote } from '../cli-protocol/replay-command.js';
 import {
   type CliResult,
   combineEffects,
@@ -47,10 +48,7 @@ import {
   automaticLegacyCodexMigrationNeeded,
   legacyCodexHandoffPending,
 } from '../codex-plugin/operations.js';
-import {
-  installCodexProjectBootstrap,
-  preparedCodexProjectBootstrap,
-} from '../codex-plugin/project-bootstrap.js';
+import { projectBootstrapCleanup } from '../codex-plugin/project-bootstrap.js';
 import {
   buildArchitecture,
   hasArchitectureDetected,
@@ -59,8 +57,6 @@ import {
 } from '../commands/sync-config.js';
 import { checkHealth, type HealthStatus } from '../health.js';
 import {
-  applyFreshInstallDefaults,
-  freshInstallDefaultsNeedUpdate,
   installAgentsNeedUpdate,
   recordOwnedPackages,
   rememberProjectInstallAgents,
@@ -92,20 +88,13 @@ import {
 } from '../retro/public-config.js';
 import type { SafewordSchema } from '../schema.js';
 import { PLANNING_CONTRACT_TEMPLATE_PATHS } from '../schema.js';
+import { PROJECT_VERSION_PATH } from '../utils/configured-paths.js';
 import { createProjectContext } from '../utils/context.js';
 import {
   type DependencyInstallResult,
   detectPackageManager,
   installDependencies,
 } from '../utils/install.js';
-import {
-  executeNamespaceMigration,
-  type MigrationPlan,
-  NamespaceMergeIncompleteError,
-  NamespaceStructuralCollisionError,
-  planNamespaceMigration,
-  plannedNamespaceMigrationFiles,
-} from '../utils/namespace-migration.js';
 import {
   packageJsonSafewordVersionNeedsUpdate,
   stripDeadConfigVersion,
@@ -115,7 +104,6 @@ import {
   setupWorkspaceFormatScripts,
   workspacePackageJsonTargets,
 } from '../utils/setup-workspaces.js';
-import { scanStaleNamespaceConfigs } from '../utils/stale-config-scan.js';
 import {
   applyVendoredIgnoresPolicy,
   shouldEmitVendoredIgnoresNudge,
@@ -174,7 +162,6 @@ interface SetupAdapters {
   readonly configureArchitecture: typeof configureArchitecture;
   readonly configureWorkspaces: typeof setupWorkspaceFormatScripts;
   readonly configurePython: typeof configurePython;
-  readonly executeNamespaceMigration: typeof executeNamespaceMigration;
 }
 
 const EMPTY_LANGUAGES = {
@@ -189,7 +176,6 @@ const DEFAULT_SETUP_ADAPTERS: SetupAdapters = {
   configureArchitecture,
   configureWorkspaces: setupWorkspaceFormatScripts,
   configurePython,
-  executeNamespaceMigration,
 };
 
 const JAVASCRIPT_PACKAGE_FILES = [
@@ -256,7 +242,6 @@ function configNeedsCompatibilityUpdate(
 ): boolean {
   try {
     if (installAgentsNeedUpdate(cwd, installAgents)) return true;
-    if (shouldApplyFreshInstallDefaults(cwd)) return true;
     if (publicRetroConfigNeedsUpdate(cwd)) return true;
     // Creating the manifest can introduce a language pack during reconciliation.
     if (packageJsonMissing) return true;
@@ -270,25 +255,10 @@ function configNeedsCompatibilityUpdate(
   }
 }
 
-function shouldApplyFreshInstallDefaults(cwd: string): boolean {
-  return (
-    !existsSync(nodePath.join(cwd, '.safeword/version')) && freshInstallDefaultsNeedUpdate(cwd)
-  );
-}
-
-function applyPendingFreshInstallDefaults(cwd: string): Effect[] {
-  const target = '.safeword/config.json';
-  const before = snapshotFiles(cwd, [target]);
-  if (shouldApplyFreshInstallDefaults(cwd)) applyFreshInstallDefaults(cwd);
-  return diffFileSnapshots(before, snapshotFiles(cwd, [target]));
-}
-
 function plannedCodexBootstrapEffect(cwd: string): Effect[] {
-  const target = '.codex/config.toml';
-  const path = nodePath.join(cwd, target);
-  const original = existsSync(path) ? readFileSync(path, 'utf8') : '';
   try {
-    return preparedCodexProjectBootstrap(cwd) === original ? [] : [plannedFileEffect(cwd, target)];
+    const cleanup = projectBootstrapCleanup(cwd);
+    return cleanup ? [{ kind: cleanup.kind, target: CODEX_MIGRATION_SCHEMA.paths.config }] : [];
   } catch {
     // Apply will fail before mutating an unsafe or malformed config. There is
     // no file effect to promise in that state.
@@ -461,27 +431,7 @@ function pythonObservationTargets(cwd: string): string[] {
 export interface SetupPlanOptions {
   readonly installAgents?: string;
   readonly codexSelected?: boolean;
-  readonly migrateNamespace?: boolean;
   readonly noModify?: boolean;
-  readonly repairVersionMarker?: boolean;
-}
-
-function shouldMigrateNamespace(plan: MigrationPlan, migrate: boolean | undefined): boolean {
-  return migrate !== false && (plan === 'offer' || plan === 'both-dirs');
-}
-
-function plannedNamespaceEffects(cwd: string, migrate: boolean): Effect[] {
-  if (!migrate) return [];
-  return [
-    { kind: 'move', target: '.safeword-project → .project' },
-    ...plannedNamespaceMigrationFiles(cwd).flatMap(change => [
-      { kind: 'delete', target: change.source },
-      { kind: 'create', target: change.destination },
-    ]),
-    ...(existsSync(nodePath.join(cwd, '.safeword/config.json'))
-      ? [{ kind: 'update', target: '.safeword/config.json' }]
-      : []),
-  ];
 }
 
 function plannedPackageJsonEffects(packageJsonMissing: boolean): Effect[] {
@@ -491,24 +441,6 @@ function plannedPackageJsonEffects(packageJsonMissing: boolean): Effect[] {
         { kind: 'update', target: 'package.json' },
       ]
     : [];
-}
-
-function retargetLegacyNamespace(effect: Effect): Effect {
-  return {
-    ...effect,
-    target: effect.target.replace(/^\.safeword-project(?=\/|$)/u, '.project'),
-  };
-}
-
-function plannedReconciliationEffects(effects: Effects, migrate: boolean): Effects {
-  if (!migrate) return effects;
-  return {
-    files: effects.files.map(effect => retargetLegacyNamespace(effect)),
-    packages: effects.packages.map(effect => retargetLegacyNamespace(effect)),
-    configuration: effects.configuration.map(effect => retargetLegacyNamespace(effect)),
-    network: effects.network.map(effect => retargetLegacyNamespace(effect)),
-    destructive: effects.destructive.map(effect => retargetLegacyNamespace(effect)),
-  };
 }
 
 function setupPlanningContext(
@@ -572,8 +504,7 @@ function setupPreconditionDigest(
     .digest('hex');
 }
 
-function plannedVersionMarkerEffects(cwd: string, repair: boolean | undefined): Effect[] {
-  if (repair !== true) return [];
+function plannedVersionMarkerEffects(cwd: string): Effect[] {
   const target = '.safeword/version';
   const path = nodePath.join(cwd, target);
   const metadata = lstatSync(path, { throwIfNoEntry: false });
@@ -597,14 +528,7 @@ export async function createSetupPlan(
     schema,
     context,
   );
-  const migrateNamespace = shouldMigrateNamespace(
-    planNamespaceMigration(cwd),
-    options.migrateNamespace,
-  );
-  const reconciliationEffects = plannedReconciliationEffects(
-    reconciliation.plan.effects,
-    migrateNamespace,
-  );
+  const reconciliationEffects = reconciliation.plan.effects;
   const reconciliationPackages = reconciliationEffects.packages.length > 0;
   const compatibilityFiles = [
     ...(!configured ||
@@ -625,8 +549,7 @@ export async function createSetupPlan(
     {
       files: uniqueEffects([
         ...plannedPackageJsonEffects(packageJsonMissing),
-        ...plannedVersionMarkerEffects(cwd, options.repairVersionMarker),
-        ...plannedNamespaceEffects(cwd, migrateNamespace),
+        ...plannedVersionMarkerEffects(cwd),
         ...compatibilityFiles,
         ...plannedPackEffects(cwd),
         ...plannedArchitectureEffects(cwd),
@@ -774,14 +697,12 @@ async function convergeSetupValidated(
 ): Promise<CliResult> {
   const configured = existsSync(nodePath.join(cwd, '.safeword'));
   const versionGate: ProjectVersionGate = configured
-    ? checkProjectVersion(cwd, options.repairVersionMarker === true)
+    ? checkProjectVersion(cwd)
     : { repaired: false };
   if (versionGate.refusal !== undefined) return versionGate.refusal;
   const versionMarkerEffects: Effect[] = versionGate.repaired
     ? [{ kind: 'update', target: '.safeword/version' }]
     : [];
-  let namespaceMigration: NamespaceConvergence = { effects: [], findings: [] };
-  let freshDefaultEffects: Effect[] = [];
   let packageJsonCreated = false;
 
   try {
@@ -789,34 +710,6 @@ async function convergeSetupValidated(
       ...DEFAULT_SETUP_ADAPTERS,
       ...options.adapters,
     };
-    const namespaceTargets = [
-      '.safeword-project',
-      '.project',
-      '.safeword/config.json',
-      '.safeword/namespace-migration-conflicts-v1',
-    ];
-    const namespaceBefore = snapshotFiles(cwd, namespaceTargets);
-    try {
-      namespaceMigration = convergeNamespace(
-        cwd,
-        options.migrateNamespace,
-        adapters.executeNamespaceMigration,
-      );
-    } catch (error) {
-      namespaceMigration = {
-        effects: diffFileSnapshots(namespaceBefore, snapshotFiles(cwd, namespaceTargets)),
-        findings: [],
-      };
-      throw error;
-    }
-    namespaceMigration = {
-      ...namespaceMigration,
-      effects: uniqueEffects([
-        ...namespaceMigration.effects,
-        ...diffFileSnapshots(namespaceBefore, snapshotFiles(cwd, namespaceTargets)),
-      ]),
-    };
-    freshDefaultEffects = applyPendingFreshInstallDefaults(cwd);
     packageJsonCreated = ensurePackageJson(cwd, packageJsonWasMissing);
     options.progress?.start(
       configured ? 'Reconciling the Safeword upgrade…' : 'Setting up Safeword…',
@@ -828,8 +721,7 @@ async function convergeSetupValidated(
       offline: options.offline === true,
       packageJsonCreated,
       noModify: options.noModify === true,
-      namespaceMigration,
-      preliminaryFileEffects: [...versionMarkerEffects, ...freshDefaultEffects],
+      preliminaryFileEffects: versionMarkerEffects,
       adapters,
       schema: options.schema,
     });
@@ -837,90 +729,9 @@ async function convergeSetupValidated(
     return setupFailure(setupError, {
       files: [
         ...versionMarkerEffects,
-        ...freshDefaultEffects,
         ...(packageJsonCreated ? [{ kind: 'create', target: 'package.json' }] : []),
-        ...namespaceMigration.effects,
       ],
     });
-  }
-}
-
-interface NamespaceConvergence {
-  readonly effects: Effect[];
-  readonly findings: Finding[];
-}
-
-function convergeNamespace(
-  cwd: string,
-  migrate: boolean | undefined,
-  migrateNamespace: typeof executeNamespaceMigration,
-): NamespaceConvergence {
-  const plan = planNamespaceMigration(cwd);
-  if (plan !== 'offer' && plan !== 'both-dirs') {
-    const messages: Partial<Record<typeof plan, string>> = {
-      blocked: 'Namespace migration skipped: .project exists but is not a directory.',
-    };
-    const message = messages[plan];
-    return {
-      effects: [],
-      findings:
-        message === undefined
-          ? []
-          : [{ code: 'NAMESPACE_MIGRATION_BLOCKED', message, severity: 'warning' }],
-    };
-  }
-  if (!shouldMigrateNamespace(plan, migrate)) {
-    return {
-      effects: [],
-      findings: [
-        {
-          code: 'NAMESPACE_MIGRATION_AVAILABLE',
-          message:
-            'This project still uses .safeword-project because automatic namespace migration was explicitly disabled.',
-          severity: 'info',
-        },
-      ],
-    };
-  }
-  try {
-    const migration = migrateNamespace(cwd);
-    const staleConfigs = scanStaleNamespaceConfigs(cwd);
-    return {
-      effects: [{ kind: 'move', target: '.safeword-project → .project' }],
-      findings: [
-        {
-          code: 'NAMESPACE_MIGRATED',
-          message:
-            migration.method === 'merge'
-              ? `Project namespace merged into .project; ${migration.conflicts.length} conflicting file(s) were retained under .safeword/namespace-migration-conflicts-v1/.`
-              : 'Project namespace moved to .project.',
-          severity: 'info',
-        },
-        ...staleConfigs.map(target => ({
-          code: 'STALE_NAMESPACE_REFERENCE',
-          message: `${target} still references the old namespace (.safeword-project/ → .project/).`,
-          severity: 'warning' as const,
-        })),
-      ],
-    };
-  } catch (migrationError) {
-    if (
-      migrationError instanceof NamespaceStructuralCollisionError ||
-      migrationError instanceof NamespaceMergeIncompleteError
-    ) {
-      throw migrationError;
-    }
-    return {
-      effects: [],
-      findings: [
-        {
-          code: 'NAMESPACE_MIGRATION_FAILED',
-          message:
-            migrationError instanceof Error ? migrationError.message : String(migrationError),
-          severity: 'warning',
-        },
-      ],
-    };
   }
 }
 
@@ -1006,33 +817,16 @@ function readProjectVersionFile(path: string, allowMultipleLinks: boolean): stri
   }
 }
 
-function readProjectVersionMarker(
-  cwd: string,
-  projectVersionPath: string,
-  repairVersionMarker: boolean,
-): ProjectVersionMarker {
+function readProjectVersionMarker(cwd: string, projectVersionPath: string): ProjectVersionMarker {
   const metadata = lstatSync(projectVersionPath, { throwIfNoEntry: false });
   if (metadata === undefined) {
-    return { kind: 'version', value: '0.0.0', replaceEntry: false };
-  }
-  if (metadata.isFile() && metadata.nlink === 1) {
-    const version = readProjectVersionFile(projectVersionPath, false);
-    if (version === undefined) {
-      return {
-        kind: 'gate',
-        value: versionRefusal(
-          'PROJECT_VERSION_MARKER_UNSAFE',
-          'Project version marker changed while it was being validated. Inspect .safeword/version and retry setup.',
-        ),
-      };
-    }
     return {
       kind: 'version',
-      value: version,
+      value: packageSafewordVersion(cwd) ?? '0.0.0',
       replaceEntry: false,
     };
   }
-  if (!metadata.isFile() || metadata.nlink <= 1) {
+  if (!metadata.isFile() || metadata.isSymbolicLink()) {
     return {
       kind: 'gate',
       value: versionRefusal(
@@ -1041,45 +835,30 @@ function readProjectVersionMarker(
       ),
     };
   }
-  if (repairVersionMarker) {
-    const version = readProjectVersionFile(projectVersionPath, true);
-    if (version === undefined) {
-      return {
-        kind: 'gate',
-        value: versionRefusal(
-          'PROJECT_VERSION_MARKER_UNSAFE',
-          'Project version marker changed while it was being validated. Inspect .safeword/version and retry setup.',
-        ),
-      };
-    }
+  const version = readProjectVersionFile(projectVersionPath, true);
+  if (version === undefined) {
     return {
-      kind: 'version',
-      value: version,
-      replaceEntry: true,
+      kind: 'gate',
+      value: versionRefusal(
+        'PROJECT_VERSION_MARKER_UNSAFE',
+        'Project version marker changed while it was being validated. Inspect .safeword/version and retry setup.',
+      ),
     };
   }
-  const recoveryCommand = buildReplayCommand({
-    command: 'safeword install --repair-version-marker',
-    cwd,
-  });
   return {
-    kind: 'gate',
-    value: versionRefusal(
-      'PROJECT_VERSION_MARKER_UNSAFE',
-      `Project version marker has multiple directory entries. Inspect .safeword/version, then run \`${recoveryCommand}\` to replace only the project entry.`,
-      [
-        {
-          command: recoveryCommand,
-          description:
-            'Replace the linked project version marker without changing its other hardlink peers, then complete installation.',
-          requiresHuman: true,
-        },
-      ],
-    ),
+    kind: 'version',
+    value: version,
+    replaceEntry: metadata.nlink > 1,
   };
 }
 
-function checkProjectVersion(cwd: string, repairVersionMarker: boolean): ProjectVersionGate {
+function normalizeMarkerVersion(raw: string): string | undefined {
+  if (isSafePackageVersion(raw)) return raw;
+  const trimmedV = raw.startsWith('v') ? raw.slice(1) : undefined;
+  return trimmedV !== undefined && isSafePackageVersion(trimmedV) ? trimmedV : undefined;
+}
+
+function checkProjectVersion(cwd: string): ProjectVersionGate {
   const safewordDirectoryPath = nodePath.join(cwd, '.safeword');
   const safewordDirectoryMetadata = lstatSync(safewordDirectoryPath, {
     throwIfNoEntry: false,
@@ -1091,41 +870,21 @@ function checkProjectVersion(cwd: string, repairVersionMarker: boolean): Project
     );
   }
   const projectVersionPath = nodePath.join(safewordDirectoryPath, 'version');
-  const marker = readProjectVersionMarker(cwd, projectVersionPath, repairVersionMarker);
+  const marker = readProjectVersionMarker(cwd, projectVersionPath);
   if (marker.kind === 'gate') return marker.value;
-  const projectVersion = marker.value;
-  if (!isSafePackageVersion(projectVersion)) {
-    if (repairVersionMarker) {
-      writeDurableFile(projectVersionPath, `${VERSION}\n`, { mode: 0o644 });
-      return { repaired: true };
-    }
-    const recoveryCommand = buildReplayCommand({
-      command: 'safeword install --repair-version-marker',
-      cwd,
-    });
-    return versionRefusal(
-      'PROJECT_VERSION_UNSAFE',
-      `Project version is not valid SemVer. Inspect .safeword/version, then run \`${recoveryCommand}\` to replace it.`,
-      [
-        {
-          command: recoveryCommand,
-          description:
-            'Replace the unreadable version marker with the current CLI version, then complete installation.',
-          requiresHuman: true,
-        },
-      ],
-    );
-  }
-  if (compareVersions(VERSION, projectVersion) < 0) {
+  const normalizedVersion = normalizeMarkerVersion(marker.value);
+  const effectiveVersion = normalizedVersion ?? packageSafewordVersion(cwd) ?? '0.0.0';
+  if (compareVersions(VERSION, effectiveVersion) < 0) {
     return versionRefusal(
       'CLI_DOWNGRADE_REFUSED',
-      `CLI v${VERSION} is older than project v${projectVersion}. Update the CLI first.`,
+      `CLI v${VERSION} is older than project v${effectiveVersion}. Update the CLI first.`,
     );
   }
-  if (marker.replaceEntry) {
+  if (!isSafePackageVersion(marker.value) || marker.replaceEntry) {
     // Validate before mutation, then publish a fresh inode over only this
-    // directory entry so a failed downgrade gate never changes the project.
-    writeDurableFile(projectVersionPath, `${projectVersion}\n`, { mode: 0o644 });
+    // directory entry so a failed downgrade gate never changes the project
+    // and any external hardlink peers remain untouched.
+    writeDurableFile(projectVersionPath, `${normalizedVersion ?? VERSION}\n`, { mode: 0o644 });
     return { repaired: true };
   }
   return { repaired: false };
@@ -1245,13 +1004,13 @@ function setupGuidanceFindings(
 
 interface SetupResultInput {
   readonly codexSelected: boolean;
+  readonly versionMismatch: boolean;
   readonly packageJsonCreated: boolean;
   readonly installation: DependencyInstallResult;
   readonly eslintPolicy: VendoredIgnoresPolicyResult;
   readonly gitInitialized: boolean;
   readonly guidanceFindings: ReturnType<typeof setupGuidanceFindings>;
   readonly pythonSetup: PythonSetupResult;
-  readonly namespaceMigration: NamespaceConvergence;
   readonly completedEffects: CompletedSetupEffects;
   readonly claudeProjectPluginEnrolled: boolean;
 }
@@ -1319,6 +1078,17 @@ function completedSetupChanged(...effectGroups: readonly Effect[][]): boolean {
   return effectGroups.some(effects => effects.length > 0);
 }
 
+function canSuggestCodexSetup(input: SetupResultInput, findings: readonly Finding[]): boolean {
+  // A deferred handoff preserves legacy protection but cannot claim successful enrollment.
+  return (
+    input.codexSelected &&
+    !input.versionMismatch &&
+    findings.every(
+      finding => finding.severity === 'info' && finding.code !== 'CODEX_PLUGIN_HANDOFF_DEFERRED',
+    )
+  );
+}
+
 function setupResult(input: SetupResultInput): CliResult {
   const {
     packageJsonCreated,
@@ -1327,13 +1097,11 @@ function setupResult(input: SetupResultInput): CliResult {
     gitInitialized,
     guidanceFindings,
     pythonSetup,
-    namespaceMigration,
     completedEffects,
     claudeProjectPluginEnrolled,
   } = input;
   const files = uniqueEffects([
     ...(packageJsonCreated ? [{ kind: 'create', target: 'package.json' }] : []),
-    ...namespaceMigration.effects,
     ...completedEffects.files,
   ]);
   const packages = uniqueEffects(completedEffects.packages);
@@ -1346,39 +1114,31 @@ function setupResult(input: SetupResultInput): CliResult {
     ...gitFindings(gitInitialized),
     ...eslintFindings(eslintPolicy),
     ...guidanceFindings,
-    ...namespaceMigration.findings,
     ...pythonFindings(pythonSetup),
   ];
-  // A failed automatic Codex handoff is intentionally advisory: the legacy
-  // project integration remains active and the SessionStart bootstrap retries
-  // enrollment for the next SessionStart/developer. Keep the warning loud without
-  // turning an otherwise successful setup into a blocking exit status.
+  // Legacy protection remains active while a profile handoff is deferred.
   const actionRequired = findings.some(
     finding => finding.severity !== 'info' && finding.code !== 'CODEX_PLUGIN_HANDOFF_DEFERRED',
-  );
-  const handoffDeferred = findings.some(
-    finding => finding.code === 'CODEX_PLUGIN_HANDOFF_DEFERRED',
   );
   // `.claude/settings.json` records enrollment but not the enrolled version, so
   // it can only prove "already converged" when this run changed nothing. A run
   // that rewrote delivered files may have moved the templates past the version
   // Claude installed, and `/reload-plugins` re-reads the old build — the
   // install command is what actually converges that case.
-  const claudePluginReloadEligible = claudeProjectPluginEnrolled && !changed;
+  const claudePluginReloadEligible =
+    claudeProjectPluginEnrolled && !changed && !input.versionMismatch;
   const resultFindings = [
     ...findings,
-    // Suppressed while a handoff is deferred: claiming enrollment succeeded
-    // would contradict the warning this run just emitted.
-    ...(!input.codexSelected || actionRequired || handoffDeferred
-      ? []
-      : [
+    ...(canSuggestCodexSetup(input, findings)
+      ? [
           {
             code: 'SETUP_CODEX_PLUGIN_HANDOFF',
             message:
-              'Codex bootstrap is enrolled for this project; each developer profile is checked automatically at task start.',
+              'Each developer runs safeword install in this project to set up their Codex profile.',
             severity: 'info' as const,
           },
-        ]),
+        ]
+      : []),
     ...(claudePluginReloadEligible
       ? [
           {
@@ -1519,7 +1279,6 @@ interface ApplySetupInput {
   readonly offline: boolean;
   readonly packageJsonCreated: boolean;
   readonly noModify: boolean;
-  readonly namespaceMigration: NamespaceConvergence;
   readonly preliminaryFileEffects: readonly Effect[];
   readonly adapters: SetupAdapters;
   readonly schema?: SafewordSchema;
@@ -1631,30 +1390,24 @@ function applyProjectCodexSetup(
 ): Finding[] {
   if (!input.codexSelected) return [];
   observeFileStage(cwd, [CODEX_MIGRATION_SCHEMA.paths.config], completedEffects, () =>
-    installCodexProjectBootstrap(cwd),
+    projectBootstrapCleanup(cwd)?.apply(),
   );
   return migrateLegacyCodexDuringSetup(cwd, completedEffects, input.offline);
 }
 
 async function applySetup(cwd: string, input: ApplySetupInput): Promise<CliResult> {
-  const {
-    adapters,
-    configured,
-    namespaceMigration,
-    noModify,
-    packageJsonCreated,
-    preliminaryFileEffects,
-  } = input;
+  const { adapters, configured, noModify, packageJsonCreated, preliminaryFileEffects } = input;
   const context = createProjectContext(cwd);
   const operation = configured ? 'upgrade' : 'install';
   const setupSchema = input.schema ?? schemaForClaudeDelivery(cwd);
   const result = await reconcile(setupSchema, operation, context);
+  const reconciled = effectsForReconciliation(result, operation);
   const completedEffects: CompletedSetupEffects = {
-    files: [...preliminaryFileEffects, ...effectsForReconciliation(result, operation).files],
+    files: [...preliminaryFileEffects, ...reconciled.files],
     packages: [],
     configuration: [],
     network: [],
-    destructive: [],
+    destructive: [...reconciled.destructive],
     recovery: [],
   };
 
@@ -1723,7 +1476,14 @@ async function applySetup(cwd: string, input: ApplySetupInput): Promise<CliResul
     observeFileStage(cwd, JAVASCRIPT_PACKAGE_FILES, completedEffects, () => {
       applyPackageCompatibility(cwd, completedEffects, input.offline);
     });
+    const health = await checkHealth(cwd, {
+      skipPackageChecks: setupPackageChecksAreSkipped(input.offline),
+      skipPythonToolChecks: !configured && pythonSetup.tools.length > 0 && !pythonSetup.installed,
+      schema: setupSchema,
+    });
+    const versionMismatch = installedVersionMismatch(cwd, setupSchema);
     const applied = setupResult({
+      versionMismatch,
       codexSelected: input.codexSelected,
       packageJsonCreated,
       installation,
@@ -1734,25 +1494,26 @@ async function applySetup(cwd: string, input: ApplySetupInput): Promise<CliResul
         ...codexHandoffFindings,
       ],
       pythonSetup,
-      namespaceMigration,
       completedEffects,
       claudeProjectPluginEnrolled: projectClaudePluginEnrolled(cwd),
     });
-    const health = await checkHealth(cwd, {
-      skipPackageChecks: setupPackageChecksAreSkipped(input.offline),
-      skipPythonToolChecks: !configured && pythonSetup.tools.length > 0 && !pythonSetup.installed,
-      schema: setupSchema,
-    });
-    return verifiedSetupResult(applied, health, configured);
+    return verifiedSetupResult(applied, health, { wasConfigured: configured, versionMismatch });
   } catch (setupError) {
     throw new SetupApplyError(setupError, completedEffects);
   }
 }
 
+function installedVersionMismatch(cwd: string, schema: SafewordSchema): boolean {
+  // Plugin-only installs can omit the file. Where it is required, read it
+  // directly because health.projectVersion can fall back to package.json.
+  if (schema.ownedFiles[PROJECT_VERSION_PATH] === undefined) return false;
+  return readProjectVersionFile(nodePath.join(cwd, PROJECT_VERSION_PATH), false) !== VERSION;
+}
+
 function verifiedSetupResult(
   applied: CliResult,
   health: HealthStatus,
-  wasConfigured: boolean,
+  { wasConfigured, versionMismatch }: { wasConfigured: boolean; versionMismatch: boolean },
 ): CliResult {
   const healthProblems = [
     ...health.issues,
@@ -1760,8 +1521,11 @@ function verifiedSetupResult(
     ...health.missingPacks.map(pack => `Missing language pack: ${pack}`),
     ...health.missingPythonTools.map(tool => `Missing Python tool: ${tool}`),
   ];
+  if (versionMismatch && !health.issues.includes(`Missing: ${PROJECT_VERSION_PATH}`)) {
+    healthProblems.push(`Expected ${PROJECT_VERSION_PATH} to record installer version ${VERSION}.`);
+  }
   if (!health.configured || healthProblems.length > 0) {
-    if (wasConfigured && health.configured) {
+    if (wasConfigured && health.configured && !versionMismatch) {
       return {
         ...applied,
         findings: [
@@ -1779,10 +1543,15 @@ function verifiedSetupResult(
         ],
       };
     }
+    const diagnostic = 'safeword doctor --verbose';
     return {
       ...applied,
       ok: false,
       state: 'failed',
+      // The original next step assumes setup succeeded and may install an unselected agent.
+      nextActions: versionMismatch
+        ? [{ command: diagnostic, mutates: false, requiresHuman: true }]
+        : applied.nextActions,
       findings: [
         ...applied.findings,
         ...health.advisories.map(message => ({
@@ -1804,7 +1573,7 @@ function verifiedSetupResult(
       recovery: [
         ...applied.recovery,
         {
-          command: 'safeword doctor --verbose',
+          command: diagnostic,
           description: 'Inspect the failed install postcondition before retrying.',
           requiresHuman: true,
         },

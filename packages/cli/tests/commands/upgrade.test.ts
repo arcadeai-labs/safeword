@@ -163,8 +163,8 @@ if (args.includes(\`safeword@\${version}\`)) {
       const result = await runCli(['install'], { cwd: temporaryDirectory });
 
       expect(result.exitCode, result.stderr).toBe(0);
-      expect(result.stdout.toLowerCase()).toMatch(/upgrad|update|version|file/i);
-      expect(readTestFile(temporaryDirectory, '.safeword/version').trim()).toBe(VERSION);
+      expect(result.stdout).toContain('Changed: yes');
+      expect(fileExists(temporaryDirectory, '.safeword/version')).toBe(false);
       expect(fileExists(temporaryDirectory, '.safeword.backup')).toBe(false);
       expect(fileExists(temporaryDirectory, '.safeword/enrolled')).toBe(true);
       expect(fileExists(temporaryDirectory, '.safeword/SAFEWORD.md')).toBe(false);
@@ -213,18 +213,18 @@ if (args.includes(\`safeword@\${version}\`)) {
     });
   });
 
-  describe('Test 9.2: Updates project prompts', () => {
-    it('should restore modified project prompts', async () => {
+  describe('Test 9.2: Updates project owned files', () => {
+    it('should restore modified project owned files', async () => {
       copyConfiguredProject(temporaryDirectory);
 
-      const prompt = '.safeword/prompts/architecture.md';
-      const original = readTestFile(temporaryDirectory, prompt);
-      writeTestFile(temporaryDirectory, prompt, '# Corrupted prompt\n');
+      const ownedFile = '.safeword/eslint.config.mjs';
+      const original = readTestFile(temporaryDirectory, ownedFile);
+      writeTestFile(temporaryDirectory, ownedFile, '// Corrupted config\n');
 
       const result = await runCli(['install'], { cwd: temporaryDirectory });
 
       expect(result.exitCode, result.stderr).toBe(0);
-      expect(readTestFile(temporaryDirectory, prompt)).toBe(original);
+      expect(readTestFile(temporaryDirectory, ownedFile)).toBe(original);
     });
   });
 
@@ -267,16 +267,14 @@ if (args.includes(\`safeword@\${version}\`)) {
     it('should restore files even at same version', async () => {
       copyConfiguredProject(temporaryDirectory);
 
-      const file = '.safeword/AGENTS.md';
+      const file = '.safeword/eslint.config.mjs';
       const original = readTestFile(temporaryDirectory, file);
-      expect(readTestFile(temporaryDirectory, '.safeword/version').trim()).toBe(VERSION);
-      writeTestFile(temporaryDirectory, file, '# Corrupted\n');
+      writeTestFile(temporaryDirectory, file, '// Corrupted\n');
 
       const result = await runCli(['install'], { cwd: temporaryDirectory });
 
       expect(result.exitCode, result.stderr).toBe(0);
       expect(readTestFile(temporaryDirectory, file)).toBe(original);
-      expect(readTestFile(temporaryDirectory, '.safeword/version').trim()).toBe(VERSION);
     });
   });
 
@@ -305,7 +303,7 @@ if (args.includes(\`safeword@\${version}\`)) {
       const result = await runCli(['install'], { cwd: temporaryDirectory });
 
       expect(result.exitCode).toBe(0);
-      expect(readTestFile(temporaryDirectory, '.safeword/version').trim()).toBe(VERSION);
+      expect(fileExists(temporaryDirectory, '.safeword/version')).toBe(false);
       expect(fileExists(temporaryDirectory, '.safeword/enrolled')).toBe(true);
       expect(fileExists(temporaryDirectory, '.safeword/SAFEWORD.md')).toBe(false);
       expect(result.stdout).not.toContain('deprecated');

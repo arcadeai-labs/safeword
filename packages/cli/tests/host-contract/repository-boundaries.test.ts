@@ -132,13 +132,13 @@ const retiredCursorWorkflowPurpose = {
       'claude-native': {
         SessionStart: 1,
         UserPromptSubmit: 1,
-        Stop: 4,
-        PreToolUse: 9,
+        Stop: 3,
+        PreToolUse: 3,
         PostToolUse: 1,
         SessionEnd: 1,
         Setup: 1,
       },
-      'claude-native-event-groups': { SessionStart: 8, UserPromptSubmit: 4, PostToolUse: 7 },
+      'claude-native-event-groups': { SessionStart: 3, UserPromptSubmit: 3, PostToolUse: 4 },
       'cursor-native': {
         sessionStart: 2,
         preToolUse: 1,
@@ -158,13 +158,13 @@ const retiredCursorWorkflowPurpose = {
     writeFileSync(
       nodePath.join(directory, configPath),
       `${original}
-SETTINGS_HOOKS.SessionStart.push({ hooks: [{ type: 'command', command: 'bun "$CLAUDE_PROJECT_DIR"/.safeword/hooks/session-version.ts' }] });
+SETTINGS_HOOKS.SessionStart.push({ hooks: [{ type: 'command', command: 'bun "$CLAUDE_PROJECT_DIR"/.safeword/hooks/session-safeword-context.ts --agent=claude' }] });
 CURSOR_HOOKS.sessionStart.push({ command: 'bun ./.safeword/hooks/session-safeword-context.ts --agent=cursor' });
 `,
     );
     const changed = JSON.parse(runContractRepoCheck(directory).output.trim()) as Report;
     expect(counts(changed, 'claude-native').SessionStart).toBe(1);
-    expect(counts(changed, 'claude-native-event-groups').SessionStart).toBe(9);
+    expect(counts(changed, 'claude-native-event-groups').SessionStart).toBe(4);
     expect(counts(changed, 'cursor-native').sessionStart).toBe(3);
     writeFileSync(nodePath.join(directory, configPath), original);
     const repaired = JSON.parse(runContractRepoCheck(directory).output.trim()) as Report;

@@ -79,22 +79,11 @@ describe('bumpType()', () => {
 });
 
 describe('upgradeDecision()', () => {
-  // Pins safeword's auto-upgrade policy as data. See:
-  // .claude/skills/versioning/SKILL.md
-
-  it('returns "skip" when there is no update', () => {
+  it('skips unchanged and older releases', () => {
     expect(upgradeDecision('none')).toBe('skip');
   });
 
-  it('returns "apply" for patch bumps (auto-upgrade silently)', () => {
-    expect(upgradeDecision('patch')).toBe('apply');
-  });
-
-  it('returns "apply" for minor bumps (additive contract — auto-upgrade silently)', () => {
-    expect(upgradeDecision('minor')).toBe('apply');
-  });
-
-  it('returns "notify" for major bumps (may include breaking changes — user decides)', () => {
-    expect(upgradeDecision('major')).toBe('notify');
+  it.each(['patch', 'minor', 'major'] as const)('only notifies about %s releases', bump => {
+    expect(upgradeDecision(bump)).toBe('notify');
   });
 });

@@ -106,23 +106,12 @@ Cleanup never installs, enables, reloads, or changes plugin trust. Automatic
 migration is bounded, never blocks a successful prompt, and resumes from a
 durable transaction after interruption or a competing developer process.
 
-**Codex startup.** Installing commits project-level `SessionStart` hooks. One
-enrolls each developer's Codex profile in the released `stable` channel; the
-other prepares missing project dependencies in trusted fresh worktrees so the
-repository's checks are available before work begins.
+**Codex startup.** Each developer runs `safeword install` in the project to set up
+their profile. Review changed hooks in Codex Settings > Hooks or `/hooks`, fully
+restart Codex, then resume the task. Run `safeword codex status` to check protection.
+Opening a checkout does not install plugins or project dependencies.
 
-The running Codex app cannot load a newly installed plugin into a task that has
-already started — and starting a new task alone isn't enough either, since the
-app itself keeps the old plugin catalogue loaded. The bootstrap therefore
-prints a loud startup warning until you fully restart Codex and resume the
-task, which records native proof for that same task. It never intercepts or blocks
-edits or commands. If Safeword observes that the app restarted but receives no
-current lifecycle hook proof, status stops repeating the restart instruction
-and reports that protection is unavailable in that Codex surface. If the
-already-open task previously observed an older
-Safeword runtime, bootstrap reports that narrower fact instead of calling the
-task wholly unverified; the retained history never proves the installed update
-and never authorizes cleanup. On the first ordinary upgrade of an unmodified
+On the first ordinary upgrade of an unmodified
 legacy installation, Safeword installs the native plugin first, then backs up
 and removes the recognized legacy assets automatically. Ambiguous or edited
 legacy content is preserved and reported instead.
@@ -132,8 +121,7 @@ legacy content is preserved and reported instead.
 - `.safeword/enrolled` - Marks the project as enrolled; Safeword hooks run only in enrolled projects
 - `.safeword/config.json` - Project configuration and detected language packs
 - `.mcp.json` - Context7, Playwright, and OpenAlex MCP servers
-- `.safeword/enrolled` and `.safeword/config.json` record enrollment and agent selection.
-- `.codex/config.toml` contains the Codex startup check when Codex is selected.
+- `.project/` - Tickets, learnings, and shared project documents by default
 
 Commit the project configuration. Each developer keeps plugin files in their own user profile.
 
@@ -143,7 +131,7 @@ Commit the project configuration. Each developer keeps plugin files in their own
 
 **Stack-agnostic** — Safeword is a process layer, not a framework opinion. It works alongside any stack — Next, Elysia, Astro, Django, Gin, whatever you use. Your application code and runtime dependencies are never touched.
 
-**Your agent config stays yours.** Claude keeps its native update preferences. Codex install merges only the marked SessionStart bootstrap into `.codex/config.toml`. Safeword leaves your `AGENTS.md` and `CLAUDE.md` instructions alone.
+**Your agent config stays yours.** Claude keeps its native update preferences. Setup for Codex removes the marked block of startup hooks that older Safeword installs added and preserves your own settings. Safeword leaves your `AGENTS.md` and `CLAUDE.md` instructions alone.
 
 **Dev-only tools** — Safeword installs ESLint, Prettier, supporting plugins, `jiti` for TypeScript config loading, plus the Gherkin acceptance lane (cucumber-js + tsx, and `typescript` when the project doesn't already have it), as `devDependencies` — in every project. A pure Go/Python/Rust repo gets a minimal `private: true` package.json created to host them (the lane's step definitions are TypeScript and test your app from the outside). These are development tools — they never ship with your application or affect your runtime.
 
@@ -224,7 +212,7 @@ flowchart TD
     verify --> g3{{"Done gate:<br/>verify.md exists"}}
     g3 --> done([5 · Done])
 
-    loc{{"LOC gate — commit every ~400 lines"}} -.->|throughout build| build
+    loc{{"LOC gate — remind at ~400 lines, block at 1,200"}} -.->|throughout build| build
 ```
 
 - **Clarify** — the agent proposes a direction and converges with you before building. For features, this writes the product framing first: Jobs To Be Done → Product Inspiration (who does this exceptionally well, what customers value, and what principle transfers) → Rules → engineering scope.
@@ -265,14 +253,11 @@ Your user profile holds the plugin’s skills, hooks, guides and templates. Each
 **Purpose**: Reusable methodology applicable to all projects. Guides and templates ship
 inside each agent's plugin.
 
-| Guide                           | Purpose                                                            | When to Read            |
-| ------------------------------- | ------------------------------------------------------------------ | ----------------------- |
-| **planning-guide.md**           | Feature planning workflow, spec creation, BDD/TDD integration      | Starting any feature    |
-| **testing-guide.md**            | Test-first workflow (RED/GREEN/REFACTOR), test pyramid, test types | Writing tests           |
-| **llm-evals-guide.md**          | AI output evaluation design, scorers, datasets, and cost controls  | Testing AI behavior     |
-| **verification-lanes-guide.md** | Smoke, live-fire, release, migration, static, and slow/perf lanes  | Choosing test cadence   |
-| **learning-extraction.md**      | Extract learnings from debugging, recognition triggers             | After complex debugging |
-| **cold-start-check.md**         | Hand a spec to a fresh agent to test whether it can plan from it   | Before one-way features |
+| Guide                  | Purpose                                                            | When to Read                      |
+| ---------------------- | ------------------------------------------------------------------ | --------------------------------- |
+| **planning-guide.md**  | Feature planning workflow, spec creation, BDD/TDD integration      | Starting any feature              |
+| **testing-guide.md**   | Test-first workflow, test types, verification lanes, and tripwires | Writing tests or choosing cadence |
+| **llm-evals-guide.md** | AI output evaluation design, scorers, datasets, and cost controls  | Testing AI behavior               |
 
 ---
 
@@ -297,9 +282,7 @@ inside each agent's plugin.
 | ------------------------------------ | ----------------------------------------------------------------- | ------------------------------- |
 | **llm-writing-guide.md**             | Writing docs that LLMs follow (MECE, examples, context placement) | Writing skills, commands, hooks |
 | **skill-eval-optimization-guide.md** | Evidence-based evaluation of a skill prompt change                | Changing a skill's prompt       |
-| **zombie-process-cleanup.md**        | Port-based cleanup, multi-project isolation                       | Managing dev servers            |
-| **retro.md**                         | Transcript-mining session retrospective                           | `/retro` or session wind-down   |
-| **self-report-filing.md**            | Filing sanitized self-report signals upstream                     | When Stop surfaces signals      |
+| **retro.md**                         | Session retrospective and upstream sanitized issue filing         | `/retro` or session wind-down   |
 
 ---
 
@@ -320,25 +303,7 @@ inside each agent's plugin.
 | **execution-plan-template.md**                              | Concrete proof and build order, reviewed before TDD                       | bdd skill, planning-guide.md |
 | **ticket-template.md**                                      | Context anchor for complex/multi-step work                                | `safeword ticket new`        |
 | **work-log-template.md**                                    | Scratch pad and working memory during execution                           | planning-guide.md            |
-| **tripwire-template.md**                                    | Upstream-workaround tripwire (header + pinned-version test)               | testing-guide.md             |
 | **principles / personas / glossary / surfaces-template.md** | Project knowledge, scaffolded once into `<namespace-root>/`               | `safeword install`           |
-
----
-
-## Learnings
-
-**Purpose**: Extracted knowledge that compounds across sessions
-
-**Location**: `<namespace-root>/learnings/[concept].md`
-
-**What goes here**:
-
-- Debugging discoveries (non-obvious gotchas, integration struggles)
-- Trial-and-error findings (tried 3+ approaches before right one)
-- Architecture insights (discovered during implementation)
-- Testing traps (tests pass but UX broken, or vice versa)
-
-**How to extract**: Follow `learning-extraction.md` recognition triggers and templates
 
 ---
 
@@ -376,11 +341,8 @@ inside each agent's plugin.
 **Hooks**: TypeScript and shell automation organized by lifecycle and host. Session hooks load standing context, heal generated architecture, check dependencies, and manage resumable state. Pre/post-tool hooks guard owned configuration, enforce ticket phases, lint edits, record evidence, and protect Git/process boundaries. Stop hooks run verification, review, retro, and re-entry flows. See each installed plugin’s manifest for its hooks.
 
 Codex hooks live in the Safeword plugin and run through the CLI bundled with
-that exact plugin version, without a package-manager lookup at hook time. Install and verify
-the profile-scoped plugin immediately with `safeword install --agents=codex`; install also
-creates project-level SessionStart hooks for enrollment and dependency
-preparation, never an edit or shell-command interception hook. Startup remains
-advisory, while repository-owned composed commands require readiness. The plugin does not
+that exact plugin version, without a package-manager lookup at hook time. Run
+`safeword install` in the project to set up the selected profile plugins. The plugin does not
 implicitly enroll repositories: until `safeword install` creates
 `.safeword/enrolled` (older installs: `.safeword/SAFEWORD.md`), project gates fail open and hooks do not create
 `.project/` or other project state. Codex visibly skips
@@ -607,112 +569,11 @@ Safeword-owned session hooks tell the agent to read the Safeword handbook,
 `CLAUDE.md` remain independent project context and are never required to import
 Safeword.
 
-### Check for Existing Learnings
-
-The namespace root is `.project/` by default (see
-[Customizing File Locations](#customizing-file-locations)):
-
-```bash
-ls .project/learnings/
-```
-
-### Extract New Learning
-
-1. Follow recognition triggers in `learning-extraction.md`
-2. Create `<namespace-root>/learnings/[concept].md`
-3. Use template: Problem → Gotcha → Examples → Testing Trap
-
 ---
 
 ## Syncing Across Machines
 
-Commit the Safeword project configuration your team uses, including the marked `.codex/config.toml` SessionStart bootstrap. It enrolls each Codex profile independently without committing profile state or a repository workflow tree.
-
----
-
-## Advisory Pull Request Review
-
-Safeword can install a default-off GitHub Actions reviewer that treats pull
-request changes as data, never checks out or executes them, and publishes one
-ordinary conversation comment. The comment is explicitly advisory: it cannot
-approve a pull request, satisfy a required check, or prove the change is safe to
-merge.
-
-Enable it in `.safeword/config.json` with an OpenAI model, a total evidence
-budget, and the exact prerequisite check contexts to wait for:
-
-```json
-{
-  "prReview": {
-    "enabled": true,
-    "provider": "openai",
-    "model": "gpt-5.2",
-    "maxTotalBytes": 100000,
-    "requiredChecks": [{ "context": "ci" }]
-  }
-}
-```
-
-Run `safeword install` after enabling it. Configure `OPENAI_API_KEY` as an
-environment secret on the `safeword-pr-review-model` GitHub environment. An
-explicit empty `requiredChecks` array means review immediately; omitting the
-field fails closed with a configuration next action. Pending checks are sampled
-again by a five-minute sweep. Missing or over-budget text evidence, model
-failure, findings, and unresolved unknowns all route to a human. Binary files
-with recognized binary extensions are recorded as skipped; a binary-only change
-cannot look ready.
-
-Safeword installs three workflows: `safeword-pr-review.yml`, a
-`pull_request_target` router (so it always runs with base-branch privileges,
-even for fork PRs) that also runs a five-minute sweep and the readiness status;
-`safeword-pr-review-worker.yml`, a reusable workflow whose inspection job reads
-the PR's data and the head's workflow runs (never its code) and calls the model
-without any GitHub write permission; and `safeword-pr-review-publisher.yml`, which posts event-triggered
-results without ever touching the model secret. GitHub currently requires
-`pull-requests: write` for an ordinary pull-request conversation comment, so the
-publisher is additionally constrained by Safeword's fixed issue-comment-only
-boundary and the compatibility smoke verifies that it creates no review, check,
-status, or merge change.
-
-Deterministic release tests always validate the advisory workflow contract.
-Live GitHub compatibility is monitored separately so sandbox availability or
-credentials cannot block unrelated releases. A daily canary and default-branch
-manual dispatch watch for environment-secret, fork-event, and concurrency drift.
-Keep the customer workflow disabled until a live smoke passes where it will run.
-
-### Maintainer compatibility proof
-
-The release environment named `pr-review-smoke` must define the secret
-`SAFEWORD_PR_REVIEW_SMOKE_APP_PRIVATE_KEY` and the variable
-`SAFEWORD_PR_REVIEW_SMOKE_APP_CLIENT_ID` for a dedicated smoke-only GitHub App.
-Install that App with selected-repository access only on
-`ArcadeAI/safeword-pr-review-smoke-base` and its real fork,
-`TheMostlyGreat/safeword-pr-review-smoke-base`. The App needs Actions, Contents,
-Issues, Pull requests, and Workflows write access; the fork token is further
-restricted to Contents and Workflows write. Before the first run, configure a non-production
-`OPENAI_API_KEY` placeholder in the base repository's
-`safeword-pr-review-model` environment. The smoke App must not have authority
-over production repositories. The workflow mints separate installation tokens
-for the fixed repositories; GitHub revokes them at job completion, and they
-otherwise expire within one hour. Configure the environment's deployment
-policies to allow only the default branch.
-
-Run the same proof locally with:
-
-```bash
-bun run --cwd packages/cli smoke:pr-review:disposable
-```
-
-For a local run, set `GH_TOKEN` to a base-owner installation token and
-`SAFEWORD_PR_REVIEW_SMOKE_FORK_TOKEN` to a fork-owner installation token.
-
-Each daily canary or manual proof updates the fixed base fixture, creates a
-temporary branch in the fixed fork, exercises a real fork pull request plus the
-canonical scheduled-call projection, and then independently closes the pull
-request, deletes the temporary branch, and removes its local checkout. When
-GitHub Actions semantics change, update the pinned actionlint version and
-checksum in CI, run `check:pr-review-workflows`, run this proof, and record both
-results in the compatibility ticket before release.
+Commit the shared project configuration. Each developer runs `safeword install` in their checkout to install the selected plugins in their own profile.
 
 ---
 
@@ -797,7 +658,7 @@ For JS/TS projects: ESLint, Prettier, supporting plugins, and `jiti` for TypeScr
 No. Safeword detects a non-Prettier formatter (`biome.json`, `dprint.json`, `.oxfmtrc.*`, `deno.json`) and skips installing Prettier. Post-edit checks preserve unfinished source across supported languages and formats. Biome and Biome-based Ultracite projects use their project-local JS/TS checker; other JS/TS projects use ESLint. Run formatting and automatic fixes explicitly or through your commit tooling.
 
 **Do teammates need to install safeword separately?**
-No. Commit the Safeword project configuration your team uses, including the Claude declaration and Codex SessionStart hooks. Claude keeps each user's payload cache locally. Codex enrolls every teammate's separate profile automatically and prepares missing dependencies in trusted fresh worktrees; startup warnings remain advisory. The linting devDependencies also install with the normal package-manager workflow.
+Yes. Commit the shared project configuration. Each teammate runs `bunx safeword@latest install` in their checkout. Use your normal package manager to install dependencies in fresh worktrees.
 
 **Will it interfere with my development workflow?**
 No. Safeword's hooks and stricter linting rules only fire during AI agent sessions. They don't run when you code normally, and Safeword never installs git hooks or modifies your commit hooks. It also adds `lint`, `lint:gherkin`, `format`, `format:check`, and `test:bdd` scripts to `package.json` that you can optionally use in CI or precommit hooks.

@@ -8,7 +8,10 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { classifyPrReadinessCommand } from '../../templates/hooks/lib/pr-readiness-guard.js';
+import {
+  classifyPrReadinessCommand,
+  prReadinessTargets,
+} from '../../templates/hooks/lib/pr-readiness-guard.js';
 
 describe('classifyPrReadinessCommand', () => {
   it.each([
@@ -20,6 +23,7 @@ describe('classifyPrReadinessCommand', () => {
     ['gh pr -R ArcadeAI/safeword ready', 'repository flag between subcommands'],
     ['/usr/bin/env gh pr ready --repo ArcadeAI/safeword', 'environment prefix'],
     ['cd packages/cli && gh pr ready', 'compound command'],
+    ['(cd packages/cli && gh pr ready)', 'subshell'],
     ['gh pr create --title change', 'ready-by-default creation'],
     ['gh pr new --fill', 'documented create alias'],
     ['command gh pr create --fill', 'command prefix'],
@@ -49,5 +53,35 @@ describe('classifyPrReadinessCommand', () => {
     ['echo ready && git status', 'unrelated compound command'],
   ])('classifies %s as unrelated (%s)', (command, _shape) => {
     expect(classifyPrReadinessCommand(command)).toBe('other');
+  });
+});
+
+describe('prReadinessTargets', () => {
+  it.each([
+    ['gh pr ready', 'no target named'],
+    ['cd "$WORKTREE" && gh pr ready', 'computed cd target'],
+    ['cd ~/other && gh pr ready', 'home-relative cd target'],
+    ['cd /repo/wt | cat; gh pr ready', 'cd feeding a pipe'],
+    ['printf x | cd /repo/wt; gh pr ready', 'cd reading a pipe'],
+    ['cd /repo/wt && sleep 1 & gh pr ready', 'cd in a background job'],
+    ['( cd /repo/wt; true ); gh pr ready', 'cd in a subshell'],
+    ['( cd /repo/wt; true) && sleep 1 & gh pr ready', 'cd in a background subshell'],
+    ['true || cd /repo/wt; gh pr ready', 'cd that only runs after a failure'],
+  ])('keeps the shell cwd for %s (%s)', (command, _shape) => {
+    expect(prReadinessTargets(command, '/repo/launch')).toEqual([{ directory: '/repo/launch' }]);
+  });
+
+  it.each([
+    'cd ../wt && gh pr ready',
+    'cd ../wt || exit 1; gh pr ready',
+    'cd ../wt && gh pr ready | cat',
+    '( cd ../wt && gh pr ready )',
+    '(cd ../wt && gh pr ready)',
+    'cd ../wt && ( cd /tmp ) && gh pr ready',
+    'cd ../wt && gh pr ready && cd "$OLDPWD"',
+    'cd ../wt && cd /tmp | cat; gh pr ready',
+    'cd ../wt; cd /tmp && sleep 1 & gh pr ready',
+  ])('follows only the literal cd that moves the shell in %s', command => {
+    expect(prReadinessTargets(command, '/repo/launch')).toEqual([{ directory: '/repo/wt' }]);
   });
 });

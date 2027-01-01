@@ -95,9 +95,13 @@ function executionProofV2Path(pluginData: string, project: string): string {
 function installLegacyConfigGuard(world: NativeClaudePluginWorld): void {
   const fixture = world.cacheFixture;
   assert.ok(fixture);
-  const fingerprint = CLAUDE_HISTORICAL_CATALOGUE.current.hooks.PreToolUse.find(candidate =>
-    JSON.stringify(historicalHookEntry(candidate)).includes('pre-tool-config-guard'),
-  );
+  const fingerprint = CLAUDE_HISTORICAL_CATALOGUE.current.hooks.PreToolUse.find(candidate => {
+    const entry = historicalHookEntry(candidate) as { matcher?: string };
+    return (
+      entry.matcher === 'Edit|Write|MultiEdit|NotebookEdit' &&
+      JSON.stringify(entry).includes('pre-tool-quality')
+    );
+  });
   assert.ok(fingerprint, 'catalogue has no accepted legacy config guard');
   const entry = historicalHookEntry(fingerprint);
   const reference = /\.safeword\/hooks\/[\w./-]+/u.exec(JSON.stringify(entry))?.[0];
@@ -107,6 +111,15 @@ function installLegacyConfigGuard(world: NativeClaudePluginWorld): void {
   cpSync(
     nodePath.join(REPO_ROOT, 'packages/cli/templates', reference.replace('.safeword/', '')),
     target,
+  );
+  cpSync(
+    nodePath.join(REPO_ROOT, 'packages/cli/templates/hooks/run-review.ts'),
+    nodePath.join(fixture.project, '.safeword/hooks/run-review.ts'),
+  );
+  cpSync(
+    nodePath.join(REPO_ROOT, 'packages/cli/templates/hooks/lib'),
+    nodePath.join(fixture.project, '.safeword/hooks/lib'),
+    { recursive: true },
   );
   const settings = nodePath.join(fixture.project, '.claude/settings.json');
   mkdirSync(nodePath.dirname(settings), { recursive: true });
@@ -677,10 +690,10 @@ Given(
     if (damage === 'a mismatched hook manifest') {
       appendFileSync(nodePath.join(plugin, 'hooks', 'hooks.json'), ' ');
     } else if (damage === 'a missing hook entrypoint') {
-      rmSync(nodePath.join(plugin, 'runtime', 'hooks', 'prompt-timestamp.ts'));
+      rmSync(nodePath.join(plugin, 'runtime', 'hooks', 'prompt-questions.ts'));
     } else {
       appendFileSync(
-        nodePath.join(plugin, 'runtime', 'hooks', 'prompt-timestamp.ts'),
+        nodePath.join(plugin, 'runtime', 'hooks', 'prompt-questions.ts'),
         '\n// damaged\n',
       );
     }
@@ -1463,8 +1476,8 @@ When('safeword setup runs for native Claude delivery', function (this: NativeCla
 Then('project-owned Safeword state is created', function (this: NativeClaudePluginWorld) {
   assert.equal(this.lifecycle?.result?.status, 2, this.lifecycle?.result?.output);
   assert.ok(this.lifecycle);
-  assert.ok(existsSync(nodePath.join(this.lifecycle.project, '.safeword/version')));
   assert.ok(existsSync(nodePath.join(this.lifecycle.project, '.safeword/enrolled')));
+  assert.equal(existsSync(nodePath.join(this.lifecycle.project, '.safeword/version')), false);
   assert.equal(existsSync(nodePath.join(this.lifecycle.project, '.safeword/SAFEWORD.md')), false);
   // A Claude-only project never reads .safeword/hooks|skills|scripts — native
   // Claude uses its own packaged copies instead (ticket 0VG5AC).
@@ -2195,7 +2208,9 @@ Then(
   'project-owned assets remain reconciled while Cursor stays unselected',
   function (this: NativeClaudePluginWorld) {
     assert.ok(this.lifecycle);
-    assert.ok(existsSync(nodePath.join(this.lifecycle.project, '.safeword/SAFEWORD.md')));
+    assert.ok(existsSync(nodePath.join(this.lifecycle.project, '.safeword/enrolled')));
+    assert.equal(existsSync(nodePath.join(this.lifecycle.project, '.safeword/version')), false);
+    assert.equal(existsSync(nodePath.join(this.lifecycle.project, '.safeword/SAFEWORD.md')), false);
     // A Claude-only project never reads .safeword/hooks|skills|scripts — native
     // Claude uses its own packaged copies instead (ticket 0VG5AC).
     assert.equal(existsSync(nodePath.join(this.lifecycle.project, '.safeword/skills')), false);

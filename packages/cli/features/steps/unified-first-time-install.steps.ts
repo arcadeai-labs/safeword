@@ -15,7 +15,6 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
-import { gunzipSync } from 'node:zlib';
 
 import { After, Given, Then, When } from '@cucumber/cucumber';
 
@@ -29,7 +28,6 @@ import {
   recordCodexHookProof,
 } from '../../src/codex-plugin/profile-proof.ts';
 import { SAFEWORD_SCHEMA } from '../../src/schema.ts';
-import { parseShellWords } from '../../templates/hooks/lib/shell-segments.ts';
 import type { SafewordWorld } from './world.js';
 
 const CLI_PATH = nodePath.resolve(import.meta.dirname, '../../dist/cli.js');
@@ -68,17 +66,12 @@ interface UnifiedInstallWorld extends SafewordWorld {
   relayRecoveryCommand?: string;
   profileOnlyAlias?: string;
   irrelevantAliasOption?: string;
-  historicalCommand?: string;
   humanInstallSummary?: boolean;
   compatibilityAlias?: string;
   compatibilityCanonical?: string;
   compatibilityRoute?: CompatibilityRoute;
   referenceHelp?: Readonly<Record<string, string>>;
   referenceCapabilities?: Record<string, unknown>;
-  legacyGuidancePath?: string;
-  recoveryCommand?: string;
-  unrelatedProfileBefore?: string;
-  architectureDocument?: string;
   retiredFixtureRoots?: string[];
 }
 
@@ -89,25 +82,6 @@ function writeExecutable(path: string, content: string): void {
 
 function sha256(content: string): string {
   return createHash('sha256').update(content).digest('hex');
-}
-
-function historicalGlobalGuidance(): string {
-  const encoded = readFileSync(
-    nodePath.resolve(import.meta.dirname, '../../tests/fixtures/legacy-global-guidance.txt.gz.b64'),
-    'utf8',
-  );
-  return gunzipSync(Buffer.from(encoded.replaceAll(/\s/gu, ''), 'base64')).toString('utf8');
-}
-
-function createLegacyGuidanceFixture(world: UnifiedInstallWorld): void {
-  const codexHome = requiredValue(world.hostEnvironment?.CODEX_HOME, 'Codex home');
-  const guidancePath = nodePath.join(codexHome, 'AGENTS.md');
-  const unrelatedPath = nodePath.join(codexHome, 'CUSTOM.md');
-  writeFileSync(guidancePath, historicalGlobalGuidance());
-  writeFileSync(unrelatedPath, '# Customer profile policy\n');
-  world.legacyGuidancePath = guidancePath;
-  world.unrelatedProfilePath = unrelatedPath;
-  world.unrelatedProfileBefore = readFileSync(unrelatedPath, 'utf8');
 }
 
 function createClaudePayload(root: string): string {
@@ -581,18 +555,6 @@ function assertUninstallPreview(envelope: Record<string, unknown> | undefined): 
   assert.ok(data.plan.effects.destructive.length > 0);
 }
 
-function assertGuidanceCleanupPreview(envelope: Record<string, unknown> | undefined): void {
-  assert.ok(envelope);
-  const data = envelope.data as {
-    plan: { effects: { destructive: { operation?: string }[]; files: unknown[] } };
-  };
-  assert.equal(
-    data.plan.effects.destructive.some(effect => effect.operation === 'deactivate'),
-    true,
-  );
-  assert.ok(data.plan.effects.files.length > 0);
-}
-
 Given(
   'an unconfigured project with available Claude and Codex hosts',
   function (this: UnifiedInstallWorld) {
@@ -701,12 +663,12 @@ When(
 
 function assertGrokProfile(world: UnifiedInstallWorld) {
   const profile = nodePath.join(requiredValue(world.fixtureRoot, 'fixture root'), '.grok');
-  for (const manifest of ['safeword/plugin.json', 'safeword-cursor/.cursor-plugin/plugin.json']) {
+  for (const manifest of ['safeword/plugin.json', 'safeword-grok/.cursor-plugin/plugin.json']) {
     assert.ok(existsSync(nodePath.join(profile, 'plugins', manifest)), manifest);
   }
   const settings = readFileSync(nodePath.join(profile, 'config.toml'), 'utf8');
   assert.match(settings, /"safeword"/u);
-  assert.match(settings, /"safeword-cursor"/u);
+  assert.match(settings, /"safeword-grok"/u);
 }
 
 Then(
@@ -1224,12 +1186,8 @@ Then('each specialized operation retains its own behavior and effect policy', ()
     'codex migrate': 'destructive',
     'claude cleanup': 'destructive',
     'claude recover': 'mutate',
-    'codex clean-guidance': 'destructive',
     'codex recover': 'destructive',
     'project sync-config': 'mutate',
-    'project architecture': 'mutate',
-    'project sync-learnings': 'mutate',
-    'project sync-tickets': 'mutate',
   };
   for (const [name, effectClass] of Object.entries(expectedPolicies)) {
     const definition = commandCatalog.find(candidate => candidate.name === name);
@@ -1255,18 +1213,15 @@ Then('only its alternate spelling is marked as a compatibility alias', () => {
   );
 });
 
-Given(
-  'canonical review run and codex clean-guidance commands',
-  function (this: UnifiedInstallWorld) {
-    initializeHosts(this);
-  },
-);
+Given('canonical review run and claude cleanup commands', function (this: UnifiedInstallWorld) {
+  initializeHosts(this);
+});
 
 When('CLI reference and capability fixtures are validated', function (this: UnifiedInstallWorld) {
   const project = requiredValue(this.projectRoot, 'project root');
   const environment = fixtureProcessEnvironment(this);
   this.referenceHelp = Object.fromEntries(
-    ['', 'review', 'codex'].map(command => {
+    ['', 'review', 'claude'].map(command => {
       const help = spawnSync(
         process.execPath,
         [CLI_PATH, ...command.split(' ').filter(Boolean), '--help'],
@@ -1288,16 +1243,16 @@ Then(
       { commands?: { name?: string; effect_class?: string }[] } | undefined;
     for (const [name, effectClass] of [
       ['review run', 'mutate'],
-      ['codex clean-guidance', 'destructive'],
+      ['claude cleanup', 'destructive'],
     ] as const) {
       assertReferenceCommand(help, capabilities?.commands, name, effectClass);
     }
   },
 );
 
-Then('codex clean-guidance is described as destructive deactivation', () => {
-  const definition = commandCatalog.find(candidate => candidate.name === 'codex clean-guidance');
-  assert.match(definition?.description ?? '', /deactivate.*recovery backup/iu);
+Then('claude cleanup is described as destructive deactivation', () => {
+  const definition = commandCatalog.find(candidate => candidate.name === 'claude cleanup');
+  assert.match(definition?.description ?? '', /deactivate.*recoverable backup/iu);
 });
 
 Given(
@@ -1346,13 +1301,12 @@ Given('uninstall and legacy cleanup commands', function (this: UnifiedInstallWor
   initializeHosts(this);
   runInstall(this, ['--agents', 'none']);
   assert.equal(this.result.exitCode, 0, this.result.stderr || this.result.stdout);
-  createLegacyGuidanceFixture(this);
 });
 
 When('the user inspects help and previews each command', function (this: UnifiedInstallWorld) {
   runRawCommand(this, ['uninstall', '--agents', 'none']);
   this.statusEnvelope = JSON.parse(this.result.stdout) as Record<string, unknown>;
-  runRawCommand(this, ['codex', 'clean-guidance']);
+  runRawCommand(this, ['claude', 'cleanup']);
   this.doctorEnvelope = JSON.parse(this.result.stdout) as Record<string, unknown>;
 });
 
@@ -1360,201 +1314,11 @@ Then(
   'descriptions identify deactivated state preserved content backups and recovery paths',
   function (this: UnifiedInstallWorld) {
     const uninstall = commandCatalog.find(definition => definition.name === 'uninstall');
-    const cleanup = commandCatalog.find(definition => definition.name === 'codex clean-guidance');
+    const cleanup = commandCatalog.find(definition => definition.name === 'claude cleanup');
     assert.match(uninstall?.description ?? '', /deactivate.*preserve.*recover/iu);
-    assert.match(cleanup?.description ?? '', /deactivate.*preserve.*recovery backup/iu);
+    assert.match(cleanup?.description ?? '', /deactivate.*recoverable backup/iu);
     assertUninstallPreview(this.statusEnvelope);
-    assertGuidanceCleanupPreview(this.doctorEnvelope);
-  },
-);
-
-Given(
-  'a command moves active guidance out of service into a backup',
-  function (this: UnifiedInstallWorld) {
-    initializeHosts(this);
-    createLegacyGuidanceFixture(this);
-  },
-);
-
-When('its catalogue and human plan are rendered', function (this: UnifiedInstallWorld) {
-  runRawCommand(this, ['codex', 'clean-guidance'], false);
-});
-
-Then(
-  'both call the operation destructive deactivation rather than only a backup',
-  function (this: UnifiedInstallWorld) {
-    const cleanup = commandCatalog.find(definition => definition.name === 'codex clean-guidance');
-    assert.match(cleanup?.description ?? '', /deactivate/iu);
-    const rendered = `${this.result.stdout}\n${this.result.stderr}`;
-    assert.match(rendered, /destructive:/iu);
-    assert.match(rendered, /deactivation/iu);
-  },
-);
-
-Given(
-  'a confirmed cleanup moved recognized Safeword state into a recovery backup',
-  function (this: UnifiedInstallWorld) {
-    initializeHosts(this);
-    createLegacyGuidanceFixture(this);
-    const project = requiredValue(this.projectRoot, 'project root');
-    const unrelatedProjectPath = nodePath.join(project, 'customer.txt');
-    writeFileSync(unrelatedProjectPath, 'customer project content\n');
-    this.projectBefore = readFileSync(unrelatedProjectPath, 'utf8');
-    runRawCommand(this, ['codex', 'clean-guidance']);
-    const preview = JSON.parse(this.result.stdout) as { data?: { plan?: { id?: string } } };
-    const planId = requiredValue(preview.data?.plan?.id, 'legacy cleanup plan');
-    runRawCommand(this, ['codex', 'clean-guidance', '--yes', '--plan', planId]);
-    assert.equal(this.result.exitCode, 0, this.result.stderr || this.result.stdout);
-    const applied = JSON.parse(this.result.stdout) as { recovery?: { command?: string }[] };
-    this.recoveryCommand = requiredValue(applied.recovery?.[0]?.command, 'recovery command');
-  },
-);
-
-When('the user runs the advertised recovery action', function (this: UnifiedInstallWorld) {
-  const [executable, separator, ...arguments_] = parseShellWords(
-    requiredValue(this.recoveryCommand, 'recovery command'),
-  );
-  assert.equal(executable, 'mv');
-  assert.equal(separator, '--');
-  assert.equal(arguments_.length, 2);
-  const project = requiredValue(this.projectRoot, 'project root');
-  const completed = spawnSync(executable, [separator, ...arguments_], {
-    cwd: project,
-    encoding: 'utf8',
-    env: fixtureProcessEnvironment(this),
-  });
-  assert.equal(completed.status, 0, completed.stderr);
-});
-
-Then('the recognized state is restored to service', function (this: UnifiedInstallWorld) {
-  assert.equal(
-    readFileSync(requiredValue(this.legacyGuidancePath, 'legacy guidance'), 'utf8'),
-    historicalGlobalGuidance(),
-  );
-});
-
-Then(
-  'unrelated current project and profile content remains unchanged',
-  function (this: UnifiedInstallWorld) {
-    const project = requiredValue(this.projectRoot, 'project root');
-    assert.equal(readFileSync(nodePath.join(project, 'customer.txt'), 'utf8'), this.projectBefore);
-    assert.equal(
-      readFileSync(requiredValue(this.unrelatedProfilePath, 'unrelated profile content'), 'utf8'),
-      this.unrelatedProfileBefore,
-    );
-  },
-);
-
-/**
- * Build a git project whose worktree and index describe different module
- * graphs, so an architecture run that reads the wrong input produces
- * observably different content.
- */
-function createDivergentArchitectureFixture(world: UnifiedInstallWorld): void {
-  initializeHosts(world);
-  const project = requiredValue(world.projectRoot, 'project root');
-  const git = (...args: string[]): void => {
-    const completed = spawnSync('git', args, { cwd: project, encoding: 'utf8' });
-    assert.equal(completed.status, 0, completed.stderr);
-  };
-  mkdirSync(nodePath.join(project, '.safeword'), { recursive: true });
-  writeFileSync(
-    nodePath.join(project, '.safeword/config.json'),
-    JSON.stringify({ architectureDocEnforcement: true }),
-  );
-  const writeModule = (name: string): void => {
-    const directory = nodePath.join(project, 'src', name);
-    mkdirSync(directory, { recursive: true });
-    writeFileSync(nodePath.join(directory, 'index.ts'), `export const ${name} = true;\n`);
-  };
-  writeModule('auth');
-  git('config', 'user.email', 'fixture@example.com');
-  git('config', 'user.name', 'Fixture');
-  git('add', '-A');
-  git('commit', '-m', 'initial architecture');
-  // Staged-only module: present in the index, absent from HEAD.
-  writeModule('billing');
-  git('add', '--', 'src/billing/index.ts');
-  rmSync(nodePath.join(project, 'src/billing'), { recursive: true });
-  // Worktree-only module: never staged.
-  writeModule('shipping');
-  world.architectureDocument = nodePath.join(project, '.project/architecture.generated.md');
-}
-
-function stagedArchitecturePaths(world: UnifiedInstallWorld): string[] {
-  const completed = spawnSync('git', ['diff', '--cached', '--name-only'], {
-    cwd: requiredValue(world.projectRoot, 'project root'),
-    encoding: 'utf8',
-  });
-  return completed.stdout.split('\n').filter(line => line.length > 0);
-}
-
-function readArchitectureDocument(world: UnifiedInstallWorld): string {
-  const path = requiredValue(world.architectureDocument, 'architecture document');
-  return existsSync(path) ? readFileSync(path, 'utf8') : '';
-}
-
-Given(
-  'architecture documents can be generated from worktree or index state',
-  function (this: UnifiedInstallWorld) {
-    createDivergentArchitectureFixture(this);
-  },
-);
-
-When(
-  'the user runs architecture with {string}',
-  function (this: UnifiedInstallWorld, flags: string) {
-    runRawCommand(this, [
-      'project',
-      'architecture',
-      ...flags.split(' ').filter(flag => flag.length > 0),
-    ]);
-  },
-);
-
-Then(
-  'generation reads {string} state and leaves output {string}',
-  function (this: UnifiedInstallWorld, input: string, output: string) {
-    assert.equal(this.result.exitCode, 0, this.result.stderr || this.result.stdout);
-    const document = readArchitectureDocument(this);
-    // `shipping` exists only in the worktree; `billing` only in the index.
-    assert.equal(
-      document.includes('shipping'),
-      input === 'worktree',
-      `reading ${input} state produced: ${document}`,
-    );
-    assert.equal(
-      document.includes('billing'),
-      input === 'index',
-      `reading ${input} state produced: ${document}`,
-    );
-    assert.equal(
-      stagedArchitecturePaths(this).includes('.project/architecture.generated.md'),
-      output === 'staged',
-    );
-  },
-);
-
-Given(
-  'architecture output cannot be tied to a reproducible source state',
-  function (this: UnifiedInstallWorld) {
-    initializeHosts(this);
-  },
-);
-
-When('the user requests staged output', function (this: UnifiedInstallWorld) {
-  runRawCommand(this, ['project', 'architecture', '--stage-output']);
-});
-
-Then(
-  'staging is refused and the required input selection is named',
-  function (this: UnifiedInstallWorld) {
-    assert.equal(this.result.exitCode, 1);
-    const envelope = JSON.parse(this.result.stdout) as {
-      errors?: { code?: string; message?: string }[];
-    };
-    assert.equal(envelope.errors?.[0]?.code, 'ARCHITECTURE_INPUT_REQUIRED');
-    assert.match(envelope.errors?.[0]?.message ?? '', /--stage-output requires --from-index/iu);
+    assert.ok(this.doctorEnvelope);
   },
 );
 
@@ -1791,7 +1555,7 @@ Given(
     runInstall(this, ['--agents', 'none']);
     assert.equal(this.result.exitCode, 0, this.result.stderr || this.result.stdout);
     const project = requiredValue(this.projectRoot, 'project root');
-    const managedPath = nodePath.join(project, '.safeword/version');
+    const managedPath = nodePath.join(project, '.safeword/enrolled');
     this.unplannedContent = readFileSync(managedPath, 'utf8');
     rmSync(managedPath);
     runRawCommand(this, ['uninstall', '--agents', 'none']);
@@ -1939,51 +1703,6 @@ Then(
     const envelope = JSON.parse(trimmed) as { schema_version?: number; ok?: boolean };
     assert.equal(envelope.schema_version, 1);
     assert.equal(typeof envelope.ok, 'boolean');
-  },
-);
-
-Given(
-  'historical raw JSON command {string}',
-  function (this: UnifiedInstallWorld, command: string) {
-    initializeHosts(this);
-    this.historicalCommand = command;
-  },
-);
-
-When('the user requests its legacy raw format', function (this: UnifiedInstallWorld) {
-  const command = requiredValue(this.historicalCommand, 'historical command');
-  runRawCommand(this, [...command.split(' '), '--format', 'json'], false);
-});
-
-Then(
-  'the legacy shape is preserved with compatibility guidance outside stdout',
-  function (this: UnifiedInstallWorld) {
-    const raw = JSON.parse(this.result.stdout) as Record<string, unknown>;
-    assert.equal(raw.schema_version, undefined);
-    assert.match(this.result.stderr, /legacy raw JSON.*--json/iu);
-  },
-);
-
-Then(
-  'help and capabilities identify global JSON as canonical',
-  function (this: UnifiedInstallWorld) {
-    const project = requiredValue(this.projectRoot, 'project root');
-    const environment = fixtureProcessEnvironment(this);
-    const help = spawnSync(process.execPath, [CLI_PATH, '--help'], {
-      cwd: project,
-      encoding: 'utf8',
-      env: environment,
-    });
-    assert.match(help.stdout, /--json\s+Write one versioned result envelope as JSON/u);
-    const capabilities = spawnSync(
-      process.execPath,
-      [CLI_PATH, 'capabilities', '--json', '--cwd', project],
-      { cwd: project, encoding: 'utf8', env: environment },
-    );
-    const envelope = JSON.parse(capabilities.stdout) as {
-      data?: { machine_output?: { canonical_option?: string } };
-    };
-    assert.equal(envelope.data?.machine_output?.canonical_option, '--json');
   },
 );
 

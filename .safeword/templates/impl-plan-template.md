@@ -18,7 +18,8 @@ leave one blank. Fill each section, then delete the guidance comments.
 
 <!-- After the architecture glance, name the riskiest assumption this design rests on and the
 cheapest scenario that proves it — concrete and scenario-bound, not vacuous;
-if no single slice is load-bearing, say so. Then record how each
+if no single slice is load-bearing, say so. Record the spike decision on one line:
+`Spike: <offered | result | declined | not needed> — <reason>`. Then record how each
 scenario/behavior will be satisfied: which component or layer owns it, the
 primary proof (`unit`, `integration`, `E2E`, or `eval`) chosen by
 the installed testing guide's cheapest sufficient real-boundary rule, the reason that proof is
@@ -163,16 +164,19 @@ A dependency row then reads (shape, not real figures — look yours up):
 
 ### Data applicability
 
-<!-- If the feature changes a store, schema, relationship, source of truth,
-ownership, access, lifecycle, migration, backfill, or cross-system flow, record
-`Data applicability: <impact>` and the decisions at decision depth (choice,
-reason, and consequence): purpose; store and model; schema and
-relationships; source of truth; ownership and access; identity and integrity;
-cross-system flow; lifecycle and retention; migration and backfill; compliance;
-and rollback. For each subject, explain its choice and consequence or state
-why that subject does not apply. Move exact migration
-commands to Execution Planning. If none apply, write
-`Data applicability: skip: <reason>`. -->
+<!-- If the feature changes state that crosses a persistence, process, schema,
+or regulated-trust boundary (durable store, external schema, relationship,
+persisted source of truth, ownership, access, retention lifecycle, migration,
+backfill, or cross-system flow), record `Data applicability: <impact>` and the
+decisions at decision depth (choice, reason, and consequence): purpose; store
+and model; schema and relationships; source of truth; ownership and access;
+identity and integrity; cross-system flow; lifecycle and retention; migration
+and backfill; compliance; and rollback. For each subject, explain its choice and
+consequence or state why that subject does not apply. Move exact migration
+commands to Execution Planning. Transient in-process execution state bounded to
+a single process or module lifetime uses `Data applicability: skip: <reason>`
+once `Approach` states what lives in memory, its authority boundary, and its
+lifetime reset. -->
 
 ### Measurement applicability
 

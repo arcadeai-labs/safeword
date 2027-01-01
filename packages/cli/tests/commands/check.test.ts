@@ -94,13 +94,11 @@ describe('Test Suite 8: Health Check', () => {
     );
   }
 
-  it('shows the installed CLI and project versions within the time limit', async () => {
-    const projectVersion = readTestFile(temporaryDirectory, '.safeword/version').trim();
+  it('shows the installed CLI version within the time limit', async () => {
     const result = await runCli(['status'], { cwd: temporaryDirectory, timeout: TIMEOUT_QUICK });
 
     expect(result.exitCode, result.stderr).toBe(0);
     expect(result.stdout).toContain(`Safeword CLI v${VERSION}`);
-    expect(result.stdout).toContain(`project config v${projectVersion}`);
   });
 
   describe('Test 8.3: Shows update available', () => {
@@ -205,7 +203,7 @@ fi
   describe('Test 8.7: Detects corrupted .safeword structure', () => {
     it('should detect missing critical files', async () => {
       // Delete a critical file
-      unlinkSync(nodePath.join(temporaryDirectory, '.safeword/AGENTS.md'));
+      unlinkSync(nodePath.join(temporaryDirectory, '.safeword/enrolled'));
 
       const result = await runCli(['status'], { cwd: temporaryDirectory });
 
@@ -623,26 +621,6 @@ fi
       expect(result.exitCode).toBe(0);
       const combined = `${result.stdout}\n${result.stderr}`;
       expect(combined).not.toMatch(/dangling ref|dependency cycle/i);
-    });
-  });
-
-  describe('ticket index conflict advisory (ticket 398)', () => {
-    it('warns when ticket index files still contain merge-conflict markers and keeps exit green', async () => {
-      writeFrontmatterTicket('T001-clean', ['id: T001', 'status: backlog']);
-      writeTestFile(
-        temporaryDirectory,
-        '.project/tickets/INDEX.md',
-        ['<<<<<<< HEAD', 'index', '=======', 'incoming', '>>>>>>> branch'].join('\n'),
-      );
-
-      const result = await runCli(['status', '--offline'], {
-        cwd: temporaryDirectory,
-      });
-
-      expect(result.exitCode).toBe(0);
-      const combined = `${result.stdout}\n${result.stderr}`;
-      expect(combined).toMatch(/merge-conflict markers/i);
-      expect(combined).toMatch(/safeword project sync-tickets --quiet/i);
     });
   });
 
@@ -1216,6 +1194,11 @@ fi
       writeTestFile(temporaryDirectory, `.project/tickets/${folder}/spec.md`, SPEC_ONE_AC);
       writeTestFile(
         temporaryDirectory,
+        `.project/tickets/${folder}/test-definitions.md`,
+        '# Test Definitions\n',
+      );
+      writeTestFile(
+        temporaryDirectory,
         `features/${feature}.feature`,
         [
           'Feature: Demo',
@@ -1399,113 +1382,6 @@ fi
 
       expect(result.exitCode).toBe(0);
       expect(`${result.stdout}\n${result.stderr}`).not.toMatch(/ARC003/);
-    });
-  });
-
-  describe('Phase-anchor advisory (#824, epic #808)', () => {
-    /** Write a ticket.md with the given frontmatter extras under .project/tickets/<folder>/. */
-    function writeAnchorTicket(folder: string, frontmatter: string[]): void {
-      writeFrontmatterTicket(folder, [`id: ${folder}`, ...frontmatter]);
-    }
-
-    it('reports an unanchored in-progress feature phase, nudging the artifact-path grammar', async () => {
-      writeAnchorTicket('ANC001-demo', [
-        'type: feature',
-        'phase: implement',
-        'status: in_progress',
-      ]);
-
-      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
-
-      expect(result.exitCode).toBe(0);
-      const combined = `${result.stdout}\n${result.stderr}`;
-      expect(combined).toMatch(/ANC001/);
-      expect(combined).toMatch(/no phase_anchors entry for "implement"/);
-      expect(combined).toMatch(/artifact/i);
-    });
-
-    it('stays silent on a hex-shaped legacy anchor at rest (grandfathered, never re-litigated)', async () => {
-      writeAnchorTicket('ANC002-demo', [
-        'type: feature',
-        'phase: implement',
-        'status: in_progress',
-        'phase_anchors:',
-        '  - implement: a1b2c3d',
-      ]);
-
-      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
-
-      expect(result.exitCode).toBe(0);
-      expect(`${result.stdout}\n${result.stderr}`).not.toMatch(/ANC002/);
-    });
-
-    it('stays silent when the anchored artifact exists on disk', async () => {
-      writeTestFile(
-        temporaryDirectory,
-        '.project/tickets/ANC006-demo/execution-plan.md',
-        ['# Execution Plan', ''].join('\n'),
-      );
-      writeAnchorTicket('ANC006-demo', [
-        'type: feature',
-        'phase: implement',
-        'status: in_progress',
-        'phase_anchors:',
-        '  - implement: .project/tickets/ANC006-demo/execution-plan.md',
-      ]);
-
-      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
-
-      expect(result.exitCode).toBe(0);
-      expect(`${result.stdout}\n${result.stderr}`).not.toMatch(/ANC006/);
-    });
-
-    it("reports a feature-source anchor that belongs to another ticket's slug", async () => {
-      writeTestFile(
-        temporaryDirectory,
-        'features/another-ticket.feature',
-        ['Feature: another ticket', '', '  Scenario: foreign', '    Then it exists', ''].join('\n'),
-      );
-      writeAnchorTicket('ANC008-demo', [
-        'type: feature',
-        'phase: scenario-gate',
-        'status: in_progress',
-        'phase_anchors:',
-        '  - scenario-gate: features/another-ticket.feature',
-      ]);
-
-      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
-
-      expect(result.exitCode).toBe(0);
-      expect(`${result.stdout}\n${result.stderr}`).toMatch(/ANC008.*outside this ticket/is);
-    });
-
-    it('reports a path anchor whose artifact is missing from disk', async () => {
-      writeAnchorTicket('ANC007-demo', [
-        'type: feature',
-        'phase: implement',
-        'status: in_progress',
-        'phase_anchors:',
-        '  - implement: .project/tickets/ANC007-demo/execution-plan.md',
-      ]);
-
-      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
-
-      expect(result.exitCode).toBe(0);
-      expect(`${result.stdout}\n${result.stderr}`).toMatch(/ANC007.*missing/is);
-    });
-
-    it('stays silent for non-feature tickets, intake, and done tickets', async () => {
-      writeAnchorTicket('ANC003-task', ['type: task', 'phase: implement', 'status: in_progress']);
-      writeAnchorTicket('ANC004-intake', ['type: feature', 'phase: intake', 'status: in_progress']);
-      writeAnchorTicket('ANC005-done', ['type: feature', 'phase: done', 'status: done']);
-
-      const result = await runCli(['status', '--offline'], { cwd: temporaryDirectory });
-
-      expect(result.exitCode).toBe(0);
-      const combined = `${result.stdout}\n${result.stderr}`;
-      expect(combined).not.toMatch(/ANC003/);
-      expect(combined).not.toMatch(/ANC004/);
-      expect(combined).not.toMatch(/ANC005/);
     });
   });
 });

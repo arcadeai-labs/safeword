@@ -8,15 +8,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  utimesSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
@@ -27,9 +19,6 @@ import { createTemporaryDirectory, removeTemporaryDirectory, TIMEOUT_QUICK } fro
 const HOOKS = nodePath.resolve(import.meta.dirname, '../../templates/hooks');
 const DOGFOOD_HOOKS = nodePath.resolve(import.meta.dirname, '../../../../.safeword/hooks');
 const DOGFOOD_AUTO_UPGRADE = nodePath.join(DOGFOOD_HOOKS, 'session-auto-upgrade.ts');
-/** Installed hook files written at install time, with no template counterpart. */
-const INSTALL_GENERATED = new Set(['lib/owned-paths.ts']);
-
 /**
  * Every hook file the installed entrypoint loads through relative imports,
  * as paths relative to the hooks directory.
@@ -114,9 +103,17 @@ describe('session-level hooks follow the session pointer (#5467)', () => {
     expect(result.stdout.trim()).not.toBe('');
   });
 
-  it('session-compact-context restores the edited repository learnings pointer', () => {
-    mkdirSync(nodePath.join(repoB, '.project/learnings'), { recursive: true });
-    writeFileSync(nodePath.join(repoB, '.project/learnings/INDEX.md'), '# Learnings\n');
+  it('session-compact-context restores the edited repository active ticket context', () => {
+    const ticketDirectory = nodePath.join(repoB, '.project/tickets/ABC123-demo');
+    mkdirSync(ticketDirectory, { recursive: true });
+    writeFileSync(
+      nodePath.join(ticketDirectory, 'ticket.md'),
+      '---\nid: ABC123\nslug: demo\ntype: task\nphase: implement\nstatus: in_progress\n---\n\n# Demo\n\n**Goal:** Keep pointer active.\n',
+    );
+    writeFileSync(
+      nodePath.join(repoB, `.project/quality-state-${sessionId}.json`),
+      JSON.stringify({ activeTicket: 'ABC123' }),
+    );
 
     const result = runHook('session-compact-context.ts', launch, {
       session_id: sessionId,
@@ -124,7 +121,7 @@ describe('session-level hooks follow the session pointer (#5467)', () => {
     });
 
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain('Project learnings');
+    expect(result.stdout).toContain('Ticket: demo (ABC123)');
   });
 
   it('session-cleanup-quality cleans the edited repository stale state', () => {
@@ -142,57 +139,31 @@ describe('session-level hooks follow the session pointer (#5467)', () => {
     expect(existsSync(stale)).toBe(false);
   });
 
-  it("session-architecture-heal refreshes the edited repository's architecture", () => {
-    // The hook runs the project's own source CLI (a packages/cli named
-    // safeword) from the project directory; a stub CLI in B records where.
-    const log = nodePath.join(root, 'architecture-runs.log');
-    mkdirSync(nodePath.join(repoB, 'packages/cli/src'), { recursive: true });
-    writeFileSync(nodePath.join(repoB, 'packages/cli/package.json'), '{"name":"safeword"}\n');
-    writeFileSync(
-      nodePath.join(repoB, 'packages/cli/src/cli.ts'),
-      `import { appendFileSync } from 'node:fs';\nappendFileSync(${JSON.stringify(log)}, JSON.stringify({ cwd: process.cwd(), args: process.argv.slice(2), project: process.env.CLAUDE_PROJECT_DIR }));\n`,
-    );
-
-    const result = runHook('session-architecture-heal.ts', launch, {
-      session_id: sessionId,
-      hook_event_name: 'SessionStart',
-      cwd: launch,
-    });
-
-    expect(result.status).toBe(0);
-    // The CLI still prefers CLAUDE_PROJECT_DIR, so the child must be told B.
-    const run = JSON.parse(readFileSync(log, 'utf8')) as {
-      cwd: string;
-      args: string[];
-      project: string;
-    };
-    expect(run.cwd).toBe(realpathSync(repoB));
-    expect(run.args).toEqual(['project', 'architecture']);
-    expect(realpathSync(run.project)).toBe(realpathSync(repoB));
-  });
-
   it('session-auto-upgrade checks the edited repository for upgrades', () => {
     // A fresh update cache naming a major release makes the hook report it
     // without any network access.
     writeFileSync(nodePath.join(repoB, '.safeword', 'version'), '1.0.0\n');
+    const cacheHome = nodePath.join(root, 'cache');
+    mkdirSync(nodePath.join(cacheHome, 'safeword'), { recursive: true });
     writeFileSync(
-      nodePath.join(repoB, '.safeword', '.update-cache.json'),
+      nodePath.join(cacheHome, 'safeword', 'update.json'),
       JSON.stringify({ latestVersion: '99.0.0', checkedAt: Date.now() }),
     );
     // A real session: not under CI (auto-upgrade stays off in CI), not opted
     // out, and not a native-plugin run.
-    const environment: NodeJS.ProcessEnv = { ...process.env, CLAUDE_PROJECT_DIR: launch };
+    const environment: NodeJS.ProcessEnv = {
+      ...process.env,
+      CLAUDE_PROJECT_DIR: launch,
+      XDG_CACHE_HOME: cacheHome,
+    };
     delete environment.SAFEWORD_PLUGIN_CLI;
     delete environment.CI;
     delete environment.SAFEWORD_NO_AUTO_UPGRADE;
 
-    // The installed copy runs, because the hook imports a file generated at
-    // install. Every other file it loads must be byte-identical to the
-    // shipped template, so this proves the template's behavior.
+    // Check the installed hook and all of its relative imports against the templates.
     const closure = installedImportClosure('session-auto-upgrade.ts');
     expect(closure).toContain('lib/project-directory.ts');
     for (const relative of closure) {
-      if (INSTALL_GENERATED.has(relative)) continue;
       expect(readFileSync(nodePath.join(DOGFOOD_HOOKS, relative), 'utf8'), relative).toBe(
         readFileSync(nodePath.join(HOOKS, relative), 'utf8'),
       );
@@ -210,18 +181,5 @@ describe('session-level hooks follow the session pointer (#5467)', () => {
     });
 
     expect(`${result.stdout}${result.stderr}`).toContain('v99.0.0 available');
-  });
-
-  it('a SessionStart hook reports the edited repository after the session returns', () => {
-    writeFileSync(nodePath.join(repoB, '.safeword', 'version'), '9.9.9-edited\n');
-
-    const result = runHook('session-version.ts', launch, {
-      session_id: sessionId,
-      hook_event_name: 'SessionStart',
-      cwd: launch,
-    });
-
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain('v9.9.9-edited');
   });
 });

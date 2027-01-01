@@ -16,6 +16,7 @@ import {
 import { removeProject } from '../commands/remove.js';
 import type { observeOpenCodeV2Removal } from '../opencode/v2-profile.js';
 import { projectInstallAgents, rememberProjectInstallAgents } from '../packs/config.js';
+import { preservedWorkflowGroups } from '../reconcile.js';
 import { SAFEWORD_SCHEMA, type SafewordSchema } from '../schema.js';
 import { hasSafewordProjectMarker } from '../utils/configured-paths.js';
 import { canonicalDirectory } from '../utils/fs.js';
@@ -29,8 +30,13 @@ interface LifecycleInstallAdapters {
   readonly installCodex: () => Promise<CliResult>;
 }
 
-/** Reporting order for install surfaces: project first, then each integration. */
-function installSurfaces(agents: readonly string[]) {
+/** Reporting order for install surfaces: project first (unless profile-only), then each integration. */
+function installSurfaces(agents: readonly string[], profileOnly = false) {
+  if (profileOnly) {
+    return PRODUCTION_INTEGRATIONS.filter(adapter => agents.includes(adapter.id)).map(
+      adapter => adapter.id,
+    );
+  }
   const selected = PRODUCTION_INTEGRATIONS.filter(
     adapter => adapter.defaultSelected || agents.includes(adapter.id),
   );
@@ -133,6 +139,7 @@ function normalizedInstallNextActions(
 function combineInstallResults(
   agents: readonly string[],
   surfaces: readonly SurfaceResult[],
+  profileOnly = false,
 ): CliResult {
   const results = surfaces.map(surface => surface.result);
   const effects = combineEffects(results.map(result => result.effects));
@@ -151,7 +158,7 @@ function combineInstallResults(
       command: 'install',
       operation: 'install',
       selected_agents: agents,
-      surfaces: installSurfaces(agents).map(name => {
+      surfaces: installSurfaces(agents, profileOnly).map(name => {
         const surface = surfaceByName.get(name);
         if (surface === undefined) return { name, selected: false };
         const activationActions = activationActionsFor(surface);
@@ -176,11 +183,6 @@ async function installProjectSurface(
     codexSelected: agents.includes('codex'),
     offline: invocation.offline,
     noModify: invocation.options.modify === false,
-    repairVersionMarker: invocation.options.repairVersionMarker === true,
-    migrateNamespace:
-      typeof invocation.options.migrateNamespace === 'boolean'
-        ? invocation.options.migrateNamespace
-        : undefined,
     progress: invocation.progress,
     schema: projectSchema,
   });
@@ -190,7 +192,7 @@ async function installAgentSurfaces(
   cwd: string,
   agents: readonly string[],
   scope: 'project' | 'user',
-  projectResult: CliResult,
+  projectResult: CliResult | undefined,
   adapters: LifecycleInstallAdapters,
 ): Promise<SurfaceResult[]> {
   return coordinateSelectedIntegrations(PRODUCTION_INTEGRATIONS, agents, async adapter => ({
@@ -236,10 +238,103 @@ function explicitProjectAgents(agents: readonly string[]) {
   return agents.join(',') || 'none';
 }
 
+function invalidProfileInstall(message: string, code = 'CLI_ARGUMENT_INVALID'): CliResult {
+  return createResult({
+    state: 'failed',
+    errors: [{ code, message, retryable: false }],
+  });
+}
+
+function hasProjectOnlyInstallOptions(options: CommandInvocation['options']): boolean {
+  return options.modify === false;
+}
+
+function profileInstallSelection(
+  invocation: CommandInvocation,
+):
+  | { readonly ok: true; readonly agents: readonly AgentIntegration[] }
+  | { readonly ok: false; readonly result: CliResult } {
+  if (!invocation.options.agents) {
+    return {
+      ok: false,
+      result: invalidProfileInstall(
+        'Specify --agents=<agent> with --profile (for example: safeword install --profile --agents=antigravity).',
+      ),
+    };
+  }
+  const parsed = parseAgentSelection(invocation.options.agents);
+  if (!parsed.ok) {
+    return { ok: false, result: invalidProfileInstall(parsed.error.message, parsed.error.code) };
+  }
+  if (parsed.selection.agents.length === 0) {
+    return {
+      ok: false,
+      result: invalidProfileInstall(
+        'Specify at least one agent with --profile (not --agents=none).',
+      ),
+    };
+  }
+  if (parsed.selection.agents.includes('opencode')) {
+    return {
+      ok: false,
+      result: invalidProfileInstall(
+        'OpenCode installation requires project enrollment; omit --profile for --agents=opencode.',
+      ),
+    };
+  }
+  if (hasProjectOnlyInstallOptions(invocation.options)) {
+    return {
+      ok: false,
+      result: invalidProfileInstall(
+        'Project-only options (--no-modify) cannot be combined with --profile.',
+      ),
+    };
+  }
+  return { ok: true, agents: parsed.selection.agents };
+}
+
+async function installProfileOnly(
+  invocation: CommandInvocation,
+  adapters: LifecycleInstallAdapters,
+): Promise<CliResult> {
+  const selection = profileInstallSelection(invocation);
+  if (!selection.ok) return selection.result;
+  const { agents } = selection;
+  const requiresProfileNetwork = agents.some(agent => agent === 'claude' || agent === 'codex');
+  if (invocation.offline && requiresProfileNetwork) return onlineRequired('install');
+
+  const preflight = await preflightAgentSurfaces(invocation.cwd, agents, 'user');
+  const blocked = preflight.filter(
+    surface => surface.result.state === 'failed' || surface.result.state === 'action_required',
+  );
+  if (blocked.length > 0) return combineInstallResults(agents, blocked, true);
+
+  const surfaces = await installAgentSurfaces(invocation.cwd, agents, 'user', undefined, adapters);
+  return combineInstallResults(agents, surfaces, true);
+}
+
+function reportPreservedWorkflows(cwd: string, result: CliResult): CliResult {
+  if (result.state === 'failed') return result;
+  const groups = preservedWorkflowGroups(cwd);
+  if (groups.length === 0) return result;
+  return {
+    ...result,
+    findings: [
+      ...result.findings,
+      {
+        code: 'RETIRED_WORKFLOWS_PRESERVED',
+        severity: 'warning',
+        message: `Kept unrecognized Safeword workflows (${groups.join(', ')}). They may still run. Review .github/workflows/ to disable or remove them.`,
+      },
+    ],
+  };
+}
+
 export async function installLifecycle(
   invocation: CommandInvocation,
   adapters: LifecycleInstallAdapters,
 ): Promise<CliResult> {
+  if (invocation.options.profile === true) return installProfileOnly(invocation, adapters);
   const parsed = projectInstallSelection(invocation);
   if (!parsed.ok) {
     return createResult({
@@ -249,14 +344,12 @@ export async function installLifecycle(
     });
   }
   const { agents } = parsed.selection;
-  const scope = lifecycleScope(invocation.options.scope, 'install', agents);
-  if (!scope.ok) return scope.result;
   const enclosing = findEnclosingProject(invocation.cwd);
   if (enclosing !== undefined) return nestedProjectRefused(invocation.cwd, enclosing);
   const requiresProfileNetwork = agents.some(agent => agent === 'claude' || agent === 'codex');
   if (invocation.offline && requiresProfileNetwork) return onlineRequired('install');
 
-  const preflight = await preflightAgentSurfaces(invocation.cwd, agents, scope.value);
+  const preflight = await preflightAgentSurfaces(invocation.cwd, agents, 'user');
   const blocked = preflight.filter(
     surface => surface.result.state === 'failed' || surface.result.state === 'action_required',
   );
@@ -268,11 +361,14 @@ export async function installLifecycle(
   const surfaces = await installAgentSurfaces(
     invocation.cwd,
     agents,
-    scope.value,
+    'user',
     projectResult,
     adapters,
   );
-  return combineInstallResults(agents, [{ name: 'project', result: projectResult }, ...surfaces]);
+  return reportPreservedWorkflows(
+    invocation.cwd,
+    combineInstallResults(agents, [{ name: 'project', result: projectResult }, ...surfaces]),
+  );
 }
 
 interface PreparedLifecycle {
@@ -483,6 +579,16 @@ async function prepareLifecycle(
   };
 }
 
+function plannedEffectsMessage(
+  operation: 'install' | 'uninstall',
+  hasProjectPlan: boolean,
+): string {
+  if (hasProjectPlan) return `Safeword can ${operation} the selected lifecycle surfaces.`;
+  return operation === 'install'
+    ? 'This installs or refreshes the selected profile plugins without reconciling this project.'
+    : 'This removes the selected profile plugins for all projects.';
+}
+
 function lifecyclePlanResult(
   operation: 'install' | 'uninstall',
   prepared: PreparedLifecycle,
@@ -500,9 +606,7 @@ function lifecyclePlanResult(
       ? [
           {
             code: 'LIFECYCLE_EFFECTS_PLANNED',
-            message: prepared.projectPlan
-              ? `Safeword can ${operation} the selected lifecycle surfaces.`
-              : 'This removes the selected profile plugins for all projects.',
+            message: plannedEffectsMessage(operation, prepared.projectPlan !== undefined),
             severity: 'warning',
           },
         ]
@@ -534,54 +638,26 @@ function lifecyclePlanResult(
 }
 
 function installReplayFlags(options: SetupPlanOptions): string {
-  return [
-    options.noModify === true ? '--no-modify' : undefined,
-    options.migrateNamespace === true ? '--migrate-namespace' : undefined,
-    options.migrateNamespace === false ? '--no-migrate-namespace' : undefined,
-    options.repairVersionMarker === true ? '--repair-version-marker' : undefined,
-  ]
-    .filter(flag => flag !== undefined)
-    .map(flag => ` ${flag}`)
-    .join('');
+  return options.noModify === true ? ' --no-modify' : '';
 }
 
-function lifecycleScope(
-  value: unknown,
-  command: 'install' | 'uninstall',
-  agents: readonly AgentIntegration[],
-):
-  | { readonly ok: true; readonly value: 'project' | 'user' }
-  | { readonly ok: false; readonly result: CliResult } {
-  // --scope controlled Claude alone. A project-only command never installs Claude.
-  const local = command === 'uninstall' || !agents.includes('claude');
-  if (value === undefined || (value === 'project' && local))
-    return { ok: true, value: command === 'uninstall' ? 'project' : 'user' };
-  if (command !== 'uninstall' && value === 'user' && agents.includes('claude'))
-    return { ok: true, value: 'user' };
-  const message =
-    command === 'uninstall'
-      ? 'Use uninstall --profile with explicit --agents for profile removal, or omit --scope.'
-      : 'Plugins install only in the user profile. Omit --scope to continue.';
-  return {
-    ok: false,
-    result: createResult({
-      state: 'failed',
-      errors: [
-        {
-          code: 'CLI_ARGUMENT_INVALID',
-          message,
-          retryable: false,
-        },
-      ],
-      data: { command },
-    }),
-  };
+async function profileInstallPlan(invocation: CommandInvocation): Promise<CliResult> {
+  const selection = profileInstallSelection(invocation);
+  if (!selection.ok) return selection.result;
+  const prepared = await prepareLifecycle(invocation.cwd, 'install', selection.agents, {
+    profileOnly: true,
+  });
+  return lifecyclePlanResult('install', prepared);
+}
+
+function profilePlan(invocation: CommandInvocation, operation: unknown): Promise<CliResult> {
+  if (operation === 'install') return profileInstallPlan(invocation);
+  return profileRemoval(invocation, operation === 'uninstall' ? 'plan' : 'invalid');
 }
 
 export async function planLifecycle(invocation: CommandInvocation): Promise<CliResult> {
   const operation = invocation.operands[0] ?? 'install';
-  if (invocation.options.profile === true)
-    return profileRemoval(invocation, operation === 'uninstall' ? 'plan' : 'invalid');
+  if (invocation.options.profile === true) return profilePlan(invocation, operation);
   const parsed = projectInstallSelection(invocation);
   if (!parsed.ok) {
     return createResult({
@@ -604,15 +680,9 @@ export async function planLifecycle(invocation: CommandInvocation): Promise<CliR
     });
   }
   const agents = parsed.selection.agents;
-  const scope = lifecycleScope(invocation.options.scope, operation, agents);
-  if (!scope.ok) return scope.result;
   const installOptions: SetupPlanOptions = {
     installAgents: explicitProjectAgents(agents),
     noModify: invocation.options.modify === false,
-    repairVersionMarker: invocation.options.repairVersionMarker === true,
-    ...(typeof invocation.options.migrateNamespace === 'boolean' && {
-      migrateNamespace: invocation.options.migrateNamespace,
-    }),
   };
   const prepared =
     operation === 'install'
@@ -620,7 +690,10 @@ export async function planLifecycle(invocation: CommandInvocation): Promise<CliR
           install: installOptions,
         })
       : await prepareLifecycle(invocation.cwd, 'uninstall', agents);
-  return lifecyclePlanResult(operation, prepared, installOptions);
+  return reportPreservedWorkflows(
+    invocation.cwd,
+    lifecyclePlanResult(operation, prepared, installOptions),
+  );
 }
 
 function openCodeUninstallRefusal(prepared: PreparedLifecycle): CliResult | undefined {
@@ -790,7 +863,6 @@ async function profileRemoval(
   const parsed = parseAgentSelection(invocation.options.agents);
   if (
     mode === 'invalid' ||
-    invocation.options.scope !== undefined ||
     !invocation.options.agents ||
     !parsed.ok ||
     parsed.selection.agents.length === 0 ||
@@ -828,12 +900,13 @@ export async function uninstallLifecycle(invocation: CommandInvocation): Promise
   }
   const full = invocation.options.full === true;
   const agents = parsed.selection.agents;
-  const scope = lifecycleScope(invocation.options.scope, 'uninstall', agents);
-  if (!scope.ok) return scope.result;
   const prepared = await prepareLifecycle(invocation.cwd, 'uninstall', agents, {
     full,
   });
-  return applyUninstallRequest(invocation, prepared);
+  return reportPreservedWorkflows(
+    invocation.cwd,
+    await applyUninstallRequest(invocation, prepared),
+  );
 }
 
 function applyUninstallRequest(

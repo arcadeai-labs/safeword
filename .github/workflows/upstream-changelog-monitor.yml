@@ -29,6 +29,6 @@ jobs:
           bun-version-file: package.json
 
       - name: Run monitor
-        run: bun packages/cli/src/upstream-monitor/run.ts
+        run: bun scripts/upstream-monitor/run.ts
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

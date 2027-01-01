@@ -17,16 +17,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { publicHandler } from '../../src/cli-protocol/public-handlers.js';
 import { applyCodexFinalization } from '../../src/codex-plugin/finalization.js';
+import {
+  automaticallyMigrateLegacyCodex,
+  removeLegacyCodexHooks,
+} from '../../src/codex-plugin/operations.js';
 import { acquireCodexProfileLock } from '../../src/codex-plugin/profile-lock.js';
 import {
   CODEX_PLUGIN_HOOK_EVENTS,
   recordCodexHookProof,
   writeCodexActivationMarker,
 } from '../../src/codex-plugin/profile-proof.js';
-import {
-  automaticallyMigrateLegacyCodex,
-  removeLegacyCodexHooks,
-} from '../../src/commands/migrate-codex-plugin.js';
 import { SAFEWORD_SCHEMA } from '../../src/schema.js';
 import { createTemporaryDirectory, removeTemporaryDirectory, runCli } from '../helpers';
 import { installFakeCodexRuntime } from '../helpers/fake-codex-runtime.js';
@@ -370,7 +370,6 @@ describe('migrate codex-plugin command', () => {
     const legacyRuntimeHookPath = nodePath.join(legacyHooksDirectory, 'pre-tool-quality.ts');
     const sharedRuntimeHookPaths = [
       nodePath.join(directory, '.safeword/hooks/session-safeword-context.ts'),
-      nodePath.join(directory, '.safeword/hooks/prompt-timestamp.ts'),
       nodePath.join(directory, '.safeword/hooks/prompt-retro-nudge.ts'),
     ];
     const userHookPath = nodePath.join(legacyHooksDirectory, 'custom.ts');
@@ -574,9 +573,8 @@ command = 'npx --yes safeword hook codex pre-tool-use'
     const result = await runMigration(fixture, { cleanupLegacyHooks: true });
 
     expect(result.exitCode, result.stderr).toBe(0);
-    expect(readFileSync(fixture.configPath, 'utf8')).not.toContain(
-      'safeword hook codex pre-tool-use',
-    );
+    expect(existsSync(fixture.configPath)).toBe(false);
+    expect(readBackedUpFile(fixture, '.codex/config.toml')).toBe(original);
   });
 
   it('fails closed when semantic legacy hooks cannot be mapped to source ranges', async () => {
@@ -649,8 +647,7 @@ command = 'echo "keep this user hook"'
 
     expect(result.exitCode, result.stderr).toBe(0);
     const finalized = readFileSync(configPath, 'utf8');
-    expect(finalized).toContain(original.trim());
-    expect(finalized).toContain('bunx --bun safeword@latest codex bootstrap');
+    expect(finalized).toBe(original);
     expect(existsSync(nodePath.join(directory, '.codex/config.toml.safeword.bak'))).toBe(false);
   });
 
@@ -1544,43 +1541,6 @@ command = 'bun "$(git rev-parse --show-toplevel)/.safeword/hooks/codex/pre-tool-
         legacy: { viable_events: [] },
       },
     });
-  });
-
-  it('reports edited legacy global guidance from Codex status and doctor without mutation', async () => {
-    const fixture = createMigrationFixture(LEGACY_HOOK_CONFIG);
-    const agentsPath = nodePath.join(fixture.directory, 'profile/AGENTS.md');
-    mkdirSync(nodePath.dirname(agentsPath), { recursive: true });
-    const editedLegacy = [
-      '# Global Instructions for AI Coding Agents',
-      '## Feature Development Workflow (CRITICAL - Always Follow)',
-      'Search planning/user-stories/ before coding.',
-      'Read ~/.agents/coding/guides/testing-methodology.md.',
-      'My local addition.',
-    ].join('\n');
-    writeFileSync(agentsPath, editedLegacy);
-
-    const codexStatus = await runCodexCommand(fixture, ['codex', 'status', '--json']);
-    const doctor = await runCodexCommand(fixture, ['doctor', '--json']);
-
-    for (const result of [codexStatus, doctor]) {
-      expect(result.exitCode).toBe(2);
-      expect(JSON.parse(result.stdout)).toMatchObject({
-        state: 'action_required',
-        findings: expect.arrayContaining([
-          expect.objectContaining({
-            code: 'CODEX_LEGACY_GLOBAL_GUIDANCE_SUSPECTED',
-            metadata: {
-              classification: 'suspected_legacy',
-              disposition: 'manual_review',
-            },
-          }),
-        ]),
-        data: {
-          global_guidance: { state: 'suspected_legacy', path: agentsPath },
-        },
-      });
-    }
-    expect(readFileSync(agentsPath, 'utf8')).toBe(editedLegacy);
   });
 
   it('records restart-required state after successful profile installation', async () => {

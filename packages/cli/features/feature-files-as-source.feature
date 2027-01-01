@@ -5,7 +5,7 @@ Feature: Gherkin feature files are the scenario source
   read those files as the behavior source, while test-definitions.md remains the
   progress ledger for R/G/R hooks.
 
-  Rule: Feature tags drive coverage and generated tests
+  Rule: Feature tags drive coverage
 
     @feature-files-as-source.SM1.AC1
     Scenario: Check reads feature tags before markdown scenario titles
@@ -15,20 +15,6 @@ Feature: Gherkin feature files are the scenario source
       Then the output contains "demo.SM1.AC2"
       And the output contains "uncovered"
 
-    @feature-files-as-source.SM1.AC2
-    Scenario: Codify emits Vitest from feature source
-      Given a ticket "DEMO" with a feature source containing two scenarios
-      When I run "project codify DEMO"
-      Then the output contains "describe("
-      And the output contains "demo.SM1.AC1.feature_source_one"
-
-    @feature-files-as-source.SM1.AC2
-    Scenario: Codify expands Scenario Outline rows from feature source
-      Given a ticket "DEMO" with a Scenario Outline feature source
-      When I run "project codify DEMO"
-      Then the output contains "demo.SM1.AC1.outline_source (source=valid, result=a test stub)"
-      And the output contains "demo.SM1.AC1.outline_source (source=tagged, result=coverage tag)"
-
     @feature-files-as-source.SM1.AC1
     Scenario: Check reports invalid feature syntax without parser stack
       Given a ticket "DEMO" with two acceptance criteria
@@ -37,15 +23,6 @@ Feature: Gherkin feature files are the scenario source
       Then the output contains "features/demo.feature"
       And the output contains "invalid Gherkin feature"
       And the output does not contain "CompositeParserException"
-
-  Rule: Legacy markdown remains a fallback
-
-    @feature-files-as-source.SM1.AC4
-    Scenario: Markdown-only tickets still codify
-      Given a ticket "DEMO" with one scenario
-      When I run "project codify DEMO"
-      Then the output contains "describe("
-      And the output contains "demo.TB1.AC1.one"
 
   Rule: Authoring instructions name feature files as source
 

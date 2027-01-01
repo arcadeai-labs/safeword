@@ -4,6 +4,7 @@ const VENDOR_VARIABLES: Readonly<Record<ReviewAgent, readonly string[]>> = {
   claude: [
     'ANTHROPIC_API_KEY',
     'CLAUDE_CODE_OAUTH_TOKEN',
+    'CLAUDE_FORCE_OAUTH',
     'CLAUDE_CONFIG_DIR',
     'CLAUDE_SESSION_ID',
     'CLAUDE_CODE_SESSION_ID',
@@ -125,9 +126,16 @@ function filteredEnvironment(
     ].map(name => normalize(name)),
   );
   const managedProgressSignal = normalize('SAFEWORD_REVIEW_PROGRESS');
+  const stripEmptyAnthropicKey =
+    reviewer === 'claude' &&
+    Boolean(source.CLAUDE_CODE_OAUTH_TOKEN) &&
+    source.ANTHROPIC_API_KEY?.trim() === '';
   return Object.fromEntries(
     Object.entries(source).filter(
-      ([name]) => normalize(name) !== managedProgressSignal && allowed.has(normalize(name)),
+      ([name]) =>
+        normalize(name) !== managedProgressSignal &&
+        !(stripEmptyAnthropicKey && normalize(name) === normalize('ANTHROPIC_API_KEY')) &&
+        allowed.has(normalize(name)),
     ),
   );
 }

@@ -1100,7 +1100,13 @@ export function runLintHook(
   return spawnSync('bun', [nodePath.join(testCliRoot, 'templates/hooks/post-tool-lint.ts')], {
     input: hookInput,
     cwd: projectDirectory,
-    env: { ...process.env, ...environment, CLAUDE_PROJECT_DIR: projectDirectory },
+    env: {
+      ...process.env,
+      // As the plugin's dispatcher does, so the hook runs this checkout's CLI.
+      SAFEWORD_PLUGIN_CLI: testCliPath,
+      ...environment,
+      CLAUDE_PROJECT_DIR: projectDirectory,
+    },
     encoding: 'utf8',
     timeout: 30_000,
     killSignal: 'SIGKILL',
@@ -1140,7 +1146,7 @@ export function assertLintHookSucceeded(result: SpawnSyncReturns<string>): strin
 /**
  * Check if cargo is installed
  */
-function isCargoInstalled(): boolean {
+export function isCargoInstalled(): boolean {
   return isCommandAvailable('cargo');
 }
 
@@ -1268,10 +1274,6 @@ export interface HookResult {
 /**
  * Write `.safeword/config.json` into a hook-integration fixture root, for the
  * gate flags rather than language packs (see `writeSafewordConfig` for those).
- *
- * The Stop-time quality review is off by default (ticket KHL52X), so a fixture
- * that asserts it fires has to switch it back on with
- * `{ stopQualityReview: true }`.
  *
  * MERGES rather than replaces: a fixture that ran `safeword setup` first already
  * has a config.json carrying installedPacks, and clobbering it would break

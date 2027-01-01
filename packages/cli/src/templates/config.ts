@@ -81,7 +81,7 @@ const OPTIONAL_CONFIGS_SNIPPET = `  // Testing configs - only if detected (plugi
 /**
  * Full strict rules for safeword ESLint configs that extend existing project configs.
  * These rules are applied after project rules (safeword wins on conflict).
- * Used by: getSafewordEslintConfigExtending, getSafewordEslintConfigLegacy
+ * Used by: getSafewordEslintConfigExtending
  */
 const SAFEWORD_STRICT_RULES_FULL = `// Safeword strict rules - applied after project rules (win on conflict)
 const safewordStrictRules = {
@@ -206,19 +206,15 @@ export function getSafewordEslintConfig(
   existingConfig: string | undefined,
   hasExistingFormatter = false,
 ): string {
-  // Legacy `.eslintrc.*` path: use FlatCompat shim.
-  if (existingConfig?.startsWith('.eslintrc')) {
-    return getSafewordEslintConfigLegacy(existingConfig, hasExistingFormatter);
-  }
-  // Flat-config path. When customer has no pre-existing config, safeword's
-  // managedFiles generates `eslint.config.mjs` at the project root in the same
-  // setup run, so by hook execution time the file always exists. The
-  // existsSync gate in the template covers the edge case (file truly missing)
-  // gracefully — see ticket 139.
-  return getSafewordEslintConfigExtending(
-    existingConfig ?? 'eslint.config.mjs',
-    hasExistingFormatter,
-  );
+  // Flat-config path. ESLint 10 removed legacy `.eslintrc.*` loading; when a
+  // legacy file is present without a flat config, point at `eslint.config.mjs`
+  // (guarded by existsSync) so migrating via `npx @eslint/migrate-config`
+  // activates customer overrides immediately without needing `@eslint/eslintrc`.
+  const flatConfig =
+    existingConfig && !existingConfig.startsWith('.eslintrc')
+      ? existingConfig
+      : 'eslint.config.mjs';
+  return getSafewordEslintConfigExtending(flatConfig, hasExistingFormatter);
 }
 
 /**
@@ -297,52 +293,6 @@ ${prettier.configEntry}
 `;
 }
 
-/**
- * Safeword ESLint config that extends a legacy config (.eslintrc.*)
- */
-function getSafewordEslintConfigLegacy(
-  existingConfig: string,
-  hasExistingFormatter: boolean,
-): string {
-  const prettier = getPrettierConfig(hasExistingFormatter);
-  // Need safeword import only when using prettier (for safeword.prettierConfig)
-  const safewordImport = hasExistingFormatter ? '' : 'import safeword from "safeword/eslint";\n';
-
-  return `// Safeword ESLint config - extends legacy project config with stricter rules
-// Used by hooks for LLM enforcement. Human pre-commits use project config.
-// NOTE: Legacy .eslintrc.* format is deprecated. Consider migrating to eslint.config.mjs
-import { FlatCompat } from "@eslint/eslintrc";
-import { ESLint } from "eslint";
-${safewordImport}${prettier.import}
-
-console.warn("Safeword: Legacy .eslintrc.* detected. Consider migrating to eslint.config.mjs");
-
-const __dirname = import.meta.dirname;
-// baseDirectory is .safeword/, so ../${existingConfig} resolves to project root
-const compat = new FlatCompat({ baseDirectory: __dirname });
-
-let projectConfig = [];
-try {
-  projectConfig = compat.extends("../${existingConfig}");
-} catch (e) {
-  console.warn("Safeword: Could not load project ESLint config, using defaults only");
-}
-
-${SAFEWORD_STRICT_RULES_FULL}
-
-${SAFEWORD_DIRECTORY_IGNORE}
-
-// Composition order (ticket 138): safeword rules FIRST, customer config LAST.
-// See getSafewordEslintConfigExtending for rationale.
-export default [
-  ...ownDirectoryIgnore,
-  safewordStrictRules,
-  ...projectConfig,
-${prettier.configEntry}
-];
-`;
-}
-
 /** Completion runs acceptance plus fast lanes; Codex may also await a ten-minute retro. */
 export const COMPLETION_HOOK_TIMEOUT_SECONDS = 40 * 60;
 
@@ -380,7 +330,7 @@ export const CURSOR_HOOKS = {
   // suite, so its host budget must cover the longer acceptance lane too.
   preToolUse: [
     {
-      command: 'bun ./.safeword/hooks/cursor/pre-tool-quality.ts',
+      command: 'bun ./.safeword/hooks/grok/pre-tool-quality.ts',
       matcher: 'Write',
       failClosed: true,
       timeout: COMPLETION_HOOK_TIMEOUT_SECONDS,
@@ -391,28 +341,41 @@ export const CURSOR_HOOKS = {
   // clear denial message before Cursor falls back to opaque cancellation.
   beforeShellExecution: [
     {
-      command: 'bun ./.safeword/hooks/cursor/before-shell-execution.ts',
+      command: 'bun ./.safeword/hooks/grok/before-shell-execution.ts',
       failClosed: true,
       timeout: 12,
     },
   ],
   // Observational: triggers lint on edited files. Fail-open — a lint crash must
   // not block the edit.
-  afterFileEdit: [{ command: 'bun ./.safeword/hooks/cursor/after-file-edit.ts' }],
+  afterFileEdit: [{ command: 'bun ./.safeword/hooks/grok/after-file-edit.ts' }],
   // Observational: maintains the per-session quality state (LOC, commit-clears-gate,
   // ticket binding) the blocking edit gate reads. Matched to edits + shell only.
   // Fail-open — if it crashes the gate simply lacks fuel and degrades to allow,
   // which must never block work.
   postToolUse: [
-    { command: 'bun ./.safeword/hooks/cursor/post-tool-quality.ts', matcher: 'Write|Shell' },
+    { command: 'bun ./.safeword/hooks/grok/post-tool-quality.ts', matcher: 'Write|Shell' },
   ],
   // Observational: nudges a quality review. Cursor `stop` cannot block anyway —
   // the real done enforcement lives in preToolUse (above). loop_limit:1 is
   // intentional: this is a one-shot reminder (the hook clears its edit marker after
   // firing), NOT a drive-to-done loop, so a single auto-continue is enough and a
   // higher cap would just re-nudge noisily.
-  stop: [{ command: 'bun ./.safeword/hooks/cursor/stop.ts', loop_limit: 1 }],
+  stop: [{ command: 'bun ./.safeword/hooks/grok/stop.ts', loop_limit: 1 }],
 };
+
+/** Current Grok Build hooks plus the same entries under their former hooks/cursor path. */
+export function ownedGrokHooks(event: string): unknown[] {
+  const current: readonly { command: string }[] =
+    CURSOR_HOOKS[event as keyof typeof CURSOR_HOOKS] ?? [];
+  return [
+    ...current,
+    ...current.map(entry => ({
+      ...entry,
+      command: entry.command.replace('/hooks/grok/', '/hooks/cursor/'),
+    })),
+  ];
+}
 
 // Claude Code hooks configuration (.claude/settings.json format)
 
@@ -467,18 +430,12 @@ export const RETIRED_REPLY_HOOK = hook(`bun ${HOOKS_DIR}/session-reply-format.ts
 export const SETTINGS_HOOKS = {
   SessionStart: [
     hook(`bash ${HOOKS_DIR}/session-bun-check.sh`),
-    hook(`bun ${HOOKS_DIR}/session-dependency-readiness.ts`),
     asyncRewakeHook(`bun ${HOOKS_DIR}/session-auto-upgrade.ts`),
     hook(`bun ${HOOKS_DIR}/session-safeword-context.ts --agent=claude`),
-    hook(`bun ${HOOKS_DIR}/session-version.ts`),
-    hook(`bun ${HOOKS_DIR}/session-lint-check.ts`),
-    hook(`bun ${HOOKS_DIR}/session-architecture-heal.ts`),
-    hook(`bun ${HOOKS_DIR}/session-start-reentry.ts`),
     matchedHook('compact', `bun ${HOOKS_DIR}/session-compact-context.ts`),
   ],
   UserPromptSubmit: [
     hook(`bun ${HOOKS_DIR}/scenario-handoff.ts`),
-    hook(`bun ${HOOKS_DIR}/prompt-timestamp.ts`),
     hook(`bun ${HOOKS_DIR}/prompt-questions.ts`),
     // Cloud-retro filing nudge (BNGK9W): when the async Stop hook spooled unfiled
     // drafts (REST 401 in cloud), surface one factual line so the agent files them.
@@ -486,7 +443,6 @@ export const SETTINGS_HOOKS = {
   ],
   Stop: [
     hook(`bun ${HOOKS_DIR}/stop-quality.ts`, COMPLETION_HOOK_TIMEOUT_SECONDS),
-    hook(`bun ${HOOKS_DIR}/stop-reentry.ts`),
     // Retro filing gate (#628/GH628F): when earlier async extraction left unfiled
     // drafts spooled (REST 401 in cloud), block the stop ONCE (attempt-capped) with
     // the sanctioned continuation that dispatches the safeword-retro-filer subagent.
@@ -497,45 +453,20 @@ export const SETTINGS_HOOKS = {
     asyncHook(`bun ${HOOKS_DIR}/stop-retro.ts`),
   ],
   PreToolUse: [
-    matchedHook('Bash', `bun ${HOOKS_DIR}/scenario-handoff.ts`),
-    matchedHook('Bash', `bun ${HOOKS_DIR}/pre-tool-dependency-readiness.ts`),
     matchedHook(EDIT_TOOLS, `bun ${HOOKS_DIR}/pre-tool-quality.ts`),
     // The hook's Bash branch — ledger write gate (W42G34), broad process-kill
     // guard (K4STDR, #773), REFACTOR commit gate (J7VBGJ) — needs shell
     // commands routed to it; the EDIT_TOOLS matcher above never sends Bash.
     matchedHook('Bash', `bun ${HOOKS_DIR}/pre-tool-quality.ts`),
-    matchedHook(EDIT_TOOLS, `bun ${HOOKS_DIR}/pre-tool-config-guard.ts`),
     // Defends ad-hoc git ops against Claude Code's parallel-worktree
     // core.bare=true race (anthropics/claude-code#58345). `if` filters at the
     // config level so non-git Bash calls incur zero hook-process spawn.
     matchedHookWithIf('Bash', 'Bash(git *)', `bash ${HOOKS_DIR}/pre-tool-git-bare-fix.sh`),
-    // Commit-time auto-fix: regenerate + stage a stale architecture doc into the
-    // in-flight commit (ticket FPV0E4). `if` scopes the spawn to `git commit`, so
-    // other Bash calls incur zero overhead; the hook re-checks the command too.
-    matchedHookWithIf(
-      'Bash',
-      'Bash(git commit*)',
-      `bun ${HOOKS_DIR}/pre-tool-architecture-stage.ts`,
-    ),
-    // Warn (never block) before a checkout/switch to a branch behind its upstream,
-    // so "catch up to main" doesn't silently serve stale content (#366). `if`
-    // scopes the spawn to checkout/switch; the hook re-parses the target.
-    matchedHookWithIf('Bash', 'Bash(git checkout*)', `bun ${HOOKS_DIR}/pre-tool-stale-main.ts`),
-    matchedHookWithIf('Bash', 'Bash(git switch*)', `bun ${HOOKS_DIR}/pre-tool-stale-main.ts`),
   ],
   PostToolUse: [
     matchedHook(EDIT_TOOLS, `bun ${HOOKS_DIR}/post-tool-lint.ts`),
     matchedHook(`${EDIT_TOOLS}|Bash`, `bun ${HOOKS_DIR}/post-tool-quality.ts`),
     matchedHook(EDIT_TOOLS, `bun ${HOOKS_DIR}/post-tool-skill-nudge.ts`),
-    matchedHook(EDIT_TOOLS, `bun ${HOOKS_DIR}/post-tool-sync-learnings.ts`),
-    // Stamp a real-timestamp work-log line when a ticket.md phase transition
-    // lands (E32M4P, #772) — replaces the bdd files' fabricated {timestamp}
-    // templates. Observer: fast-exits on non-ticket edits.
-    matchedHook(EDIT_TOOLS, `bun ${HOOKS_DIR}/post-tool-work-log.ts`),
-    // Stamp the dependency fingerprint after a successful install so the
-    // recommended recovery command clears the readiness block (#380). Fast-exits
-    // on non-install Bash commands.
-    matchedHook('Bash', `bun ${HOOKS_DIR}/post-tool-dependency-readiness.ts`),
     matchedHook('Bash', `bun ${HOOKS_DIR}/scenario-handoff.ts`),
   ],
   SessionEnd: [hook(`bun ${HOOKS_DIR}/session-cleanup-quality.ts`)],

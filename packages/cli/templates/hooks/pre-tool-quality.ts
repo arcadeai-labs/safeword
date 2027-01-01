@@ -22,7 +22,6 @@ import {
   pinnedSafewordVersion,
   trustedEnvironment,
 } from './lib/safeword-cli.ts';
-import { closeoutBindingTarget, rememberCloseoutBinding } from './lib/closeout-binding.ts';
 import { detectBroadProcessKill } from './lib/process-kill-guard.ts';
 import { evaluateBlockedOnGate } from './lib/blocked-on-gate.ts';
 import { isGitOperationInProgress } from './lib/git-operation.ts';
@@ -40,24 +39,26 @@ import {
 import { evaluateCriteriaGate, evaluateJtbdGate } from './lib/jtbd.ts';
 import { hasInspirationActivationCandidate } from './lib/inspiration.ts';
 import { classifyAnnotation, isValidSha, isValidSkipReason } from './lib/parse-annotation.ts';
-import { classifyPrReadinessCommand, evaluatePrReadiness } from './lib/pr-readiness-guard.ts';
+import {
+  classifyPrReadinessCommand,
+  evaluatePrReadiness,
+  type PrReadinessVerdict,
+  prReadinessTargets,
+} from './lib/pr-readiness-guard.ts';
 import {
   detectPhaseAdvance,
   gatePhaseAdvance,
-  hashArtifact,
-  isReviewGateEnabled,
   isSatisfyingCoordinatorReviewStamp,
   isSatisfyingSkipStamp,
   reviewGateAppliesToPhase,
   parseReviewStamps,
   type ReviewStamp,
-  reviewGateForNextAsset,
   reviewScope,
 } from './lib/review-ledger.ts';
 import {
   EXPLAIN_HINT,
   isMetaPath,
-  LOC_THRESHOLD,
+  LOC_LIMIT,
   readSessionState,
   FEATURE_EDIT_DENIED_EXIT_CODE,
   awaitsIntakeApproval,
@@ -76,10 +77,11 @@ import {
   canonicalEditTarget,
   isTestFile,
   resolveLaunchDirectory,
+  resolveProjectDirectory,
   resolveToolProjectDirectory,
 } from './lib/project-directory.ts';
 import { reviewKindForPhase } from './lib/review-receipt.ts';
-import { checkStamps, verifiedStamps } from './lib/verify-stamp-claims.ts';
+import { checkStamps } from './lib/verify-stamp-claims.ts';
 import { evaluateTicketWrite, movesBack } from './lib/phase-provenance.ts';
 import { claudeScenarioEvent } from './lib/scenario-handoff.ts';
 import {
@@ -205,8 +207,8 @@ function readConfiguredPersonasPath(rawConfig: string): string | undefined {
     const configured = parsed.paths?.personas;
     return typeof configured === 'string' && configured.trim() !== '' ? configured : undefined;
   } catch {
-    // Malformed config.json is pre-tool-config-guard's concern; the JTBD gate
-    // degrades to the default personas path rather than blocking the edit.
+    // Malformed config.json degrades to the default personas path rather than
+    // blocking the edit.
     return undefined;
   }
 }
@@ -245,18 +247,56 @@ function deny(reason: string, remedy?: string, exposeReasonToUser = false): neve
   process.exit(0);
 }
 
+// Protected quality/CI settings patterns (folded from pre-tool-config-guard.ts).
+// Checked on every allowed Claude edit so all deny gates still take precedence
+// while quality/CI config edits prompt the user for approval in one Bun spawn.
+const PROTECTED_CONFIG_PATTERNS: ReadonlyArray<{ pattern: RegExp; category: string }> = [
+  // ESLint configs
+  { pattern: /eslint\.config\.[mc]?[jt]s$/, category: 'ESLint config' },
+  { pattern: /\.eslintrc(?:\.(?:json|ya?ml|c?js|mjs))?$/, category: 'ESLint config' },
+  { pattern: /eslint-configs\/.*\.[jt]s$/, category: 'ESLint preset' },
+  // TypeScript configs
+  { pattern: /tsconfig.*\.json$/, category: 'TypeScript config' },
+  // Vitest/Jest configs
+  { pattern: /vitest\.config\.[mc]?[jt]s$/, category: 'Vitest config' },
+  { pattern: /jest\.config\.[mc]?[jt]s$/, category: 'Jest config' },
+  // Prettier configs
+  { pattern: /\.prettierrc(?:\.(?:json|ya?ml|c?js|mjs))?$/, category: 'Prettier config' },
+  { pattern: /prettier\.config\.[mc]?[jt]s$/, category: 'Prettier config' },
+  // CI workflows
+  { pattern: /\.github\/workflows\/.*\.ya?ml$/, category: 'CI workflow' },
+  { pattern: /\.gitlab-ci\.ya?ml$/, category: 'CI config' },
+];
+
+function allowEdit(): never {
+  if (
+    (process.env.SAFEWORD_AGENT_RUNTIME === undefined ||
+      process.env.SAFEWORD_AGENT_RUNTIME === 'claude') &&
+    requestedEditedFile !== '' &&
+    existsSync(nodePath.join(projectDirectory, '.safeword'))
+  ) {
+    for (const { pattern, category } of PROTECTED_CONFIG_PATTERNS) {
+      if (pattern.test(requestedEditedFile) || pattern.test(editedFile)) {
+        console.log(
+          JSON.stringify({
+            hookSpecificOutput: {
+              hookEventName: 'PreToolUse',
+              permissionDecision: 'ask',
+              permissionDecisionReason: `⚠️ The agent wants to change a settings file that controls your safety checks (${category}). Approving this could weaken those checks.\n\nFile: ${requestedEditedFile}\n\nPrefer fixing the code over loosening the settings. If this change is genuinely needed, the agent should explain why.`,
+            },
+          }),
+        );
+        process.exit(0);
+      }
+    }
+  }
+  process.exit(0);
+}
+
 // Keep the host-provided spelling as the session identity: state files are keyed
 // by that exact string. Use the canonical form only for filesystem containment
 // and relative-path comparisons (`/var` and `/private/var` alias on macOS).
 const launchProjectDirectory = resolveLaunchDirectory();
-
-// Tier 1 (per-asset) is off unless `.safeword/config.json` sets `reviewGate: true`
-// — it is per-asset, so it has no phase to select on and stays all-or-nothing.
-// Tier 2 asks reviewGateAppliesTo() instead, which also honors a phase list.
-function isReviewGateOn(): boolean {
-  const configFile = nodePath.join(projectDirectory, '.safeword', 'config.json');
-  return isReviewGateEnabled(existsSync(configFile) ? readFileSync(configFile, 'utf8') : undefined);
-}
 
 // Whether the Tier 2 phase-exit gate enforces at THIS exit. `reviewGate: true`
 // (or an absent key) enforces everywhere; a phase list enforces only where it is
@@ -307,6 +347,7 @@ function assertPlanningContractCopy(ticket: string, phase: string): void {
   // CLI, project-writable runtime) leaves no trusted candidate, but fails closed.
   if (
     process.env.SAFEWORD_AGENT_RUNTIME !== 'cursor' &&
+    process.env.SAFEWORD_AGENT_RUNTIME !== 'grok' &&
     configuredPluginCli() === undefined &&
     pinnedSafewordVersion(projectDirectory) === undefined
   )
@@ -467,10 +508,6 @@ function recordedReviewStamps(): ReviewStamp[] {
   return parseReviewStamps(readFileSync(logFile, 'utf8'));
 }
 
-function readReviewStamps(scope: string): ReviewStamp[] {
-  return verifiedStamps(recordedReviewStamps(), projectDirectory, scope);
-}
-
 /**
  * REFACTOR commit gate: if the active ticket is in `phase: implement` and the
  * current TDD step (parsed from test-definitions.md) is REFACTOR, inspect
@@ -554,8 +591,7 @@ const canonicalProjectDirectory = realpathSync(projectDirectory);
 //    documented in lib/bash-ledger-writes.ts; the done-gate is the backstop.
 // 2. Broad process-kill guard (ticket K4STDR, #773): killall/pkill targeting
 //    a bare shared-runtime name kills every project's processes on the
-//    machine, not just this one's. Denied with the project-scoped
-//    alternatives from zombie-process-cleanup.md.
+//    machine, not just this one's. Denied with project-scoped alternatives.
 // 3. Inspiration activation artifacts must be mutated through an edit payload
 //    whose proposed content can be reconstructed; shell writes are denied.
 // 4. REFACTOR commits must not touch test files (ticket J7VBGJ, Rule 2). The
@@ -582,6 +618,31 @@ function enforceIntakeReview(ticket: string, ticketInfo: ReturnType<typeof getTi
 }
 
 if (tool === 'Bash') {
+  let scenarioContext: string | undefined;
+  if (
+    process.env.SAFEWORD_AGENT_RUNTIME === undefined ||
+    process.env.SAFEWORD_AGENT_RUNTIME === 'claude'
+  ) {
+    const scenarioResult = claudeScenarioEvent({
+      ...input,
+      hook_event_name: 'PreToolUse',
+    });
+    if (scenarioResult.status === 'withheld') {
+      console.log(
+        JSON.stringify({
+          continue: false,
+          stopReason: scenarioResult.context,
+          hookSpecificOutput: {
+            hookEventName: 'PreToolUse',
+            permissionDecision: 'deny',
+            permissionDecisionReason: scenarioResult.context,
+          },
+        }),
+      );
+      process.exit(0);
+    }
+    scenarioContext = scenarioResult.context;
+  }
   const command = input.tool_input?.command ?? '';
   const namesProductionFile = intakeShellWriteTargets(command).some(
     target =>
@@ -602,14 +663,35 @@ if (tool === 'Bash') {
     hasSafewordProjectMarker(projectDirectory) &&
     classifyPrReadinessCommand(command) === 'ready'
   ) {
-    const readiness = evaluatePrReadiness(projectDirectory, input.session_id);
-    if (!readiness.ok) {
+    // Judge each checkout the command targets — the PR's worktree — not the shell's.
+    const targets = prReadinessTargets(
+      command,
+      nodePath.resolve(launchProjectDirectory, input.cwd ?? '.'),
+    );
+    for (const target of targets) {
+      const readinessDirectory =
+        'directory' in target
+          ? resolveProjectDirectory({
+              launchDirectory: launchProjectDirectory,
+              cwd: target.directory,
+            })
+          : projectDirectory;
+      let readiness: PrReadinessVerdict = { ok: true };
+      if ('missingBranch' in target) {
+        readiness = {
+          ok: false,
+          reason: `No local worktree has the pull request's branch ${target.missingBranch} checked out, so its delivery evidence cannot be checked. Check out and verify that branch, then retry.`,
+        };
+      } else if (hasSafewordProjectMarker(readinessDirectory)) {
+        readiness = evaluatePrReadiness(readinessDirectory, input.session_id);
+      }
+      if (readiness.ok) continue;
       const checkoutContext =
         process.env.SAFEWORD_AGENT_RUNTIME === 'codex'
           ? [
               '',
               '',
-              `Readiness checkout: ${projectDirectory}`,
+              `Readiness checkout: ${readinessDirectory}`,
               `Hook cwd: ${input.cwd ?? '(not supplied)'}`,
               "Codex supplies the session directory to this hook; a shell tool's separate workdir may be absent. If this checkout differs from the intended PR worktree, start or resume a Codex session rooted in the intended PR worktree, then retry. Keep tickets and readiness evidence in their own checkout.",
             ].join('\n')
@@ -639,31 +721,21 @@ if (tool === 'Bash') {
   if (processKill) {
     deny(
       `Broad process kill blocked: \`${processKill.command} ${processKill.target}\` matches by name across the whole machine, killing every project's ${processKill.target} processes (dev servers, test runners, other sessions), not just this project's. Use the project-scoped \`./.safeword/scripts/cleanup-zombies.sh\` instead.`,
-      `Project-scoped alternatives: \`./.safeword/scripts/cleanup-zombies.sh\` (auto-detects this project's processes; previews by default, --yes to kill), \`lsof -ti:<port> | xargs kill -9\` (port-scoped), or \`pkill -f "<pattern>.*$(pwd)"\` (path-scoped). See .safeword/guides/zombie-process-cleanup.md.`,
+      `Project-scoped alternatives: \`./.safeword/scripts/cleanup-zombies.sh\` (auto-detects this project's processes; previews by default, --yes to kill), \`lsof -ti:<port> | xargs kill -9\` (port-scoped), or \`pkill -f "<pattern>.*$(pwd)"\` (path-scoped).`,
     );
   }
   if (GIT_COMMIT_COMMAND.test(command)) {
     enforceRefactorCommitGate(input.session_id);
   }
-  // Closeout reads its binding from the working tree it runs in, so record it
-  // there: the shell's cwd after any leading `cd`. Every host runs this gate,
-  // so an unfollowable `cd` is denied for all of them.
-  const closeoutTarget = closeoutBindingTarget(
-    command,
-    nodePath.resolve(launchProjectDirectory, input.cwd ?? '.'),
-  );
-  if (closeoutTarget?.kind === 'unresolved') deny(closeoutTarget.recovery);
-  if (
-    closeoutTarget?.kind === 'tree' &&
-    (process.env.SAFEWORD_AGENT_RUNTIME === undefined ||
-      process.env.SAFEWORD_AGENT_RUNTIME === 'claude')
-  ) {
-    rememberCloseoutBinding({
-      projectDirectory: closeoutTarget.projectDirectory,
-      runtime: 'claude',
-      id: input.session_id,
-      transcriptPath: input.transcript_path,
-    });
+  if (scenarioContext) {
+    console.log(
+      JSON.stringify({
+        hookSpecificOutput: {
+          hookEventName: 'PreToolUse',
+          additionalContext: scenarioContext,
+        },
+      }),
+    );
   }
   process.exit(0);
 }
@@ -823,26 +895,6 @@ if (
         );
       }
     }
-
-    // Review gate (NMSD94, Tier 1) — DEFAULT-OFF: only fires when
-    // `.safeword/config.json` sets `reviewGate: true`. Scenarios require a review
-    // stamp bound to THIS ticket's spec.md at its CURRENT content (so a stale or
-    // cross-ticket review doesn't satisfy it). Inert until enabled, so it can't
-    // brick a workflow before the stamp-earning step ships.
-    if (isReviewGateOn()) {
-      const priorScope = reviewScope(
-        nodePath.basename(ticketDirectory),
-        'spec',
-        hashArtifact(specContent),
-      );
-      const stamps = readReviewStamps(priorScope);
-      if (!reviewGateForNextAsset(priorScope, stamps).ok) {
-        deny(
-          'spec.md has not been reviewed at its current content. Review it (or log a skip with a reason) before writing scenarios.',
-          'Run Product Plan review (or log a skip), then create test-definitions.md.',
-        );
-      }
-    }
   }
 }
 
@@ -918,7 +970,7 @@ const isCanonicalSpecEdit =
 // case, and these files are otherwise meta paths, so preserve the established
 // permissive behavior instead of manufacturing a transition from missing data.
 if ((isCanonicalTicketEdit || isCanonicalSpecEdit) && !hasReconstructableEdit(input.tool_input)) {
-  process.exit(0);
+  allowEdit();
 }
 
 interface CanonicalTicketEditContext {
@@ -998,28 +1050,6 @@ if (isCanonicalTicketEdit) {
     assertPlanningContractCopy(nodePath.basename(ticketDirectory), 'plan-implementation');
     const verdict = evaluateManualExecutionPlanningEntry(ticketDirectory, { projectDirectory });
     if (!verdict.ok) deny(verdict.reason, verdict.remediation);
-
-    if (isReviewGateOn()) {
-      const planPath = nodePath.join(ticketDirectory, 'impl-plan.md');
-      const planContent = existsSync(planPath) ? readFileSync(planPath, 'utf8') : '';
-      const ticketScope = nodePath.basename(ticketDirectory);
-      const planScope = reviewScope(ticketScope, 'impl-plan', hashArtifact(planContent));
-      const reviewVerdict = reviewGateForNextAsset(planScope, readReviewStamps(planScope));
-      if (!reviewVerdict.ok) {
-        const planScopePrefix = `${ticketScope}:impl-plan@`;
-        const hasSupersededReview = recordedReviewStamps().some(
-          stamp => stamp.scope.startsWith(planScopePrefix) && stamp.scope !== planScope,
-        );
-        deny(
-          hasSupersededReview
-            ? 'The Implementation Plan changed after its recorded review, so that review is superseded and requires plan revalidation before it can authorize Execution Planning.'
-            : 'The current Implementation Plan has not passed its required review, so Execution Planning cannot begin.',
-          hasSupersededReview
-            ? 'Run Implementation Plan revalidation against the current impl-plan.md, record the new content-bound review stamp, then retry the transition.'
-            : 'Run the Implementation Plan review against the current impl-plan.md, record its content-bound review stamp, then retry the transition.',
-        );
-      }
-    }
   }
 }
 
@@ -1225,7 +1255,9 @@ if (isCanonicalTicketEdit) {
     );
     if (
       leavingReview &&
-      !['cursor', 'opencode'].includes(process.env.SAFEWORD_AGENT_RUNTIME ?? '') &&
+      !['cursor', 'grok', 'opencode', 'antigravity'].includes(
+        process.env.SAFEWORD_AGENT_RUNTIME ?? '',
+      ) &&
       !satisfying?.skipReason &&
       claudeScenarioEvent({
         cwd: projectDirectory,
@@ -1397,7 +1429,7 @@ if (
 // (After artifact prerequisite check, which targets files in .safeword-project/)
 // Project-relative match, NOT a substring of the absolute path — see isMetaPath.
 if (isMetaPath(editedFile, canonicalProjectDirectory)) {
-  process.exit(0);
+  allowEdit();
 }
 
 // ---------------------------------------------------------------------------
@@ -1408,7 +1440,7 @@ const sessionIdentity = resolveQualityStateIdentity(input);
 const state = readSessionState(projectDirectory, sessionIdentity);
 
 if (!state) {
-  process.exit(0);
+  allowEdit();
 }
 
 // ---------------------------------------------------------------------------
@@ -1439,7 +1471,7 @@ if (state.activeTicket) {
     (ticketInfo.phase === 'plan-implementation' || ticketInfo.phase === 'plan-execution')
   ) {
     if (isConfiguredArchitectureRecordEdit(editedFile, projectDirectory)) {
-      process.exit(0);
+      allowEdit();
     }
     recordFailure(projectDirectory, input.session_id, `${ticketInfo.phase}-code-freeze`);
     deny(
@@ -1514,7 +1546,7 @@ if (state.activeTicket) {
 }
 
 // ---------------------------------------------------------------------------
-// LOC gate: blast radius control — commit every ~400 LOC
+// LOC gate: blast radius control — post-tool reminds first, this blocks at LOC_LIMIT
 // ---------------------------------------------------------------------------
 
 // Check if commit happened → gate clears
@@ -1531,26 +1563,26 @@ const currentHead = (() => {
 })();
 
 if (state.lastCommitHash !== currentHead) {
-  process.exit(0);
+  allowEdit();
 }
 
 if (!state.gate) {
-  process.exit(0);
+  allowEdit();
 }
 
 // LOC gate stands down during a git merge/rebase/cherry-pick/revert so it can't
 // block the edits that resolve the operation (ticket MT27QG).
 if (
   state.gate === 'loc' &&
-  state.locSinceCommit >= LOC_THRESHOLD &&
+  state.locSinceCommit >= LOC_LIMIT &&
   !isGitOperationInProgress(projectDirectory)
 ) {
   recordFailure(projectDirectory, input.session_id, 'loc-exceeded');
-  deny(`${state.locSinceCommit} LOC since last commit (threshold: ${LOC_THRESHOLD}).
+  deny(`${state.locSinceCommit} LOC since last commit (limit: ${LOC_LIMIT}).
 
 Commit your progress before continuing.`);
 }
 
 // Remaining gates (tdd:*, phase:*) are reminders via prompt hook, not hard blocks.
 // Exception: implement-without-test-definitions gate above (#128). See #109 / #114.
-process.exit(0);
+allowEdit();

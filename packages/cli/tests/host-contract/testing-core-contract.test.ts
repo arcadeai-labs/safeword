@@ -66,11 +66,13 @@ it('composes the actual quality prompt without changing severity or planning aut
   expect(planningAuthorCopies(packageRoot, 'templates')).toEqual(PLANNING_AUTHOR_COPIES);
 });
 
-// Captured from the non-quality prompt functions on the public delivery base (v3.0.3, 18085bd).
+// Captured from the non-quality prompt functions on the public delivery base (v3.0.3, 18085bd);
+// scenario-gate updated when domain-neutral scenario rubric rules replaced benchmark prose.
 it.each([
-  ['scenario-gate', 'd8fded720d2fe985150fd32a9c53cef8a92a64a12b72986d6d5697aeaf7f5b59'],
-  ['plan-implementation', '6eaef13b2e9cef8d30bd449b578623f376be6c9f8f1f1c713f5f4494a89126a9'],
-  ['plan-execution', '0007a2f66fdc391067505a162be398fd6e51c4812b7ba0fef852fb35e854c62b'],
+  ['scenario-gate', '42d7f421d2bb194fab64b141a1c3c8de564e9b57f5d527362186dd06c98e137b'],
+  // Changed on purpose since: calibrated plan-implementation and plan-execution boundaries (52F1YS).
+  ['plan-implementation', '594990fcaeaa46f9a2a2b8b846478d5a79f2e853fcace22c0e2e4e1547e97c2d'],
+  ['plan-execution', '93b4af97c1c984b7c5b97dd0500420867eb5a3821408a1a0b09b2721bbd81ec5'],
   ['delivery-compatibility', 'a75ed7bb1c4b64b5563a816c0d718e96012ddb2f781e74f07a7106fe628b35fd'],
   // Changed on purpose since: it now covers a temporary break (ZT2RJ9).
   ['executable-red', 'd2017170ccfbd79670377c55bb130c3ab00e481de2037fcd3be920906f7e0216'],

@@ -117,29 +117,6 @@ fi
     };
   }
 
-  function mockAllLiveProcessOwnership(): NodeJS.ProcessEnv {
-    const binaryDirectory = nodePath.join(temporaryDirectory, 'all-live-bin');
-    const lsofPath = nodePath.join(binaryDirectory, 'lsof');
-    mkdirSync(binaryDirectory);
-    writeExecutable(
-      lsofPath,
-      String.raw`#!/usr/bin/env bash
-if [[ "$1" == "-a" ]] && [[ "$2" == "-p" ]] && [[ "$4" == "-d" ]] &&
-  [[ "$5" == "cwd" ]] && [[ "$6" == "-Fpn0" ]]; then
-  for pid in \${3//,/ }; do
-    if kill -0 "$pid" 2> /dev/null; then
-      printf 'p%s\0\nfcwd\0n%s\0\n' "$pid" "$MOCK_LIVE_CWD"
-    fi
-  done
-fi
-`,
-    );
-    return {
-      MOCK_LIVE_CWD: projectDirectory,
-      PATH: `${binaryDirectory}${nodePath.delimiter}${process.env.PATH ?? ''}`,
-    };
-  }
-
   function mockCleanupEnvironment({
     processDirectory,
     processCommand,
@@ -209,7 +186,9 @@ fi
     writeExecutable(
       psPath,
       String.raw`#!/usr/bin/env bash
-if [[ -n "$MOCK_PROCESS_COMMAND" ]]; then
+if [[ "$4" == "ppid=" ]] && [[ -n "$MOCK_GRANDPARENT" ]]; then
+  echo "$MOCK_GRANDPARENT"
+elif [[ -n "$MOCK_PROCESS_COMMAND" ]]; then
   printf '%s\n' "$MOCK_PROCESS_COMMAND"
 fi
 `,
@@ -387,19 +366,23 @@ printf '%s\n' "\${value##*/}"
 
     it('reports completed kills before exiting after a later pgrep error', () => {
       const killLog = nodePath.join(temporaryDirectory, 'kill.log');
-      const result = spawnSync('/bin/bash', [SCRIPT_PATH, '--yes', String(MOCK_PORT)], {
-        cwd: temporaryDirectory,
-        encoding: 'utf8',
-        env: {
-          ...process.env,
-          ...mockCleanupEnvironment({
-            processDirectory: projectDirectory,
-          }),
-          MOCK_KILL_LOG: killLog,
-          MOCK_PGREP_ERROR_PATTERN: 'playwright',
-          MOCK_PGREP_EXIT_CODE: '2',
+      const result = spawnSync(
+        '/bin/bash',
+        [SCRIPT_PATH, '--yes', String(MOCK_PORT), 'playwright'],
+        {
+          cwd: temporaryDirectory,
+          encoding: 'utf8',
+          env: {
+            ...process.env,
+            ...mockCleanupEnvironment({
+              processDirectory: projectDirectory,
+            }),
+            MOCK_KILL_LOG: killLog,
+            MOCK_PGREP_ERROR_PATTERN: 'playwright',
+            MOCK_PGREP_EXIT_CODE: '2',
+          },
         },
-      });
+      );
 
       expect(result.status).toBe(2);
       expect(result.stderr).toContain("pgrep failed for pattern 'playwright'");
@@ -409,19 +392,49 @@ printf '%s\n' "\${value##*/}"
     });
   });
 
-  describe('explicit port override', () => {
-    it('uses provided port instead of auto-detection', () => {
-      createFile('vite.config.ts'); // Would normally detect 5173
+  describe('cleanup targets', () => {
+    it.each([['--dry-run'], ['--yes']])('targets only the supplied pattern with %s', flag => {
+      createFile('vite.config.ts');
+      const log = nodePath.join(temporaryDirectory, 'pgrep.log');
+      const output = runScriptRaw([flag, 'custom'], {
+        ...mockCleanupEnvironment(),
+        MOCK_PGREP_LOG: log,
+      });
+      expect(output).not.toContain('Port:');
+      expect(output).toContain('Pattern: custom');
+      expect(readFileSync(log, 'utf8').trim()).toBe('-f -- custom');
+    });
+
+    it('uses provided port instead of auto-detection and skips pattern sweep', () => {
+      createFile('vite.config.ts'); // Would normally detect 5173 + vite
 
       const output = runScript(['8080']);
 
       expect(output).toContain('Port: 8080');
-      // Pattern still auto-detected
-      expect(output).toContain('Pattern: vite');
+      expect(output).not.toContain('Pattern:');
     });
 
-    it('uses provided port and pattern', () => {
-      const output = runScript(['9000', 'custom']);
+    it.each(['--dry-run', '--yes'])('keeps default searches with Vite in %s', flag => {
+      createFile('vite.config.ts');
+      const log = nodePath.join(temporaryDirectory, 'pgrep.log');
+      const output = runScriptRaw([flag], { ...mockCleanupEnvironment(), MOCK_PGREP_LOG: log });
+      expect(output).toContain('Port: 5173');
+      expect(
+        readFileSync(log, 'utf8')
+          .trim()
+          .split('\n')
+          .toSorted((a, b) => a.localeCompare(b)),
+      ).toEqual(['chromium', 'electron', 'playwright', 'vite'].map(pattern => `-f -- ${pattern}`));
+    });
+
+    it.each(['--dry-run', '--yes'])('uses only provided port and pattern in %s', flag => {
+      createFile('vite.config.ts');
+      const log = nodePath.join(temporaryDirectory, 'pgrep.log');
+      const output = runScriptRaw([flag, '9000', 'custom'], {
+        ...mockCleanupEnvironment(),
+        MOCK_PGREP_LOG: log,
+      });
+      expect(readFileSync(log, 'utf8').trim()).toBe('-f -- custom');
 
       expect(output).toContain('Port: 9000');
       expect(output).toContain('Pattern: custom');
@@ -431,7 +444,26 @@ printf '%s\n' "\${value##*/}"
       const output = runScript(['00080']);
 
       expect(output).toContain('Port: 80');
-      expect(output).toContain('test port 1080');
+      expect(output).not.toContain('test port');
+    });
+
+    it.each(['--dry-run', '--yes'])('skips pattern searches for port-only in %s', flag => {
+      const pgrepLog = nodePath.join(temporaryDirectory, 'pgrep.log');
+      const environment = {
+        ...mockCleanupEnvironment({
+          processDirectory: projectDirectory,
+          processCommand: '/usr/bin/playwright test',
+        }),
+        MOCK_PATTERN: 'playwright',
+        MOCK_PATTERN_PIDS: String(MOCK_SECOND_PID),
+        MOCK_PGREP_LOG: pgrepLog,
+      };
+
+      const output = runScriptRaw([flag, String(MOCK_PORT)], environment);
+
+      expect(output).toContain(`Port ${MOCK_PORT}: 1 process(es)`);
+      expect(output).not.toContain("Pattern 'playwright'");
+      expect(existsSync(pgrepLog)).toBe(false);
     });
 
     it('does not derive a test port beyond the valid port range', () => {
@@ -440,6 +472,31 @@ printf '%s\n' "\${value##*/}"
       expect(output).toContain('Port: 65535');
       expect(output).not.toContain('test port');
       expect(output).not.toContain('66535');
+    });
+
+    it.each(['--dry-run', '--yes'])('rejects empty targets before searching in %s', flag => {
+      const result = spawnSync('/bin/bash', [SCRIPT_PATH, flag, ''], {
+        cwd: temporaryDirectory,
+        encoding: 'utf8',
+        env: { ...process.env, ...mockCleanupEnvironment() },
+      });
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain('target must not be empty');
+      expect(result.stdout).not.toContain('already clean');
+    });
+
+    it.each([
+      ['5173', '3000'],
+      ['5173', 'vite', 'extra'],
+    ])('rejects ambiguous targets %s %s', (...args) => {
+      const result = spawnSync('/bin/bash', [SCRIPT_PATH, '--yes', ...args], {
+        cwd: temporaryDirectory,
+        encoding: 'utf8',
+        env: { ...process.env, ...mockCleanupEnvironment() },
+      });
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain('one port and one pattern');
+      expect(result.stdout).not.toContain('Cleanup zombies for:');
     });
 
     for (const invalidPort of ['0', '65536']) {
@@ -605,15 +662,16 @@ printf '%s\n' "\${value##*/}"
     });
   });
 
-  describe('test port convention', () => {
-    it('shows test port = dev port + 1000', () => {
+  describe('no heuristic test port offset', () => {
+    it('does not probe dev port + 1000', () => {
       createFile('vite.config.ts');
 
       const output = runScript();
-      const expectedTestPort = MOCK_PORT + 1000;
+      const unconfiguredOffsetPort = MOCK_PORT + 1000;
 
       expect(output).toContain(`Port: ${MOCK_PORT}`);
-      expect(output).toContain(`test port ${expectedTestPort}`);
+      expect(output).not.toContain('test port');
+      expect(output).not.toContain(String(unconfiguredOffsetPort));
     });
   });
 
@@ -718,22 +776,15 @@ printf '%s\n' "\${value##*/}"
       );
     });
 
-    it('Scenario: a matching grandparent process is excluded from cleanup candidates', () => {
-      const marker = `swzombie-ancestor-${process.pid}`;
-      const outerWrapper = nodePath.join(temporaryDirectory, `${marker}.sh`);
-      const innerWrapper = nodePath.join(temporaryDirectory, 'inner-wrapper.sh');
-      writeExecutable(outerWrapper, `#!/usr/bin/env bash\nbash "${innerWrapper}"\n`);
-      writeExecutable(innerWrapper, `#!/usr/bin/env bash\nbash "${SCRIPT_PATH}" "${marker}"\n`);
-
-      const result = spawnSync('bash', [outerWrapper], {
-        cwd: temporaryDirectory,
-        encoding: 'utf8',
-        env: { ...process.env, ...mockAllLiveProcessOwnership() },
-      });
-
-      expect(result.status).toBe(0);
-      expect(result.stdout).not.toContain(`Pattern '${marker}' (project-scoped):`);
-      expect(result.stdout).toContain('already clean');
+    it.each(['5173', 'custom'])('excludes a matching grandparent for %s', target => {
+      const env = {
+        ...mockCleanupEnvironment({ processDirectory: projectDirectory }),
+        MOCK_PATTERN: 'custom',
+        MOCK_PATTERN_PIDS: String(MOCK_PID),
+      };
+      expect(runScriptRaw([target], env)).toContain('1 process(es)');
+      const output = runScriptRaw([target], { ...env, MOCK_GRANDPARENT: String(MOCK_PID) });
+      expect(output).toContain('already clean');
     });
   });
 

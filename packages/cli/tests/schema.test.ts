@@ -98,12 +98,11 @@ describe('Schema - Single Source of Truth', () => {
       const required = [
         '.safeword',
         '.safeword/hooks',
-        '.safeword/hooks/cursor',
+        '.safeword/hooks/grok',
         '.safeword/hooks/lib',
         '.safeword/scripts',
         '.safeword/guides',
         '.safeword/templates',
-        '.safeword/prompts',
         '.cursor',
         '.cursor/rules',
         '.cursor/commands',
@@ -118,6 +117,9 @@ describe('Schema - Single Source of Truth', () => {
       const { SAFEWORD_SCHEMA } = await import('../src/schema.js');
       const deprecated = [
         '.safeword/planning',
+        '.safeword/prompts',
+        '.safeword/statusline',
+        '.safeword/logs',
         '.safeword/planning/specs',
         '.safeword/planning/test-definitions',
         '.safeword/planning/design',
@@ -176,7 +178,6 @@ describe('Schema - Single Source of Truth', () => {
 
     it('should preserve project-owned namespace directories on uninstall', async () => {
       const { SAFEWORD_SCHEMA } = await import('../src/schema.js');
-      expect(SAFEWORD_SCHEMA.sharedDirs).toContain('.safeword-project/learnings');
       expect(SAFEWORD_SCHEMA.sharedDirs).toContain('.safeword-project/tickets');
       expect(SAFEWORD_SCHEMA.sharedDirs).toContain('.safeword-project/tickets/completed');
       expect(SAFEWORD_SCHEMA.sharedDirs).toContain('.safeword-project/tmp');
@@ -184,9 +185,9 @@ describe('Schema - Single Source of Truth', () => {
   });
 
   describe('preservedDirs', () => {
-    it('should preserve user content directories', async () => {
+    it('should preserve runtime data directories', async () => {
       const { SAFEWORD_SCHEMA } = await import('../src/schema.js');
-      expect(SAFEWORD_SCHEMA.preservedDirs).toContain('.safeword/logs');
+      expect(SAFEWORD_SCHEMA.preservedDirs).toContain('.safeword/retro-drafts');
     });
 
     it('should NOT include old .safeword/tickets paths', async () => {
@@ -217,7 +218,6 @@ describe('Schema - Single Source of Truth', () => {
         (Array.isArray(gitignorePatch) ? gitignorePatch[0]?.content : gitignorePatch?.content) ??
         '';
       for (const entry of [
-        '**/architecture.generated.md',
         '.safeword/.update-cache.json',
         '.safeword-project/quality-state*.json',
         '.safeword-project/failure-counts.json',
@@ -241,9 +241,9 @@ describe('Schema - Single Source of Truth', () => {
         '';
       // A rendered patch would hide every entry, so it fails rather than passes.
       const text = typeof content === 'string' ? content : '';
-      // Ignored by its own `**/architecture.generated.md` rule; the test-pass record lives
-      // in the git directory (`git rev-parse --git-path`), never in the work tree.
-      const ignoredElsewhere = new Set(['architecture.generated.md', 'safeword-test-pass.json']);
+      // The test-pass record lives in the git directory (`git rev-parse --git-path`),
+      // never in the work tree.
+      const ignoredElsewhere = new Set(['safeword-test-pass.json']);
       const hookSources = [
         ...readdirSync(nodePath.join(import.meta.dirname, '../templates/hooks'), {
           recursive: true,
@@ -729,8 +729,6 @@ describe('Schema - Single Source of Truth', () => {
       const NON_LIFECYCLE_HOOK_MODULES = new Set([
         // Codex-only dispatcher wired through .codex/config.toml, not Claude SETTINGS_HOOKS.
         'session-codex-start.ts',
-        // Codex invokes this bootstrap directly; Claude uses the lifecycle adapter.
-        'dependency-bootstrap.ts',
         // Codex-only Stop adapter wired through .codex/config.toml, not Claude SETTINGS_HOOKS.
         'stop.ts',
         // Cursor-only wrapper wired through .cursor/hooks.json, not Claude SETTINGS_HOOKS.
@@ -748,7 +746,7 @@ describe('Schema - Single Source of Truth', () => {
         'pre-tool-quality-helpers.ts',
       ]);
 
-      // Hook files in ownedFiles (excluding lib/ modules and cursor/ + codex/
+      // Hook files in ownedFiles (excluding lib/ modules and grok/ + codex/
       // adapters — those are wired through .cursor/hooks.json and .codex/config.toml
       // respectively, not Claude SETTINGS_HOOKS).
       const hookFiles = Object.keys(SAFEWORD_SCHEMA.ownedFiles)
@@ -756,7 +754,7 @@ describe('Schema - Single Source of Truth', () => {
           path =>
             path.startsWith('.safeword/hooks/') &&
             !path.includes('/lib/') &&
-            !path.includes('/cursor/') &&
+            !path.includes('/grok/') &&
             !path.includes('/codex/'),
         )
         .map(path => path.split('/').pop())

@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 from intake_cutoff import (
     LOG,
     WORKSPACE,
+    authored_by,
     changed_paths,
     phases,
     stop_author_pipeline,
@@ -101,7 +102,7 @@ def approval(
             and data.get("status") == "approved"
             and data.get("review_id") == rid
             and data.get("review_kind") == "scenario-gate"
-            and data.get("author_agent") == author
+            and authored_by(data.get("author_agent"), author)
             and data.get("actual_reviewer") == reviewer
             and reviewer != author
             and data.get("independence") == "cross-agent"

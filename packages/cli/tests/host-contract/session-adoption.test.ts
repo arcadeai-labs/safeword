@@ -9,7 +9,6 @@ import { registrationFixture, type RegistrationReport } from './registration-fix
 // Literal intended policy/selection oracle, independent of the production registry.
 const intended = [
   ['session.runtime-readiness', 'session-bun-check.sh', 'synchronous', undefined, 'bash', ''],
-  ['session.dependencies', 'session-dependency-readiness.ts', 'synchronous', undefined, 'bun', ''],
   ['session.auto-upgrade', 'session-auto-upgrade.ts', 'async-rewake', undefined, 'bun', ''],
   [
     'session.standing-context',
@@ -19,17 +18,6 @@ const intended = [
     'bun',
     ' --agent=claude',
   ],
-  ['session.version-advice', 'session-version.ts', 'synchronous', undefined, 'bun', ''],
-  ['session.lint-advice', 'session-lint-check.ts', 'synchronous', undefined, 'bun', ''],
-  [
-    'session.architecture-heal',
-    'session-architecture-heal.ts',
-    'synchronous',
-    undefined,
-    'bun',
-    '',
-  ],
-  ['session.reentry-context', 'session-start-reentry.ts', 'synchronous', undefined, 'bun', ''],
   ['session.compact-context', 'session-compact-context.ts', 'synchronous', 'compact', 'bun', ''],
 ] as const;
 function rows(current: RegistrationReport, id?: string) {
@@ -43,7 +31,7 @@ function rows(current: RegistrationReport, id?: string) {
 }
 it('adopts actual SessionStart owners with exact delivery, transport, arguments and selection', () => {
   const current = registrationFixture('all').report();
-  expect(rows(current), 'SESSION_START_SHARED_FAMILY_ADOPTION_MISSING').toHaveLength(17);
+  expect(rows(current), 'SESSION_START_SHARED_FAMILY_ADOPTION_MISSING').toHaveLength(7);
   for (const [id, owner, execution, matcher, interpreter, suffix] of intended) {
     const adopted = rows(current, id);
     const families =
@@ -86,9 +74,9 @@ it.each([
     "hook.command = hook.command.replace(' --agent=claude', '');",
   ],
   ['condition', 'session.standing-context', "hook.if = 'Bash(never *)';"],
-  ['execution', 'session.lint-advice', 'hook.async = true;'],
+  ['execution', 'session.standing-context', 'hook.async = true;'],
   ['rewake', 'session.auto-upgrade', 'delete hook.asyncRewake;'],
-  ['bypass', 'session.version-advice', "hook.command = 'true';"],
+  ['bypass', 'session.standing-context', "hook.command = 'true';"],
 ])('rejects actual session %s drift and restores exact adoption', (_name, id, edit) => {
   const { root, report } = registrationFixture('source');
   const path = nodePath.join(root, 'packages/cli/src/templates/config.ts');

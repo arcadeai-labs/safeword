@@ -22,9 +22,9 @@ flowchart TD
 
     converged -->|"yes"| classify{"2 · Classify<br/>how big is it?"}
 
-    classify -->|"1 file, no new behavior"| patch["patch — fix it directly"]
-    classify -->|"1–2 files, one behavior"| task["task — TDD"]
-    classify -->|"3+ files · new state · many flows"| feature["feature — BDD"]
+    classify -->|"mechanical, no new behavior"| patch["patch — fix it directly"]
+    classify -->|"isolated behavior or bug fix"| task["task — TDD"]
+    classify -->|"new capability · new state · many flows"| feature["feature — BDD"]
 
     feature --> phase0["Phase 0 spec:<br/>Intake Brief → Jobs To Be Done → Product Inspiration → Rules → scope"]
     phase0 --> g1{{"Phase gate:<br/>scope / out_of_scope / done_when"}}
@@ -44,7 +44,7 @@ flowchart TD
     verify --> g3{{"Done gate:<br/>verify.md exists"}}
     g3 --> done([5 · Done])
 
-    loc{{"LOC gate — commit every ~400 lines"}} -.->|throughout build| build
+    loc{{"LOC gate — remind at ~400 lines, block at 1,200"}} -.->|throughout build| build
 ```
 
 ## 1 · Clarify
@@ -57,10 +57,10 @@ For a **feature**, this is also where the product framing gets written, in order
 
 The agent sizes the work — it doesn't announce a label, it just picks the right track:
 
-- **patch** — one file, no real behavior change. Fix it directly.
-- **task** — one or two files, one testable behavior. Test-driven.
-- **feature** — three or more files, new state, or multiple user flows. Behavior-first.
-- **epic** — work too big for one feature (several user stories or a vague scope) is split into an epic whose child feature tickets link back with `parent:`.
+- **patch** — mechanical or cosmetic edit with no behavior to discover. Fix it directly.
+- **task** — bug fix or isolated testable behavior change. Test-driven.
+- **feature** — adds a user capability, persistent state, or connects multiple user flows. Behavior-first.
+- **epic** — work too big for one feature (several jobs or broad scope) is split into an epic whose child feature tickets link back with `parent:`.
 
 ## 3 · Build
 
@@ -109,7 +109,7 @@ Safeword runs hooks every turn to track which phase the agent is in. These gates
 - **Phase-exit review gate** — on by default: changing a ticket's `phase:` is blocked until the phase being left has an independent review stamp (or a logged skip reason). Narrow or disable it with `reviewGate` — see [Configuration](/reference/configuration#review-gates).
 - **Inspiration gates** — newly scaffolded features can't leave intake or planning without a current reference record (or a specific unsuccessful-search record). External material is treated as untrusted evidence: it cannot replace requirements, disclose private context, or authorize execution or copying.
 - **Planning gates** — a feature can't enter Execution Planning without a current reviewed Implementation Plan, or enter implementation without a current reviewed Execution Plan. It can't reach verification until the Implementation Plan is reconciled against what actually shipped.
-- **LOC gate** — commit roughly every 400 lines of project code, so no single change grows an unreviewable blast radius.
+- **LOC gate** — reminds the agent to commit from roughly 400 uncommitted lines of project code and blocks further edits at 1,200, so no single change grows an unreviewable blast radius.
 - **Done gate** — can't close a ticket without `verify.md`.
 
 </Aside>

@@ -223,10 +223,10 @@ describe('SETTINGS_HOOKS', () => {
     expect(regex.test('Grep')).toBe(false);
   });
 
-  it('registers the scenario handoff on Bash alongside the existing pre-tool checks', () => {
+  it('registers the pre-tool checks on Bash and edit tools without a duplicate scenario-handoff process', () => {
     const preToolHooks = SETTINGS_HOOKS.PreToolUse;
-    expect(preToolHooks).toHaveLength(9);
-    expect(preToolHooks).toContainEqual({
+    expect(preToolHooks).toHaveLength(3);
+    expect(preToolHooks).not.toContainEqual({
       matcher: 'Bash',
       hooks: [{ type: 'command', command: expect.stringMatching(/\/scenario-handoff\.ts$/u) }],
     });
@@ -237,12 +237,8 @@ describe('SETTINGS_HOOKS', () => {
         .map((hook: HookCommand) => hook.command),
     );
 
-    expect(commands.some((c: string) => c.includes('pre-tool-dependency-readiness'))).toBe(true);
     expect(commands.some((c: string) => c.includes('pre-tool-quality'))).toBe(true);
-    expect(commands.some((c: string) => c.includes('pre-tool-config-guard'))).toBe(true);
     expect(commands.some((c: string) => c.includes('pre-tool-git-bare-fix'))).toBe(true);
-    expect(commands.some((c: string) => c.includes('pre-tool-architecture-stage'))).toBe(true);
-    expect(commands.some((c: string) => c.includes('pre-tool-stale-main'))).toBe(true);
   });
 
   it('pre-tool-quality is wired for Bash so its shell gates fire on Claude (K4STDR, #773)', () => {
@@ -256,47 +252,6 @@ describe('SETTINGS_HOOKS', () => {
     ).map((h: HookEntry) => ('matcher' in h ? h.matcher : undefined));
     expect(qualityMatchers).toContain('Bash');
     expect(qualityMatchers).toContain('Edit|Write|MultiEdit|NotebookEdit');
-  });
-
-  it('post-tool-work-log is wired for edit tools so phase stamps fire on Claude (E32M4P, #772)', () => {
-    const workLogMatchers = SETTINGS_HOOKS.PostToolUse.filter((h: HookEntry) =>
-      h.hooks.some(
-        (hook: HookCommand) =>
-          hook.type === 'command' && hook.command.includes('post-tool-work-log'),
-      ),
-    ).map((h: HookEntry) => ('matcher' in h ? h.matcher : undefined));
-    expect(workLogMatchers).toContain('Edit|Write|MultiEdit|NotebookEdit');
-  });
-
-  it('stale-main hook is wired to git checkout and git switch with if-filters (#366)', () => {
-    const staleHooks = SETTINGS_HOOKS.PreToolUse.filter((h: HookEntry) =>
-      h.hooks.some(
-        (hook: HookCommand) =>
-          hook.type === 'command' && hook.command.includes('pre-tool-stale-main'),
-      ),
-    );
-    const ifFilters = staleHooks
-      .flatMap((h: HookEntry) => h.hooks)
-      .filter((hook: HookCommand) => hook.type === 'command')
-      .map((hook: HookCommand) => (hook as { if?: string }).if);
-    expect(ifFilters).toEqual(expect.arrayContaining(['Bash(git checkout*)', 'Bash(git switch*)']));
-    expect(staleHooks.every((h: HookEntry) => (h as { matcher?: string }).matcher === 'Bash')).toBe(
-      true,
-    );
-  });
-
-  it('architecture-stage hook uses Bash matcher with a git-commit if-filter to scope the spawn', () => {
-    const stageHook = SETTINGS_HOOKS.PreToolUse.find((h: HookEntry) =>
-      h.hooks.some(
-        (hook: HookCommand) =>
-          hook.type === 'command' && hook.command.includes('pre-tool-architecture-stage'),
-      ),
-    );
-    expect(stageHook).toBeDefined();
-    expect(stageHook?.matcher).toBe('Bash');
-    const command = stageHook?.hooks.find((h: HookCommand) => h.type === 'command') as
-      { if?: string; command: string } | undefined;
-    expect(command?.if).toBe('Bash(git commit*)');
   });
 
   it('git-bare-race hook uses Bash matcher with if-filter to avoid spawning on non-git Bash calls', () => {

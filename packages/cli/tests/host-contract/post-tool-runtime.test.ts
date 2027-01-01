@@ -58,11 +58,7 @@ it.each(['legacy', 'native'] as const)(
       const hook = group?.hooks.find(matches);
       assert.ok(hook);
       assert.ok(group);
-      expect(group.matcher).toBe(
-        delivery === 'native'
-          ? 'Edit|Write|MultiEdit|NotebookEdit|Bash'
-          : 'Edit|Write|MultiEdit|NotebookEdit',
-      );
+      expect(group.matcher).toBe('Edit|Write|MultiEdit|NotebookEdit|Bash');
       expect([hook.async, hook.asyncRewake, hook.if]).toEqual([undefined, undefined, undefined]);
       const result = spawnSync('sh', ['-c', hook.command], {
         cwd: project,
@@ -86,7 +82,7 @@ it.each(['legacy', 'native'] as const)(
     const ticket = nodePath.join(project, '.project/tickets/ABC123-synthetic/ticket.md');
     mkdirSync(nodePath.dirname(ticket), { recursive: true });
     writeFileSync(ticket, '---\nid: ABC123\nphase: implement\n---\n\n# Synthetic\n\n## Work Log\n');
-    const stamped = invoke('post-tool-work-log.ts', {
+    const stamped = invoke('post-tool-quality.ts', {
       file_path: ticket,
       old_string: 'phase: plan-execution',
       new_string: 'phase: implement',
@@ -94,7 +90,7 @@ it.each(['legacy', 'native'] as const)(
     expect(stamped.stdout).toBe('');
     const content = readFileSync(ticket, 'utf8');
     expect(content).toMatch(/\d{4}-\d{2}-\d{2}T[\d:.]+Z Phase: plan-execution → implement/u);
-    invoke('post-tool-work-log.ts', {
+    invoke('post-tool-quality.ts', {
       file_path: file,
       old_string: 'const x = 1;',
       new_string: 'const x = 2;',

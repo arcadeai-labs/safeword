@@ -479,27 +479,6 @@ describe('Claude plugin dispatcher', () => {
     },
   );
 
-  it.each([undefined, '0.83.1'])(
-    'reports the running plugin version with project version %s',
-    projectVersion => {
-      const projectDirectory = enrolledProject('safeword-plugin-version-project-');
-      const pluginData = temporary('safeword-plugin-version-data-');
-      const safewordDirectory = nodePath.join(projectDirectory, '.safeword');
-      writeFileSync(nodePath.join(safewordDirectory, 'SAFEWORD.md'), '# Handbook\n');
-      if (projectVersion !== undefined)
-        writeFileSync(nodePath.join(safewordDirectory, 'version'), projectVersion);
-
-      const result = dispatchEvent(projectDirectory, pluginData, undefined, 'session-version', {
-        event: 'SessionStart',
-        hookInput: { source: 'startup' },
-      });
-
-      expect(result.status, result.stderr).toBe(0);
-      expect(result.stdout).toContain(`Safeword Claude plugin v${SAFEWORD_SCHEMA.version}`);
-      expect(result.stdout).not.toContain('vunknown');
-    },
-  );
-
   it.each(['', '0.83.2'])(
     'warns at startup when the plugin identity version is %j',
     pluginVersion => {

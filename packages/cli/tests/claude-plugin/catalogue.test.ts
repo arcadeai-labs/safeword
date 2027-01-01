@@ -175,7 +175,6 @@ describe('Claude plugin catalogue generation', () => {
       'templates/spec-template.md',
       'templates/skills/bdd/SKILL.md',
       'templates/hooks/pre-tool-quality.ts',
-      'templates/workflows/remote-tests.yml',
     ]) {
       expect(paths).toContain(relativePath);
     }

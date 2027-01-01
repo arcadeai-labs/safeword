@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createGitHubIssueClient } from '../../src/upstream-monitor/index.js';
+import { createGitHubIssueClient } from '../../../../scripts/upstream-monitor/index.js';
 
 interface RecordedCall {
   url: string;

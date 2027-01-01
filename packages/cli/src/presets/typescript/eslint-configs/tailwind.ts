@@ -15,11 +15,8 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- ESLint config types are incompatible across plugin packages */
 
-import { createRequire } from 'node:module';
-
 import { lazyConfigArray } from './lazy.js';
-
-const requireFromHere = createRequire(import.meta.url);
+import { optionalRequire } from './optional-dependency.js';
 
 /** File patterns for Tailwind rules - targets files containing Tailwind classes */
 export const TAILWIND_FILES = ['**/*.{jsx,tsx,astro,html}'];
@@ -28,7 +25,8 @@ export const TAILWIND_FILES = ['**/*.{jsx,tsx,astro,html}'];
  * Tailwind config — plugin is loaded lazily, only when this config is accessed.
  */
 export const tailwindConfig: any[] = lazyConfigArray(() => {
-  const eslintPluginBetterTailwindcss = requireFromHere('eslint-plugin-better-tailwindcss');
+  const eslintPluginBetterTailwindcss = optionalRequire('eslint-plugin-better-tailwindcss');
+  if (!eslintPluginBetterTailwindcss) return [];
   return [
     {
       name: 'safeword/tailwind',

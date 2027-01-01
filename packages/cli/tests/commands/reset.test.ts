@@ -32,16 +32,16 @@ describe('Test Suite 11: Reset', () => {
   it('a confirmed reset removes project enrollment and managed project files', async () => {
     await createConfiguredProject(temporaryDirectory);
 
-    const projectPrompt = '.safeword/prompts/architecture.md';
+    const projectConfig = '.safeword/eslint.config.mjs';
     expect(fileExists(temporaryDirectory, '.safeword/enrolled')).toBe(true);
-    expect(fileExists(temporaryDirectory, projectPrompt)).toBe(true);
+    expect(fileExists(temporaryDirectory, projectConfig)).toBe(true);
 
     const result = await runConfirmedRemoval(temporaryDirectory);
 
     expect(result.exitCode, result.stderr).toBe(0);
     expect(result.stdout).toContain('Complete');
     expect(result.stdout).toContain('Changed: yes');
-    expect(fileExists(temporaryDirectory, projectPrompt)).toBe(false);
+    expect(fileExists(temporaryDirectory, projectConfig)).toBe(false);
     expect(fileExists(temporaryDirectory, '.safeword')).toBe(false);
   });
 

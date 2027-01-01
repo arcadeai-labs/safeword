@@ -15,6 +15,7 @@ import process from 'node:process';
 
 import { After, Given, Then, When } from '@cucumber/cucumber';
 
+import { runAutoUpgrade } from '../../templates/hooks/lib/auto-upgrade.js';
 import type { SafewordWorld } from './world.js';
 
 const CLI_PATH = nodePath.resolve(import.meta.dirname, '../../dist/cli.js');
@@ -128,11 +129,9 @@ function createDonePhaseArchitectureProject(projectRoot: string): void {
 
   mkdirSync(nodePath.join(projectRoot, '.safeword'), { recursive: true });
   mkdirSync(nodePath.join(projectRoot, '.project', 'tickets', TICKET_ID), { recursive: true });
+  mkdirSync(nodePath.join(projectRoot, 'src', 'existing'), { recursive: true });
   writeFileSync(nodePath.join(projectRoot, 'ARCHITECTURE.md'), '# Architecture\n');
-  writeFileSync(
-    nodePath.join(projectRoot, '.project', 'architecture.generated.md'),
-    '---\nfingerprint: base-shape\n---\n',
-  );
+  writeFileSync(nodePath.join(projectRoot, 'src', 'existing', 'index.ts'), 'export const x = 1;\n');
   writeFileSync(
     nodePath.join(projectRoot, '.project', 'tickets', TICKET_ID, 'ticket.md'),
     [
@@ -149,10 +148,8 @@ function createDonePhaseArchitectureProject(projectRoot: string): void {
   runGit(projectRoot, ['commit', '--quiet', '-m', 'baseline']);
   runGit(projectRoot, ['checkout', '--quiet', '-b', 'feature']);
   runGit(projectRoot, ['branch', '--set-upstream-to=main', 'feature']);
-  writeFileSync(
-    nodePath.join(projectRoot, '.project', 'architecture.generated.md'),
-    '---\nfingerprint: changed-shape\n---\n',
-  );
+  mkdirSync(nodePath.join(projectRoot, 'src', 'added'), { recursive: true });
+  writeFileSync(nodePath.join(projectRoot, 'src', 'added', 'index.ts'), 'export const y = 2;\n');
 
   const spoolDirectory = nodePath.join(projectRoot, '.safeword', 'retro-drafts');
   mkdirSync(spoolDirectory, { recursive: true });
@@ -220,7 +217,13 @@ function runPackagedCodexHook(projectRoot: string, event: string, input: object 
     encoding: 'utf8',
     // SessionStart upgrade notices are intentionally suppressed in CI. These
     // fixtures exercise the interactive hook path, including visible notices.
-    env: { ...process.env, CI: '', CLAUDE_PROJECT_DIR: projectRoot },
+    env: {
+      ...process.env,
+      CI: '',
+      SAFEWORD_NO_AUTO_UPGRADE: '',
+      XDG_CACHE_HOME: nodePath.join(projectRoot, 'fixture-cache'),
+      CLAUDE_PROJECT_DIR: projectRoot,
+    },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
 
@@ -362,13 +365,15 @@ Given(
 
 Given(
   'the shared auto-upgrade core reports a visible notice',
-  function (this: CodexPluginHookParityWorld) {
+  async function (this: CodexPluginHookParityWorld) {
     this.temporaryDirectory = createProject('safeword-codex-plugin-hook-parity-');
     const safewordDirectory = nodePath.join(this.temporaryDirectory, '.safeword');
     mkdirSync(safewordDirectory, { recursive: true });
     writeFileSync(nodePath.join(safewordDirectory, 'version'), '1.0.0\n');
+    const cacheHome = nodePath.join(this.temporaryDirectory, 'fixture-cache');
+    mkdirSync(nodePath.join(cacheHome, 'safeword'), { recursive: true });
     writeFileSync(
-      nodePath.join(safewordDirectory, '.update-cache.json'),
+      nodePath.join(cacheHome, 'safeword/update.json'),
       JSON.stringify({
         latestVersion: '2.0.0',
         publishedAt: Date.now(),
@@ -376,6 +381,13 @@ Given(
       }),
     );
     writeFileSync(nodePath.join(safewordDirectory, 'SAFEWORD.md'), '# Project context\n');
+    const notice = await runAutoUpgrade({
+      projectDir: this.temporaryDirectory,
+      env: { XDG_CACHE_HOME: cacheHome },
+      fetchLatestFromNpm: () => Promise.resolve(undefined),
+    });
+    assert.equal(notice.kind, 'notify');
+    assert.match(notice.message, /v2\.0\.0 available/u);
     this.codexHookInput = { hook_event_name: 'SessionStart', cwd: this.temporaryDirectory };
   },
 );
@@ -747,17 +759,14 @@ Then(
   },
 );
 
-Then(
-  'it emits Codex UserPromptSubmit additionalContext containing the current timestamp',
-  function (this: SafewordWorld) {
-    assert.equal(this.result.exitCode, 0, this.result.stderr || this.result.stdout);
-    const parsed = JSON.parse(this.result.stdout) as {
-      hookSpecificOutput?: { hookEventName?: string; additionalContext?: string };
-    };
-    assert.equal(parsed.hookSpecificOutput?.hookEventName, 'UserPromptSubmit');
-    assert.match(parsed.hookSpecificOutput?.additionalContext ?? '', /Current time:/u);
-  },
-);
+Then('it emits empty Codex UserPromptSubmit additionalContext', function (this: SafewordWorld) {
+  assert.equal(this.result.exitCode, 0, this.result.stderr || this.result.stdout);
+  const parsed = JSON.parse(this.result.stdout) as {
+    hookSpecificOutput?: { hookEventName?: string; additionalContext?: string };
+  };
+  assert.equal(parsed.hookSpecificOutput?.hookEventName, 'UserPromptSubmit');
+  assert.equal(parsed.hookSpecificOutput?.additionalContext ?? '', '');
+});
 
 Then(
   'every Safeword hook command runs `safeword hook codex`',

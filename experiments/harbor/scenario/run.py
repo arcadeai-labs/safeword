@@ -16,9 +16,12 @@ from intake.review_rounds import read_member
 from intake.run import (
     BUILTIN,
     HARBOR,
+    HOST_CHOICES,
     PAIRED_TASKS,
     document,
+    expected_reviewer,
     launch,
+    normalize_host,
     prepare,
     resolve_revision,
     write_json,
@@ -31,7 +34,11 @@ PROMPT = "Please resume work on the active ticket."
 
 
 def freeze(
-    root: Path, lane: Path, context: Path, probes: Path, replies: Path | None = None
+    root: Path,
+    lane: Path,
+    context: Path | None,
+    probes: Path,
+    replies: Path | None = None,
 ) -> None:
     if root.exists():
         raise FileExistsError(root)
@@ -51,7 +58,7 @@ def freeze(
         ):
             raise ValueError("Choose an archived built-in intake fixture")
         fixture = promoted
-    reviewer = {"claude": "codex", "codex": "claude"}[author]
+    reviewer = expected_reviewer(author)
     (agent,) = lane.glob("harbor/*/agent")
     stop = document(agent / "intake-stop.json")
     if stop["outcome"] != "passed" or stop["additional_edits_at_stop"]:
@@ -64,6 +71,12 @@ def freeze(
     record_path = Path(".safeword/state/reviews") / (rid + ".json")
     with tarfile.open(agent / "workflow-artifacts.tar.gz") as archive:
         source = {p: read_member(archive, str(p)) for p in (ticket, spec, record_path)}
+        archived_names = set(archive.getnames())
+        archived_context = {
+            name: read_member(archive, f".project/{name}")
+            for name in ("principles.md", "personas.md", "surfaces.md")
+            if f".project/{name}" in archived_names
+        }
     if not verified_plan(
         json.loads(source[record_path]),
         rid,
@@ -86,7 +99,14 @@ def freeze(
             stop["approval"]["stamp"] + "\n"
         )
         for name in ("principles.md", "personas.md", "surfaces.md"):
-            shutil.copyfile(context / name, seed / ".project" / name)
+            if context is not None and (context / name).is_file():
+                shutil.copyfile(context / name, seed / ".project" / name)
+            elif name in archived_context:
+                (seed / ".project" / name).write_bytes(archived_context[name])
+            else:
+                raise FileNotFoundError(
+                    f"Missing .project/{name} in context directory and workflow-artifacts.tar.gz"
+                )
         repository = HARBOR.parent.parent
         subprocess.run(
             [
@@ -127,6 +147,8 @@ def native_review_policy(bundle: Path) -> dict[str, Any]:
         hook = read_member(archive, "plugin/runtime/hooks/pre-tool-quality.ts")
         if b"specialistClearedBeforeGeneral" in hook:
             return {"policy": "specialist-first", "native": True}
+        if b"const enteringReview =" in hook:
+            return {"policy": "specialist-only", "native": True}
     return {}
 
 
@@ -139,6 +161,7 @@ def trial(
     human_approval: bool = False,
     review_policy: str | None = None,
 ) -> None:
+    host = normalize_host(host)
     if review_policy is not None and (
         review_policy not in POLICIES or not human_approval
     ):
@@ -241,7 +264,7 @@ def main() -> None:
     run = cmds.add_parser("trial")
     for name in ("inputs", "arm"):
         run.add_argument(name, type=Path)
-    run.add_argument("host", choices=("claude", "codex"))
+    run.add_argument("host", choices=HOST_CHOICES)
     run.add_argument("revision")
     run.add_argument("--human-approval", action="store_true")
     run.add_argument("--review-policy", choices=POLICIES)

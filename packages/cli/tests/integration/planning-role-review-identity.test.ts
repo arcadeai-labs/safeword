@@ -19,7 +19,7 @@ import {
 const projects: string[] = [];
 const workLogHook = nodePath.resolve(
   import.meta.dirname,
-  '../../../../.safeword/hooks/post-tool-work-log.ts',
+  '../../../../.safeword/hooks/post-tool-quality.ts',
 );
 const folder = '.project/tickets/OWN123-owned-product';
 const ticketPath = `${folder}/ticket.md`;

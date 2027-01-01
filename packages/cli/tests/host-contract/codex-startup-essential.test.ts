@@ -4,6 +4,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -307,32 +308,52 @@ it('withholds essential success after a failed packaged startup', () => {
 }, 90_000);
 
 it('uses the actual fallback for normal delivery and fails unavailable on oversized path population', () => {
-  generatedHook('export {};', () => {
-    const context = startup('startup').context;
-    expect(context).toContain(testingCoreBlock());
-    const index = JSON.parse(
-      readFileSync(path.join(fixture.bundle, 'resources/workflow-index.json'), 'utf8'),
-    );
-    const eligible = index.workflows.filter(
-      (value: { userInvocable: boolean; allowImplicitInvocation: boolean }) =>
-        !value.userInvocable && value.allowImplicitInvocation,
-    ).length;
-    expect(eligible).toBeGreaterThan(0);
-    const extra = Math.ceil((8193 - Buffer.byteLength(context)) / eligible);
-    const original = fixture.bundle;
-    const longRoot = path.join(
-      fixture.root,
-      ...Array.from({ length: Math.ceil(extra / 81) }, () => 'x'.repeat(80)),
-      'installed',
-    );
-    try {
-      cpSync(original, longRoot, { recursive: true });
-      fixture.bundle = longRoot;
-      const overflow = startup('resume');
-      expect(overflow.stderr).toContain('startup context byte budget exceeded');
-      expect(overflow.context).not.toContain(testingCoreBlock());
-    } finally {
-      fixture.bundle = original;
-    }
-  });
+  const skillsDirectory = path.join(fixture.source, 'packages/cli/templates/skills');
+  const originals = new Map<string, string>();
+  try {
+    generatedHook('export {};', () => {
+      const normalContext = startup('startup').context;
+      expect(normalContext).toContain(testingCoreBlock());
+      for (const name of ['audit', 'debug', 'refactor']) {
+        const file = path.join(skillsDirectory, name, 'SKILL.md');
+        const content = readFileSync(file, 'utf8');
+        originals.set(file, content);
+        const end = content.indexOf('\n---', 4);
+        const metadata = parse(content.slice(4, end));
+        metadata['user-invocable'] = false;
+        writeFileSync(file, `---\n${stringify(metadata)}---${content.slice(end + 4)}`);
+      }
+      rebuild();
+      const context = startup('startup').context;
+      expect(context).toContain(testingCoreBlock());
+      const index = JSON.parse(
+        readFileSync(path.join(fixture.bundle, 'resources/workflow-index.json'), 'utf8'),
+      );
+      const eligible = index.workflows.filter(
+        (value: { userInvocable: boolean; allowImplicitInvocation: boolean }) =>
+          !value.userInvocable && value.allowImplicitInvocation,
+      ).length;
+      expect(eligible).toBeGreaterThan(0);
+      const occurrences = context.split(realpathSync(fixture.bundle)).length - 1;
+      expect(occurrences).toBeGreaterThanOrEqual(eligible);
+      const extra = Math.ceil((8193 - Buffer.byteLength(context)) / occurrences);
+      const original = fixture.bundle;
+      const longRoot = path.join(
+        fixture.root,
+        ...Array.from({ length: Math.ceil(extra / 81) }, () => 'x'.repeat(80)),
+        'installed',
+      );
+      try {
+        cpSync(original, longRoot, { recursive: true });
+        fixture.bundle = longRoot;
+        const overflow = startup('resume');
+        expect(overflow.stderr).toContain('startup context byte budget exceeded');
+        expect(overflow.context).not.toContain(testingCoreBlock());
+      } finally {
+        fixture.bundle = original;
+      }
+    });
+  } finally {
+    for (const [file, content] of originals) writeFileSync(file, content);
+  }
 }, 90_000);

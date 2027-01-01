@@ -1,9 +1,8 @@
 #!/usr/bin/env bun
-// Safeword: Claude auto-upgrade wrapper (SessionStart asyncRewake).
+// Safeword: Claude update notice wrapper (SessionStart asyncRewake).
 
 import process from 'node:process';
 
-import { filterSafewordFiles } from './lib/owned-paths.ts';
 import { runAutoUpgrade, toClaudeAutoUpgradeResponse } from './lib/auto-upgrade.ts';
 import { readSessionProjectDirectory } from './lib/project-directory.ts';
 
@@ -12,7 +11,7 @@ import { readSessionProjectDirectory } from './lib/project-directory.ts';
 if (process.env.SAFEWORD_PLUGIN_CLI !== undefined) process.exit(0);
 
 const projectDir = readSessionProjectDirectory();
-const outcome = await runAutoUpgrade({ projectDir, filterSafewordFiles });
+const outcome = await runAutoUpgrade({ projectDir });
 const response = toClaudeAutoUpgradeResponse(outcome);
 
 if (response.stderr) process.stderr.write(response.stderr);

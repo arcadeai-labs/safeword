@@ -69,10 +69,7 @@ it.each(['legacy', 'native'] as const)(
       expect(result.status, result.stderr).toBe(0);
       return result.stdout;
     };
-    const context = invoke('UserPromptSubmit', 'prompt-timestamp.ts');
-    expect(context).toMatch(/Current time:.*\d{4}-\d{2}-\d{2}T/u);
-    const reminders =
-      delivery === 'native' ? context : invoke('UserPromptSubmit', 'prompt-questions.ts');
+    const reminders = invoke('UserPromptSubmit', 'prompt-questions.ts');
     expect(reminders).toContain('Contribute before asking');
     const ticket = nodePath.join(project, '.project/tickets/ABC123-synthetic');
     mkdirSync(ticket, { recursive: true });

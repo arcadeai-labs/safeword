@@ -59,7 +59,7 @@ describe('CLI crash capture (5XXQQZ / #720)', () => {
       ].join('\n'),
     );
 
-    const result = spawnBun([fixture, 'codify']);
+    const result = spawnBun([fixture, 'doctor']);
 
     // A crash must still fail the process with exactly Node's default uncaught
     // exit code (1) — the ticket's "no command exit code may change" contract.
@@ -69,7 +69,7 @@ describe('CLI crash capture (5XXQQZ / #720)', () => {
 
     const records = readReports(directory);
     expect(records).toHaveLength(1);
-    expect(records[0]?.source).toBe('codify');
+    expect(records[0]?.source).toBe('doctor');
     expect(records[0]?.errorClass).toBe('TypeError');
     // ...but the raw message never reaches the sanitized spool.
     expect(JSON.stringify(records[0])).not.toContain('kaboom');
@@ -90,20 +90,20 @@ describe('CLI crash capture (5XXQQZ / #720)', () => {
       ].join('\n'),
     );
 
-    const result = spawnBun([fixture, 'architecture']);
+    const result = spawnBun([fixture, 'status']);
 
     expect(result.status).toBe(1);
     const records = readReports(directory);
     expect(records).toHaveLength(1);
-    expect(records[0]?.source).toBe('architecture');
+    expect(records[0]?.source).toBe('status');
     expect(records[0]?.errorClass).toBe('RangeError');
     expect(JSON.stringify(records[0])).not.toContain('kaboom');
   });
 
   it('records nothing for a deliberate non-zero status exit (#720)', () => {
-    const result = spawnBun([CLI, 'codify', 'NOSUCHTICKET']);
+    const result = spawnBun([CLI, 'ticket', 'split', 'NOSUCHTICKET']);
 
-    // codify exits 1 by design when the ticket folder is missing.
+    // ticket split exits 1 by design when the ticket folder is missing.
     expect(result.status).toBe(1);
     // The deliberate status exit must NOT be spooled as a crash.
     expect(readReports(directory)).toHaveLength(0);

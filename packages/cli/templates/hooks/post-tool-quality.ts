@@ -15,10 +15,15 @@ import {
   awaitsIntakeApproval,
   getStateFilePath,
   featureSwitchHint,
+  forgetPausedFeature,
   stateStorageKey,
+  LOC_LIMIT,
+  LOC_REMINDER_STEP,
   LOC_THRESHOLD,
   projectMetaPaths,
   type QualityState,
+  readableStateFilePaths,
+  readStoredSessionState,
   resolveQualityStateIdentity,
 } from './lib/quality-state.ts';
 import { getTicketInfo } from './lib/active-ticket.ts';
@@ -41,6 +46,7 @@ import {
   resolveToolProjectDirectory,
 } from './lib/project-directory.ts';
 import { installCrashCapture } from './lib/self-report.ts';
+import { appendWorkLogEntry, detectPhaseTransition } from './lib/work-log-stamp.ts';
 
 const crashCapture = installCrashCapture('post-tool-quality');
 
@@ -83,6 +89,31 @@ const projectDirectory = resolveToolProjectDirectory(launchProjectDirectory, {
   cwd: input.cwd,
 });
 
+// Phase work-log stamp (ticket E32M4P / #772): append a real-clock work-log
+// entry whenever an edit payload changes `phase:` in a tickets-namespace
+// ticket.md. Accepts all edit tools (including Cursor's `Write`-mapped edit
+// payloads carrying `edits` or `old_string`/`new_string`); full-file `Write`
+// payloads (`content` only) have no prior text and return undefined from
+// `detectPhaseTransition`. Runs before the project-marker and git-HEAD guards
+// so zero-commit and bare-.safeword test/bootstrap trees still receive stamps.
+const toolName = input.tool_name ?? '';
+if (
+  isEditTool(toolName) &&
+  existsSync(nodePath.join(projectDirectory, '.safeword')) &&
+  nodePath.basename(canonicalEditedFile) === 'ticket.md' &&
+  isNamespacePath(canonicalEditedFile, 'tickets/', projectDirectory)
+) {
+  crashCapture.setProject(projectDirectory);
+  const transition = detectPhaseTransition(input.tool_input);
+  if (transition !== undefined && existsSync(canonicalEditedFile)) {
+    const entry = `- ${new Date().toISOString()} Phase: ${transition.from} → ${transition.to}`;
+    writeFileSync(
+      canonicalEditedFile,
+      appendWorkLogEntry(readFileSync(canonicalEditedFile, 'utf8'), entry),
+    );
+  }
+}
+
 // Profile plugins may run in any repository. Project state is only meaningful
 // after explicit Safeword enrollment; observing a tool must never enroll one.
 if (!hasSafewordProjectMarker(projectDirectory)) {
@@ -102,13 +133,8 @@ const stateFile = getStateFilePath(projectDirectory, resolveQualityStateIdentity
 
 // Load or create state
 function loadState(): QualityState {
-  if (existsSync(stateFile)) {
-    try {
-      return JSON.parse(readFileSync(stateFile, 'utf8'));
-    } catch {
-      // Corrupted file — reinitialize
-    }
-  }
+  const existing = readStoredSessionState(projectDirectory, resolveQualityStateIdentity(input));
+  if (existing) return existing;
   return {
     locSinceCommit: 0,
     lastCommitHash: '',
@@ -160,9 +186,19 @@ function countLoc(): number {
   }
 }
 
+/** Only in-progress work can be paused, so leaving that status means its gates return on reopening. */
+function endPauseUnlessInProgress(ticketId?: string, status?: string): void {
+  const identity = resolveQualityStateIdentity(input);
+  if (!identity || !ticketId || !status || status === 'in_progress') return;
+  forgetPausedFeature(readableStateFilePaths(projectDirectory, identity), ticketId);
+}
+
 // --- Main ---
 
 const state = loadState();
+if (isEditTool(input.tool_name ?? '') && editedFile !== '') {
+  state.editedSinceLastStop = true;
+}
 const previousTicket = state.activeTicket;
 const currentHead = getHeadHash();
 
@@ -177,6 +213,7 @@ if (headChanged) {
   state.locSinceCommit = 0;
   state.lastCommitHash = currentHead;
   state.gate = null;
+  delete state.locAtLastReminder;
   if (
     state.readinessReceiptPending === true &&
     state.recentCompletedTicket &&
@@ -189,14 +226,25 @@ if (headChanged) {
 // Count LOC
 state.locSinceCommit = countLoc();
 
-// LOC gate (only hard gate remaining — blast radius control). Stands down while
-// a git merge/rebase/cherry-pick/revert is in progress: those incoming lines are
-// not agent edits and must not block conflict resolution (ticket MT27QG).
+// LOC gate (blast radius control): reminders from LOC_THRESHOLD, and pre-tool
+// blocks edits at LOC_LIMIT. Stands down while a git merge/rebase/cherry-pick/
+// revert is in progress: those incoming lines are not agent edits and must not
+// block conflict resolution (ticket MT27QG).
 if (state.gate === 'loc' && state.locSinceCommit < LOC_THRESHOLD) {
   state.gate = null;
+  delete state.locAtLastReminder;
 }
+let commitReminder: string | null = null;
 if (state.locSinceCommit >= LOC_THRESHOLD && !isGitOperationInProgress(projectDirectory)) {
   state.gate = 'loc';
+  const nextReminderAt =
+    state.locAtLastReminder === undefined
+      ? LOC_THRESHOLD
+      : state.locAtLastReminder + LOC_REMINDER_STEP;
+  if (state.locSinceCommit >= nextReminderAt) {
+    commitReminder = `${state.locSinceCommit} lines of project code are uncommitted (guideline: ${LOC_THRESHOLD}; edits are blocked at ${LOC_LIMIT}). The next point where the change works is a good time to commit.`;
+    state.locAtLastReminder = state.locSinceCommit;
+  }
 }
 
 // Quality review surfaced as additionalContext when a phase boundary is crossed.
@@ -298,6 +346,7 @@ if (
 
     // Auto-clear binding when ticket reaches done or backlog
     const ticketStatus = frontmatterField(content, 'status');
+    endPauseUnlessInProgress(ticketId, ticketStatus);
     if (
       ticketStatus !== undefined &&
       ticketStatus !== 'done' &&
@@ -366,6 +415,7 @@ if (
       } else if (status !== undefined && state.activeTicket === id) {
         state.activeTicket = null;
       }
+      endPauseUnlessInProgress(id, status);
     }
   }
 }
@@ -386,24 +436,6 @@ if (
   state.readinessReceiptPending = false;
 }
 
-// Novel-claim nudge: append the edited learnings file to the per-session
-// pending set. Per-fingerprint dedup — if we've already armed for this file
-// this session (whether pending or acknowledged), don't re-arm. Monotonic
-// append-only state replaces the prior single-bit boolean (ticket 4N5Y28).
-if (
-  isNamespacePath(canonicalEditedFile, 'learnings/', projectDirectory) &&
-  editedFile.endsWith('.md')
-) {
-  state.learningsNudgesPending ??= [];
-  state.learningsNudgesAcknowledged ??= [];
-  const alreadyArmed =
-    state.learningsNudgesPending.includes(editedFile) ||
-    state.learningsNudgesAcknowledged.includes(editedFile);
-  if (!alreadyArmed) {
-    state.learningsNudgesPending.push(editedFile);
-  }
-}
-
 saveState(state);
 
 if (
@@ -416,10 +448,11 @@ if (
   reviewMessage = [reviewMessage, context].filter(Boolean).join('\n\n');
 }
 
-if (reviewMessage) {
+const additionalContext = [reviewMessage, commitReminder].filter(Boolean).join('\n\n');
+if (additionalContext) {
   console.log(
     JSON.stringify({
-      hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: reviewMessage },
+      hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext },
     }),
   );
 }

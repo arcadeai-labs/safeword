@@ -1,54 +1,9 @@
-// Safeword: lint-config presence detection (ticket 1J6JKP).
-//
-// Match the EXACT set of config filenames each tool resolves — not a loose
-// prefix. Prefix-matching was the first attempt but it false-positives on a
-// `.bak`/disabled config (`eslint.config.mjs.bak`, `.prettierrc.bak`): the tool
-// won't load those, so they must read as "missing". The extension lists below
-// are the complete current sets (eslint flat + eslintrc, prettier rc + config);
-// a new extension is a one-line add — the drift this replaces was an
-// *incomplete* list (`.ts`/`.yaml` were missing), not enumeration itself.
+// Safeword: formatter & SQL lint-config detection.
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { BIOME_CONFIG_FILES } from './host-toolchain.ts';
-
-const ESLINT_FLAT_EXTENSIONS = ['js', 'mjs', 'cjs', 'ts', 'mts', 'cts'];
-const ESLINT_RC_EXTENSIONS = ['js', 'cjs', 'yaml', 'yml', 'json'];
-const PRETTIER_RC_EXTENSIONS = [
-  'json',
-  'yaml',
-  'yml',
-  'json5',
-  'toml',
-  'js',
-  'cjs',
-  'mjs',
-  'ts',
-  'cts',
-  'mts',
-];
-const PRETTIER_CONFIG_EXTENSIONS = ['js', 'cjs', 'mjs', 'ts', 'cts', 'mts'];
-
-const ESLINT_CONFIG_FILES = new Set<string>([
-  ...ESLINT_FLAT_EXTENSIONS.map(extension => `eslint.config.${extension}`),
-  '.eslintrc',
-  ...ESLINT_RC_EXTENSIONS.map(extension => `.eslintrc.${extension}`),
-]);
-
-const PRETTIER_CONFIG_FILES = new Set<string>([
-  '.prettierrc',
-  ...PRETTIER_RC_EXTENSIONS.map(extension => `.prettierrc.${extension}`),
-  ...PRETTIER_CONFIG_EXTENSIONS.map(extension => `prettier.config.${extension}`),
-]);
-
-export function detectEslintConfig(entries: readonly string[]): boolean {
-  return entries.some(name => ESLINT_CONFIG_FILES.has(name));
-}
-
-export function detectPrettierConfig(entries: readonly string[]): boolean {
-  return entries.some(name => PRETTIER_CONFIG_FILES.has(name));
-}
 
 // Non-Prettier JS/TS formatters that own a repo's formatting. When one is
 // present the lint hook skips Prettier rather than fight it (ticket V7GGJZ).
@@ -91,43 +46,6 @@ export function projectOwnsAlternativeFormatter(projectDirectory: string): boole
   } catch {
     return false;
   }
-}
-
-/**
- * Whether a host toolchain owns this project's LINTING, not just its formatting.
- *
- * Reads `host-toolchain.ts`'s own list rather than restating it. The nearby
- * ALTERNATIVE_FORMATTER_FILES pair is hand-synced only because its twin lives in
- * `src/`, which templates may not import; this twin is a sibling template, so
- * copying it would create drift for no reason (#3792).
- *
- * Deliberately not the alternative-formatter set: dprint, oxfmt and deno format
- * but do not lint through the host toolchain, so ESLint is still the linter
- * safeword falls back to there and warning about its absence stays true.
- */
-export function detectHostLintToolchain(entries: readonly string[]): boolean {
-  return entries.some(name => BIOME_CONFIG_FILES.some(file => file === name));
-}
-
-/**
- * Whether the session lint check should warn that ESLint is missing.
- *
- * The Prettier warning next to it has been gated on its owner since V7GGJZ; the
- * ESLint one was not, so a Biome shop that safeword lints successfully through
- * the host toolchain was told at every session start to install ESLint (#3792).
- * ESLint is the fallback for repos with no host toolchain — not a requirement.
- */
-export function shouldWarnMissingEslint(entries: readonly string[], explicit = false): boolean {
-  return (explicit || !detectHostLintToolchain(entries)) && !detectEslintConfig(entries);
-}
-
-/**
- * Whether the session lint check should warn that Prettier is missing. It must
- * not nag a repo that deliberately uses a non-Prettier formatter — those shops
- * don't want Prettier installed (ticket V7GGJZ).
- */
-export function shouldWarnMissingPrettier(entries: readonly string[], explicit = false): boolean {
-  return (explicit || !detectAlternativeFormatter(entries)) && !detectPrettierConfig(entries);
 }
 
 /**

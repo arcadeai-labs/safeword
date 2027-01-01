@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   type AutoUpgradeOutcome,
-  rollbackSafewordManagedFiles,
   toClaudeAutoUpgradeResponse,
   toCodexSessionStartResponse,
 } from '../../templates/hooks/lib/auto-upgrade.js';
@@ -43,42 +42,5 @@ describe('auto-upgrade hook response mapping', () => {
       hookEventName: 'SessionStart',
       additionalContext: 'SAFEWORD.md standing instructions',
     });
-  });
-});
-
-describe('rollbackSafewordManagedFiles()', () => {
-  it('rolls back only safeword-managed tracked and untracked files', () => {
-    const calls: { command: string; args: readonly string[] }[] = [];
-
-    const rolledBack = rollbackSafewordManagedFiles({
-      projectDir: '/repo',
-      changedFiles: ['.safeword/SAFEWORD.md', 'src/app.ts'],
-      stagedFiles: ['.safeword/hooks/staged-new.ts'],
-      untrackedFiles: ['.safeword/hooks/new.ts', 'notes.txt'],
-      filterSafewordFiles: (changedFiles, untrackedFiles) =>
-        [...changedFiles, ...untrackedFiles].filter(file => file.startsWith('.safeword/')),
-      execFileSync: (command, args) => {
-        calls.push({ command, args });
-        return '';
-      },
-    });
-
-    expect(rolledBack).toEqual([
-      '.safeword/SAFEWORD.md',
-      '.safeword/hooks/staged-new.ts',
-      '.safeword/hooks/new.ts',
-    ]);
-    expect(calls).toEqual([
-      {
-        command: 'git',
-        args: ['reset', '--', '.safeword/SAFEWORD.md', '.safeword/hooks/staged-new.ts'],
-      },
-      { command: 'git', args: ['checkout', '--', '.safeword/SAFEWORD.md'] },
-      { command: 'git', args: ['checkout', '--', '.safeword/hooks/staged-new.ts'] },
-      {
-        command: 'git',
-        args: ['clean', '-f', '--', '.safeword/hooks/staged-new.ts', '.safeword/hooks/new.ts'],
-      },
-    ]);
   });
 });

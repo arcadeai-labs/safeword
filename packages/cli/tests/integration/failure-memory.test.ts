@@ -52,10 +52,6 @@ function readState(cwd: string, sessionId = 'test-session'): Record<string, unkn
   return JSON.parse(readTestFile(cwd, stateFilePath(sessionId)));
 }
 
-function writeCounterFile(cwd: string, counters: Record<string, unknown>): void {
-  writeTestFile(cwd, counterFilePath(), JSON.stringify(counters, null, 2));
-}
-
 function readCounterFile(cwd: string): Record<string, unknown> {
   const filePath = nodePath.join(cwd, counterFilePath());
   if (!existsSync(filePath)) return {};
@@ -164,7 +160,7 @@ describe('Failure Memory (#111)', () => {
     it('pre-tool writes recentFailures when LOC gate fires', () => {
       const head = getHead(projectDirectory);
       writeState(projectDirectory, {
-        locSinceCommit: 450,
+        locSinceCommit: 1250,
         lastCommitHash: head,
         activeTicket: null,
         lastKnownPhase: 'implement',
@@ -186,7 +182,7 @@ describe('Failure Memory (#111)', () => {
     it('per-pattern dedup: re-firing the same pattern updates timestamp instead of growing the array (ticket 8CMXNG)', () => {
       const head = getHead(projectDirectory);
       writeState(projectDirectory, {
-        locSinceCommit: 450,
+        locSinceCommit: 1250,
         lastCommitHash: head,
         activeTicket: null,
         lastKnownPhase: 'implement',
@@ -292,7 +288,7 @@ describe('Failure Memory (#111)', () => {
     it('pre-tool increments counter file when LOC gate fires', () => {
       const head = getHead(projectDirectory);
       writeState(projectDirectory, {
-        locSinceCommit: 450,
+        locSinceCommit: 1250,
         lastCommitHash: head,
         activeTicket: null,
         lastKnownPhase: 'implement',
@@ -313,7 +309,7 @@ describe('Failure Memory (#111)', () => {
     it('counter only increments once per pattern per session (dedup)', () => {
       const head = getHead(projectDirectory);
       writeState(projectDirectory, {
-        locSinceCommit: 450,
+        locSinceCommit: 1250,
         lastCommitHash: head,
         activeTicket: null,
         lastKnownPhase: 'implement',
@@ -343,7 +339,7 @@ describe('Failure Memory (#111)', () => {
 
       const head = getHead(projectDirectory);
       writeState(projectDirectory, {
-        locSinceCommit: 450,
+        locSinceCommit: 1250,
         lastCommitHash: head,
         activeTicket: null,
         lastKnownPhase: 'implement',
@@ -355,100 +351,6 @@ describe('Failure Memory (#111)', () => {
       runPreTool(projectDirectory);
 
       expect(existsSync(counterPath)).toBe(true);
-    });
-  });
-
-  // =========================================================================
-  // Layer 3: CLAUDE.md escalation suggestion
-  // =========================================================================
-  describe('Layer 3: CLAUDE.md escalation suggestion', () => {
-    it('prompt hook suggests CLAUDE.md when counter exceeds threshold', () => {
-      writeState(projectDirectory, {
-        locSinceCommit: 100,
-        lastCommitHash: getHead(projectDirectory),
-        activeTicket: '099',
-        lastKnownPhase: 'implement',
-        gate: null,
-        lastKnownTddStep: null,
-        locAtLastReview: 0,
-      });
-
-      writeCounterFile(projectDirectory, {
-        'loc-exceeded': { count: 3, lastSeen: '2026-04-12', countAtLastSuggestion: null },
-      });
-
-      const result = runPromptHook(projectDirectory);
-      const output = result.stdout;
-
-      expect(output).toContain('loc-exceeded');
-      expect(output).toContain('CLAUDE.md');
-    });
-
-    it('prompt hook suppresses suggestion when countAtLastSuggestion is current', () => {
-      writeState(projectDirectory, {
-        locSinceCommit: 100,
-        lastCommitHash: getHead(projectDirectory),
-        activeTicket: '099',
-        lastKnownPhase: 'implement',
-        gate: null,
-        lastKnownTddStep: null,
-        locAtLastReview: 0,
-      });
-
-      // Count is 3 but countAtLastSuggestion is also 3 → already suggested
-      writeCounterFile(projectDirectory, {
-        'loc-exceeded': { count: 3, lastSeen: '2026-04-12', countAtLastSuggestion: 3 },
-      });
-
-      const result = runPromptHook(projectDirectory);
-      const output = result.stdout;
-
-      expect(output).not.toContain('CLAUDE.md');
-    });
-
-    it('prompt hook re-suggests when count increases past threshold since last suggestion', () => {
-      writeState(projectDirectory, {
-        locSinceCommit: 100,
-        lastCommitHash: getHead(projectDirectory),
-        activeTicket: '099',
-        lastKnownPhase: 'implement',
-        gate: null,
-        lastKnownTddStep: null,
-        locAtLastReview: 0,
-      });
-
-      // Last suggested at count=3, now at count=6 → 3 new occurrences → re-suggest
-      writeCounterFile(projectDirectory, {
-        'loc-exceeded': { count: 6, lastSeen: '2026-04-12', countAtLastSuggestion: 3 },
-      });
-
-      const result = runPromptHook(projectDirectory);
-      const output = result.stdout;
-
-      expect(output).toContain('loc-exceeded');
-      expect(output).toContain('CLAUDE.md');
-    });
-
-    it('prompt hook updates countAtLastSuggestion when suggestion fires', () => {
-      writeState(projectDirectory, {
-        locSinceCommit: 100,
-        lastCommitHash: getHead(projectDirectory),
-        activeTicket: '099',
-        lastKnownPhase: 'implement',
-        gate: null,
-        lastKnownTddStep: null,
-        locAtLastReview: 0,
-      });
-
-      writeCounterFile(projectDirectory, {
-        'loc-exceeded': { count: 3, lastSeen: '2026-04-12', countAtLastSuggestion: null },
-      });
-
-      runPromptHook(projectDirectory);
-
-      const counters = readCounterFile(projectDirectory);
-      const locCounter = counters['loc-exceeded'] as { countAtLastSuggestion: number };
-      expect(locCounter.countAtLastSuggestion).toBe(3);
     });
   });
 });

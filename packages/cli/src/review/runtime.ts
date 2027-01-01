@@ -509,6 +509,7 @@ const REQUIRED_CAPABILITIES: Readonly<Record<ReviewAgent, readonly string[]>> = 
 };
 
 const MAX_OUTPUT_BYTES = 1024 * 1024;
+const MAX_APP_SERVER_STREAM_BYTES = 16 * 1024 * 1024;
 // JSON uses null to distinguish a legible denial from a malformed omitted record.
 const NULL_EXECUTION_PLAN_RECORD = JSON_NULL;
 
@@ -1674,6 +1675,16 @@ function codexAppServerReviewOutput(
   return { output: validation.output, confirmedModel };
 }
 
+function retainCodexAppServerMessage(message: Record<string, unknown>): boolean {
+  if (
+    isCodexAppServerResponse(message, 1) ||
+    isCodexAppServerResponse(message, 2) ||
+    isCodexAppServerResponse(message, 3)
+  ) {
+    return true;
+  }
+  return message.method === 'model/rerouted' || message.method === 'turn/completed';
+}
 function installReviewerTerminationHandler(child: ReturnType<typeof spawn>): () => void {
   const terminateReviewer = (): void => {
     void stopReviewer(child).finally(() => process.exit(143));
@@ -1702,6 +1713,7 @@ async function runCodexAppServerCandidate(
       let stdout = '';
       let stderr = '';
       let stdoutBytes = 0;
+      let streamBytes = 0;
       let stderrBytes = 0;
       let settled = false;
       let turnRequested = false;
@@ -1753,7 +1765,7 @@ async function runCodexAppServerCandidate(
       };
       const handle = (message: unknown): void => {
         if (!isRecord(message)) return;
-        messages.push(message);
+        if (retainCodexAppServerMessage(message)) messages.push(message);
         if (isCodexAppServerResponse(message, 1)) {
           if (message.error !== undefined) throw new Error('initialize failed');
           send({ method: 'initialized' });
@@ -1779,10 +1791,11 @@ async function runCodexAppServerCandidate(
       child.stdout.setEncoding('utf8');
       child.stderr.setEncoding('utf8');
       child.stdout.on('data', (chunk: string) => {
+        streamBytes += Buffer.byteLength(chunk, 'utf8');
         const appended = appendBounded(stdout, stdoutBytes, chunk);
         stdout = appended.value;
         stdoutBytes = appended.bytes;
-        if (appended.overflow) {
+        if (streamBytes > MAX_APP_SERVER_STREAM_BYTES) {
           settle(() => {
             reject(new ReviewRuntimeError('invalid_output', 'codex output exceeded limit'));
           });
@@ -1793,6 +1806,12 @@ async function runCodexAppServerCandidate(
         while ((newline = pending.indexOf('\n')) !== -1 && !settled) {
           const line = pending.slice(0, newline);
           pending = pending.slice(newline + 1);
+          if (Buffer.byteLength(line, 'utf8') > MAX_OUTPUT_BYTES) {
+            settle(() => {
+              reject(new ReviewRuntimeError('invalid_output', 'codex output exceeded limit'));
+            });
+            return;
+          }
           try {
             handle(JSON.parse(line) as unknown);
           } catch (error) {
@@ -1804,6 +1823,11 @@ async function runCodexAppServerCandidate(
               );
             });
           }
+        }
+        if (!settled && Buffer.byteLength(pending, 'utf8') > MAX_OUTPUT_BYTES) {
+          settle(() => {
+            reject(new ReviewRuntimeError('invalid_output', 'codex output exceeded limit'));
+          });
         }
       });
       child.stderr.on('data', (chunk: string) => {

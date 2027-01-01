@@ -255,11 +255,11 @@ describe('runParity', () => {
     it('continues to enforce shared hook pairs after Codex finalization', () => {
       const { rootDirectory, templatesDirectory } = makeFixture();
       const retiredPath = '.safeword/hooks/codex/stop.ts';
-      const sharedPath = '.safeword/hooks/prompt-timestamp.ts';
+      const sharedPath = '.safeword/hooks/prompt-questions.ts';
       mkdirSync(nodePath.join(templatesDirectory, 'hooks/codex'), { recursive: true });
       writeFileSync(nodePath.join(templatesDirectory, 'hooks/codex/stop.ts'), 'retired hook\n');
       writeFileSync(
-        nodePath.join(templatesDirectory, 'hooks/prompt-timestamp.ts'),
+        nodePath.join(templatesDirectory, 'hooks/prompt-questions.ts'),
         'shared hook\n',
       );
 
@@ -277,7 +277,7 @@ describe('runParity', () => {
         schema: {
           ownedFiles: {
             [retiredPath]: { template: 'hooks/codex/stop.ts' },
-            [sharedPath]: { template: 'hooks/prompt-timestamp.ts' },
+            [sharedPath]: { template: 'hooks/prompt-questions.ts' },
           },
           contracts: {},
         },

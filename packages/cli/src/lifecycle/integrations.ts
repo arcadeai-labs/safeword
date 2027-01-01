@@ -15,7 +15,7 @@ import {
   cursorPluginHookCommand,
   cursorPluginHookManifest,
   grokCliHookManifest,
-} from '../cursor-plugin/bindings.js';
+} from '../grok-plugin/bindings.js';
 import {
   type BehaviorRoute,
   type CallbackBoundaryRoute,
@@ -517,7 +517,6 @@ const claude = defineIntegrationAdapter({
             'observe',
             'synchronous',
           ],
-          ['prompt.timestamp', 'UserPromptSubmit', 'prompt_submit', 'observe', 'synchronous'],
           ['prompt.work-reminders', 'UserPromptSubmit', 'prompt_submit', 'observe', 'synchronous'],
           [
             'retrospective.filing-nudge',
@@ -527,7 +526,6 @@ const claude = defineIntegrationAdapter({
             'synchronous',
           ],
           ['quality.stop', 'Stop', 'stop', 'reject_action', 'synchronous'],
-          ['session.reentry-capture', 'Stop', 'stop', 'observe', 'synchronous'],
           ['retrospective.filing', 'Stop', 'stop', 'bounded_continuation', 'synchronous'],
           ['retrospective.extract', 'Stop', 'stop', 'observe', 'background'],
         ] as const
@@ -540,13 +538,6 @@ const claude = defineIntegrationAdapter({
       })),
     ),
     ...claudeCommandRoutes([
-      {
-        behavior: 'scenario.check-review-status',
-        event: 'PreToolUse',
-        trigger: 'pre_tool',
-        matcher: 'Bash',
-        guarantees: ['reject_action'],
-      },
       {
         behavior: 'scenario.prepare-review-handoff',
         event: 'PostToolUse',
@@ -566,12 +557,7 @@ const claude = defineIntegrationAdapter({
       ...(
         [
           ['session.runtime-readiness', 'bash', '', undefined],
-          ['session.dependencies', 'bun', '', undefined],
           ['session.standing-context', 'bun', ' --agent=claude', undefined],
-          ['session.version-advice', 'bun', '', undefined],
-          ['session.lint-advice', 'bun', '', undefined],
-          ['session.architecture-heal', 'bun', '', undefined],
-          ['session.reentry-context', 'bun', '', undefined],
           ['session.compact-context', 'bun', '', 'compact'],
         ] as const
       ).map(([behavior, interpreter, suffix, matcher]) => ({
@@ -596,30 +582,9 @@ const claude = defineIntegrationAdapter({
     ...claudeCommandRoutes(
       (
         [
-          ['dependencies.pre-tool', 'Bash', undefined, 'reject_action'],
-          ['config.approval-request', EDIT_TOOLS, undefined, 'observe'],
-          ['architecture.stage', 'Bash', 'Bash(git commit*)', 'observe'],
-          ['git.stale-branch-warning', 'Bash', 'Bash(git checkout*)', 'observe'],
-          ['git.stale-branch-warning', 'Bash', 'Bash(git switch*)', 'observe'],
-        ] as const
-      ).map(([behavior, matcher, condition, guarantee]) => ({
-        behavior,
-        matcher,
-        condition,
-        event: 'PreToolUse',
-        trigger: 'pre_tool',
-        guarantees: [guarantee],
-      })),
-    ),
-    ...claudeCommandRoutes(
-      (
-        [
           ['feedback.lint', EDIT_TOOLS],
           ['feedback.quality', `${EDIT_TOOLS}|Bash`],
           ['feedback.language-skill', EDIT_TOOLS],
-          ['learning.index-sync', EDIT_TOOLS],
-          ['ticket.phase-work-log', EDIT_TOOLS],
-          ['dependencies.install-stamp', 'Bash'],
         ] as const
       ).map(([behavior, matcher]) => ({
         behavior,
@@ -795,7 +760,6 @@ const codex = defineIntegrationAdapter({
       facets: [
         primaryBehavior,
         ...(id === 'codex.post-context' ? ['feedback.quality', 'feedback.language-skill'] : []),
-        ...(id === 'codex.prompt-context' ? ['prompt.timestamp'] : []),
       ].map(behavior => ({
         behavior,
         disposition: 'implementation' as const,
@@ -828,6 +792,11 @@ const codex = defineIntegrationAdapter({
           behavior: 'completion.session-evidence',
           disposition: 'permitted_alternative',
           guarantee: 'bounded_continuation',
+        },
+        {
+          behavior: 'typecheck.implement-advice',
+          disposition: 'implementation',
+          guarantee: 'observe',
         },
         {
           behavior: 'architecture.done-advice',
@@ -1212,7 +1181,7 @@ const cursor = defineIntegrationAdapter({
     {
       id: 'cursor.stop',
       envelope: {
-        owner: 'packages/cli/templates/hooks/cursor/stop.ts',
+        owner: 'packages/cli/templates/hooks/grok/stop.ts',
         localPolicyScopes: [
           '<module>',
           'emitRetroOrEmpty',
@@ -1222,7 +1191,7 @@ const cursor = defineIntegrationAdapter({
         reason:
           'Local workspace/status/loop/edit-marker and priority/output coordination. Five canonical decision facets retain separate guarantees; native transport forwards the selected schema-owned binding path and arguments.',
       },
-      delegate: 'hooks/cursor/stop.ts',
+      delegate: 'hooks/grok/stop.ts',
       event: 'stop',
       trigger: 'stop',
       loopLimit: 1,
@@ -1234,7 +1203,7 @@ const cursor = defineIntegrationAdapter({
         },
         ...(
           [
-            ['review.stop-option', 'observe'],
+            ['typecheck.implement-advice', 'observe'],
             ['architecture.done-advice', 'observe'],
             ['retrospective.filing-decision', 'bounded_continuation'],
             ['retrospective.availability', 'observe'],
@@ -1257,14 +1226,14 @@ const cursor = defineIntegrationAdapter({
     },
     {
       behavior: 'feedback.lint',
-      delegate: 'hooks/cursor/after-file-edit.ts',
+      delegate: 'hooks/grok/after-file-edit.ts',
       event: 'afterFileEdit',
       trigger: 'post_tool',
       guarantees: ['observe'],
     },
     ...[
-      { event: 'preToolUse', delegate: 'hooks/cursor/pre-tool-quality.ts', matcher: 'Write' },
-      { event: 'beforeShellExecution', delegate: 'hooks/cursor/before-shell-execution.ts' },
+      { event: 'preToolUse', delegate: 'hooks/grok/pre-tool-quality.ts', matcher: 'Write' },
+      { event: 'beforeShellExecution', delegate: 'hooks/grok/before-shell-execution.ts' },
     ].map(route => ({
       ...route,
       behavior: 'quality.pre-tool',
@@ -1280,7 +1249,7 @@ const cursor = defineIntegrationAdapter({
     },
     {
       behavior: 'feedback.quality',
-      delegate: 'hooks/cursor/post-tool-quality.ts',
+      delegate: 'hooks/grok/post-tool-quality.ts',
       matcher: 'Write|Shell',
       event: 'postToolUse',
       trigger: 'post_tool',
@@ -1291,7 +1260,7 @@ const cursor = defineIntegrationAdapter({
   nativeHandlerSources: [
     {
       family: 'cursor-native',
-      source: 'packages/cli/src/cursor-plugin/bindings.ts',
+      source: 'packages/cli/src/grok-plugin/bindings.ts',
       format: 'command-manifest',
       generate: cursorPluginHookManifest,
     },
@@ -1347,11 +1316,11 @@ const grokBuild = defineIntegrationAdapter({
   profile: {
     available: true,
     async preflight(context) {
-      const profile = await import('../cursor-plugin/grok-profile.js');
+      const profile = await import('../grok-plugin/grok-profile.js');
       return profile.observe(context);
     },
     async observePrecondition(context) {
-      const profile = await import('../cursor-plugin/grok-profile.js');
+      const profile = await import('../grok-plugin/grok-profile.js');
       return profile.precondition(context);
     },
   },
@@ -1368,15 +1337,15 @@ const grokBuild = defineIntegrationAdapter({
     conformance: { availability: 'unavailable' },
   },
   async install(context) {
-    const profile = await import('../cursor-plugin/grok-profile.js');
+    const profile = await import('../grok-plugin/grok-profile.js');
     return profile.reconcile(context);
   },
   async uninstall(context) {
-    const profile = await import('../cursor-plugin/grok-profile.js');
+    const profile = await import('../grok-plugin/grok-profile.js');
     return profile.reconcile(context);
   },
   async observe(context) {
-    const profile = await import('../cursor-plugin/grok-profile.js');
+    const profile = await import('../grok-plugin/grok-profile.js');
     return profile.observe(context);
   },
   effects(context) {

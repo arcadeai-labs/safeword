@@ -19,7 +19,7 @@ const intended = [
     'hooks/lib/lint.ts',
     'lintFile',
     'afterFileEdit',
-    'hooks/cursor/after-file-edit.ts',
+    'hooks/grok/after-file-edit.ts',
   ],
 ] as const;
 function selected(current: RegistrationReport, id?: string) {
@@ -93,7 +93,7 @@ it.each(intended)(
 
 it.each(['type-only', 'hook-fallback'])('rejects a %s claim of the lint library owner', kind => {
   const { root, report } = registrationFixture('source');
-  const path = nodePath.join(root, 'packages/cli/templates/hooks/cursor/after-file-edit.ts');
+  const path = nodePath.join(root, 'packages/cli/templates/hooks/grok/after-file-edit.ts');
   const original = readFileSync(path, 'utf8');
   const changed =
     kind === 'type-only'
@@ -122,7 +122,7 @@ it.each([
   ['matcher', "Object.assign(CURSOR_HOOKS.afterFileEdit[0],{matcher:'Read'});"],
   ['condition', "Object.assign(CURSOR_HOOKS.afterFileEdit[0],{if:'never'});"],
   ['execution', 'Object.assign(CURSOR_HOOKS.afterFileEdit[0],{async:true});'],
-  ['command', "CURSOR_HOOKS.afterFileEdit[0].command='bun ./.safeword/hooks/prompt-timestamp.ts';"],
+  ['command', "CURSOR_HOOKS.afterFileEdit[0].command='bun ./.safeword/hooks/prompt-questions.ts';"],
 ])('rejects lint %s registration drift and repairs both deliveries', (_kind, mutation) => {
   const { root, report } = registrationFixture('source');
   const path = nodePath.join(root, 'packages/cli/src/templates/config.ts');

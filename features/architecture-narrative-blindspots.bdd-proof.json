@@ -19,15 +19,15 @@
     ],
     "An unconfigured host with a root ARCHITECTURE.md still nudges on shape movement": [
       "packages/cli/tests/hooks/architecture-document-nudge.test.ts",
-      "new/removed module → fingerprint moved vs base → nudges, naming ARCHITECTURE.md"
+      "new/removed module → structural units moved vs base → nudges, naming ARCHITECTURE.md"
     ],
     "An unconfigured host with no narrative anywhere stays silent": [
       "packages/cli/tests/hooks/architecture-document-nudge.test.ts",
       "no narrative anywhere → no nudge (audit create-from-template path owns it)"
     ],
-    "An unchanged fingerprint stays silent even with a configured narrative": [
+    "An unchanged structural shape stays silent even with a configured narrative": [
       "packages/cli/tests/hooks/architecture-document-nudge.test.ts",
-      "unchanged fingerprint stays silent even with a configured narrative"
+      "unchanged structural shape stays silent even with a configured narrative"
     ],
     "An unparseable config falls back to the root ARCHITECTURE.md": [
       "packages/cli/tests/hooks/architecture-document-nudge.test.ts",
@@ -43,11 +43,7 @@
     ],
     "The root fallback is named as ARCHITECTURE.md": [
       "packages/cli/tests/hooks/architecture-document-nudge.test.ts",
-      "new/removed module → fingerprint moved vs base → nudges, naming ARCHITECTURE.md"
-    ],
-    "The architecture review prompt resolves the narrative via paths.architecture": [
-      "packages/cli/tests/templates/architecture-narrative-prose.test.ts",
-      "directs the agent to the paths.architecture narrative with root fallback"
+      "new/removed module → structural units moved vs base → nudges, naming ARCHITECTURE.md"
     ],
     "The audit skill's structural-drift check resolves the narrative via paths.architecture": [
       "packages/cli/tests/templates/architecture-narrative-prose.test.ts",

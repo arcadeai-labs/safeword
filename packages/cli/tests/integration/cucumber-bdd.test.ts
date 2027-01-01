@@ -156,7 +156,9 @@ describe('cucumber-js acceptance lane (SM1.AC1)', () => {
 
   it('gherkin-typescript.SM1.AC1.vitest_excludes_the_dogfood_feature', () => {
     // The dogfood feature exists...
-    expect(existsSync(nodePath.join(CLI_DIRECTORY, 'features', 'codify.feature'))).toBe(true);
+    expect(
+      existsSync(nodePath.join(CLI_DIRECTORY, 'features', 'feature-files-as-source.feature')),
+    ).toBe(true);
     // ...but the vitest suite collects only `*.test.ts` under tests/ and src/, so
     // it can never run a `.feature` — the acceptance lane and unit suite partition
     // the tree.

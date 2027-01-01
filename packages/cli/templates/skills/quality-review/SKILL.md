@@ -131,7 +131,7 @@ Run each angle that applies — angle _diversity_ is the lever, not search volum
 
 This is your main differentiator from the automatic hook.
 
-Read the live `Current time:` line from the prompt timestamp hook and use that date as the current prompt timestamp. If that hook is absent, use a host-provided current date only when available and name its source in the Currency line; otherwise mark currency unverified rather than asserting that it is current. Then check the work-product's dependencies and load-bearing claims against the current state of their sources:
+Use the host-provided current date (or `date -u +%Y-%m-%d` when shell access is available) and name its source in the Currency line; otherwise mark currency unverified rather than asserting that it is current. Then check the work-product's dependencies and load-bearing claims against the current state of their sources:
 
 - **Code:** "[library name] latest stable version as of <current prompt timestamp date>" and "[library name] security vulnerabilities".
 - **Docs / specs / decisions:** are the facts, guidance, or standards it relies on still current as of that date — or superseded, retracted, or overtaken?

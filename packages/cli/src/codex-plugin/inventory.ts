@@ -61,7 +61,6 @@ const LEGACY_HOOK_SCRIPTS = Object.keys(LEGACY_HOOK_SCRIPT_EVENTS);
 const LEGACY_RUNTIME_PATHS = LEGACY_HOOK_SCRIPTS.map(script => `.safeword/hooks/${script}`);
 const SHARED_RUNTIME_PATHS = [
   '.safeword/hooks/session-safeword-context.ts',
-  '.safeword/hooks/prompt-timestamp.ts',
   '.safeword/hooks/prompt-retro-nudge.ts',
 ] as const;
 const CODEX_EXCLUSIVE_RUNTIME_PATHS = LEGACY_RUNTIME_PATHS.filter(

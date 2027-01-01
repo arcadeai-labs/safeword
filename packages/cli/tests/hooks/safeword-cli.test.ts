@@ -118,6 +118,9 @@ console.log(JSON.stringify(clis.map(cli => cli.args.at(-1))));`,
     expect(trustedClisInstalledAt(plugin, 'runtime/hooks/lib')).toEqual([
       real(nodePath.join(plugin, 'runtime/cli.js')),
     ]);
+    expect(trustedClisInstalledAt(plugin, 'runtime')).toEqual([
+      real(nodePath.join(plugin, 'runtime/cli.js')),
+    ]);
   });
 
   it('answers nothing when the plugin it ships in has lost its CLI', () => {
@@ -355,12 +358,10 @@ describe('working Safeword CLI lookup', () => {
 
 describe('every hook uses the shared lookup', () => {
   const HOOKS = nodePath.resolve(import.meta.dirname, '../../templates/hooks');
-  // Auto-upgrade deliberately runs the newest version.
-  const UPGRADE = new Set(['lib/auto-upgrade.ts']);
 
   function hookSources(): [string, string][] {
     return readdirSync(HOOKS, { recursive: true, encoding: 'utf8' })
-      .filter(path => path.endsWith('.ts') && !UPGRADE.has(path))
+      .filter(path => path.endsWith('.ts'))
       .map(path => [path, readFileSync(nodePath.join(HOOKS, path), 'utf8')]);
   }
 

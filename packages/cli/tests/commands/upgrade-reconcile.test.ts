@@ -190,7 +190,6 @@ describe('Upgrade Command - Reconcile Integration', () => {
       await reconcile(SAFEWORD_SCHEMA, 'upgrade', ctx);
 
       // Directories should be created
-      expect(existsSync(nodePath.join(temporaryDirectory, '.project/learnings'))).toBe(true);
       expect(existsSync(nodePath.join(temporaryDirectory, '.project/tickets'))).toBe(true);
       expect(existsSync(nodePath.join(temporaryDirectory, '.claude/commands'))).toBe(true);
     });
@@ -511,7 +510,7 @@ statusMessage = "Checking safeword PreToolUse gates"
         pluginEnabled: true,
         pluginInitiallyInstalled: true,
       });
-      const result = await runCli(['install', '--agents=codex', '--no-migrate-namespace'], {
+      const result = await runCli(['install', '--agents=codex'], {
         cwd: temporaryDirectory,
         env: {
           SAFEWORD_SKIP_INSTALL: '1',
@@ -524,7 +523,7 @@ statusMessage = "Checking safeword PreToolUse gates"
       expect(result.exitCode, result.stdout).toBe(2);
       expect(result.stdout).toContain('/hooks');
       expect(`${result.stdout}\n${result.stderr}`).toContain(
-        'each developer profile is checked automatically at task start',
+        'Each developer runs safeword install in this project',
       );
       expect(`${result.stdout}\n${result.stderr}`).not.toContain('codex install');
     });

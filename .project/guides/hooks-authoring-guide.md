@@ -4,7 +4,7 @@ How to write hooks for Claude Code and Cursor that enforce quality gates and aut
 
 **Sources:** [Claude Code Hooks](https://code.claude.com/docs/en/hooks) | [Cursor Hooks](https://cursor.com/docs/agent/hooks)
 
-**Related:** [LLM Writing Guide](../../.safeword/guides/llm-writing-guide.md) for general principles
+**Related:** [Context Files Guide](../../.safeword/guides/context-files-guide.md) for LLM writing principles
 
 ---
 

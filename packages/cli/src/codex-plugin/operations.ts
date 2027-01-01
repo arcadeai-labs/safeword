@@ -33,10 +33,6 @@ import {
   regularCodexConfigMetadata,
 } from './legacy-config.js';
 import {
-  legacyGlobalGuidanceDiagnostic,
-  observeLegacyGlobalGuidance,
-} from './legacy-global-guidance.js';
-import {
   CODEX_HOOK_ACTIVATION_FAILED_CONTEXT,
   CODEX_RESTART_CONTEXT,
   CODEX_REVIEW_THEN_RESTART_ACTION,
@@ -57,7 +53,7 @@ import {
   observeCodexHookProof,
   writeCodexActivationMarker,
 } from './profile-proof.js';
-import { preparedCodexProjectBootstrap } from './project-bootstrap.js';
+import { withoutCodexProjectBootstrap } from './project-bootstrap.js';
 
 export { codexInstallRequiresMutation } from './migration.js';
 
@@ -610,10 +606,9 @@ export function observeCodexMigration(
   environment = resolveCodexEnvironment(environment);
   const result = observeCodexMigrationResult(cwd, environment);
   const legacyState = legacyCodexMigrationState(result.state);
-  const globalGuidance = legacyGlobalGuidanceDiagnostic(observeLegacyGlobalGuidance(environment));
   let state: CliResult['state'] = 'action_required';
   if (result.errors.length > 0) state = 'failed';
-  else if (result.ok && globalGuidance.finding === undefined) state = 'healthy';
+  else if (result.ok) state = 'healthy';
   return createResult({
     state,
     findings:
@@ -629,26 +624,22 @@ export function observeCodexMigration(
                 migration_state: result.state,
               },
             },
-            ...(globalGuidance.finding === undefined ? [] : [globalGuidance.finding]),
           ],
     errors: result.errors,
-    nextActions: [
-      ...result.next_actions.map(action =>
-        'command' in action
-          ? {
-              command: action.command,
-              mutates: action.mutates,
-              requiresHuman: action.requires_human,
-            }
-          : {
-              kind: action.kind,
-              instruction: action.instruction,
-              mutates: action.mutates,
-              requiresHuman: action.requires_human,
-            },
-      ),
-      ...(globalGuidance.nextAction === undefined ? [] : [globalGuidance.nextAction]),
-    ],
+    nextActions: result.next_actions.map(action =>
+      'command' in action
+        ? {
+            command: action.command,
+            mutates: action.mutates,
+            requiresHuman: action.requires_human,
+          }
+        : {
+            kind: action.kind,
+            instruction: action.instruction,
+            mutates: action.mutates,
+            requiresHuman: action.requires_human,
+          },
+    ),
     data: {
       command: 'codex status',
       // Compatibility field for schema-1 public-envelope consumers. New code
@@ -662,7 +653,6 @@ export function observeCodexMigration(
       plugin: result.plugin,
       proof: result.proof,
       legacy: result.legacy,
-      global_guidance: globalGuidance.observation,
     },
   });
 }
@@ -795,9 +785,9 @@ function buildCodexFinalizationMutations(
   const configPath = nodePath.join(cwd, CODEX_CONFIG_PATH);
   const configMetadata = regularCodexConfigMetadata(configPath);
   const originalConfig = configMetadata.kind === 'missing' ? '' : readFileSync(configPath, 'utf8');
-  const bootstrappedConfig = preparedCodexProjectBootstrap(cwd, configBase);
-  if (bootstrappedConfig !== originalConfig) {
-    mutations.push({ path: CODEX_CONFIG_PATH, content: bootstrappedConfig });
+  const cleaned = withoutCodexProjectBootstrap(configBase ?? originalConfig);
+  if (cleaned !== originalConfig) {
+    mutations.push({ path: CODEX_CONFIG_PATH, content: cleaned === '' ? null : cleaned });
   }
   for (const path of observeLegacyAssets(cwd)) mutations.push({ path, content: null });
   mutations.push(

@@ -5,7 +5,6 @@
  */
 
 import nodePath from 'node:path';
-import process from 'node:process';
 
 import { readFileSafe, writeFile } from '../utils/fs.js';
 
@@ -22,7 +21,6 @@ interface SafewordConfig {
    * project's (full uninstall keeps it, lint treats the app by its own stack).
    */
   ownedPackages?: Record<string, string>;
-  architectureDocEnforcement?: boolean;
   autoUpgrade?: boolean;
   /** SQL pack options — `fix: true` opts in to edit-time `sqlfluff fix` (#638). */
   sql?: { fix?: boolean };
@@ -65,18 +63,6 @@ export function rememberProjectInstallAgents(cwd: string, agents?: string): void
 }
 
 /**
- * Check if auto-upgrade is enabled for this project.
- * Env vars override config: SAFEWORD_NO_AUTO_UPGRADE or CI disables.
- * Config file: autoUpgrade defaults to true when absent.
- */
-export function shouldAutoUpgrade(cwd: string): boolean {
-  if (process.env.SAFEWORD_NO_AUTO_UPGRADE) return false;
-  if (process.env.CI) return false;
-  const config = readConfig(cwd);
-  return config?.autoUpgrade !== false;
-}
-
-/**
  * Get the list of installed packs from config.
  *
  * @param cwd - Project root directory
@@ -96,18 +82,6 @@ export function getInstalledPacks(cwd: string): string[] {
  */
 export function isPackInstalled(cwd: string, packId: string): boolean {
   return getInstalledPacks(cwd).includes(packId);
-}
-
-/** Preserve legacy installs while making the first setup explicitly local-only. */
-export function applyFreshInstallDefaults(cwd: string): void {
-  if (!freshInstallDefaultsNeedUpdate(cwd)) return;
-  const config = readConfig(cwd) ?? { installedPacks: [] };
-  config.architectureDocEnforcement = false;
-  writeConfig(cwd, config);
-}
-
-export function freshInstallDefaultsNeedUpdate(cwd: string): boolean {
-  return readConfig(cwd)?.architectureDocEnforcement === undefined;
 }
 
 /**

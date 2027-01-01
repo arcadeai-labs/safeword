@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import nodeOs from 'node:os';
 import nodePath from 'node:path';
 import process from 'node:process';
@@ -11,32 +11,18 @@ import type { SafewordWorld } from './world.js';
 
 const PROJECT_ROOT = nodePath.resolve(import.meta.dirname, '../../../..');
 const CLI_PATH = nodePath.resolve(import.meta.dirname, '../../dist/cli.js');
-const TARGET_VERSION = '0.58.0';
-const NOW = Date.parse('2026-06-25T00:00:00Z');
 type SafewordCommand = 'install';
-
-interface CommandCall {
-  command: string;
-  args: readonly string[];
-}
 
 type AutoUpgradeOutcome = {
   kind: 'notify';
   message: string;
 };
 
-interface UpdateCache {
-  failedAttempts?: number;
-  failedVersion?: string;
-}
-
 interface AutoUpgradeCodexWorld extends SafewordWorld {
-  cache?: UpdateCache;
   codexConfig?: string;
   codexSessionStartCommands?: string[];
   majorOutcome?: AutoUpgradeOutcome;
   projectDirectory?: string;
-  rollbackCalls?: CommandCall[];
 }
 
 function createProjectDirectory(): string {
@@ -104,23 +90,6 @@ Given('a major safeword version is available', function (this: AutoUpgradeCodexW
   };
 });
 
-Given('a clean git project has safeword-managed files', function (this: AutoUpgradeCodexWorld) {
-  this.projectDirectory = createProjectDirectory();
-  execFileSync('git', ['init', '-q'], { cwd: this.projectDirectory });
-  execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: this.projectDirectory });
-  execFileSync('git', ['config', 'user.name', 'Test User'], { cwd: this.projectDirectory });
-  mkdirSync(nodePath.join(this.projectDirectory, '.safeword/hooks'), { recursive: true });
-  writeFileSync(nodePath.join(this.projectDirectory, '.safeword/version'), '0.57.0\n');
-  writeFileSync(nodePath.join(this.projectDirectory, '.safeword/SAFEWORD.md'), '# SAFEWORD\n');
-});
-
-Given(
-  'the upgrade command changes tracked and untracked safeword-managed files before failing',
-  function (this: AutoUpgradeCodexWorld) {
-    assert.ok(this.projectDirectory, 'project directory was not created');
-  },
-);
-
 When('the generated Codex config is inspected', function (this: AutoUpgradeCodexWorld) {
   assert.ok(this.projectDirectory, 'project directory was not created');
   this.codexConfig = readProjectFile(this.projectDirectory, '.codex/config.toml');
@@ -183,61 +152,6 @@ When(
   },
 );
 
-When(
-  'the shared auto-upgrade core records the failed attempt',
-  function (this: AutoUpgradeCodexWorld) {
-    assert.ok(this.projectDirectory, 'project directory was not created');
-    const result = runBunJson(`
-      import { readFileSync } from "node:fs";
-      import path from "node:path";
-      import { runAutoUpgrade } from "./packages/cli/templates/hooks/lib/auto-upgrade.ts";
-
-      const projectDir = ${JSON.stringify(this.projectDirectory)};
-      const calls = [];
-      const execSync = command => {
-        if (command === "git status --porcelain") return "";
-        if (command === "git symbolic-ref -q HEAD") return "";
-        if (command === "git rev-parse -q --verify MERGE_HEAD") throw new Error("no merge");
-        if (command === "git diff --name-only") return ".safeword/SAFEWORD.md\\nsrc/app.ts\\n";
-        if (command === "git diff --cached --name-only") return ".safeword/hooks/staged-new.ts\\n";
-        if (command === "git ls-files --others --exclude-standard") {
-          return ".safeword/hooks/new.ts\\nnotes.txt\\n";
-        }
-        throw new Error(\`unexpected execSync command: \${command}\`);
-      };
-      const execFileSync = (command, args) => {
-        calls.push({ command, args });
-        if (command === "bunx") throw new Error("upgrade failed");
-        return "";
-      };
-
-      await runAutoUpgrade({
-        projectDir,
-        filterSafewordFiles: (changedFiles, untrackedFiles) =>
-          [...changedFiles, ...untrackedFiles].filter(file => file.startsWith(".safeword/")),
-        env: {},
-        now: () => ${NOW},
-        fetchLatestFromNpm: async () => ({
-          latestVersion: ${JSON.stringify(TARGET_VERSION)},
-          publishedAt: ${NOW} - 2 * 24 * 60 * 60 * 1000,
-          checkedAt: ${NOW},
-        }),
-        execSync,
-        execFileSync,
-        dogfoodRepo: () => false,
-      });
-
-      console.log(JSON.stringify({
-        rollbackCalls: calls.filter(call => call.command === "git"),
-        cache: JSON.parse(readFileSync(path.join(projectDir, ".safeword/.update-cache.json"), "utf8")),
-      }));
-    `) as { cache: UpdateCache; rollbackCalls: CommandCall[] };
-
-    this.rollbackCalls = result.rollbackCalls;
-    this.cache = result.cache;
-  },
-);
-
 Then('exactly one safeword SessionStart command is wired', function (this: AutoUpgradeCodexWorld) {
   assert.equal(this.codexSessionStartCommands?.length, 1);
 });
@@ -288,29 +202,3 @@ Then('the notice is included in Codex SessionStart output', function (this: Auto
   assert.match(output.systemMessage ?? '', /v2\.0\.0 available/);
   assert.equal(this.result.stderr, '');
 });
-
-Then(
-  'safeword-managed changes from the failed upgrade are rolled back',
-  function (this: AutoUpgradeCodexWorld) {
-    assert.deepEqual(this.rollbackCalls, [
-      {
-        command: 'git',
-        args: ['reset', '--', '.safeword/SAFEWORD.md', '.safeword/hooks/staged-new.ts'],
-      },
-      { command: 'git', args: ['checkout', '--', '.safeword/SAFEWORD.md'] },
-      { command: 'git', args: ['checkout', '--', '.safeword/hooks/staged-new.ts'] },
-      {
-        command: 'git',
-        args: ['clean', '-f', '--', '.safeword/hooks/staged-new.ts', '.safeword/hooks/new.ts'],
-      },
-    ]);
-  },
-);
-
-Then(
-  'the failure strike is recorded for the target version',
-  function (this: AutoUpgradeCodexWorld) {
-    assert.equal(this.cache?.failedVersion, TARGET_VERSION);
-    assert.equal(this.cache?.failedAttempts, 1);
-  },
-);

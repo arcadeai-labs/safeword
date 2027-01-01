@@ -11,9 +11,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   computeSafewordPathPrefixes,
-  generateOwnedPathsModule,
-  matchesSafewordPath,
-  referenceFilterSafewordFiles,
   resolvedNamespaceDirectory,
   SAFEWORD_IGNORE_DIRS,
   safewordIgnoreDirectories,
@@ -95,53 +92,6 @@ describe('SAFEWORD_SCHEMA prefix coverage (drift catcher)', () => {
   });
 });
 
-describe('generateOwnedPathsModule', () => {
-  it('emits a TypeScript module exporting SAFEWORD_PATHS as a readonly string array', () => {
-    const schema = stubSchema({
-      ownedFiles: ['.safeword/x.ts', 'AGENTS.md'],
-    });
-    const source = generateOwnedPathsModule(schema);
-
-    expect(source).toContain('export const SAFEWORD_PATHS: readonly string[]');
-    expect(source).toContain("'.safeword/'");
-    expect(source).toContain("'AGENTS.md'");
-  });
-
-  it('marks the file as auto-generated so humans do not edit it', () => {
-    const source = generateOwnedPathsModule(stubSchema({}));
-    expect(source.toLowerCase()).toMatch(/auto-?generated|do not edit/);
-  });
-
-  it('produces output that, round-tripped through the prefix computer, matches', () => {
-    const source = generateOwnedPathsModule(SAFEWORD_SCHEMA);
-    const match = /SAFEWORD_PATHS:\s*readonly\s+string\[\]\s*=\s*\[([\s\S]*?)\]/.exec(source);
-    expect(match).not.toBeNull();
-    if (match === null) return; // narrow for TS; toEqual above would have failed first
-    const arrayBody = match[1] ?? '';
-    const emitted = arrayBody
-      .matchAll(/'([^']+)'/g)
-      .map(m => m[1] ?? '')
-      .toArray()
-      .toSorted((a, b) => a.localeCompare(b));
-    // The generator adds '.project/' alongside the schema's legacy namespace
-    // prefix — installed projects run either root (AQJ95G).
-    const expected = [
-      ...new Set([...computeSafewordPathPrefixes(SAFEWORD_SCHEMA), '.project/']),
-    ].toSorted((a, b) => a.localeCompare(b));
-    expect(emitted).toEqual(expected);
-  });
-
-  it('emits an isSafewordPath function declaration alongside the constant', () => {
-    const source = generateOwnedPathsModule(stubSchema({ ownedFiles: ['.safeword/x.ts'] }));
-    expect(source).toContain('export function isSafewordPath');
-  });
-
-  it('emits a filterSafewordFiles helper for the auto-upgrade hook to consume', () => {
-    const source = generateOwnedPathsModule(stubSchema({ ownedFiles: ['.safeword/x.ts'] }));
-    expect(source).toContain('export function filterSafewordFiles');
-  });
-});
-
 describe('META_PATHS ↔ SAFEWORD_IGNORE_DIRS drift (#1163)', () => {
   // The LOC gate measures `git diff HEAD` minus META_PATHS. Any safeword-owned
   // directory missing from that list gets counted as the agent's uncommitted
@@ -220,99 +170,6 @@ describe('namespace-root awareness (issue #273)', () => {
   it('resolvedNamespaceDirectory returns undefined for a root resolved outside the repo', () => {
     // A '../…' traversal label would leak nonsensical ignore/prefix entries.
     expect(resolvedNamespaceDirectory(ctxWith('/repo', '/external/ns'))).toBeUndefined();
-  });
-
-  it('generateOwnedPathsModule emits a resolved custom root prefix', () => {
-    // So the auto-upgrade hook stages files under the custom root (Facet 2).
-    expect(generateOwnedPathsModule(SAFEWORD_SCHEMA, 'team-ns')).toContain("'team-ns/'");
-  });
-
-  it('generateOwnedPathsModule still emits both well-known roots with no custom label', () => {
-    const source = generateOwnedPathsModule(SAFEWORD_SCHEMA);
-    expect(source).toContain("'.project/'");
-    expect(source).toContain("'.safeword-project/'");
-  });
-});
-
-describe('filterSafewordFiles (auto-upgrade staging behavior)', () => {
-  // These cases exercise the exact contract the hook depends on: given the
-  // outputs of `git diff --name-only` and `git ls-files --others`, return
-  // only the safeword-managed subset.
-  const prefixes = ['.safeword/', '.claude/', 'package.json', 'AGENTS.md'];
-
-  it('passes through changed files inside dir prefixes', () => {
-    const staged = referenceFilterSafewordFiles(
-      ['.safeword/hooks/x.ts', '.claude/skills/y.md'],
-      [],
-      prefixes,
-    );
-    expect(staged).toEqual(['.safeword/hooks/x.ts', '.claude/skills/y.md']);
-  });
-
-  it('passes through untracked files matching the safeword set', () => {
-    const staged = referenceFilterSafewordFiles(
-      [],
-      ['.safeword/new-hook.ts', 'AGENTS.md'],
-      prefixes,
-    );
-    expect(staged).toEqual(['.safeword/new-hook.ts', 'AGENTS.md']);
-  });
-
-  it('unions changed and untracked, preserving order', () => {
-    const staged = referenceFilterSafewordFiles(['.safeword/a.ts'], ['package.json'], prefixes);
-    expect(staged).toEqual(['.safeword/a.ts', 'package.json']);
-  });
-
-  it('filters out files outside the safeword set', () => {
-    const staged = referenceFilterSafewordFiles(
-      ['.safeword/a.ts', 'src/customer-code.ts'],
-      ['random/file.md'],
-      prefixes,
-    );
-    expect(staged).toEqual(['.safeword/a.ts']);
-  });
-
-  // The regression this defends against: the auto-upgrade hook must not stage
-  // customer files that happen to share a prefix with a safeword-managed file.
-  it('does not stage bare-file siblings (package.json.bak ≠ package.json)', () => {
-    const staged = referenceFilterSafewordFiles(
-      [],
-      ['package.json.bak', 'AGENTS.md.backup'],
-      prefixes,
-    );
-    expect(staged).toEqual([]);
-  });
-
-  it('returns empty when nothing matches (no commit will be created)', () => {
-    const staged = referenceFilterSafewordFiles(['src/foo.ts'], ['src/bar.ts'], prefixes);
-    expect(staged).toEqual([]);
-  });
-});
-
-describe('matchesSafewordPath (reference impl mirrored in generated module)', () => {
-  const prefixes = ['.safeword/', '.claude/', 'package.json', 'AGENTS.md'];
-
-  it('matches files inside a dir prefix', () => {
-    expect(matchesSafewordPath('.safeword/hooks/x.ts', prefixes)).toBe(true);
-    expect(matchesSafewordPath('.claude/skills/y.md', prefixes)).toBe(true);
-  });
-
-  it('matches bare files by exact equality', () => {
-    expect(matchesSafewordPath('package.json', prefixes)).toBe(true);
-    expect(matchesSafewordPath('AGENTS.md', prefixes)).toBe(true);
-  });
-
-  // The regression this defends against: bare-file prefixes must NOT match
-  // longer paths that share the prefix. Old hook code used startsWith for all
-  // entries, so e.g. `package.json.bak` falsely matched `package.json`.
-  it('does not falsely match bare-file siblings via prefix', () => {
-    expect(matchesSafewordPath('package.json.bak', prefixes)).toBe(false);
-    expect(matchesSafewordPath('AGENTS.md.backup', prefixes)).toBe(false);
-  });
-
-  it('rejects unrelated paths', () => {
-    expect(matchesSafewordPath('src/foo.ts', prefixes)).toBe(false);
-    expect(matchesSafewordPath('other.json', prefixes)).toBe(false);
   });
 });
 

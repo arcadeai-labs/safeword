@@ -10,11 +10,11 @@ import {
   realpathSync,
   renameSync,
   rmSync,
-  writeFileSync,
 } from 'node:fs';
 import nodePath from 'node:path';
 
-import { type CliResult, createResult } from '../cli-protocol/result.js';
+import { parseAgentSelection } from '../cli-protocol/agent-selection.js';
+import { type CliResult, createResult, type Finding } from '../cli-protocol/result.js';
 import { writeDurableFile } from '../codex-plugin/durable-write.js';
 import { writePortableCoreCatalogue } from '../host-contract/portable-core.js';
 import releases from '../lifecycle/host-releases.json' with { type: 'json' };
@@ -22,14 +22,12 @@ import type { LifecycleContext } from '../lifecycle/integrations.js';
 import { staleProfileRemoval } from '../lifecycle/profile-removal.js';
 import { projectSelects } from '../lifecycle/project-selection.js';
 import { openCodeV2PayloadDigest as payloadDigest } from '../opencode/v2-enrollment.js';
-import { generateOwnedPathsModule } from '../owned-paths.js';
-import {
-  ANTIGRAVITY_PROFILE_LAYOUT as layout,
-  PORTABLE_PLUGIN_LAYOUT,
-  SAFEWORD_SCHEMA,
-} from '../schema.js';
+import { projectInstallAgents } from '../packs/config.js';
+import { ANTIGRAVITY_PROFILE_LAYOUT as layout, PORTABLE_PLUGIN_LAYOUT } from '../schema.js';
+import { hasSafewordProjectMarker } from '../utils/configured-paths.js';
 import { getTemplatesDirectory } from '../utils/fs.js';
 import { acquireProfileLock, releaseProfileLock } from '../utils/profile-lock.js';
+import { compareVersions, isSafePackageVersion } from '../utils/version.js';
 import { VERSION } from '../version.js';
 import { portableHooks } from './bindings.js';
 
@@ -76,7 +74,7 @@ function needs(code: string, message: string, command?: string) {
   });
 }
 
-const repair = 'safeword install';
+const repair = 'safeword install --profile --agents=antigravity';
 
 function conflict(plugin: string, record: Registration | undefined): CliResult | undefined {
   if (!lstatSync(plugin, { throwIfNoEntry: false })) return undefined;
@@ -114,6 +112,18 @@ function profileIdentity(plugin: string, data: Registration | undefined) {
     : false;
 }
 
+const ANTIGRAVITY_PLUGIN_DESCRIPTION =
+  'AI coding agent workflows: BDD, auto-linting, quality reviews, debugging, and refactoring. Run safeword install in a project to enroll it.';
+const ANTIGRAVITY_PLUGIN_KEYWORDS = [
+  'safeword',
+  'bdd',
+  'tdd',
+  'linting',
+  'quality-review',
+  'debugging',
+  'refactoring',
+] as const;
+
 export function renderAntigravityAssets(directory: string) {
   writePortableCoreCatalogue(
     getTemplatesDirectory(),
@@ -124,11 +134,9 @@ export function renderAntigravityAssets(directory: string) {
       hooks: portableHooks(),
       nativeInternalResources: true,
       runtimeCommand: 'SAFEWORD_AGENT_RUNTIME=antigravity bun "$SAFEWORD_PLUGIN_RUNTIME"',
+      description: ANTIGRAVITY_PLUGIN_DESCRIPTION,
+      keywords: ANTIGRAVITY_PLUGIN_KEYWORDS,
     },
-  );
-  writeFileSync(
-    nodePath.join(directory, 'templates/hooks/lib/owned-paths.ts'),
-    generateOwnedPathsModule(SAFEWORD_SCHEMA),
   );
   const skills = readdirSync(nodePath.join(directory, 'skills'));
   for (const name of skills) {
@@ -171,8 +179,10 @@ function stageProfile(
     renderAntigravityAssets(next);
     const runtime = PORTABLE_PLUGIN_LAYOUT.runtime;
     mkdirSync(nodePath.dirname(nodePath.join(next, runtime)), { recursive: true });
+    const builtRuntime = nodePath.resolve(getTemplatesDirectory(), '..', 'dist', runtime);
+    const packagedRuntime = nodePath.resolve(getTemplatesDirectory(), '..', runtime);
     copyFileSync(
-      nodePath.resolve(getTemplatesDirectory(), '..', 'dist', runtime),
+      existsSync(builtRuntime) ? builtRuntime : packagedRuntime,
       nodePath.join(next, runtime),
     );
     const digest = payloadDigest(next);
@@ -237,6 +247,53 @@ export function observe(context: LifecycleContext) {
   return checkAntigravity(context.cwd, context.environment ?? process.env, 'cli', false);
 }
 
+export function enableAntigravityCommand(cwd: string): string {
+  if (!hasSafewordProjectMarker(cwd)) return 'safeword install --agents=antigravity';
+  try {
+    const parsed = parseAgentSelection(projectInstallAgents(cwd));
+    if (!parsed.ok) return 'safeword install --agents=antigravity';
+    const merged = [...new Set([...parsed.selection.agents, 'antigravity'])];
+    return `safeword install --agents=${merged.join(',')}`;
+  } catch {
+    return 'safeword install --agents=antigravity';
+  }
+}
+
+export function hasUnselectedAntigravityProject(cwd: string): boolean {
+  if (!hasSafewordProjectMarker(cwd)) return false;
+  try {
+    if (projectInstallAgents(cwd)?.trim().toLowerCase() === 'none') return false;
+    return !projectSelects(cwd, 'antigravity');
+  } catch {
+    return false;
+  }
+}
+
+/** Passive hint for `status`/`doctor` inside Antigravity when a project lacks enrollment. */
+export function observeAntigravityEnrollmentHint(
+  cwd: string,
+  environment: NodeJS.ProcessEnv,
+): Finding | undefined {
+  if (
+    environment.SAFEWORD_AGENT_RUNTIME !== 'antigravity' ||
+    !hasUnselectedAntigravityProject(cwd)
+  ) {
+    return undefined;
+  }
+  try {
+    const { record, plugin } = profile(environment);
+    if (!registration(record) || !existsSync(plugin)) return undefined;
+    const command = enableAntigravityCommand(cwd);
+    return {
+      code: 'ANTIGRAVITY_PROJECT_NOT_SELECTED',
+      severity: 'info',
+      message: `Antigravity profile plugin is installed globally, but this project does not include antigravity in .safeword/config.json installAgents — hooks are inactive here. Run ${command} to enable them.`,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 export function checkAntigravity(
   cwd: string,
   environment: NodeJS.ProcessEnv,
@@ -256,16 +313,47 @@ export function checkAntigravity(
     });
   const { record, plugin } = profile(environment);
   const data = registration(record);
-  if (!data || !projectSelects(cwd, 'antigravity') || !existsSync(plugin))
+  if (!data || !existsSync(plugin))
     return needs(
       'NOT_INSTALLED',
-      'Include antigravity in the project’s selected agents and rerun safeword install.',
+      'Install the Antigravity profile plugin with safeword install --profile --agents=antigravity, or include antigravity in this project and run safeword install.',
     );
+  if (!projectSelects(cwd, 'antigravity')) {
+    const command = enableAntigravityCommand(cwd);
+    return needs(
+      'PROJECT_NOT_SELECTED',
+      'Antigravity profile plugin is installed globally, but this project does not include antigravity in .safeword/config.json installAgents — hooks are inactive here.',
+      command,
+    );
+  }
   const blocked = conflict(plugin, data);
   if (blocked) return blocked;
   if (data.version !== VERSION || data.digest !== payloadDigest(plugin))
     return needs('PLUGIN_DRIFT', 'Repair the Antigravity plugin and restart the CLI.', repair);
   return inspectHost(environment, cwd, plugin, validate);
+}
+
+function extractAntigravityVersion(output: string): string | undefined {
+  const line = output.trim();
+  if (line.includes('\n') || line.includes('\r')) return undefined;
+  const withoutBanner = line.replace(/^(?:agy|antigravity) /iu, '');
+  const parenStart = withoutBanner.indexOf(' (');
+  const hasSingleTrailingParen =
+    parenStart !== -1 &&
+    withoutBanner.endsWith(')') &&
+    !withoutBanner.slice(parenStart + 2, -1).includes(')');
+  const token = hasSingleTrailingParen ? withoutBanner.slice(0, parenStart) : withoutBanner;
+  return token.startsWith('v') || token.startsWith('V') ? token.slice(1) : token;
+}
+
+function isSupportedAntigravityVersion(version: { status: number | null; stdout: string | null }) {
+  const observedVersion = extractAntigravityVersion(version.stdout ?? '');
+  return (
+    version.status === 0 &&
+    observedVersion !== undefined &&
+    isSafePackageVersion(observedVersion) &&
+    compareVersions(observedVersion, releases.antigravity.version) >= 0
+  );
 }
 
 function inspectHost(
@@ -276,9 +364,11 @@ function inspectHost(
 ) {
   const agy = (...args: string[]) =>
     spawnSync('agy', args, { cwd, env: environment, encoding: 'utf8', timeout: 10_000 });
-  const version = agy('--version');
-  if (version.status !== 0 || version.stdout.trim() !== releases.antigravity.version)
-    return needs('VERSION', `Use Antigravity CLI ${releases.antigravity.version} and retry.`);
+  if (!isSupportedAntigravityVersion(agy('--version')))
+    return needs(
+      'VERSION',
+      `Use Antigravity CLI ${releases.antigravity.version} or newer and retry.`,
+    );
   if (validate && agy('plugin', 'validate', plugin, '--strict', '--json').status !== 0)
     return needs(
       'VALIDATION_FAILED',

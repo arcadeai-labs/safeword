@@ -276,10 +276,10 @@ describe('Quality Gates', () => {
       expect(state.gate).toBeNull();
     });
 
-    it('1.4: PreToolUse blocks with commit reminder at LOC gate', () => {
+    it('1.4: PreToolUse blocks past the LOC limit with a commit reminder', () => {
       const head = getHead(projectDirectory);
       writeState(projectDirectory, {
-        locSinceCommit: 450,
+        locSinceCommit: 1250,
         lastCommitHash: head,
         activeTicket: null,
         lastKnownPhase: null,
@@ -292,7 +292,8 @@ describe('Quality Gates', () => {
       const output = JSON.parse(result.stdout);
       expect(output.hookSpecificOutput.permissionDecision).toBe('deny');
       const reason = output.hookSpecificOutput.permissionDecisionReason;
-      expect(reason).toContain('450 LOC');
+      expect(reason).toContain('1250 LOC');
+      expect(reason).toContain('1200');
       expect(reason).toContain('Commit');
       // ZCYD5P: every hard-block gate message points to /explain.
       expect(reason).toContain('Run `/explain` for a plain-English version');
@@ -319,10 +320,28 @@ describe('Quality Gates', () => {
       expect(result.stderr).toBe('');
     });
 
+    it.each([
+      [1199, ''],
+      [1200, 'deny'],
+    ])('1.7: PreToolUse at %i uncommitted lines answers "%s"', (locSinceCommit, decision) => {
+      writeState(projectDirectory, {
+        locSinceCommit,
+        lastCommitHash: getHead(projectDirectory),
+        activeTicket: null,
+        gate: 'loc',
+      });
+
+      const result = runPreToolQuality(projectDirectory, 'Edit');
+
+      expect(result.status).toBe(0);
+      const output = result.stdout === '' ? undefined : JSON.parse(result.stdout);
+      expect(output?.hookSpecificOutput.permissionDecision ?? '').toBe(decision);
+    });
+
     it('1.6: LOC gate clears on commit', () => {
       // State has a stale hash — doesn't match current HEAD
       writeState(projectDirectory, {
-        locSinceCommit: 500,
+        locSinceCommit: 1250,
         lastCommitHash: 'stale-hash',
         activeTicket: null,
         lastKnownPhase: null,
@@ -575,7 +594,7 @@ describe('Quality Gates', () => {
     it('2.6: .safeword-project/ edits bypass LOC gate too', () => {
       const head = getHead(projectDirectory);
       writeState(projectDirectory, {
-        locSinceCommit: 500,
+        locSinceCommit: 1250,
         lastCommitHash: head,
         activeTicket: null,
         lastKnownPhase: null,
@@ -712,11 +731,12 @@ describe('Quality Gates', () => {
 
       const state = readState(projectDirectory);
       const keys = Object.keys(state);
-      expect(keys).toHaveLength(6);
+      expect(keys).toHaveLength(7);
       expect(keys).toContain('locSinceCommit');
       expect(keys).toContain('lastCommitHash');
       expect(keys).toContain('activeTicket');
       expect(keys).toContain('gate');
+      expect(keys).toContain('editedSinceLastStop');
       expect(keys).toContain('recentFailures');
       expect(keys).toContain('incrementedPatterns');
       expect(state.lastCommitHash).toBe(getHead(projectDirectory));
@@ -731,7 +751,7 @@ describe('Quality Gates', () => {
     it('4.1: PreToolUse passes through non-edit tools', () => {
       const head = getHead(projectDirectory);
       writeState(projectDirectory, {
-        locSinceCommit: 500,
+        locSinceCommit: 1250,
         lastCommitHash: head,
         activeTicket: null,
         lastKnownPhase: null,
@@ -790,7 +810,7 @@ describe('Quality Gates', () => {
     it('2: a deny with no remedy emits no additionalContext', () => {
       const head = getHead(projectDirectory);
       writeState(projectDirectory, {
-        locSinceCommit: 450,
+        locSinceCommit: 1250,
         lastCommitHash: head,
         activeTicket: null,
         lastKnownPhase: null,
@@ -809,7 +829,7 @@ describe('Quality Gates', () => {
     it('3: LOC gate is the only hard gate remaining', () => {
       const head = getHead(projectDirectory);
       writeState(projectDirectory, {
-        locSinceCommit: 500,
+        locSinceCommit: 1250,
         lastCommitHash: head,
         activeTicket: '099',
         lastKnownPhase: 'implement',
@@ -1266,7 +1286,7 @@ describe('Quality Gates', () => {
       writeState(
         projectDirectory,
         {
-          locSinceCommit: 500,
+          locSinceCommit: 1250,
           lastCommitHash: head,
           activeTicket: null,
           lastKnownPhase: null,
@@ -1290,7 +1310,7 @@ describe('Quality Gates', () => {
       writeState(
         projectDirectory,
         {
-          locSinceCommit: 500,
+          locSinceCommit: 1250,
           lastCommitHash: head,
           activeTicket: '099',
           lastKnownPhase: 'implement',
@@ -2023,163 +2043,6 @@ describe('Quality Gates', () => {
   });
   // =========================================================================
   // Suite 10: Novel Research Reminder (Ticket #126)
-  // =========================================================================
-  describe('Novel Research Reminder', () => {
-    it('10.1: PostToolUse appends learnings file to pending array on first edit', () => {
-      const head = getHead(projectDirectory);
-      writeState(projectDirectory, {
-        locSinceCommit: 0,
-        lastCommitHash: head,
-        activeTicket: null,
-        gate: null,
-      });
-
-      const learningPath = nodePath.join(
-        projectDirectory,
-        '.safeword-project/learnings/test-learning.md',
-      );
-      writeTestFile(projectDirectory, '.safeword-project/learnings/test-learning.md', '# Learning');
-
-      const result = runPostToolQuality(projectDirectory, 'Write', learningPath);
-
-      expect(result.status).toBe(0);
-
-      const state = readState(projectDirectory);
-      expect(state.learningsNudgesPending).toEqual([learningPath]);
-      expect(state.learningsNudgesAcknowledged ?? []).toEqual([]);
-    });
-
-    it('10.2: PostToolUse does not arm pending for non-learnings files', () => {
-      const head = getHead(projectDirectory);
-      writeState(projectDirectory, {
-        locSinceCommit: 0,
-        lastCommitHash: head,
-        activeTicket: null,
-        gate: null,
-      });
-
-      writeTestFile(projectDirectory, 'src/foo.ts', 'export const x = 1;\n');
-      execSync('git add src/foo.ts', { cwd: projectDirectory, stdio: 'pipe' });
-
-      const result = runPostToolQuality(
-        projectDirectory,
-        'Edit',
-        nodePath.join(projectDirectory, 'src/foo.ts'),
-      );
-
-      expect(result.status).toBe(0);
-
-      const state = readState(projectDirectory);
-      expect(state.learningsNudgesPending ?? []).toEqual([]);
-    });
-
-    it('10.3: per-fingerprint dedup — re-editing the same file does not re-arm', () => {
-      const head = getHead(projectDirectory);
-      const learningPath = nodePath.join(
-        projectDirectory,
-        '.safeword-project/learnings/already-armed.md',
-      );
-      // State already has this file in pending — second edit should not re-arm.
-      writeState(projectDirectory, {
-        locSinceCommit: 0,
-        lastCommitHash: head,
-        activeTicket: null,
-        gate: null,
-        learningsNudgesPending: [learningPath],
-      });
-
-      writeTestFile(projectDirectory, '.safeword-project/learnings/already-armed.md', '# Update');
-      const result = runPostToolQuality(projectDirectory, 'Edit', learningPath);
-
-      expect(result.status).toBe(0);
-
-      const state = readState(projectDirectory);
-      // Still exactly one entry — not duplicated.
-      expect(state.learningsNudgesPending).toEqual([learningPath]);
-    });
-
-    it('10.3b: per-fingerprint dedup — editing an already-acknowledged file does not re-arm', () => {
-      const head = getHead(projectDirectory);
-      const learningPath = nodePath.join(
-        projectDirectory,
-        '.safeword-project/learnings/already-acked.md',
-      );
-      writeState(projectDirectory, {
-        locSinceCommit: 0,
-        lastCommitHash: head,
-        activeTicket: null,
-        gate: null,
-        learningsNudgesPending: [],
-        learningsNudgesAcknowledged: [learningPath],
-      });
-
-      writeTestFile(projectDirectory, '.safeword-project/learnings/already-acked.md', '# Update');
-      const result = runPostToolQuality(projectDirectory, 'Edit', learningPath);
-
-      expect(result.status).toBe(0);
-
-      const state = readState(projectDirectory);
-      expect(state.learningsNudgesPending ?? []).toEqual([]);
-      expect(state.learningsNudgesAcknowledged).toEqual([learningPath]);
-    });
-
-    it('10.4: prompt hook injects reminder naming the file and moves pending → acknowledged', () => {
-      writeTestFile(projectDirectory, '.safeword/.gitkeep', '');
-
-      const learningPath = '.safeword-project/learnings/probe.md';
-      writeState(projectDirectory, {
-        locSinceCommit: 0,
-        lastCommitHash: getHead(projectDirectory),
-        activeTicket: null,
-        gate: null,
-        learningsNudgesPending: [learningPath],
-      });
-
-      const PROMPT_QUESTIONS = nodePath.join(PACKAGE_ROOT, 'templates/hooks/prompt-questions.ts');
-
-      const result = spawnSync('bun', [PROMPT_QUESTIONS], {
-        input: JSON.stringify({ session_id: 'test-session' }),
-        cwd: projectDirectory,
-        env: { ...process.env, CLAUDE_PROJECT_DIR: projectDirectory },
-        encoding: 'utf8',
-        timeout: TIMEOUT_QUICK,
-      });
-
-      expect(result.status).toBe(0);
-      expect(result.stdout).toContain('Novel claim detected');
-      expect(result.stdout).toContain('probe.md');
-      expect(result.stdout).toContain('/quality-review');
-
-      const state = readState(projectDirectory);
-      expect(state.learningsNudgesPending).toEqual([]);
-      expect(state.learningsNudgesAcknowledged).toEqual([learningPath]);
-    });
-
-    it('10.5: prompt hook does not inject reminder when pending is empty', () => {
-      writeTestFile(projectDirectory, '.safeword/.gitkeep', '');
-
-      writeState(projectDirectory, {
-        locSinceCommit: 0,
-        lastCommitHash: getHead(projectDirectory),
-        activeTicket: null,
-        gate: null,
-      });
-
-      const PROMPT_QUESTIONS = nodePath.join(PACKAGE_ROOT, 'templates/hooks/prompt-questions.ts');
-
-      const result = spawnSync('bun', [PROMPT_QUESTIONS], {
-        input: JSON.stringify({ session_id: 'test-session' }),
-        cwd: projectDirectory,
-        env: { ...process.env, CLAUDE_PROJECT_DIR: projectDirectory },
-        encoding: 'utf8',
-        timeout: TIMEOUT_QUICK,
-      });
-
-      expect(result.status).toBe(0);
-      expect(result.stdout).not.toContain('Novel claim');
-    });
-  });
-
   // =========================================================================
   // Suite 11: Implement Phase Requires test-definitions.md (Ticket #128)
   // Features at implement phase must have test-definitions.md before editing app code.

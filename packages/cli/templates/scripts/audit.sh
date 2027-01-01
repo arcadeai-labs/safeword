@@ -377,7 +377,11 @@ EOF
     # stay comparable across audits. A changed-only input would miss a new clone
     # against an unchanged file, so keep this as explicit repository discovery.
     if [ "$AUDIT_SCOPE_MODE" = "repository" ]; then
-      bunx jscpd . --min-lines 10 --reporters console --ignore "**/node_modules/**,**/dist/**,**/build/**,**/coverage/**,**/.safeword/**,**/.project/**,**/.safeword-project/**" 2>&1 || report_tool_status "$?"
+      if [ -f .jscpd.json ]; then
+        bunx jscpd . 2>&1 || report_tool_status "$?"
+      else
+        bunx jscpd . --min-lines 10 --reporters console --ignore "**/node_modules/**,**/dist/**,**/build/**,**/coverage/**,**/.claude/**,**/.cursor/**,**/.safeword/**,**/.project/**,**/.safeword-project/**,**/*.stories.*,**/*.story.*" 2>&1 || report_tool_status "$?"
+      fi
     elif [ "$AUDIT_HAS_CODE_OR_MANIFEST_CHANGE" = true ]; then
       echo "Duplication: skipped in diff scope — run a repository audit for cross-file clone discovery"
     fi
@@ -437,29 +441,35 @@ EOF
       echo "Dependency freshness: skipped in diff scope — run a repository audit for upgrade discovery"
     fi
   fi
-  exit 0
-fi
 
-if [ "$1" = "learnings" ]; then
-  NS_ROOT="$(bun "$hooks/resolve-namespace-root.ts" "$PROJECT_DIR")" || exit $?
-
-  learning_is_in_audit_scope() {
-    [ "$AUDIT_SCOPE_MODE" = "repository" ] && return 0
-    learning_path="${1#"$PROJECT_DIR"/}"
-    audit_scope_path_changed "$learning_path"
-  }
-
-  if [ -d "$NS_ROOT/learnings" ]; then
-    for f in "$NS_ROOT"/learnings/*.md; do
-      [ -e "$f" ] || continue
-      [ "$(basename "$f")" = "INDEX.md" ] && continue
-      learning_is_in_audit_scope "$f" || continue
-      line3=$(sed -n '3p' "$f")
-      case "$line3" in
-        Covers:*) ;;
-        *) echo "[W006] Missing Covers: line on line 3 — $f" ;;
-      esac
-    done
+  # 5. Deterministic ARCHITECTURE.md / paths.architecture broken-link verification
+  ARCH_TARGET="$(bun "$hooks/resolve-namespace-root.ts" "$PROJECT_DIR" architecture ARCHITECTURE.md 2> /dev/null)"
+  [ -n "$ARCH_TARGET" ] && [ -e "$ARCH_TARGET" ] || ARCH_TARGET="$PROJECT_DIR/ARCHITECTURE.md"
+  if [ -e "$ARCH_TARGET" ]; then
+    ARCH_FILES=""
+    if [ -d "$ARCH_TARGET" ]; then
+      ARCH_FILES="$(find "$ARCH_TARGET" -maxdepth 1 -type f -name '*.md' ! -name 'README.md' -print 2> /dev/null)"
+    elif [ -f "$ARCH_TARGET" ]; then
+      ARCH_FILES="$ARCH_TARGET"
+    fi
+    while IFS= read -r arch_doc; do
+      [ -n "$arch_doc" ] && [ -f "$arch_doc" ] || continue
+      arch_dir="$(dirname "$arch_doc")"
+      arch_rel="${arch_doc#"$PROJECT_DIR"/}"
+      sed 's/<!--.*-->//g; /<!--/,/-->/d' "$arch_doc" \
+        | grep -oE '\]\([^)#[:space:]]+' \
+        | sed 's/^](//' \
+        | grep -vE '^(https?:|mailto:|file:)' \
+        | sort -u \
+        | while IFS= read -r link_target; do
+          [ -n "$link_target" ] || continue
+          if [ ! -e "$arch_dir/$link_target" ] && [ ! -e "$PROJECT_DIR/$link_target" ]; then
+            echo "Architecture broken path: $arch_rel -> $link_target"
+          fi
+        done
+    done << EOF
+$ARCH_FILES
+EOF
   fi
   exit 0
 fi

@@ -7,7 +7,6 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -120,32 +119,6 @@ function expectEffectsInclude(
 }
 
 describe('install plan completeness', () => {
-  it('previews fresh-install defaults for an existing config without a version marker', async () => {
-    const directory = temporaryDirectory();
-    const installed = await runCliWithoutInstall(
-      [
-        'install',
-        '--agents=none',
-        '--no-input',
-        '--no-modify',
-        '--json',
-        '--offline',
-        '--cwd',
-        directory,
-      ],
-      { cwd: directory },
-    );
-    expect(installed.exitCode, installed.stdout).toBe(0);
-    const config = readJson(directory, '.safeword/config.json') as Record<string, unknown>;
-    delete config.architectureDocEnforcement;
-    writeJson(directory, '.safeword/config.json', config);
-    rmSync(nodePath.join(directory, '.safeword/version'));
-
-    const { envelope } = await planProject(directory);
-
-    expectEffectsInclude(envelope, 'files', [{ kind: 'update', target: '.safeword/config.json' }]);
-  });
-
   it('previews package.json creation for a fresh project', async () => {
     const directory = temporaryDirectory();
 
@@ -317,95 +290,26 @@ fs.writeFileSync('package-lock.json', JSON.stringify({ lockfileVersion: 3 }) + '
     expect(second.envelope.data.plan.id).not.toBe(first.envelope.data.plan.id);
   });
 
-  it('previews namespace migration and version-marker repair options', async () => {
+  it('previews automatic version-marker repair during install', async () => {
     const directory = temporaryDirectory();
     configureProject(directory, ['typescript']);
     writeFileSync(nodePath.join(directory, '.safeword/version'), 'not-semver\n');
-    mkdirSync(nodePath.join(directory, '.safeword-project/tickets'), { recursive: true });
-    writeFileSync(nodePath.join(directory, '.safeword-project/tickets/legacy.md'), '# Legacy\n');
     writeJson(directory, '.safeword/config.json', {
       installedPacks: ['typescript'],
-      paths: { tickets: '.safeword-project/tickets' },
     });
 
-    const options = ['--migrate-namespace', '--repair-version-marker'] as const;
-    const { envelope: planEnvelope, stdout } = await planProject(directory, 'none', options);
-    expectEffectsInclude(planEnvelope, 'files', [
-      { kind: 'update', target: '.safeword/version' },
-      { kind: 'move', target: '.safeword-project → .project' },
-      { kind: 'delete', target: '.safeword-project/tickets/legacy.md' },
-      { kind: 'create', target: '.project/tickets/legacy.md' },
-      { kind: 'update', target: '.safeword/config.json' },
-    ]);
-    expect(stdout).toContain('--migrate-namespace');
-    expect(stdout).toContain('--repair-version-marker');
+    const { envelope: planEnvelope } = await planProject(directory, 'none');
+    expectEffectsInclude(planEnvelope, 'files', [{ kind: 'update', target: '.safeword/version' }]);
 
     const installed = await runCliWithoutInstall(
-      [
-        'install',
-        '--agents=none',
-        '--no-input',
-        '--no-modify',
-        ...options,
-        '--json',
-        '--cwd',
-        directory,
-      ],
+      ['install', '--agents=none', '--no-input', '--no-modify', '--json', '--cwd', directory],
       { cwd: directory },
     );
     expect(installed.exitCode).toBe(0);
     const installEnvelope = JSON.parse(installed.stdout) as LifecycleEnvelope;
     expect(installEnvelope.effects.files).toEqual(
-      expect.arrayContaining([
-        { kind: 'update', target: '.safeword/version' },
-        { kind: 'move', target: '.safeword-project → .project' },
-        { kind: 'delete', target: '.safeword-project/tickets/legacy.md' },
-        { kind: 'create', target: '.project/tickets/legacy.md' },
-      ]),
+      expect.arrayContaining([{ kind: 'update', target: '.safeword/version' }]),
     );
-    const planned = new Set((planEnvelope.data.plan.effects.files ?? []).map(effectIdentity));
-    expect(
-      (installEnvelope.effects.files ?? []).filter(effect => !planned.has(effectIdentity(effect))),
-    ).toEqual([]);
-  });
-
-  it('previews the automatic merge of split project namespaces', async () => {
-    const directory = temporaryDirectory();
-    configureProject(directory);
-    mkdirSync(nodePath.join(directory, '.safeword-project/tickets'), { recursive: true });
-    mkdirSync(nodePath.join(directory, '.project/tickets'), { recursive: true });
-    writeFileSync(nodePath.join(directory, '.safeword-project/tickets/legacy.md'), '# Legacy\n');
-    writeFileSync(nodePath.join(directory, '.project/tickets/legacy.md'), '# Current\n');
-
-    const { envelope: planEnvelope } = await planProject(directory);
-    expectEffectsInclude(planEnvelope, 'files', [
-      { kind: 'move', target: '.safeword-project → .project' },
-      { kind: 'delete', target: '.safeword-project/tickets/legacy.md' },
-    ]);
-    expect(planEnvelope.data.plan.effects.files).toContainEqual(
-      expect.objectContaining({
-        kind: 'create',
-        target: expect.stringMatching(
-          /^\.safeword\/namespace-migration-conflicts-v1\/[a-f0-9]{64}\/tickets\/legacy\.md$/u,
-        ),
-      }),
-    );
-
-    const installed = await runCliWithoutInstall(
-      [
-        'install',
-        '--agents=none',
-        '--no-input',
-        '--no-modify',
-        '--json',
-        '--offline',
-        '--cwd',
-        directory,
-      ],
-      { cwd: directory },
-    );
-    expect(installed.exitCode, installed.stdout).toBe(0);
-    const installEnvelope = JSON.parse(installed.stdout) as LifecycleEnvelope;
     const planned = new Set((planEnvelope.data.plan.effects.files ?? []).map(effectIdentity));
     expect(
       (installEnvelope.effects.files ?? []).filter(effect => !planned.has(effectIdentity(effect))),
@@ -744,9 +648,11 @@ fs.writeFileSync('package-lock.json', JSON.stringify({ lockfileVersion: 3 }) + '
       PATH: runtime.bin + nodePath.delimiter + (process.env.PATH ?? ''),
     };
     const { envelope: planEnvelope } = await planProject(directory, 'codex', [], environment);
+    expect(planEnvelope.data.plan.effects.files).not.toContainEqual(
+      expect.objectContaining({ target: '.codex/config.toml' }),
+    );
     expectEffectsInclude(planEnvelope, 'files', [
       { kind: 'update', target: '.safeword/config.json' },
-      { kind: 'create', target: '.codex/config.toml' },
       { kind: 'create', target: '.safeword/depcruise-config.cjs' },
       { kind: 'create', target: '.dependency-cruiser.cjs' },
       { kind: 'update', target: 'packages/app/package.json' },
@@ -829,9 +735,11 @@ esac
 
     const { envelope } = await planProject(directory, 'claude,codex,grok-build', [], environment);
 
+    expect(envelope.data.plan.effects.files).not.toContainEqual(
+      expect.objectContaining({ target: '.codex/config.toml' }),
+    );
     expectEffectsInclude(envelope, 'files', [
       { kind: 'update', target: '.safeword/config.json' },
-      { kind: 'create', target: '.codex/config.toml' },
       { kind: 'update', target: 'packages/app/package.json' },
     ]);
 
@@ -1057,7 +965,7 @@ fs.writeFileSync("package-lock.json", JSON.stringify(lock, null, 2) + "\\n");
   it('previews the ownership record for a typescript the package manager adds (KQMPR5)', async () => {
     const directory = temporaryDirectory();
     const configured = await runCliWithoutInstall(
-      ['install', '--agents=none', '--scope=project', '--no-input', '--json', '--cwd', directory],
+      ['install', '--agents=none', '--no-input', '--json', '--cwd', directory],
       { cwd: directory },
     );
     expect(configured.exitCode).toBe(0);
@@ -1105,7 +1013,7 @@ fs.writeFileSync("package.json", JSON.stringify(manifest, null, 2) + "\n");
     ]);
 
     const installed = await runCli(
-      ['install', '--agents=none', '--scope=project', '--no-input', '--json', '--cwd', directory],
+      ['install', '--agents=none', '--no-input', '--json', '--cwd', directory],
       {
         cwd: directory,
         env: {

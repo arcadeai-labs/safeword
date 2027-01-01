@@ -9,15 +9,7 @@
  */
 
 import { execSync, spawnSync } from 'node:child_process';
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  utimesSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -129,18 +121,10 @@ function readRecord(path: string): {
   };
 }
 
-function generatedArchitectureDocument(fingerprint: string): string {
-  return `---\ngenerator: safeword-architecture\nfingerprint: ${fingerprint}\n---\n\n# Architecture\n`;
-}
-
 function enableArchitectureAdvisory(directory: string): void {
   initGitRepo(directory);
   writeTestFile(directory, 'ARCHITECTURE.md', '# Architecture\n\nHuman narrative.\n');
-  writeTestFile(
-    directory,
-    '.project/architecture.generated.md',
-    generatedArchitectureDocument('base-fingerprint'),
-  );
+  writeTestFile(directory, 'src/existing/index.ts', 'export const base = 1;\n');
   execSync('git add . && git commit -qm base', { cwd: directory, stdio: 'pipe' });
   const baseBranch = execSync('git branch --show-current', {
     cwd: directory,
@@ -151,11 +135,7 @@ function enableArchitectureAdvisory(directory: string): void {
     cwd: directory,
     stdio: 'pipe',
   });
-  writeTestFile(
-    directory,
-    '.project/architecture.generated.md',
-    generatedArchitectureDocument('moved-fingerprint'),
-  );
+  writeTestFile(directory, 'src/added/index.ts', 'export const added = 1;\n');
 }
 
 function runHook(directory: string, input: unknown, env: Record<string, string | undefined> = {}) {
@@ -653,25 +633,6 @@ describe('codex/stop.ts retro adapter (CDX602)', () => {
             nodePath.join(ticketDirectory, 'test-definitions.md'),
             '## Rule\n- [x] passing case\n- [ ] remaining case\n',
           );
-        },
-      },
-      {
-        name: 'missing dependencies',
-        type: 'task',
-        setup: () => {
-          writeFileSync(nodePath.join(dir, 'package.json'), '{"packageManager":"bun@1.3.14"}\n');
-          writeFileSync(nodePath.join(dir, 'bun.lock'), '\n');
-        },
-      },
-      {
-        name: 'stale dependencies',
-        type: 'task',
-        setup: () => {
-          mkdirSync(nodePath.join(dir, 'node_modules'));
-          writeFileSync(nodePath.join(dir, 'package.json'), '{"packageManager":"bun@1.3.14"}\n');
-          writeFileSync(nodePath.join(dir, 'bun.lock'), '\n');
-          const past = new Date(Date.now() - 60_000);
-          utimesSync(nodePath.join(dir, 'node_modules'), past, past);
         },
       },
       {

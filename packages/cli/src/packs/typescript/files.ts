@@ -52,6 +52,29 @@ function addKnipIgnores(config: { ignore: string[] }, ctx: ProjectContext): void
   }
 }
 
+const KNIP_FRAMEWORK_IGNORED_DEPS: readonly [
+  (projectType: ProjectContext['projectType']) => boolean,
+  readonly string[],
+][] = [
+  [pt => pt.react, ['@eslint-react/eslint-plugin', 'eslint-plugin-react-hooks']],
+  [pt => pt.nextjs, ['@next/eslint-plugin-next']],
+  [pt => pt.astro, ['eslint-plugin-astro']],
+  [pt => pt.vitest, ['@vitest/eslint-plugin']],
+  [pt => pt.playwright, ['@playwright/test', 'eslint-plugin-playwright']],
+  [pt => pt.storybook, ['eslint-plugin-storybook']],
+  [pt => pt.turbo, ['eslint-plugin-turbo']],
+  [pt => pt.tanstackQuery, ['@tanstack/eslint-plugin-query']],
+  [
+    pt => pt.tailwind,
+    [
+      'tailwindcss',
+      '@tailwindcss/typography',
+      '@tailwindcss/forms',
+      'eslint-plugin-better-tailwindcss',
+    ],
+  ],
+];
+
 /**
  * Add framework-specific ignoreDependencies to Knip config.
  */
@@ -61,11 +84,10 @@ function addKnipIgnoreDependencies(
 ): void {
   const allDependencies = ctx.developmentDeps;
 
-  // Dependencies used via config files, not imports
-  if (ctx.projectType.tailwind) {
-    config.ignoreDependencies.push('tailwindcss', '@tailwindcss/typography', '@tailwindcss/forms');
+  // Dependencies used via config files (or loaded dynamically by safeword/eslint), not direct source imports
+  for (const [isEnabled, packages] of KNIP_FRAMEWORK_IGNORED_DEPS) {
+    if (isEnabled(ctx.projectType)) config.ignoreDependencies.push(...packages);
   }
-  if (ctx.projectType.playwright) config.ignoreDependencies.push('@playwright/test');
   if ('husky' in allDependencies) config.ignoreDependencies.push('husky');
   if ('lint-staged' in allDependencies) config.ignoreDependencies.push('lint-staged');
 
@@ -550,7 +572,7 @@ export const typescriptPackages = {
   base: [
     // Core tools (always needed for JS/TS — eslint/prettier also lint the BDD lane's .ts step files)
     ESLINT_PACKAGE,
-    // Safeword (bundles eslint-config-prettier + all ESLint plugins)
+    // Safeword (bundles eslint-config-prettier + core JS/TS ESLint plugins)
     'safeword',
     // Generated .safeword/eslint.config.mjs uses jiti to load eslint.config.ts.
     JITI_PACKAGE,
@@ -568,14 +590,20 @@ export const typescriptPackages = {
     typescriptToolchain: [TYPESCRIPT_PACKAGE],
     // Prettier (only for projects without existing formatter)
     standard: ['prettier'], // "standard" = !existingFormatter
-    // Prettier plugins (only for projects without existing formatter that need them)
-    astro: ['prettier-plugin-astro'],
-    tailwind: ['prettier-plugin-tailwindcss'],
+    // Framework-specific ESLint (and Prettier) plugins — installed only when the
+    // framework is detected so non-framework projects don't download them.
+    react: ['@eslint-react/eslint-plugin', 'eslint-plugin-react-hooks'],
+    nextjs: ['@next/eslint-plugin-next'],
+    astro: ['prettier-plugin-astro', 'eslint-plugin-astro'],
+    tailwind: ['prettier-plugin-tailwindcss', 'eslint-plugin-better-tailwindcss'],
+    tanstackQuery: ['@tanstack/eslint-plugin-query'],
+    vitest: ['@vitest/eslint-plugin'],
+    playwright: ['eslint-plugin-playwright'],
+    storybook: ['eslint-plugin-storybook'],
+    turbo: ['eslint-plugin-turbo'],
     shell: ['prettier-plugin-sh'],
     // Non-ESLint tools
     publishableLibrary: ['publint'],
-    // Legacy ESLint config compat (needed when extending .eslintrc.* configs)
-    legacyEslint: ['@eslint/eslintrc'],
     // Architecture + dead-code tools (used by /audit) — these scan JS APPLICATION
     // code/deps, so only for repos with real JS source, not a non-JS repo carrying
     // just the TS BDD lane (BE7C7B).

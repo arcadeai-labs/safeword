@@ -27,7 +27,7 @@ import {
 const PACKAGE_ROOT = nodePath.resolve(import.meta.dirname, '../..');
 const POST_TOOL_QUALITY = nodePath.join(PACKAGE_ROOT, 'templates/hooks/post-tool-quality.ts');
 const PRE_TOOL_QUALITY = nodePath.join(PACKAGE_ROOT, 'templates/hooks/pre-tool-quality.ts');
-const POST_TOOL_WORK_LOG = nodePath.join(PACKAGE_ROOT, 'templates/hooks/post-tool-work-log.ts');
+const POST_TOOL_WORK_LOG = POST_TOOL_QUALITY;
 
 const ROOT = 'knowledge';
 const SESSION = 'custom-root-session';
@@ -152,7 +152,7 @@ describe('ticket gates under a custom paths.projectRoot', () => {
       encoding: 'utf8',
     }).trim();
     const lockedState = {
-      locSinceCommit: 500,
+      locSinceCommit: 1250,
       lastCommitHash: head,
       gate: 'loc',
     };
@@ -213,18 +213,6 @@ describe('ticket gates under a custom paths.projectRoot', () => {
     expect(result.status).toBe(0);
     expect(readTestFile(projectDirectory, ticket)).toContain('Phase: intake → define-behavior');
   });
-
-  it('editing a learning under the configured root arms the novel-claim nudge', () => {
-    const learning = nodePath.join(projectDirectory, `${ROOT}/learnings/caching.md`);
-    writeTestFile(projectDirectory, `${ROOT}/learnings/caching.md`, '# Caching\n');
-
-    runHook(POST_TOOL_QUALITY, projectDirectory, 'Edit', learning);
-
-    const state = JSON.parse(
-      readTestFile(projectDirectory, `${ROOT}/quality-state-${SESSION}.json`),
-    );
-    expect(state.learningsNudgesPending).toEqual([learning]);
-  });
 });
 
 describe('configured-root edge cases', () => {
@@ -247,7 +235,7 @@ describe('configured-root edge cases', () => {
     writeTestFile(
       projectDirectory,
       `quality-state-${SESSION}.json`,
-      JSON.stringify({ locSinceCommit: 500, lastCommitHash: head, gate: 'loc' }),
+      JSON.stringify({ locSinceCommit: 1250, lastCommitHash: head, gate: 'loc' }),
     );
 
     const codeEdit = runHook(
@@ -435,29 +423,5 @@ describe('configured-root edge cases', () => {
 
     const state = JSON.parse(readTestFile(projectDirectory, `docs/quality-state-${SESSION}.json`));
     expect(state.locSinceCommit).toBe(0);
-  });
-
-  it('arms the learnings nudge for a relative edit made from inside the configured root', () => {
-    projectDirectory = createProject();
-    writeTestFile(projectDirectory, `${ROOT}/learnings/caching.md`, '# Caching\n');
-
-    spawnSync('bun', [POST_TOOL_QUALITY], {
-      input: JSON.stringify({
-        session_id: SESSION,
-        hook_event_name: 'PostToolUse',
-        tool_name: 'Edit',
-        cwd: nodePath.join(projectDirectory, ROOT),
-        tool_input: { file_path: 'learnings/caching.md' },
-      }),
-      cwd: projectDirectory,
-      env: { ...process.env, CLAUDE_PROJECT_DIR: projectDirectory },
-      encoding: 'utf8',
-      timeout: TIMEOUT_QUICK,
-    });
-
-    const state = JSON.parse(
-      readTestFile(projectDirectory, `${ROOT}/quality-state-${SESSION}.json`),
-    );
-    expect(state.learningsNudgesPending).toEqual(['learnings/caching.md']);
   });
 });

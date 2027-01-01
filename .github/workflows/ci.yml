@@ -345,22 +345,6 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Install pinned actionlint
-        run: |
-          mkdir -p /tmp/safeword-actionlint
-          curl --fail --location --silent --show-error \
-            --output /tmp/safeword-actionlint/actionlint.tar.gz \
-            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
-          echo '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  /tmp/safeword-actionlint/actionlint.tar.gz' \
-            | sha256sum --check
-          tar --extract --gzip --file /tmp/safeword-actionlint/actionlint.tar.gz \
-            --directory /tmp/safeword-actionlint actionlint
-
-      - name: Validate installed advisory PR review workflows
-        run: bun run --cwd packages/cli check:pr-review-workflows
-        env:
-          SAFEWORD_ACTIONLINT: /tmp/safeword-actionlint/actionlint
-
       - name: Lockfile sync check
         # --frozen-lockfile catches resolved-version drift, but lets
         # cosmetic constraint-mirror drift slip through (e.g. package.json
@@ -398,13 +382,6 @@ jobs:
 
       - name: Architecture check
         run: bun run deps
-
-      - name: Architecture doc freshness (FPV0E4)
-        # Hard backstop: fails the build if the generated architecture state doc
-        # (.project/architecture.generated.md) is stale — i.e. the commit-time
-        # auto-fix hook was bypassed or a doc was hand-committed out of band.
-        # Honors the per-project opt-out (architectureDocEnforcement: false).
-        run: bun packages/cli/src/cli.ts project architecture --check
 
       - name: Duplicate ticket-ID guard
         # ticket 158: two ticket folders with the same `id:` frontmatter is

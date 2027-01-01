@@ -6,8 +6,6 @@ import defaultConfig from './vitest.config.ts';
  * every test passed. They still run in the default `test` lane, which CI runs on every PR.
  */
 const FULL_LANE_ONLY = [
-  // 94 cases, each spawning the hook through bun against a fresh git repo: ~57 s on its own.
-  'tests/hooks/pre-tool-architecture-stage.test.ts',
   // Real Go and golangci-lint; CI also runs it in the dedicated Go job.
   'tests/hooks/lint-go-context.test.ts',
   // A bun helper process plus git fixture commits per case: ~18 s.

@@ -14,10 +14,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createTemporaryDirectory, removeTemporaryDirectory, writeTestFile } from '../helpers';
 import { publishSafeword } from '../helpers/local-npm-registry.js';
 
-const HEAL = nodePath.resolve(
-  import.meta.dirname,
-  '../../templates/hooks/session-architecture-heal.ts',
-);
+const LINT_HOOK = nodePath.resolve(import.meta.dirname, '../../templates/hooks/post-tool-lint.ts');
 
 const directories: string[] = [];
 afterEach(() => {
@@ -30,16 +27,15 @@ function scratch(): string {
   return directory;
 }
 
-/** Record which CLI ran: the CLI writes its own label to MARKER. */
 const recordAs = (label: string) =>
   `require('node:fs').writeFileSync(process.env.MARKER, ${JSON.stringify(label)});\n`;
 
-/** A project pinned to 1.2.3 whose node_modules carries `installedVersion`; returns which CLI ran. */
-function cliRunByHeal(installedVersion: string): string {
+function cliRunByActionHook(installedVersion: string): string {
   const project = scratch();
   const marker = nodePath.join(project, 'ran');
+  const featureFile = nodePath.join(project, 'features/demo.feature');
   writeTestFile(project, '.safeword/version', '1.2.3\n');
-  // A real install: the package declares its bin, and .bin/safeword runs it.
+  writeTestFile(project, 'features/demo.feature', 'Feature: Demo\n');
   writeTestFile(
     project,
     'node_modules/safeword/package.json',
@@ -59,8 +55,13 @@ function cliRunByHeal(installedVersion: string): string {
   const temporary = scratch();
 
   try {
-    const result = spawnSync('bun', [HEAL], {
+    const result = spawnSync('bun', [LINT_HOOK], {
       cwd: project,
+      input: JSON.stringify({
+        tool_name: 'Write',
+        cwd: project,
+        tool_input: { file_path: featureFile },
+      }),
       env: {
         ...process.env,
         CLAUDE_PROJECT_DIR: project,
@@ -69,13 +70,12 @@ function cliRunByHeal(installedVersion: string): string {
         MARKER: marker,
         BUN_CONFIG_REGISTRY: published.registry,
         BUN_INSTALL_CACHE_DIR: published.cache,
-        // bun x keeps installed packages under TMPDIR; keep this one isolated.
         TMPDIR: temporary,
       },
       encoding: 'utf8',
       timeout: 40_000,
     });
-    expect(result.status).toBe(0);
+    expect(result.status, result.stderr).toBe(0);
     return readFileSync(marker, 'utf8');
   } finally {
     published.stop();
@@ -87,6 +87,6 @@ describe('action hooks run the installed Safeword version', () => {
     ['1.2.3', 'installed 1.2.3'],
     ['9.0.0', 'published 1.2.3'],
   ])('with node_modules safeword %s the hook runs %s', (installedVersion, expected) => {
-    expect(cliRunByHeal(installedVersion)).toBe(expected);
+    expect(cliRunByActionHook(installedVersion)).toBe(expected);
   });
 });

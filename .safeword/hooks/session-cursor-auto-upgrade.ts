@@ -1,25 +1,21 @@
 #!/usr/bin/env bun
-// Safeword: Cursor silent auto-upgrade wrapper (sessionStart).
+// Safeword: Grok Build update notice wrapper (sessionStart).
 
 import process from 'node:process';
 
 import { runAutoUpgrade } from './lib/auto-upgrade.ts';
-import { acquireAutoUpgradeLock, releaseAutoUpgradeLock } from './lib/auto-upgrade-lock.ts';
-import { filterSafewordFiles } from './lib/owned-paths.ts';
 import { readHookInput, resolveProjectDir } from './lib/safeword-context.ts';
 
 export async function runCursorAutoUpgrade(): Promise<number> {
   const hookInput = await readHookInput();
   const projectDir = resolveProjectDir(hookInput);
-  const lockPath = acquireAutoUpgradeLock({ projectDir });
-  if (!lockPath) return 0;
-
   try {
-    await runAutoUpgrade({ projectDir, filterSafewordFiles });
+    const outcome = await runAutoUpgrade({ projectDir });
+    if (outcome.kind === 'notify') {
+      console.log(JSON.stringify({ additional_context: outcome.message }));
+    }
   } catch {
-    // Cursor has no reliable sessionStart notification channel.
-  } finally {
-    releaseAutoUpgradeLock({ lockPath });
+    // A failed update check must not block the session.
   }
   return 0;
 }

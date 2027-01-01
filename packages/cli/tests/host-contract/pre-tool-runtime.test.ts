@@ -86,20 +86,18 @@ it.each(['legacy', 'native'] as const)(
         scripts: { test: 'vitest' },
       }),
     );
-    writeFileSync(nodePath.join(project, 'bun.lock'), '# synthetic lock');
     const denied = JSON.parse(
-      invoke('pre-tool-dependency-readiness.ts', 'Bash', undefined, { command: 'bun run test' }),
+      invoke('pre-tool-quality.ts', 'Bash', undefined, { command: 'killall node' }),
     ).hookSpecificOutput;
     expect(denied).toMatchObject({ hookEventName: 'PreToolUse', permissionDecision: 'deny' });
-    expect(denied.permissionDecisionReason).toContain('bun ci');
-    expect(denied.additionalContext).toBe('Blocked command:\nbun run test');
-    expect(
-      invoke('pre-tool-dependency-readiness.ts', 'Bash', undefined, { command: 'echo synthetic' }),
-    ).toBe('');
-    // Ask is intentionally not relabeled as deny; no unconditional rejection guarantee.
+    expect(denied.permissionDecisionReason).toContain('cleanup-zombies.sh');
+    expect(invoke('pre-tool-quality.ts', 'Bash', undefined, { command: 'echo synthetic' })).toBe(
+      '',
+    );
+    // Ask is folded into pre-tool-quality.ts on Claude edit calls.
     const protectedFile = nodePath.join(project, 'eslint.config.ts');
     const approval = JSON.parse(
-      invoke('pre-tool-config-guard.ts', 'Edit|Write|MultiEdit|NotebookEdit', undefined, {
+      invoke('pre-tool-quality.ts', 'Edit|Write|MultiEdit|NotebookEdit', undefined, {
         file_path: protectedFile,
       }),
     ).hookSpecificOutput;
@@ -109,21 +107,14 @@ it.each(['legacy', 'native'] as const)(
       permissionDecisionReason: `⚠️ The agent wants to change a settings file that controls your safety checks (ESLint config). Approving this could weaken those checks.\n\nFile: ${protectedFile}\n\nPrefer fixing the code over loosening the settings. If this change is genuinely needed, the agent should explain why.`,
     });
     expect(
-      invoke('pre-tool-config-guard.ts', 'Edit|Write|MultiEdit|NotebookEdit', undefined, {
+      invoke('pre-tool-quality.ts', 'Edit|Write|MultiEdit|NotebookEdit', undefined, {
         file_path: nodePath.join(project, 'sample.ts'),
       }),
     ).toBe('');
-    // No repository is an honest quiet best-effort outcome, not successful staging/warning proof.
     expect(
-      invoke('pre-tool-architecture-stage.ts', 'Bash', 'Bash(git commit*)', {
-        command: 'git commit -m synthetic',
+      invoke('pre-tool-git-bare-fix.sh', 'Bash', 'Bash(git *)', {
+        command: 'git status',
       }),
     ).toBe('');
-    for (const operation of ['checkout', 'switch'])
-      expect(
-        invoke('pre-tool-stale-main.ts', 'Bash', `Bash(git ${operation}*)`, {
-          command: `git ${operation} main`,
-        }),
-      ).toBe('');
   },
 );

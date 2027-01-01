@@ -87,7 +87,7 @@ Then commit. Format:
 
 The `**Premortem:**` line disconfirms your _choice_, not just the alternatives you steelmanned — the option you stop scrutinizing the moment you pick it is the one that bites. Keep it to one sentence.
 
-Close with the `**Next:**` line — one imperative naming the file to edit, the command to run, or the question to ask (the stop hook reads it for the re-entry brief). A recommendation that doesn't say what to do now leaves the reader stranded.
+Close with the `**Next:**` line — one imperative naming the file to edit, the command to run, or the question to ask. A recommendation that doesn't say what to do now leaves the reader stranded.
 
 If two options tie on correctness and elegance, the smaller one wins.
 

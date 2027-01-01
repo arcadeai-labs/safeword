@@ -179,15 +179,7 @@ describe('NPM Package Structure', () => {
     const templatesPath = nodePath.join(testCliRoot, 'templates');
     expect(existsSync(templatesPath)).toBe(true);
 
-    const required = [
-      'SAFEWORD.md',
-      'guides',
-      'doc-templates',
-      'hooks',
-      'prompts',
-      'skills',
-      'commands',
-    ];
+    const required = ['SAFEWORD.md', 'guides', 'doc-templates', 'hooks', 'skills', 'commands'];
     for (const item of required) {
       expect(existsSync(nodePath.join(templatesPath, item))).toBe(true);
     }
@@ -201,11 +193,8 @@ describe('NPM Package Structure', () => {
     expect(files).toContain('session-safeword-context.ts');
     expect(files).toContain('session-codex-start.ts');
     expect(files).toContain('session-cursor-auto-upgrade.ts');
-    expect(files).toContain('session-version.ts');
-    expect(files).toContain('session-lint-check.ts');
 
     // Prompt hooks
-    expect(files).toContain('prompt-timestamp.ts');
     expect(files).toContain('prompt-questions.ts');
 
     // Stop hook
@@ -217,11 +206,10 @@ describe('NPM Package Structure', () => {
 
     // Pre-tool hooks
     expect(files).toContain('pre-tool-quality.ts');
-    expect(files).toContain('pre-tool-config-guard.ts');
 
     // Shared lib
     expect(files).toContain('lib');
-    expect(readdirSync(nodePath.join(hooksPath, 'lib'))).toContain('auto-upgrade-lock.ts');
+    expect(readdirSync(nodePath.join(hooksPath, 'lib'))).toContain('auto-upgrade.ts');
   });
 
   it('should have templates/guides with methodology files', () => {

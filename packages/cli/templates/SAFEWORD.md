@@ -64,7 +64,7 @@ Before proceeding, run the **specificity self-test**: can you describe the behav
 - **Riskiest assumption** — and the cheapest way to test it before building.
 - **Request shape** — is this the problem, or someone's guess at the fix?
 
-Scale depth by blast radius — reversible, local work proceeds; irreversible or high-blast work resolves the open unknowns first. You're ready when your remaining questions are about edge-cases and trade-offs, not basics. When a feature's recorded Reversibility says one-way (data model, public API, or migration), intake offers a deeper **cold-start executability check** at exit (`.safeword/guides/cold-start-check.md`) — a context-free agent attempts to plan the work from the captured spec alone, surfacing what it couldn't reconstruct; runnable on demand too.
+Scale depth by blast radius — reversible, local work proceeds; irreversible or high-blast work resolves the open unknowns first. You're ready when your remaining questions are about edge-cases and trade-offs, not basics.
 
 **Project principles.** Before choosing scope or design, read the configured
 principles file (`paths.principles`, default `<namespace-root>/principles.md`)
@@ -103,7 +103,7 @@ $SW ticket new <slug> # --type=patch|task|feature|epic, --title="...", --goal=".
 
 It creates `<namespace-root>/tickets/{ID}-{slug}/ticket.md` (e.g. `7K9M3P-login-bug/`; older `{ID}/` and `{numeric-id}-{slug}/` folders remain readable). **Edit** the scaffolded fields rather than blind-**Write**ing the unread file, and never scan `tickets/` to hand-mint an ID or folder yourself. Optional relation frontmatter keys (`blocked_on`, `blocked_on_override`, `depends_on`, `external_issue`, `external_prs`) link hard/soft ticket dependencies and external tracker issues or PRs; for non-trivial `task` tickets, record `Out of Scope`, `Done When`, and inline `Tests` above `## Work Log`.
 
-When the user pauses a feature for an unrelated ticketless patch in the same conversation, run the `safeword ticket pause <ticket-id> <session>` command from the ticket binding or edit gate before starting the detour. When the user returns to the feature, run its matching `safeword ticket resume <ticket-id> <session>` command first. Both commands act in the current checkout and preserve the ticket's phase and approvals. During intake, the guard checks direct project edits and writes. For shell tools it checks the opening simple command or pipeline when the arguments and paths are literal. Supported writes include output redirection (including append or clobber), plain two-operand copies and moves, tee outputs and a single sed in-place edit. Input redirection and file-descriptor duplication can accompany an output. Relative destinations use the host-reported working directory. Computed paths, script effects, heredoc bodies and later command lists fall outside this check.
+When the user leaves a feature for unrelated work in the same conversation, with or without its own ticket, run the `safeword ticket pause <ticket-id> <session>` command from the ticket binding or edit gate before starting the detour. When the user returns to the feature, run its matching `safeword ticket resume <ticket-id> <session>` command first. Both commands act in the current checkout and preserve the ticket's phase and approvals. During intake, the guard checks direct project edits and writes. For shell tools it checks the opening simple command or pipeline when the arguments and paths are literal. Supported writes include output redirection (including append or clobber), plain two-operand copies and moves, tee outputs and a single sed in-place edit. Input redirection and file-descriptor duplication can accompany an output. Relative destinations use the host-reported working directory. Computed paths, script effects, heredoc bodies and later command lists fall outside this check.
 
 Users can explicitly override the workflow with `/bdd`. Use TDD-only for a feature when the user explicitly requests that path.
 
@@ -148,7 +148,7 @@ Training data drifts. Memory of "how X worked" is not authority — the current 
 2. Read the docs for _that_ version. Use whichever source is wired up: Context7, the official docs site, the project README at the pinned ref, MDN, `node_modules/<pkg>/README.md`.
 3. If no source is reachable or the version is ambiguous, ask before guessing.
 
-**Adding a dependency** (a package not yet in the project) — there's no installed version to read, and the version you recall is stale by definition. Use the live `Current time:` line injected by `prompt-timestamp.ts` when the host provides one; otherwise use the current system date from the session. Then verify the current version for that date before pinning. Prefer the package manager's resolver command (`bun add <pkg>`, `npm install <pkg>`, `uv add`, `cargo add`, `go get <module>@latest`, etc.) or a registry command such as `npm view <pkg> version`, `pip index versions`, `go list -m -versions`, or crates.io. Pin what the registry reports today, never a number from memory.
+**Adding a dependency** (a package not yet in the project) — there's no installed version to read, and the version you recall is stale by definition. Use the current system date from the session (or `date -u +%Y-%m-%d` when unavailable), then verify the current version for that date before pinning. Prefer the package manager's resolver command (`bun add <pkg>`, `npm install <pkg>`, `uv add`, `cargo add`, `go get <module>@latest`, etc.) or a registry command such as `npm view <pkg> version`, `pip index versions`, `go list -m -versions`, or crates.io. Pin what the registry reports today, never a number from memory.
 
 **Design choices** (algorithm, architecture, security, performance, concurrency, accessibility, ML/stats) — call `/figure-it-out`. Its core rule: no recommendation without current evidence. It enumerates research domains, fetches live docs, and weighs options before committing.
 
@@ -160,23 +160,14 @@ Blog posts, tweets, marketing, and "I remember reading…" don't count for any t
 
 Read the matching guide when its trigger fires. For a feature ledger, go directly to **Test Definitions** in the planning guide. For proof scope, use **Planning and review** in the testing guide.
 
-| Trigger                                                             | Guide                                                 |
-| ------------------------------------------------------------------- | ----------------------------------------------------- |
-| Starting a feature/task OR writing specs/test-definitions           | `./.safeword/guides/planning-guide.md`                |
-| Choosing proof scope during planning, doing TDD, or a test failing  | `./.safeword/guides/testing-guide.md`                 |
-| Deciding when a check runs (smoke, live, or release)                | `./.safeword/guides/verification-lanes-guide.md`      |
-| Building or evaluating an AI/LLM feature                            | `./.safeword/guides/llm-evals-guide.md`               |
-| Changing a skill prompt and proving it improved                     | `./.safeword/guides/skill-eval-optimization-guide.md` |
-| Making a significant structural/shared-contract decision or ADR     | `./.safeword/guides/architecture-guide.md`            |
-| Understanding the generated `architecture.generated.md` doc         | `./.safeword/guides/architecture-guide.md`            |
-| Changing data contracts, ownership, lifecycle, or cross-system flow | `./.safeword/guides/data-architecture-guide.md`       |
-| Changing an interface or access rule                                | `./.safeword/guides/interface-contract-guide.md`      |
-| Planning live transition, material failure, or reversal             | `./.safeword/guides/release-recovery-guide.md`        |
-| Designing measurement for a Product promise or decision signal      | `./.safeword/guides/measurement-design-guide.md`      |
-| Writing learnings or agent config (CLAUDE.md, .cursor/rules)        | `./.safeword/guides/llm-writing-guide.md`             |
-| Updating CLAUDE.md, SAFEWORD.md, or any context file                | `./.safeword/guides/context-files-guide.md`           |
-| Hit the same bug repeatedly or discovered an undocumented gotcha    | `./.safeword/guides/learning-extraction.md`           |
-| Process hanging, port in use, or zombie process suspected           | `./.safeword/guides/zombie-process-cleanup.md`        |
+| Trigger                                                                | Guide                                           |
+| ---------------------------------------------------------------------- | ----------------------------------------------- |
+| Starting a feature/task OR writing specs/test-definitions              | `./.safeword/guides/planning-guide.md`          |
+| Choosing proof scope, test cadence/lanes, doing TDD, or a test failing | `./.safeword/guides/testing-guide.md`           |
+| Building or evaluating an AI/LLM feature                               | `./.safeword/guides/llm-evals-guide.md`         |
+| Making a significant structural/shared-contract decision or ADR        | `./.safeword/guides/architecture-guide.md`      |
+| Changing data contracts, ownership, lifecycle, or cross-system flow    | `./.safeword/guides/data-architecture-guide.md` |
+| Writing or updating CLAUDE.md, AGENTS.md, rules, or learnings          | `./.safeword/guides/context-files-guide.md`     |
 
 ---
 
@@ -184,13 +175,11 @@ Read the matching guide when its trigger fires. For a feature ledger, go directl
 
 **TodoWrite.** Use for 3+ step or non-trivial work, or when the user provides multiple requests. Set it up before diving in; keep one task `in_progress` at a time; mark completed as you finish each.
 
-**Commit frequently.** After each GREEN phase, before and after refactors, when switching tasks. The LOC gate fires near 400 lines — commit to reset it.
+**Commit frequently.** After each GREEN phase, before and after refactors, when switching tasks. From about 400 uncommitted lines you get commit reminders, and edits are blocked at 1,200. Commit at a working point to reset the count.
 
 **Reviewer-as-customer pull requests.** Keep speculative work on a branch. Open a pull request only when the user asks, and as a Draft only for concrete CI, AI review, or a narrow human sanity check. Before writing a PR body, responding to review, or promoting a PR to Ready, run `/pr-readiness`: its seven current-head gates and reviewer-oriented description contract are the single source of truth. Missing evidence keeps the PR Draft. Mark a pull request Ready for review only when the user explicitly asks for that exact change; a request to push, publish, or open a pull request does not authorize Ready.
 
-**Worktree entry (all hosts).** At session start and after moving roots or creating a worktree, run `pwd && git rev-parse --show-toplevel && git branch --show-current && git rev-parse --short HEAD` before evidence gathering or edits. Do not guess a package directory or probe a speculative path. Work from the reported repository root; use `<namespace-root>/architecture.generated.md` to find monorepo packages when present, otherwise inspect the root once. If the path, repo root, branch, or commit is wrong, stop and fix the workspace before touching files.
-
-**Learnings.** Project-specific lessons live in `<namespace-root>/learnings/`. Before non-trivial work, scan `INDEX.md` or grep for your topic. When you solve something non-obvious, add `<slug>.md` with a `Covers:` line; `safeword project sync-learnings` regenerates the index.
+**Worktree entry (all hosts).** At session start and after moving roots or creating a worktree, run `pwd && git rev-parse --show-toplevel && git branch --show-current && git rev-parse --short HEAD` before evidence gathering or edits. Do not guess a package directory or probe a speculative path. Work from the reported repository root; inspect `ARCHITECTURE.md` or the root workspace manifests once to find monorepo packages. If the path, repo root, branch, or commit is wrong, stop and fix the workspace before touching files.
 
 ---
 
@@ -202,7 +191,7 @@ Safeword runs hooks each turn to track your phase and TDD step. A feature ticket
 - **Phase review** — leaving a phase needs an independent review stamp, unless `reviewGate` in `.safeword/config.json` excludes that exit. A feature can go back to an earlier phase without one.
 - **Planning gates** — a new-flow feature can't enter `plan-execution` without a current reviewed Implementation Plan, or enter `implement` without a current reviewed Execution Plan. It can't reach `verify`/`done` until the Implementation Plan is reconciled to `implemented`.
 - **Ledger** — each RED/GREEN/REFACTOR checkbox needs a commit SHA or `skip: <reason>`; a REFACTOR commit can't touch tests.
-- **LOC gate** — commit every ~400 lines of project code (blast-radius control).
+- **LOC gate** — commit reminders from ~400 uncommitted lines of project code, edits blocked at 1,200 (blast-radius control).
 - **Done gate** — dependencies installed, tests re-run green (or an earlier pass reused when no code has changed), a valid `verify.md` (with PR scope); for features, every scenario checked off, no `@wip` left in the feature file, and `/verify` + `/audit` run this session.
 
 The prompt hook injects your current phase each turn as a reminder.
@@ -216,8 +205,6 @@ When a gate blocks, the user can run `/explain` for a plain-English version of t
 Lead with the answer. Explain plainly what happened and why it matters. Give enough context for someone returning to the conversation. Explain unfamiliar terms only when they affect the decision. Keep short answers short.
 
 When there’s a useful next step, recommend one and say who will do it. If the user must decide, explain the tradeoff and ask one concrete question. If you can proceed, keep going. When the work is complete, say so and stop.
-
-When pausing work that someone will resume, put the next action on its own line starting with `Next:` so it can be saved for later. Make it understandable on its own.
 
 ### References and layout
 

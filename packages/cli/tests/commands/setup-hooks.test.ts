@@ -188,37 +188,6 @@ describe('Test Suite 3: Setup - Hooks and Skills', () => {
     });
   });
 
-  describe('Test 3.4b: Includes dependency readiness hooks', () => {
-    it('should install dependency readiness hooks for sessions and Bash commands', async () => {
-      createTypeScriptPackageJson(temporaryDirectory);
-      initGitRepo(temporaryDirectory);
-
-      await runCliWithoutInstall(['install', '--agents', 'claude'], { cwd: temporaryDirectory });
-
-      const settings = JSON.parse(readTestFile(temporaryDirectory, '.claude/settings.json'));
-
-      const sessionHookEntry = settings.hooks.SessionStart.find((entry: HookEntry) =>
-        hasHookCommand(entry, 'session-dependency-readiness'),
-      );
-      const preToolHookEntry = settings.hooks.PreToolUse.find(
-        (entry: HookEntry) =>
-          entry.matcher === 'Bash' && hasHookCommand(entry, 'pre-tool-dependency-readiness'),
-      );
-
-      expect(sessionHookEntry).toBeDefined();
-      expect(preToolHookEntry).toBeDefined();
-      expect(
-        fileExists(temporaryDirectory, '.safeword/hooks/session-dependency-readiness.ts'),
-      ).toBe(true);
-      expect(
-        fileExists(temporaryDirectory, '.safeword/hooks/pre-tool-dependency-readiness.ts'),
-      ).toBe(true);
-      expect(fileExists(temporaryDirectory, '.safeword/hooks/lib/dependency-readiness.ts')).toBe(
-        true,
-      );
-    });
-  });
-
   describe('Test 3.6: Includes UserPromptSubmit hook for timestamp injection', () => {
     it('should include timestamp injection hook', async () => {
       createTypeScriptPackageJson(temporaryDirectory);
@@ -228,19 +197,12 @@ describe('Test Suite 3: Setup - Hooks and Skills', () => {
 
       const settings = JSON.parse(readTestFile(temporaryDirectory, '.claude/settings.json'));
 
-      // Find hook entry that references timestamp injection (new nested format)
-      const timestampHookEntry = settings.hooks.UserPromptSubmit.find((entry: HookEntry) =>
-        hasHookCommand(entry, 'prompt-timestamp'),
+      const questionsHookEntry = settings.hooks.UserPromptSubmit.find((entry: HookEntry) =>
+        hasHookCommand(entry, 'prompt-questions'),
       );
 
-      expect(timestampHookEntry).toBeDefined();
-
-      // Hook script should exist
-      expect(fileExists(temporaryDirectory, '.safeword/hooks/prompt-timestamp.ts')).toBe(true);
-
-      // Script should contain timestamp output
-      const scriptContent = readTestFile(temporaryDirectory, '.safeword/hooks/prompt-timestamp.ts');
-      expect(scriptContent).toContain('Date');
+      expect(questionsHookEntry).toBeDefined();
+      expect(fileExists(temporaryDirectory, '.safeword/hooks/prompt-questions.ts')).toBe(true);
     });
   });
 
@@ -291,7 +253,7 @@ describe('Test Suite 3: Setup - Hooks and Skills', () => {
   });
 
   describe('Test 3.8: Sets up MCP servers', () => {
-    it('should create .mcp.json with context7, playwright and openalex', async () => {
+    it('should create .mcp.json with context7 by default (gating playwright on detection)', async () => {
       createTypeScriptPackageJson(temporaryDirectory);
       initGitRepo(temporaryDirectory);
 
@@ -302,11 +264,8 @@ describe('Test Suite 3: Setup - Hooks and Skills', () => {
       const mcpConfig = JSON.parse(readTestFile(temporaryDirectory, '.mcp.json'));
       expect(mcpConfig.mcpServers).toBeDefined();
       expect(mcpConfig.mcpServers.context7).toBeDefined();
-      expect(mcpConfig.mcpServers.playwright).toBeDefined();
-      expect(mcpConfig.mcpServers.openalex).toEqual({
-        type: 'http',
-        url: 'https://mcp.openalex.org/mcp',
-      });
+      expect(mcpConfig.mcpServers.playwright).toBeUndefined();
+      expect(mcpConfig.mcpServers.openalex).toBeUndefined();
     });
   });
 
@@ -336,9 +295,10 @@ describe('Test Suite 3: Setup - Hooks and Skills', () => {
         expect(mcpConfig.mcpServers['my-custom-server']).toBeDefined();
         expect(mcpConfig.mcpServers['my-custom-server'].command).toBe('my-server');
 
-        // Safeword servers should be added
+        // Safeword default server should be added; conditional/retired servers stay omitted
         expect(mcpConfig.mcpServers.context7).toBeDefined();
-        expect(mcpConfig.mcpServers.playwright).toBeDefined();
+        expect(mcpConfig.mcpServers.playwright).toBeUndefined();
+        expect(mcpConfig.mcpServers.openalex).toBeUndefined();
       },
       TIMEOUT_SETUP,
     );
@@ -372,8 +332,10 @@ describe('Test Suite 3: Setup - Hooks and Skills', () => {
       expect(mcpConfig.mcpServers.context7.url).toBe('https://mcp.context7.com/mcp');
     });
 
-    it('should configure playwright with correct bunx command', async () => {
-      createTypeScriptPackageJson(temporaryDirectory);
+    it('should configure playwright with correct bunx command when project uses Playwright', async () => {
+      createTypeScriptPackageJson(temporaryDirectory, {
+        devDependencies: { '@playwright/test': '^1.50.0' },
+      });
       initGitRepo(temporaryDirectory);
 
       await runCliWithoutInstall(['install', '--agents', 'claude'], { cwd: temporaryDirectory });
