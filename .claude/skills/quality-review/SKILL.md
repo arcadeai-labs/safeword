@@ -228,11 +228,11 @@ On the third error with the same root cause across passes, fix the shared mechan
 
 Each pass:
 
-1. **Collect first.** Run `review status <review-id>` or `review status --json`. Follow newer findings. If independent approval covers the whole change, keep the patch and go to Triage. Compare HEAD with the reviewed commit. Routine progress, checklist results and phase updates can preserve approval. Changed decisions or proof requirements need review.
+1. **Collect first.** Run `review status <review-id>` or `review status --json`. Follow newer findings. If independent approval covers the requested work, keep the reviewed inputs and go to Triage. Compare HEAD with the reviewed commit. Routine progress can preserve approval. Changed decisions or proof requirements need review. Implementation approval does not cover the verification report.
 
-   **For a new feature review**, finish docs, run all examples, lint and typecheck the branch. Fix failures. If applicable, run `ticket delivery-checklist <ticket-id> --json` on the commit to review. Resolve stale plans. Commit available results when authorized.
+   **New feature implementation review.** Finish docs, run all examples, lint and typecheck the branch. Fix failures. If applicable, run `ticket delivery-checklist <ticket-id> --json` on the commit to review. Resolve stale plans. Commit available results when authorized.
 
-   From the audit merge base, save `git diff --no-ext-diff --binary <base> HEAD --` as `.safeword/state/reviews/<ticket-id>.diff`. Pass the saved diff after `--` as the review target. Files supplied with `--context` alone get no approval. Include unchanged setup as context, including discovery config and World for new Cucumber steps. Keep the diff through closure. Check setup warnings locally before requesting another review.
+   For that implementation review only, save `git diff --no-ext-diff --binary <base> HEAD --` from the audit merge base as `.safeword/state/reviews/<ticket-id>.diff`. Pass the saved diff after `--` as the review target. Files supplied with `--context` alone get no approval. Include unchanged setup as context, including discovery config and World for new Cucumber steps. Keep the diff through closure. Check setup warnings locally before requesting another review.
 
    **Run the shared independent-review coordinator if still needed.** After gathering any
    current-source evidence needed by §1–3, keep each work-product under review
@@ -242,9 +242,13 @@ Each pass:
    source, test, contract, or plan. Prefer stable evidence that will not change while the reviewer works.
    Pass each evidence file with `--context`; context is not additional work
    under review. Do not dump the repository or add merely related files.
-   For a BDD ticket, pass the owning `ticket.md` with `--context`, and include
-   its `spec.md` as context when reviewing other work. Omit paths already passed
-   as targets. For current-contract BDD tickets, the runner adds the configured
+   For the BDD verification exit, target only `verify.md`. Support its claims with
+   the available spec, code, tests and relevant setup. Include a changing ticket or
+   checklist only when it supplies necessary evidence, such as a legacy ticket's
+   scope. Closing edits can otherwise invalidate a review of an unchanged report.
+   For other BDD reviews, pass the owning `ticket.md` with `--context` and include
+   its `spec.md` when available. Omit paths already passed as targets.
+   For current-contract BDD tickets, the runner adds the configured
    principles, personas, and surfaces automatically. For legacy tickets,
    explicitly pass the available project-knowledge paths as context.
    Resolve a review-capable Safeword CLI before running `review-knowledge` or

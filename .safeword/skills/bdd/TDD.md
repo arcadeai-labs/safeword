@@ -399,11 +399,9 @@ All scenarios complete → reconcile `impl-plan.md` against what actually shippe
 1. **Walk the Decisions table** — for each row ask "did we actually do this, or did we change our mind?" Update changed rows: new choice, new rationale, the abandoned choice moves into Alternatives considered.
 2. **Walk Design alignment** — for applicable project principles and architecture claims, ask "did the implementation honor each stated consequence, and does its proof pass?" Move anything that deviated into **Known deviations** with the reason.
 3. **Refresh Assessment triggers** — add triggers the implementation surfaced (e.g., "works at current scale, degrades past 10x").
-4. **Flip the status line** to `**Status:** implemented`. In the same ticket edit that sets `phase: verify`, note changed decisions and deviations in the work log. Claude Code already timestamps the transition.
+4. **Mark the plan implemented.** Set `**Status:** implemented` and preserve the original starting point. Append a note at the end of the ticket work log only for a changed decision or deviation.
 
 _Worked example:_ the plan said "Decisions: parse with the shared markdown utility"; during implementation a local scan proved smaller, so the choice changed mid-implementation — the row now reads choice "local content-or-skip scan", with the shared utility recorded under Alternatives considered and the reason it lost. That update (not a rewrite of history — the alternatives column preserves it) is what reconciliation produces.
-
-When the plan still matches, change only its status. Keep the original starting point intact.
 
 Compare with the reviewed commit before verification. Reuse approval for status, valid new phase anchors, appended progress and checklist evidence. If code, tests, documentation, decisions or proof requirements changed, finish the corrections and regression checks together, then review the corrected change before verification.
 

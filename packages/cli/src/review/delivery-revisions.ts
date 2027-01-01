@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import paths from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 import {
   auditBase,
@@ -11,6 +12,15 @@ import {
   specArtifactProvenance,
 } from '../../templates/hooks/lib/feature-provenance.js';
 import { readTicketFrontmatter } from '../../templates/hooks/lib/hierarchy.js';
+import {
+  latestAudit,
+  SKILL_INVOCATIONS_LOG,
+} from '../../templates/hooks/lib/skill-invocation-log.js';
+import {
+  type DeliveryChecklistItem,
+  parseDeliveryChecklist,
+} from '../execution-plan/delivery-checklist.js';
+import { currentDeliveryProofSubject } from '../execution-plan/delivery-proof.js';
 import { normalizedExecutionPlanDigest } from '../execution-plan/review-identity.js';
 import {
   committedText,
@@ -18,8 +28,9 @@ import {
   gitText,
   ticketProgress,
 } from '../execution-plan/ticket-progress.js';
-import { resolveTicketsDirectory } from '../utils/configured-paths.js';
+import { resolveNamespaceRoot, resolveTicketsDirectory } from '../utils/configured-paths.js';
 import { parseTicketMetadata } from '../utils/ticket-metadata.js';
+import { type DeliveryProofEvent, indexDeliveryProofs } from './approval-ledger.js';
 
 export interface DeliveryRevision {
   paths: readonly string[];
@@ -96,12 +107,108 @@ function allowsTicketProgress(current: string, folder: string, targets: Readonly
   return metadata.type === 'feature' && targets.size === 1 && targets.has(`${folder}/verify.md`);
 }
 
-// Only the ticket may advance. The report and every other input must still match.
+function closedReport(
+  root: string,
+  context: ReadonlySet<string>,
+  targets: ReadonlySet<string>,
+): { folder: string; plan: string; ticket: string } | undefined {
+  const [report] = targets;
+  if (targets.size !== 1 || !report || !isTicketFile(root, report, 'verify.md')) return;
+  const folder = paths.posix.dirname(report);
+  const plan = `${folder}/execution-plan.md`;
+  if (!context.has(plan) || gitText(root, ['status', '--porcelain'])) return;
+  const ticket = committedText(root, 'HEAD', `${folder}/ticket.md`);
+  if (!ticket) return;
+  const { metadata } = parseTicketMetadata(ticket);
+  if (metadata.type !== 'feature' || metadata.status !== 'done' || typeof metadata.id !== 'string')
+    return;
+  return { folder, plan, ticket: metadata.id };
+}
+
+// A report can cite the checklist it was audited against. Reuse only that version of
+// this one context file. The review fingerprint still binds the report and all other inputs.
+function auditedChecklist(
+  root: string,
+  context: ReadonlySet<string>,
+  targets: ReadonlySet<string>,
+): ReadonlyMap<string, string> | undefined {
+  const report = closedReport(root, context, targets);
+  if (!report) return;
+  const { folder, plan, ticket } = report;
+  const ledger = paths.join(resolveNamespaceRoot(root), SKILL_INVOCATIONS_LOG);
+  const log = readFileSync(ledger, 'utf8');
+  const audit = latestAudit(log.split(/\r?\n/u), ticket)?.scope;
+  if (audit?.verdict !== 'pass' || !/^(?:[\da-f]{40}|[\da-f]{64})$/u.test(audit.head)) return;
+  gitText(root, ['merge-base', '--is-ancestor', audit.head, 'HEAD']);
+  const originals = new Map<string, string>();
+  if (closurePreimages({ root, folder, head: 'HEAD' }, audit.head, originals)) return;
+  const original = originals.get(plan);
+  if (!original) return;
+  const executionPlanPath = paths.resolve(root, plan);
+  const revisions = refreshedRevisions(
+    original,
+    readFileSync(executionPlanPath, 'utf8'),
+    ticket,
+    log,
+  );
+  if (!revisions) return;
+  const fresh = [...revisions].every(producingRevision => {
+    const subject = currentDeliveryProofSubject({
+      projectRoot: root,
+      executionPlanPath,
+      reviewLedgerPath: ledger,
+      producingRevision,
+    });
+    return subject.ok && subject.current;
+  });
+  return fresh ? new Map([[plan, original]]) : undefined;
+}
+
+// closurePreimages already compared the plan outside progress cells. Its broader
+// implementation rule allows open → complete. A reviewed report needs complete → complete.
+function refreshedRevisions(
+  original: string,
+  current: string,
+  ticket: string,
+  log: string,
+): Set<string> | undefined {
+  const before = parseDeliveryChecklist(original);
+  const after = parseDeliveryChecklist(current);
+  if (!before.ok || !after.ok || before.items.length !== after.items.length) return;
+  const proofs = indexDeliveryProofs(log);
+  function proof(item: DeliveryChecklistItem | undefined): DeliveryProofEvent | undefined {
+    if (item?.disposition !== 'complete' || item.evidenceClass !== 'current_revision_real_boundary')
+      return;
+    const event = proofs.get(item.evidence.slice('receipt:'.length));
+    return event?.ticket === ticket &&
+      event.itemId === item.id &&
+      event.proofId === item.requiredProof &&
+      event.qualification === 'real_boundary' &&
+      event.producingRevision === item.revision
+      ? event
+      : undefined;
+  }
+  const revisions = new Set<string>();
+  for (const [index, row] of after.items.entries()) {
+    const prior = before.items[index];
+    if (isDeepStrictEqual(prior, row)) continue;
+    const oldProof = proof(prior);
+    const newProof = proof(row);
+    if (!newProof || oldProof?.definitionDigest !== newProof.definitionDigest) return;
+    revisions.add(newProof.producingRevision);
+  }
+  return revisions.size > 0 ? revisions : undefined;
+}
+
+// Only one context file can advance. Never substitute the report itself.
 export function* closedTicketContext(
   root: string,
   context: ReadonlySet<string>,
   targets: ReadonlySet<string>,
 ) {
+  const checklist = auditedChecklist(root, context, targets);
+  if (checklist) yield checklist;
+
   const ticketsIn = (files: ReadonlySet<string>) =>
     [...files].filter(path => isTicketFile(root, path, 'ticket.md'));
   const background = ticketsIn(context);

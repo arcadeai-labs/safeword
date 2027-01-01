@@ -13,6 +13,7 @@ import nodePath from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { appendDesignDecision, readDeliveryProof } from '../../src/review/approval-ledger.js';
+import { hashArtifact } from '../../templates/hooks/lib/review-ledger.js';
 import {
   admitThroughInstalledCli,
   executionPlan,
@@ -347,6 +348,90 @@ describe('Delivery Checklist installed command boundary', () => {
     expect(missing.data.gap).toMatch(/deliver testing/iu);
     expect(await status()).toEqual(complete);
     expect(git(root, 'status', '--porcelain')).toBe('');
+  });
+
+  it('keeps report approval across a committed refresh of the same successful checks', async () => {
+    const { root, planPath, invoke } = await fixture(planWithApplicableItems(4));
+    const folder = nodePath.dirname(planPath);
+    const ticket = nodePath.join(folder, 'ticket.md');
+    const report = nodePath.join(folder, 'verify.md');
+    const ledger = nodePath.join(root, '.project/skill-invocations.log');
+    const commit = (message: string) => {
+      git(root, 'add', '.');
+      git(root, 'commit', '-qm', message);
+      return git(root, 'rev-parse', 'HEAD');
+    };
+    const refresh = async () => {
+      const proof = await invoke('ticket', 'record-delivery-proof', 'ABC123', 'item-4', 'proof');
+      expect(proof.exitCode, JSON.stringify(proof.output)).toBe(0);
+    };
+
+    appendFileSync(nodePath.join(root, '.gitignore'), '.project/skill-invocations.log*\n');
+    git(root, 'rm', '--cached', '.project/skill-invocations.log');
+    writeFileSync(
+      ticket,
+      '---\nid: ABC123\ntype: feature\nphase: verify\nstatus: in_progress\n---\n',
+    );
+    const base = commit('prepare verification');
+    const open = readFileSync(planPath, 'utf8');
+    await refresh();
+    const head = commit('record passing proof');
+    const reviewed = readFileSync(planPath, 'utf8');
+    const text = '**Delivery Checklist:** ✅ Complete';
+    writeFileSync(report, `${text}\n`);
+    const scope = {
+      ticket: 'ABC123',
+      base,
+      head,
+      report: hashArtifact(text),
+      lines: 1,
+      verdict: 'pass',
+    };
+    appendFileSync(
+      ledger,
+      `${new Date().toISOString()} test audit-passed ${JSON.stringify(scope)}\n`,
+    );
+    const approval = await invoke(
+      'review',
+      'run',
+      'quality-review',
+      nodePath.relative(root, report),
+      '--context',
+      nodePath.relative(root, planPath),
+      nodePath.relative(root, nodePath.join(folder, 'spec.md')),
+    );
+    expect(approval.output.data.status).toBe('approved');
+    const status = async () => {
+      const { output } = await invoke('review', 'status', approval.output.data.review_id);
+      return output.data.status;
+    };
+    writeFileSync(ticket, '---\nid: ABC123\ntype: feature\nphase: done\nstatus: done\n---\n');
+    commit('close the reviewed ticket');
+    const priorLedger = readFileSync(ledger);
+    await refresh();
+    const refreshed = readFileSync(planPath, 'utf8');
+    expect(refreshed).not.toBe(reviewed);
+    expect(await status()).toBe('stale');
+    commit('record the new proof for the closed ticket');
+    expect(await status()).toBe('approved');
+
+    const currentLedger = readFileSync(ledger);
+    writeFileSync(ledger, priorLedger);
+    expect(await status()).toBe('stale');
+    writeFileSync(ledger, currentLedger);
+    appendFileSync(report, 'A different claim.\n');
+    commit('change the report after approval');
+    expect(await status()).toBe('stale');
+    writeFileSync(report, `${text}\n`);
+    writeFileSync(
+      planPath,
+      refreshed.replace('Deliver testing.', 'Test an additional requirement.'),
+    );
+    commit('change the testing obligation');
+    expect(await status()).toBe('stale');
+    writeFileSync(planPath, open);
+    commit('reopen testing');
+    expect(await status()).toBe('stale');
   });
 
   it('requires recorded contributor proof for closure and accepts the proof-only commit', async () => {
