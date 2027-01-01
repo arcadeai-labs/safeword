@@ -71,12 +71,12 @@ function runTypecheck(cwd: string): Check {
       entry.runner !== 'tsc' || !affected.projects.has(nodePath.join(entry.cwd, 'tsconfig.json')),
   );
   const result = runPlan(cwd, 'typecheck', entries);
-  const { checked, failures } = checkAffectedProjects(cwd, affected);
+  const { checked, failures, declarations } = checkAffectedProjects(cwd, affected);
   const exitCode = result.exitCode || (failures.length > 0 ? 1 : 0);
   if (exitCode === 0) {
     if (verificationTree(cwd) !== tree)
       throw new Error('Files changed during typechecking. Run verification again.');
-    recordTypecheck(scope, tree);
+    recordTypecheck(scope, { cwd, tree, declarations });
   }
   return {
     name: 'typecheck',

@@ -25,6 +25,7 @@
     "features/**/*",
     "scripts/**/*.ts",
     "*.config.ts",
+    "templates/hooks/codex/stop.ts",
     "templates/hooks/post-tool-quality.ts",
     "templates/hooks/stop-quality.ts"
   ],

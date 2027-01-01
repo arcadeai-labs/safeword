@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
@@ -86,9 +87,35 @@ export function typecheckScope(cwd: string, tree?: string): TypecheckScope | und
   return files.length ? { files, record } : undefined;
 }
 
+// Generated declarations can change outside Git. Only re-read the local
+// declarations the compiler actually used, never the full dependency tree.
+export type DeclarationProof = [file: string, digest: string];
+
+function declarationsMatch(cwd: string, declarations: DeclarationProof[]): boolean {
+  for (const [file, digest] of declarations) {
+    const path = nodePath.resolve(cwd, file);
+    if (nodePath.relative(cwd, path) !== file || file.startsWith('..') || !isTypeScriptFile(file)) {
+      throw new Error('Invalid declaration path in typecheck evidence.');
+    }
+    // The compiler removes the UTF-8 byte order mark when reading source text.
+    const source = readFileSync(path, 'utf8').replace(/^\uFEFF/u, '');
+    if (createHash('sha256').update(source).digest('hex') !== digest) return false;
+  }
+  return true;
+}
+
 // Worktree-local proof for closure. Verification itself always runs afresh.
-export function recordTypecheck(scope: TypecheckScope, tree?: string): void {
-  atomicWriteFile(scope.record, JSON.stringify({ tree, files: scope.files }));
+export function recordTypecheck(
+  scope: TypecheckScope,
+  pass?: { cwd: string; tree: string; declarations: DeclarationProof[] },
+): void {
+  if (pass && !declarationsMatch(pass.cwd, pass.declarations)) {
+    throw new Error('TypeScript declarations changed during verification. Run verification again.');
+  }
+  atomicWriteFile(
+    scope.record,
+    JSON.stringify({ files: scope.files, tree: pass?.tree, declarations: pass?.declarations }),
+  );
 }
 
 export function typecheckEvidenceError(cwd: string, tree?: string): string | undefined {
@@ -99,6 +126,7 @@ export function typecheckEvidenceError(cwd: string, tree?: string): string | und
       const proof = JSON.parse(readFileSync(scope.record, 'utf8')) as {
         tree?: string;
         files?: string[];
+        declarations?: DeclarationProof[];
       };
       const current = tree ?? verificationTree(cwd);
       const checked = new Set(proof.files);
@@ -107,11 +135,16 @@ export function typecheckEvidenceError(cwd: string, tree?: string): string | und
         current &&
         Array.isArray(proof.files) &&
         scope.files.every(file => checked.has(file)) &&
+        Array.isArray(proof.declarations) &&
+        declarationsMatch(cwd, proof.declarations) &&
         matchesVerificationTree(cwd, proof.tree, current)
       )
         return undefined;
     }
-  } catch {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return 'TypeScript verification inputs are missing. Run safeword project verify again.';
+    }
     return 'Cannot read TypeScript typecheck evidence. Run safeword project verify again.';
   }
   return 'Missing a passing typecheck for the current TypeScript changes. Run safeword project verify and update verify.md.';

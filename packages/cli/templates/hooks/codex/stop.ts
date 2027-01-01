@@ -60,6 +60,8 @@ import {
 
 installCrashCapture('codex-stop', undefined, 'codex');
 
+declare const Bun: { stdin: { json(): Promise<CodexStopInput> } };
+
 interface CodexStopInput extends RetroTriggerInput {
   scenario_request_presented?: boolean;
   cwd?: string;
@@ -276,7 +278,7 @@ function runRetroExtraction(projectDirectory: string, input: CodexStopInput): vo
 async function main(): Promise<string> {
   let input: CodexStopInput;
   try {
-    input = (await Bun.stdin.json()) as CodexStopInput;
+    input = await Bun.stdin.json();
   } catch {
     return SILENT; // malformed stdin / no stdin -> fail open with valid JSON
   }

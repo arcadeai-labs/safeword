@@ -4,7 +4,10 @@ import nodePath from 'node:path';
 
 import { parse } from 'jsonc-parser';
 
-import { isTypeScriptConfig } from '../../templates/hooks/lib/typecheck-evidence.js';
+import {
+  type DeclarationProof,
+  isTypeScriptConfig,
+} from '../../templates/hooks/lib/typecheck-evidence.js';
 import {
   findTscBin,
   findTsconfigUp,
@@ -49,19 +52,35 @@ const host = ts.createSolutionBuilderHost({
   deleteFile() {}
 });
 const pending = new Set(process.argv[2] ? JSON.parse(require('node:fs').readFileSync(0, 'utf8')).map(key) : []);
-if (process.argv[2]) host.afterProgramEmitAndDiagnostics = program => {
+const declarations = [];
+host.afterProgramEmitAndDiagnostics = program => {
   if (program.getCompilerOptions().noCheck) {
     console.error('TypeScript checking is disabled by noCheck.');
     process.exitCode = 1;
     return;
   }
-  for (const file of program.getSourceFiles()) pending.delete(key(path.resolve(file.fileName)));
+  if (!process.argv[2]) return;
+  for (const file of program.getSourceFiles()) {
+    const name = key(path.resolve(file.fileName));
+    pending.delete(name);
+    if (!file.isDeclarationFile || outputs.has(name)) continue;
+    const relative = path.relative(process.cwd(), name);
+    if (!relative.startsWith('..') && !path.isAbsolute(relative) && !relative.split(path.sep).includes('node_modules')) {
+      const digest = require('node:crypto').createHash('sha256').update(file.text).digest('hex');
+      declarations.push([relative, digest]);
+    }
+  }
 };
-const status = ts.createSolutionBuilder(host, [process.argv[2] || 'tsconfig.json'], { force: true }).build();
+const root = process.argv[2] || 'tsconfig.json';
+const solution = ts.readConfigFile(root, ts.sys.readFile).config?.references?.length;
+const options = solution ? { force: true } : { force: true, noEmit: true };
+const status = ts.createSolutionBuilder(host, [root], options).build();
 if (status) process.exitCode = status;
 else if (!process.exitCode && pending.size) {
   console.error('Typecheck did not cover ' + path.relative(process.cwd(), pending.values().next().value) + '. Include it in the owning tsconfig.');
   process.exitCode = 1;
+} else if (process.argv[2] && !process.exitCode) {
+  console.log(JSON.stringify(declarations));
 }
 `
   .trim()
@@ -76,19 +95,21 @@ const PLAIN_CHECKS = new Set([
   'tsc --noEmit --pretty false',
 ]);
 
-function checkMode(cwd: string, hasScript: boolean): 'memory' | 'direct' | undefined {
-  const config = nodePath.join(cwd, 'tsconfig.json');
-  if (!existsSync(config)) return undefined;
-  const parsed = parse(readFileSync(config, 'utf8'), [], { allowTrailingComma: true }) as {
-    references?: unknown;
-    compilerOptions?: { incremental?: boolean; composite?: boolean };
-  } | null;
-  const references = parsed?.references;
-  if (Array.isArray(references) && references.length > 0) return 'memory';
-  if (hasScript) return undefined;
-
-  const options = parsed?.compilerOptions ?? {};
-  return options.incremental || options.composite ? 'memory' : 'direct';
+function configLinks(config: string) {
+  const parsed = parse(readFileSync(config, 'utf8'), [], { allowTrailingComma: true }) ?? {};
+  const directory = nodePath.dirname(config);
+  const references: string[] = [];
+  const entries = Array.isArray(parsed.references) ? parsed.references : [];
+  for (const ref of entries) {
+    if (typeof ref?.path !== 'string') continue;
+    const path = nodePath.resolve(directory, ref.path);
+    references.push(path.endsWith('.json') ? path : nodePath.join(path, 'tsconfig.json'));
+  }
+  const bases = [parsed.extends]
+    .flat()
+    .filter((base): base is string => typeof base === 'string' && base.startsWith('.'))
+    .map(base => nodePath.resolve(directory, base.endsWith('.json') ? base : `${base}.json`));
+  return { references, bases };
 }
 
 export function localTypecheck(
@@ -99,8 +120,13 @@ export function localTypecheck(
   if (script !== undefined && !PLAIN_CHECKS.has(script.trim().replaceAll(/\s+/gu, ' '))) {
     return undefined;
   }
-  const mode = checkMode(cwd, script !== undefined);
-  if (!mode) return undefined;
+  const config = nodePath.join(cwd, 'tsconfig.json');
+  if (
+    !existsSync(config) ||
+    (script !== undefined && configLinks(config).references.length === 0)
+  ) {
+    return undefined;
+  }
 
   const compiler = [cwd, workspace]
     .map(directory => nodePath.join(directory, 'node_modules/.bin/tsc'))
@@ -111,13 +137,29 @@ export function localTypecheck(
   return {
     language: 'javascript',
     cwd,
-    command:
-      mode === 'memory'
-        ? `node --input-type=commonjs -e "${CHECK_IN_MEMORY}" "${bin}"`
-        : `"${bin}" --noEmit --project tsconfig.json`,
+    command: `node --input-type=commonjs -e "${CHECK_IN_MEMORY}" "${bin}"`,
     runner: 'tsc',
     available: compiler !== undefined,
   };
+}
+
+// Reach the library through its callers even when the solution only names
+// the top-level apps. Let the compiler diagnose missing and circular links.
+function solutionConfigs(root: string): Set<string> {
+  const configs = new Set<string>();
+  const pending = [root];
+  const directory = nodePath.dirname(root);
+  while (pending.length > 0) {
+    const config = pending.pop();
+    if (!config || configs.has(config)) continue;
+    configs.add(config);
+    if (!existsSync(config)) continue;
+    const { references, bases } = configLinks(config);
+    for (const path of [...references, ...bases]) {
+      if (path.startsWith(directory + nodePath.sep)) pending.push(path);
+    }
+  }
+  return configs;
 }
 
 // A successful package script can have checked a different workspace. Use
@@ -125,14 +167,19 @@ export function localTypecheck(
 export function affectedTypechecks(cwd: string, files: string[]) {
   const projects = new Map<string, string[]>();
   const uncovered: string[] = [];
+  const root = nodePath.join(cwd, 'tsconfig.json');
+  const linked = solutionConfigs(root);
   for (const file of files) {
     const absolute = nodePath.resolve(cwd, file);
-    const config =
+    let config =
       isTypeScriptConfig(file) && existsSync(absolute) ? absolute : findTsconfigUp(cwd, file);
     if (!config) {
       uncovered.push(file);
       continue;
     }
+    // A solution checks both the edited library and its downstream callers.
+    // Shared compiler options belong to the project that extends them.
+    if (linked.has(config)) config = root;
     const inputs = projects.get(config) ?? [];
     // A deleted source is absent by design. Its surviving consumers must still compile.
     if (isTypeScriptFile(file) && existsSync(absolute)) inputs.push(absolute);
@@ -144,7 +191,7 @@ export function affectedTypechecks(cwd: string, files: string[]) {
 export function checkAffectedProjects(
   cwd: string,
   { projects, uncovered }: ReturnType<typeof affectedTypechecks>,
-): { checked: string[]; failures: string[] } {
+): { checked: string[]; failures: string[]; declarations: DeclarationProof[] } {
   const failures: string[] = [];
   if (uncovered.length > 0)
     failures.push(`No tsconfig covers ${uncovered.join(', ')}. Check the project configuration.`);
@@ -152,6 +199,7 @@ export function checkAffectedProjects(
   // can fail before the compiler reaches the caller affected by this edit.
   const deadline = Date.now() + TYPECHECK_BUDGET_MS;
   const checked: string[] = [];
+  const declarations: DeclarationProof[] = [];
   for (const [config, inputs] of projects) {
     const label = toRepoRelativePath(cwd, config);
     const compiler = findTscBin(cwd, config);
@@ -180,7 +228,12 @@ export function checkAffectedProjects(
       failures.push(`Typecheck failed for ${label}. ${detail}`);
       continue;
     }
+    // The compiler may print tracing before the final line of evidence.
+    const localDeclarations: DeclarationProof[] = JSON.parse(
+      result.stdout.trimEnd().split('\n').at(-1) ?? '',
+    );
+    declarations.push(...localDeclarations);
     checked.push(`Typechecked ${label}`);
   }
-  return { checked, failures };
+  return { checked, failures, declarations };
 }
