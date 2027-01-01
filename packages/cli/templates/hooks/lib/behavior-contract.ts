@@ -170,7 +170,13 @@ export const SHARED_BEHAVIOR_BINDINGS: SharedBehaviorBinding[] = [
         'reject_action',
         sharedStop,
       ],
-      ['review.stop-option', 'review-ledger', 'isStopQualityReviewEnabled', 'observe', editorStop],
+      [
+        'typecheck.implement-advice',
+        'typecheck-gate',
+        'evaluateImplementStopTypecheck',
+        'observe',
+        sharedStop,
+      ],
       [
         'architecture.done-advice',
         'architecture-document-nudge',

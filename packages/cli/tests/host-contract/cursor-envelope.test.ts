@@ -35,7 +35,7 @@ it('accounts both exact Cursor Stop compositions without closing the facet/lane 
     expect(row.owner).toBe('packages/cli/templates/hooks/cursor/stop.ts');
     expect(row.facet_behaviors).toEqual([
       'completion.session-evidence',
-      'review.stop-option',
+      'typecheck.implement-advice',
       'architecture.done-advice',
       'retrospective.filing-decision',
       'retrospective.availability',
@@ -53,7 +53,7 @@ it('accounts both exact Cursor Stop compositions without closing the facet/lane 
       ),
     ).toBe(false);
   }
-  expect(report.data.handler_facets).toHaveLength(18);
+  expect(report.data.handler_facets).toHaveLength(19);
   expect(
     report.findings.filter((finding: { severity: string }) => finding.severity === 'error'),
   ).toEqual([]);

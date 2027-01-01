@@ -282,7 +282,6 @@ inside each agent's plugin.
 | ------------------------------------ | ----------------------------------------------------------------- | ------------------------------- |
 | **llm-writing-guide.md**             | Writing docs that LLMs follow (MECE, examples, context placement) | Writing skills, commands, hooks |
 | **skill-eval-optimization-guide.md** | Evidence-based evaluation of a skill prompt change                | Changing a skill's prompt       |
-| **zombie-process-cleanup.md**        | Port-based cleanup, multi-project isolation                       | Managing dev servers            |
 | **retro.md**                         | Session retrospective and upstream sanitized issue filing         | `/retro` or session wind-down   |
 
 ---
@@ -304,7 +303,6 @@ inside each agent's plugin.
 | **execution-plan-template.md**                              | Concrete proof and build order, reviewed before TDD                       | bdd skill, planning-guide.md |
 | **ticket-template.md**                                      | Context anchor for complex/multi-step work                                | `safeword ticket new`        |
 | **work-log-template.md**                                    | Scratch pad and working memory during execution                           | planning-guide.md            |
-| **tripwire-template.md**                                    | Upstream-workaround tripwire (header + pinned-version test)               | testing-guide.md             |
 | **principles / personas / glossary / surfaces-template.md** | Project knowledge, scaffolded once into `<namespace-root>/`               | `safeword install`           |
 
 ---

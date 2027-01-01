@@ -2,9 +2,8 @@
  * Structured ticket relations (ticket AKZJXC).
  *
  * One canonical directed edge — `depends_on` — stored as an inline-array scalar
- * the hand-rolled frontmatter parser can hold. The inverse (`blocks`) is always
- * derived across the corpus; cycles and dangling refs surface as warnings, never
- * errors (mirrors safeword's tolerant ID resolution).
+ * the hand-rolled frontmatter parser can hold. Cycles and dangling refs surface
+ * as warnings, never errors (mirrors safeword's tolerant ID resolution).
  */
 
 /** A ticket reduced to its id and its outgoing `depends_on` edges. */
@@ -26,24 +25,6 @@ export function parseTicketIdList(raw?: string): string[] {
     .split(',')
     .map(id => id.trim())
     .filter(id => id.length > 0);
-}
-
-/**
- * Invert the `depends_on` graph into `id → ids that depend on it` (the derived
- * `blocks` edges). Only ids that block something appear as keys; each value
- * preserves corpus order.
- * @param nodes every ticket's id + depends_on edges
- */
-export function deriveBlocks(nodes: TicketNode[]): Map<string, string[]> {
-  const blocks = new Map<string, string[]>();
-  for (const node of nodes) {
-    for (const target of node.dependsOn) {
-      const blockers = blocks.get(target) ?? [];
-      blockers.push(node.id);
-      blocks.set(target, blockers);
-    }
-  }
-  return blocks;
 }
 
 /**

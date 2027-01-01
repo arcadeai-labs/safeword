@@ -1,6 +1,6 @@
 /**
- * Handlers for the `codex` command family: status, bootstrap, the shared
- * install/migrate/recover mutation, and legacy global-guidance cleanup.
+ * Handlers for the `codex` command family: status and the shared
+ * install/migrate/recover mutation.
  *
  * A sibling module, matching ticket-handlers.ts and
  * retro-handlers.ts: the routing table stays in public-handlers.ts while each
@@ -8,14 +8,8 @@
  * imports so the dispatch layer remains cheap to load.
  */
 
-import { readFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
-import type {
-  LegacyGlobalGuidanceCleanupResult,
-  LegacyGlobalGuidanceDiagnostic,
-  LegacyGlobalGuidanceObservation,
-} from '../codex-plugin/legacy-global-guidance.js';
 import { CODEX_REVIEW_THEN_RESTART_ACTION } from '../codex-plugin/migration.js';
 import {
   codexMarketplaceReplacementOperation,
@@ -35,137 +29,11 @@ import {
   malformedPlanIdentity,
   toWirePlan,
 } from './plan.js';
-import { shellQuote } from './replay-command.js';
 import { type CliResult, createResult } from './result.js';
 
 export async function codexStatusHandler(invocation: CommandInvocation): Promise<CliResult> {
   const { observeCodexMigration } = await import('../codex-plugin/operations.js');
   return observeCodexMigration(invocation.cwd);
-}
-
-function cleanGuidanceUnavailable(
-  diagnostic: LegacyGlobalGuidanceDiagnostic,
-  observation: LegacyGlobalGuidanceObservation,
-): CliResult {
-  return createResult({
-    state: diagnostic.finding === undefined ? 'healthy' : 'action_required',
-    findings: diagnostic.finding === undefined ? [] : [diagnostic.finding],
-    data: { command: 'codex clean-guidance', global_guidance: observation },
-  });
-}
-
-function cleanGuidanceConfirmation(
-  diagnostic: LegacyGlobalGuidanceDiagnostic,
-  observation: LegacyGlobalGuidanceObservation,
-  plan: CliPlan,
-): CliResult {
-  return createResult({
-    state: 'action_required',
-    findings: [
-      ...(diagnostic.finding === undefined ? [] : [diagnostic.finding]),
-      {
-        code: 'CODEX_GUIDANCE_CLEANUP_CONFIRMATION_REQUIRED',
-        message:
-          'Review and confirm deactivation of the exact legacy profile guidance; unrelated content is preserved and the move creates a recoverable backup.',
-        severity: 'warning',
-      },
-    ],
-    nextActions: [
-      {
-        command: `safeword codex clean-guidance --yes --plan ${plan.id}`,
-        mutates: true,
-        requiresHuman: true,
-      },
-    ],
-    data: {
-      command: 'codex clean-guidance',
-      global_guidance: observation,
-      plan: toWirePlan(plan),
-    },
-  });
-}
-
-function cleanGuidanceRefusal(cleanup: LegacyGlobalGuidanceCleanupResult): CliResult {
-  const messages = {
-    PLAN_STALE: 'The active profile guidance changed. Review a fresh cleanup plan.',
-    UNSAFE_GUIDANCE:
-      'Your Codex profile guidance does not exactly match an old Safeword version, so Safeword will not change it. Review it by hand.',
-    BACKUP_OCCUPIED: `Cleanup stopped: the backup file ${cleanup.backupPath} already exists. Move or rename it, then run \`safeword codex clean-guidance\` again.`,
-    SOURCE_CHANGED_DURING_MOVE: `The guidance file changed during cleanup, so Safeword stopped. Check the file at ${cleanup.recoveryPath ?? cleanup.sourcePath}, then run \`safeword codex clean-guidance\` again.`,
-  } as const;
-  return createResult({
-    state: 'action_required',
-    findings: [
-      {
-        code: cleanup.code ?? 'CODEX_GUIDANCE_CLEANUP_REFUSED',
-        message:
-          cleanup.code === undefined
-            ? 'Safeword could not safely clean the profile guidance.'
-            : messages[cleanup.code],
-        severity: 'warning',
-      },
-    ],
-    nextActions:
-      cleanup.code === 'PLAN_STALE'
-        ? [
-            {
-              command: 'safeword codex clean-guidance',
-              mutates: false,
-              requiresHuman: true,
-            },
-          ]
-        : [],
-    data: { command: 'codex clean-guidance', cleanup },
-  });
-}
-
-function cleanGuidanceSuccess(cleanup: LegacyGlobalGuidanceCleanupResult): CliResult {
-  return createResult({
-    state: 'changed',
-    changed: true,
-    findings: [
-      {
-        code: 'CODEX_LEGACY_GLOBAL_GUIDANCE_BACKED_UP',
-        message: `Deactivated the exact historical guidance by moving it to the recovery backup at ${cleanup.backupPath}; unrelated guidance was preserved.`,
-        severity: 'info',
-      },
-    ],
-    effects: {
-      files: [
-        { kind: 'move', target: cleanup.sourcePath ?? '', operation: 'deactivate' },
-        { kind: 'create', target: cleanup.backupPath ?? '', operation: 'backup' },
-      ],
-    },
-    recovery: [
-      {
-        command: `mv -- ${shellQuote(cleanup.backupPath)} ${shellQuote(cleanup.sourcePath)}`,
-        description: 'Restore the backed-up profile guidance if it is still wanted.',
-        requiresHuman: true,
-      },
-    ],
-    data: { command: 'codex clean-guidance', cleanup },
-  });
-}
-
-export async function codexCleanGuidanceHandler(invocation: CommandInvocation): Promise<CliResult> {
-  const suppliedPlan = stringOption(invocation.options, 'plan');
-  if (suppliedPlan !== undefined && !isPlanIdentity(suppliedPlan)) {
-    return malformedPlanIdentity('codex clean-guidance');
-  }
-  const guidance = await import('../codex-plugin/legacy-global-guidance.js');
-  if (invocation.options.yes === true && suppliedPlan !== undefined) {
-    const cleanup = guidance.applyLegacyGlobalGuidanceCleanup({ planId: suppliedPlan });
-    return cleanup.ok ? cleanGuidanceSuccess(cleanup) : cleanGuidanceRefusal(cleanup);
-  }
-  const observation = guidance.observeLegacyGlobalGuidance();
-  const diagnostic = guidance.legacyGlobalGuidanceDiagnostic(observation);
-  const preview = guidance.planLegacyGlobalGuidanceCleanup(observation);
-
-  if (!preview.ok || preview.plan === undefined) {
-    return cleanGuidanceUnavailable(diagnostic, observation);
-  }
-
-  return cleanGuidanceConfirmation(diagnostic, observation, preview.plan);
 }
 
 function codexConfirmation(plan: CliPlan, exactConfigBlocks: readonly string[]): CliResult {
@@ -432,17 +300,6 @@ function runCodexInstall(
         : [],
     },
   };
-}
-
-export async function codexBootstrapHandler(invocation: CommandInvocation): Promise<CliResult> {
-  const { bootstrapCodexPlugin } = await import('../commands/codex-bootstrap.js');
-  let rawInput = '';
-  try {
-    rawInput = readFileSync(0, 'utf8');
-  } catch {
-    // A missing hook payload is reported as unverified, never as a blocker.
-  }
-  return bootstrapCodexPlugin(invocation.cwd, rawInput);
 }
 
 function codexFailureCode(

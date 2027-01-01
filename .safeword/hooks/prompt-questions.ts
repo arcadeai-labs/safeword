@@ -69,14 +69,6 @@ if (existsSync(stateFile)) {
   try {
     parsedState = JSON.parse(readFileSync(stateFile, 'utf8')) as QualityState;
 
-    // A real UserPromptSubmit boundary consumes the quiet period after a
-    // generic Stop review. Clear it before deriving this prompt's reminders so
-    // the following edited-work turn is eligible for normal review again.
-    if (parsedState.stopQualityReviewAwaitingUserPrompt === true) {
-      parsedState.stopQualityReviewAwaitingUserPrompt = false;
-      stateDirty = true;
-    }
-
     if (parsedState.activeTicket) {
       // Derive phase from ticket file (not cache) — freshness check
       const ticketInfo = getTicketInfo(projectDirectory, parsedState.activeTicket);

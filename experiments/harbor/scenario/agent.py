@@ -10,7 +10,8 @@ from tempfile import TemporaryDirectory
 
 from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
-from intake.agent import AGY_HOME, BASE, CODEX_HOME, HARBOR, LOG, IntakeAgent
+from intake.agent import BASE, CODEX_HOME, HARBOR, LOG, IntakeAgent
+from intake.agy_auth import AGY_HOME
 from intake.run import document, write_json
 
 from .amendment import (

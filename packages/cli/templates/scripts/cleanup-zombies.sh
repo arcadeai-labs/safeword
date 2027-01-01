@@ -54,7 +54,7 @@ for arg in "$@"; do
       echo ""
       echo "Arguments:"
       echo "  With no targets, detect the framework and search for Playwright, Chromium and Electron."
-      echo "  Explicit targets disable auto-detection. Supply test ports explicitly."
+      echo "  Explicit targets disable auto-detection. Check each port in a separate run."
       echo "  port         Port number"
       echo "  pattern      Process command-line pattern"
       echo ""
@@ -65,12 +65,19 @@ for arg in "$@"; do
       echo "  $0 --yes 5173 electron # Port 5173 + electron processes"
       exit 0
       ;;
+    "")
+      echo "Error: cleanup target must not be empty." >&2
+      exit 2
+      ;;
     *)
       AUTO_DETECT=false
       if [ -z "$PORT" ] && [[ "$arg" =~ ^[0-9]+$ ]]; then
         PORT="$arg"
-      elif [ -z "$PATTERN" ]; then
+      elif [ -z "$PATTERN" ] && ! [[ "$arg" =~ ^[0-9]+$ ]]; then
         PATTERN="$arg"
+      else
+        echo "Error: supply at most one port and one pattern per run." >&2
+        exit 2
       fi
       ;;
   esac
@@ -285,6 +292,9 @@ cleanup_port() {
   pids=$(lsof -ti:"$port" 2> /dev/null || true)
 
   for pid in $pids; do
+    if process_is_cleanup_ancestor "$pid"; then
+      continue
+    fi
     if process_belongs_to_project "$pid"; then
       project_pids+=("$pid")
     else
