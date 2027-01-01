@@ -193,6 +193,8 @@
     "packages/cli/templates/hooks/lib/behavior-contract.ts",
     "packages/cli/templates/skills/bdd/SCENARIO_GATE.md",
     "packages/cli/templates/skills/review-spec/REVIEW.md",
-    "packages/cli/templates/hooks/lib/intake-write-targets.ts"
+    "packages/cli/templates/hooks/lib/intake-write-targets.ts",
+    "packages/cli/templates/hooks/lib/redact-secrets.ts",
+    "packages/cli/templates/hooks/lib/path-lock.ts"
   ]
 }
