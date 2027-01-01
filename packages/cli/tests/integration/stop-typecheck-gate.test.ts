@@ -1,7 +1,7 @@
 /**
  * Integration test for the implement-phase-stop typecheck gate wired across
- * Claude/Antigravity (stop-quality.ts), Codex (codex/stop.ts), and Cursor IDE
- * (cursor/stop.ts) (ticket SW1SE5, Rules 2-4 + Stop parity).
+ * Claude/Antigravity (stop-quality.ts), Codex (codex/stop.ts), and Grok Build
+ * (grok/stop.ts) (ticket SW1SE5, Rules 2-4 + Stop parity).
  */
 
 import { execSync, spawnSync } from 'node:child_process';
@@ -29,7 +29,7 @@ import {
 const SAFEWORD_ROOT = nodePath.resolve(import.meta.dirname, '../../../..');
 const STOP_QUALITY = nodePath.join(SAFEWORD_ROOT, '.safeword/hooks/stop-quality.ts');
 const CODEX_STOP = nodePath.resolve(import.meta.dirname, '../../templates/hooks/codex/stop.ts');
-const CURSOR_STOP = nodePath.join(SAFEWORD_ROOT, '.safeword/hooks/cursor/stop.ts');
+const CURSOR_STOP = nodePath.join(SAFEWORD_ROOT, '.safeword/hooks/grok/stop.ts');
 const ADVICE_MARKER = 'TypeScript errors reported by the configs covering your changes';
 
 interface HookRun {
@@ -71,7 +71,7 @@ function buildProject(phase: string, state: Record<string, unknown> = {}): strin
   );
   writeTestFile(
     cwd,
-    '.project/quality-state-cursor-test-session.json',
+    '.project/quality-state-grok-test-session.json',
     JSON.stringify({ activeTicket: '099', locSinceCommit: 0, ...state }),
   );
 
@@ -198,10 +198,10 @@ describe('implement-stop typecheck gate across Stop-capable hosts (SW1SE5 Rules 
     [1, true],
     [0, false],
   ] as const)(
-    'surfaces typecheck advice for a marked edit on Cursor Stop loop %i (bound %s)',
+    'surfaces typecheck advice for a marked edit on Grok Stop loop %i (bound %s)',
     (loopCount, bound) => {
       cwd = buildProject('implement');
-      if (!bound) rmSync(nodePath.join(cwd, '.project/quality-state-cursor-test-session.json'));
+      if (!bound) rmSync(nodePath.join(cwd, '.project/quality-state-grok-test-session.json'));
       writeFileSync(cursorMarker, '');
 
       const first = spawnSync('bun', [CURSOR_STOP], {
@@ -212,7 +212,7 @@ describe('implement-stop typecheck gate across Stop-capable hosts (SW1SE5 Rules 
           loop_count: loopCount,
         }),
         cwd,
-        env: { ...process.env, SAFEWORD_AGENT_RUNTIME: 'cursor' },
+        env: { ...process.env, SAFEWORD_AGENT_RUNTIME: 'grok' },
         encoding: 'utf8',
         timeout: 60_000,
       });

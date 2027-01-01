@@ -58,7 +58,13 @@ function stageGrokPackages(stageRoot: string): Record<'safeword' | 'safeword-gro
     nodePath.basename(CURSOR_PLUGIN_LAYOUT.dispatcher),
   );
   const core = nodePath.join(stageRoot, 'grok-core');
-  writePortableCoreCatalogue(templates, core, VERSION);
+  writePortableCoreCatalogue(
+    templates,
+    core,
+    VERSION,
+    {},
+    { runtimeCommand: 'SAFEWORD_AGENT_RUNTIME=grok bun "$SAFEWORD_PLUGIN_RUNTIME"' },
+  );
   const coreRuntime = nodePath.join(core, PORTABLE_PLUGIN_LAYOUT.runtime);
   mkdirSync(nodePath.dirname(coreRuntime), { recursive: true });
   copyFileSync(cliRuntime, coreRuntime);

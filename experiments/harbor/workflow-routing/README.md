@@ -23,6 +23,16 @@ SAFEWORD_EVAL_LOCAL_ONLY=1 SAFEWORD_EVAL_ATTEMPTS=3 \
   SAFEWORD_EVAL_TASK=jobs/workflow-routing-fixtures/seat-booking ./compare.sh checkout
 ```
 
+`./compare.sh` runs the Claude checkout arm. For Codex, Antigravity, or Grok
+Build, prepare a comparison snapshot for that host and run the same fixture
+through the [four-host on/off runner](../comparison/README.md):
+
+```sh
+uv run --locked python -m comparison.run jobs/routing-codex-seat-booking codex \
+  --comparison "$COMPARISON" --task jobs/workflow-routing-fixtures/seat-booking \
+  --arm checkout
+```
+
 Use the matching task path from the table for other fixtures. The generator
 calibrates all new graders against a starter that fails the new behavior and a
 reference that passes. Both must pass the preservation check. Only a task's
@@ -71,6 +81,11 @@ uv venv jobs/gepa-routing/.venv --python 3.13
 uv pip install --python jobs/gepa-routing/.venv/bin/python gepa==0.1.4
 jobs/gepa-routing/.venv/bin/python workflow-routing/gepa_pilot.py jobs/gepa-routing/pilot
 ```
+
+The GEPA pilot stays Claude-only. It rewrites `plugin/resources/SAFEWORD.md` in
+a Claude plugin archive and grades those Claude traces. Use the four-host
+routing commands above when the question is host routing rather than that
+Claude plugin wording search.
 
 The pilot uses twelve GEPA metric calls by default. The four training cases
 also select the candidate. Three separate fixtures are evaluated only after

@@ -37,7 +37,7 @@ export function parseConfiguredReviewRoutes(
   );
   if (unsupportedAuthor !== undefined)
     throw configError(`contains an unsupported author key; use ${REVIEW_AUTHOR_CHOICES}`, source);
-  const values = configured[author];
+  const values = configured[author] ?? (author === 'grok' ? configured.cursor : undefined);
   if (values === undefined) return undefined;
   if (!Array.isArray(values) || values.length === 0)
     throw configError(`.${author} must be a non-empty array`, source);

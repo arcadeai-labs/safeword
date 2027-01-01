@@ -3,7 +3,7 @@
 // Injects propose-and-converge principles + phase-aware status reminder
 
 import { createHash } from 'node:crypto';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 
 import {
   deriveTddStep,
@@ -15,9 +15,9 @@ import { READINESS_POINTER, shouldSurfaceReadiness } from './lib/readiness-point
 import type { BddPhase } from './lib/quality.ts';
 import {
   type FailureEntry,
-  getStateFilePath,
   type QualityState,
   readSessionState,
+  writeQualityState,
 } from './lib/quality-state.ts';
 import { resolveSessionProjectDirectory } from './lib/project-directory.ts';
 
@@ -62,7 +62,6 @@ let effectivePhase: string | undefined;
 
 // Phase-aware reminder from quality state (compressed cognitive state — one line)
 const hasSessionId = typeof input.session_id === 'string' && input.session_id.trim().length > 0;
-const stateFile = getStateFilePath(projectDirectory, input.session_id);
 let parsedState: QualityState | undefined;
 let stateDirty = false;
 let derivationSucceeded = false;
@@ -156,7 +155,7 @@ if (loadedState) {
     // final state write itself fails.
     if (!derivationSucceeded && stateDirty && parsedState !== undefined) {
       try {
-        writeFileSync(stateFile, JSON.stringify(parsedState, null, 2));
+        writeQualityState(projectDirectory, input.session_id, parsedState);
       } catch {
         // State write failed — preserve core prompt guidance
       }
@@ -184,7 +183,7 @@ if (hasSessionId && derivationSucceeded && parsedState !== undefined) {
   }
   if (stateDirty) {
     try {
-      writeFileSync(stateFile, JSON.stringify(parsedState, null, 2));
+      writeQualityState(projectDirectory, input.session_id, parsedState);
     } catch {
       // State write failed — preserve core prompt guidance
     }

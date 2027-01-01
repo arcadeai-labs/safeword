@@ -1,0 +1,241 @@
+"""Offline wiring for four-host Safeword on/off Harbor comparisons."""
+
+from __future__ import annotations
+
+import json
+import os
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from intake.run import HOSTS, ComparisonSnapshot, write_json
+
+HERE = Path(__file__).resolve().parent
+HARBOR = HERE.parent
+
+
+def four_host_snapshot() -> ComparisonSnapshot:
+    return {
+        "models": {
+            "author": "claude-haiku-5-5",
+            "claude": "claude-opus-5-6",
+            "codex": "gpt-6.2-sol",
+            "antigravity": "gemini-4-carbon-medium",
+            "grok": "grok-4.6",
+        },
+        "versions": {
+            "claude": "2.1.326",
+            "codex": "0.171.0",
+            "antigravity": "1.6.4",
+            "grok": "2.0.25",
+        },
+        "pricing": {
+            "models": {
+                "claude-haiku-5-5": {},
+                "claude-opus-5-6": {},
+                "gpt-6.2-sol": {},
+                "gemini-4-carbon-medium": {},
+                "grok-4.6": {},
+            }
+        },
+        "effort": "medium",
+        "antigravity_release": {
+            "linux_amd64": {
+                "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-1/linux-x64/cli_linux_x64.tar.gz",
+                "sha512": "a" * 128,
+            },
+            "linux_arm64": {
+                "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-1/linux-arm/cli_linux_arm64.tar.gz",
+                "sha512": "b" * 128,
+            },
+        },
+        "grok_release": {
+            "linux_amd64": {
+                "url": "https://storage.googleapis.com/grok-build-public-artifacts/cli/unified/agent-host-2.0.25-linux-x86_64",
+                "sha256": "c" * 64,
+            },
+            "linux_arm64": {
+                "url": "https://storage.googleapis.com/grok-build-public-artifacts/cli/unified/agent-host-2.0.25-linux-aarch64",
+                "sha256": "d" * 64,
+            },
+        },
+    }
+
+
+class ComparisonCodingModelTest(unittest.TestCase):
+    def test_each_host_uses_its_coding_default(self) -> None:
+        from comparison.run import coding_model
+
+        snapshot = four_host_snapshot()
+        self.assertEqual(coding_model(snapshot, "claude"), "claude-haiku-5-5")
+        self.assertEqual(coding_model(snapshot, "codex"), "gpt-6.2-sol")
+        self.assertEqual(
+            coding_model(snapshot, "antigravity"), "gemini-4-carbon-medium"
+        )
+        self.assertEqual(coding_model(snapshot, "grok"), "grok-4.6")
+        self.assertNotEqual(
+            coding_model(snapshot, "codex"), snapshot["models"]["author"]
+        )
+
+
+class ComparisonFixtureTest(unittest.TestCase):
+    def setUp(self) -> None:
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+
+    def test_simple_fix_image_pins_all_four_host_clis(self) -> None:
+        from comparison.run import materialize_task
+
+        snapshot = four_host_snapshot()
+        destination = self.root / "simple-fix"
+        materialize_task(snapshot, destination, "simple-fix")
+        docker = (destination / "environment/Dockerfile").read_text()
+        self.assertIn("ARG CLAUDE_VERSION=2.1.326", docker)
+        self.assertIn("ARG CODEX_VERSION=0.171.0", docker)
+        self.assertIn("ARG AGY_VERSION=1.6.4", docker)
+        self.assertIn("ARG GROK_VERSION=2.0.25", docker)
+        self.assertIn("@openai/codex@", docker)
+        self.assertTrue((destination / "instruction.md").is_file())
+        self.assertTrue((destination / "tests/test.sh").is_file())
+
+    def test_unknown_task_stops_before_prepare(self) -> None:
+        from comparison.run import materialize_task
+
+        with self.assertRaisesRegex(ValueError, "Unknown eval task"):
+            materialize_task(four_host_snapshot(), self.root / "missing", "not-a-task")
+
+
+class ComparisonLaunchTest(unittest.TestCase):
+    def setUp(self) -> None:
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name).resolve()
+        self.snapshot = four_host_snapshot()
+        write_json(self.root / "comparison.json", self.snapshot)
+        (self.root / "build.json").write_text(
+            json.dumps(
+                {
+                    "verified_commit": "abc",
+                    "archive_sha256": "x",
+                    "fixture": "simple-fix",
+                }
+            )
+        )
+        (self.root / "fixture").mkdir()
+        (self.root / "bundle.tar").write_bytes(b"bundle")
+
+    def test_launch_selects_the_host_coding_model_and_records_the_arm(self) -> None:
+        from comparison.run import launch_arm
+
+        captured: dict[str, object] = {}
+
+        def fake_launch(directory, host, policy, budget, *, agent, model=None):
+            captured.update(
+                directory=directory,
+                host=host,
+                policy=policy,
+                budget=budget,
+                agent=agent,
+                model=model,
+                arm=os.environ.get("SAFEWORD_EVAL_ARM"),
+            )
+
+        with (
+            patch.dict(
+                os.environ,
+                {
+                    "SAFEWORD_EVAL_CODEX_REVIEW_AUTH": str(
+                        self.root / "codex-auth.json"
+                    ),
+                    "CLAUDE_CODE_OAUTH_TOKEN": "token",
+                },
+            ),
+            patch("comparison.run.launch", side_effect=fake_launch),
+        ):
+            (self.root / "codex-auth.json").write_text("{}")
+            launch_arm(self.root, "codex", "baseline", "simple-fix", 0.5)
+
+        self.assertEqual(captured["host"], "codex")
+        self.assertEqual(captured["arm"], "baseline")
+        self.assertEqual(captured["agent"], "comparison.agent:ComparisonHostAgent")
+        self.assertEqual(captured["budget"], 0.5)
+        self.assertEqual(captured["model"], "gpt-6.2-sol")
+
+    def test_unknown_arm_is_rejected(self) -> None:
+        from comparison.run import launch_arm
+
+        with self.assertRaisesRegex(ValueError, "Unknown comparison arm"):
+            launch_arm(self.root, "grok", "release", "simple-fix", 1)
+
+    def test_aliases_normalize_to_canonical_hosts(self) -> None:
+        from comparison.run import launch_arm
+
+        seen: list[str] = []
+
+        def fake_launch(directory, host, policy, budget, *, agent, model=None):
+            seen.append(host)
+
+        with patch("comparison.run.launch", side_effect=fake_launch):
+            launch_arm(self.root, "agy", "checkout", "simple-fix", 1)
+            launch_arm(self.root, "grok-build", "baseline", "simple-fix", 1)
+        self.assertEqual(seen, ["antigravity", "grok"])
+
+
+class ComparisonAgentArmTest(unittest.TestCase):
+    def agent(self, host: str, arm: str):
+        from comparison.agent import ComparisonHostAgent
+
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        write_json(root / "comparison.json", four_host_snapshot())
+        env = {
+            "ASSESS_HOST": host,
+            "INTAKE_RUN": str(root),
+            "ASSESS_RELAY": str(root / "relay"),
+            "CLAUDE_CODE_OAUTH_TOKEN": "test",
+            "SAFEWORD_EVAL_ARM": arm,
+        }
+        with patch.dict(os.environ, env):
+            return ComparisonHostAgent(logs_dir=root)
+
+    def test_baseline_author_command_does_not_stop_at_intake(self) -> None:
+        for host in HOSTS:
+            with self.subTest(host=host):
+                command = self.agent(host, "baseline").author_command("Go", "out", 1)
+                self.assertNotIn("stop_at_intake.py", command)
+                effort = (
+                    "--reasoning-effort medium" if host == "grok" else "--effort medium"
+                )
+                self.assertIn(effort, command)
+
+    def test_checkout_uses_the_host_coding_model(self) -> None:
+        agent = self.agent("codex", "checkout")
+        self.assertEqual(agent.expected, "gpt-6.2-sol")
+        command = agent.author_command("Go", "out", 1)
+        self.assertIn("gpt-6.2-sol", command)
+        self.assertNotIn("claude-haiku-5-5", command)
+
+    def test_claude_on_off_uses_the_cheap_author_default(self) -> None:
+        agent = self.agent("claude", "baseline")
+        self.assertEqual(agent.expected, "claude-haiku-5-5")
+
+
+class ComparisonCliTest(unittest.TestCase):
+    def test_cli_accepts_each_canonical_host(self) -> None:
+        from comparison.run import parse_args
+
+        for host in HOSTS:
+            with self.subTest(host=host):
+                args = parse_args(
+                    [
+                        "jobs/on-off",
+                        host,
+                        "--comparison",
+                        "jobs/models.json",
+                    ]
+                )
+                self.assertEqual(args.host, host)
+                self.assertEqual(args.arms, ["baseline", "checkout"])

@@ -9,6 +9,21 @@ from intake.run import write_json
 
 
 class FrozenHandoffTest(unittest.TestCase):
+    def test_four_host_snapshot_doubles_the_frozen_matrix(self) -> None:
+        hosts = handoff.hosts_for(
+            {
+                "models": {
+                    "claude": "opus",
+                    "codex": "sol",
+                    "antigravity": "carbon",
+                    "grok": "grok-4.6",
+                }
+            }
+        )
+        cells = list(handoff.cells(hosts))
+        self.assertEqual(hosts, ("claude", "codex", "antigravity", "grok"))
+        self.assertEqual(len(set(cells)), 32)
+
     def test_primary_design(self) -> None:
         cells = list(handoff.cells())
         self.assertEqual(len(set(cells)), 16)

@@ -45,6 +45,7 @@ class IntakeAgent(BaseAgent):
             (self.bundle / "comparison.json").read_text()
         )
         self.expected = self.snapshot["models"][self.host]
+        self.effort = str(self.snapshot.get("effort") or "medium")
         self.relay = Path(os.environ["ASSESS_RELAY"])
         self.budget = float(os.environ.get("ASSESS_BUDGET", "3"))
         runtimes = {
@@ -76,6 +77,7 @@ class IntakeAgent(BaseAgent):
             "SAFEWORD_REVIEW_ALTERNATE_MODEL_CODEX": self.snapshot["models"]["codex"],
             "SAFEWORD_REVIEW_PRIMARY_MODEL_CLAUDE": self.snapshot["models"]["claude"],
             "SAFEWORD_REVIEW_ALTERNATE_MODEL_CLAUDE": self.snapshot["models"]["claude"],
+            "SAFEWORD_REVIEW_EFFORT_CLAUDE": self.effort,
         }
 
     def version(self) -> str:
@@ -238,7 +240,7 @@ class IntakeAgent(BaseAgent):
                     )
                 await self.checked(
                     env,
-                    f"node -e 'const fs=require(\"node:fs\"),p=\"/app/.safeword/config.json\",c=JSON.parse(fs.readFileSync(p,\"utf8\"));c.installAgents={json.dumps(self.host)};fs.writeFileSync(p,JSON.stringify(c,null,2)+\"\\n\");'",
+                    f'node -e \'const fs=require("node:fs"),p="/app/.safeword/config.json",c=JSON.parse(fs.readFileSync(p,"utf8"));c.installAgents={json.dumps(self.host)};fs.writeFileSync(p,JSON.stringify(c,null,2)+"\\n");\'',
                 )
             await env.upload_file(
                 self.bundle / "comparison.json", f"{LOG}/comparison.json"
@@ -305,7 +307,8 @@ class IntakeAgent(BaseAgent):
             details.update(status="setup_failure", reason=str(error))
             for operation in (
                 lambda: self.checked(
-                    env, f"rm -f {CODEX_HOME}/auth.json && rm -rf {AGY_HOME} {GROK_HOME}"
+                    env,
+                    f"rm -f {CODEX_HOME}/auth.json && rm -rf {AGY_HOME} {GROK_HOME}",
                 ),
                 lambda: self.record(env, "setup-evidence.json", details),
             ):
@@ -321,7 +324,7 @@ class IntakeAgent(BaseAgent):
             tools = f"Read(/{CLAUDE}/**),Skill(safeword:*),Bash"
             resume = "--continue " if step > 1 else ""
             command = (
-                f"{prefix}claude {resume}-p --model {Q(self.expected)} "
+                f"{prefix}claude {resume}-p --model {Q(self.expected)} --effort {Q(self.effort)} "
                 f"--verbose --output-format=stream-json --include-hook-events --strict-mcp-config "
                 f"--permission-mode acceptEdits --allowedTools {Q(tools)} "
                 f"--disallowedTools {Q('Bash(gh *),Bash(git push *)')} "
@@ -337,7 +340,7 @@ class IntakeAgent(BaseAgent):
             )
             command = (
                 f"{prefix}{BASE}/run-agy.sh --no-server --dangerously-skip-permissions "
-                f"--output-format stream-json --model {Q(self.expected)} "
+                f"--output-format stream-json --model {Q(self.expected)} --effort {Q(self.effort)} "
                 f"{resume}--print {Q(instruction)}"
             )
             supervisor = f"node {LOG}/supervise-antigravity.mjs"
@@ -350,7 +353,8 @@ class IntakeAgent(BaseAgent):
             )
             command = (
                 f"{prefix}grok --no-auto-update --always-approve --disable-web-search "
-                f"--model {Q(self.expected)} --output-format streaming-messages-json "
+                f"--model {Q(self.expected)} --reasoning-effort {Q(self.effort)} "
+                f"--output-format streaming-messages-json "
                 f"{resume}-p {Q(instruction)}"
             )
             supervisor = f"node {LOG}/supervise-grok.mjs"
@@ -360,7 +364,7 @@ class IntakeAgent(BaseAgent):
             command = (
                 f"{prefix}codex -a never -c sandbox_mode=danger-full-access exec{resume} "
                 f"--trust --dangerously-bypass-hook-trust -c web_search=disabled "
-                f"--model {Q(self.expected)} --json -- {Q(instruction)}"
+                f"--model {Q(self.expected)} --effort {Q(self.effort)} --json -- {Q(instruction)}"
             )
             supervisor = f"node {LOG}/supervise-codex.mjs"
             args = f"{LOG}/comparison.json {self.budget} {CODEX_HOME}"
@@ -433,9 +437,7 @@ class IntakeAgent(BaseAgent):
                     if latest.get("session_id"):
                         self.grok_session = latest["session_id"]
                     if latest.get("is_error"):
-                        raise RuntimeError(
-                            "Grok invocation failed; see trial trace"
-                        )
+                        raise RuntimeError("Grok invocation failed; see trial trace")
                     message = latest.get("result")
                 else:
                     messages = [
@@ -465,7 +467,8 @@ class IntakeAgent(BaseAgent):
         finally:
             try:
                 await self.checked(
-                    env, f"rm -f {CODEX_HOME}/auth.json && rm -rf {AGY_HOME} {GROK_HOME}"
+                    env,
+                    f"rm -f {CODEX_HOME}/auth.json && rm -rf {AGY_HOME} {GROK_HOME}",
                 )
                 try:
                     await self.checked(

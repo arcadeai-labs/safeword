@@ -49,7 +49,15 @@ await publishFreshDirectory(nodePath.resolve(values.output), async output => {
   writeFileSync(nodePath.join(output, CURSOR_PLUGIN_LAYOUT.runtime), cli);
   if (values['core-output']) {
     await publishFreshDirectory(nodePath.resolve(values['core-output']), core => {
-      writePortableCoreCatalogue(nodePath.join(packageRoot, 'templates'), core, VERSION);
+      writePortableCoreCatalogue(
+        nodePath.join(packageRoot, 'templates'),
+        core,
+        VERSION,
+        {},
+        {
+          runtimeCommand: 'SAFEWORD_AGENT_RUNTIME=grok bun "$SAFEWORD_PLUGIN_RUNTIME"',
+        },
+      );
       const runtime = nodePath.join(core, PORTABLE_PLUGIN_LAYOUT.runtime);
       mkdirSync(nodePath.dirname(runtime), { recursive: true });
       writeFileSync(runtime, cli);

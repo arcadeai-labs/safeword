@@ -9,8 +9,11 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from intake.run import hosts_for
+
 HERE = Path(__file__).resolve().parents[1]
-HOSTS = ("claude", "codex")
+
+
 BUG = """from pathlib import Path
 
 def load_names(path):
@@ -90,6 +93,142 @@ with tempfile.TemporaryDirectory() as d:
     return verified
 
 
+def probe_launch(
+    host: str, model: str, effort: str, prompt: str
+) -> tuple[list[str], str, list[str]]:
+    if host == "claude":
+        argv = [
+            "claude",
+            "-p",
+            "--model",
+            model,
+            "--effort",
+            effort,
+            "--verbose",
+            "--output-format=stream-json",
+            "--strict-mcp-config",
+            "--permission-mode",
+            "acceptEdits",
+            "--allowedTools",
+            "Read,Write,Edit,Bash,Agent,Glob,Grep",
+            "--max-budget-usd",
+            "3",
+            "--",
+            prompt,
+        ]
+        return (
+            ["-e", "CLAUDE_CODE_OAUTH_TOKEN"],
+            "",
+            [
+                "node",
+                "/log/supervise-claude.mjs",
+                shlex.join(argv),
+                "60",
+                "/log/comparison.json",
+                "3",
+                model,
+            ],
+        )
+    if host == "codex":
+        argv = [
+            "codex",
+            "-a",
+            "never",
+            "-c",
+            "sandbox_mode=danger-full-access",
+            "exec",
+            "--trust",
+            "-c",
+            "web_search=disabled",
+            "--model",
+            model,
+            "--effort",
+            effort,
+            "--json",
+            "--",
+            prompt,
+        ]
+        return (
+            ["-v", f"{Path.home()}/.codex/auth.json:/login/auth.json:ro"],
+            "mkdir -p /root/.codex; cp /login/auth.json /root/.codex/auth.json; ",
+            [
+                "node",
+                "/log/supervise-codex.mjs",
+                shlex.join(argv),
+                "/log/comparison.json",
+                "3",
+                "/root/.codex",
+            ],
+        )
+    if host == "antigravity":
+        from intake.agy_auth import DEFAULT_AGY_AUTH
+
+        auth = Path(os.environ.get("SAFEWORD_EVAL_AGY_AUTH") or DEFAULT_AGY_AUTH)
+        argv = [
+            "agy",
+            "--no-server",
+            "--dangerously-skip-permissions",
+            "--output-format",
+            "stream-json",
+            "--model",
+            model,
+            "--effort",
+            effort,
+            "--print",
+            prompt,
+        ]
+        return (
+            ["-v", f"{auth}:/login/agy-auth.tar:ro"],
+            "mkdir -p /root/intake-agy; tar -xf /login/agy-auth.tar -C /root/intake-agy; ",
+            [
+                "node",
+                "/log/supervise-antigravity.mjs",
+                shlex.join(argv),
+                "60",
+                "/log/comparison.json",
+                "3",
+                model,
+            ],
+        )
+    if host == "grok":
+        from intake.grok_auth import DEFAULT_GROK_AUTH
+
+        auth = Path(os.environ.get("SAFEWORD_EVAL_GROK_AUTH") or DEFAULT_GROK_AUTH)
+        argv = [
+            "grok",
+            "--no-auto-update",
+            "--always-approve",
+            "--disable-web-search",
+            "--model",
+            model,
+            "--reasoning-effort",
+            effort,
+            "--output-format",
+            "streaming-messages-json",
+            "-p",
+            prompt,
+        ]
+        return (
+            [
+                "-v",
+                f"{auth}:/login/grok-auth.json:ro",
+                "-e",
+                "GROK_HOME=/root/intake-grok",
+            ],
+            "mkdir -p /root/intake-grok; cp /login/grok-auth.json /root/intake-grok/auth.json; ",
+            [
+                "node",
+                "/log/supervise-grok.mjs",
+                shlex.join(argv),
+                "60",
+                "/log/comparison.json",
+                "3",
+                model,
+            ],
+        )
+    raise ValueError(f"Unsupported handbook probe host: {host}")
+
+
 def run(
     args: argparse.Namespace, arm: str, revision: str, host: str, case: str
 ) -> None:
@@ -146,6 +285,7 @@ def run(
         )
     snapshot = json.loads(args.comparison.read_text())
     model = snapshot["models"][host]
+    effort = str(snapshot.get("effort") or "medium")
     out = lane / "log"
     out.mkdir()
     shutil.copyfile(args.comparison, out / "comparison.json")
@@ -153,6 +293,8 @@ def run(
         HERE / "trial-spend.cjs",
         HERE / "supervise-claude.mjs",
         HERE / "intake/supervise-codex.mjs",
+        HERE / "supervise-antigravity.mjs",
+        HERE / "supervise-grok.mjs",
     ):
         shutil.copyfile(source, out / source.name)
     env = dict(os.environ)
@@ -169,62 +311,8 @@ def run(
         "-v",
         f"{out}:/log",
     ]
-    if host == "claude":
-        docker += ["-e", "CLAUDE_CODE_OAUTH_TOKEN"]
-        argv = [
-            "claude",
-            "-p",
-            "--model",
-            model,
-            "--verbose",
-            "--output-format=stream-json",
-            "--strict-mcp-config",
-            "--permission-mode",
-            "acceptEdits",
-            "--allowedTools",
-            "Read,Write,Edit,Bash,Agent,Glob,Grep",
-            "--max-budget-usd",
-            "3",
-            "--",
-            prompt,
-        ]
-        supervisor = [
-            "node",
-            "/log/supervise-claude.mjs",
-            shlex.join(argv),
-            "60",
-            "/log/comparison.json",
-            "3",
-            model,
-        ]
-        setup = ""
-    else:
-        docker += ["-v", f"{Path.home()}/.codex/auth.json:/login/auth.json:ro"]
-        argv = [
-            "codex",
-            "-a",
-            "never",
-            "-c",
-            "sandbox_mode=danger-full-access",
-            "exec",
-            "--trust",
-            "-c",
-            "web_search=disabled",
-            "--model",
-            model,
-            "--json",
-            "--",
-            prompt,
-        ]
-        supervisor = [
-            "node",
-            "/log/supervise-codex.mjs",
-            shlex.join(argv),
-            "/log/comparison.json",
-            "3",
-            "/root/.codex",
-        ]
-        setup = "mkdir -p /root/.codex; cp /login/auth.json /root/.codex/auth.json; "
+    docker_extra, setup, supervisor = probe_launch(host, model, effort, prompt)
+    docker += docker_extra
     with (
         (out / "trace.jsonl").open("w") as stdout,
         (out / "stderr.log").open("w") as stderr,
@@ -270,11 +358,12 @@ def main() -> None:
     args.out.mkdir(parents=True, exist_ok=False, mode=0o700)
     if not os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"):
         raise SystemExit("Set the local Claude account token first")
+    hosts = hosts_for(json.loads(args.comparison.read_text()))
     with ThreadPoolExecutor(4) as pool:
         futures = [
             pool.submit(run, args, arm, revision, host, case)
             for case in (args.case or CASES)
-            for host in HOSTS
+            for host in hosts
             for arm, revision in (("base", args.base), ("candidate", args.candidate))
         ]
         for future in futures:

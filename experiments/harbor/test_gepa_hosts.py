@@ -1,0 +1,248 @@
+"""Offline wiring for four-host Harbor GEPA workflow-routing."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import sys
+import tarfile
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from comparison.test_comparison import four_host_snapshot
+from intake.run import HOSTS, write_json
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE / "workflow-routing"))
+
+HANDBOOK = """# SAFEWORD
+
+### 2. Classify (Sizing)
+
+SEED SIZING TEXT
+
+### 3. Verify
+
+Keep this suffix.
+"""
+CANDIDATE = "### 2. Classify (Sizing)\n\nCANDIDATE SIZING TEXT"
+
+
+def handbook_tar(paths: dict[str, str]) -> bytes:
+    payload = io.BytesIO()
+    with tarfile.open(fileobj=payload, mode="w") as archive:
+        for name, text in paths.items():
+            data = text.encode()
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+        if "plugin/resources/SAFEWORD.md" in paths:
+            handbook = paths["plugin/resources/SAFEWORD.md"].encode()
+            inventory = {
+                "assets": [
+                    {
+                        "path": "resources/SAFEWORD.md",
+                        "sha256": hashlib.sha256(handbook).hexdigest(),
+                    }
+                ]
+            }
+            identity = {"inventory_sha256": "old"}
+            for name, value in (
+                ("plugin/inventory.json", inventory),
+                ("plugin/identity.json", identity),
+            ):
+                data = (json.dumps(value, indent=2) + "\n").encode()
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                archive.addfile(info, io.BytesIO(data))
+    return payload.getvalue()
+
+
+FOUR_HOST_HANDBOOKS = {
+    "plugin/resources/SAFEWORD.md": HANDBOOK,
+    "packages/cli/codex-plugin/resources/SAFEWORD.md": HANDBOOK,
+    "antigravity-plugin/templates/SAFEWORD.md": HANDBOOK,
+    "grok-plugin/templates/SAFEWORD.md": HANDBOOK,
+}
+
+
+class GepaCliTest(unittest.TestCase):
+    def test_default_host_is_claude(self) -> None:
+        from gepa_pilot import parse_args
+
+        args = parse_args(["jobs/gepa-routing/pilot"])
+        self.assertEqual(args.host, "claude")
+        self.assertIsNone(args.comparison)
+
+    def test_aliases_are_accepted(self) -> None:
+        from gepa_pilot import parse_args
+
+        self.assertEqual(parse_args(["out", "--host", "agy"]).host, "agy")
+        self.assertEqual(parse_args(["out", "--host", "grok-build"]).host, "grok-build")
+
+    def test_unknown_host_is_rejected(self) -> None:
+        from gepa_pilot import parse_args
+
+        with self.assertRaises(SystemExit):
+            parse_args(["out", "--host", "cursor"])
+
+
+class GepaHostHandbookTest(unittest.TestCase):
+    def test_each_host_mutates_the_handbook_that_host_injects(self) -> None:
+        from gepa_pilot import handbook_path
+
+        self.assertEqual(handbook_path("claude"), "plugin/resources/SAFEWORD.md")
+        self.assertEqual(
+            handbook_path("codex"),
+            "packages/cli/codex-plugin/resources/SAFEWORD.md",
+        )
+        self.assertEqual(
+            handbook_path("antigravity"),
+            "antigravity-plugin/templates/SAFEWORD.md",
+        )
+        self.assertEqual(handbook_path("grok"), "grok-plugin/templates/SAFEWORD.md")
+        self.assertEqual(handbook_path("agy"), handbook_path("antigravity"))
+        self.assertEqual(handbook_path("grok-build"), handbook_path("grok"))
+
+
+class GepaPackTest(unittest.TestCase):
+    def setUp(self) -> None:
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+
+    def test_packing_rewrites_only_the_selected_host_handbook(self) -> None:
+        from gepa_pilot import pack_host_bundle, read_tar_text
+
+        source = self.root / "bundle.tar"
+        source.write_bytes(handbook_tar(FOUR_HOST_HANDBOOKS))
+        output = self.root / "codex.tar"
+        pack_host_bundle(source, output, "codex", CANDIDATE, HANDBOOK)
+        packed = read_tar_text(output, "packages/cli/codex-plugin/resources/SAFEWORD.md")
+        self.assertIn("CANDIDATE SIZING TEXT", packed)
+        self.assertIn("Keep this suffix.", packed)
+        self.assertEqual(read_tar_text(output, "plugin/resources/SAFEWORD.md"), HANDBOOK)
+        self.assertEqual(
+            read_tar_text(output, "grok-plugin/templates/SAFEWORD.md"),
+            HANDBOOK,
+        )
+
+    def test_claude_packing_updates_plugin_inventory_digest(self) -> None:
+        from gepa_pilot import pack_host_bundle, read_tar_text, sha
+
+        source = self.root / "bundle.tar"
+        source.write_bytes(handbook_tar(FOUR_HOST_HANDBOOKS))
+        output = self.root / "claude.tar"
+        pack_host_bundle(source, output, "claude", CANDIDATE, HANDBOOK)
+        packed = read_tar_text(output, "plugin/resources/SAFEWORD.md")
+        inventory = json.loads(read_tar_text(output, "plugin/inventory.json"))
+        identity = json.loads(read_tar_text(output, "plugin/identity.json"))
+        digest = sha(packed.encode())
+        self.assertEqual(inventory["assets"][0]["sha256"], digest)
+        self.assertEqual(
+            identity["inventory_sha256"],
+            sha(read_tar_text(output, "plugin/inventory.json").encode()),
+        )
+
+
+class GepaLaunchTest(unittest.TestCase):
+    def test_non_claude_requires_a_comparison_snapshot(self) -> None:
+        from gepa_pilot import require_comparison
+
+        with self.assertRaisesRegex(ValueError, "comparison"):
+            require_comparison("codex", None)
+
+    def test_author_model_comes_from_the_host_coding_default(self) -> None:
+        from gepa_pilot import author_model
+
+        snapshot = four_host_snapshot()
+        self.assertEqual(author_model(snapshot, "claude"), "claude-haiku-5-5")
+        self.assertEqual(author_model(snapshot, "codex"), "gpt-6.2-sol")
+        self.assertEqual(
+            author_model(snapshot, "antigravity"),
+            "gemini-4-carbon-medium",
+        )
+        self.assertEqual(author_model(snapshot, "grok"), "grok-4.6")
+        self.assertNotEqual(author_model(snapshot, "codex"), "gpt-6-luna")
+        self.assertNotEqual(
+            author_model(snapshot, "codex"),
+            snapshot["models"]["author"],
+        )
+
+    def test_four_host_launch_uses_comparison_agent_and_coding_model(self) -> None:
+        from gepa_pilot import launch_rollout
+
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        snapshot = four_host_snapshot()
+        write_json(root / "comparison.json", snapshot)
+        captured: dict[str, object] = {}
+
+        def fake_launch(run, host, policy, budget, *, agent, model=None):
+            captured.update(
+                host=host,
+                policy=policy,
+                budget=budget,
+                agent=agent,
+                model=model,
+            )
+
+        with patch("gepa_pilot.launch", side_effect=fake_launch):
+            launch_rollout(root, "codex", "seat-booking", 1.0, snapshot)
+
+        self.assertEqual(captured["host"], "codex")
+        self.assertEqual(captured["agent"], "comparison.agent:ComparisonHostAgent")
+        self.assertEqual(captured["model"], "gpt-6.2-sol")
+        self.assertEqual(captured["policy"], "seat-booking")
+
+
+class GepaTraceTest(unittest.TestCase):
+    def setUp(self) -> None:
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.trial = Path(directory.name)
+        (self.trial / "agent").mkdir()
+
+    def test_claude_legacy_trace_is_used_when_present(self) -> None:
+        from gepa_pilot import host_trace
+
+        legacy = self.trial / "agent" / "claude-code.txt"
+        legacy.write_text("{}\n")
+        self.assertEqual(host_trace(self.trial, "claude"), legacy)
+
+    def test_each_host_reads_its_harbor_jsonl_trace(self) -> None:
+        from gepa_pilot import host_trace
+
+        for host in HOSTS:
+            with self.subTest(host=host):
+                path = self.trial / "agent" / f"01-{host}.jsonl"
+                path.write_text("{}\n")
+                self.assertEqual(host_trace(self.trial, host), path)
+                path.unlink()
+
+    def test_codex_grading_does_not_require_claude_code_txt(self) -> None:
+        from gepa_pilot import host_trace, trace_evidence
+
+        trace = self.trial / "agent" / "01-codex.jsonl"
+        trace.write_text(
+            json.dumps(
+                {
+                    "type": "item.completed",
+                    "item": {
+                        "type": "command_execution",
+                        "command": "npm test",
+                        "aggregated_output": "fail",
+                    },
+                }
+            )
+            + "\n"
+        )
+        selected = host_trace(self.trial, "codex")
+        evidence = trace_evidence(selected, "codex")
+        self.assertEqual(selected, trace)
+        self.assertTrue(evidence)
+        self.assertFalse((self.trial / "agent" / "claude-code.txt").exists())

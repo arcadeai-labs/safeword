@@ -12,8 +12,10 @@ reproduce the recorded trials. The dependency lock and CLI contract should
 be checked together when upgrading Harbor.
 
 Use [the comparison suite](#manual-baseline-suite) to measure finished patches,
+[the four-host on/off runner](comparison/README.md) to compare Safeword inactive
+with the current checkout on Claude, Codex, Antigravity, or Grok Build,
 [the intake runner](intake/README.md) to assess plans before coding,
-[the release build check](#release-build-check) to see Claude or Codex finish a feature,
+[the release build check](#release-build-check) to see each host finish a feature,
 [the handbook comparisons](handbook/README.md) to test session instructions, and
 [the scorecard](scorecard-template.md) to interpret the results.
 
@@ -44,11 +46,12 @@ upload flag. Keep raw session transcripts in their local archive.
 
 ## Release build check
 
-Before tagging a release, have Claude and Codex each build a small feature with
-Safeword on the release commit. The other provider reviews the work, using the
-reviewer Safeword ships: Claude's newest Opus, or the Codex model named in
+Before tagging a release, have Claude, Codex, Antigravity, and Grok Build each
+build a small feature with Safeword on the release commit. Claude uses Codex to
+review. The other hosts use Claude to review, with the reviewer Safeword ships:
+Claude's newest Opus, or the Codex model named in
 `packages/cli/src/review/policy.ts`. A different reviewer can block work that
-users would get through. Set up the two accounts as described in the
+users would get through. Set up the accounts as described in the
 [intake runner](intake/README.md). Then run these, with the commit you are releasing
 in place of `RELEASE_COMMIT`:
 
@@ -59,8 +62,8 @@ uv run --locked python -m delivery.run jobs/release-codex codex --comparison job
 uv run --locked python -m delivery.run jobs/release-claude claude --comparison jobs/claude-models.json --revision RELEASE_COMMIT --budget 12
 ```
 
-To run the same delivery build on Antigravity (`agy`, defaulting to
-`gemini-4-carbon-medium` with Claude reviewing), save a Linux keyring archive
+To run the same delivery build on Antigravity (`agy`, using Carbon medium
+from the locally installed catalog, with Claude reviewing), save a Linux keyring archive
 once to `~/.gemini/harbor-agy-auth.tar` (pass `--no-browser` if Docker host
 networking is unavailable; override the archive path with
 `SAFEWORD_EVAL_AGY_AUTH` if needed), then pass `--antigravity` when resolving
@@ -73,8 +76,8 @@ uv run --locked python resolve_comparison.py jobs/agy-models.json --author sonne
 uv run --locked python -m delivery.run jobs/release-agy agy --comparison jobs/agy-models.json --revision RELEASE_COMMIT --budget 22
 ```
 
-To run the same delivery build on Grok Build (`grok` or `grok-build`, defaulting to
-`grok-4.6` with Claude reviewing), save a Linux account file once to
+To run the same delivery build on Grok Build (`grok` or `grok-build`, using the
+default model from the locally installed catalog, with Claude reviewing), save a Linux account file once to
 `~/.grok/harbor-grok-auth.json` (override the path with `SAFEWORD_EVAL_GROK_AUTH`
 if needed), then pass `--grok` when resolving the comparison snapshot. The
 snapshot pins the unified Linux `grok` binaries and SHA-256 digests:
@@ -111,8 +114,10 @@ comparison. Pin the Claude Code version and start with a real-derived task,
 checking baseline and full install before adding skills-only and hooks-only
 arms. The synthetic task above verifies the integration, not Safeword's effect.
 
-Run `./compare.sh` to compare no Safeword with the current checkout. Inject
-the Claude and LangSmith credentials through your secret manager. Both arms
+Run `./compare.sh` to compare no Safeword with the current checkout on Claude.
+That remains the cheap Claude check. For the same on/off comparison on Codex,
+Antigravity, or Grok Build, use [the four-host runner](comparison/README.md).
+Inject the Claude and LangSmith credentials through your secret manager. Both arms
 use the same resolved author model, Claude Code version, and task budget. The default is
 three attempts per arm. Pass arm names to choose what to run or set
 `SAFEWORD_EVAL_ATTEMPTS` to change the repeat count.
@@ -452,9 +457,15 @@ $2.00 for longer investigations, and $3.00 for reservation and extractor
 discovery. Set `SAFEWORD_EVAL_BUDGET_USD` to override the selected task's
 budget for all arms in a run.
 
-Each comparison resolves the latest available model in each selected family
-before the first trial. Defaults are Haiku for the author, Opus for Claude
-review, and Sol when Codex review is enabled. Set
+Each comparison resolves models from the locally installed CLIs before the
+first trial and pins medium effort. Defaults are Haiku for the author, Opus
+for Claude review, and the newest Sol in the local Codex catalog when Codex
+review is enabled. `--grok` uses the default model marked by the locally
+installed Grok CLI, and `--antigravity` uses Carbon medium from the locally
+installed Antigravity catalog. Claude, Codex, and Antigravity CLI versions
+come from the locally installed binaries. Grok trials still pin the unified
+Linux CLI, because the local Grok Build install uses a different version line.
+Set
 `SAFEWORD_EVAL_CLAUDE_FAMILY` for the author,
 `SAFEWORD_EVAL_CLAUDE_REVIEWER_FAMILY` for Claude review, or
 `SAFEWORD_EVAL_CODEX_FAMILY` for Codex review. The comparison and its suite

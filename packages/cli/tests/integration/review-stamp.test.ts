@@ -587,6 +587,20 @@ describe('NMSD94 stamp-earning step (write-review-stamp.ts)', () => {
       expect(readLog()).toContain(`review:${reviewScope(TICKET_ID, 'spec', hashArtifact(SPEC))}`);
     });
 
+    it('Grok: the pre-shell stash recognizes the packaged stamp helper', () => {
+      createSecondTicket();
+      bindRuntimeSessionTicket('grok-conv-1');
+
+      runCursorBeforeShell(
+        'conv-1',
+        'SAFEWORD_AGENT_RUNTIME=grok bun "$SAFEWORD_PLUGIN_RUNTIME" project runtime write-review-stamp -- spec',
+      );
+      const stamp = runStampWithoutRuntimeIdentity('spec');
+
+      expect(stamp.status).toBe(0);
+      expect(readLog()).toContain(`review:${reviewScope(TICKET_ID, 'spec', hashArtifact(SPEC))}`);
+    });
+
     it('Codex Desktop: CODEX_THREAD_ID resolves the Codex-bound session ticket without a bridge cache (S2CWBE)', () => {
       createSecondTicket();
       const threadId = 'desktop-thread';

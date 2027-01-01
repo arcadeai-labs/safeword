@@ -60,6 +60,29 @@ describe('review route policy', () => {
     expect(reviewRoutePlan('unknown')).toBeUndefined();
   });
 
+  it('lets a Grok author reuse historical Cursor route configuration', () => {
+    const cwd = project({
+      crossAgentReviewRoutes: { cursor: [{ reviewer: 'codex', model: 'model-a' }] },
+    });
+
+    expect(readConfiguredReviewRoutes(cwd, 'grok')).toEqual([
+      { reviewer: 'codex', model: 'model-a', independence: 'cross-agent' },
+    ]);
+  });
+
+  it('prefers an explicit Grok route list over historical Cursor routes', () => {
+    const cwd = project({
+      crossAgentReviewRoutes: {
+        cursor: [{ reviewer: 'claude' }],
+        grok: [{ reviewer: 'codex' }],
+      },
+    });
+
+    expect(readConfiguredReviewRoutes(cwd, 'grok')).toEqual([
+      { reviewer: 'codex', independence: 'cross-agent' },
+    ]);
+  });
+
   it('uses an ordered reviewer and model list as the complete route authority', () => {
     const cwd = project({
       crossAgentReviewRoutes: {

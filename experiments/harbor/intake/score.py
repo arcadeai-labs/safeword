@@ -14,7 +14,7 @@ from intake_cutoff import verified_plan
 from report_trials import json_file, report, urls
 
 from .review_rounds import archived_reviews, read_member
-from .run import HOSTS, document, expected_reviewer, write_json
+from .run import document, expected_reviewer, hosts_for, write_json
 
 
 def codex_activity(relay: Path) -> dict[str, Any]:
@@ -277,7 +277,7 @@ def score(
         document(directory / "comparison.json")["models"],
     )
     lanes = {path for path in directory.glob("trials/*/*") if path.is_dir()}
-    expected_hosts = [host for host in HOSTS if host in models] or ["claude", "codex"]
+    expected_hosts = hosts_for(models)
     for case in expected_cases:
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", case):
             raise ValueError("Invalid answer-key case name")

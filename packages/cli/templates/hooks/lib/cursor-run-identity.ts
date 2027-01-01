@@ -123,11 +123,25 @@ export function parseRecordSkillInvocationCommand(
   return undefined;
 }
 
+function invokesPackagedWriteReviewStamp(words: readonly string[]): boolean {
+  const executable = words[0] === undefined ? '' : nodePath.basename(words[0]);
+  if (executable !== 'bun' && executable !== 'bunx' && executable !== 'safeword') return false;
+  return words.some(
+    (word, index) =>
+      word === 'project' &&
+      words[index + 1] === 'runtime' &&
+      words[index + 2] === 'write-review-stamp',
+  );
+}
+
 /** True when any segment of `command` runs write-review-stamp.ts under bun. */
 export function commandInvokesWriteReviewStamp(command: string): boolean {
   return splitShellSegments(command).some(segment => {
     const words = commandWords(segment);
-    return isBunExecutable(words[0]) && isReviewStampHelperPath(words[1]);
+    return (
+      (isBunExecutable(words[0]) && isReviewStampHelperPath(words[1])) ||
+      invokesPackagedWriteReviewStamp(words)
+    );
   });
 }
 

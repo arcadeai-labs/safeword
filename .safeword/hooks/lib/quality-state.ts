@@ -354,6 +354,42 @@ export function updateSessionState(
   }
 }
 
+/**
+ * Persist session state without dropping a paused feature binding. Readers hide
+ * `activeTicket` while the pause marker matches, so a later write of that view
+ * would erase the ticket `ticket resume` needs.
+ */
+export function writeQualityState(
+  projectDirectory: string,
+  sessionId: string | RunIdentity | undefined,
+  state: Partial<QualityState>,
+): void {
+  if (!sessionId) return;
+  const stateFile = getStateFilePath(projectDirectory, sessionId);
+  const persisted: Partial<QualityState> = { ...state };
+  try {
+    const sourceFile =
+      readableStateFilePaths(projectDirectory, sessionId).find(path => existsSync(path)) ??
+      stateFile;
+    if (existsSync(sourceFile)) {
+      const stored = JSON.parse(readFileSync(sourceFile, 'utf8')) as Partial<QualityState>;
+      const storedTicket = stored.activeTicket;
+      if (
+        typeof storedTicket === 'string' &&
+        storedTicket.length > 0 &&
+        (persisted.activeTicket === null || persisted.activeTicket === undefined) &&
+        (isFeatureSessionPaused(stateFile, storedTicket) ||
+          isFeatureSessionPaused(sourceFile, storedTicket))
+      ) {
+        persisted.activeTicket = storedTicket;
+      }
+    }
+    writeFileSync(stateFile, JSON.stringify(persisted, null, 2));
+  } catch {
+    writeFileSync(stateFile, JSON.stringify(persisted, null, 2));
+  }
+}
+
 /** A done gate this run owes for a ticket it closed by an edit (#5546). */
 export interface OwedDoneGate {
   ticketId: string;

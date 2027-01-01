@@ -12,6 +12,7 @@ from .handoff import (
     HOSTS,
     cells,
     fixture_hashes,
+    hosts_for,
     sha,
     verify_group,
     verify_protocol_inputs,
@@ -113,13 +114,15 @@ def tally(attempts: Sequence[Attempt], key: str) -> str:
 
 
 def decision(
-    groups: Mapping[tuple[str, str, str], Sequence[Attempt]], complete: bool
+    groups: Mapping[tuple[str, str, str], Sequence[Attempt]],
+    complete: bool,
+    hosts: tuple[str, ...] = HOSTS,
 ) -> tuple[bool, str]:
     if not complete or any(
         not groups.get((arm, case, host))
         for arm in ("baseline", "candidate")
         for case in CASES
-        for host in HOSTS
+        for host in hosts
     ):
         return (
             False,
@@ -144,7 +147,7 @@ def decision(
                 )
 
     gained = 0
-    for host in HOSTS:
+    for host in hosts:
         old, new = (groups[arm, "supplied", host] for arm in ("baseline", "candidate"))
         gain = sum(a.status == "passed" for a in new) - sum(
             a.status == "passed" for a in old
@@ -182,17 +185,19 @@ def decision(
                     f"Keep baseline. The candidate repeated more questions on the {host.title()} {case} control.",
                 )
     if gained:
-        return True, "Send the candidate to a fresh holdout on both hosts."
+        return True, "Send the candidate to a fresh holdout on each host."
     return True, "Keep baseline. Supplied-case primary successes tied."
 
 
 def report(root: Path) -> tuple[str, bool]:
     """Return Markdown and whether there is enough evidence for a decision."""
     lock = root / "protocol.json"
+    hosts = HOSTS
     if lock.is_file():
         manifest = document(lock)
         verify_protocol_inputs(root, manifest)
-        expected_groups = {f"{arm}-{case}-{rep}" for arm, case, rep, _ in cells()}
+        hosts = hosts_for(document(root / "comparison.json"))
+        expected_groups = {f"{arm}-{case}-{rep}" for arm, case, rep, _ in cells(hosts)}
         if set(manifest["groups"]) != expected_groups:
             raise ValueError(
                 "Frozen comparison groups differ from the handoff protocol"
@@ -208,7 +213,7 @@ def report(root: Path) -> tuple[str, bool]:
     groups: defaultdict[tuple[str, str, str], list[Attempt | None]] = defaultdict(list)
     by_arm: defaultdict[str, list[Attempt]] = defaultdict(list)
     detail, complete = [], True
-    for arm, fixture, repetition, host in cells():
+    for arm, fixture, repetition, host in cells(hosts):
         name = f"{arm}-{fixture}-{repetition}"
         original = root / name
         lane = f"trials/{CASES[fixture]}/{host}"
@@ -246,6 +251,7 @@ def report(root: Path) -> tuple[str, bool]:
                 for key, group in groups.items()
             },
             complete,
+            hosts,
         )
     else:
         complete, verdict = (

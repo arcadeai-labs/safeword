@@ -1,6 +1,6 @@
 # Handbook comparisons
 
-Use a fresh output directory for each invocation. Choose one frozen comparison snapshot from the intake runner. Keep the old and proposed product commits available locally. Both commands run on demand and use the same models and rates in both arms. Set up the local Claude and Codex accounts as described in the [intake runbook](../intake/README.md). Use the [project eval guide](../../../packages/cli/templates/guides/llm-evals-guide.md) to choose the scope.
+Use a fresh output directory for each invocation. Choose one frozen comparison snapshot from the intake runner. Keep the old and proposed product commits available locally. Both commands run on demand and use the same models and rates in both arms. The snapshot's hosts are the authors: Claude and Codex by default, plus Antigravity when the snapshot includes `--antigravity` and Grok Build when it includes `--grok`. Set up those local accounts as described in the [intake runbook](../intake/README.md). Use the [project eval guide](../../../packages/cli/templates/guides/llm-evals-guide.md) to choose the scope.
 
 ## Real feature intake
 
