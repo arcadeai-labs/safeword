@@ -256,6 +256,59 @@ it('resumes a Grok session that was paused under the historical Cursor marker', 
   );
 });
 
+it('migrates historical Cursor state when a Grok session resumes', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'feature-session-grok-migrate-'));
+  roots.push(root);
+  expect(spawnSync('git', ['init', '--quiet'], { cwd: root }).status).toBe(0);
+  const ticket = path.join(root, '.project/tickets/FTR123-delivery');
+  mkdirSync(ticket, { recursive: true });
+  mkdirSync(path.join(root, '.safeword'));
+  writeFileSync(path.join(root, '.safeword/enrolled'), '');
+  writeFileSync(
+    path.join(ticket, 'ticket.md'),
+    '---\nid: FTR123\nstatus: in_progress\ntype: feature\nphase: intake\n---\n',
+  );
+  writeFileSync(
+    path.join(root, '.project', 'quality-state-cursor-same-session.json'),
+    JSON.stringify({
+      activeTicket: 'FTR123',
+      lastReviewedPhase: 'intake',
+      doneGateOwedTickets: ['TSK456'],
+    }),
+  );
+  writeFileSync(
+    path.join(root, '.project', 'quality-state.pause-cursor-same-session.json'),
+    JSON.stringify('FTR123'),
+  );
+
+  const resume = spawnSync(
+    'bun',
+    [
+      path.resolve(import.meta.dirname, '../../dist/cli.js'),
+      'ticket',
+      'resume',
+      'FTR123',
+      'grok-same-session',
+      '--cwd',
+      root,
+      '--json',
+    ],
+    { cwd: root, encoding: 'utf8' },
+  );
+  expect(resume.status, resume.stderr || resume.stdout).toBe(0);
+
+  const migrated = JSON.parse(
+    readFileSync(path.join(root, '.project', 'quality-state-grok-same-session.json'), 'utf8'),
+  ) as {
+    activeTicket: string;
+    lastReviewedPhase: string;
+    doneGateOwedTickets: string[];
+  };
+  expect(migrated.activeTicket).toBe('FTR123');
+  expect(migrated.lastReviewedPhase).toBe('intake');
+  expect(migrated.doneGateOwedTickets).toEqual(['TSK456']);
+});
+
 it('resumes a paused feature after unrelated work binds a different ticket', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'feature-session-rebind-'));
   roots.push(root);

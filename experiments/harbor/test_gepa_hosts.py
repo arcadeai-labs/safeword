@@ -271,6 +271,26 @@ class GepaProtocolTest(unittest.TestCase):
         self.assertNotIn("feature", json.dumps(record).lower())
         self.assertNotIn("seat-booking", json.dumps(record))
 
+    def test_reflection_strips_the_case_id_from_judge_feedback(self) -> None:
+        from gepa_pilot import reflective_records
+
+        records = reflective_records(
+            [
+                {
+                    "case": "seat-booking",
+                    "route": "feature",
+                    "workflow": False,
+                    "correctness": True,
+                    "rewards": {"reward": 1.0},
+                    "feedback": "The seat-booking trace edited files first.",
+                    "score": 0.5,
+                    "cost": 0.2,
+                }
+            ]
+        )
+        record = records[0]
+        self.assertNotIn("seat-booking", json.dumps(record))
+
     def test_comparison_snapshot_is_rejected_for_claude_gepa(self) -> None:
         from gepa_pilot import Pilot
 

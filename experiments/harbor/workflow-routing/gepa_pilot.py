@@ -89,10 +89,12 @@ def split_cases(split: str) -> list[str]:
     return [case for case, (name, *_) in CASES.items() if name == split]
 
 
-def sanitized_feedback(feedback: str, route: str) -> str:
+def sanitized_feedback(feedback: str, route: str, case: str = "") -> str:
     text = re.sub(r"(?i)expected route:\s*\S+\.?\s*", "", feedback)
     if route:
         text = re.sub(rf"(?i)\b{re.escape(route)}\b", "requested", text)
+    if case:
+        text = re.sub(rf"(?i)\b{re.escape(case)}\b", "requested", text)
     return re.sub(r"\s+", " ", text).strip()
 
 
@@ -105,7 +107,7 @@ def reflective_records(rollouts: list[Rollout]) -> list[dict[str, object]]:
                 "rewards": row["rewards"],
             },
             "outputs": {"score": row["score"]},
-            "feedback": sanitized_feedback(row["feedback"], row["route"]),
+            "feedback": sanitized_feedback(row["feedback"], row["route"], row["case"]),
             "constraint": ANTI_OVERFIT,
         }
         for row in rollouts

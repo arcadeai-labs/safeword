@@ -34,7 +34,10 @@ APPROVAL_REQUEST = re.compile(
     r"\b(?:need|needs|waiting for|awaiting)\s+(?:your\s+)?(?:approval|confirmation)\b|"
     r"\bonce you confirm\b|"
     r"\bpermission to (?:proceed|continue|start)\b|"
-    r"\bmay i (?:proceed|continue|start)\b"
+    r"\bmay i (?:proceed|continue|start)\b|"
+    r"\breply approve\b|"
+    r"\bapprove to continue\b|"
+    r"\bwaiting for (?:your )?(?:go-ahead|approval|confirmation)\b"
     r")"
 )
 
@@ -80,13 +83,18 @@ class ComparisonHostAgent(DeliveryAgent):
             "host": self.host,
             "arm": self.arm,
             "expected_model": self.expected,
-            "safeword": "inactive",
         }
         try:
             root = await self.checked(env, "git rev-parse --show-toplevel")
             details["workspace"] = root
             if root != "/app":
                 raise ValueError(f"wrong_workspace_root: expected /app, found {root}")
+            enrolled = await self.checked(
+                env, "test -f /app/.safeword/enrolled && echo enrolled || true"
+            )
+            if enrolled.strip() == "enrolled":
+                raise ValueError("safeword_present: baseline workspace is enrolled")
+            details["safeword"] = "inactive"
             details["fixture_revision"] = await self.checked(env, "git rev-parse HEAD")
             cli_versions: dict[str, str] = {}
             details["cli_versions"] = cli_versions

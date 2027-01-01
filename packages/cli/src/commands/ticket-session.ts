@@ -31,18 +31,21 @@ function boundFeature(project: string, stateFile: string, ticket: string): boole
   }
 }
 
-function restorePausedTicket(stateFile: string, ticket: string): void {
+function restorePausedTicket(stateFiles: string[], primary: string, ticket: string): void {
   let state: Record<string, unknown> = {};
-  try {
-    const parsed = JSON.parse(readFileSync(stateFile, 'utf8')) as unknown;
-    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
-      state = parsed as Record<string, unknown>;
+  for (const stateFile of stateFiles) {
+    try {
+      const parsed = JSON.parse(readFileSync(stateFile, 'utf8')) as unknown;
+      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+        state = parsed as Record<string, unknown>;
+        break;
+      }
+    } catch {
+      // Try the next compatible state file before recreating a binding.
     }
-  } catch {
-    // Recreate a readable binding if the detour left no current state file.
   }
   state.activeTicket = ticket;
-  writeDurableFile(stateFile, JSON.stringify(state), { mode: 0o600 });
+  writeDurableFile(primary, JSON.stringify(state), { mode: 0o600 });
 }
 
 function sessionAllowsTicketAction(
@@ -56,16 +59,16 @@ function sessionAllowsTicketAction(
 function applyPauseChange(
   action: 'pause' | 'resume',
   ticket: string,
-  marker: string,
   markers: string[],
-  stateFile: string,
+  stateFiles: string[],
+  primary: string,
 ): void {
   if (action === 'pause') {
-    writeDurableFile(marker, JSON.stringify(ticket), { mode: 0o600 });
+    writeDurableFile(featurePausePath(primary), JSON.stringify(ticket), { mode: 0o600 });
     return;
   }
   for (const pauseMarker of markers) rmSync(pauseMarker, { force: true });
-  restorePausedTicket(stateFile, ticket);
+  restorePausedTicket(stateFiles, primary, ticket);
 }
 
 export function switchFeatureSession(
@@ -97,7 +100,7 @@ export function switchFeatureSession(
   const changed = paused !== (action === 'pause');
   const markerOperation = action === 'pause' ? 'write' : 'remove';
   if (changed) {
-    applyPauseChange(action, ticket, marker, markers, sessionStatePathForKey(project, session));
+    applyPauseChange(action, ticket, markers, stateFiles, sessionStatePathForKey(project, session));
   }
   return createResult({
     state: changed ? 'changed' : 'healthy',

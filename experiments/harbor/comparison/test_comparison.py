@@ -374,6 +374,56 @@ class ComparisonRouteTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(action, ("reply", REPLY))
         self.assertEqual((relay / "01-request.md").read_text(), message)
 
+    async def test_statement_approval_checkpoint_keeps_going(self) -> None:
+        from delivery.agent import REPLY
+
+        from comparison.agent import ComparisonHostAgent
+
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        write_json(root / "comparison.json", four_host_snapshot())
+        env = {
+            "ASSESS_HOST": "claude",
+            "INTAKE_RUN": str(root),
+            "ASSESS_RELAY": str(root / "relay"),
+            "CLAUDE_CODE_OAUTH_TOKEN": "test",
+            "SAFEWORD_EVAL_ARM": "checkout",
+        }
+        with patch.dict(os.environ, env):
+            agent = ComparisonHostAgent(logs_dir=root)
+        relay = root / "relay"
+        relay.mkdir()
+
+        action = await agent.route(relay, 1, "Reply approve to continue.")
+
+        self.assertEqual(action, ("reply", REPLY))
+
+    async def test_go_ahead_checkpoint_keeps_going(self) -> None:
+        from delivery.agent import REPLY
+
+        from comparison.agent import ComparisonHostAgent
+
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        write_json(root / "comparison.json", four_host_snapshot())
+        env = {
+            "ASSESS_HOST": "claude",
+            "INTAKE_RUN": str(root),
+            "ASSESS_RELAY": str(root / "relay"),
+            "CLAUDE_CODE_OAUTH_TOKEN": "test",
+            "SAFEWORD_EVAL_ARM": "checkout",
+        }
+        with patch.dict(os.environ, env):
+            agent = ComparisonHostAgent(logs_dir=root)
+        relay = root / "relay"
+        relay.mkdir()
+
+        action = await agent.route(relay, 1, "Waiting for your go-ahead.")
+
+        self.assertEqual(action, ("reply", REPLY))
+
     async def test_repeated_questions_stop_at_the_reply_cap(self) -> None:
         from delivery.agent import MAX_REPLIES
 
@@ -524,6 +574,64 @@ class ComparisonBaselineSetupTest(unittest.IsolatedAsyncioTestCase):
         )
         evidence = recorded["setup-evidence.json"]
         self.assertEqual(evidence["status"], "setup_failure")
+
+    async def test_baseline_setup_rejects_an_enrolled_workspace(self) -> None:
+        from comparison.agent import ComparisonHostAgent
+
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        write_json(root / "comparison.json", four_host_snapshot())
+        env = {
+            "ASSESS_HOST": "codex",
+            "INTAKE_RUN": str(root),
+            "ASSESS_RELAY": str(root / "relay"),
+            "CLAUDE_CODE_OAUTH_TOKEN": "test",
+            "SAFEWORD_EVAL_ARM": "baseline",
+            "SAFEWORD_EVAL_CODEX_REVIEW_AUTH": str(root / "codex-auth.json"),
+        }
+        (root / "codex-auth.json").write_text("{}")
+        recorded: dict[str, object] = {}
+
+        async def checked(_environment: object, command: str) -> str:
+            if command == "git rev-parse --show-toplevel":
+                return "/app"
+            if command == "git rev-parse HEAD":
+                return "abc123"
+            if "enrolled" in command or ".safeword" in command:
+                return "enrolled"
+            if command.endswith(" --version"):
+                versions = four_host_snapshot()["versions"]
+                for provider, version in versions.items():
+                    binary = {
+                        "claude": "claude",
+                        "codex": "codex",
+                        "antigravity": "agy",
+                        "grok": "grok",
+                    }[provider]
+                    if command.startswith(binary):
+                        return f"{provider} {version}"
+                return command
+            if command.startswith("command -v "):
+                raise RuntimeError("missing")
+            return "ok"
+
+        async def record(
+            _environment: object, name: str, details: dict[str, object]
+        ) -> None:
+            recorded[name] = details
+
+        with patch.dict(os.environ, env):
+            agent = ComparisonHostAgent(logs_dir=root)
+            agent.checked = checked  # type: ignore[method-assign]
+            agent.record = record  # type: ignore[method-assign]
+            environment = AsyncMock()
+            with self.assertRaisesRegex(ValueError, "safeword"):
+                await agent.setup(environment)
+
+        evidence = recorded["setup-evidence.json"]
+        self.assertEqual(evidence["status"], "setup_failure")
+        self.assertNotEqual(evidence.get("safeword"), "inactive")
 
 
 class ComparisonCliTest(unittest.TestCase):
