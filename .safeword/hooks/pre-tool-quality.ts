@@ -13,6 +13,7 @@ import {
   formatFeatureTicketReadiness,
   getTicketInfo,
   parseTddStep,
+  readTicketInfo,
 } from './lib/active-ticket.ts';
 import { detectInspirationArtifactWrite, detectLedgerWrite } from './lib/bash-ledger-writes.ts';
 import { intakeShellWriteTargets } from './lib/intake-write-targets.ts';
@@ -93,7 +94,7 @@ import {
 import { evaluateParentContract } from './lib/product-plan-contract.ts';
 import { installCrashCapture } from './lib/self-report.ts';
 
-const crashCapture = installCrashCapture('pre-tool-quality');
+const crashCapture = installCrashCapture('pre-tool-quality', undefined, undefined, 'block');
 
 const EDIT_TOOLS = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
 
@@ -600,6 +601,25 @@ const canonicalProjectDirectory = realpathSync(projectDirectory);
 //    why the RED/GREEN file-path rules were dropped.
 // ---------------------------------------------------------------------------
 
+/**
+ * The bound ticket decides whether an edit may proceed, so one that exists but
+ * cannot be read blocks. A ticket that is gone still owes nothing.
+ */
+function boundTicketInfo(ticket: string): ReturnType<typeof getTicketInfo> {
+  try {
+    return readTicketInfo(projectDirectory, ticket);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return getTicketInfo(projectDirectory, ticket);
+    }
+    return deny(
+      `Safeword could not read ticket ${ticket}, so it cannot tell whether this edit is allowed: ${error instanceof Error ? error.message : String(error)}`,
+      "Make the ticket's ticket.md readable and its ID unique, then retry.",
+      true,
+    );
+  }
+}
+
 function enforceIntakeReview(ticket: string, ticketInfo: ReturnType<typeof getTicketInfo>): void {
   if (awaitsIntakeApproval(projectDirectory, ticketInfo)) {
     if (
@@ -657,7 +677,7 @@ if (tool === 'Bash') {
       projectDirectory,
       resolveQualityStateIdentity(input),
     )?.activeTicket;
-    if (ticket) enforceIntakeReview(ticket, getTicketInfo(projectDirectory, ticket));
+    if (ticket) enforceIntakeReview(ticket, boundTicketInfo(ticket));
   }
   if (
     hasSafewordProjectMarker(projectDirectory) &&
@@ -1450,7 +1470,7 @@ if (!state) {
 // ---------------------------------------------------------------------------
 
 if (state.activeTicket) {
-  const ticketInfo = getTicketInfo(projectDirectory, state.activeTicket);
+  const ticketInfo = boundTicketInfo(state.activeTicket);
   const ticketDirectory =
     ticketInfo.folder === undefined
       ? undefined

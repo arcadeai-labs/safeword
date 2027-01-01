@@ -28,7 +28,7 @@ import {
 } from '../lib/cursor-run-identity.ts';
 import { installCrashCapture } from '../lib/self-report.ts';
 
-installCrashCapture('codex-pre-tool-quality', undefined, 'codex');
+installCrashCapture('codex-pre-tool-quality', undefined, 'codex', 'block');
 
 const EXIT_CODE_DENY_MODE = 'exit-code';
 // Exit 2 is a generic denial; exit 3 lets OpenCode show bounded close recovery.

@@ -214,6 +214,8 @@ export function evaluateExecutionPlanningEntry(
   const planPath = nodePath.join(ticketDirectory, 'impl-plan.md');
   const planVerdict = evaluateImplementEntry(ticketDirectory, options);
   if (!planVerdict.ok) return planVerdict;
+  // A legacy feature may pass the entry gate with no plan, so it has no open choices.
+  if (!existsSync(planPath)) return OK;
 
   const unresolved = unresolvedDecisionNames(readFileSync(planPath, 'utf8'));
   if (unresolved.length === 0) return OK;

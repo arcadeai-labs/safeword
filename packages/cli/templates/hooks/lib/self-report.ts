@@ -278,6 +278,10 @@ function readInstalledVersion(projectDirectory: string): string {
  * no longer throwing the bug signal away. Expected, explicitly-caught conditions
  * (no stdin, no git) never reach here, so this only fires on genuine bugs.
  *
+ * A hook that decides whether an action may run passes `onCrash: 'block'`: it
+ * exits 2 with a reason on stderr instead, since exit 0 with no output reads as
+ * "allowed". Exit 1 will not do, because Claude Code lets the call go ahead on it.
+ *
  * Hooks install the backstop before reading input, so it starts on the launch
  * checkout; once a hook resolves the project it is working in (a worktree, say)
  * it calls `setProject`, and later crashes are recorded there (#5467).
@@ -286,11 +290,12 @@ export function installCrashCapture(
   hookName: string,
   initialProjectDirectory: string = resolveLaunchDirectory(),
   agent?: AgentId,
+  onCrash: 'continue' | 'block' = 'continue',
 ): { setProject: (projectDirectory: string) => void } {
   let projectDirectory = initialProjectDirectory;
   const handler = (reason: unknown): void => {
+    const error = reason instanceof Error ? reason : new Error(String(reason));
     if (readSelfReportConfig(projectDirectory).capture) {
-      const error = reason instanceof Error ? reason : new Error(String(reason));
       const sessionId =
         process.env.CLAUDE_SESSION_ID ?? process.env.CLAUDE_CODE_SESSION_ID ?? 'hook';
       recordSignal(
@@ -304,6 +309,12 @@ export function installCrashCapture(
         },
         readInstalledVersion(projectDirectory),
       );
+    }
+    if (onCrash === 'block') {
+      process.stderr.write(
+        `Safeword could not check this action, so it was blocked. ${hookName} failed: ${error.message}\n`,
+      );
+      process.exit(2);
     }
     process.exit(0);
   };
