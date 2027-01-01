@@ -12,9 +12,12 @@ import nodePath from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  featurePausePath,
   getStateFilePath,
   readSessionState,
   recordFailure,
+  updateSessionState,
+  writeQualityState,
 } from '../../templates/hooks/lib/quality-state.js';
 import { resolveRunIdentity } from '../../templates/hooks/lib/run-identity.js';
 import { createTemporaryDirectory, removeTemporaryDirectory } from '../helpers.js';
@@ -125,6 +128,24 @@ describe('readSessionState', () => {
     const state = readSessionState(context.projectDirectory, 'same-session');
 
     expect(state?.activeTicket).toBe('HISTORICAL-RAW-GROK');
+  });
+
+  it('keeps a feature paused under its Cursor key after the state moves to the Grok key', () => {
+    const grokIdentity = resolveRunIdentity(
+      { conversation_id: 'upgraded' },
+      { runtime: 'grok', env: {} },
+    );
+    const historical = stateFile('cursor-upgraded');
+    writeFileSync(historical, JSON.stringify({ activeTicket: 'FTR123' }));
+    writeFileSync(featurePausePath(historical), JSON.stringify('FTR123'));
+
+    updateSessionState(context.projectDirectory, grokIdentity, () => {});
+    const paused = readSessionState(context.projectDirectory, grokIdentity);
+    expect(paused?.activeTicket).toBeNull();
+
+    writeQualityState(context.projectDirectory, grokIdentity, paused ?? {});
+    const stored = readFileSync(stateFile('grok-upgraded'), 'utf8');
+    expect(JSON.parse(stored)).toMatchObject({ activeTicket: 'FTR123' });
   });
 
   it('maps raw Cursor conversation ids to the Cursor-scoped state file', () => {

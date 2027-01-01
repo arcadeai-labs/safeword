@@ -237,6 +237,11 @@ export function isFeatureSessionPaused(stateFile: string, ticket: string): boole
   }
 }
 
+/** State can move to a new session key while its pause marker stays under the old one. */
+function isPausedAtAnyPath(stateFiles: readonly string[], ticket: string): boolean {
+  return stateFiles.some(stateFile => isFeatureSessionPaused(stateFile, ticket));
+}
+
 function isRunIdentity(value: string | RunIdentity | undefined): value is RunIdentity {
   return typeof value === 'object' && value !== null && 'runtime' in value && 'sessionKey' in value;
 }
@@ -306,10 +311,11 @@ export function readSessionState(
   sessionId: string | RunIdentity | undefined,
 ): QualityState | null {
   if (!sessionId || (typeof sessionId === 'string' && sessionId.trim().length === 0)) return null;
-  for (const filePath of readableStateFilePaths(projectDirectory, sessionId)) {
+  const filePaths = readableStateFilePaths(projectDirectory, sessionId);
+  for (const filePath of filePaths) {
     try {
       const state = JSON.parse(readFileSync(filePath, 'utf8')) as QualityState;
-      if (state.activeTicket && isFeatureSessionPaused(filePath, state.activeTicket)) {
+      if (state.activeTicket && isPausedAtAnyPath(filePaths, state.activeTicket)) {
         return { ...state, activeTicket: null };
       }
       return state;
@@ -368,18 +374,16 @@ export function writeQualityState(
   const stateFile = getStateFilePath(projectDirectory, sessionId);
   const persisted: Partial<QualityState> = { ...state };
   try {
-    const sourceFile =
-      readableStateFilePaths(projectDirectory, sessionId).find(path => existsSync(path)) ??
-      stateFile;
-    if (existsSync(sourceFile)) {
+    const filePaths = readableStateFilePaths(projectDirectory, sessionId);
+    const sourceFile = filePaths.find(path => existsSync(path));
+    if (sourceFile) {
       const stored = JSON.parse(readFileSync(sourceFile, 'utf8')) as Partial<QualityState>;
       const storedTicket = stored.activeTicket;
       if (
         typeof storedTicket === 'string' &&
         storedTicket.length > 0 &&
         (persisted.activeTicket === null || persisted.activeTicket === undefined) &&
-        (isFeatureSessionPaused(stateFile, storedTicket) ||
-          isFeatureSessionPaused(sourceFile, storedTicket))
+        isPausedAtAnyPath(filePaths, storedTicket)
       ) {
         persisted.activeTicket = storedTicket;
       }
