@@ -908,6 +908,24 @@ exit ${status}`,
     }
   });
 
+  // The gates ask the released build, so a source review would be checked by a different one.
+  it('reviews the Safeword checkout with the build its gates use before its own source', () => {
+    const fixture = mkdtempSync(nodePath.join(tmpdir(), 'safeword-review-checkout-'));
+    try {
+      mkdirSync(nodePath.join(fixture, 'packages/cli/src'), { recursive: true });
+      writeFileSync(nodePath.join(fixture, 'packages/cli/src/cli.ts'), '');
+      writeFileSync(nodePath.join(fixture, 'packages/cli/package.json'), '{"name":"safeword"}');
+      const environment = isolatedReviewEnvironment({ CLAUDE_PLUGIN_ROOT: candidatePlugin });
+
+      const [first, second] = reviewCandidates(fixture, environment);
+      const released = realpathSync(nodePath.join(candidatePlugin, 'runtime/cli.js'));
+      expect(first?.[1]).toEqual(expect.arrayContaining([released, '--cwd', fixture]));
+      expect(second?.[1]).toEqual([nodePath.join(fixture, 'packages/cli/src/cli.ts')]);
+    } finally {
+      rmSync(fixture, { recursive: true, force: true });
+    }
+  });
+
   it('anchors discovery on the host project directory over an unrelated cwd', () => {
     const fixture = mkdtempSync(nodePath.join(tmpdir(), 'safeword-review-anchor-'));
     const elsewhere = mkdtempSync(nodePath.join(tmpdir(), 'safeword-review-elsewhere-'));

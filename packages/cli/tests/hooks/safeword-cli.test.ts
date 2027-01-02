@@ -26,6 +26,11 @@ const SHARED_MODULE = nodePath.join(
   import.meta.dirname,
   '../../templates/hooks/lib/safeword-cli.ts',
 );
+/** The shared module imports this sibling, and every install ships both. */
+const IDENTITY_MODULE = nodePath.join(
+  import.meta.dirname,
+  '../../templates/hooks/lib/run-identity.ts',
+);
 
 // Ticket 8VG20K: every hook finds the Safeword CLI through one shared lookup.
 const directories: string[] = [];
@@ -94,6 +99,11 @@ describe('trusted Safeword CLI lookup', () => {
       installRoot,
       nodePath.join(moduleDirectory, 'safeword-cli.ts'),
       readFileSync(SHARED_MODULE, 'utf8'),
+    );
+    write(
+      installRoot,
+      nodePath.join(moduleDirectory, 'run-identity.ts'),
+      readFileSync(IDENTITY_MODULE, 'utf8'),
     );
     const codexHome = scratchDirectory();
     write(codexHome, 'plugins/cache/safeword/safeword/1.2.3/runtime/cli.js');

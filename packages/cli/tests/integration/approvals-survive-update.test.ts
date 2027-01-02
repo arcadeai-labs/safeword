@@ -7,7 +7,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -166,6 +166,24 @@ process.stdin.on('end', () => {
   return directory;
 }
 
+/** A build whose scenario instructions differ and which recognizes no earlier release. */
+function unreleasedPlugin(): string {
+  const plugin = createTemporaryDirectory();
+  projects.push(plugin);
+  cpSync(candidatePlugin, plugin, { recursive: true });
+  const cli = nodePath.join(plugin, 'runtime/cli.js');
+  let bundle = readFileSync(cli, 'utf8');
+  for (const [before, after] of [
+    ['return RELEASED_INSTRUCTIONS.filter(', 'return [].filter('],
+    ['var SCENARIO_REVIEW_RUBRIC = `', 'var SCENARIO_REVIEW_RUBRIC = `Revised judgment. '],
+  ] as const) {
+    expect(bundle).toContain(before);
+    bundle = bundle.replace(before, () => after);
+  }
+  writeFileSync(cli, bundle);
+  return plugin;
+}
+
 async function featureApprovedByRelease() {
   const project = createTemporaryDirectory();
   projects.push(project);
@@ -267,6 +285,19 @@ describe('approvals survive a Safeword update', () => {
       expect(feature.coding(candidatePlugin)).toMatchObject({
         data: { coding_authorization: 'denied' },
       });
+    },
+  );
+
+  it(
+    'says another build ran the review when no reviewed file changed',
+    { timeout: 120_000 },
+    async () => {
+      const feature = await featureApprovedByRelease();
+      const { data, findings } = feature.status(unreleasedPlugin(), 'scenario-gate');
+      expect(data.status).toBe('stale');
+      expect(findings[0].message).toContain(
+        'No reviewed file changed, but another Safeword build ran this review',
+      );
     },
   );
 });

@@ -32,6 +32,7 @@ import {
 import { readFileSafe } from '../utils/fs.js';
 import { computeSkipMask, parseHeading } from '../utils/markdown-sections.js';
 import { parseTicketMetadata } from '../utils/ticket-metadata.js';
+import { VERSION } from '../version.js';
 import { retryCommand } from './command.js';
 import { REVIEW_AUTHORS } from './contract.js';
 import {
@@ -1043,19 +1044,37 @@ function planningSourceDigests(identity: PlanningReviewIdentity): ReadonlyMap<st
   ]);
 }
 
-function staleMessage(changed: readonly string[]): string {
+/** Whether only the reviewer's instructions could differ, as after a build that was never released. */
+function usedOtherInstructions(
+  recorded: PlanningReviewIdentity | undefined,
+  current: PlanningReviewIdentity | undefined,
+): boolean {
+  return (
+    recorded !== undefined &&
+    current !== undefined &&
+    recorded.canonical_contract_digest !== current.canonical_contract_digest
+  );
+}
+
+function staleMessage(changed: readonly string[], otherInstructions: boolean): string {
+  if (otherInstructions && changed.length === 0)
+    return `No reviewed file changed, but another Safeword build ran this review with different instructions. Run it again with Safeword ${VERSION}.`;
   return changed.length === 0
     ? 'The reviewed source changed after this review started; run a fresh review.'
     : `The reviewed source changed after this review started (${changed.join(', ')}); run a fresh review.`;
 }
 
-function staleResult(record: ReviewJobRecord, changed: readonly string[] = []): CliResult {
+function staleResult(
+  record: ReviewJobRecord,
+  changed: readonly string[] = [],
+  otherInstructions = false,
+): CliResult {
   return createResult({
     state: 'action_required',
     findings: [
       {
         code: 'REVIEW_STALE',
-        message: staleMessage(changed),
+        message: staleMessage(changed, otherInstructions),
         severity: 'warning',
       },
     ],
@@ -1448,6 +1467,7 @@ function terminalResult(cwd: string, record: ReviewJobRecord): CliResult {
       return staleResult(
         record,
         changedPlanningSources(record.review_identity, current.reviewIdentity),
+        usedOtherInstructions(record.review_identity, current.reviewIdentity),
       );
     }
     if (record.result !== undefined)

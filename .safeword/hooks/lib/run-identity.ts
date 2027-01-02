@@ -185,6 +185,28 @@ export function cursorPluginRuntime(
   return env[RUNTIME_ENV] === 'cursor' ? 'cursor' : 'grok';
 }
 
+/** Set by Grok Build and Cursor for hooks they run, including Claude hooks they load. */
+const OTHER_HOST_MARKERS = [
+  'GROK_HOOK_EVENT',
+  'GROK_SESSION_ID',
+  'CURSOR_VERSION',
+  'CURSOR_PROJECT_DIR',
+];
+
+/**
+ * The agent doing the work, only when something other than a guess names it: our own launcher, or
+ * Claude Code's CLAUDECODE. Codex also sets CLAUDE_PLUGIN_ROOT, and Grok Build and Cursor run
+ * Claude's hooks, so neither a shared plugin variable nor a missing name means Claude.
+ */
+export function confirmedAgent(
+  env: Record<string, string | undefined> = process.env,
+): AgentRuntime | undefined {
+  const declared = normalizeRuntime(env[RUNTIME_ENV]);
+  if (declared !== undefined) return declared === 'unknown' ? undefined : declared;
+  if (OTHER_HOST_MARKERS.some(name => nonEmptyString(env[name]) !== null)) return undefined;
+  return env.CLAUDECODE === '1' ? 'claude' : undefined;
+}
+
 export function getRunStorageKey(identity: RunIdentity | null | undefined): string | null {
   if (!identity?.sessionKey || identity.runtime === 'unknown') return null;
   return `${identity.runtime}-${sanitizeStorageSegment(identity.sessionKey)}`;
