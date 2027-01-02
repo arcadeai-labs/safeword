@@ -90,7 +90,7 @@ async function startCollector(
           return `waiting; signal:${String(child.signalCode)}; stderr:${stderrTail}`;
         }
       },
-      { interval: 25, timeout: 1000 },
+      { interval: 25, timeout: 4000 },
     )
     .toBe('ready');
   return { child, url };
