@@ -9,6 +9,9 @@
  * CLI, found through the shared Safeword CLI lookup (lib/safeword-cli.ts).
  * Installed projects should keep Safeword locally resolvable; the bunx fallback
  * needs either a warm package cache or network and fails closed when neither is available.
+ *
+ * `safeword project verify` imports the environment and pass-record functions below, so its pass
+ * is recorded exactly as this runner would record its own.
  */
 
 import { execSync, spawnSync } from 'node:child_process';
@@ -327,6 +330,15 @@ function testSubprocessEnvironment(toolchain: NodeJS.ProcessEnv): NodeJS.Process
   return environment;
 }
 
+/**
+ * The environment the gate runs a project's tests in, for other callers that record a pass, and
+ * why the project's pinned tools are missing from it, if they are.
+ */
+export function gateTestEnvironment(cwd: string): ToolchainEnvironment {
+  const { environment, note } = pinnedToolchainEnvironment(cwd);
+  return { environment: testSubprocessEnvironment(environment), note };
+}
+
 function runSingleTestCommand(
   testCommand: TestCommand,
   toolchain: NodeJS.ProcessEnv,
@@ -395,10 +407,17 @@ function withToolchainNote(note: string | undefined, output: string): string {
 /** Pass record kept in the git directory, so writing it never changes the fingerprinted tree. */
 const PASS_RECORD_NAME = 'safeword-test-pass.json';
 
+/** The parts of a test command that identify it in a pass record. */
+export type RecordedCommand = Pick<TestCommand, 'command' | 'cwd' | 'kind'>;
+
 /** Where a passing run is recorded, and the key a later run must match to reuse it. */
 interface PassFingerprint {
   recordPath: string;
   key: string;
+}
+
+function passRecordPath(cwd: string): string | undefined {
+  return gitOutput(cwd, ['rev-parse', '--path-format=absolute', '--git-path', PASS_RECORD_NAME]);
 }
 
 function realpathOrSelf(target: string): string {
@@ -448,13 +467,11 @@ function ignoredTrackedPathspecs(cwd: string, pathspec: string[]): string[] | un
  * unchanged code. Returns undefined outside git or on any git failure, which
  * simply means "always run".
  */
-function passFingerprint(cwd: string, commands: TestCommand[]): PassFingerprint | undefined {
-  const recordPath = gitOutput(cwd, [
-    'rev-parse',
-    '--path-format=absolute',
-    '--git-path',
-    PASS_RECORD_NAME,
-  ]);
+export function passFingerprint(
+  cwd: string,
+  commands: readonly RecordedCommand[],
+): PassFingerprint | undefined {
+  const recordPath = passRecordPath(cwd);
   if (recordPath === undefined) return undefined;
 
   // `:/` is the whole repository from any subdirectory; the exclusion is relative to cwd and
@@ -565,15 +582,37 @@ function recordedPass(fingerprint: PassFingerprint): string | undefined {
   }
 }
 
-function recordPass(fingerprint: PassFingerprint): void {
+/**
+ * Record a pass, but only when the suite left the tree as it found it: a run that rewrote source
+ * validated different code than the fingerprint taken before it names. Returns whether it did.
+ */
+export function recordPassIfUnchanged(
+  cwd: string,
+  commands: readonly RecordedCommand[],
+  fingerprint: PassFingerprint,
+): boolean {
+  if (passFingerprint(cwd, commands)?.key !== fingerprint.key) return false;
   try {
     writeFileSync(
       fingerprint.recordPath,
       `${JSON.stringify({ key: fingerprint.key, passedAt: new Date().toISOString() })}\n`,
     );
+    return true;
   } catch (error) {
     // Losing the record only costs a re-run next time; it must not fail a green gate.
     console.error(`[test-runner] could not record the passing run: ${String(error)}`);
+    return false;
+  }
+}
+
+/** Withdraw any recorded pass, so a run that then fails or is interrupted leaves none behind. */
+export function clearRecordedPass(cwd: string): void {
+  const recordPath = passRecordPath(cwd);
+  if (recordPath === undefined) return;
+  try {
+    rmSync(recordPath, { force: true });
+  } catch (error) {
+    console.error(`[test-runner] could not clear the recorded pass: ${String(error)}`);
   }
 }
 
@@ -639,15 +678,7 @@ export function runTests(cwd: string): TestResult {
       ? truncatedOutput
       : truncateOutput(`${truncatedOutput}\n\n${omittedDiagnostics.join('\n')}`);
 
-  // Record only when the suite left the tree as it found it: a run that rewrote source
-  // validated different code than the fingerprint names.
-  if (
-    passed &&
-    fingerprint !== undefined &&
-    passFingerprint(cwd, commands)?.key === fingerprint.key
-  ) {
-    recordPass(fingerprint);
-  }
+  if (passed && fingerprint !== undefined) recordPassIfUnchanged(cwd, commands, fingerprint);
 
   return {
     passed,
