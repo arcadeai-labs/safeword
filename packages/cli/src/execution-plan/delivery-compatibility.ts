@@ -77,12 +77,36 @@ const DETECTED_SECRET_PATTERNS: readonly RegExp[] = [
   /\b(?:Bearer|Basic)\s+[\w.~+/=-]{16,}/iu,
   /\beyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}/u, // JWT
   /:\/\/[^\s/@:]*:[^\s/@]+@/u, // URL credentials, including an empty username
-  /(?<![a-z\d])(?:password|passwd|secret|token)\s*[:=]\s*['"]?[^\s'"]{6,}/iu,
-  /(?<![a-z\d])(?:api|auth|access)[_-]?(?:key|token)\s*[:=]\s*['"]?[^\s'"]{6,}/iu,
+  /(?<![a-z\d])(?:password|passwd|secret|token)\\?['"]?\s*[:=]\s*\\?['"]?[^\s'"]{6,}/iu,
+  /(?<![a-z\d])(?:api|auth|access)[_-]?(?:key|token)\\?['"]?\s*[:=]\s*\\?['"]?[^\s'"]{6,}/iu,
 ];
 
 function containsDetectedSecret(value: string): boolean {
   return DETECTED_SECRET_PATTERNS.some(pattern => pattern.test(value));
+}
+
+function stringValues(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  return typeof value === 'object' && value !== null
+    ? Object.values(value).flatMap(item => stringValues(item))
+    : [];
+}
+
+/**
+ * Name the first part of the request that matches a credential pattern. The definition is
+ * read as plain strings, because its JSON form escapes the quotes the patterns look for.
+ */
+function credentialSource(input: {
+  readonly reason: string;
+  readonly definition: ExecutionPlanDeliveryDefinition;
+  readonly diff: string;
+}): string | undefined {
+  const sources: readonly (readonly [string, string])[] = [
+    ['compatibility reason', input.reason],
+    ['saved proof definition', stringValues(input.definition).join('\n')],
+    ['contribution diff', input.diff],
+  ];
+  return sources.find(([, text]) => containsDetectedSecret(text))?.[0];
 }
 
 function diffExclusions(
@@ -213,11 +237,12 @@ export function createDeliveryCompatibilityRequest(input: {
       message: 'The complete compatibility diff is empty, binary, unavailable, or too large.',
     };
   }
-  if (containsDetectedSecret(`${input.reason}\n${rendered.stdout}`)) {
+  const credentialIn = credentialSource({ ...input, diff: rendered.stdout });
+  if (credentialIn !== undefined) {
     return {
       ok: false,
       code: 'compatibility_sensitive_content',
-      message: 'The compatibility request contains content that matches a secret detector.',
+      message: `The ${credentialIn} contains what looks like a credential, so nothing was sent for review. Rerun the proof at the current revision instead.`,
     };
   }
   const reasonDigest = sha256(input.reason);

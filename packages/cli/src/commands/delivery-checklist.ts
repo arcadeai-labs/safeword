@@ -1074,6 +1074,8 @@ function approvedCompatibilityReview(
 }
 
 function acceptedCompatibilityResult(input: {
+  readonly cwd: string;
+  readonly retry: string;
   readonly context: DeliveryContext;
   readonly selected: {
     readonly item: DeliveryChecklistItem;
@@ -1085,6 +1087,21 @@ function acceptedCompatibilityResult(input: {
   readonly sourceReviewId: string;
 }): CliResult {
   const { context, reason, request, retained, selected, sourceReviewId } = input;
+  // The contribution can change while the review runs; readiness applies this same check later.
+  const reviewed = currentDeliveryProofSubject({
+    projectRoot: input.cwd,
+    executionPlanPath: context.planPath,
+    reviewLedgerPath: context.ledgerPath,
+    producingRevision: request.reviewedRevision,
+  });
+  if (!reviewed.ok || !reviewed.current) {
+    return compatibilityReviewFailure({
+      code: 'compatibility_review_stale',
+      message:
+        'The contribution changed during the compatibility review, so the approval does not cover it. Retry to review the current revision.',
+      command: input.retry,
+    });
+  }
   const appended = appendDeliveryCompatibility(context.ledgerPath, {
     ticket: context.ticketId,
     itemId: selected.item.id,
@@ -1160,7 +1177,7 @@ export async function reuseEarlierDeliveryProof(input: {
     );
   }
   const retained = receiptMatchesItem(context, selected.item, receipt);
-  if (retained === undefined) {
+  if (retained?.proofId !== proofId || !provesRequirement(selected.item, retained)) {
     return proofFailure(
       'proof_receipt_mismatch',
       `Receipt ${receipt} does not prove item ${itemId} with proof ${proofId}.`,
@@ -1236,6 +1253,8 @@ export async function reuseEarlierDeliveryProof(input: {
   const sourceReviewId = approvedCompatibilityReview(review, cwd, request.path);
   if (sourceReviewId !== undefined) {
     return acceptedCompatibilityResult({
+      cwd,
+      retry,
       context,
       selected,
       retained,

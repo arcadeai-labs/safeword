@@ -27,6 +27,7 @@ const review = vi.hoisted(() => ({
   qualityProof: vi.fn(),
   compatibilityResult: undefined as CliResult | undefined,
   starts: [] as unknown[],
+  duringReview: undefined as (() => void) | undefined,
 }));
 
 vi.mock('../../src/review/job.js', () => ({
@@ -34,6 +35,7 @@ vi.mock('../../src/review/job.js', () => ({
   currentDeliveryQualityReview: review.qualityProof,
   startReviewJob: (input: unknown) => {
     review.starts.push(input);
+    review.duringReview?.();
     const result = review.compatibilityResult;
     if (result === undefined) return Promise.resolve(result);
     const request = input as { targets: string[] };
@@ -213,13 +215,17 @@ function fixture(options: { plan?: string; designApprovalGate?: boolean } = {}):
   return { root, planPath };
 }
 
-async function earlierProofFixture(change: string | Buffer = '# Later documentation\n'): Promise<{
+async function earlierProofFixture(
+  change: string | Buffer = '# Later documentation\n',
+  plan = executionPlan('compatible_earlier_allowed'),
+  proofId = 'proof',
+): Promise<{
   readonly root: string;
   readonly planPath: string;
   readonly receipt: string;
 }> {
-  const created = fixture({ plan: executionPlan('compatible_earlier_allowed') });
-  const recorded = await recordDeliveryProof(created.root, 'ABC123', 'item-4', 'proof');
+  const created = fixture({ plan });
+  const recorded = await recordDeliveryProof(created.root, 'ABC123', 'item-4', proofId);
   const receipt = (recorded.data as { receipt_id?: string }).receipt_id;
   if (receipt === undefined) throw new Error('delivery receipt missing');
   git(created.root, ['add', '.project']);
@@ -302,6 +308,8 @@ const SAMPLE_SECRETS: readonly (readonly [string, string])[] = [
   ['JWT', [`eyJ${SAMPLE}`, `eyJ${SAMPLE}`, SAMPLE].join('.')],
   ['database URL password', `postgres://admin:${SAMPLE}@db.example.com/app`],
   ['password assignment', ['DB_PASSWORD', `"${SAMPLE}"`].join('=')],
+  ['JSON password', JSON.stringify({ password: SAMPLE })],
+  ['escaped JSON password', JSON.stringify(JSON.stringify({ password: SAMPLE }))],
   ['Basic credential', ['Authorization: Basic', SAMPLE].join(' ')],
   ['private key', ['-----BEGIN', 'PRIVATE KEY-----'].join(' ')],
   ['SendGrid key', ['SG', SAMPLE, SAMPLE].join('.')],
@@ -313,6 +321,7 @@ describe('Delivery Checklist CLI service', () => {
     review.result = undefined;
     review.compatibilityResult = undefined;
     review.starts = [];
+    review.duringReview = undefined;
   });
 
   it('requires a current quality review covering the planned targets to record that proof', async () => {
@@ -1109,4 +1118,87 @@ describe('Delivery Checklist CLI service', () => {
       expect(review.starts).toEqual([]);
     },
   );
+
+  const reuseProof = (root: string, receipt: string, reason = 'The later commit is unrelated.') =>
+    publicHandler('ticket record-delivery-proof')({
+      cwd: root,
+      noInput: true,
+      offline: false,
+      operands: ['ABC123', 'item-4', 'proof'],
+      options: { receipt, compatibleReason: reason, confirmEgress: true },
+    });
+
+  it.each([
+    ...SAMPLE_SECRETS,
+    ['credential split across arguments', `Authorization: Bearer","${SAMPLE}`],
+  ] as const)('refuses a saved proof command holding a %s without egress', async (name, sample) => {
+    const argument = name.includes('split') ? `"${sample}"` : JSON.stringify(sample);
+    const plan = executionPlan('compatible_earlier_allowed').replace(
+      '"process.exit(0)"',
+      () => `"process.exit(0)","--",${argument}`,
+    );
+    const { root, receipt } = await earlierProofFixture(undefined, plan);
+
+    const result = await reuseProof(root, receipt);
+
+    expect(result).toMatchObject({
+      findings: [
+        {
+          code: 'compatibility_sensitive_content',
+          message: expect.stringContaining('saved proof definition'),
+        },
+      ],
+      effects: { network: [] },
+    });
+    expect(JSON.stringify(result)).not.toContain(SAMPLE);
+    expect(review.starts).toEqual([]);
+  });
+
+  it('refuses to reuse a supporting receipt for the required proof', async () => {
+    const plan = executionPlanWithSupportingProof().replaceAll(
+      'current_required',
+      'compatible_earlier_allowed',
+    );
+    const { root, planPath, receipt } = await earlierProofFixture(
+      undefined,
+      plan,
+      'supporting-proof',
+    );
+    review.compatibilityResult = compatibilityReviewResult({ status: 'approved' });
+
+    const result = await reuseProof(root, receipt);
+
+    expect(result).toMatchObject({ findings: [{ code: 'proof_receipt_mismatch' }] });
+    expect(review.starts).toEqual([]);
+    expect(readFileSync(planPath, 'utf8')).not.toContain('reusable_earlier_revision');
+  });
+
+  it('rejects an approval when the contribution changes during the review', async () => {
+    const { root, planPath, receipt } = await earlierProofFixture();
+    review.compatibilityResult = compatibilityReviewResult({ status: 'approved' });
+    review.duringReview = () => {
+      writeFileSync(nodePath.join(root, 'unreviewed'), 'new work\n');
+      git(root, ['add', 'unreviewed']);
+      git(root, ['commit', '--quiet', '-m', 'unreviewed change']);
+    };
+
+    const result = await reuseProof(root, receipt);
+
+    expect(result).toMatchObject({
+      state: 'action_required',
+      findings: [{ code: 'compatibility_review_stale' }],
+      nextActions: [{ command: expect.stringContaining('--confirm-egress') }],
+    });
+    expect(readFileSync(planPath, 'utf8')).not.toContain('reusable_earlier_revision');
+  });
+
+  it('keeps an approval when a commit during the review changes no contribution content', async () => {
+    const { root, receipt } = await earlierProofFixture();
+    review.compatibilityResult = compatibilityReviewResult({ status: 'approved' });
+    review.duringReview = () => {
+      git(root, ['commit', '--quiet', '--allow-empty', '-m', 'no contribution change']);
+    };
+
+    expect(await reuseProof(root, receipt)).toMatchObject({ state: 'changed' });
+  });
 });
