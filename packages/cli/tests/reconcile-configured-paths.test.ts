@@ -186,6 +186,37 @@ describe('Reconcile — configured-paths suppression (K7N2QM)', () => {
     },
   );
 
+  it('`reset --full` preserves unedited project knowledge scaffolds and architecture markdown docs', async () => {
+    const { reconcile } = await import('../src/reconcile.js');
+    const { SAFEWORD_SCHEMA } = await import('../src/schema.js');
+
+    await reconcile(SAFEWORD_SCHEMA, 'install', makeContext());
+
+    mkdirSync(nodePath.join(cwd, '.project/architecture'), { recursive: true });
+    writeFileSync(nodePath.join(cwd, 'ARCHITECTURE.md'), '# Architecture\n');
+    writeFileSync(
+      nodePath.join(cwd, '.project/architecture/overview.md'),
+      '# Architecture Overview\n',
+    );
+
+    const before = Object.fromEntries(
+      (['principles', 'personas', 'glossary', 'surfaces'] as const).map(key => [
+        key,
+        readFileSync(nodePath.join(cwd, `.project/${key}.md`), 'utf8'),
+      ]),
+    );
+
+    await reconcile(SAFEWORD_SCHEMA, 'uninstall-full', makeContext());
+
+    for (const key of ['principles', 'personas', 'glossary', 'surfaces'] as const) {
+      expect(readFileSync(nodePath.join(cwd, `.project/${key}.md`), 'utf8')).toBe(before[key]);
+    }
+    expect(readFileSync(nodePath.join(cwd, 'ARCHITECTURE.md'), 'utf8')).toBe('# Architecture\n');
+    expect(readFileSync(nodePath.join(cwd, '.project/architecture/overview.md'), 'utf8')).toBe(
+      '# Architecture Overview\n',
+    );
+  });
+
   it('R4.2: skips default surfaces scaffold when paths.surfaces is configured', async () => {
     const { reconcile } = await import('../src/reconcile.js');
     const { SAFEWORD_SCHEMA } = await import('../src/schema.js');

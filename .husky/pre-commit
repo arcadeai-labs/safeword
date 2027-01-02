@@ -101,11 +101,11 @@ if git diff --cached --name-only | grep -q '^packages/cli/templates/'; then
   fi
 fi
 
-# Check all five surfaces, including isolated Claude and Codex builds on feature branches.
-# Version bumps must also include an up-to-date marketplace snapshot.
-# For CLI source alone, check the Codex candidate or the versioned release snapshot.
-# Bypassable with --no-verify.
-if git diff --cached --name-only | grep -qE '^(packages/cli/package\.json$|packages/cli/templates/|packages/cli/codex-plugin/|packages/cli/src/cursor-wrappers\.ts|plugin/|\.claude/|\.agents/|\.cursor/|\.safeword/)'; then
+# Check all six surfaces, including shared reasoning inputs and isolated Claude
+# and Codex builds on feature branches. Version bumps must also include an
+# up-to-date marketplace snapshot. For CLI source alone, check the Codex
+# candidate or the versioned release snapshot. Bypassable with --no-verify.
+if git diff --cached --name-only | grep -qE '^(packages/cli/package\.json$|vendor/arcade-reasoning/|packages/cli/reasoning/|packages/cli/scripts/generate-reasoning\.ts|packages/cli/templates/|packages/cli/codex-plugin/|packages/cli/src/cursor-wrappers\.ts|plugin/|\.claude/|\.agents/|\.cursor/|\.safeword/)'; then
   bun packages/cli/scripts/check-generated-surfaces.ts || exit 1
 elif git diff --cached --name-only | grep -q '^packages/cli/src/'; then
   # The comparison reads the working tree, so a regenerated but unstaged bundle

@@ -12,6 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # Archived experiments read source from the first public release.
       - uses: jdx/mise-action@v5
         with:
           install_args: 'bun node'

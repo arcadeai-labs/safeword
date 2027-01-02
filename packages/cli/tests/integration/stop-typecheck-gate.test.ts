@@ -31,6 +31,8 @@ const STOP_QUALITY = nodePath.join(SAFEWORD_ROOT, '.safeword/hooks/stop-quality.
 const CODEX_STOP = nodePath.resolve(import.meta.dirname, '../../templates/hooks/codex/stop.ts');
 const GROK_STOP = nodePath.join(SAFEWORD_ROOT, 'packages/cli/templates/hooks/grok/stop.ts');
 const ADVICE_MARKER = 'TypeScript errors reported by the configs covering your changes';
+// Grok's edit marker lives directly in /tmp, which every checkout shares, so keep the name per process.
+const SESSION_ID = `test-session-${process.pid}`;
 
 interface HookRun {
   status: number | null;
@@ -65,17 +67,17 @@ function buildProject(
   );
   writeTestFile(
     cwd,
-    '.project/quality-state-test-session.json',
+    `.project/quality-state-${SESSION_ID}.json`,
     JSON.stringify({ activeTicket: '099', locSinceCommit: 0, editedSinceLastStop: true, ...state }),
   );
   writeTestFile(
     cwd,
-    '.project/quality-state-codex-test-session.json',
+    `.project/quality-state-codex-${SESSION_ID}.json`,
     JSON.stringify({ activeTicket: '099', locSinceCommit: 0, editedSinceLastStop: true, ...state }),
   );
   writeTestFile(
     cwd,
-    '.project/quality-state-grok-test-session.json',
+    `.project/quality-state-grok-${SESSION_ID}.json`,
     JSON.stringify({ activeTicket: '099', locSinceCommit: 0, ...state }),
   );
 
@@ -89,7 +91,7 @@ function buildProject(
 function runStop(cwd: string, stopHookActive = false): HookRun {
   const result = spawnSync('bun', [STOP_QUALITY], {
     input: JSON.stringify({
-      session_id: 'test-session',
+      session_id: SESSION_ID,
       last_assistant_message: 'Made changes.',
       stop_hook_active: stopHookActive,
     }),
@@ -207,14 +209,14 @@ describe('implement-stop typecheck gate across Stop-capable hosts (SW1SE5 Rules 
     cwd = buildProject('implement');
 
     const first = spawnSync('bun', [CODEX_STOP], {
-      input: JSON.stringify({ session_id: 'test-session', cwd }),
+      input: JSON.stringify({ session_id: SESSION_ID, cwd }),
       cwd,
       env: { ...process.env, CLAUDE_PROJECT_DIR: cwd },
       encoding: 'utf8',
       timeout: 60_000,
     });
     const second = spawnSync('bun', [CODEX_STOP], {
-      input: JSON.stringify({ session_id: 'test-session', cwd }),
+      input: JSON.stringify({ session_id: SESSION_ID, cwd }),
       cwd,
       env: { ...process.env, CLAUDE_PROJECT_DIR: cwd },
       encoding: 'utf8',
@@ -240,7 +242,7 @@ describe('implement-stop typecheck gate across Stop-capable hosts (SW1SE5 Rules 
     );
     expect(runStop(cwd).stdout).toContain('requires test-definitions.md');
     const state = readFileSync(
-      nodePath.join(cwd, '.project/quality-state-test-session.json'),
+      nodePath.join(cwd, `.project/quality-state-${SESSION_ID}.json`),
       'utf8',
     );
     expect(JSON.parse(state).editedSinceLastStop).toBe(true);
@@ -260,15 +262,15 @@ describe('implement-stop typecheck gate across Stop-capable hosts (SW1SE5 Rules 
         phase === 'done' ? 'done' : 'in_progress',
       );
       if (phase === 'unbound')
-        rmSync(nodePath.join(cwd, '.project/quality-state-grok-test-session.json'));
+        rmSync(nodePath.join(cwd, `.project/quality-state-grok-${SESSION_ID}.json`));
       vi.stubEnv('SAFEWORD_AGENT_RUNTIME', 'grok');
-      cursorMarker = cursorEditedMarkerPath({ conversation_id: 'test-session' });
+      cursorMarker = cursorEditedMarkerPath({ conversation_id: SESSION_ID });
       writeFileSync(cursorMarker, '');
 
       const first = spawnSync('bun', [GROK_STOP], {
         input: JSON.stringify({
           workspace_roots: [cwd],
-          conversation_id: 'test-session',
+          conversation_id: SESSION_ID,
           status: 'completed',
           loop_count: loopCount,
         }),

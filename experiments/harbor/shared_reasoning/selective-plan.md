@@ -1,0 +1,11 @@
+# Does selective use protect tests outside interruption work?
+
+Use 12 new assignments on the two familiar implementations. In each domain include three interruption tasks, two ordinary tasks and one single-check control. Freeze expected applicability and passing starter tests. Run three independent matched triples per assignment. Compare the unchanged guide, the guide always followed by the [intent sentence](intent-plan.md), and an independent reviewer choosing whether to supply the sentence before a fresh test author sees the assignment.
+
+The selector sees only the user request and saved test. It has no access to the answer key, guide text, variants, outcomes, labels or other proposals. It returns a Boolean. The chosen prompt must be byte-identical to one of the two fixed alternatives, but the answer must come from a new session. Freeze all prompts before collection. Randomize order within each round. Use the same source, single-example budget, Sonnet 5.5 and medium effort as before. Collect all responses before grading. No retries or outcome-based selection.
+
+## Decision
+
+Measure routing errors and cost separately. Score all 18 interruption requests per arm using the [joint criterion](intent-plan.md). A clean pass must detect the missing pause and the task-specific edit fault in the same example. Keep invalid replays at zero and show earlier failures separately. Check the requested sequence and edit manually. On ordinary requests count new seeded detections beyond the saved example, clean disagreements and invalid examples. Check all single-example controls. Report distinct assignment and fault pairs, including losses and new findings. Compare each arm on the same denominator, counting abstentions as zero.
+
+For a wider trial, require correct routing, more joint successes than the current guide, at least as many as always supplying the sentence, intact controls, and no additional invalid examples, clean disagreements or lost distinct findings on ordinary requests relative to the current guide. Report any loss on interruption tasks too. A good classifier alone cannot establish better test outcomes. This tests a separate routing decision and does not measure native skill activation.

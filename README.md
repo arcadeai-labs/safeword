@@ -446,12 +446,14 @@ the reasoned skip remains an auditable escape hatch.
 - `/debug` - Four-phase debugging framework
 - `/demand-research` - Test whether a proposed product bet has credible demand
 - `/explain` - Plain-English version of any safeword block, verdict, or your current state
+- `/formal-methods` - Check a precise guarantee, such as whether a late result can overwrite a cancellation (runs only when you ask)
 - `/lint` - Run linters and formatters
 - `/pr-readiness` - Prepare a pull request for human review and decide whether it may leave Draft
 - `/quality-review` - Deep code review with web research
 - `/refactor` - Systematic refactoring with small-step discipline
 - `/retro` - Run a session retrospective on demand
 - `/review-spec` - Author or review a ticket's scenarios
+- `/scope-discovery` - Find missing cases in tests, specs and models (runs only when you ask)
 - `/spike` - Resolve one build-only kill-risk with a bounded disposable experiment
 - `/testing` - Test writing guidance (Claude Code loads the skill automatically)
 - `/verify` - Verify ticket criteria (tests, build, lint, scenarios, dep drift)
@@ -780,6 +782,32 @@ The CLI installs the selected plugins in your profile. Available hooks vary by h
 2. Run `bun run --cwd packages/cli fix:generated-surfaces` to update the historical catalogue, Codex plugin, Cursor wrappers and lifecycle fixtures, then check a temporary Claude build (`check:generated-surfaces` reports staleness without writing)
 3. Run the catalogue, package, cache, and parity tests
 4. Run `bunx safeword install` to sync the project plus Claude Code and Codex; add `--agents=claude,codex,cursor` when explicitly testing Cursor assets
+
+**Merging independent template edits on v3**
+
+If `git merge` conflicts on the lifecycle manifest's `templatesSha256`, leave
+the manifest and any conflicted historical catalogue unstaged. From the root run
+
+```sh
+scripts/dev bun packages/cli/scripts/recover-template-merge.ts
+```
+
+The normal fixer updates fixtures and can fail while loading a conflicted
+catalogue. Merge recovery compares the parents' expectations, rebuilds the
+catalogue from the merged sources and computes the combined template digest.
+It checks the catalogue and runs the lifecycle contract with updates disabled.
+Stage intended changes to templates, `packages/cli/src/schema.ts` and
+`packages/cli/src/templates/config.ts` first. Move local-only files out of
+`packages/cli/templates/`. Recovery preserves local catalogue edits and
+leaves unrelated changes alone. You can repeat the command before staging
+the generated files.
+
+Only after verification succeeds, review the merged sources and stage the
+two generated paths with
+`git add packages/cli/tests/fixtures/lifecycle-origin-main/manifest.json packages/cli/src/claude-plugin/historical-catalogue.generated.ts`.
+If recovery stops, inspect the reported paths. Resolve source conflicts first.
+Review any fixture disagreement or lifecycle failure before deciding whether
+the behavior should change. Avoid running the normal fixer to clear a conflict.
 
 **Generating a cachebusted Codex bundle:**
 

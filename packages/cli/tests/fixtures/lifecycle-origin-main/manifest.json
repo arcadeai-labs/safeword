@@ -1,6 +1,6 @@
 {
   "originMainCommit": "f22e2997ba8ef68d3d198ca2d937bfbf35fdab87",
-  "templatesSha256": "6a4cf6d375eef09c5873dd2baa53d6c8343c7103d12384e9f504517bd24e68a5",
+  "templatesSha256": "fbb7db4213641786de446d37bc17cd9e4862dafd43eebb0e06dc73b54e3e2e44",
   "fixtures": {
     "claude-install": "44ec11a1756230dfd9531645a67315a2aa77cfe3e64e0bbac9a27ae07c506340",
     "claude-check": "d67ed0cf6974b879fcc5fffe4a4c0694b1869bb91a7a6a8fbc0c770211a19c17",

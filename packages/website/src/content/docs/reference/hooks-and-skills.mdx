@@ -17,12 +17,14 @@ Quick actions you type in your agent. Cursor keeps the short command names below
 | `/debug`           | Start structured debugging workflow                             |
 | `/demand-research` | Test whether a proposed product bet has credible demand         |
 | `/explain`         | Plain-English version of a block, verdict, or current state     |
+| `/formal-methods`  | Check a precise rule with models or targeted tests              |
 | `/lint`            | Fix code style issues                                           |
 | `/pr-readiness`    | Prepare a pull request for review and decide if it leaves Draft |
 | `/quality-review`  | Deep review against latest research                             |
 | `/refactor`        | Start safe refactoring workflow                                 |
 | `/retro`           | Run a session retrospective on demand                           |
 | `/review-spec`     | Author or review a ticket's scenarios                           |
+| `/scope-discovery` | Find missing cases in tests, specs and models                   |
 | `/spike`           | Run a bounded disposable experiment                             |
 | `/testing`         | Test-writing guidance (Cursor; Claude loads it automatically)   |
 | `/verify`          | Run completion checklist for current task                       |
@@ -157,7 +159,7 @@ Skills are structured workflows that activate based on what you're asking for. C
 | Retro                 | Running a session retrospective on demand                                                                           |
 | Lint, Cleanup Zombies | Style violations after implementation; blocked ports or hanging processes                                           |
 
-`explain` and `spike` run only when you invoke them. `testing`, `finish-review`, and `retro-filer` are internal: other workflows run them, and they are hidden from Claude's slash menu.
+`explain`, `spike`, `formal-methods`, and `scope-discovery` run only when you invoke them. `finish-review` and `retro-filer` are internal: other workflows run them. `testing` loads when the agent writes or reviews tests. All three are hidden from Claude's slash menu.
 
 ### BDD Orchestration
 

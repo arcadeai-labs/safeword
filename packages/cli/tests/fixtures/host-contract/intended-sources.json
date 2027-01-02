@@ -206,6 +206,13 @@
     "packages/cli/templates/skills/bdd/SCENARIO_GATE.md",
     "packages/cli/templates/skills/review-spec/REVIEW.md",
     "packages/cli/templates/hooks/lib/intake-write-targets.ts",
-    "packages/cli/templates/hooks/lib/typecheck-evidence.ts"
+    "packages/cli/templates/hooks/lib/typecheck-evidence.ts",
+    "packages/cli/templates/commands/formal-methods.md",
+    "packages/cli/templates/skills/formal-methods/SKILL.md",
+    "packages/cli/templates/skills/formal-methods/CONSTRAINTS_AND_PROOFS.md",
+    "packages/cli/templates/skills/formal-methods/SPEC_DISAMBIGUATION.md",
+    "packages/cli/templates/skills/formal-methods/STATE_EXPLORATION.md",
+    "packages/cli/templates/commands/scope-discovery.md",
+    "packages/cli/templates/skills/scope-discovery/SKILL.md"
   ]
 }
