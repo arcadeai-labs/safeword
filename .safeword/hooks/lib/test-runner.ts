@@ -66,12 +66,19 @@ export interface TestResult {
   resolutionFailed?: boolean;
   /**
    * true when a command failed because its binary was not found (exit 127 /
-   * "command not found") — an environment problem (uninstalled toolchain), not a
+   * the shell's "command not found") — an environment problem (uninstalled toolchain), not a
    * red test. Lets the caller surface an install recovery instead of "tests
    * failed". (Issue #325.)
    */
   toolchainMissing?: boolean;
 }
+
+/**
+ * A shell's own report that a program is absent. Exit 127 says the same, but wrappers such as
+ * `pnpm -r` and make replace it. Output from the tests, such as a 404, must not match.
+ */
+const SHELL_COMMAND_NOT_FOUND =
+  /sh: (?:(?:line )?\d+: )?\S+: (?:command )?not found|\b(?:zsh|bun): command not found: /u;
 
 /** Fast feedback cap for test-plan commands (60 seconds). */
 const TEST_TIMEOUT_MS = 60_000;
@@ -370,9 +377,7 @@ function runSingleTestCommand(
     }
 
     const combined = (err.stdout ?? '') + (err.stderr ?? '');
-    // Exit 127 (or a shell "command not found") means the runner binary is
-    // absent — an uninstalled toolchain, not a failing test.
-    const toolchainMissing = err.status === 127 || /command not found|: not found/i.test(combined);
+    const toolchainMissing = err.status === 127 || SHELL_COMMAND_NOT_FOUND.test(combined);
     return {
       passed: false,
       output: formatCommandOutput(
