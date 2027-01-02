@@ -11,6 +11,7 @@ import {
 
 import type { ExecutionPlanDeliveryDefinition } from '../review/contract.js';
 import { commandArguments, validDeliveryTimeout } from './delivery-command.js';
+import { consumeLeadingHtmlComments } from './review-identity.js';
 
 export { normalizedExecutionPlanDigest } from './review-identity.js';
 
@@ -491,8 +492,13 @@ function dispositionDefect(item: DeliveryChecklistItem): DeliveryChecklistResult
 }
 
 function tableStart(lines: readonly string[], markerIndex: number): number {
-  const relative = lines.slice(markerIndex + 1).findIndex(line => line.trim() !== '');
-  return relative === -1 ? -1 : markerIndex + relative + 1;
+  let inComment = false;
+  for (let index = markerIndex + 1; index < lines.length; index += 1) {
+    const consumed = consumeLeadingHtmlComments(lines[index] ?? '', inComment);
+    inComment = consumed.inComment;
+    if (consumed.rest !== '') return index;
+  }
+  return -1;
 }
 
 function validHeader(lines: readonly string[], start: number): boolean {

@@ -3,7 +3,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { executionPlanWithoutProgress } from '../../templates/hooks/lib/markdown-structure.js';
-export { hasExecutionPlanDeliveryChecklist } from '../../templates/hooks/lib/markdown-structure.js';
+export {
+  consumeLeadingHtmlComments,
+  hasExecutionPlanDeliveryChecklist,
+} from '../../templates/hooks/lib/markdown-structure.js';
 
 export function normalizedExecutionPlanDigest(content: string): string {
   return createHash('sha256').update(executionPlanWithoutProgress(content)).digest('hex');
