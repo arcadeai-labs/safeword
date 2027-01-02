@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -31,12 +31,15 @@ function paths(...args: string[]) {
 function assertRecoverablePaths() {
   const conflicts = paths('--diff-filter=U');
   const unexpected = conflicts.filter(file => file !== manifest && file !== catalogue);
-  if (!conflicts.includes(manifest))
+  if (
+    !conflicts.includes(manifest) ||
+    !existsSync(git('rev-parse', '--git-path', 'MERGE_HEAD').trim())
+  )
     throw new Error(`Run during git merge, before staging the conflicted ${manifest}.`);
   // Include ignored files because the digest reads the entire directory.
   const extra = git('ls-files', '--others', '-z', '--', templates).split('\0');
   unexpected.push(
-    ...paths('--', templates),
+    ...paths('--', templates, `${cli}/src/schema.ts`, `${cli}/src/templates/config.ts`),
     ...extra.filter(file => file && isTemplateDigestInput(path.basename(file))),
   );
   for (const file of [
@@ -53,10 +56,10 @@ function prepare() {
   assertRecoverablePaths();
   const left = git('show', `HEAD:${catalogue}`);
   const right = git('show', `MERGE_HEAD:${catalogue}`);
-  // Only the current section can differ. The generator verifies the frozen digest too.
+  // Preserve both closed releases and shared hook entries when seeding from HEAD.
   const boundary = '\n  releases: {';
   if (!left.includes(boundary) || left.split(boundary)[1] !== right.split(boundary)[1]) {
-    throw new Error(`Review closed records in ${catalogue}`);
+    throw new Error(`Review release records or hook entries in ${catalogue}`);
   }
   const combined = mergedManifest(
     JSON.parse(git('show', `HEAD:${manifest}`)),

@@ -794,7 +794,8 @@ The normal fixer updates fixtures and can fail while loading a conflicted
 catalogue. Merge recovery compares the parents' expectations, rebuilds the
 catalogue from the merged sources and computes the combined template digest.
 It checks the catalogue and runs the lifecycle contract with updates disabled.
-Stage any intended template edits first and move local-only files out of
+Stage intended changes to templates, `packages/cli/src/schema.ts` and
+`packages/cli/src/templates/config.ts` first. Move local-only files out of
 `packages/cli/templates/`. Recovery preserves local catalogue edits and
 leaves unrelated changes alone. You can repeat the command before staging
 the generated files.

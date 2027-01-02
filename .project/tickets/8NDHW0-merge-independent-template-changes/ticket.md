@@ -2,10 +2,10 @@
 id: 8NDHW0
 slug: merge-independent-template-changes
 type: task
-phase: verify
-status: in_progress
+phase: done
+status: done
 created: 2027-01-01T21:12:37.430Z
-last_modified: 2027-01-01T22:11:00Z
+last_modified: 2027-01-02T02:38:00Z
 external_issue: https://github.com/arcadeai-labs/safeword/issues/153
 scope:
   - Check whether the existing v3 generated-file workflow can recover a conflicted manifest and catalogue. Document and test the smallest safe recovery path.

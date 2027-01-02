@@ -49,3 +49,22 @@ The regression suite covers untracked and unstaged templates, edits to
 a cleanly merged catalogue, unrelated local work and invocation outside a
 merge. Verification uses the checked catalogue digest and per-case Vitest
 metadata. Changing a test title no longer invalidates the evidence.
+
+## Final review and disposition
+
+CI run 53224723618 passed on 6b1b670f, including Node 22 and 24.
+Independent review then identified unstaged catalogue inputs. The new
+regression failed on schema.ts before the fix. Recovery now checks both
+schema.ts and templates/config.ts and identifies a cherry-pick as outside
+the supported merge flow. All 32 focused tests, CLI typecheck and lint
+passed. Replaying #136 with #119 twice reproduced both checksums.
+
+Independent Claude re-review 4dd62b1f-1af8-4dfd-96ee-8f7c3cb9f5e2
+reported no blocking findings. The success replay stays manual because
+it uses historical commits and a separate package test run. The input
+guard stays limited to direct inputs so unrelated edits remain possible.
+Use clean helper code for release verification. A failed repeat check
+can misidentify a dependency issue as a catalogue edit. An interrupted
+write can require manual inspection. In either case preserve local edits
+and inspect the catalogue before retrying. These limitations do not
+justify automatic resets or a clean-worktree requirement.

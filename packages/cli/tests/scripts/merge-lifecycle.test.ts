@@ -63,6 +63,8 @@ it('leaves Git conflicts intact when source, expectations or catalogue verificat
   const file = path.join(fixtures, 'manifest.json');
   const catalogue = 'packages/cli/src/claude-plugin/historical-catalogue.generated.ts';
   const source = 'packages/cli/templates/source.md';
+  const inputs = ['packages/cli/src/schema.ts', 'packages/cli/src/templates/config.ts'];
+  for (const input of inputs) write(input, 'committed');
   git('init', '-q');
   git('config', '--local', 'user.name', 'Tester');
   git('config', '--local', 'user.email', 'test@example.org');
@@ -110,6 +112,11 @@ it('leaves Git conflicts intact when source, expectations or catalogue verificat
   write(source, 'unstaged');
   refuse(source);
   write(source, 'resolved');
+  for (const input of inputs) {
+    write(input, 'unstaged');
+    refuse(input);
+    write(input, 'committed');
+  }
   const original = read(catalogue);
   write(catalogue, 'local change');
   refuse('local edits');
@@ -118,6 +125,9 @@ it('leaves Git conflicts intact when source, expectations or catalogue verificat
   refuse('Catalogue check');
   expect(read('unrelated.md')).toBe('keep me');
   git('merge', '--abort');
+  expect(() => git('cherry-pick', left)).toThrow();
+  refuse('git merge');
+  git('cherry-pick', '--abort');
   const result = spawnSync(
     'bun',
     [path.resolve(import.meta.dirname, '../../scripts/recover-template-merge.ts')],
