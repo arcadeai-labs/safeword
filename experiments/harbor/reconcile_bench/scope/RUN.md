@@ -11,6 +11,8 @@ uv sync --locked
 "$root/scripts/dev" .venv/bin/python -m reconcile_bench.scope.report --replay
 ```
 
+**`reconcile_bench.scope.report --replay` no longer matches the archive, with or without `--followup`.** It needs the original revision, which is not public. See [which replays still work](../../README.md#replaying-archived-results).
+
 The replay compiles the clean engine and 18 single-fault builds. It checks every calibration witness and starter and compares observations for each of the 36 new suites against the archive. To verify the three historical conditions separately, use `reconcile_bench.report --replay` as in the first pilot. Each report checks the CSV against the compressed evidence.
 
 ## Prepare a new job

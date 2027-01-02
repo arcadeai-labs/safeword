@@ -55,4 +55,6 @@ From `experiments/harbor` with the [pinned setup](../reconcile_bench/RUN.md), th
 ../../scripts/dev .venv/bin/python -m shared_reasoning.short --rebuild
 ```
 
+**`shared_reasoning.short --rebuild` no longer matches the archive.** It needs the original revision, which is not public. See [which replays still work](../README.md#replaying-archived-results).
+
 For a fresh paid run, use `../../scripts/dev .venv/bin/python -m shared_reasoning.run_source --short jobs/new-short`, then `../../scripts/dev .venv/bin/python -m shared_reasoning.short --collect jobs/new-short`. Inspect the resulting `scored.json.gz` in the job directory.

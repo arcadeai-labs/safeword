@@ -38,6 +38,8 @@ export PYTHONPATH=$PWD
 ../../scripts/dev .venv/bin/python -m scope_transfer.repair.run
 ```
 
+**`scope_transfer.repair.run` no longer matches the archive.** It needs the original revision, which is not public. See [which replays still work](../../README.md#replaying-archived-results).
+
 For a fresh comparison use the same [image and author setup](../RUN.md). The Harbor command launches 24 paid sessions. Keep the raw logs in the ignored jobs directory.
 
 ```sh

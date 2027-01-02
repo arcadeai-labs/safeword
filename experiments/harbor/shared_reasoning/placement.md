@@ -39,4 +39,6 @@ The [archive](placement.json.gz) contains responses, prompt hashes, usage and ob
 ../../scripts/dev .venv/bin/python -m shared_reasoning.placement --rebuild
 ```
 
-The last command rebuilds Safeword at `0fdcb4d7f` and compares every observation. A fresh paid run uses `../../scripts/dev .venv/bin/python -m shared_reasoning.run_placement jobs/new-placement` followed by `../../scripts/dev .venv/bin/python -m shared_reasoning.placement --collect jobs/new-placement`. Inspect the resulting `scored.json.gz` in the new job directory.
+**`shared_reasoning.placement --rebuild` no longer matches the archive.** It needs the original revision, which is not public. See [which replays still work](../README.md#replaying-archived-results).
+
+The last command was written to rebuild Safeword at `0fdcb4d7f` and compare every observation. It now builds from the first public release. A fresh paid run uses `../../scripts/dev .venv/bin/python -m shared_reasoning.run_placement jobs/new-placement` followed by `../../scripts/dev .venv/bin/python -m shared_reasoning.placement --collect jobs/new-placement`. Inspect the resulting `scored.json.gz` in the new job directory.

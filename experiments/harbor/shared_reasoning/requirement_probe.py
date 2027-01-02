@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from reconcile_bench.build import build
-from reconcile_bench.cases import REV
+from reconcile_bench.cases import REV, SOURCE
 from reconcile_bench.grade import grade
 from reconcile_bench.scope.run import ALL, FAULT_MAP
 
@@ -116,7 +116,7 @@ def probe(engine, tests):
 
 
 def main():
-    print("Revision", REV)
+    print("Original revision", REV, "rebuilt from", SOURCE)
     print("Model", dict(model()))
     archive = read("selective.json.gz")
     index = validate(archive)

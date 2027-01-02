@@ -58,4 +58,6 @@ From `experiments/harbor` with the [pinned setup](../reconcile_bench/RUN.md), ru
 ../../scripts/dev .venv/bin/python -m shared_reasoning.selective --rebuild
 ```
 
+**`shared_reasoning.selective --rebuild` no longer matches the archive.** It needs the original revision, which is not public. See [which replays still work](../README.md#replaying-archived-results).
+
 The [runner](selective.py) prints both measures and the first unmet condition per brief. Rebuilding checks every saved observation and verifies one independent positive control for each of the ten substantive requests. The controls never enter the scores.

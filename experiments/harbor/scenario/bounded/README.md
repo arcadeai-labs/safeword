@@ -41,7 +41,7 @@ had to check for equivalent proof. A hint had no authority to block approval.
 
 All 16 packaged scenario reviews on 76ca56f0c verified the requested
 targets, host, model and verdict. The [runner](trial.py) used the repository's
-[isolated review harness](../../../../.project/tickets/GT6JKR-bound-the-review-loop/scenario-contrasts/review.py)
+isolated review harness (not published)
 and Harbor's usage meter. All ledgers matched and Gherkin lint passed.
 Doctor exited 1 in the synthetic projects. Its ticket-specific advisory
 concerned the missing phase anchor. These were isolated reviews, not a full

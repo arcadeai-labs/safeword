@@ -10,6 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from formal_bench.prepare import sha
+
 from reconcile_bench.build import HERE, build
 from reconcile_bench.cases import BRIEFS, FAULTS, REV
 from reconcile_bench.grade import grade

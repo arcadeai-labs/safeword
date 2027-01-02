@@ -10,6 +10,7 @@ from pathlib import Path
 
 from formal_bench.prepare import HERE as PILOT
 from formal_bench.prepare import IMAGE, sha
+
 from reconcile_bench.build import HERE, build
 from reconcile_bench.cases import BRIEFS, FAULTS, REV
 

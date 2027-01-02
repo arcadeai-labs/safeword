@@ -63,3 +63,5 @@ To replay all `30` archived TypeScript checks and `parseDeliveryPlanContract` ch
 ```sh
 ../../scripts/dev .venv/bin/python -m activation.testing_guide_narrow.report --replay
 ```
+
+**Warning:** `--replay` runs archived code written by a model directly on your machine, with a time limit but no sandbox. Use a disposable environment.

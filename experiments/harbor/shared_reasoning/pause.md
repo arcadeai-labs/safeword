@@ -61,4 +61,6 @@ From `experiments/harbor` with the [pinned setup](../reconcile_bench/RUN.md), us
 ../../scripts/dev .venv/bin/python -m shared_reasoning.order --pause --rebuild
 ```
 
+**`shared_reasoning.order --pause --rebuild` no longer matches the archive.** It needs the original revision, which is not public. See [which replays still work](../README.md#replaying-archived-results).
+
 For a fresh paid comparison, run `../../scripts/dev .venv/bin/python -m shared_reasoning.run_order --pause jobs/new-pause`, then `../../scripts/dev .venv/bin/python -m shared_reasoning.order --pause --collect jobs/new-pause`. Inspect the resulting `scored.json.gz` in the job directory.

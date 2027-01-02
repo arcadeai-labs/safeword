@@ -1,6 +1,6 @@
 # Reproducing the reconciliation benchmark
 
-Start at the Safeword root with the pinned toolchain, installed repository dependencies and the recorded Git object `0fdcb4d7f39c1f81e34e28b4ebc20330c89d42d3`. The [trial table](results.csv) and [compressed JSON](evidence.json.gz) contain all 36 suites, charges, methods, scope limits, file read requests and graded observations. They exclude raw CLI transcripts and credentials.
+Start at the Safeword root with the pinned toolchain, installed repository dependencies and full Git history. The original runs used `0fdcb4d7f39c1f81e34e28b4ebc20330c89d42d3`, which is not public. Replays build from the first public release, `18085bda`, instead. The [trial table](results.csv) and [compressed JSON](evidence.json.gz) contain all 36 suites, charges, methods, scope limits, file read requests and graded observations. They exclude raw CLI transcripts and credentials.
 
 ## Verify without model calls
 

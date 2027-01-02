@@ -76,7 +76,7 @@ From `experiments/harbor`, verify [the archive](trials.json.xz) and unit tests o
 ../../scripts/dev .venv/bin/python -m unittest activation.testing_skill.test_testing_skill
 ```
 
-To rebuild all `18` Safeword bundles from revision `0fdcb4d7f` and re-execute every archived test suite against the fresh builds:
+The original runs used revision `0fdcb4d7f`, which is not public. To rebuild all `18` Safeword bundles from the first public release, `18085bda`, and re-execute every archived test suite against the fresh builds:
 
 ```sh
 ../../scripts/dev .venv/bin/python -m activation.testing_skill.report --rebuild

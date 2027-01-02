@@ -45,3 +45,5 @@ From `experiments/harbor`, run the following using the [original prerequisites](
 .venv/bin/python -m shared_reasoning.followup
 ../../scripts/dev .venv/bin/python -m shared_reasoning.followup --rebuild
 ```
+
+**`shared_reasoning.followup --rebuild` no longer matches the archive.** It needs the original revision, which is not public. See [which replays still work](../README.md#replaying-archived-results).

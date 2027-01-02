@@ -55,4 +55,6 @@ From `experiments/harbor` with the [pinned setup](../reconcile_bench/RUN.md), th
 ../../scripts/dev .venv/bin/python -m shared_reasoning.selective --rebuild
 ```
 
+**`shared_reasoning.selective --rebuild` no longer matches the archive.** It needs the original revision, which is not public. See [which replays still work](../README.md#replaying-archived-results).
+
 For a fresh paid run, use `../../scripts/dev .venv/bin/python -m shared_reasoning.run_selective jobs/new-selective`, followed by `../../scripts/dev .venv/bin/python -m shared_reasoning.selective --collect jobs/new-selective`. Inspect `scored.json.gz` in the job directory.

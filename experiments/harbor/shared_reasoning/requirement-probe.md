@@ -61,3 +61,5 @@ From `experiments/harbor` with the [pinned setup](../reconcile_bench/RUN.md), ru
 ../../scripts/dev .venv/bin/python -m unittest shared_reasoning.test_requirement_probe
 ../../scripts/dev .venv/bin/python -m shared_reasoning.requirement_probe
 ```
+
+**`shared_reasoning.requirement_probe` no longer matches the archive.** It needs the original revision, which is not public. See [which replays still work](../README.md#replaying-archived-results).

@@ -2,7 +2,7 @@
 
 **Mixed outcome — do not advance Candidate 4 unchanged.** Adding the `134`-word risk-triggered proof-selection paragraph to `## Planning and review` in `testing-guide.md` (`Arm B`) produced a sharp `0/3 -> 3/3` breakthrough on multi-step lease fencing (`lease_lock:zombie_after_unused_release`) and passed `6/6` independent routine CRUD/CLI plan reviews with `0` demands for property or formal checks, **but fell short of the [pre-registered Stage A1 gate](PLAN.md) on two counts**:
 
-1. **Improved `1` high-risk cluster (`< 2` required):** In `Arm B`, `9/9` high-risk plans explicitly scheduled a reference-oracle differential or stateful action-sequence check (`0/9` explicit plan mentions in `Arm A`), raising raw deep-fault detections from `10/18` (`Arm A`) to `14/18` (`Arm B`). All `+4` net gains occurred on `lease_lock` (`zombie_after_unused_release` `0/3 -> 3/3`; `extend_leaves_stale_expiry` `2/3 -> 3/3`), while `outbox_dedup` was already at ceiling in `Arm A` (`6/6` vs. `6/6`) and `proration` tied (`2/6` vs. `2/6`, or `6/6` vs. `5/6` under strict runtime `id` validation).
+1. **Improved `1` high-risk cluster (`< 2` required):** In `Arm B`, `9/9` high-risk plans explicitly scheduled a reference-oracle differential or stateful action-sequence check (`0/9` explicit plan mentions in `Arm A`, although `8/9` of those sessions still wrote search loops in their tests), raising raw deep-fault detections from `10/18` (`Arm A`) to `14/18` (`Arm B`). All `+4` net gains occurred on `lease_lock` (`zombie_after_unused_release` `0/3 -> 3/3`; `extend_leaves_stale_expiry` `2/3 -> 3/3`), while `outbox_dedup` was already at ceiling in `Arm A` (`6/6` vs. `6/6`) and `proration` tied (`2/6` vs. `2/6`, or `6/6` vs. `5/6` under strict runtime `id` validation).
 2. **Spilled differential checks onto `2/3` stateful routine CRUD plans (`4/6` routine author abstention vs. `>= 5/6` required):** While `Arm B` independent plan reviewers approved **`6/6`** canonical example-test plans on `tag_crud` and `cli_status` (`0` formal/PBT demands, `-29.8%` output tokens), and `3/3` `Arm B` authors kept plain example tests on stateless `cli_status`, **`2/3` `Arm B` authors scheduled a seeded reference-oracle differential loop on `tag_crud` (`BookmarkTagList`)** (`0/6` in `Arm A`).
 3. **Exposed a real template-vs.-parser friction defect in `execution-plan-template.md` (`0/30` strict `contract_ok` before `Currency` enum normalization):** Testing authored `execution-plan.md` files against production `parseDeliveryPlanContract` (`delivery-checklist.ts`) showed that `.safeword/templates/execution-plan-template.md` leaves an uncommented `7`-line prose block under `## Proof specifications` (`26/28` failures when kept in a preliminary run) and uses `[choose currency]` in the table row without showing `current_required | compatible_earlier_allowed` (`30/30` authors wrote `current` when the prose block was omitted; `10/15` in each arm pass `parseDeliveryPlanContract` once `| current |` is normalized to `| current_required |`).
 
@@ -66,6 +66,8 @@ To re-execute all `30` archived TypeScript checks and `parseDeliveryPlanContract
 ```sh
 ../../scripts/dev .venv/bin/python -m activation.testing_guide.report --replay
 ```
+
+**Warning:** `--replay` runs archived code written by a model directly on your machine, with a time limit but no sandbox. Use a disposable environment.
 
 To run a fresh paid collection (`30` authoring + `12` review sessions) in an unused job directory:
 

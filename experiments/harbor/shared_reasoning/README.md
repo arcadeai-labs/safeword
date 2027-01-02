@@ -40,13 +40,13 @@ Before retesting, ask the author to make both competing rules active at once and
 
 Three pairs of fictional engineering decisions varied one fact per pair. The signed evidence in the prompt was sufficient. The correct choices switch when capacity rises from 325 to 330 jobs per minute, reader 3 leaves the binding support list, or successful upgrades rise from 1,989 to 1,990 of 2,000. The latter meets the inclusive 99.5% gate exactly.
 
-| Result across 18 decisions per column                                                         | Previous JSON | Shared JSON | Previous prose | Shared prose |
-| --------------------------------------------------------------------------------------------- | ------------: | ----------: | -------------: | -----------: |
-| Correct choice field or prose headline                                                        |            13 |          12 |             14 |           13 |
-| Both sides of a pair correct, out of 9                                                        |             4 |           3 |              5 |            4 |
-| Final line matches the [re-entry hook](../../../packages/cli/templates/hooks/stop-reentry.ts) |             0 |          18 |             12 |           18 |
-| Within the requested 150 words                                                                |            11 |           6 |             14 |            6 |
-| Median words                                                                                  |         142.5 |         168 |          145.5 |        162.5 |
+| Result across 18 decisions per column                | Previous JSON | Shared JSON | Previous prose | Shared prose |
+| ---------------------------------------------------- | ------------: | ----------: | -------------: | -----------: |
+| Correct choice field or prose headline               |            13 |          12 |             14 |           13 |
+| Both sides of a pair correct, out of 9               |             4 |           3 |              5 |            4 |
+| Final line matches the re-entry hook (since removed) |             0 |          18 |             12 |           18 |
+| Within the requested 150 words                       |            11 |           6 |             14 |            6 |
+| Median words                                         |         142.5 |         168 |          145.5 |        162.5 |
 
 The initial run required a choice field and a complete reply. The second run removed the JSON requirement after observing inconsistent answers. Count the first named option in prose, since each reply opens with a decision. Word counts split on whitespace. The handoff check measures syntax only.
 
@@ -64,3 +64,5 @@ From `experiments/harbor`, run the following with the [pinned prerequisites](../
 .venv/bin/python -m shared_reasoning.replay
 ../../scripts/dev .venv/bin/python -m shared_reasoning.replay --rebuild
 ```
+
+**`shared_reasoning.replay --rebuild` no longer matches the archive.** It needs the original revision, which is not public. See [which replays still work](../README.md#replaying-archived-results).

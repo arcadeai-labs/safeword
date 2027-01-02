@@ -12,6 +12,7 @@ from typing import ClassVar
 from formal_bench.prepare import IMAGE, sha
 from reconcile_bench.agent import Author
 from reconcile_bench.report import collect
+
 from scope_transfer import fixture
 from scope_transfer.grade import grade
 

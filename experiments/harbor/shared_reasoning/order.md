@@ -73,4 +73,6 @@ From `experiments/harbor` with the [pinned setup](../reconcile_bench/RUN.md), us
 ../../scripts/dev .venv/bin/python -m shared_reasoning.order --rebuild
 ```
 
+**`shared_reasoning.order --rebuild` no longer matches the archive.** It needs the original revision, which is not public. See [which replays still work](../README.md#replaying-archived-results).
+
 For a fresh paid trial, run `../../scripts/dev .venv/bin/python -m shared_reasoning.run_order jobs/new-order` followed by `../../scripts/dev .venv/bin/python -m shared_reasoning.order --collect jobs/new-order`. Inspect `scored.json.gz` in the new job directory.

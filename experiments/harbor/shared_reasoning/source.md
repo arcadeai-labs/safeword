@@ -54,4 +54,6 @@ Use the [pinned setup](../reconcile_bench/RUN.md) from `experiments/harbor`. The
 ../../scripts/dev .venv/bin/python -m shared_reasoning.source --rebuild
 ```
 
+**`shared_reasoning.source --rebuild` no longer matches the archive.** It needs the original revision, which is not public. See [which replays still work](../README.md#replaying-archived-results).
+
 For a fresh paid comparison against the frozen placement reviews, run `../../scripts/dev .venv/bin/python -m shared_reasoning.run_source jobs/new-source`, then `../../scripts/dev .venv/bin/python -m shared_reasoning.source --collect jobs/new-source`. Inspect `scored.json.gz` in the new job directory.

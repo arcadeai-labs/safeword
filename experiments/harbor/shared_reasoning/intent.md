@@ -60,4 +60,6 @@ From `experiments/harbor` with the [pinned setup](../reconcile_bench/RUN.md), ru
 ../../scripts/dev .venv/bin/python -m shared_reasoning.order --intent --rebuild
 ```
 
+**`shared_reasoning.order --intent --rebuild` no longer matches the archive.** It needs the original revision, which is not public. See [which replays still work](../README.md#replaying-archived-results).
+
 For a new paid comparison, use `../../scripts/dev .venv/bin/python -m shared_reasoning.run_order --intent jobs/new-intent`, then `../../scripts/dev .venv/bin/python -m shared_reasoning.order --intent --collect jobs/new-intent`. Inspect `scored.json.gz` in the new job directory.
