@@ -12,6 +12,7 @@ import {
   createTemporaryDirectory,
   initGitRepo,
   removeTemporaryDirectory,
+  startTicketBranch,
   writeTestFile,
 } from '../helpers.js';
 
@@ -565,6 +566,37 @@ describe('project evidence commands', () => {
     writeTestFile(cwd, 'outside.ts', 'export const other = 3;');
     expect(invoke('verify').status).toBeGreaterThan(0);
     expect(done().ok).toBe(false);
+  });
+
+  it.each(['broken', 'empty'])('ignores a %s sibling outside the edited project', sibling => {
+    const { commit } = evidenceFixture();
+    const { writeJson } = setupTypeScript();
+    writeJson('tsconfig.app.json', { include: ['src'] });
+    writeJson('tsconfig.test.json', { include: ['tests'] });
+    writeTestFile(cwd, 'src/value.ts', 'export const value = 1;');
+    if (sibling === 'broken') writeTestFile(cwd, 'tests/smoke.ts', 'export const n: string = 1;');
+    commit();
+    startTicketBranch(cwd);
+    writeTestFile(cwd, 'src/value.ts', 'export const value = 2;');
+    const result = invoke('verify');
+    expect(result.status, result.stdout).toBe(0);
+    expect(result.stdout).toContain('Typechecked tsconfig.app.json');
+    expect(result.stdout).not.toContain('Typechecked tsconfig.test.json');
+  });
+
+  it('checks implicit inputs outside the inheriting project after a config edit', () => {
+    const { commit } = evidenceFixture();
+    const { writeJson } = setupTypeScript();
+    writeJson('tsconfig.app.json', { compilerOptions: { strict: false, types: [] } });
+    writeJson('tsconfig.test.json', { extends: './tsconfig.app.json', include: ['tests'] });
+    writeTestFile(cwd, 'src/value.ts', 'export const n: string = null;');
+    writeTestFile(cwd, 'tests/smoke.ts', 'export const ok = 1;');
+    commit();
+    startTicketBranch(cwd);
+    writeJson('tsconfig.app.json', { compilerOptions: { strict: true, types: [] } });
+    const result = invoke('verify');
+    expect(result.status).toBeGreaterThan(0);
+    expect(result.stdout).toMatch(/src\/value\.ts.*TS2322/u);
   });
 
   it.each([{ include: ['src'] }, { exclude: ['dist'] }, {}])(
