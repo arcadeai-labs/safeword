@@ -34,8 +34,8 @@ describe('review route policy', () => {
     });
     expect(reviewRoutePlan('opencode')).toEqual({
       author: 'opencode',
-      preferred: 'claude',
-      independentFallback: 'codex',
+      preferred: 'codex',
+      independentFallback: 'claude',
       degradedFallback: 'opencode',
     });
   });
@@ -47,16 +47,18 @@ describe('review route policy', () => {
     },
   );
 
-  it.each(['cursor', 'grok'] as const)('routes %s through independent reviewers', author => {
-    expect(reviewRoutePlan(author)).toEqual({
-      author,
-      preferred: 'claude',
-      independentFallback: 'codex',
-    });
-    const routes = builtInReviewRoutes(project({}), author);
-    expect(routes.every(route => route.independence === 'cross-agent')).toBe(true);
-    expect(routes[0]?.reviewer).toBe('claude');
-    expect(routes.at(-1)?.reviewer).toBe('codex');
+  it('routes Cursor, Grok and Antigravity through Codex first then Claude without a same-host CLI', () => {
+    for (const author of ['cursor', 'grok', 'antigravity'] as const) {
+      expect(reviewRoutePlan(author)).toEqual({
+        author,
+        preferred: 'codex',
+        independentFallback: 'claude',
+      });
+      const routes = builtInReviewRoutes(project({}), author);
+      expect(routes.every(route => route.independence === 'cross-agent')).toBe(true);
+      expect(routes[0]?.reviewer).toBe('codex');
+      expect(routes.at(-1)?.reviewer).toBe('claude');
+    }
     expect(reviewRoutePlan('unknown')).toBeUndefined();
   });
 

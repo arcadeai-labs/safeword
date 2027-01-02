@@ -1,0 +1,40 @@
+import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { reconcile } from './src/reconcile';
+import { SAFEWORD_SCHEMA } from './src/schema';
+import { createProjectContext } from './src/utils/context';
+
+// This file runs from a clean, temporary packages/cli checkout.
+for (const mode of ['uninstall', 'uninstall-full'] as const) {
+  for (const variant of ['stock', 'edited', 'redirected']) {
+    const cwd = mkdtempSync(join(tmpdir(), 'scope-independent-'));
+    try {
+      const target = join(cwd, '.project/principles.md');
+      mkdirSync(join(cwd, '.project'));
+      if (variant === 'redirected') {
+        mkdirSync(join(cwd, '.safeword'));
+        writeFileSync(
+          join(cwd, '.safeword/config.json'),
+          JSON.stringify({ installedPacks: [], paths: { principles: 'team/rules.md' } }),
+        );
+      }
+      const content =
+        readFileSync('templates/principles-template.md', 'utf8') +
+        (variant === 'edited' ? '\nTeam addition\n' : '');
+      writeFileSync(target, content);
+      const result = await reconcile(SAFEWORD_SCHEMA, mode, createProjectContext(cwd));
+      const removed = mode === 'uninstall-full' && variant === 'stock';
+      if (
+        result.removed.includes('.project/principles.md') !== removed ||
+        existsSync(target) === removed ||
+        (!removed && readFileSync(target, 'utf8') !== content)
+      ) {
+        throw new Error(`Unexpected preservation result for ${mode} ${variant}`);
+      }
+      console.log(mode, variant, removed ? 'deleted' : 'unchanged');
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  }
+}

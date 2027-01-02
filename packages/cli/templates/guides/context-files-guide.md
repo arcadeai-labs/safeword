@@ -26,7 +26,7 @@ When you discover a non-obvious rule or trade-off, put it where agents and revie
 | Repo gotcha every session must know (1–3 lines)       | Root or subdirectory `AGENTS.md` / `CLAUDE.md` → `Common Gotchas` |
 | Deep domain or subsystem convention (>30 lines)       | Focused doc imported from `AGENTS.md` (e.g. `@docs/topic.md`)     |
 | Structural or shared-contract trade-off ("why X > Y") | `ARCHITECTURE.md` or a dated ADR (`architecture-guide.md`)        |
-| Safeword workflow or hook friction                    | `/retro` (`safeword retro run`)                                   |
+| Safeword workflow or hook friction                    | `/retro` (`safeword retro record`)                                |
 
 Never write `✅ Verified by ...` state stamps into standing context files — code drifts; pin point-in-time verification to a ticket's `verify.md` instead.
 

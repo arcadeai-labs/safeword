@@ -133,4 +133,4 @@ Feature: Rank local reviewers and models
         | author   | chain                         |
         | Claude   | Codex then OpenCode then Claude |
         | Codex    | Claude then OpenCode then Codex |
-        | OpenCode | Claude then Codex then OpenCode |
+        | OpenCode | Codex then Claude then OpenCode |

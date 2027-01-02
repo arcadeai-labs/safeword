@@ -18,6 +18,8 @@ import {
 import {
   awaitsIntakeApproval,
   featureSwitchHint,
+  forgetPausedFeature,
+  readableStateFilePaths,
   stateStorageKey,
   updateSessionState,
 } from '../../templates/hooks/lib/quality-state.js';
@@ -52,10 +54,13 @@ export function observeOpenCodeTicket(input: CodexHookInput, launch: string): st
     if (!hasSafewordProjectMarker(root)) continue;
     const saved = savedTicket(root, canonicalEditTarget(launch, file, input.cwd));
     if (!saved) continue;
-    updateSessionState(root, input.session_id, state => {
+    const session = input.session_id;
+    updateSessionState(root, session, state => {
+      if (saved.info.status !== 'in_progress')
+        forgetPausedFeature(readableStateFilePaths(root, session), saved.id);
       if (saved.info.status === 'in_progress' && saved.info.type !== 'epic') {
         if (state.activeTicket !== saved.id && awaitsIntakeApproval(root, saved.info))
-          hint = featureSwitchHint(saved.id, stateStorageKey(input.session_id));
+          hint = featureSwitchHint(saved.id, stateStorageKey(session));
         state.activeTicket = saved.id;
       } else if (state.activeTicket === saved.id) {
         delete state.activeTicket;

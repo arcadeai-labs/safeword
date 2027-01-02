@@ -1,0 +1,15 @@
+# Verify: leave-full-suite-to-ci (MYP3XD)
+
+**Test Suite:** ✓ 1602/1602 tests pass in the quick subset, plus retro-relay 198/198 and retro-collector 153/153, through `scripts/dev bun run verify:local`. Tests that cover the change: `packages/cli/tests/scripts/verify-local.test.ts` 7/7 and `packages/retro-collector/tests/packaged-collector.integration.test.ts` 7/7. The full suite was not run locally. CI runs it on the pull request, which cannot merge until it passes.
+**End-user run:** ✅ `scripts/dev bun run verify:local` passed in 175 s on an 8 GB, 4-core server. An earlier version also ran the acceptance tests, Python type checks and dependency audits. It took 702 s, kept going after its first failure and named every failed check
+**Gherkin:** ✅ All 110 runnable scenarios in `clarify-review-coverage.feature` pass after its fixture change. 19 of them failed before it, because this checkout's folders are group-writable and the fake reviewers lived inside it. The other 369 scenarios passed in the run before that change. CI runs the whole lane
+**Build:** ✅ All builds pass, including the website
+**Typecheck:** ✅ The root, website and OpenCode plugin type checks pass
+**Lint:** ✅ ESLint, Prettier, markdownlint and ShellCheck pass on the changed files
+**Scenarios:** ⏭️ Skipped: task ticket, no test-definitions.md
+**Quality review:** ✅ Independent Codex review, which must approve before this ticket can close; the approval is recorded in the review log. It asked for proof that the real plan never selects the full suite, so a test now checks that. It also asked whether a failed command followed by a passing one still fails. `renderShellPlan` keeps the first failure, and in a real run the retro-collector tests failed, the later Python tests passed, and `verify:local` reported `Failed: quick-tests`. Earlier Claude reviews' blocking findings are also fixed
+**CI claims:** ✅ `.github/workflows/ci.yml` runs the full suite on Node 22 and 24, and the acceptance tests on Node 24, for each pull request push. The branch rules for `main` require `Merge ready`, which depends on those jobs
+**PR Scope:** ✅ `AGENTS.md`, `scripts/verify-local.sh` with its test and `package.json` entry, the acceptance fixture fix needed to run that lane on this server, a longer startup limit for a retro-collector test that made `verify:local` fail under load, this ticket, and the CI result for QJB3C3, which could not be added to #63 without restarting its CI
+**Dep Drift:** ✅ Clean: no dependencies added
+**Known failures, not fixed here:** `mypy` reports 12 errors in `experiments/harbor`, and `pip-audit` cannot install `gepa==0.1.4` under Python 3.15. Both make `safeword project verify` fail in this repository. Pull request CI runs neither, and `verify:local` leaves both out
+**Evidence limits:** The rule is guidance. An agent that follows the `/verify` skill literally can still start a full run. The quick subset covers 98 of 824 CLI test files, so the tests that cover a change must be chosen and named separately

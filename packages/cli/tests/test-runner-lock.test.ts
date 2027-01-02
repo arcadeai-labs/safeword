@@ -16,6 +16,7 @@ import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
+  defaultLockDirectory,
   defaultMaximumLockWaitMilliseconds,
   lockBusyExitCode,
 } from '../scripts/lib/test-lock-config.mjs';
@@ -26,12 +27,13 @@ import {
 } from '../scripts/test-runner-executable.mjs';
 
 const cliRoot = nodePath.resolve(import.meta.dirname, '..');
+const checkoutRoot = nodePath.resolve(cliRoot, '..', '..');
 const runnerPath = nodePath.join(cliRoot, 'scripts/run-vitest-with-build-lock.mjs');
-const githubLiveRunnerPath = nodePath.join(cliRoot, 'scripts/run-github-live-smokes.mjs');
-const packageManifestPath = nodePath.join(cliRoot, 'package.json');
 const runnerExecutablePath = nodePath.join(cliRoot, 'scripts/test-runner-executable.mjs');
 
 const temporaryDirectories: string[] = [];
+// macOS and Windows default volumes resolve paths regardless of letter case.
+const pathsIgnoreCase = existsSync(cliRoot.toUpperCase()) && existsSync(cliRoot.toLowerCase());
 
 afterEach(async () => {
   const directories = [...temporaryDirectories];
@@ -461,50 +463,6 @@ describe('package test runner lock (379)', () => {
     expect(result.stdout.trim()).toMatch(/^\d+\.\d+\.\d+/u);
   });
 
-  it('keeps the GitHub provenance smokes outside the package lock (#1484)', () => {
-    const manifest = JSON.parse(readFileSync(packageManifestPath, 'utf8')) as {
-      scripts?: Record<string, unknown>;
-    };
-    const command = manifest.scripts?.['test:smoke:live:github'];
-
-    expect(command).toBe('node scripts/run-github-live-smokes.mjs');
-    expect(command).not.toContain('run-vitest-with-build-lock');
-    expect(command).not.toContain('build');
-  });
-
-  it('rejects arguments to the bounded GitHub provenance live lane (#1484)', async () => {
-    const temporaryDirectory = makeTemporaryDirectory();
-    const { binaryDirectory, logPath } = await createFakeTestBinaries(temporaryDirectory);
-    const result = await runNodeScript(githubLiveRunnerPath, ['tests/other.live.test.ts'], {
-      ...process.env,
-      PATH: `${binaryDirectory}${nodePath.delimiter}${process.env.PATH ?? ''}`,
-    });
-
-    expect(result.status).toBe(2);
-    expect(result.stderr).toContain('test:smoke:live:github accepts no arguments.');
-    expect(existsSync(logPath)).toBe(false);
-  });
-
-  it('runs only the fixed GitHub provenance live-smoke arguments without the package lock (#1484)', async () => {
-    const temporaryDirectory = makeTemporaryDirectory();
-    const { binaryDirectory, logPath } = await createFakeTestBinaries(temporaryDirectory);
-    const lockDirectory = nodePath.join(temporaryDirectory, 'held-package-test-lock');
-    await seedOwnerFile(lockDirectory, { pid: process.pid });
-    const result = await runNodeScript(githubLiveRunnerPath, [], {
-      ...process.env,
-      PATH: `${binaryDirectory}${nodePath.delimiter}${process.env.PATH ?? ''}`,
-      SAFEWORD_TEST_LOCK_DIR: lockDirectory,
-    });
-
-    expect(result.status).toBe(0);
-    expect(readEvents(logPath)).toEqual([
-      expect.stringMatching(
-        /^vitest:start:\d+:run,--config,vitest\.live\.config\.ts,--maxWorkers=1,--no-file-parallelism,tests\/smoke\/retro-dedup\.live\.test\.ts,tests\/smoke\/reconcile\.live\.test\.ts$/,
-      ),
-      expect.stringMatching(/^vitest:end:\d+$/),
-    ]);
-  });
-
   it('preserves the existing path key spelling and defaults to PATH', () => {
     expect(environmentPathKey({ Path: 'bin' })).toBe('Path');
     expect(environmentPathKey({ OTHER: 'value' })).toBe('PATH');
@@ -845,19 +803,62 @@ describe('package test runner lock (379)', () => {
     expectSerializedByRunner(readEvents(logPath));
   });
 
-  it('serializes default package test locks across checkout roots', async () => {
-    const temporaryDirectory = makeTemporaryDirectory();
-    const { binaryDirectory, logPath } = await createFakeTestBinaries(temporaryDirectory);
-    const firstRunner = await copyRunnerToCheckout(temporaryDirectory, 'checkout-a');
-    const secondRunner = await copyRunnerToCheckout(temporaryDirectory, 'checkout-b');
+  // Fake the machine size, so both lock choices are tested on any machine.
+  function memoryNodeOptions(gibibytes: number): string {
+    const source = `import os from 'node:os'; import { syncBuiltinESMExports } from 'node:module'; os.totalmem = () => ${gibibytes} * 1024 ** 3; syncBuiltinESMExports();`;
+    return `--import=data:text/javascript,${encodeURIComponent(source)}`;
+  }
 
-    const env = {
+  function defaultLockEnvironment(
+    temporaryDirectory: string,
+    binaryDirectory: string,
+    memoryGibibytes = 32,
+  ) {
+    return {
       ...process.env,
       PATH: `${binaryDirectory}${nodePath.delimiter}${process.env.PATH ?? ''}`,
       TEMP: temporaryDirectory,
       TMP: temporaryDirectory,
       TMPDIR: temporaryDirectory,
       SAFEWORD_TEST_LOCK_DIR: undefined,
+      NODE_OPTIONS: memoryNodeOptions(memoryGibibytes),
+    };
+  }
+
+  // #28: one session's run must not make a session in another worktree wait and give up.
+  it('runs default package test locks in different checkout roots in parallel', async () => {
+    const temporaryDirectory = makeTemporaryDirectory();
+    const { binaryDirectory, logPath } = await createFakeTestBinaries(temporaryDirectory, 400);
+    const firstRunner = await copyRunnerToCheckout(temporaryDirectory, 'checkout-a');
+    const secondRunner = await copyRunnerToCheckout(temporaryDirectory, 'checkout-b');
+    // A zero wait turns any cross-checkout contention into an immediate lock-busy exit.
+    const env = {
+      ...defaultLockEnvironment(temporaryDirectory, binaryDirectory),
+      SAFEWORD_TEST_LOCK_MAX_WAIT_MS: '0',
+    };
+
+    const [first, second] = await Promise.all([
+      runNodeScript(firstRunner, ['tests/first.test.ts'], env),
+      runNodeScript(secondRunner, ['tests/second.test.ts'], env),
+    ]);
+
+    expect(first).toMatchObject({ status: 0, stderr: '' });
+    expect(second).toMatchObject({ status: 0, stderr: '' });
+    const events = readEvents(logPath);
+    const firstEnd = events.findIndex(event => event.startsWith('vitest:end:'));
+    const startsBeforeFirstEnd = events
+      .slice(0, firstEnd)
+      .filter(event => event.startsWith('build:start:'));
+    expect(startsBeforeFirstEnd).toHaveLength(2);
+  });
+
+  it('serializes different checkout roots on a machine with little memory', async () => {
+    const temporaryDirectory = makeTemporaryDirectory();
+    const { binaryDirectory, logPath } = await createFakeTestBinaries(temporaryDirectory);
+    const firstRunner = await copyRunnerToCheckout(temporaryDirectory, 'checkout-a');
+    const secondRunner = await copyRunnerToCheckout(temporaryDirectory, 'checkout-b');
+    const env = {
+      ...defaultLockEnvironment(temporaryDirectory, binaryDirectory, 8),
       SAFEWORD_TEST_LOCK_MAX_WAIT_MS: '10000',
     };
 
@@ -870,6 +871,85 @@ describe('package test runner lock (379)', () => {
     expectSuccessfulSerializedRun(second);
     expectSerializedByRunner(readEvents(logPath));
   });
+
+  it('shares the older machine-wide lock path only below 16 GB', () => {
+    const gibibyte = 1024 ** 3;
+    const sharedLock = nodePath.join('/tmp', 'safeword-test-locks', 'safeword-package-test.lock');
+
+    expect(defaultLockDirectory('/tmp', checkoutRoot, 8 * gibibyte)).toBe(sharedLock);
+    // A 16 GB Linux machine reports about 15.6 GiB.
+    expect(defaultLockDirectory('/tmp', checkoutRoot, 15.6 * gibibyte)).not.toBe(sharedLock);
+  });
+
+  it('serializes default package test locks within one checkout root', async () => {
+    const temporaryDirectory = makeTemporaryDirectory();
+    const { binaryDirectory, logPath } = await createFakeTestBinaries(temporaryDirectory);
+    const checkoutRunner = await copyRunnerToCheckout(temporaryDirectory, 'checkout-a');
+    const env = {
+      ...defaultLockEnvironment(temporaryDirectory, binaryDirectory),
+      SAFEWORD_TEST_LOCK_MAX_WAIT_MS: '10000',
+    };
+
+    const [first, second] = await Promise.all([
+      runNodeScript(checkoutRunner, ['tests/first.test.ts'], env),
+      runNodeScript(checkoutRunner, ['tests/second.test.ts'], env),
+    ]);
+
+    expectSuccessfulSerializedRun(first);
+    expectSuccessfulSerializedRun(second);
+    expectSerializedByRunner(readEvents(logPath));
+  });
+
+  it('serializes one checkout reached through a symlinked path', async () => {
+    const temporaryDirectory = makeTemporaryDirectory();
+    const { binaryDirectory, logPath } = await createFakeTestBinaries(temporaryDirectory);
+    const checkoutRunner = await copyRunnerToCheckout(temporaryDirectory, 'checkout-a');
+    const linkedCheckout = nodePath.join(temporaryDirectory, 'linked-checkout');
+    symlinkSync(nodePath.join(temporaryDirectory, 'checkout-a'), linkedCheckout, 'dir');
+    const linkedRunner = nodePath.join(
+      linkedCheckout,
+      nodePath.relative(nodePath.join(temporaryDirectory, 'checkout-a'), checkoutRunner),
+    );
+    // Keep the symlinked spelling visible to the runner, as Node does under this flag.
+    const env = {
+      ...defaultLockEnvironment(temporaryDirectory, binaryDirectory),
+      NODE_OPTIONS: `--preserve-symlinks-main ${memoryNodeOptions(32)}`,
+      SAFEWORD_TEST_LOCK_MAX_WAIT_MS: '10000',
+    };
+
+    const [first, second] = await Promise.all([
+      runNodeScript(checkoutRunner, ['tests/first.test.ts'], env),
+      runNodeScript(linkedRunner, ['tests/second.test.ts'], env),
+    ]);
+
+    expectSuccessfulSerializedRun(first);
+    expectSuccessfulSerializedRun(second);
+    expectSerializedByRunner(readEvents(logPath));
+  });
+
+  it.skipIf(!pathsIgnoreCase)(
+    'serializes one checkout reached through a differently cased path',
+    async () => {
+      const temporaryDirectory = makeTemporaryDirectory();
+      const { binaryDirectory, logPath } = await createFakeTestBinaries(temporaryDirectory);
+      const checkoutRunner = await copyRunnerToCheckout(temporaryDirectory, 'checkout-a');
+      const recasedRunner = checkoutRunner.replace('checkout-a', 'CHECKOUT-A');
+      const env = {
+        ...defaultLockEnvironment(temporaryDirectory, binaryDirectory),
+        NODE_OPTIONS: `--preserve-symlinks-main ${memoryNodeOptions(32)}`,
+        SAFEWORD_TEST_LOCK_MAX_WAIT_MS: '10000',
+      };
+
+      const [first, second] = await Promise.all([
+        runNodeScript(checkoutRunner, ['tests/first.test.ts'], env),
+        runNodeScript(recasedRunner, ['tests/second.test.ts'], env),
+      ]);
+
+      expectSuccessfulSerializedRun(first);
+      expectSuccessfulSerializedRun(second);
+      expectSerializedByRunner(readEvents(logPath));
+    },
+  );
 
   it('uses the default maximum wait when configured with a negative or blank value', async () => {
     for (const maximumWait of ['-5', '', ' '.repeat(3)]) {
@@ -1228,11 +1308,7 @@ describe('package test runner lock (379)', () => {
   it('reaps an abandoned empty transition mutex before acquiring', async () => {
     const temporaryDirectory = makeTemporaryDirectory();
     const { binaryDirectory, logPath } = await createFakeTestBinaries(temporaryDirectory);
-    const lockDirectory = nodePath.join(
-      temporaryDirectory,
-      'safeword-test-locks',
-      'safeword-package-test.lock',
-    );
+    const lockDirectory = defaultLockDirectory(temporaryDirectory, checkoutRoot);
     const transitionDirectory = `${lockDirectory}.transition`;
     await mkdir(transitionDirectory, { recursive: true });
     const staleTime = new Date(Date.now() - 31_000);
@@ -1260,11 +1336,7 @@ describe('package test runner lock (379)', () => {
   it('reaps an abandoned transition with a truncated owner in the default tmp namespace', async () => {
     const temporaryDirectory = makeTemporaryDirectory();
     const { binaryDirectory, logPath } = await createFakeTestBinaries(temporaryDirectory);
-    const lockDirectory = nodePath.join(
-      temporaryDirectory,
-      'safeword-test-locks',
-      'safeword-package-test.lock',
-    );
+    const lockDirectory = defaultLockDirectory(temporaryDirectory, checkoutRoot);
     const transitionDirectory = `${lockDirectory}.transition`;
     await mkdir(transitionDirectory, { recursive: true });
     writeFileSync(nodePath.join(transitionDirectory, 'owner.json'), '{');
@@ -1290,11 +1362,7 @@ describe('package test runner lock (379)', () => {
   it('reaps an interrupted transition and its abandoned recovery marker', async () => {
     const temporaryDirectory = makeTemporaryDirectory();
     const { binaryDirectory, logPath } = await createFakeTestBinaries(temporaryDirectory);
-    const lockDirectory = nodePath.join(
-      temporaryDirectory,
-      'safeword-test-locks',
-      'safeword-package-test.lock',
-    );
+    const lockDirectory = defaultLockDirectory(temporaryDirectory, checkoutRoot);
     const transitionDirectory = `${lockDirectory}.transition`;
     const recoveryDirectory = nodePath.join(transitionDirectory, 'recovery');
     await mkdir(recoveryDirectory, { recursive: true });
@@ -1323,11 +1391,7 @@ describe('package test runner lock (379)', () => {
   it('reaps an abandoned empty lock in the default tmp namespace', async () => {
     const temporaryDirectory = makeTemporaryDirectory();
     const { binaryDirectory, logPath } = await createFakeTestBinaries(temporaryDirectory);
-    const lockDirectory = nodePath.join(
-      temporaryDirectory,
-      'safeword-test-locks',
-      'safeword-package-test.lock',
-    );
+    const lockDirectory = defaultLockDirectory(temporaryDirectory, checkoutRoot);
     await mkdir(lockDirectory, { recursive: true });
     const staleTime = new Date(Date.now() - 31_000);
     utimesSync(lockDirectory, staleTime, staleTime);
@@ -1591,30 +1655,18 @@ describe('package test runner lock (379)', () => {
     };
     const { scripts } = pkg;
 
-    const vitestWrapperScripts = new Set(['node scripts/run-github-live-smokes.mjs']);
-    const buildExemptVitestScripts = new Set([
-      // This fixed, source-only, network-billed provenance lane deliberately
-      // avoids the package build and serialization path (#1484).
-      'test:smoke:live:github',
-    ]);
     const invokesVitest = (command: string): boolean =>
       /(?:^|[;&|]\s*|\s)(?:bunx\s+)?vitest(?:\s|$)/u.test(command);
     const vitestScripts = Object.entries(scripts).filter(
       ([name, command]) =>
         name.startsWith('test') &&
         !name.startsWith('pretest') &&
-        (invokesVitest(command) ||
-          command.includes('run-vitest-with-build-lock.mjs') ||
-          vitestWrapperScripts.has(command)),
+        (invokesVitest(command) || command.includes('run-vitest-with-build-lock.mjs')),
     );
     // Guard against a vacuous pass: there must be vitest-running scripts to check.
     expect(vitestScripts.length).toBeGreaterThan(3);
 
     for (const [name, command] of vitestScripts) {
-      if (buildExemptVitestScripts.has(name)) {
-        expect(command).toBe('node scripts/run-github-live-smokes.mjs');
-        continue;
-      }
       const usesRunner = command.includes('run-vitest-with-build-lock.mjs');
       const buildsFirst = scripts[`pre${name}`] === 'tsup' || command.includes('tsup &&');
       expect(

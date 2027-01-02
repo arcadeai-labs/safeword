@@ -23,18 +23,8 @@ function workflow(name: string) {
 }
 
 const ci = workflow('ci.yml');
-const deployments = Object.entries(ci.jobs).filter(([id]) => id.startsWith('deploy-'));
 const common = ['dogfood-parity', 'cli-contract', 'opencode-conformance'];
-const full = [
-  'dependency-audit',
-  'go-lint-context',
-  'host-contract-tests',
-  'test',
-  'lint',
-  'relay-inputs',
-  'collector-inputs',
-  'worker-inputs',
-];
+const full = ['dependency-audit', 'go-lint-context', 'host-contract-tests', 'test', 'lint'];
 const queue = ['queue-tests'];
 
 describe('merge queue', () => {
@@ -119,17 +109,13 @@ describe('merge queue', () => {
       id => id !== 'merge-ready' && !id.startsWith('deploy-'),
     );
     expect(new Set(gate?.needs)).toEqual(new Set(jobs));
-    for (const [id, job] of deployments) {
-      expect(job.if, id).toContain("github.ref == 'refs/heads/main'");
+    for (const [id, job] of Object.entries(ci.jobs)) {
+      if (id.startsWith('deploy-')) expect(job.if).toContain("github.ref == 'refs/heads/main'");
     }
   });
 
-  it('runs the main suite alongside the host contract tests but deploys only after both pass', () => {
+  it('starts the main suite without waiting for the host contract tests', () => {
     expect(ci.jobs.test?.needs ?? []).not.toContain('host-contract-tests');
-    // GitHub skips a job when a job it needs fails, so each deploy must name both suites itself.
-    for (const [id, job] of deployments) {
-      expect(job.needs, id).toEqual(expect.arrayContaining(['host-contract-tests', 'test']));
-    }
   });
 
   it.each(['pull_request', 'push', 'merge_group'])(

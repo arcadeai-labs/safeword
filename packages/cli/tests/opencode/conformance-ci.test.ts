@@ -49,10 +49,7 @@ describe('OpenCode V2 component CI lane', () => {
     expect(script).not.toContain('|| true');
   });
 
-  it.each(['merge-ready', 'deploy-retro-relay', 'deploy-retro-collector', 'deploy-retro-worker'])(
-    'blocks %s on OpenCode conformance',
-    name => {
-      expect(workflow().jobs[name]?.needs).toContain('opencode-conformance');
-    },
-  );
+  it('blocks merge-ready on OpenCode conformance', () => {
+    expect(workflow().jobs['merge-ready']?.needs).toContain('opencode-conformance');
+  });
 });

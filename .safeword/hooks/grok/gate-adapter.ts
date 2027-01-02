@@ -11,13 +11,16 @@
 // These are pure functions so the translation is unit-testable without spawning.
 
 import { spawnSync } from 'node:child_process';
-
-import { spawnFailureError } from '../lib/child-exit.js';
-import { detectInspirationArtifactWrite, detectLedgerWrite } from '../lib/bash-ledger-writes.js';
-import { detectBroadProcessKill } from '../lib/process-kill-guard.js';
-import { classifyPrReadinessCommand } from '../lib/pr-readiness-guard.js';
+import { randomUUID } from 'node:crypto';
 import nodePath from 'node:path';
 
+import { detectInspirationArtifactWrite, detectLedgerWrite } from '../lib/bash-ledger-writes.js';
+import { spawnFailureError } from '../lib/child-exit.js';
+import { classifyPrReadinessCommand } from '../lib/pr-readiness-guard.js';
+import { detectBroadProcessKill } from '../lib/process-kill-guard.js';
+import { resolveProjectDirectory } from '../lib/project-directory.js';
+import { CRASH_CAPTURE_ACK_ENV, finalizeSpawnedChildHookCapture } from '../lib/self-report.js';
+import { cursorPluginRuntime } from '../lib/run-identity.js';
 import { commandWordIndex, parseShellWords, splitShellSegments } from '../lib/shell-segments.js';
 
 /** Fields present on every Cursor agent hook request (the "common schema"). */
@@ -317,6 +320,8 @@ export interface RunClaudeHookOptions {
  */
 export function runClaudeHook(options: RunClaudeHookOptions): ClaudeGateResult {
   const { claudeHookPath, input, timeoutMs } = options;
+  const launchDirectory = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
+  const childAckToken = randomUUID();
   const result = spawnSync('bun', [claudeHookPath], {
     cwd: process.cwd(),
     input: JSON.stringify(input),
@@ -325,16 +330,30 @@ export function runClaudeHook(options: RunClaudeHookOptions): ClaudeGateResult {
     killSignal: 'SIGKILL',
     env: {
       ...process.env,
-      CLAUDE_PROJECT_DIR: process.env.CLAUDE_PROJECT_DIR ?? process.cwd(),
-      SAFEWORD_AGENT_RUNTIME: process.env.SAFEWORD_AGENT_RUNTIME === 'cursor' ? 'cursor' : 'grok',
+      [CRASH_CAPTURE_ACK_ENV]: childAckToken,
+      CLAUDE_PROJECT_DIR: launchDirectory,
+      SAFEWORD_AGENT_RUNTIME: cursorPluginRuntime(),
     },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   // `spawnSync` reports timed-out children through `error`; detect it separately
   // so users see a recovery path, not a generic crash.
   const timedOut = (result.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT';
+  const spawnError = spawnFailureError(result);
+  if (!timedOut) {
+    finalizeSpawnedChildHookCapture({
+      hookPath: claudeHookPath,
+      projectDirectory: resolveProjectDirectory({ launchDirectory, cwd: input.cwd }),
+      childAckToken,
+      outerAckToken: process.env[CRASH_CAPTURE_ACK_ENV],
+      agent: cursorPluginRuntime(),
+      rawStderr: result.stderr ?? '',
+      status: result.status ?? undefined,
+      error: spawnError,
+    });
+  }
   // `error` => the process never started/timed out; non-zero/null `status` => it crashed.
-  const failed = spawnFailureError(result) !== undefined || result.status !== 0;
+  const failed = spawnError !== undefined || result.status !== 0;
   return { stdout: result.stdout ?? '', failed, timedOut };
 }
 

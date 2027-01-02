@@ -17,7 +17,6 @@ import {
   readSessionState,
   recordFailure,
   updateSessionState,
-  writeQualityState,
 } from '../../templates/hooks/lib/quality-state.js';
 import { resolveRunIdentity } from '../../templates/hooks/lib/run-identity.js';
 import { createTemporaryDirectory, removeTemporaryDirectory } from '../helpers.js';
@@ -159,7 +158,9 @@ describe('readSessionState', () => {
     const paused = readSessionState(context.projectDirectory, grokIdentity);
     expect(paused?.activeTicket).toBeNull();
 
-    writeQualityState(context.projectDirectory, grokIdentity, paused ?? {});
+    updateSessionState(context.projectDirectory, grokIdentity, state => {
+      state.locSinceCommit = 1;
+    });
     const stored = readFileSync(stateFile('grok-upgraded'), 'utf8');
     expect(JSON.parse(stored)).toMatchObject({ activeTicket: 'FTR123' });
   });

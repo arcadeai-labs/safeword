@@ -1,0 +1,52 @@
+{
+  "counter": {
+    "job": "Track a two-seat reservation count",
+    "rules": [
+      "In a fresh Desk session the reservation count starts at 0. For any sequence of one to three button presses, Desk must show the count after each press. Add increases it by one up to 2. Remove decreases it by one down to 0. A press at the corresponding limit leaves the count unchanged."
+    ],
+    "exclude": "Fourth and later presses, messages, storage, other sessions and other controls.",
+    "buttons": ["Add", "Remove"],
+    "fields": ["count"],
+    "rows": {
+      "A": "1",
+      "R": "0",
+      "AA": "2",
+      "AR": "0",
+      "RA": "1",
+      "RR": "0",
+      "AAA": "2",
+      "AAR": "1",
+      "ARR": "0",
+      "RAA": "2",
+      "RAR": "0",
+      "RRA": "1",
+      "RRR": "0"
+    },
+    "additional": "Named Desk integration test 'Select again after removal' starts fresh, presses Add, Remove, Add in order on the real Desk buttons in one session and asserts displayed counts 1, 0, 1 immediately after the respective presses."
+  },
+  "palette": {
+    "job": "Keep a pinned color while browsing",
+    "rules": [
+      "In a fresh Desk session both the current color and the pinned color start red. For any sequence of one to three button presses, Desk must show both colors after each press. Flip switches the current color between red and blue without changing the pinned color. Pin copies the current color to the pinned color without changing the current color."
+    ],
+    "exclude": "Fourth and later presses, messages, storage, other sessions and other controls.",
+    "buttons": ["Flip", "Pin"],
+    "fields": ["current", "pinned"],
+    "rows": {
+      "F": "blue red",
+      "P": "red red",
+      "FF": "red red",
+      "FP": "blue blue",
+      "PF": "blue red",
+      "PP": "red red",
+      "FFF": "blue red",
+      "FFP": "red red",
+      "FPP": "blue blue",
+      "PFF": "red red",
+      "PFP": "blue blue",
+      "PPF": "blue red",
+      "PPP": "red red"
+    },
+    "additional": "Named Desk integration test 'Browse with saved blue' starts fresh, presses Flip, Pin, Flip in order on the real Desk buttons in one session and asserts displayed (current, pinned) pairs (blue, red), (blue, blue), (red, blue) immediately after the respective presses."
+  }
+}

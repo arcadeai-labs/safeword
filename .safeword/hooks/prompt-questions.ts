@@ -15,9 +15,13 @@ import { READINESS_POINTER, shouldSurfaceReadiness } from './lib/readiness-point
 import type { BddPhase } from './lib/quality.ts';
 import {
   type FailureEntry,
+  pausedFeatures,
   type QualityState,
+  readableStateFilePaths,
   readSessionState,
-  writeQualityState,
+  safeSessionOperand,
+  stateStorageKey,
+  updateSessionState,
 } from './lib/quality-state.ts';
 import { resolveSessionProjectDirectory } from './lib/project-directory.ts';
 
@@ -146,6 +150,18 @@ if (loadedState) {
       reminderLines.push('- No active ticket. Classify (patch/task/feature/epic) before starting.');
     }
 
+    // Nothing else shows that a paused feature's gates are off, so name it until it is resumed.
+    const session = stateStorageKey(input.session_id);
+    for (const ticket of pausedFeatures(
+      readableStateFilePaths(projectDirectory, input.session_id ?? ''),
+    )) {
+      const info = getTicketInfo(projectDirectory, ticket);
+      if (info.status !== 'in_progress' || ![ticket, session].every(safeSessionOperand)) continue;
+      reminderLines.push(
+        `- Paused feature: ${info.slug ? `${info.slug} (${ticket})` : ticket}. Before returning to it, run safeword ticket resume ${ticket} ${session}.`,
+      );
+    }
+
     derivationSucceeded = true;
   } catch {
     // State file corrupted or unreadable — skip reminder, keep core principles
@@ -154,11 +170,10 @@ if (loadedState) {
     // session in its quiet period. Keep the prompt hook best-effort if the
     // final state write itself fails.
     if (!derivationSucceeded && stateDirty && parsedState !== undefined) {
-      try {
-        writeQualityState(projectDirectory, input.session_id, parsedState);
-      } catch {
-        // State write failed — preserve core prompt guidance
-      }
+      const preservedKey = parsedState.lastPromptReminderKey;
+      updateSessionState(projectDirectory, input.session_id, current => {
+        current.lastPromptReminderKey = preservedKey;
+      });
     }
   }
 }
@@ -182,11 +197,9 @@ if (hasSessionId && derivationSucceeded && parsedState !== undefined) {
     stateDirty = true;
   }
   if (stateDirty) {
-    try {
-      writeQualityState(projectDirectory, input.session_id, parsedState);
-    } catch {
-      // State write failed — preserve core prompt guidance
-    }
+    updateSessionState(projectDirectory, input.session_id, current => {
+      current.lastPromptReminderKey = reminderKey;
+    });
   }
 }
 

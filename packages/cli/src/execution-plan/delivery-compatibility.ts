@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
-import { redactKnownSecrets, scrubSecrets } from '../retro/egress.js';
 import type { ExecutionPlanDeliveryDefinition } from '../review/contract.js';
 
 const MAX_COMPATIBILITY_DIFF_BYTES = 256 * 1024;
@@ -51,9 +50,63 @@ function git(projectRoot: string, args: readonly string[]) {
   });
 }
 
-async function containsDetectedSecret(value: string): Promise<boolean> {
-  const providerRedacted = await redactKnownSecrets(value);
-  return providerRedacted !== value || scrubSecrets(providerRedacted) !== providerRedacted;
+// The last check before a contribution diff leaves this machine, so it refuses broadly:
+// a false positive costs a manual review, a miss discloses a credential.
+const DETECTED_SECRET_PATTERNS: readonly RegExp[] = [
+  /-----BEGIN[ A-Z\d]*PRIVATE KEY(?: BLOCK)?-----/u,
+  /\b(?:sk|rk|whsec)_(?:live|test)_\w{8,}/u, // Stripe
+  /\bsk-[\w-]{20,}/u, // Anthropic and OpenAI
+  /\bgh[pousr]_[\w.-]{20,}/u, // GitHub classic, OAuth and installation tokens
+  /\bgithub_pat_\w{20,}/u,
+  /\bgl(?:pat|rt|dt|soat|imt)-[\w-]{16,}/u, // GitLab
+  /\bnpm_\w{30,}/u,
+  /\bpypi-[\w-]{24,}/u,
+  /\bhf_[A-Za-z\d]{24,}/u, // Hugging Face
+  /\b(?:AKIA|ASIA)[\dA-Z]{16}\b/u, // AWS access key id
+  /\bAIza[\w-]{20,}/u, // Google API key
+  /\bya29\.[\w-]{24,}/u, // Google OAuth
+  /\b(?:xox[baprs]|xapp)-[\w-]{10,}/u, // Slack
+  /\bhooks\.slack\.com\/services\/[\w/]{20,}/u,
+  /\blin_api_[A-Za-z\d]{24,}/u, // Linear
+  /\bSG\.[\w-]{16,}\.[\w-]{16,}/u, // SendGrid
+  /\bntn_[A-Za-z\d]{24,}/u, // Notion
+  /\bfig[dou]_[\w-]{24,}/u, // Figma
+  /\bgl(?:sa|c)_[\w+/=-]{24,}/u, // Grafana
+  /\bdapi[a-f\d]{32}/u, // Databricks
+  /\bdop_v1_[a-f\d]{32,}/u, // DigitalOcean
+  /\b(?:Bearer|Basic)\s+[\w.~+/=-]{16,}/iu,
+  /\beyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}/u, // JWT
+  /:\/\/[^\s/@:]*:[^\s/@]+@/u, // URL credentials, including an empty username
+  /(?<![a-z\d])(?:password|passwd|secret|token)\\?['"]?\s*[:=]\s*\\?['"]?[^\s'"]{6,}/iu,
+  /(?<![a-z\d])(?:api|auth|access)[_-]?(?:key|token)\\?['"]?\s*[:=]\s*\\?['"]?[^\s'"]{6,}/iu,
+];
+
+function containsDetectedSecret(value: string): boolean {
+  return DETECTED_SECRET_PATTERNS.some(pattern => pattern.test(value));
+}
+
+function stringValues(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  return typeof value === 'object' && value !== null
+    ? Object.values(value).flatMap(item => stringValues(item))
+    : [];
+}
+
+/**
+ * Name the first part of the request that matches a credential pattern. The definition is
+ * read as plain strings, because its JSON form escapes the quotes the patterns look for.
+ */
+function credentialSource(input: {
+  readonly reason: string;
+  readonly definition: ExecutionPlanDeliveryDefinition;
+  readonly diff: string;
+}): string | undefined {
+  const sources: readonly (readonly [string, string])[] = [
+    ['compatibility reason', input.reason],
+    ['saved proof definition', stringValues(input.definition).join('\n')],
+    ['contribution diff', input.diff],
+  ];
+  return sources.find(([, text]) => containsDetectedSecret(text))?.[0];
 }
 
 function diffExclusions(
@@ -121,7 +174,7 @@ function renderRequest(input: {
 }
 
 /** Build the exact ignored packet that an independent compatibility review judges. */
-export async function createDeliveryCompatibilityRequest(input: {
+export function createDeliveryCompatibilityRequest(input: {
   readonly projectRoot: string;
   readonly executionPlanPath: string;
   readonly reviewLedgerPath: string;
@@ -134,7 +187,7 @@ export async function createDeliveryCompatibilityRequest(input: {
   readonly reason: string;
   readonly producingRevision: string;
   readonly reviewedRevision: string;
-}): Promise<DeliveryCompatibilityRequestResult> {
+}): DeliveryCompatibilityRequestResult {
   const exclusions = diffExclusions(
     input.projectRoot,
     input.executionPlanPath,
@@ -184,11 +237,12 @@ export async function createDeliveryCompatibilityRequest(input: {
       message: 'The complete compatibility diff is empty, binary, unavailable, or too large.',
     };
   }
-  if (await containsDetectedSecret(`${input.reason}\n${rendered.stdout}`)) {
+  const credentialIn = credentialSource({ ...input, diff: rendered.stdout });
+  if (credentialIn !== undefined) {
     return {
       ok: false,
       code: 'compatibility_sensitive_content',
-      message: 'The compatibility request contains content that matches a secret detector.',
+      message: `The ${credentialIn} contains what looks like a credential, so nothing was sent for review. Rerun the proof at the current revision instead.`,
     };
   }
   const reasonDigest = sha256(input.reason);
