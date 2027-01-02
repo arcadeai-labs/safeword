@@ -11,6 +11,7 @@ import {
 
 import type { ExecutionPlanDeliveryDefinition } from '../review/contract.js';
 import { commandArguments, validDeliveryTimeout } from './delivery-command.js';
+import { consumeLeadingHtmlComments } from './review-identity.js';
 
 export { normalizedExecutionPlanDigest } from './review-identity.js';
 
@@ -488,29 +489,6 @@ function dispositionDefect(item: DeliveryChecklistItem): DeliveryChecklistResult
     'invalid_delivery_checklist',
     `Delivery Checklist item ${item.id} has invalid fields for ${item.disposition}.`,
   );
-}
-
-function consumeLeadingHtmlComments(
-  text: string,
-  inComment: boolean,
-): { readonly rest: string; readonly inComment: boolean } {
-  let cursor = text.trim();
-  let inside = inComment;
-  while (cursor !== '') {
-    if (inside) {
-      const closeIndex = cursor.indexOf('-->');
-      if (closeIndex === -1) return { rest: '', inComment: true };
-      inside = false;
-      cursor = cursor.slice(closeIndex + 3).trim();
-    } else if (cursor.startsWith('<!--')) {
-      const closeIndex = cursor.indexOf('-->', 4);
-      if (closeIndex === -1) return { rest: '', inComment: true };
-      cursor = cursor.slice(closeIndex + 3).trim();
-    } else {
-      return { rest: cursor, inComment: false };
-    }
-  }
-  return { rest: '', inComment: inside };
 }
 
 function tableStart(lines: readonly string[], markerIndex: number): number {

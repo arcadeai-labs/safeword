@@ -133,6 +133,8 @@ bunx safeword@latest uninstall --profile --agents=codex
 idempotent convergence path, installing Claude Code and Codex by default in a new project.
 `--agents` replaces the saved list. Choose from `claude`, `codex`, `opencode`, `grok-build` and `antigravity`, or use `none` for project tooling alone.
 Plugins live in the user profile. A project uninstall leaves those plugins in place.
+Every uninstall, including `--full`, keeps your project knowledge files (principles, personas,
+glossary and surfaces), even if you never edited them.
 `--profile` requires explicit agents and a separate confirmation. It preserves
 the selection in each repository. The Codex startup check respects profile removal
 until you install the plugin again.
