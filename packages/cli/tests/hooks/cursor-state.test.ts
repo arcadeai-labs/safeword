@@ -17,8 +17,8 @@ import {
   stashCursorTranscript,
 } from '../../templates/hooks/lib/cursor-state.js';
 
-// Unique per test file so a real /tmp round-trip can't collide with a live session.
-const CONVERSATION_ID = 'test-cursor-state-conv';
+// Unique per process so a real /tmp round-trip can't collide with a live session or another checkout.
+const CONVERSATION_ID = `test-cursor-state-conv-${process.pid}`;
 const STASH_PATH = cursorTranscriptStashPath({ conversation_id: CONVERSATION_ID });
 const IDENTITY_PATH = cursorConversationStashPath({ conversation_id: CONVERSATION_ID });
 const PROJECT_PATH = cursorProjectStashPath({ conversation_id: CONVERSATION_ID });
