@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { closestDefaultMergeBase } from './closest-base-ref.js';
@@ -22,6 +22,60 @@ export interface TypecheckScope {
 export function isTypeScriptConfig(file: string): boolean {
   const name = nodePath.basename(file).toLowerCase();
   return name.startsWith('tsconfig.') && name.endsWith('.json');
+}
+
+export function workspaceConfigs(cwd: string): string[] {
+  const names = gitOutput(cwd, [
+    'ls-files',
+    '--cached',
+    '--others',
+    '--exclude-standard',
+    '-z',
+    '--',
+    'tsconfig*.json',
+    '*/tsconfig*.json',
+  ]);
+  if (names === undefined) throw new Error('Cannot list TypeScript projects.');
+  return names
+    .split('\0')
+    .filter(file => isTypeScriptConfig(file) && !isVendored(file))
+    .map(file => nodePath.resolve(cwd, file))
+    .filter(file => existsSync(file));
+}
+
+// A base can have any name. On the close path follow local extends without
+// executing project code. The compiler still owns parsing and diagnostics.
+function inheritedConfigs(cwd: string): Set<string> {
+  const pending = workspaceConfigs(cwd);
+  const bases = new Set<string>();
+  while (pending.length) {
+    const config = pending.pop();
+    if (!config || !existsSync(config)) continue;
+    const source = readFileSync(config, 'utf8');
+    if (!source.includes('"extends"')) continue;
+    const parse =
+      (globalThis as { Bun?: { JSONC?: { parse: typeof JSON.parse } } }).Bun?.JSONC?.parse ??
+      JSON.parse;
+    let values: unknown[];
+    try {
+      values = [parse(source).extends].flat();
+    } catch {
+      // Node-only adapters can see JSONC. Treat literal relative paths as
+      // candidates when comments or trailing commas prevent a strict parse.
+      values = [...source.matchAll(/"(\.[^"\r\n]*)"/gu)].map(match => match[1]);
+    }
+    for (const value of values) {
+      if (typeof value !== 'string' || !value.startsWith('.')) continue;
+      const base = nodePath.resolve(
+        nodePath.dirname(config),
+        value.endsWith('.json') ? value : value + '.json',
+      );
+      if (!base.startsWith(cwd + nodePath.sep) || bases.has(base)) continue;
+      bases.add(base);
+      pending.push(base);
+    }
+  }
+  return bases;
 }
 
 const DEPENDENCY = /^(?:package(?:-lock)?\.json|yarn\.lock|bun\.lockb?|pnpm-lock\.yaml)$/u;
@@ -74,28 +128,64 @@ export function typecheckScope(cwd: string, tree?: string): TypecheckScope | und
     : gitOutput(cwd, ['ls-files', '--others', '--exclude-standard', '-z', ...paths]);
   if (tracked === undefined || added === undefined)
     throw new Error('Cannot determine which TypeScript files changed.');
+  let inherited: Set<string> | undefined;
   const files = (tracked + added).split('\0').filter(file => {
     if (!file || isVendored(file)) return false;
     const name = nodePath.basename(file);
+    if (isMetaPath(file, cwd)) return false;
+    if (file.endsWith('.json') && !isTypeScriptConfig(file) && !DEPENDENCY.test(name)) {
+      inherited ??= inheritedConfigs(cwd);
+      return inherited.has(nodePath.resolve(cwd, file));
+    }
     return (
-      !isMetaPath(file, cwd) &&
-      (isTypeScriptFile(file) ||
-        isTypeScriptConfig(file) ||
-        (DEPENDENCY.test(name) && findTsconfigUp(cwd, file) !== null))
+      isTypeScriptFile(file) ||
+      isTypeScriptConfig(file) ||
+      (DEPENDENCY.test(name) && findTsconfigUp(cwd, file) !== null)
     );
   });
   return files.length ? { files, record } : undefined;
 }
 
-// Generated declarations can change outside Git. Only re-read the local
-// declarations the compiler actually used, never the full dependency tree.
-export type DeclarationProof = [file: string, digest: string];
+// New generated files can change module resolution or add global types.
+// Ask Git for ignored directories as units so we can prune dependency trees
+// before descending into them. Only compiler-read files need content digests.
+export function ignoredTypeScriptNames(cwd: string): Set<string> {
+  const listing = gitOutput(cwd, [
+    'ls-files',
+    '--others',
+    '--ignored',
+    '--exclude-standard',
+    '--directory',
+    '-z',
+  ]);
+  if (listing === undefined) throw new Error('Cannot list generated TypeScript inputs.');
+  const names = new Set<string>();
+  const visit = (file: string, directory: boolean) => {
+    if (!file || isVendored(file)) return;
+    if (directory) {
+      for (const child of readdirSync(nodePath.join(cwd, file), { withFileTypes: true })) {
+        visit(nodePath.join(file, child.name), child.isDirectory());
+      }
+    } else if (isTypeScriptFile(file)) names.add(file);
+  };
+  for (const file of listing.split('\0')) visit(file, file.endsWith('/'));
+  return names;
+}
 
-function declarationsMatch(cwd: string, declarations: DeclarationProof[]): boolean {
-  for (const [file, digest] of declarations) {
+function namesDigest(names: Set<string>): string {
+  return createHash('sha256')
+    .update([...names].toSorted().join('\0'))
+    .digest('hex');
+}
+
+// Keep digests for local sources the compiler read, never the dependency tree.
+export type SourceProof = [file: string, digest: string];
+
+function sourcesMatch(cwd: string, sources: SourceProof[]): boolean {
+  for (const [file, digest] of sources) {
     const path = nodePath.resolve(cwd, file);
     if (nodePath.relative(cwd, path) !== file || file.startsWith('..') || !isTypeScriptFile(file)) {
-      throw new Error('Invalid declaration path in typecheck evidence.');
+      throw new Error('Invalid source path in typecheck evidence.');
     }
     // The compiler removes the UTF-8 byte order mark when reading source text.
     const source = readFileSync(path, 'utf8').replace(/^\uFEFF/u, '');
@@ -110,13 +200,24 @@ export function invalidateTypecheck(scope: TypecheckScope): void {
 }
 
 export function recordTypecheckPass(
-  scope: TypecheckScope,
-  { cwd, tree, declarations }: { cwd: string; tree: string; declarations: DeclarationProof[] },
+  scope: TypecheckScope & { ignoredNames: Set<string> },
+  { cwd, tree, sources }: { cwd: string; tree: string; sources: SourceProof[] },
 ): void {
-  if (!declarationsMatch(cwd, declarations)) {
-    throw new Error('TypeScript declarations changed during verification. Run verification again.');
+  // The verification tree already authenticates every Git-visible source.
+  const generated = sources.filter(([file]) => scope.ignoredNames.has(file));
+  const digest = namesDigest(scope.ignoredNames);
+  if (digest !== namesDigest(ignoredTypeScriptNames(cwd)) || !sourcesMatch(cwd, generated)) {
+    throw new Error('TypeScript inputs changed during verification. Run verification again.');
   }
-  atomicWriteFile(scope.record, JSON.stringify({ files: scope.files, tree, declarations }));
+  atomicWriteFile(
+    scope.record,
+    JSON.stringify({
+      files: scope.files,
+      tree,
+      sources: generated,
+      ignoredNames: digest,
+    }),
+  );
 }
 
 export function typecheckEvidenceError(cwd: string, tree?: string): string | undefined {
@@ -126,8 +227,9 @@ export function typecheckEvidenceError(cwd: string, tree?: string): string | und
     if (existsSync(scope.record)) {
       const proof = JSON.parse(readFileSync(scope.record, 'utf8')) as {
         tree?: string;
+        ignoredNames?: string;
         files?: string[];
-        declarations?: DeclarationProof[];
+        sources?: SourceProof[];
       };
       const current = tree ?? verificationTree(cwd);
       const checked = new Set(proof.files);
@@ -136,8 +238,9 @@ export function typecheckEvidenceError(cwd: string, tree?: string): string | und
         current &&
         Array.isArray(proof.files) &&
         scope.files.every(file => checked.has(file)) &&
-        Array.isArray(proof.declarations) &&
-        declarationsMatch(cwd, proof.declarations) &&
+        proof.ignoredNames === namesDigest(ignoredTypeScriptNames(cwd)) &&
+        Array.isArray(proof.sources) &&
+        sourcesMatch(cwd, proof.sources) &&
         matchesVerificationTree(cwd, proof.tree, current)
       )
         return undefined;

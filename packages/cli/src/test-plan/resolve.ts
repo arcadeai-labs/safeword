@@ -364,6 +364,17 @@ function firstDirectory(root: string, index: ManifestIndex, names: readonly stri
   return root;
 }
 
+// Use only configured JavaScript commands that the plan actually selected.
+export function typecheckScripts(plan: PlanEntry[]): Map<string, string> {
+  const scripts = new Map<string, string>();
+  for (const step of plan) {
+    if (step.language !== 'javascript' || step.runner === 'tsc') continue;
+    const script = readRootScripts(step.cwd)?.typecheck;
+    if (script) scripts.set(step.cwd, script);
+  }
+  return scripts;
+}
+
 /** Root package.json scripts, or undefined when absent/unparseable (so a malformed manifest never aborts the plan). */
 function readRootScripts(root: string): Record<string, string> | undefined {
   try {

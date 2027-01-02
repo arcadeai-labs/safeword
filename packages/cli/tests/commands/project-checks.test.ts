@@ -259,6 +259,47 @@ describe('project evidence commands', () => {
     expect(ready()).toBe(false);
   });
 
+  it('requires a new pass when an ignored declaration joins the program', () => {
+    const { commit, git, done, ready } = evidenceFixture();
+    const { writeJson } = setupTypeScript();
+    writeTestFile(cwd, '.gitignore', 'node_modules/\ngenerated/\n');
+    writeJson('tsconfig.json', { compilerOptions: { strict: true, skipLibCheck: true } });
+    commit();
+    git('checkout', '-qb', 'fix');
+    writeTestFile(cwd, 'value.ts', 'export const count: number = Math.abs(-1);');
+    commit();
+    const result = invoke('verify');
+    expect(result.status, result.stdout).toBe(0);
+    expect(ready()).toBe(true);
+    writeTestFile(cwd, 'generated/new.d.ts', 'interface Math { abs(x: number): string; }');
+    expect.soft(done().ok).toBe(false);
+    expect.soft(ready()).toBe(false);
+    expect(invoke('verify').stdout).toContain('TS2322');
+  });
+
+  it('accepts a direct configless typecheck only for files it actually checks', () => {
+    const { commit, git, done, ready } = evidenceFixture();
+    const { writeJson } = setupTypeScript();
+    const script = (typecheck: string) => {
+      writeJson('package.json', { name: 'fixture', version: '1.0.0', scripts: { typecheck } });
+    };
+    script('tsc --noEmit --skipLibCheck value.ts');
+    commit();
+    git('checkout', '-qb', 'fix');
+    writeTestFile(cwd, 'value.ts', 'export const value: number = 3;');
+    commit();
+    const result = invoke('verify');
+    expect(result.status, result.stdout).toBe(0);
+    expect(done().ok).toBe(true);
+    expect(ready()).toBe(true);
+    writeTestFile(cwd, 'other.ts', 'export const count: number = "bad";');
+    expect(invoke('verify').status).toBeGreaterThan(0);
+    for (const flag of ['--noCheck', '--listFilesOnly']) {
+      script(`tsc --noEmit ${flag} value.ts other.ts`);
+      expect(invoke('verify').status).toBeGreaterThan(0);
+    }
+  });
+
   it('checks a mixed JS/TS project without trying to overwrite its JavaScript', () => {
     const { commit } = evidenceFixture();
     const { writeJson } = setupTypeScript();
@@ -286,6 +327,91 @@ describe('project evidence commands', () => {
     expect(disabled.stdout).toContain('noCheck');
   });
 
+  it('allows deleting the last TypeScript file without creating a config for it', () => {
+    const { commit, git, ready } = evidenceFixture();
+    writeTestFile(cwd, 'old.ts', 'export const old = true;');
+    commit();
+    git('checkout', '-qb', 'fix');
+    rmSync(nodePath.join(cwd, 'old.ts'));
+    commit();
+    const result = invoke('verify');
+    expect(result.status, result.stdout).toBe(0);
+    expect(ready()).toBe(true);
+  });
+
+  it('checks nested consumers of a shared config without a root project', () => {
+    const { commit } = evidenceFixture();
+    const { writeJson } = setupTypeScript();
+    writeJson('app/tsconfig.json', { extends: '../config/tsconfig.base.json' });
+    writeJson('config/tsconfig.base.json', { compilerOptions: { strict: false } });
+    writeTestFile(cwd, 'app/value.ts', 'export const n: string = null;');
+    commit();
+    writeJson('config/tsconfig.base.json', { compilerOptions: { strict: true } });
+    const broken = invoke('verify');
+    expect(broken.stdout).toContain('TS2322');
+    writeTestFile(cwd, 'app/value.ts', 'export const n: string = "fixed";');
+    const fixed = invoke('verify');
+    expect(fixed.status, fixed.stdout).toBe(0);
+  });
+
+  it('accepts declaration generation by a configured command on the first run', () => {
+    const { commit, done } = evidenceFixture();
+    const { writeJson } = setupTypeScript();
+    writeJson('tsconfig.json', { compilerOptions: { skipLibCheck: true } });
+    writeTestFile(cwd, '.gitignore', 'node_modules/\ngenerated.d.ts\n');
+    writeJson('package.json', {
+      name: 'fixture',
+      version: '1.0.0',
+      scripts: { typecheck: "echo 'type Quantity = number;' > generated.d.ts" },
+    });
+    commit();
+    writeTestFile(cwd, 'value.ts', 'export const n: Quantity = 1;');
+    const result = invoke('verify');
+    expect(result.status, result.stdout).toBe(0);
+    expect(done().ok).toBe(true);
+  });
+
+  it('rejects stale proof when a generated TypeScript import changes outside Git', () => {
+    const { commit, done, ready } = evidenceFixture();
+    const { writeJson } = setupTypeScript();
+    writeTestFile(cwd, '.gitignore', 'node_modules/\ngenerated/\n');
+    writeJson('tsconfig.json', { compilerOptions: { skipLibCheck: true } });
+    commit();
+    writeTestFile(cwd, 'generated/client.ts', 'export const count = 2;');
+    writeTestFile(
+      cwd,
+      'value.ts',
+      'import { count } from "./generated/client"; export const n: number = count;',
+    );
+    const result = invoke('verify');
+    expect(result.status, result.stdout).toBe(0);
+    commit();
+    expect(ready()).toBe(true);
+    writeTestFile(cwd, 'generated/client.ts', 'export const count = "bad";');
+    expect(done().ok).toBe(false);
+    expect(ready()).toBe(false);
+  });
+
+  it('requires proof for a changed base.json inherited by a nested project', () => {
+    const { commit, git, done, ready } = evidenceFixture();
+    const { writeJson } = setupTypeScript();
+    writeJson('package.json', {
+      name: 'fixture',
+      version: '1.0.0',
+      scripts: { typecheck: 'node --version' },
+    });
+    writeJson('app/tsconfig.json', { extends: '../base.json' });
+    writeJson('base.json', { compilerOptions: { strict: false } });
+    writeTestFile(cwd, 'app/value.ts', 'export const n: string = null;');
+    commit();
+    git('checkout', '-qb', 'fix');
+    writeJson('base.json', { compilerOptions: { strict: true } });
+    commit();
+    expect.soft(done().ok).toBe(false);
+    expect.soft(ready()).toBe(false);
+    expect(invoke('verify').stdout).toContain('TS2322');
+  });
+
   it('checks the project that extends a changed shared compiler config', () => {
     const { commit } = evidenceFixture();
     const { writeJson } = setupTypeScript();
@@ -301,41 +427,69 @@ describe('project evidence commands', () => {
     expect(fixed.status, fixed.stdout).toBe(0);
   });
 
-  it('checks dependent projects on a clean checkout without writing build outputs', () => {
+  it('checks the project itself when its config also supplies shared options', () => {
     const { commit } = evidenceFixture();
     const { writeJson } = setupTypeScript();
-    writeJson('package.json', {
-      name: 'fixture',
-      version: '1.0.0',
-      scripts: { typecheck: 'tsc -p tsconfig.json --noEmit' },
-    });
-    // The root sees the edited library only through its downstream consumer.
-    writeJson('tsconfig.json', { files: [], references: [{ path: './app' }] });
-    const options = { strict: true, skipLibCheck: true, types: [] };
-    writeJson('lib/tsconfig.json', {
-      compilerOptions: { ...options, composite: true, rootDir: './src', outDir: './dist' },
-    });
-    writeJson('app/tsconfig.json', { compilerOptions: options, references: [{ path: '../lib' }] });
-    writeJson('lib/package.json', { name: 'my-lib', types: './dist/index.d.ts' });
-    symlinkSync(nodePath.join(cwd, 'lib'), nodePath.join(cwd, 'node_modules/my-lib'), 'dir');
-    writeTestFile(cwd, 'lib/src/index.ts', 'export const value = "ok";');
-    writeTestFile(
-      cwd,
-      'app/index.ts',
-      'import { value } from "my-lib"; export const n = value.length;',
-    );
-
+    const project = (strict: boolean) => {
+      writeJson('tsconfig.json', {
+        include: ['src'],
+        compilerOptions: { strict, skipLibCheck: true },
+      });
+    };
+    project(false);
+    writeJson('app/tsconfig.json', { extends: '../tsconfig.json', include: ['src'] });
+    writeTestFile(cwd, 'src/value.ts', 'export const value: string = null;');
+    writeTestFile(cwd, 'app/src/value.ts', 'export const value = 1;');
     commit();
-    const clean = invoke('verify');
-    expect(clean.status, clean.stdout).toBe(0);
-    writeTestFile(cwd, 'lib/src/index.ts', 'export const value = null;');
+    project(true);
     const broken = invoke('verify');
     expect(broken.status).toBeGreaterThan(0);
-    expect(broken.stdout).toMatch(/app\/index\.ts.*error TS/);
-    const files = (dir: string) => new Set(readdirSync(nodePath.join(cwd, dir)));
-    expect(files('app')).toEqual(new Set(['index.ts', 'tsconfig.json']));
-    expect(files('lib')).toEqual(new Set(['src', 'package.json', 'tsconfig.json']));
+    expect(broken.stdout).toMatch(/src\/value\.ts.*TS2322/u);
   });
+
+  it.each([true, false])(
+    'checks dependent projects without writing outputs (root solution: %s)',
+    withRoot => {
+      const { commit } = evidenceFixture();
+      const { writeJson } = setupTypeScript();
+      writeJson('package.json', {
+        name: 'fixture',
+        version: '1.0.0',
+        scripts: {
+          typecheck: withRoot ? 'tsc -p tsconfig.json --noEmit' : 'node -e "process.exit(0)"',
+        },
+      });
+      // The root sees the edited library only through its downstream consumer.
+      if (withRoot) writeJson('tsconfig.json', { files: [], references: [{ path: './app' }] });
+      const options = { strict: true, skipLibCheck: true, types: [] };
+      writeJson('lib/tsconfig.json', {
+        compilerOptions: { ...options, composite: true, rootDir: './src', outDir: './dist' },
+      });
+      writeJson('app/tsconfig.json', {
+        compilerOptions: options,
+        references: [{ path: '../lib' }],
+      });
+      writeJson('lib/package.json', { name: 'my-lib', types: './dist/index.d.ts' });
+      symlinkSync(nodePath.join(cwd, 'lib'), nodePath.join(cwd, 'node_modules/my-lib'), 'dir');
+      writeTestFile(cwd, 'lib/src/index.ts', 'export const value = "ok";');
+      writeTestFile(
+        cwd,
+        'app/index.ts',
+        'import { value } from "my-lib"; export const n = value.length;',
+      );
+
+      commit();
+      const clean = invoke('verify');
+      expect(clean.status, clean.stdout).toBe(0);
+      writeTestFile(cwd, 'lib/src/index.ts', 'export const value = null;');
+      const broken = invoke('verify');
+      expect(broken.status).toBeGreaterThan(0);
+      expect(broken.stdout).toMatch(/app\/index\.ts.*error TS/);
+      const files = (dir: string) => new Set(readdirSync(nodePath.join(cwd, dir)));
+      expect(files('app')).toEqual(new Set(['index.ts', 'tsconfig.json']));
+      expect(files('lib')).toEqual(new Set(['src', 'package.json', 'tsconfig.json']));
+    },
+  );
 
   it.each([
     { scenario: 'no typecheck script', config: 'tsconfig.json' },

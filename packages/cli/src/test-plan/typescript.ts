@@ -4,8 +4,9 @@ import nodePath from 'node:path';
 import { parse } from 'jsonc-parser';
 
 import {
-  type DeclarationProof,
   isTypeScriptConfig,
+  type SourceProof,
+  workspaceConfigs,
 } from '../../templates/hooks/lib/typecheck-evidence.js';
 import {
   findTsconfigUp,
@@ -73,55 +74,97 @@ export function localTypecheck(
   };
 }
 
-// Reach the library through its callers even when the solution only names
-// the top-level apps. Let the compiler diagnose missing and circular links.
-function solutionConfigs(root: string): Set<string> {
-  const configs = new Set<string>();
-  const pending = [root];
-  const directory = nodePath.dirname(root);
-  while (pending.length > 0) {
-    const config = pending.pop();
-    if (!config || configs.has(config)) continue;
-    configs.add(config);
-    if (!existsSync(config)) continue;
-    const { references, bases } = configLinks(config);
-    for (const path of [...references, ...bases]) {
-      if (path.startsWith(directory + nodePath.sep)) pending.push(path);
+// References cause a build. Extends only inherits options, so a project with
+// its own files still needs checking even if another project extends it.
+function solution(root: string, cwd: string) {
+  const projects = new Set<string>();
+  const bases = new Set<string>();
+  function visit(config: string, asBase: boolean): void {
+    const seen = asBase ? bases : projects;
+    if (seen.has(config) || !config.startsWith(cwd + nodePath.sep)) return;
+    seen.add(config);
+    if (!existsSync(config)) return;
+    const links = configLinks(config);
+    for (const base of links.bases) visit(base, true);
+    if (!asBase) {
+      for (const reference of links.references) visit(reference, false);
     }
   }
-  return configs;
+  visit(root, false);
+  return { root, projects, bases };
+}
+
+// A workspace may have independent solutions without a root tsconfig. Keep
+// outer callers so the compiler builds each linked chain together in memory.
+function workspaceSolutions(cwd: string) {
+  const solutions = workspaceConfigs(cwd)
+    .filter(file => nodePath.basename(file) === 'tsconfig.json')
+    .map(root => solution(root, cwd));
+  return solutions.filter(item =>
+    solutions.every(other => !other.projects.has(item.root) || item.projects.has(other.root)),
+  );
+}
+
+function directChecks(scripts: Map<string, string>) {
+  const direct = new Map<string, string[]>();
+  const explicit = new Map<string, string>();
+  // Only literal tsc invocations are safe to interpret. The project compiler
+  // still parses the options and confirms coverage in the resulting program.
+  for (const [directory, script] of scripts) {
+    const [command, ...args] = script.trim().split(/[ \t]+/u);
+    if (command !== 'tsc' || args.some(argument => !/^[\w./-]+$/u.test(argument))) continue;
+    const manifest = nodePath.join(directory, 'package.json');
+    direct.set(manifest, args);
+    for (const argument of args) {
+      if (isTypeScriptFile(argument)) explicit.set(nodePath.resolve(directory, argument), manifest);
+    }
+  }
+  return { direct, explicit };
+}
+
+function projectSelector(cwd: string, explicit: Map<string, string>) {
+  const solutions = workspaceSolutions(cwd);
+  return (file: string, exists: boolean): string[] => {
+    const configChange = isTypeScriptConfig(file) || solutions.some(item => item.bases.has(file));
+    const owner = configChange ? file : (findTsconfigUp(cwd, file) ?? explicit.get(file));
+    if (owner) {
+      const callers = solutions.filter(
+        item => item.projects.has(owner) || (configChange && item.bases.has(owner)),
+      );
+      if (callers.length > 0) return callers.map(item => item.root);
+      if (existsSync(owner)) return [owner];
+    }
+    // A deleted package has no owner. Check surviving projects for broken imports.
+    return exists ? [] : solutions.map(item => item.root);
+  };
 }
 
 // A successful package script can have checked a different workspace. Use
 // the local compiler's program to establish which changed inputs it saw.
-export function affectedTypechecks(cwd: string, files: string[]) {
+export function affectedTypechecks(cwd: string, files: string[], scripts: Map<string, string>) {
+  const { direct, explicit } = directChecks(scripts);
+  const select = projectSelector(cwd, explicit);
   const projects = new Map<string, string[]>();
   const uncovered: string[] = [];
-  const root = nodePath.join(cwd, 'tsconfig.json');
-  const linked = solutionConfigs(root);
   for (const file of files) {
     const absolute = nodePath.resolve(cwd, file);
-    let config =
-      isTypeScriptConfig(file) && existsSync(absolute) ? absolute : findTsconfigUp(cwd, file);
-    if (!config) {
-      uncovered.push(file);
-      continue;
+    const exists = existsSync(absolute);
+    const configs = select(absolute, exists);
+    if (exists && configs.length === 0) uncovered.push(file);
+    for (const config of configs) {
+      const inputs = projects.get(config) ?? [];
+      // A deleted source is absent by design. Its surviving consumers must still compile.
+      if (isTypeScriptFile(file) && exists) inputs.push(absolute);
+      projects.set(config, inputs);
     }
-    // A solution checks both the edited library and its downstream callers.
-    // Shared compiler options belong to the project that extends them.
-    if (linked.has(config)) config = root;
-    const inputs = projects.get(config) ?? [];
-    // A deleted source is absent by design. Its surviving consumers must still compile.
-    if (isTypeScriptFile(file) && existsSync(absolute)) inputs.push(absolute);
-    projects.set(config, inputs);
   }
-  return { projects, uncovered };
+  return { projects, uncovered, direct };
 }
 
 export function checkAffectedProjects(
   cwd: string,
-  { projects, uncovered }: ReturnType<typeof affectedTypechecks>,
-): { checked: string[]; failures: string[]; declarations: DeclarationProof[] } {
+  { projects, uncovered, direct }: ReturnType<typeof affectedTypechecks>,
+): { checked: string[]; failures: string[]; sources: SourceProof[] } {
   const failures: string[] = [];
   if (uncovered.length > 0)
     failures.push(`No tsconfig covers ${uncovered.join(', ')}. Check the project configuration.`);
@@ -129,15 +172,15 @@ export function checkAffectedProjects(
   // can fail before the compiler reaches the caller affected by this edit.
   const deadline = Date.now() + TYPECHECK_BUDGET_MS;
   const checked: string[] = [];
-  const declarations: DeclarationProof[] = [];
+  const sources: SourceProof[] = [];
   for (const [config, inputs] of projects) {
-    const result = checkTypeScriptProject(cwd, config, inputs, deadline);
+    const result = checkTypeScriptProject(cwd, config, inputs, deadline, direct.get(config));
     if ('failure' in result) {
       failures.push(result.failure);
       continue;
     }
-    declarations.push(...result.declarations);
+    sources.push(...result.sources);
     checked.push(result.checked);
   }
-  return { checked, failures, declarations };
+  return { checked, failures, sources };
 }

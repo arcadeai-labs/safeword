@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 
-import type { DeclarationProof } from '../../templates/hooks/lib/typecheck-evidence.js';
+import type { SourceProof } from '../../templates/hooks/lib/typecheck-evidence.js';
 import { findTscBin } from '../../templates/hooks/lib/typecheck-gate.js';
 import { toRepoRelativePath } from '../utils/repo-path.js';
 
@@ -10,7 +10,7 @@ import { toRepoRelativePath } from '../utils/repo-path.js';
 // Paths are arguments or stdin data, never interpolated as code.
 // Canonicalize existing parents so symlinked workspace imports find virtual
 // output directories. Keep this fixed snippet on one line for shell consumers.
-const CHECK_IN_MEMORY = `
+const CHECK_IN_MEMORY = String.raw`
 const bin = require('node:fs').realpathSync(process.argv[1]);
 const ts = require('node:module').createRequire(bin)('typescript');
 const path = require('node:path');
@@ -38,8 +38,9 @@ const host = ts.createSolutionBuilderHost({
   setModifiedTime() {},
   deleteFile() {}
 });
-const pending = new Set(process.argv[2] ? JSON.parse(require('node:fs').readFileSync(0, 'utf8')).map(key) : []);
-const declarations = [];
+const request = process.argv[2] ? JSON.parse(require('node:fs').readFileSync(0, 'utf8')) : { inputs: [] };
+const pending = new Set(request.inputs.map(key));
+const sources = [];
 host.afterProgramEmitAndDiagnostics = program => {
   if (program.getCompilerOptions().noCheck) {
     console.error('TypeScript checking is disabled by noCheck.');
@@ -50,24 +51,45 @@ host.afterProgramEmitAndDiagnostics = program => {
   for (const file of program.getSourceFiles()) {
     const name = key(path.resolve(file.fileName));
     pending.delete(name);
-    if (!file.isDeclarationFile || outputs.has(name)) continue;
+    if (!/\.[cm]?tsx?$/u.test(name) || outputs.has(name)) continue;
     const relative = path.relative(process.cwd(), name);
     if (!relative.startsWith('..') && !path.isAbsolute(relative) && !relative.split(path.sep).includes('node_modules')) {
       const digest = require('node:crypto').createHash('sha256').update(file.text).digest('hex');
-      declarations.push([relative, digest]);
+      sources.push([relative, digest]);
     }
   }
 };
 const root = process.argv[2] || 'tsconfig.json';
-const solution = ts.readConfigFile(root, ts.sys.readFile).config?.references?.length;
-const options = solution ? { force: true } : { force: true, noEmit: true };
-const status = ts.createSolutionBuilder(host, [root], options).build();
-if (status) process.exitCode = status;
-else if (!process.exitCode && pending.size) {
+if (request.args) {
+  const workspace = process.cwd();
+  process.chdir(path.dirname(root));
+  const { options, fileNames, errors } = ts.parseCommandLine(request.args);
+  if (errors.length || !options.noEmit || options.noCheck || options.listFilesOnly || options.showConfig || options.help || options.version || options.project || options.build || options.watch) {
+    console.error('A direct typecheck must run tsc --noEmit on the affected files.');
+    process.exitCode = 1;
+  } else {
+    const compilerHost = ts.createCompilerHost(options);
+    const program = ts.createProgram(fileNames.map(file => path.resolve(file)), options, compilerHost);
+    const diagnostics = ts.getPreEmitDiagnostics(program);
+    if (diagnostics.length) {
+      console.error(ts.formatDiagnostics(diagnostics, compilerHost));
+      process.exitCode = 1;
+    } else {
+      process.chdir(workspace);
+      host.afterProgramEmitAndDiagnostics(program);
+    }
+  }
+} else {
+  const solution = ts.readConfigFile(root, ts.sys.readFile).config?.references?.length;
+  const options = solution ? { force: true } : { force: true, noEmit: true };
+  const status = ts.createSolutionBuilder(host, [root], options).build();
+  if (status) process.exitCode = status;
+}
+if (!process.exitCode && pending.size) {
   console.error('Typecheck did not cover ' + path.relative(process.cwd(), pending.values().next().value) + '. Include it in the owning tsconfig.');
   process.exitCode = 1;
 } else if (process.argv[2] && !process.exitCode) {
-  console.log(JSON.stringify(declarations));
+  console.log(JSON.stringify(sources));
 }
 `
   .trim()
@@ -82,7 +104,8 @@ export function checkTypeScriptProject(
   config: string,
   inputs: string[],
   deadline: number,
-): { failure: string } | { checked: string; declarations: DeclarationProof[] } {
+  args?: string[],
+): { failure: string } | { checked: string; sources: SourceProof[] } {
   const label = toRepoRelativePath(cwd, config);
   const compiler = findTscBin(cwd, config);
   if (!compiler) {
@@ -98,7 +121,7 @@ export function checkTypeScriptProject(
     {
       cwd,
       encoding: 'utf8',
-      input: JSON.stringify(inputs),
+      input: JSON.stringify({ inputs, args }),
       timeout: remaining,
       maxBuffer: 16 * 1024 * 1024,
     },
@@ -108,8 +131,6 @@ export function checkTypeScriptProject(
     return { failure: `Typecheck failed for ${label}. ${detail}` };
   }
   // The compiler may print tracing before the final line of evidence.
-  const declarations: DeclarationProof[] = JSON.parse(
-    result.stdout.trimEnd().split('\n').at(-1) ?? '',
-  );
-  return { checked: `Typechecked ${label}`, declarations };
+  const sources: SourceProof[] = JSON.parse(result.stdout.trimEnd().split('\n').at(-1) ?? '');
+  return { checked: `Typechecked ${label}`, sources };
 }

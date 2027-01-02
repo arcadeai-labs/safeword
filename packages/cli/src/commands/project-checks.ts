@@ -5,13 +5,14 @@ import nodePath from 'node:path';
 
 import { verificationTree } from '../../templates/hooks/lib/test-runner.js';
 import {
+  ignoredTypeScriptNames,
   invalidateTypecheck,
   recordTypecheckPass,
   typecheckScope,
 } from '../../templates/hooks/lib/typecheck-evidence.js';
 import { type CliResult, createResult, type Finding } from '../cli-protocol/result.js';
 import { renderShellPlan } from '../test-plan/render.js';
-import { type PlanKind, resolveTestPlan } from '../test-plan/resolve.js';
+import { type PlanKind, resolveTestPlan, typecheckScripts } from '../test-plan/resolve.js';
 import { affectedTypechecks, checkAffectedProjects } from '../test-plan/typescript.js';
 import { packagedCliPath, packageRoot } from '../utils/package-paths.js';
 import { validatePersonaReference } from '../utils/personas.js';
@@ -70,20 +71,23 @@ function runTypecheck(cwd: string): Check {
   const tree = verificationTree(cwd);
   if (!tree)
     throw new Error('Could not snapshot the TypeScript changes. Check Git status and retry.');
-  const affected = affectedTypechecks(cwd, scope.files);
+  const plan = resolveTestPlan(cwd, { kind: 'typecheck' });
+  const affected = affectedTypechecks(cwd, scope.files, typecheckScripts(plan));
   // Replace only Safeword's own fallback for the same config. Keep every
   // configured command, including checks for other languages.
-  const entries = resolveTestPlan(cwd, { kind: 'typecheck' }).filter(
+  const entries = plan.filter(
     entry =>
       entry.runner !== 'tsc' || !affected.projects.has(nodePath.join(entry.cwd, 'tsconfig.json')),
   );
   const result = runPlan(cwd, 'typecheck', entries);
-  const { checked, failures, declarations } = checkAffectedProjects(cwd, affected);
+  // Configured commands can create declarations on a clean checkout.
+  const ignoredNames = ignoredTypeScriptNames(cwd);
+  const { checked, failures, sources } = checkAffectedProjects(cwd, affected);
   const exitCode = result.exitCode || (failures.length > 0 ? 1 : 0);
   if (exitCode === 0) {
     if (verificationTree(cwd) !== tree)
       throw new Error('Files changed during typechecking. Run verification again.');
-    recordTypecheckPass(scope, { cwd, tree, declarations });
+    recordTypecheckPass({ ...scope, ignoredNames }, { cwd, tree, sources });
   }
   return {
     name: 'typecheck',
