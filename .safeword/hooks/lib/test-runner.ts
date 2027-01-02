@@ -330,9 +330,13 @@ function testSubprocessEnvironment(toolchain: NodeJS.ProcessEnv): NodeJS.Process
   return environment;
 }
 
-/** The environment the gate runs a project's tests in, for other callers that record a pass. */
-export function gateTestEnvironment(cwd: string): NodeJS.ProcessEnv {
-  return testSubprocessEnvironment(pinnedToolchainEnvironment(cwd).environment);
+/**
+ * The environment the gate runs a project's tests in, for other callers that record a pass, and
+ * why the project's pinned tools are missing from it, if they are.
+ */
+export function gateTestEnvironment(cwd: string): ToolchainEnvironment {
+  const { environment, note } = pinnedToolchainEnvironment(cwd);
+  return { environment: testSubprocessEnvironment(environment), note };
 }
 
 function runSingleTestCommand(
@@ -580,22 +584,24 @@ function recordedPass(fingerprint: PassFingerprint): string | undefined {
 
 /**
  * Record a pass, but only when the suite left the tree as it found it: a run that rewrote source
- * validated different code than the fingerprint taken before it names.
+ * validated different code than the fingerprint taken before it names. Returns whether it did.
  */
 export function recordPassIfUnchanged(
   cwd: string,
   commands: readonly RecordedCommand[],
   fingerprint: PassFingerprint,
-): void {
-  if (passFingerprint(cwd, commands)?.key !== fingerprint.key) return;
+): boolean {
+  if (passFingerprint(cwd, commands)?.key !== fingerprint.key) return false;
   try {
     writeFileSync(
       fingerprint.recordPath,
       `${JSON.stringify({ key: fingerprint.key, passedAt: new Date().toISOString() })}\n`,
     );
+    return true;
   } catch (error) {
     // Losing the record only costs a re-run next time; it must not fail a green gate.
     console.error(`[test-runner] could not record the passing run: ${String(error)}`);
+    return false;
   }
 }
 

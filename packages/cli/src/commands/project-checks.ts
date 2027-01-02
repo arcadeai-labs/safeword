@@ -12,12 +12,7 @@ import {
 } from '../../templates/hooks/lib/test-runner.js';
 import { type CliResult, createResult, type Finding } from '../cli-protocol/result.js';
 import { renderShellPlan } from '../test-plan/render.js';
-import {
-  isToolInstalled,
-  type PlanEntry,
-  type PlanKind,
-  resolveTestPlan,
-} from '../test-plan/resolve.js';
+import { type PlanEntry, type PlanKind, resolveTestPlan } from '../test-plan/resolve.js';
 import { packagedCliPath, packageRoot } from '../utils/package-paths.js';
 import { validatePersonaReference } from '../utils/personas.js';
 
@@ -29,11 +24,18 @@ interface Check {
   stderr: string;
 }
 
-function run(cwd: string, name: string, args: string[], env = process.env): Check {
+function run(
+  cwd: string,
+  name: string,
+  args: string[],
+  env = process.env,
+  timeout?: number,
+): Check {
   const result = spawnSync('bash', args, {
     cwd,
     env,
     encoding: 'utf8',
+    timeout,
     maxBuffer: 16 * 1024 * 1024,
   });
   const exitCode = result.error ? 1 : (result.status ?? 1);
@@ -58,6 +60,12 @@ function canInitializeGit(): boolean {
   }
 }
 
+/**
+ * Limit for the gate's own test command. Verify did not run it before, so a `test` script that
+ * watches files must not leave verify waiting forever.
+ */
+const GATE_TEST_TIMEOUT_MS = 5 * 60_000;
+
 const VERIFY_LANES = ['verify', 'test', 'bdd', 'build', 'typecheck', 'deps'] as const;
 
 interface Lane {
@@ -69,7 +77,9 @@ interface Lane {
   gateCommands: RecordedCommand[];
 }
 
-function verify(cwd: string, findings: Finding[]): Check[] {
+function verify(cwd: string, findings: Finding[], gateTestTimeoutMs: number): Check[] {
+  // First, so an interruption at any point leaves no earlier pass behind.
+  clearRecordedPass(cwd);
   if (!canInitializeGit())
     findings.push({
       code: 'LOCAL_EVIDENCE_LIMITS',
@@ -78,20 +88,32 @@ function verify(cwd: string, findings: Finding[]): Check[] {
         'Local environment cannot run git init in temp dirs. Confirm affected failures outside this environment.',
     });
 
-  const environment = gateTestEnvironment(cwd);
+  const { environment, note } = gateTestEnvironment(cwd);
+  if (note !== undefined)
+    findings.push({ code: 'PINNED_TOOLS_NOT_APPLIED', severity: 'warning', message: note });
   const lanes = planLanes(cwd, environment);
   const gateCommands = lanes.flatMap(({ gateCommands: commands }) => commands);
-  clearRecordedPass(cwd);
   const fingerprint = gateCommands.length === 0 ? undefined : passFingerprint(cwd, gateCommands);
 
   const checks = lanes
     // Listed only when it has something to run: usually `verify` already covers it.
     .filter(({ name, plan }) => name !== 'test' || plan === undefined || plan.length > 0)
-    .map(lane => runLane(cwd, lane, environment));
+    .map(lane => runLane(cwd, lane, environment, gateTestTimeoutMs));
 
   // Any failed check leaves no record, so the Done gate runs the tests itself.
-  if (fingerprint !== undefined && checks.every(check => check.exitCode === 0)) {
-    recordPassIfUnchanged(cwd, gateCommands, fingerprint);
+  if (
+    fingerprint !== undefined &&
+    checks.every(check => check.exitCode === 0) &&
+    !recordPassIfUnchanged(cwd, gateCommands, fingerprint)
+  ) {
+    findings.push({
+      code: 'TEST_PASS_NOT_SAVED',
+      severity: 'info',
+      message:
+        'The checks passed, but the pass was not saved, so closing the ticket will run the tests ' +
+        'again. Usually a check changed files: see `git status`, commit or ignore generated ' +
+        'files, then run verify again.',
+    });
   }
   return checks;
 }
@@ -110,7 +132,7 @@ function planLanes(cwd: string, environment: NodeJS.ProcessEnv): Lane[] {
     try {
       const plan = resolveTestPlan(cwd, {
         kind: name,
-        ...(runsTests(name) && { isToolAvailable: tool => isToolInstalled(tool, environment) }),
+        ...(runsTests(name) && { environment }),
       });
       if (name === 'verify') for (const entry of plan) fullSuite.add(identity(entry));
       const gateCommands =
@@ -133,7 +155,12 @@ function runsTests(kind: PlanKind): boolean {
   return ['verify', 'test', 'bdd'].includes(kind);
 }
 
-function runLane(cwd: string, { name, plan, error }: Lane, environment: NodeJS.ProcessEnv): Check {
+function runLane(
+  cwd: string,
+  { name, plan, error }: Lane,
+  environment: NodeJS.ProcessEnv,
+  gateTestTimeoutMs: number,
+): Check {
   if (plan === undefined) {
     return {
       name,
@@ -145,7 +172,16 @@ function runLane(cwd: string, { name, plan, error }: Lane, environment: NodeJS.P
   }
   const script = renderShellPlan(plan, name);
   if (!script) return { name, status: 'skipped', exitCode: 0, stdout: '', stderr: '' };
-  return run(cwd, name, ['-c', script], runsTests(name) ? environment : process.env);
+  if (name !== 'test')
+    return run(cwd, name, ['-c', script], runsTests(name) ? environment : process.env);
+
+  const started = Date.now();
+  const check = run(cwd, name, ['-c', script], environment, gateTestTimeoutMs);
+  if (check.exitCode === 0 || Date.now() - started < gateTestTimeoutMs) return check;
+  const advice =
+    `Stopped after ${gateTestTimeoutMs / 1000}s. The Done gate runs this command too. ` +
+    'If it watches files, add a `test:done` script that runs the tests once.';
+  return { ...check, stderr: [advice, check.stderr].filter(Boolean).join('\n') };
 }
 
 function collectPersonaFinding(cwd: string, line: string, findings: Finding[]): void {
@@ -207,12 +243,18 @@ function audit(cwd: string, findings: Finding[]): Check[] {
   return checks;
 }
 
-export function runProjectChecks(cwd: string, action: 'audit' | 'verify'): CliResult {
+export function runProjectChecks(
+  cwd: string,
+  action: 'audit' | 'verify',
+  gateTestTimeoutMs = GATE_TEST_TIMEOUT_MS,
+): CliResult {
   const findings: Finding[] = [];
-  const checks = action === 'verify' ? verify(cwd, findings) : audit(cwd, findings);
+  const checks =
+    action === 'verify' ? verify(cwd, findings, gateTestTimeoutMs) : audit(cwd, findings);
   const failed = checks.filter(check => check.exitCode !== 0);
   const exitCode = failed[0]?.exitCode ?? (findings.some(f => f.severity === 'error') ? 1 : 0);
-  const needsAttention = findings.length > 0 || checks.every(c => c.status === 'skipped');
+  const needsAttention =
+    findings.some(f => f.severity !== 'info') || checks.every(c => c.status === 'skipped');
   const successState = needsAttention ? 'action_required' : 'healthy';
   return createResult({
     state: exitCode ? 'failed' : successState,

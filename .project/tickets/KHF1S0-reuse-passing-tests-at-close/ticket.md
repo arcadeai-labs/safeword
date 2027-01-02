@@ -34,6 +34,8 @@ last_modified: 2027-01-02T06:15:21.993Z
 - Every verify check must pass before a pass is recorded, including build, typecheck and the dependency scan.
 - Verify withdraws an earlier pass before it starts, so a failed or interrupted run leaves none behind.
 - Verify runs its test checks in the gate's environment, with the project's pinned tools.
+- When verify adds the gate's own command, that run gets five minutes, so a `test` script that watches files cannot hang a verify that finished before. The full suite keeps no limit, because a slow one is legitimate.
+- Verify says when a pass was not saved, and when the pinned tools could not be applied.
 
 ## Work Log
 
@@ -42,3 +44,5 @@ last_modified: 2027-01-02T06:15:21.993Z
 - 2027-01-02T06:15:21.993Z Started: Created ticket KHF1S0
 - 2027-01-02 RED: 7 of 14 new cases failed on missing behavior; the other 7 guard existing refusals. Found that a pass recorded by the gate survived a later failing verify on the same code.
 - 2027-01-02 GREEN: Part 1 works and its covering tests pass. The ticket stays open: Part 2 needs the user's go-ahead.
+- 2027-01-02 Review for brittleness: verify hung when `test` watches files, never said when a pass was not saved, and hid the gate's pinned-tools warning. All three reproduced, then fixed test-first.
+- 2027-01-02 Independent review (Codex): an interruption before the first check kept the earlier pass. Reproduced and fixed by withdrawing it first. The reuse tests now load the shipped template. Verify also plans Rust tests with the pinned tools, as the gate does.

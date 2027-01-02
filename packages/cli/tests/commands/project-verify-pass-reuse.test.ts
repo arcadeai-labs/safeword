@@ -12,7 +12,8 @@ import nodePath from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { runTests } from '../../../../.safeword/hooks/lib/test-runner';
+import { runProjectChecks } from '../../src/commands/project-checks.js';
+import { runTests } from '../../templates/hooks/lib/test-runner.js';
 import { createTemporaryDirectory, initGitRepo, removeTemporaryDirectory } from '../helpers.js';
 
 const cli = nodePath.resolve(import.meta.dirname, '../../src/cli.ts');
@@ -142,6 +143,42 @@ describe('the Done gate reuses a project verify pass', () => {
     expect(takeRuns()).toEqual(['test']);
   });
 
+  it('says so when a passing run could not be saved for the gate', () => {
+    useScripts('test', 'build');
+    expect(runProjectChecks(project, 'verify')).toMatchObject({ state: 'healthy', findings: [] });
+
+    script('build', `echo 'export const value = 2;' > '${project}/index.js'`);
+    expect(runProjectChecks(project, 'verify')).toMatchObject({
+      state: 'healthy',
+      findings: [{ code: 'TEST_PASS_NOT_SAVED', severity: 'info' }],
+    });
+  });
+
+  it("stops the gate's own command when it never finishes, and says what to do", () => {
+    useScripts('test:ci', 'test');
+    script('test', 'exec sleep 30');
+    const started = Date.now();
+    const result = runProjectChecks(project, 'verify', 1000);
+
+    expect(Date.now() - started).toBeLessThan(20_000);
+    expect(result.errors).toMatchObject([{ message: 'test exited 1' }]);
+    expect(result.errors[0]?.detail).toContain('test:done');
+    expect(existsSync(nodePath.join(project, '.git/safeword-test-pass.json'))).toBe(false);
+  });
+
+  it("reports when the project's pinned tools could not be applied", () => {
+    useScripts('test');
+    const mise = nodePath.join(outside, 'mise');
+    writeFileSync(mise, '#!/bin/sh\necho "config is not trusted" >&2\nexit 1\n');
+    chmodSync(mise, 0o755);
+
+    const result = runProjectChecks(project, 'verify');
+    expect(result.findings).toMatchObject([
+      { code: 'PINNED_TOOLS_NOT_APPLIED', severity: 'warning' },
+    ]);
+    expect(result.findings[0]?.message).toContain('config is not trusted');
+  });
+
   it.each(['test', 'test:bdd', 'build'])('does not record a pass when %s fails', name => {
     useScripts('test', 'test:bdd', 'build');
     script(name, 'exit 4');
@@ -184,6 +221,30 @@ describe('the Done gate reuses a project verify pass', () => {
 
     runTests(project);
     expect(takeRuns()).toEqual(['test', 'test:bdd']);
+  });
+
+  it('does not keep a pass when verify is interrupted before any check starts', async () => {
+    useScripts('test');
+    expect(runTests(project).passed).toBe(true);
+    takeRuns();
+    // Looking up the pinned tools comes before the first check.
+    const mise = nodePath.join(outside, 'mise');
+    writeFileSync(mise, `#!/bin/sh\ntouch '${outside}/started'\nsleep 2\n`);
+    chmodSync(mise, 0o755);
+    const running = spawn('bun', [cli, 'project', 'verify'], { cwd: project, stdio: 'ignore' });
+    const exited = new Promise(resolve => running.once('exit', resolve));
+    await vi.waitFor(
+      () => {
+        expect(existsSync(nodePath.join(outside, 'started'))).toBe(true);
+      },
+      { timeout: 30_000, interval: 50 },
+    );
+    running.kill('SIGKILL');
+    await exited;
+    rmSync(mise);
+
+    runTests(project);
+    expect(takeRuns()).toEqual(['test']);
   });
 
   it('ignores a pass claimed only in verify.md', () => {
