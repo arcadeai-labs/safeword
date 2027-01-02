@@ -279,17 +279,46 @@ function prefixContext(
   for (const [index, word] of prefix.entries()) {
     const [, attached] = /^(?:-C|--chdir=)(.+)$/su.exec(word) ?? [];
     const target = word === '-C' || word === '--chdir' ? prefix[index + 1] : attached;
-    if (target !== undefined) context.directory = resolveLiteral(directory, target, cwd);
+    if (target !== undefined) context.directory = resolveLiteral(context.directory, target, cwd);
     const [, name, value] = /^(GH_REPO|GH_HOST)=(.*)$/su.exec(word) ?? [];
     if (name) context.environment = { ...context.environment, [name]: value };
   }
   return context;
 }
 
+/** Where the shell may be after a command, by whether that command succeeded. */
+interface ShellDirectories {
+  succeeded: string[];
+  failed: string[];
+}
+
+function union(...lists: string[][]): string[] {
+  return [...new Set(lists.flat())];
+}
+
+/** Where a command runs, given the operator joining it to what came before. */
+function directoriesAt(before: ShellDirectories, operator: ShellControlOperator): string[] {
+  if (operator === '&&') return before.succeeded;
+  if (operator === '||') return before.failed;
+  return union(before.succeeded, before.failed);
+}
+
+/** Where the shell may be after a command, counting the chance that `&&` or `||` skipped it. */
+function directoriesAfter(
+  before: ShellDirectories,
+  operator: ShellControlOperator,
+  result: ShellDirectories,
+): ShellDirectories {
+  if (operator === '&&') return { ...result, failed: union(before.failed, result.failed) };
+  if (operator === '||') return { ...result, succeeded: union(before.succeeded, result.succeeded) };
+  return result;
+}
+
 /**
- * The checkout behind each pull request a command makes Ready, following literal `cd`s as if
- * every step succeeds. A pipeline, background job or `( … )` group runs in its own shell, so a
- * `cd` there doesn't move this one.
+ * The checkouts behind each pull request a command makes Ready. Follows literal `cd`s through
+ * `&&`, `||` and `;`, and returns every checkout the command may run in when that depends on an
+ * earlier result. A `cd` is assumed to succeed unless `||` handles its failure. A pipeline,
+ * background job or `( … )` group runs in its own shell, so a `cd` there doesn't move this one.
  */
 export function prReadinessTargets(
   command: string,
@@ -297,29 +326,52 @@ export function prReadinessTargets(
   environment: NodeJS.ProcessEnv = process.env,
 ): PrReadinessTarget[] {
   const targets: PrReadinessTarget[] = [];
-  let directories = [cwd];
-  let listDirectories = directories;
+  let state: ShellDirectories = { succeeded: [cwd], failed: [] };
+  // What the current pipeline follows, and where it runs.
+  let pipeline = { before: state, operator: ';' as ShellControlOperator, directories: [cwd] };
+  let listStart = [cwd];
   let operatorBefore: ShellControlOperator = ';';
-  const groups: { directories: string[]; listDirectories: string[] }[] = [];
+  const groups: { pipeline: typeof pipeline; listStart: string[] }[] = [];
   for (const { command: segment, operatorAfter = ';' } of parseShellCommandList(command)) {
-    if (segment.startsWith('(')) groups.push({ directories, listDirectories });
-    const closedGroup = segment.endsWith(')') ? groups.pop() : undefined;
+    const isPipe = (operator: ShellControlOperator) => /^\|&?$/u.test(operator);
+    if (!isPipe(operatorBefore)) {
+      const directories = directoriesAt(state, operatorBefore);
+      pipeline = { before: state, operator: operatorBefore, directories };
+    }
+    const opensGroup = segment.startsWith('(');
+    if (opensGroup) {
+      groups.push({ pipeline, listStart });
+      listStart = pipeline.directories;
+      pipeline = { ...pipeline, operator: ';' };
+    }
+    const { directories } = pipeline;
     const words = commandWords(ungrouped(segment));
-    const isPiped = [operatorBefore, operatorAfter].some(operator => /^\|&?$/u.test(operator));
+    // A pipe into a group feeds the group's shell, not its first command alone.
+    const isPiped = (isPipe(operatorBefore) && !opensGroup) || isPipe(operatorAfter);
+    let result: ShellDirectories = { succeeded: directories, failed: directories };
     if (words[0] === 'cd' && !isPiped) {
       const target = words.length === 2 ? words[1] : undefined;
-      const changed = directories.map(directory => resolveLiteral(directory, target, cwd));
-      // A `cd` after `||` may or may not run, so judge both outcomes.
-      directories = operatorBefore === '||' ? [...directories, ...changed] : changed;
+      result = {
+        succeeded: union(directories.map(directory => resolveLiteral(directory, target, cwd))),
+        failed: operatorAfter === '||' ? directories : [],
+      };
+    } else if ((words[0] === 'exit' || words[0] === 'return') && !isPiped) {
+      result = { succeeded: [], failed: [] };
     } else if (classifyArguments(words) === 'ready') {
-      for (const directory of new Set(directories)) {
+      for (const directory of directories) {
         const context = prefixContext(segment, directory, cwd, environment);
         targets.push(readyTarget(words, context.directory, context.environment));
       }
     }
-    if (closedGroup) ({ directories, listDirectories } = closedGroup);
-    if (operatorAfter === '&') directories = listDirectories;
-    if (operatorAfter === ';') listDirectories = directories;
+    state = directoriesAfter(pipeline.before, pipeline.operator, result);
+    const closedGroup = segment.endsWith(')') ? groups.pop() : undefined;
+    if (closedGroup) {
+      ({ pipeline, listStart } = closedGroup);
+      const { before, operator, directories: outside } = pipeline;
+      state = directoriesAfter(before, operator, { succeeded: outside, failed: outside });
+    }
+    if (operatorAfter === '&') state = { succeeded: listStart, failed: [] };
+    if (operatorAfter === ';') listStart = union(state.succeeded, state.failed);
     operatorBefore = operatorAfter;
   }
   return targets;

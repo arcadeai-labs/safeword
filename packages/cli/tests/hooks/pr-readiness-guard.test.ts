@@ -74,6 +74,7 @@ describe('prReadinessTargets', () => {
     ['printf x | cd /repo/wt; gh pr ready', 'cd reading a pipe'],
     ['cd /repo/wt && sleep 1 & gh pr ready', 'cd in a background job'],
     ['( cd /repo/wt; true ); gh pr ready', 'cd in a subshell'],
+    ['cd /repo/wt || gh pr ready', 'cd that failed'],
     ['( cd /repo/wt; true) && sleep 1 & gh pr ready', 'cd in a background subshell'],
   ])('keeps the shell cwd for %s (%s)', (command, _shape) => {
     expect(prReadinessTargets(command, '/repo/launch')).toMatchObject([
@@ -81,27 +82,35 @@ describe('prReadinessTargets', () => {
     ]);
   });
 
-  it.each(['false || cd /repo/wt; gh pr ready', 'true || cd /repo/wt; gh pr ready'])(
-    'judges both checkouts when %s may or may not change directory',
-    command => {
-      expect(prReadinessTargets(command, '/repo/launch')).toMatchObject([
-        { directory: '/repo/launch' },
-        { directory: '/repo/wt' },
-      ]);
-    },
-  );
+  it.each([
+    'false || cd /repo/wt; gh pr ready',
+    'true || cd /repo/wt; gh pr ready',
+    'false && cd /repo/wt; gh pr ready',
+    'cd /repo/wt || true; gh pr ready',
+    'test -d x && ( exit 1 ) && cd /repo/wt; gh pr ready',
+  ])('judges both checkouts when %s may or may not change directory', command => {
+    const directories = prReadinessTargets(command, '/repo/launch').map(t => t.directory);
+    expect(new Set(directories)).toEqual(new Set(['/repo/launch', '/repo/wt']));
+  });
 
   it.each([
     'cd ../wt && gh pr ready',
     'cd ../wt || exit 1; gh pr ready',
     'cd ../wt && gh pr ready | cat',
     '( cd ../wt && gh pr ready )',
+    'true | ( cd ../wt; gh pr ready )',
     '(cd ../wt && gh pr ready)',
     'cd ../wt && ( cd /tmp ) && gh pr ready',
     'cd ../wt && gh pr ready && cd "$OLDPWD"',
     'cd ../wt && cd /tmp | cat; gh pr ready',
     'cd ../wt; cd /tmp && sleep 1 & gh pr ready',
     'env -C ../wt gh pr ready',
+    'env -C ../wt env -C . gh pr ready',
+    'test -d ../wt && cd ../wt && gh pr ready',
+    'cd ../wt && make; gh pr ready',
+    'cd ../wt && make || exit 1; gh pr ready',
+    'make || exit 1; cd ../wt; gh pr ready',
+    '( false && cd /tmp ); cd ../wt; gh pr ready',
     'env -C../wt gh pr ready',
     'env --chdir=/repo/wt gh pr ready',
     'cd /repo && env --chdir wt A=1 gh pr ready',
