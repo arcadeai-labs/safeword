@@ -250,16 +250,14 @@ describe('packagedNamespaceRootLabel', () => {
         '+phase: done',
         '+status: done',
       ],
-      reason: 'Feature done requires test-definitions.md',
     },
     {
       action: 'writing code outside a Git project',
       git: false,
       phase: 'implement',
       patch: ['*** Add File: src/app.ts', '+export {};'],
-      reason: 'requires test-definitions.md before writing application code',
     },
-  ])('denies $action from the plugin directory', ({ git, phase, patch, reason }) => {
+  ])('denies $action from the plugin directory', ({ git, phase, patch }) => {
     const pluginDirectory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-native-plugin-'));
     const projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-native-project-'));
     directories.push(pluginDirectory, projectDirectory);
@@ -295,7 +293,7 @@ describe('packagedNamespaceRootLabel', () => {
     expect(JSON.parse(result.stdout)).toMatchObject({
       hookSpecificOutput: {
         permissionDecision: 'deny',
-        permissionDecisionReason: expect.stringContaining(reason),
+        permissionDecisionReason: expect.stringContaining('test-definitions.md'),
       },
     });
   });

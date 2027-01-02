@@ -29,3 +29,4 @@ last_modified: 2027-01-02T15:33:53.541Z
 - In a Git project, an ordinary code edit is still blocked with the Codex fault in place, because the shared gate finds the project from the edited file. Closing a feature with no scenarios is allowed, and so is a code edit outside Git. The tests cover those two.
 - `crossModelReview` is the third option the source checker watches. Nothing outside the checker reads it any more, so there is no test for it.
 - 2027-01-02T15:37:56.249Z Phase: intake → done
+- Loosened the Codex cases after closing: they matched long phrases from the block messages, so rewording a message would have failed them. They now check for a block that names `test-definitions.md`, and both still fail with the Codex fault in place.
