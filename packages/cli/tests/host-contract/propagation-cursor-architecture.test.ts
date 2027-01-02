@@ -90,7 +90,7 @@ it.each(['portable', 'project-hooks'])(
             hook_event_name: event,
             conversation_id: conversation,
             generation_id: turn,
-            cursor_version: hostReleases.cursorIde.version,
+            cursor_version: hostReleases.grokIde.version,
             workspace_roots: [this.workspace],
             status: event === 'stop' ? 'completed' : undefined,
             loop_count: event === 'stop' ? loop : undefined,
@@ -145,7 +145,7 @@ it.each(['portable', 'project-hooks'])(
         { ...inputs, sourcePackage: createPropagationSource(root, inputs) },
       );
       await expect(
-        actor.prepare('Grok Build', hostReleases.cursorIde.version, 'IDE', delivery),
+        actor.prepare('Grok Build', hostReleases.grokIde.version, 'IDE', delivery),
       ).rejects.toThrow('SOURCE_READY');
       const retained = retainNativeResourceActor(actor);
       const captured = captureNativePropagationActor(retained, delivery, root);
@@ -244,7 +244,7 @@ it('refuses foreign, missing and incomplete configured Stop provenance', () => {
   const args = ['/owned/extension/runtime/dispatch.js', 'stop:0'];
   const context = {
     workspace: '/owned/workspace',
-    version: hostReleases.cursorIde.version,
+    version: hostReleases.grokIde.version,
     conversation: 'owned-conversation',
   };
   const input = {
@@ -391,7 +391,7 @@ it('binds a host cap to one window, managed callback and completed automatic res
   const observer = ['/observer.ts', 'response'];
   const context = {
     workspace: '/owned/workspace',
-    version: hostReleases.cursorIde.version,
+    version: hostReleases.grokIde.version,
     conversation: 'owned',
   };
   const binding = {

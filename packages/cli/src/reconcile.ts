@@ -62,7 +62,7 @@ const PLANNING_CONTRACT_TEMPLATES: ReadonlySet<string> = new Set(
  * Directories containing executable scripts that need chmod +x.
  * Used by both install and upgrade plans.
  */
-const CHMOD_PATHS = ['.safeword/hooks', '.safeword/hooks/cursor', '.safeword/scripts'];
+const CHMOD_PATHS = ['.safeword/hooks', '.safeword/hooks/grok', '.safeword/scripts'];
 
 /**
  * Prettier-related packages that should be skipped for projects with existing formatter.
@@ -370,7 +370,8 @@ function planConditionalManagedRemoval(
   const removed: string[] = [];
   for (const [filePath, definition] of Object.entries(managedFiles)) {
     if (!includeAllUnmodified && definition.removeIfUnmodified === undefined) continue;
-    if (isConfigOverridden(definition, ctx.cwd)) continue;
+    // Project knowledge belongs to the user, even while it still matches the scaffold.
+    if (definition.configKey !== undefined) continue;
     const fullPath = nodePath.join(ctx.cwd, filePath);
     if (!exists(fullPath)) continue;
     const installed = readFileSafe(fullPath);

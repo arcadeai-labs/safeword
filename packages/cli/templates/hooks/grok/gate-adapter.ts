@@ -326,7 +326,7 @@ export function runClaudeHook(options: RunClaudeHookOptions): ClaudeGateResult {
     env: {
       ...process.env,
       CLAUDE_PROJECT_DIR: process.env.CLAUDE_PROJECT_DIR ?? process.cwd(),
-      SAFEWORD_AGENT_RUNTIME: 'cursor',
+      SAFEWORD_AGENT_RUNTIME: process.env.SAFEWORD_AGENT_RUNTIME === 'cursor' ? 'cursor' : 'grok',
     },
     stdio: ['pipe', 'pipe', 'pipe'],
   });

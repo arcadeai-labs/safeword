@@ -28,11 +28,7 @@ import { platform, tmpdir } from 'node:os';
 import nodePath from 'node:path';
 import process from 'node:process';
 
-import {
-  cursorConversationStashPath,
-  cursorProjectStashPath,
-  cursorTranscriptStashPath,
-} from '../../templates/hooks/lib/cursor-state.js';
+import { cursorSessionStashReadPaths } from '../../templates/hooks/lib/cursor-state.js';
 import { isDogfoodRepo } from '../../templates/hooks/lib/dogfood.js';
 import { recordRetroDebugEvent } from '../../templates/hooks/lib/retro-debug.js';
 import {
@@ -1432,13 +1428,12 @@ function cursorPublicBindingMatches(input: {
   const sessionId = input.sessionId?.trim();
   const transcript = input.transcript?.trim();
   if (!sessionId || !transcript) return false;
-  const state = { conversation_id: sessionId };
+  const state = cursorSessionStashReadPaths({ conversation_id: sessionId });
   try {
     return (
-      readFileSync(cursorConversationStashPath(state), 'utf8') === sessionId &&
-      readFileSync(cursorTranscriptStashPath(state), 'utf8') === transcript &&
-      realpathSync(readFileSync(cursorProjectStashPath(state), 'utf8')) ===
-        realpathSync(input.projectDirectory)
+      readFileSync(state.conversation, 'utf8') === sessionId &&
+      readFileSync(state.transcript, 'utf8') === transcript &&
+      realpathSync(readFileSync(state.project, 'utf8')) === realpathSync(input.projectDirectory)
     );
   } catch {
     return false;

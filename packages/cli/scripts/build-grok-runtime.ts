@@ -14,7 +14,7 @@ const cli = await buildPluginCliBundle(packageRoot, rootPackage.packageManager, 
 writeFileSync(nodePath.join(output, nodePath.basename(CURSOR_PLUGIN_LAYOUT.runtime)), cli);
 // @ts-expect-error -- this generator executes under pinned Bun.
 const dispatcher = await Bun.build({
-  entrypoints: [nodePath.join(packageRoot, 'src/cursor-plugin/dispatch.ts')],
+  entrypoints: [nodePath.join(packageRoot, 'src/grok-plugin/dispatch.ts')],
   target: 'bun',
   format: 'esm',
   splitting: false,

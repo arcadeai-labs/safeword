@@ -5,7 +5,7 @@ import {
   decideFromGate,
   GATE_UNAVAILABLE_REASON,
   requiresFailClosedShellGate,
-} from '../templates/hooks/cursor/gate-adapter';
+} from '../templates/hooks/grok/gate-adapter';
 
 const unavailableGate: ClaudeGateResult = {
   failed: true,

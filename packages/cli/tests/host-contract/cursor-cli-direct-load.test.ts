@@ -15,7 +15,7 @@ import nodePath from 'node:path';
 
 import { expect, it, onTestFinished } from 'vitest';
 
-import { cursorPluginBindings } from '../../src/cursor-plugin/bindings.js';
+import { cursorPluginBindings } from '../../src/grok-plugin/bindings.js';
 import {
   enrollCursorCli,
   hasCurrentCursorCliSession,
@@ -43,7 +43,7 @@ function fixture() {
   const pkg = nodePath.join(root, 'plugin');
   const generated = spawnSync(
     'bun',
-    ['scripts/generate-cursor-plugin.ts', '--grok-cli', '--output', pkg],
+    ['scripts/generate-grok-plugin.ts', '--grok-cli', '--output', pkg],
     {
       cwd: nodePath.resolve(import.meta.dirname, '../..'),
       encoding: 'utf8',
@@ -65,7 +65,7 @@ function fixture() {
     XDG_CONFIG_HOME: nodePath.join(root, 'config'),
   };
   delete env.GROK_HOME;
-  env.SAFEWORD_GROK_LAUNCH_VERSION = targets.cursorCli.version;
+  env.SAFEWORD_GROK_LAUNCH_VERSION = targets.grokCli.version;
   function deliver(
     event: 'SessionStart' | 'PreToolUse',
     cwd: string,
@@ -230,7 +230,7 @@ function traceShellGuard(root: string, pkg: string) {
   const handler = nodePath.join(
     pkg,
     CURSOR_PLUGIN_LAYOUT.templates,
-    'hooks/cursor/before-shell-execution.ts',
+    'hooks/grok/before-shell-execution.ts',
   );
   // Instrument the generated test copy without substituting its policy or dispatcher.
   const source = readFileSync(handler, 'utf8');

@@ -112,7 +112,7 @@ it.each([false, true])(
       selected ? requested : undefined,
     );
     try {
-      await actor.prepare('Grok Build', hostReleases.cursorCli.version, 'CLI');
+      await actor.prepare('Grok Build', hostReleases.grokCli.version, 'CLI');
       const workspace = JSON.parse(actor.observedInstallation())[1] as string;
       const directory = nodePath.join(workspace, '.claude');
       const file = nodePath.join(directory, 'settings.local.json');

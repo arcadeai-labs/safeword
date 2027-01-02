@@ -15,12 +15,15 @@ import {
   awaitsIntakeApproval,
   getStateFilePath,
   featureSwitchHint,
+  forgetPausedFeature,
   stateStorageKey,
   LOC_LIMIT,
   LOC_REMINDER_STEP,
   LOC_THRESHOLD,
   projectMetaPaths,
   type QualityState,
+  readableStateFilePaths,
+  readStoredSessionState,
   resolveQualityStateIdentity,
 } from './lib/quality-state.ts';
 import { getTicketInfo } from './lib/active-ticket.ts';
@@ -130,13 +133,8 @@ const stateFile = getStateFilePath(projectDirectory, resolveQualityStateIdentity
 
 // Load or create state
 function loadState(): QualityState {
-  if (existsSync(stateFile)) {
-    try {
-      return JSON.parse(readFileSync(stateFile, 'utf8'));
-    } catch {
-      // Corrupted file — reinitialize
-    }
-  }
+  const existing = readStoredSessionState(projectDirectory, resolveQualityStateIdentity(input));
+  if (existing) return existing;
   return {
     locSinceCommit: 0,
     lastCommitHash: '',
@@ -186,6 +184,13 @@ function countLoc(): number {
   } catch {
     return 0;
   }
+}
+
+/** Only in-progress work can be paused, so leaving that status means its gates return on reopening. */
+function endPauseUnlessInProgress(ticketId?: string, status?: string): void {
+  const identity = resolveQualityStateIdentity(input);
+  if (!identity || !ticketId || !status || status === 'in_progress') return;
+  forgetPausedFeature(readableStateFilePaths(projectDirectory, identity), ticketId);
 }
 
 // --- Main ---
@@ -341,6 +346,7 @@ if (
 
     // Auto-clear binding when ticket reaches done or backlog
     const ticketStatus = frontmatterField(content, 'status');
+    endPauseUnlessInProgress(ticketId, ticketStatus);
     if (
       ticketStatus !== undefined &&
       ticketStatus !== 'done' &&
@@ -409,6 +415,7 @@ if (
       } else if (status !== undefined && state.activeTicket === id) {
         state.activeTicket = null;
       }
+      endPauseUnlessInProgress(id, status);
     }
   }
 }

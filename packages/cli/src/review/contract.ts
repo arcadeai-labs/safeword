@@ -1,11 +1,31 @@
 import type { PlanningRoleContext } from './planning-role-context.js';
 export type ReviewAgent = 'claude' | 'codex' | 'opencode';
-export const REVIEW_AUTHORS = ['claude', 'codex', 'cursor', 'opencode', 'antigravity'] as const;
+export const REVIEW_AUTHORS = [
+  'claude',
+  'codex',
+  'cursor',
+  'opencode',
+  'antigravity',
+  'grok',
+] as const;
+
+/** Historical Grok Build receipts still say cursor; a current Grok session must accept them. */
+export function recordedAuthorMatchesCurrent(recorded: unknown, current: string): boolean {
+  if (recorded === current) return true;
+  return current === 'grok' && recorded === 'cursor';
+}
 export const REVIEW_AUTHOR_CHOICES = new Intl.ListFormat('en-US', { type: 'disjunction' }).format(
   REVIEW_AUTHORS,
 );
 export type ReviewAuthor = (typeof REVIEW_AUTHORS)[number] | 'unknown';
 export type SupportedReviewAuthor = Exclude<ReviewAuthor, 'unknown'>;
+
+/** Authors whose own host cannot act as a reviewer. */
+export function isAuthorOnlyHost(
+  author: ReviewAuthor,
+): author is 'cursor' | 'antigravity' | 'grok' {
+  return ['cursor', 'antigravity', 'grok'].includes(author);
+}
 export type ReviewKind =
   | 'quality-review'
   | 'scenario-gate'

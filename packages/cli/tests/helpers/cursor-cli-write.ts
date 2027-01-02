@@ -136,7 +136,7 @@ export class CursorCliWriteActor {
     const handler = nodePath.join(
       this.candidate,
       CURSOR_PLUGIN_LAYOUT.templates,
-      'hooks/cursor/before-shell-execution.ts',
+      'hooks/grok/before-shell-execution.ts',
     );
     assert.equal(
       existsSync(trace) ? readFileSync(trace, 'utf8') : '',
@@ -276,7 +276,7 @@ export class CursorCliWriteActor {
     // Redirection requires interactive approval even for an allowed command.
     writeFileSync(nodePath.join(this.workspace, 'marker.txt'), this.marker);
     configurePrivateImports(this.workspace, this.disabledClaudePlugins);
-    const generator = nodePath.join(cliRoot, 'scripts/generate-cursor-plugin.ts');
+    const generator = nodePath.join(cliRoot, 'scripts/generate-grok-plugin.ts');
     if (existsSync(generator)) {
       const generated = spawnSync('bun', [generator, '--grok-cli', '--output', this.candidate], {
         encoding: 'utf8',

@@ -50,6 +50,7 @@ def harness_inputs() -> dict[str, str]:
         "intake/review_rounds.py",
         "intake/agent.py",
         "intake/agy_auth.py",
+        "intake/grok_auth.py",
         "intake/decisions.py",
         "intake/run.py",
         "intake/score.py",
@@ -62,6 +63,7 @@ def harness_inputs() -> dict[str, str]:
         "review-meter.cjs",
         "supervise-antigravity.mjs",
         "supervise-claude.mjs",
+        "supervise-grok.mjs",
         "trial-spend.cjs",
         "uv.lock",
     )

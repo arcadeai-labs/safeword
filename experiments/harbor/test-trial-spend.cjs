@@ -312,6 +312,113 @@ console.log(JSON.stringify({type:'turn.completed',usage:JSON.parse(process.env.S
   assert.equal(receipts().at(-1).unpriced, true);
 });
 
+test('Grok prices uncached input and cache reads, including the long-context tier', t => {
+  const grokModel = 'grok-4.6';
+  assert.equal(
+    priceUsage(pricing, 'grok', grokModel, {
+      input_tokens: 1000,
+      output_tokens: 100,
+      cache_read_input_tokens: 400,
+    }),
+    (1000 * 2 + 400 * 0.5 + 100 * 6) / 1_000_000,
+  );
+  assert.equal(
+    priceUsage(pricing, 'grok', grokModel, {
+      input_tokens: 200_000,
+      output_tokens: 10,
+      cache_read_input_tokens: 1,
+    }),
+    (200_000 * 2 * 2 + 1 * 0.5 * 2 + 10 * 6 * 2) / 1_000_000,
+  );
+
+  const logs = mkdtempSync(join(tmpdir(), 'harbor-grok-author-'));
+  t.after(() => rmSync(logs, { recursive: true, force: true }));
+  const comparison = join(logs, 'comparison.json');
+  saveJson(comparison, { pricing, models: { grok: grokModel } });
+  const trace = join(logs, 'trace.jsonl');
+  const supervisor = join(__dirname, 'supervise-grok.mjs');
+  writeFileSync(
+    trace,
+    [
+      {
+        type: 'system',
+        subtype: 'init',
+        session_id: 's1',
+        model: grokModel,
+      },
+      {
+        type: 'assistant',
+        message: {
+          id: 'msg_0',
+          model: grokModel,
+          usage: {
+            input_tokens: 100_000,
+            output_tokens: 10_000,
+            cache_read_input_tokens: 0,
+          },
+        },
+      },
+      {
+        type: 'result',
+        subtype: 'success',
+        is_error: false,
+        session_id: 's1',
+        result: 'Turn 1',
+        usage: {
+          input_tokens: 100_000,
+          output_tokens: 10_000,
+          cache_read_input_tokens: 0,
+        },
+      },
+    ]
+      .map(event => JSON.stringify(event))
+      .join('\n') + '\n',
+  );
+  // Each Grok run restarts message IDs at msg_0 and reports only its own usage.
+  for (const expected of [0.26, 0.52]) {
+    const turn = spawnSync(
+      process.execPath,
+      [supervisor, 'cat ' + JSON.stringify(trace), '5', comparison, '3', grokModel],
+      { encoding: 'utf8', timeout: 8000 },
+    );
+    assert.equal(turn.status, 0, turn.stderr);
+    assert.ok(Math.abs(trialSpend(logs) - expected) < 1e-12, `spent ${trialSpend(logs)}`);
+  }
+});
+
+test('Grok charges unseen long-context usage at the higher tier and keeps smaller remainders exact', t => {
+  const grokModel = 'grok-4.6';
+  const supervisor = join(__dirname, 'supervise-grok.mjs');
+  // Subagents and contentless replies reach the run total without an assistant event.
+  for (const [total, expected] of [
+    [300_000, 0.2 + (200_000 * 2) / 1_000_000],
+    [300_001, 0.2 + (200_001 * 2 * 2) / 1_000_000],
+  ]) {
+    const logs = mkdtempSync(join(tmpdir(), 'harbor-grok-unseen-'));
+    t.after(() => rmSync(logs, { recursive: true, force: true }));
+    const comparison = join(logs, 'comparison.json');
+    saveJson(comparison, { pricing, models: { grok: grokModel } });
+    const trace = join(logs, 'trace.jsonl');
+    const seen = { input_tokens: 100_000, output_tokens: 0, cache_read_input_tokens: 0 };
+    writeFileSync(
+      trace,
+      [
+        { type: 'assistant', message: { id: 'msg_0', model: grokModel, usage: seen } },
+        { type: 'result', subtype: 'success', usage: { ...seen, input_tokens: total } },
+      ]
+        .map(event => JSON.stringify(event))
+        .join('\n') + '\n',
+    );
+    const turn = spawnSync(
+      process.execPath,
+      [supervisor, 'cat ' + JSON.stringify(trace), '5', comparison, '3', grokModel],
+      { encoding: 'utf8', timeout: 8000 },
+    );
+    assert.equal(turn.status, 0, turn.stderr);
+    assert.ok(Math.abs(trialSpend(logs) - expected) < 1e-12, `spent ${trialSpend(logs)}`);
+  }
+});
+
 test('Antigravity prices uncached input and cache_read_tokens and reconciles cumulative sessions across resumes', t => {
   const agyModel = 'gemini-4-carbon-medium';
   assert.equal(
@@ -411,4 +518,27 @@ test('Antigravity prices uncached input and cache_read_tokens and reconciles cum
   ]);
   assert.equal(mismatch.status, 0, mismatch.stderr);
   assert.equal(readJson(join(logs, 'budget-stop.json')).reason, 'author_model_mismatch');
+});
+
+test('Grok stops a run whose only usage has no price', t => {
+  const logs = mkdtempSync(join(tmpdir(), 'harbor-grok-unpriced-'));
+  t.after(() => rmSync(logs, { recursive: true, force: true }));
+  const comparison = join(logs, 'comparison.json');
+  saveJson(comparison, { pricing: { models: {} }, models: { grok: 'grok-4.6' } });
+  const trace = join(logs, 'trace.jsonl');
+  const usage = { input_tokens: 10, output_tokens: 1 };
+  writeFileSync(trace, JSON.stringify({ type: 'result', subtype: 'success', usage }) + '\n');
+  spawnSync(
+    process.execPath,
+    [
+      join(__dirname, 'supervise-grok.mjs'),
+      'cat ' + JSON.stringify(trace),
+      '5',
+      comparison,
+      '3',
+      'grok-4.6',
+    ],
+    { encoding: 'utf8', timeout: 8000 },
+  );
+  assert.equal(readJson(join(logs, 'budget-stop.json'), {}).reason, 'author_usage_unpriced');
 });

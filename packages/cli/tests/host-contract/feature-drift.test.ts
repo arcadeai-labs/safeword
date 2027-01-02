@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { afterAll, beforeAll, expect, it } from 'vitest';
 
-import { grokCliHookManifest } from '../../src/cursor-plugin/bindings.js';
+import { grokCliHookManifest } from '../../src/grok-plugin/bindings.js';
 import { referencedWorkflows } from '../../src/host-contract/catalogue.js';
 import { grokDeliveryFindings } from '../../src/host-contract/grok-delivery.js';
 import {

@@ -51,7 +51,7 @@ it('reports a real delegate registration orphaned by removing its explicit route
       code: 'UNCLASSIFIED_HOST_CONTRACT_HANDLER',
       metadata: expect.objectContaining({
         host: 'cursor',
-        handler_path: 'hooks/cursor/post-tool-quality.ts',
+        handler_path: 'hooks/grok/post-tool-quality.ts',
       }),
     }),
   );
@@ -66,7 +66,7 @@ it('adopts actual Cursor standing-context and canonical post-tool delegates in b
     intended.length * 2,
   );
   for (const [id, owner, event, matcher] of intended) {
-    const adapter = event === 'sessionStart' ? owner : owner.replace('hooks/', 'hooks/cursor/');
+    const adapter = event === 'sessionStart' ? owner : owner.replace('hooks/', 'hooks/grok/');
     const expected = `bun ./.safeword/${adapter}${event === 'sessionStart' ? ' --agent=cursor' : ''}`;
     const rows = selected(current, id);
     expect(
@@ -101,7 +101,7 @@ it('rejects a post-tool quality delegation bypass and restores both deliveries',
   const root = createContractRepoFixture();
   roots.push(root);
   const id = 'feedback.quality';
-  const path = nodePath.join(root, 'packages/cli/templates/hooks/cursor', adapter);
+  const path = nodePath.join(root, 'packages/cli/templates/hooks/grok', adapter);
   const original = readFileSync(path, 'utf8');
   writeFileSync(
     path,
@@ -172,7 +172,7 @@ it('follows the real delegate after native index movement rather than a foreign 
     (row: { host: string; event: string; source_family?: string }) =>
       row.host === 'cursor' && row.event === 'postToolUse' && row.source_family === undefined,
   );
-  expect(legacy[1].command).toBe('bun ./.safeword/hooks/cursor/post-tool-quality.ts');
+  expect(legacy[1].command).toBe('bun ./.safeword/hooks/grok/post-tool-quality.ts');
   writeFileSync(path, original);
   expect(selected(report(root))).toHaveLength(intended.length * 2);
 });
