@@ -64,6 +64,8 @@ it('leaves Git conflicts intact when source, expectations or catalogue verificat
   const catalogue = 'packages/cli/src/claude-plugin/historical-catalogue.generated.ts';
   const source = 'packages/cli/templates/source.md';
   git('init', '-q');
+  git('config', '--local', 'user.name', 'Tester');
+  git('config', '--local', 'user.email', 'test@example.org');
   write(path.join(fixtures, 'install.json'), 'expected');
   write('packages/cli/scripts/generate-claude-historical-catalogue.ts', '// skipped');
   function commit(side: string) {
@@ -71,16 +73,7 @@ it('leaves Git conflicts intact when source, expectations or catalogue verificat
     write(file, JSON.stringify({ ...manifest, templatesSha256: side }));
     write(catalogue, 'current\n  releases: {}\n');
     git('add', '.');
-    git(
-      '-c',
-      'user.name=Tester',
-      '-c',
-      'user.email=test@example.org',
-      'commit',
-      '--no-gpg-sign',
-      '-qm',
-      side,
-    );
+    git('commit', '--no-gpg-sign', '-qm', side);
     return git('rev-parse', 'HEAD');
   }
   const base = commit('base');
@@ -88,6 +81,9 @@ it('leaves Git conflicts intact when source, expectations or catalogue verificat
   git('checkout', '-q', '--detach', base);
   commit('right');
   expect(() => git('merge', '--no-commit', left)).toThrow();
+  expect(git('diff', '--name-only', '--diff-filter=U').split('\n')).toEqual(
+    expect.arrayContaining([source, file]),
+  );
   const read = (name: string) => readFileSync(path.join(cwd, name), 'utf8');
 
   function refuse(reason: string) {
