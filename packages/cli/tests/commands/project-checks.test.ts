@@ -94,17 +94,31 @@ describe('project evidence commands', () => {
     return { report, commit, git, done, ready };
   }
 
-  it('does not drop a committed TypeScript edit behind a ticket-only commit on main', () => {
+  it('keeps TypeScript introduced by the first commit on main in scope', () => {
     const { commit, git, done, ready } = evidenceFixture();
-    commit();
     git('branch', '-M', 'main');
-    writeTestFile(cwd, 'api.ts', 'export const value: string = 1;');
+    writeTestFile(cwd, 'value.ts', 'export const value: string = 1;');
     commit();
     writeTestFile(cwd, '.project/tickets/ABC123-example/log.md', 'ticket closed');
     commit();
     expect(done().ok).toBe(false);
     expect(ready()).toBe(false);
   });
+
+  it.each(['.project/tickets/ABC123-example/log.md', 'README.md'])(
+    'keeps a committed TypeScript edit in scope after committing %s on main',
+    file => {
+      const { commit, git, done, ready } = evidenceFixture();
+      commit();
+      git('branch', '-M', 'main');
+      writeTestFile(cwd, 'api.ts', 'export const value: string = 1;');
+      commit();
+      writeTestFile(cwd, file, 'ticket closed');
+      commit();
+      expect(done().ok).toBe(false);
+      expect(ready()).toBe(false);
+    },
+  );
 
   it('requires compiler evidence for the changed project even when a sibling passes', () => {
     const { commit, git, done, ready } = evidenceFixture();

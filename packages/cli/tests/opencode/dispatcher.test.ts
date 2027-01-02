@@ -5,7 +5,12 @@ import nodePath from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { getTemplatesDirectory } from '../../src/utils/fs.js';
-import { createTemporaryDirectory, initGitRepo, removeTemporaryDirectory } from '../helpers.js';
+import {
+  createTemporaryDirectory,
+  initGitRepo,
+  removeTemporaryDirectory,
+  startTicketBranch,
+} from '../helpers.js';
 
 const temporaryDirectories: string[] = [];
 const dispatcherPath = nodePath.resolve(import.meta.dirname, '../../dist/opencode/dispatcher.js');
@@ -106,10 +111,12 @@ describe('packaged OpenCode dispatcher', () => {
       '@wip\nFeature: Test\n\n  Scenario: one\n    Given it works\n',
     );
 
+    writeFileSync(nodePath.join(project, 'tsconfig.json'), '{"extends":"./base.json"}');
     initGitRepo(project);
     execFileSync('git', ['add', '.'], { cwd: project });
     execFileSync('git', ['commit', '-qm', 'baseline'], { cwd: project });
-    const close = () =>
+    startTicketBranch(project);
+    const close = (command?: string, prefix = 'status: ') =>
       spawnSync(process.execPath, [dispatcherPath], {
         cwd: project,
         env: {
@@ -122,12 +129,14 @@ describe('packaged OpenCode dispatcher', () => {
         input: JSON.stringify({
           hook_event_name: 'PreToolUse',
           session_id: 'opencode-session',
-          tool_name: 'Edit',
-          tool_input: {
-            file_path: nodePath.join(ticketDirectory, 'ticket.md'),
-            old_string: 'status: in_progress',
-            new_string: 'status: done',
-          },
+          tool_name: command ? 'apply_patch' : 'Edit',
+          tool_input: command
+            ? { command }
+            : {
+                file_path: nodePath.join(ticketDirectory, 'ticket.md'),
+                old_string: `${prefix}in_progress`,
+                new_string: `${prefix}done`,
+              },
         }),
         encoding: 'utf8',
       });
@@ -141,9 +150,26 @@ describe('packaged OpenCode dispatcher', () => {
       'Feature: Test\n\n  Scenario: one\n    Given it works\n',
     );
     expect(close().status).toBe(0);
+    const patch = (file: string) =>
+      [
+        '*** Begin Patch',
+        '*** Update File: .project/tickets/T1-feature/ticket.md',
+        '@@',
+        '-status: in_progress',
+        '+status: done',
+        `*** Add File: ${file}`,
+        '+export const n: number = "bad";',
+        '*** End Patch',
+      ].join('\n');
+    expect(close(patch('README.md')).status).toBe(0);
+    expect.soft(close(patch('base.json')).status).toBe(3);
+    const simultaneous = close(patch('src/new.ts'));
+    expect(simultaneous.status).toBe(3);
+    expect(simultaneous.stderr).toContain('safeword project verify');
     writeFileSync(nodePath.join(project, 'app.ts'), 'export const value: number = "bad";');
     const missing = close();
     expect(missing.status).toBe(3);
     expect(missing.stderr).toContain('safeword project verify');
+    expect(close(undefined, '').status).toBe(3);
   });
 });

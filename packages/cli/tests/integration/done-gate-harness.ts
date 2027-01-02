@@ -15,6 +15,7 @@ import {
   createTypeScriptPackageJson,
   initGitRepo,
   INSTALL_DEPENDENCIES_ENV,
+  startTicketBranch,
   writeTestFile,
 } from '../helpers.js';
 import { prepareLegacyProject } from '../helpers/legacy-project.js';
@@ -26,6 +27,7 @@ export function prepareDoneGateProject(cwd: string): void {
   prepareLegacyProject(cwd, INSTALL_DEPENDENCIES_ENV);
   execFileSync('git', ['add', '.'], { cwd });
   execFileSync('git', ['commit', '-qm', 'Installed project'], { cwd });
+  startTicketBranch(cwd);
 }
 
 /**

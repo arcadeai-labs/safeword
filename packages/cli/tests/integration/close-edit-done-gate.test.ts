@@ -21,6 +21,7 @@ import {
   initGitRepo,
   INSTALL_DEPENDENCIES_ENV,
   removeTemporaryDirectory,
+  startTicketBranch,
   writeTestFile,
 } from '../helpers.js';
 import { prepareLegacyProject } from '../helpers/legacy-project.js';
@@ -52,6 +53,7 @@ beforeAll(() => {
   prepareLegacyProject(fixture.projectDirectory, INSTALL_DEPENDENCIES_ENV);
   git(fixture.projectDirectory, 'add -A');
   git(fixture.projectDirectory, 'commit -q --no-verify -m setup');
+  startTicketBranch(fixture.projectDirectory);
   fixture.setupCommit = execSync('git rev-parse HEAD', {
     cwd: fixture.projectDirectory,
     encoding: 'utf8',

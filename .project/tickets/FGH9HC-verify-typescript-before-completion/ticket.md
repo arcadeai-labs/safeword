@@ -5,7 +5,7 @@ type: task
 phase: verify
 status: in_progress
 created: 2027-01-02T06:18:00.551Z
-last_modified: 2027-01-02T06:37:52Z
+last_modified: 2027-01-02T06:49:02Z
 external_prs: [https://github.com/arcadeai-labs/safeword/pull/152]
 scope:
   - Verify changed TypeScript files, project references and direct compiler scripts with the local compiler.
@@ -44,3 +44,5 @@ This ticket tracks delivery of the [TypeScript design](../../backlog/typescript-
 - 2027-01-02T06:37:52Z Independent review found false rejections on orphan deletions, shared options and first-run generation. All three regression tests failed before the changes and passed afterward.
 - 2027-01-02T06:37:52Z Reproduced two false passes in real projects. An extending project skipped the base project's own sources, and a referenced caller had no workspace root config. Separating inheritance from build references surfaced TS2322 and TS18047.
 - 2027-01-02T06:37:52Z Added red tests for an ignored generated import and an inherited base.json. Both failed before the fix and passed with it. Local verification passed. The six most affected files passed again after the fix.
+- 2027-01-02T06:49:02Z Exercised the initial commit on main, a later README edit and an OpenCode close combined with source or config edits. Corrected fixture baselines and passed 603 focused tests.
+- 2027-01-02T06:49:02Z Reproduced the OpenCode status-only edit bypass and changed the adapter to classify the resulting ticket. Independent review approved the two affected hooks. See verify.md for limits.

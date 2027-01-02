@@ -5,7 +5,7 @@ import nodePath from 'node:path';
 import { closestDefaultMergeBase } from './closest-base-ref.js';
 import { atomicWriteFile } from './jsonl-spool.js';
 import { nearestGitTree } from './project-directory.js';
-import { isMetaPath } from './quality-state.js';
+import { isMetaPath, projectMetaPaths } from './quality-state.js';
 import {
   gitOutput,
   matchesVerificationTree,
@@ -81,8 +81,8 @@ function inheritedConfigs(cwd: string): Set<string> {
 const DEPENDENCY = /^(?:package(?:-lock)?\.json|yarn\.lock|bun\.lockb?|pnpm-lock\.yaml)$/u;
 
 // An already committed fix can precede the ticket-only commit that closes it.
-// With no branch divergence, compare against the parent of the last source change.
-function comparisonBase(cwd: string, paths: string[]): string | undefined {
+// With no branch divergence, compare against the parent of the last TypeScript change.
+function comparisonBase(cwd: string): string | undefined {
   const head = gitOutput(cwd, ['rev-parse', '--verify', 'HEAD']);
   if (!head) return undefined;
   const resolved = closestDefaultMergeBase(cwd);
@@ -91,9 +91,25 @@ function comparisonBase(cwd: string, paths: string[]): string | undefined {
     const branch = gitOutput(cwd, ['symbolic-ref', '--quiet', '--short', 'HEAD']);
     if (branch && branch !== 'main' && branch !== 'master') return resolved.sha;
   }
-  const parents = gitOutput(cwd, ['log', '-1', '--format=%P', 'HEAD', ...paths]);
+  // A later docs or other-language commit must not hide a pending TS edit.
+  const parents = gitOutput(cwd, [
+    'log',
+    '-1',
+    '--format=%P',
+    'HEAD',
+    '--',
+    '*.ts',
+    '*.tsx',
+    '*.mts',
+    '*.cts',
+    'tsconfig*.json',
+    '*/tsconfig*.json',
+    ...projectMetaPaths(cwd).map(dir => ':(exclude,literal)' + dir),
+  ]);
   if (parents === undefined) throw new Error('Cannot determine the TypeScript comparison commit.');
-  return parents.split(' ')[0] || head;
+  // With no parent, the initial sources are the delivery. Enumerate the
+  // index just as on an unborn branch instead of comparing HEAD to itself.
+  return parents.split(' ')[0] || undefined;
 }
 
 // Use the delivery diff, including both sides of renames. A fresh repository
@@ -110,7 +126,7 @@ export function typecheckScope(cwd: string, tree?: string): TypecheckScope | und
     return undefined;
   }
   const paths = ['--', ...sourcePaths(cwd)];
-  const base = comparisonBase(cwd, paths);
+  const base = comparisonBase(cwd);
   const tracked = base
     ? gitOutput(cwd, [
         'diff',
@@ -128,8 +144,13 @@ export function typecheckScope(cwd: string, tree?: string): TypecheckScope | und
     : gitOutput(cwd, ['ls-files', '--others', '--exclude-standard', '-z', ...paths]);
   if (tracked === undefined || added === undefined)
     throw new Error('Cannot determine which TypeScript files changed.');
+  const files = typecheckInputs(cwd, (tracked + added).split('\0'));
+  return files.length ? { files, record } : undefined;
+}
+
+export function typecheckInputs(cwd: string, changed: string[]): string[] {
   let inherited: Set<string> | undefined;
-  const files = (tracked + added).split('\0').filter(file => {
+  return changed.filter(file => {
     if (!file || isVendored(file)) return false;
     const name = nodePath.basename(file);
     if (isMetaPath(file, cwd)) return false;
@@ -143,7 +164,6 @@ export function typecheckScope(cwd: string, tree?: string): TypecheckScope | und
       (DEPENDENCY.test(name) && findTsconfigUp(cwd, file) !== null)
     );
   });
-  return files.length ? { files, record } : undefined;
 }
 
 // New generated files can change module resolution or add global types.

@@ -2,7 +2,7 @@
 
 ## Verify Checklist
 
-**Test Suite:** 558 tests passed across 18 focused files after merging main. After the review fixes, all 389 tests in the project checks, plan resolver, readiness guard, readiness delivery, PR promotion and OpenCode dispatcher files passed. These counts overlap.
+**Test Suite:** 603 tests passed in 20 focused files after the comparison and fixture changes. The initial run of those files exposed 12 failures from treating installed TypeScript scaffolding as a ticket change. Each fixture now starts work on a separate branch from its committed install. After the status-only OpenCode fix, all 77 adapter checks passed. The first attempt changed the component reporting a Codex read error. Keeping partial edit handling local to OpenCode restored the original behavior.
 
 **Gherkin:** Pending pull request CI.
 
@@ -26,17 +26,19 @@
 
 **Experience:** A change to a README can invalidate a prior pass. A Python failure still prevents recording a combined pass. The separate cross-language plan addresses reuse.
 
-**Surface Evidence:** In temporary projects Claude Code, Codex and Grok Build each reported TS2322 and TS2531 once over two identical edited turns. The packaged OpenCode dispatcher rejected unfinished scenarios and rejected a close without current TypeScript evidence. The CLI rejected an unchecked caller and a new ignored declaration. A direct compiler script passed without a tsconfig. The dependency check separately required a lockfile.
+**Surface Evidence:** In temporary projects Claude Code, Codex and Grok Build each reported TS2322 and TS2531 once over two identical edited turns. The packaged OpenCode dispatcher rejected unfinished scenarios, a close combined with TypeScript edits and a close without current TypeScript evidence, including a replacement of the status value alone. The CLI rejected an unchecked caller and a new ignored declaration. A direct compiler script passed without a tsconfig. The dependency check separately required a lockfile.
 
-**Evidence limits:** These were CLI and adapter replays. No live interactive host session or marketplace release was used.
+**Evidence limits:** These were CLI and adapter replays. No live interactive host session or marketplace release was used. The independent reviewer approved the revised comparison and OpenCode checks. Project selection covers explicit project references and relative config inheritance. Package-name inheritance, unlinked workspaces, ignored non-TypeScript inputs and lockfile-only changes above nested projects can require manual checks. On main a documentation commit may still require verifying an earlier TypeScript edit.
 
 ## Focused coverage
 
-Under `packages/cli/tests` the 18 files were:
+Under `packages/cli/tests` the 20 files were:
 
 - `commands/project-checks.test.ts`, `test-plan/resolve.test.ts` and `opencode/dispatcher.test.ts`.
 - `hooks/{gherkin-verify-documentation,pr-readiness-guard,typecheck-gate}.test.ts`.
 - `host-contract/{codex-stop-facets,cursor-quality-runtime,cursor-stop-facets}.test.ts`.
-- `integration/{codex-cursor-skill-fallback,hooks,pr-readiness-delivery-gate,pr-readiness-install,project-pr-ready,skill-gate-integration,status-close-gate,stop-typecheck-gate,whole-ticket-quality-refactor}.test.ts`.
+- `integration/{close-edit-done-gate,codex-close-edit-done-gate,codex-cursor-skill-fallback,hooks,pr-readiness-delivery-gate,pr-readiness-install,project-pr-ready,skill-gate-integration,status-close-gate,stop-typecheck-gate,whole-ticket-quality-refactor}.test.ts`.
+
+The adapter rerun covered `opencode/dispatcher.test.ts`, `commands/codex-hook.test.ts` and `host-contract/codex-quality-adoption.test.ts`. It overlaps the 20-file run.
 
 The [original CI run](https://github.com/arcadeai-labs/safeword/actions/runs/53205417292) failed 14 cases on both Node versions. The fixtures now commit installation files before simulating edits. Main removed the retired retro test.

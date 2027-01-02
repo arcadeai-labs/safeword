@@ -18,7 +18,7 @@ import {
   translateCodexInputToClaudeInputs,
 } from './pre-tool-quality-helpers.ts';
 import { classifyDoneTransition, parseTicketType } from '../grok/gate-adapter.ts';
-import { typecheckEvidenceError } from '../lib/typecheck-evidence.ts';
+import { typecheckEvidenceError, typecheckInputs } from '../lib/typecheck-evidence.ts';
 import { checkFeatureScenarios } from '../lib/done-gate.ts';
 import { canonicalPathForGate, resolveNamespaceRoot } from '../lib/namespace-root.ts';
 import { resolveProjectDirectory } from '../lib/project-directory.ts';
@@ -138,9 +138,9 @@ if (translatedInputs.length === 0) process.exit(0);
 for (const translated of translatedInputs) {
   const filePath = translated.tool_input.file_path;
   if (!filePath || nodePath.basename(filePath) !== 'ticket.md') continue;
-  const content = proposedContent(translated);
-  if (classifyDoneTransition({ content }) !== 'done') continue;
-
+  let content = proposedContent(translated);
+  const directClose = classifyDoneTransition({ content }) === 'done';
+  if (!directClose && process.env.SAFEWORD_AGENT_RUNTIME !== 'opencode') continue;
   const projectRoot = resolveProjectRoot();
   const ticketPath = nodePath.resolve(projectRoot, filePath);
   const relativeTicketPath = nodePath.relative(
@@ -148,6 +148,16 @@ for (const translated of translatedInputs) {
     canonicalPathForGate(ticketPath),
   );
   if (nodePath.isAbsolute(relativeTicketPath) || relativeTicketPath.startsWith('..')) continue;
+  if (!directClose) {
+    // An OpenCode Edit can replace just the status value. Only treat a
+    // transition into done as a close, so later work-log edits stay quiet.
+    const { old_string: before, new_string: after } = translated.tool_input;
+    if (!before || !after || !existsSync(ticketPath)) continue;
+    const prior = readFileSync(ticketPath, 'utf8');
+    if (classifyDoneTransition({ content: prior }) === 'done') continue;
+    content = prior.replaceAll(before, () => after);
+    if (classifyDoneTransition({ content }) !== 'done') continue;
+  }
   const ticketDirectory = nodePath.dirname(ticketPath);
   let ticketType = parseTicketType(content);
   if (!ticketType && existsSync(ticketPath)) {
@@ -160,6 +170,16 @@ for (const translated of translatedInputs) {
   }
   // OpenCode has no Stop gate to catch missing proof after the edit.
   if (process.env.SAFEWORD_AGENT_RUNTIME === 'opencode') {
+    // Evidence describes the tree before this patch, never its pending edits.
+    const pending = translatedInputs.flatMap(({ tool_input }) =>
+      tool_input.file_path
+        ? [nodePath.relative(projectRoot, nodePath.resolve(projectRoot, tool_input.file_path))]
+        : [],
+    );
+    if (typecheckInputs(projectRoot, pending).length > 0)
+      denyDoneTransition(
+        'Apply the TypeScript edits first, run safeword project verify, then close the ticket separately.',
+      );
     const reason = typecheckEvidenceError(projectRoot);
     if (reason) denyDoneTransition(reason);
   }
