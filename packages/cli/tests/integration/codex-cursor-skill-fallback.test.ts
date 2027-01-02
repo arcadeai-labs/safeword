@@ -104,7 +104,7 @@ function bindCodexSession(projectDirectory: string, skill: string, sessionId: st
   expect(result.status ?? 0).toBe(0);
 }
 
-// Drive Cursor's real beforeShellExecution adapter with the documented absolute
+// Exercise the shared Grok/legacy Cursor adapter with the documented absolute
 // helper command. The helper relies on this adapter to bridge conversation_id;
 // it receives neither a session argument nor a runtime identity in its env.
 function bindCursorSession(projectDirectory: string, skill: string, conversationId: string): void {
@@ -116,7 +116,7 @@ function bindCursorSession(projectDirectory: string, skill: string, conversation
       conversation_id: conversationId,
       command,
     }),
-    env: fallbackEnvironment(projectDirectory),
+    env: fallbackEnvironment(projectDirectory, { SAFEWORD_AGENT_RUNTIME: 'cursor' }),
     encoding: 'utf8',
   });
   expect(result.status ?? 0).toBe(0);
@@ -186,7 +186,7 @@ describe('Codex/Cursor skill-invocation fallback → done-gate E2E (#295)', () =
     const result = runDoneGate(projectDirectory, sessionId);
 
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).not.toContain('Required skill invocation');
+    expect(result.decision, result.reason).toBeUndefined();
   });
 
   it('records proof from CODEX_THREAD_ID when Codex Desktop did not create a bridge cache (S2CWBE)', () => {
@@ -231,7 +231,7 @@ describe('Codex/Cursor skill-invocation fallback → done-gate E2E (#295)', () =
     const result = runDoneGate(projectDirectory, conversationId);
 
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).not.toContain('Required skill invocation');
+    expect(result.decision, result.reason).toBeUndefined();
   });
 
   it('feature done PASSES the skill gate when verify+audit are recorded via the fallback (non-Claude runtime)', () => {
@@ -244,11 +244,8 @@ describe('Codex/Cursor skill-invocation fallback → done-gate E2E (#295)', () =
     // here — the non-Claude simulation lives in runFallback's recording.
     const result = runDoneGate(projectDirectory, sessionId);
 
-    // Fallback-recorded proof satisfies the gate — no missing-invocation block.
-    // Assert exit code + raw stdout (not `reason`): a hook crash yields an empty
-    // reason that would satisfy a negative match vacuously.
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).not.toContain('Required skill invocation');
+    expect(result.decision, result.reason).toBeUndefined();
   });
 
   it('feature done FAILS CLOSED with a clear, CLAUDE_SESSION_ID-free message when the fallback cannot bind a session', () => {
@@ -261,8 +258,9 @@ describe('Codex/Cursor skill-invocation fallback → done-gate E2E (#295)', () =
 
     expect(result.reason).toContain('/verify');
     expect(result.reason).toContain('/audit');
-    expect(result.reason.toLowerCase()).toContain('missing');
-    expect(result.reason).toContain('session-scoped proof');
+    expect(result.decision).toBe('block');
+    expect(result.reason).toContain('952');
+    expect(result.reason).toMatch(/session/i);
     // HMZSCD: the message is runtime-agnostic, not CLAUDE_SESSION_ID-specific.
     expect(result.reason).not.toContain('CLAUDE_SESSION_ID');
   });

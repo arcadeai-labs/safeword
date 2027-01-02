@@ -17,6 +17,7 @@ import {
   removeTemporaryDirectory,
 } from '../helpers.js';
 import { prepareLegacyProject } from '../helpers/legacy-project.js';
+import { writeSessionState } from '../helpers/stop-hook.js';
 import { runDoneGate, writeFeatureTicketAtDone } from './done-gate-harness.js';
 
 function writeSkillLog(directory: string, entries: string[]): void {
@@ -31,6 +32,11 @@ function writeSkillLog(directory: string, entries: string[]): void {
 describe('skill-invocation gate: end-to-end (147)', () => {
   let projectDirectory: string;
 
+  function prepareFeature(id: string): void {
+    writeFeatureTicketAtDone(projectDirectory, id);
+    writeSessionState(projectDirectory, `session-${id}`, { activeTicket: id });
+  }
+
   beforeAll(() => {
     projectDirectory = createTemporaryDirectory();
     createTypeScriptPackageJson(projectDirectory);
@@ -43,7 +49,7 @@ describe('skill-invocation gate: end-to-end (147)', () => {
   });
 
   it('feature done blocks when /verify and /audit log entries are missing in this session', () => {
-    writeFeatureTicketAtDone(projectDirectory, '901');
+    prepareFeature('901');
     writeSkillLog(projectDirectory, []);
 
     const result = runDoneGate(projectDirectory, 'session-901');
@@ -51,24 +57,28 @@ describe('skill-invocation gate: end-to-end (147)', () => {
     expect(result.exitCode).toBe(0);
     expect(result.reason).toContain('/verify');
     expect(result.reason).toContain('/audit');
-    expect(result.reason.toLowerCase()).toContain('missing');
-    expect(result.reason).toContain('session-scoped proof');
+    expect(result.decision).toBe('block');
+    expect(result.reason).toContain('901');
+    expect(result.reason).toMatch(/session/i);
     expect(result.reason).not.toContain('CLAUDE_SESSION_ID');
   });
 
   it('feature done blocks with only /audit missing', () => {
-    writeFeatureTicketAtDone(projectDirectory, '902');
+    prepareFeature('902');
     writeSkillLog(projectDirectory, ['2026-05-15T00:00:00Z session-902 verify']);
 
-    const result = runDoneGate(projectDirectory, 'session-902');
-
-    expect(result.exitCode).toBe(0);
-    expect(result.reason).toContain('/audit');
-    expect(result.reason).not.toMatch(/Run \/verify/);
+    for (const stopHookActive of [false, true]) {
+      const result = runDoneGate(projectDirectory, 'session-902', undefined, { stopHookActive });
+      expect(result.exitCode).toBe(0);
+      expect(result.decision).toBe('block');
+      expect(result.reason).toContain('/audit');
+      expect(result.reason).toContain('902');
+      expect(result.reason).not.toContain('/verify');
+    }
   });
 
   it('feature done passes (skill gate) when both /verify and /audit logged in this session', () => {
-    writeFeatureTicketAtDone(projectDirectory, '903');
+    prepareFeature('903');
     writeSkillLog(projectDirectory, [
       '2026-05-15T00:00:00Z session-903 verify',
       '2026-05-15T00:00:01Z session-903 audit',
@@ -76,24 +86,23 @@ describe('skill-invocation gate: end-to-end (147)', () => {
 
     const result = runDoneGate(projectDirectory, 'session-903');
 
-    // The skill gate passed; whether downstream gates also pass depends on
-    // other ticket state. Assert exit code + raw stdout (not `reason`): a hook
-    // crash yields an empty reason that would match negatively for free.
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).not.toContain('Required skill invocation');
+    expect(result.decision, result.reason).toBeUndefined();
   });
 
   it('feature done with only OTHER session entries still blocks', () => {
-    writeFeatureTicketAtDone(projectDirectory, '904');
+    prepareFeature('904');
     writeSkillLog(projectDirectory, [
       '2026-05-15T00:00:00Z some-other-session verify',
       '2026-05-15T00:00:01Z some-other-session audit',
     ]);
 
-    const result = runDoneGate(projectDirectory, 'session-904');
-
-    expect(result.exitCode).toBe(0);
-    expect(result.reason).toContain('/verify');
-    expect(result.reason).toContain('/audit');
+    for (const stopHookActive of [false, true]) {
+      const result = runDoneGate(projectDirectory, 'session-904', undefined, { stopHookActive });
+      expect(result.exitCode).toBe(0);
+      expect(result.decision).toBe('block');
+      expect(result.reason).toContain('/verify');
+      expect(result.reason).toContain('/audit');
+    }
   });
 });

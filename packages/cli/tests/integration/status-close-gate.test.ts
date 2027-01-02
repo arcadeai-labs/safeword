@@ -21,7 +21,7 @@ import {
   writeTestFile,
 } from '../helpers.js';
 import { prepareLegacyProject } from '../helpers/legacy-project.js';
-import { runDoneGate } from './done-gate-harness.js';
+import { recordFeatureSkills, runDoneGate } from './done-gate-harness.js';
 
 const fixture: { projectDirectory: string } = { projectDirectory: '' };
 
@@ -102,7 +102,7 @@ describe('status-close done-gate (2JMQMX)', () => {
     writeWipFeatureClosedByStatus(fixture.projectDirectory, '911');
     writeSessionState(fixture.projectDirectory, 'session-911', '911');
 
-    // Re-entry skips the session skill-invocation check so this fixture reaches the scenario verdict.
+    recordFeatureSkills(fixture.projectDirectory, 'session-911');
     const result = runDoneGate(fixture.projectDirectory, 'session-911', undefined, {
       stopHookActive: true,
     });
