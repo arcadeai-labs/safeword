@@ -456,7 +456,7 @@ function stubGhPath(branch: string, head = '0'.repeat(40)): string {
 /** A `gh` stub whose branches and pull requests are at the same commits as the local ones. */
 function syncedGhPath(): string {
   return ghPath(`case "$1 $2" in
-  "pr view") case "$3" in --*) ref=HEAD ;; *) ref=$3 ;; esac; echo "$ref $(git rev-parse --verify "$ref")" ;;
+  "pr view") case "$3" in --*) ref=HEAD ;; *) ref=$3 ;; esac; head=$(git rev-parse --verify "$ref") || exit 1; echo "$ref $head" ;;
   api*) git rev-parse --verify "\${2#*/heads/}" ;;
   *) exit 1 ;;
 esac`);
@@ -598,16 +598,17 @@ describe('pull-request readiness for a command aimed at another worktree', () =>
     },
   );
 
-  it('allows a bare Ready from a verified worktree at the pull request head', () => {
+  it.each([
+    'gh pr ready',
+    'gh pr ready 2>&1',
+    'gh pr ready 2>&1 | tail -5',
+    'gh pr ready > /dev/null',
+    'gh pr ready wt 2>/dev/null',
+  ])('allows %s from a verified worktree at the pull request head', command => {
     const session = worktreeSession();
     closeTicketInWorktree(session);
 
-    const output = runReadyCommandFromLaunch(
-      session,
-      'gh pr ready',
-      { PATH: stubGhPath('wt', headOf(session.worktreeDirectory)) },
-      session.worktreeDirectory,
-    );
+    const output = runReadyCommandFromLaunch(session, command, {}, session.worktreeDirectory);
 
     expect(output).toEqual({});
   });

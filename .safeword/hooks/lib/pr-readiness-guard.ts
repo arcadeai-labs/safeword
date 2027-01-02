@@ -126,14 +126,24 @@ function classifyArguments(words: string[]): PrReadinessCommand {
   return parsePrOptions(arguments_).isDraft ? 'draft' : 'ready';
 }
 
-/** A segment without the parentheses of a `( … )` group around it. */
-function ungrouped(segment: string): string {
-  return segment.replaceAll(/^[(\s]+|[)\s]+$/gu, '');
+const QUOTED = String.raw`'[^']*'|"(?:\\.|[^"\\])*"|\\.`;
+const REDIRECTION = new RegExp(
+  String.raw`(${QUOTED})|(?:(?<!\S)\d+|&)?(?:>>|>\||<>|<{1,3}|>)&?\s*(?:${QUOTED}|[^\s'"()\\])+`,
+  'gsu',
+);
+
+/** A segment without its redirections or the parentheses of a `( … )` group around it. */
+function bareCommand(segment: string): string {
+  const withoutRedirections = segment.replaceAll(
+    REDIRECTION,
+    (_match, quoted?: string) => quoted ?? ' ',
+  );
+  return withoutRedirections.replaceAll(/^[(\s]+|[)\s]+$/gu, '');
 }
 
 /** How many `( … )` groups a segment opens and closes, ignoring quotes and `$( … )`. */
 function groupBoundaries(segment: string): { opened: number; closed: number } {
-  const unquoted = segment.replaceAll(/'[^']*'|"(?:\\.|[^"\\])*"|\\./gsu, '');
+  const unquoted = segment.replaceAll(new RegExp(QUOTED, 'gsu'), '');
   const count = (text: string, parenthesis: string) => text.split(parenthesis).length - 1;
   const opened = count(/^[(\s]*/u.exec(unquoted)?.[0] ?? '', '(');
   return { opened, closed: Math.max(0, opened + count(unquoted, ')') - count(unquoted, '(')) };
@@ -142,7 +152,7 @@ function groupBoundaries(segment: string): { opened: number; closed: number } {
 export function classifyPrReadinessCommand(command: string): PrReadinessCommand {
   let classification: PrReadinessCommand = 'other';
   for (const segment of splitShellSegments(command)) {
-    const segmentClassification = classifyArguments(commandWords(ungrouped(segment)));
+    const segmentClassification = classifyArguments(commandWords(bareCommand(segment)));
     if (segmentClassification === 'ready') return 'ready';
     if (segmentClassification === 'draft') classification = 'draft';
   }
@@ -161,7 +171,7 @@ function run(
       env: environment,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
-      timeout: 10_000,
+      timeout: 5000,
     }).trim();
   } catch {
     return undefined;
@@ -288,7 +298,7 @@ function prefixContext(
   cwd: string,
   environment: NodeJS.ProcessEnv,
 ): { directory: string; environment: NodeJS.ProcessEnv } {
-  const words = parseShellWords(ungrouped(segment));
+  const words = parseShellWords(bareCommand(segment));
   const prefix = words.slice(0, commandWordIndex(words));
   const context = { directory, environment };
   for (const [index, word] of prefix.entries()) {
@@ -364,12 +374,13 @@ export function prReadinessTargets(
       pipeline = { ...pipeline, operator: ';' };
     }
     const { directories } = pipeline;
-    const words = commandWords(ungrouped(segment));
+    const words = commandWords(bareCommand(segment));
     // A pipe into a group feeds the group's shell, not its first command alone.
     const isPiped = (isPipe(operatorBefore) && opened === 0) || isPipe(operatorAfter);
     let result: ShellDirectories = { succeeded: directories, failed: directories };
     if (words[0] === 'cd' && !isPiped) {
-      const target = words.length === 2 ? words[1] : undefined;
+      const operands = words.slice(1).filter(word => !['--', '-L', '-P'].includes(word));
+      const target = operands.length === 1 ? operands[0] : undefined;
       result = {
         succeeded: union(directories.map(directory => resolveLiteral(directory, target, cwd))),
         failed: operatorAfter === '||' ? directories : [],
