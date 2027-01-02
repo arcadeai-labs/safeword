@@ -2,10 +2,10 @@
 id: GM483T
 slug: protect-pending-verification
 type: task
-phase: verify
-status: in_progress
+phase: done
+status: done
 created: 2027-01-01T16:13:18.041Z
-last_modified: 2027-01-01T22:47:06.000Z
+last_modified: 2027-01-02T01:41:11.000Z
 scope:
   - Protect pending ticket checks at the Claude and Codex Stop hooks and coordinate updates to the same session file.
   - Detect unreadable evidence, damaged state, failed saves and ticket or verification evidence changes during a check.
@@ -43,3 +43,4 @@ done_when:
 - 2027-01-01T21:24:49.000Z Regression tests at `39afd8b7` initially failed 28 of 31 selected cases. Shared state protection at `57786daa` passed 74 tests. Integrated pause/resume changes from #137 at `1d1877ca`. Tests now cover status and phase finishes, damaged bindings, pauses, linked worktree discovery and recovery. All 149 focused tests and five generated checks passed. Independent review `5276101b-43c5-4c23-869d-2f196866cb7a` approved the implementation.
 - 2027-01-01T22:38:39.000Z Reviewed failure record `86bcbe0b-82fe-4d70-8c54-2d59038bbad0` for `9781cb7e`. Return to implementation to fix the UID-dependent fixture and two false blocks on Git metadata outside a repository. The Harbor type errors affect unchanged files.
 - 2027-01-01T22:47:06.000Z Independent review `5e4e10e9-3a2e-45e6-a48f-63c7e482bb9e` approved the repair. All 215 focused tests passed. Empty and config-only .git directories no longer cause false blocks. The tests now block lock and recovery paths structurally. One read-only pause-note case explicitly skips under root.
+- 2027-01-02T01:41:11.000Z Verified `d186dc7c` on main `222fe71f` with 2,127 local passes, seven skips and 215 focused passes. Combined check `1055cb75` passed 258 focused tests and the separate Harbor checks. Independent verification review `e7df4f33-6b79-40b2-9440-55e8b5c12f57` approved the report. Full and acceptance checks await CI.
