@@ -18,6 +18,7 @@ import {
   translateCodexInputToClaudeInputs,
 } from './pre-tool-quality-helpers.ts';
 import { classifyDoneTransition, parseTicketType } from '../grok/gate-adapter.ts';
+import { typecheckEvidenceError } from '../lib/typecheck-evidence.ts';
 import { checkFeatureScenarios } from '../lib/done-gate.ts';
 import { resolveNamespaceRoot } from '../lib/namespace-root.ts';
 import {
@@ -130,10 +131,16 @@ for (const translated of translatedInputs) {
   if (!ticketType && existsSync(ticketPath)) {
     ticketType = parseTicketType(readFileSync(ticketPath, 'utf8'));
   }
-  if (ticketType !== 'feature') continue;
-
-  const verdict = checkFeatureScenarios(projectRoot, ticketDirectory);
-  if (!verdict.ok) denyDoneTransition(verdict.reason ?? 'Feature scenario evidence is incomplete.');
+  if (ticketType === 'feature') {
+    const verdict = checkFeatureScenarios(projectRoot, ticketDirectory);
+    if (!verdict.ok)
+      denyDoneTransition(verdict.reason ?? 'Feature scenario evidence is incomplete.');
+  }
+  // OpenCode has no Stop gate to catch missing proof after the edit.
+  if (process.env.SAFEWORD_AGENT_RUNTIME === 'opencode') {
+    const reason = typecheckEvidenceError(projectRoot);
+    if (reason) denyDoneTransition(reason);
+  }
 }
 
 const hookDirectory = nodePath.dirname(fileURLToPath(import.meta.url));

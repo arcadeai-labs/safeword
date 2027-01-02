@@ -1,11 +1,11 @@
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { getTemplatesDirectory } from '../../src/utils/fs.js';
-import { createTemporaryDirectory, removeTemporaryDirectory } from '../helpers.js';
+import { createTemporaryDirectory, initGitRepo, removeTemporaryDirectory } from '../helpers.js';
 
 const temporaryDirectories: string[] = [];
 const dispatcherPath = nodePath.resolve(import.meta.dirname, '../../dist/opencode/dispatcher.js');
@@ -84,7 +84,7 @@ describe('packaged OpenCode dispatcher', () => {
     },
   );
 
-  it('blocks the edit that closes a feature while its referenced Gherkin remains @wip', () => {
+  it('checks unfinished scenarios and TypeScript proof before closing a feature', () => {
     const project = markedProject();
     const ticketDirectory = nodePath.join(project, '.project', 'tickets', 'T1-feature');
     mkdirSync(ticketDirectory, { recursive: true });
@@ -106,30 +106,44 @@ describe('packaged OpenCode dispatcher', () => {
       '@wip\nFeature: Test\n\n  Scenario: one\n    Given it works\n',
     );
 
-    const result = spawnSync(process.execPath, [dispatcherPath], {
-      cwd: project,
-      env: {
-        ...process.env,
-        CLAUDE_PROJECT_DIR: project,
-        SAFEWORD_CLI: nodePath.resolve(import.meta.dirname, '../../src/cli.ts'),
-        SAFEWORD_AGENT_RUNTIME: 'opencode',
-        SAFEWORD_CODEX_DENY_MODE: 'exit-code',
-      },
-      input: JSON.stringify({
-        hook_event_name: 'PreToolUse',
-        session_id: 'opencode-session',
-        tool_name: 'Edit',
-        tool_input: {
-          file_path: nodePath.join(ticketDirectory, 'ticket.md'),
-          old_string: 'status: in_progress',
-          new_string: 'status: done',
+    initGitRepo(project);
+    execFileSync('git', ['add', '.'], { cwd: project });
+    execFileSync('git', ['commit', '-qm', 'baseline'], { cwd: project });
+    const close = () =>
+      spawnSync(process.execPath, [dispatcherPath], {
+        cwd: project,
+        env: {
+          ...process.env,
+          CLAUDE_PROJECT_DIR: project,
+          SAFEWORD_CLI: nodePath.resolve(import.meta.dirname, '../../src/cli.ts'),
+          SAFEWORD_AGENT_RUNTIME: 'opencode',
+          SAFEWORD_CODEX_DENY_MODE: 'exit-code',
         },
-      }),
-      encoding: 'utf8',
-    });
+        input: JSON.stringify({
+          hook_event_name: 'PreToolUse',
+          session_id: 'opencode-session',
+          tool_name: 'Edit',
+          tool_input: {
+            file_path: nodePath.join(ticketDirectory, 'ticket.md'),
+            old_string: 'status: in_progress',
+            new_string: 'status: done',
+          },
+        }),
+        encoding: 'utf8',
+      });
 
+    const result = close();
     expect(result.status).toBe(3);
     expect(result.stderr).toContain('features/test.feature');
     expect(result.stderr).toContain('@wip');
+    writeFileSync(
+      nodePath.join(project, 'features', 'test.feature'),
+      'Feature: Test\n\n  Scenario: one\n    Given it works\n',
+    );
+    expect(close().status).toBe(0);
+    writeFileSync(nodePath.join(project, 'app.ts'), 'export const value: number = "bad";');
+    const missing = close();
+    expect(missing.status).toBe(3);
+    expect(missing.stderr).toContain('safeword project verify');
   });
 });

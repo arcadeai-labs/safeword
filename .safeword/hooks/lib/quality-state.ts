@@ -435,6 +435,19 @@ export function nextOwedDoneGate(
   return undefined;
 }
 
+export function rememberTypecheckFailures(
+  projectDirectory: string,
+  identity: RunIdentity,
+  previous: string[] | undefined,
+  failures: string[],
+): void {
+  if (identity.sessionKey === null || (!failures.length && !previous)) return;
+  updateSessionState(projectDirectory, identity, state => {
+    if (failures.length) state.lastTypecheckFailures = failures;
+    else delete state.lastTypecheckFailures;
+  });
+}
+
 /** Settle an owed done gate: it passed every check, or no longer applies. */
 export function settleOwedDoneGate(
   projectDirectory: string,

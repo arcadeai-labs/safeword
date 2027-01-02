@@ -132,15 +132,30 @@ describe('implement-stop typecheck gate across Stop-capable hosts (SW1SE5 Rules 
   it.each([
     ['Claude', STOP_QUALITY, ''],
     ['Codex', CODEX_STOP, 'codex-'],
+    ['Grok', GROK_STOP, 'grok-'],
   ])('%s repeats advice only for a changed failing project in this session', (_, hook, prefix) => {
     cwd = buildProject('implement');
-    const turn = (session = 'test-session') => {
+    const turn = (session = SESSION_ID) => {
+      if (hook === GROK_STOP) {
+        vi.stubEnv('SAFEWORD_AGENT_RUNTIME', 'grok');
+        cursorMarker = cursorEditedMarkerPath({ conversation_id: session });
+        writeFileSync(cursorMarker, '');
+      }
       const file = nodePath.join(cwd, '.project', `quality-state-${prefix}${session}.json`);
       const state = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
       writeFileSync(file, JSON.stringify({ ...state, editedSinceLastStop: true }));
       const result = spawnSync('bun', [hook], {
         cwd,
-        input: JSON.stringify({ session_id: session, cwd, stop_hook_active: false }),
+        input: JSON.stringify(
+          hook === GROK_STOP
+            ? {
+                conversation_id: session,
+                workspace_roots: [cwd],
+                status: 'completed',
+                loop_count: 0,
+              }
+            : { session_id: session, cwd, stop_hook_active: false },
+        ),
         env: { ...process.env, CLAUDE_PROJECT_DIR: cwd },
         encoding: 'utf8',
         timeout: 60_000,
@@ -158,7 +173,7 @@ describe('implement-stop typecheck gate across Stop-capable hosts (SW1SE5 Rules 
     writeTestFile(cwd, 'other/caller.ts', 'import {nameOf} from "./api"; nameOf().length;');
     expect(turn()).toContain('app.ts');
     expect(turn()).not.toContain(ADVICE_MARKER);
-    expect(turn('another-session')).toContain('app.ts');
+    expect(turn(`other-${SESSION_ID}`)).toContain('app.ts');
 
     writeTestFile(
       cwd,

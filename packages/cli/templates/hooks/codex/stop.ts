@@ -38,6 +38,7 @@ import {
   nextOwedDoneGate,
   readSessionActiveTicket,
   readSessionState,
+  rememberTypecheckFailures,
   settleOwedDoneGate,
   updateSessionState,
 } from '../lib/quality-state.ts';
@@ -332,13 +333,12 @@ async function main(): Promise<string> {
       phase: ticket?.phase,
       previousFailures: session.lastTypecheckFailures,
     });
-    if (typecheckAdvice.failureKeys.length || session.lastTypecheckFailures) {
-      updateSessionState(projectDirectory, runIdentity, state => {
-        if (typecheckAdvice.failureKeys.length)
-          state.lastTypecheckFailures = typecheckAdvice.failureKeys;
-        else delete state.lastTypecheckFailures;
-      });
-    }
+    rememberTypecheckFailures(
+      projectDirectory,
+      runIdentity,
+      session.lastTypecheckFailures,
+      typecheckAdvice.failureKeys,
+    );
     if (typecheckAdvice.advice !== null) {
       return JSON.stringify({
         decision: 'block',
