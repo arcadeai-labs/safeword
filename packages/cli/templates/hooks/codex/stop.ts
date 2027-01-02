@@ -19,7 +19,7 @@
 // No-op and fail-open paths return valid JSON `{}` so Codex sees no continuation.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, lstatSync } from 'node:fs';
 import nodePath from 'node:path';
 import process from 'node:process';
 
@@ -34,7 +34,7 @@ import {
   resolveNamespaceRoot,
 } from '../lib/namespace-root.ts';
 import {
-  laterOwedDoneGatesMessage,
+  evidenceSnapshot,
   nextOwedDoneGate,
   readSessionActiveTicket,
   readSessionState,
@@ -91,13 +91,16 @@ function architectureNudge(projectDirectory: string, input: CodexStopInput): str
  */
 function runOwedDoneGate(projectDirectory: string, runIdentity: RunIdentity): string | undefined {
   if (runIdentity.sessionKey === null) return undefined;
-  const owed = readSessionState(projectDirectory, runIdentity)?.doneGateOwedTickets;
-  const gate = nextOwedDoneGate(projectDirectory, runIdentity, owed);
+  const gate = nextOwedDoneGate(projectDirectory, runIdentity);
   if (!gate) return undefined;
   if ('blockReason' in gate) return gate.blockReason;
 
   let verdict: ReturnType<typeof evaluateDoneEvidence>;
   try {
+    if (gate.finish) {
+      const reason = architectureReviewReason(projectDirectory, { ...gate, phase: 'done' });
+      if (reason) return reason;
+    }
     verdict = evaluateDoneEvidence({
       projectDir: projectDirectory,
       ticketDir: nodePath.join(resolveNamespaceRoot(projectDirectory), 'tickets', gate.folder),
@@ -111,8 +114,7 @@ function runOwedDoneGate(projectDirectory: string, runIdentity: RunIdentity): st
   if (!verdict.ok) {
     return `Done gate for ${gate.ticketId}: ${verdict.reason ?? 'Done evidence could not be verified.'}`;
   }
-  settleOwedDoneGate(projectDirectory, runIdentity, gate.ticketId);
-  return gate.later.length > 0 ? laterOwedDoneGatesMessage(gate) : undefined;
+  return settleOwedDoneGate(projectDirectory, runIdentity, gate);
 }
 
 // A session may return to the primary checkout after closing a linked ticket.
@@ -121,15 +123,47 @@ function runLinkedWorktreeDoneGates(
   projectDirectory: string,
   identity: RunIdentity,
 ): string | undefined {
-  const result = spawnSync('git', ['worktree', 'list', '--porcelain', '-z'], {
-    cwd: projectDirectory,
-    encoding: 'utf8',
-    timeout: 5000,
-  });
-  if (result.status !== 0) return undefined;
+  const list = (...flags: string[]) =>
+    spawnSync('git', ['worktree', 'list', '--porcelain', ...flags], {
+      cwd: projectDirectory,
+      encoding: 'utf8',
+      timeout: 5000,
+    });
+  const preferred = list('-z');
+  // Git versions without -z report a usage error. Keep timeouts and I/O errors visible.
+  const legacy = preferred.status === 129;
+  const result = legacy ? list() : preferred;
+  if (result.status !== 0) {
+    // Outside a repository there cannot be a sibling. Inside one, a timeout
+    // or unsupported Git option tells us nothing about outstanding checks.
+    let directory = nodePath.resolve(projectDirectory);
+    for (;;) {
+      const metadata = nodePath.join(directory, '.git');
+      // A config-only directory is not a repository. Linked checkouts use a .git file.
+      if (
+        existsSync(nodePath.join(metadata, 'HEAD')) ||
+        existsSync(nodePath.join(metadata, 'worktrees')) ||
+        lstatSync(metadata, { throwIfNoEntry: false })?.isFile()
+      )
+        break;
+      const parent = nodePath.dirname(directory);
+      if (parent === directory) return undefined;
+      directory = parent;
+    }
+    return `Cannot check linked worktrees in ${projectDirectory}. Fix Git so git worktree list --porcelain succeeds, then stop again.`;
+  }
   const current = canonicalPathForGate(projectDirectory);
-  for (const record of result.stdout.split('\0\0')) {
-    const [header, ...fields] = record.split('\0');
+  const separator = legacy ? '\n' : '\0';
+  for (const record of result.stdout.split(separator.repeat(2))) {
+    const [header, ...fields] = record.split(separator);
+    if (
+      legacy &&
+      header?.startsWith('worktree ') &&
+      !fields[0]?.startsWith('HEAD ') &&
+      fields[0] !== 'bare'
+    ) {
+      return 'Cannot read a worktree path with this Git version. Update Git and stop again.';
+    }
     if (!header?.startsWith('worktree ') || !fields.some(field => field.startsWith('HEAD ')))
       continue;
     const directory = header.slice('worktree '.length);
@@ -157,8 +191,10 @@ interface DoneTransitionResult {
 function completeSessionDoneTicket(
   projectDirectory: string,
   input: CodexStopInput,
+  folder?: string,
 ): DoneTransitionResult {
   const runIdentity = resolveRunIdentity(input, { runtime: 'codex' });
+  const before = folder ? evidenceSnapshot(projectDirectory, folder) : undefined;
   const completion = evaluateSessionDoneEvidence(projectDirectory, runIdentity);
   if (!completion) {
     return { completed: false, architectureAdvisory: null };
@@ -177,6 +213,18 @@ function completeSessionDoneTicket(
     };
   }
 
+  if (
+    !folder ||
+    nodePath.basename(completion.ticketDir) !== folder ||
+    before !== evidenceSnapshot(projectDirectory, folder)
+  ) {
+    return {
+      completed: false,
+      architectureAdvisory: null,
+      blockReason:
+        'The ticket or its evidence changed during verification. Check the current files and stop again.',
+    };
+  }
   updateTicketStatus(completion.ticketDir, 'done', 'done');
   return { completed: true, architectureAdvisory };
 }
@@ -285,19 +333,19 @@ async function main(): Promise<string> {
   const projectDirectory = input.cwd ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
   if (!existsSync(`${projectDirectory}/.safeword`)) return SILENT;
 
-  if (!continuation) runRetroExtraction(projectDirectory, input);
-
   // An owed done gate is a hard gate, like stop-quality.ts's: the continuation
   // loop guard must not let a failed gate, or a later owed one, slip through.
   const runIdentity = resolveRunIdentity(input, { runtime: 'codex' });
-  const hadTurnEdit =
-    runIdentity.sessionKey !== null &&
-    readSessionState(projectDirectory, runIdentity)?.editedSinceLastStop === true;
-  if (hadTurnEdit) {
-    updateSessionState(projectDirectory, runIdentity, state => {
-      delete state.editedSinceLastStop;
-    });
-  }
+  const session =
+    runIdentity.sessionKey === null ? null : readSessionState(projectDirectory, runIdentity);
+  const hadTurnEdit = session?.editedSinceLastStop === true;
+  // Settlement changes the status before the advisory is eligible to run.
+  const finishing =
+    !continuation &&
+    Array.isArray(session?.doneGateOwedTickets) &&
+    session.activeTicket &&
+    session.doneGateOwedTickets.includes(session.activeTicket) &&
+    isDonePhaseWork(projectDirectory, input);
   const localReason = runOwedDoneGate(projectDirectory, runIdentity);
   if (localReason) return JSON.stringify({ decision: 'block', reason: localReason });
   if (runIdentity.sessionKey !== null) {
@@ -307,23 +355,38 @@ async function main(): Promise<string> {
 
   // Everything below is advisory; a continuation Stop stays silent.
   if (continuation) return SILENT;
+  runRetroExtraction(projectDirectory, input);
 
   // The guard uses only this session's ticket, never the advisory's global
   // fallback. Verify is independent of done evidence; neither may mutate first.
   const identity = resolveRunIdentity(input, { runtime: 'codex' });
   const ticket =
     identity.sessionKey === null ? null : readSessionActiveTicket(projectDirectory, identity);
-  if (ticket) {
-    const reason = architectureReviewReason(projectDirectory, ticket);
-    if (reason) return JSON.stringify({ decision: 'block', reason });
+  let completion: DoneTransitionResult;
+  try {
+    if (ticket) {
+      const reason = architectureReviewReason(projectDirectory, ticket);
+      if (reason) return JSON.stringify({ decision: 'block', reason });
+    }
+    completion = completeSessionDoneTicket(
+      projectDirectory,
+      input,
+      ticket?.phase === 'done' && ticket.status === 'in_progress' ? ticket.folder : undefined,
+    );
+  } catch (error) {
+    return JSON.stringify({
+      decision: 'block',
+      reason: `Cannot verify ${ticket?.folder ?? 'the session ticket'} (${String(error)}). Restore its evidence and stop again.`,
+    });
   }
-
-  const completion = completeSessionDoneTicket(projectDirectory, input);
   if (completion.blockReason) {
     return JSON.stringify({ decision: 'block', reason: completion.blockReason });
   }
 
   if (hadTurnEdit) {
+    updateSessionState(projectDirectory, runIdentity, state => {
+      delete state.editedSinceLastStop;
+    });
     const typecheckAdvice = evaluateImplementStopTypecheck({
       projectDirectory,
       changedFiles: changedFilesSinceHead(projectDirectory),
@@ -341,7 +404,9 @@ async function main(): Promise<string> {
   // unbound/noneligible sessions keep the adapter's existing advisory fallback.
   const reason = completion.completed
     ? completion.architectureAdvisory
-    : architectureNudge(projectDirectory, input);
+    : finishing
+      ? architectureDocumentNudgeForProject(projectDirectory)
+      : architectureNudge(projectDirectory, input);
   if (reason) return JSON.stringify({ decision: 'block', reason });
 
   // Filing gate (#628): extraction above is synchronous, so drafts it spooled are

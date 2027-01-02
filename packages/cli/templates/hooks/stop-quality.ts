@@ -17,7 +17,7 @@ import { validateLedger, wholeTicketPassApplies } from './lib/ledger-validation.
 import type { BddPhase } from './lib/quality.ts';
 import {
   EXPLAIN_HINT,
-  laterOwedDoneGatesMessage,
+  evidenceSnapshot,
   nextOwedDoneGate,
   type OwedDoneGate,
   readSessionState,
@@ -83,15 +83,14 @@ function getCurrentTicketInfo(sessionId: StateIdentity): TicketInfo {
 
   // Try session-scoped resolution first
   if (sessionId) {
-    const state = readSessionState(projectDir, sessionId);
-    if (!state) return fallbackGlobalScan();
-
-    const nextGate = nextOwedDoneGate(projectDir, sessionId, state.doneGateOwedTickets);
+    const nextGate = nextOwedDoneGate(projectDir, sessionId);
     if (nextGate && 'blockReason' in nextGate) hardBlockDone(nextGate.blockReason);
     owedDoneGate = nextGate;
     if (owedDoneGate)
       return { phase: 'done', type: owedDoneGate.type, folder: owedDoneGate.folder };
 
+    const state = readSessionState(projectDir, sessionId);
+    if (!state) return fallbackGlobalScan();
     if (!state.activeTicket) return empty;
 
     const ticket = getTicketInfo(projectDir, state.activeTicket);
@@ -222,12 +221,18 @@ function consumeEdit(): void {
 // Done runs its own checks. Earlier phases keep the edit pending across hard blocks.
 if (hadTurnEdit && currentPhase === 'done') consumeEdit();
 
-checkCumulativeArtifacts(ticketInfo);
-checkParentProductPlan(ticketInfo);
-const implPlanReason = implPlanPrerequisiteReason(projectDir, ticketInfo);
-if (implPlanReason) hardBlockDone(implPlanReason);
-const architectureReason = architectureReviewReason(projectDir, ticketInfo);
-if (architectureReason) hardBlockDone(architectureReason);
+try {
+  checkCumulativeArtifacts(ticketInfo);
+  checkParentProductPlan(ticketInfo);
+  const implPlanReason = implPlanPrerequisiteReason(projectDir, ticketInfo);
+  if (implPlanReason) hardBlockDone(implPlanReason);
+  const architectureReason = architectureReviewReason(projectDir, ticketInfo);
+  if (architectureReason) hardBlockDone(architectureReason);
+} catch (error) {
+  hardBlockDone(
+    `Cannot verify the ticket, impl-plan.md or supporting evidence (${String(error)}). Restore the unreadable file and stop again.`,
+  );
+}
 
 /**
  * Check last transcript line for usage limit phrases.
@@ -306,7 +311,26 @@ function softBlock(reason: string): never {
   process.exit(0);
 }
 
+function readDoneFile(path: string): string {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch (error) {
+    hardBlockDone(`Cannot read ${path} (${String(error)}). Restore the file and stop again.`);
+  }
+}
+
+function readEvidence(folder: string): string {
+  try {
+    return evidenceSnapshot(projectDir, folder);
+  } catch (error) {
+    hardBlockDone(
+      `Cannot read evidence for ${folder} (${String(error)}). Restore the file and stop again.`,
+    );
+  }
+}
+
 if (currentPhase === 'done') {
+  const before = !owedDoneGate && ticketInfo.folder ? readEvidence(ticketInfo.folder) : undefined;
   const isFeature = ticketInfo.type === 'feature';
 
   // Run tests directly — authoritative external gate, cannot be gamed by prose.
@@ -339,7 +363,7 @@ if (currentPhase === 'done') {
   if (ticketInfo.folder) {
     const testDefsPath = `${ticketsDir}/${ticketInfo.folder}/test-definitions.md`;
     if (existsSync(testDefsPath)) {
-      ledgerContent = readFileSync(testDefsPath, 'utf8');
+      ledgerContent = readDoneFile(testDefsPath);
       wholeTicketPass = wholeTicketPassApplies(ledgerContent);
     }
   }
@@ -347,7 +371,7 @@ if (currentPhase === 'done') {
   if (ticketInfo.folder) {
     const verifyPath = `${ticketsDir}/${ticketInfo.folder}/verify.md`;
     const verifyExists = existsSync(verifyPath);
-    const verifyContent = verifyExists ? readFileSync(verifyPath, 'utf8') : '';
+    const verifyContent = verifyExists ? readDoneFile(verifyPath) : '';
     const verifyValid = verifyContent.trim().length > 0;
 
     if (!verifyValid) {
@@ -396,13 +420,17 @@ if (currentPhase === 'done') {
   }
 
   if (owedDoneGate !== undefined) {
-    settleOwedDoneGate(projectDir, stateIdentity, owedDoneGate.ticketId);
-    if (owedDoneGate.later.length > 0) softBlock(laterOwedDoneGatesMessage(owedDoneGate));
+    const reason = settleOwedDoneGate(projectDir, stateIdentity, owedDoneGate);
+    if (reason) hardBlockDone(reason);
   }
 
   if (ticketInfo.folder) {
     const currentTicketDirectory = `${ticketsDir}/${ticketInfo.folder}`;
-    updateTicketStatus(currentTicketDirectory, 'done', 'done');
+    if (before !== undefined && before !== readEvidence(ticketInfo.folder))
+      hardBlockDone(
+        'The ticket or its evidence changed during verification. Check the current files and stop again.',
+      );
+    if (!owedDoneGate?.finish) updateTicketStatus(currentTicketDirectory, 'done', 'done');
 
     const archDriftNudge = architectureDocumentNudgeForProject(projectDir);
     const donePrefix = archDriftNudge === null ? '' : `${archDriftNudge}\n\n`;

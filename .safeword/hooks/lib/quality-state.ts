@@ -3,7 +3,19 @@
  * Used by both post-tool-quality.ts (observer) and pre-tool-quality.ts (enforcer).
  */
 
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  accessSync,
+  constants,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import nodePath from 'node:path';
 import {
   DONE_GATED_TICKET_TYPES,
@@ -11,6 +23,7 @@ import {
   readTicketInfo,
   type TicketDetails,
 } from './active-ticket.js';
+import { updateTicketStatus } from './hierarchy.js';
 import {
   canonicalPathForGate,
   hasSafewordProjectMarker,
@@ -158,9 +171,8 @@ export interface QualityState {
   /** True until the verified close commit receives an exact-HEAD receipt. */
   readinessReceiptPending?: boolean;
   /**
-   * Tickets this session closed (status edited from not-done to done) whose
-   * Stop done gate has not yet passed. PostToolUse clears
-   * activeTicket on close, so Stop reads this instead. Stop removes an entry
+   * Tickets this session closed or moved to the done phase whose checks
+   * have not yet passed. Paused finishes wait here until resume. Stop removes an entry
    * once every done-gate check passes, or once the ticket is no longer a closed
    * task, feature, or epic (reopened, deleted) (#5546).
    */
@@ -357,94 +369,269 @@ export function readSessionState(
   return paused.includes(state.activeTicket) ? { ...state, activeTicket: null } : state;
 }
 
-/**
- * Read-modify-write this run's state file, best effort. The state is Partial:
- * the file may be absent (fresh session) or predate a field, and a torn or
- * user-edited file recovers to an empty root rather than crashing the hook.
- */
-export function updateSessionState(
-  projectDirectory: string,
-  sessionId: string | RunIdentity | undefined,
-  mutate: (state: Partial<QualityState>) => void,
-): void {
-  if (!sessionId) return;
-  const stateFile = getStateFilePath(projectDirectory, sessionId);
-  try {
-    mkdirSync(nodePath.dirname(stateFile), { recursive: true });
-    let parsed: unknown = {};
-    const sourceFile = readableStateFilePaths(projectDirectory, sessionId).find(path =>
-      existsSync(path),
-    );
-    if (sourceFile) {
-      try {
-        parsed = JSON.parse(readFileSync(sourceFile, 'utf8'));
-      } catch {
-        // Recover to an empty root and replace it below.
-      }
+type Session = string | RunIdentity;
+type State = Partial<QualityState>;
+
+function missing(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException).code === 'ENOENT';
+}
+
+function checkedState(files: readonly string[]): State {
+  for (const file of files) {
+    let state: State;
+    try {
+      state = JSON.parse(readFileSync(file, 'utf8'));
+    } catch (error) {
+      if (missing(error)) continue;
+      throw error;
     }
-    const state: Partial<QualityState> =
-      typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? parsed : {};
-    mutate(state);
-    writeFileSync(stateFile, JSON.stringify(state, null, 2));
-  } catch {
-    // Best effort — a state write failure must not crash the hook.
+    if (!state || typeof state !== 'object' || Array.isArray(state))
+      throw new Error('Expected a session object');
+    const owed = state.doneGateOwedTickets;
+    if (owed !== undefined && (!Array.isArray(owed) || !owed.every(safeSessionOperand))) {
+      throw new Error('Invalid doneGateOwedTickets');
+    }
+    return state;
+  }
+  return {};
+}
+
+// Only serialize the short read/modify/replace. A test command can itself close a ticket.
+export function withLockedQualityState<T>(
+  files: readonly string[],
+  write: (state: State, file: string, temporary: string, mode: number) => T,
+): T {
+  const file = files[0];
+  if (!file) throw new Error('Missing session state path');
+  const lock = file + '.lock';
+  const temporary = nodePath.join(lock, 'state');
+  mkdirSync(nodePath.dirname(file), { recursive: true });
+  const deadline = Date.now() + 500;
+  for (;;) {
+    try {
+      mkdirSync(lock, { mode: 0o700 });
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      if (Date.now() >= deadline)
+        throw new Error(
+          `Busy: ${lock}. Retry after the writer finishes. Remove a stale lock only after confirming no writer is running.`,
+        );
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+  }
+  try {
+    const state = checkedState(files);
+    // Rename alone would silently replace a read-only file.
+    const current = lstatSync(file, { throwIfNoEntry: false });
+    if (current) {
+      if (!current.isFile()) throw new Error('Expected a regular state file');
+      accessSync(file, constants.W_OK);
+    }
+    return write(state, file, temporary, current ? current.mode & 0o777 : 0o600);
+  } finally {
+    rmSync(temporary, { force: true });
+    rmdirSync(lock);
   }
 }
 
-/** A done gate this run owes for a ticket it closed by an edit (#5546). */
-export interface OwedDoneGate {
-  ticketId: string;
-  type: string;
-  folder: string;
-  /** Other closes still owed after this one; each gets its own Stop. */
-  later: string[];
+function changeState<T>(project: string, session: Session, mutate: (state: State) => T): T {
+  return withLockedQualityState(
+    readableStateFilePaths(project, session),
+    (state, file, temporary, mode) => {
+      const result = mutate(state);
+      writeFileSync(temporary, JSON.stringify(state, null, 2), { flag: 'wx', mode });
+      renameSync(temporary, file);
+      return result;
+    },
+  );
 }
 
-/**
- * The first owed done gate that still describes a closed build ticket or epic.
- * PostToolUse cleared the run's activeTicket on close, so Stop finds the ticket
- * here. Entries that no longer qualify (reopened, deleted, a patch) are settled
- * so they cannot shadow the run's real binding. Shared by stop-quality.ts and
- * the Codex Stop adapter so both honor one contract.
- */
+/** Advisory updates may be skipped, but must never replace unreadable closure records. */
+export function updateSessionState(
+  project: string,
+  session: Session | undefined,
+  mutate: (state: State) => void,
+): void {
+  if (!session) return;
+  try {
+    changeState(project, session, mutate);
+  } catch {
+    // Best effort. Stop reports damaged state independently.
+  }
+}
+
+function appendClose(state: State, id: string): void {
+  if (!safeSessionOperand(id)) throw new Error('Invalid ticket ID');
+  const owed = (state.doneGateOwedTickets ??= []);
+  if (!owed.includes(id)) owed.push(id);
+}
+
+/** Merge an observer's changes into the latest state, never its old pending list. */
+export function writeQualityState(
+  project: string,
+  session: Session | undefined,
+  state: State,
+  before: State,
+  closed?: string,
+): void {
+  if (!session) return;
+  changeState(project, session, latest => {
+    const fresh = Object.keys(latest).length === 0;
+    const keys = new Set([...Object.keys(before), ...Object.keys(state)] as (keyof QualityState)[]);
+    for (const key of keys) {
+      if (key === 'doneGateOwedTickets' || (!fresh && state[key] === before[key])) continue;
+      if (key in state) Object.assign(latest, { [key]: state[key] });
+      else delete latest[key];
+    }
+    if (closed) appendClose(latest, closed);
+  });
+}
+
+// An empty directory records one unsaved ID atomically, even when the JSON is damaged.
+// Stop removes it only after a successful merge. Empty directories never enter Git.
+export function retainClose(file: string, id: string): string {
+  if (!safeSessionOperand(id))
+    return 'Correct the ticket ID, then reopen the ticket and repeat the closing edit.';
+  try {
+    mkdirSync(nodePath.join(file + '.pending', id), { recursive: true, mode: 0o700 });
+    return `Saved a recovery marker for ${id}. Repair ${file} and stop again.`;
+  } catch {
+    return `Could not retain ${id}. Repair write access to ${file}, then reopen the ticket and repeat the closing edit.`;
+  }
+}
+
+function pendingTickets(project: string, session: Session): string[] {
+  const directory = getStateFilePath(project, session) + '.pending';
+  let ids: string[];
+  try {
+    ids = readdirSync(directory);
+  } catch (error) {
+    if (!missing(error)) throw error;
+    ids = [];
+  }
+  if (!ids.length)
+    return checkedState(readableStateFilePaths(project, session)).doneGateOwedTickets ?? [];
+  if (!ids.every(safeSessionOperand)) throw new Error(`Invalid recovery entry in ${directory}`);
+  const pending = changeState(project, session, state => {
+    for (const id of ids) appendClose(state, id);
+    return state.doneGateOwedTickets ?? [];
+  });
+  for (const id of ids) rmdirSync(nodePath.join(directory, id));
+  return pending;
+}
+
+/** A done gate this run owes for a ticket it closed by edit. */
+export interface OwedDoneGate {
+  ticketId: string;
+  finish: boolean;
+  type: string;
+  folder: string;
+  evidence: string;
+}
+
+export function evidenceSnapshot(project: string, folder: string): string {
+  const directory = nodePath.join(resolveNamespaceRoot(project), 'tickets', folder);
+  return JSON.stringify(
+    ['ticket.md', 'verify.md', 'test-definitions.md'].map(name => {
+      try {
+        return readFileSync(nodePath.join(directory, name), 'utf8');
+      } catch (error) {
+        if (name !== 'ticket.md' && missing(error)) return null;
+        throw new Error(`${name} could not be read: ${String(error)}`, { cause: error });
+      }
+    }),
+  );
+}
+
+class EvidenceChanged extends Error {}
+function stateProblem(project: string, session: Session, error: unknown): string {
+  if (error instanceof EvidenceChanged)
+    return `${error.message}. Check the current evidence and stop again.`;
+  return `Cannot read or save pending verification in ${getStateFilePath(project, session)} (${String(error)}). Restore the session file or repair its permissions, then stop again.`;
+}
+
+function awaitingCompletion(ticket: TicketDetails): boolean {
+  return ticket.status === 'in_progress' && ticket.phase === 'done';
+}
+
 export function nextOwedDoneGate(
-  projectDirectory: string,
-  sessionId: string | RunIdentity | undefined,
-  owedTickets: string[] | undefined,
+  project: string,
+  session: Session,
 ): OwedDoneGate | { blockReason: string } | undefined {
-  const owed = owedTickets ?? [];
-  for (const [index, ticketId] of owed.entries()) {
-    let ticket: TicketDetails;
-    try {
-      ticket = readTicketInfo(projectDirectory, ticketId);
-    } catch (error) {
-      return {
-        blockReason: `Done gate for ${ticketId}: cannot read ticket details (${error instanceof Error ? error.message : String(error)}). Restore the ticket, then stop again.`,
-      };
+  try {
+    const paused = pausedFeatures(readableStateFilePaths(project, session));
+    for (const ticketId of pendingTickets(project, session)) {
+      try {
+        const ticket = readTicketInfo(project, ticketId);
+        const { status, type, folder } = ticket;
+        const finish = awaitingCompletion(ticket);
+        if (finish && paused.includes(ticketId)) continue;
+        if ((status === 'done' || finish) && type && DONE_GATED_TICKET_TYPES.has(type) && folder) {
+          return { ticketId, type, folder, finish, evidence: evidenceSnapshot(project, folder) };
+        }
+      } catch (error) {
+        return {
+          blockReason: `Done gate for ${ticketId}: cannot read ticket details or evidence (${String(error)}). Restore the ticket, then stop again.`,
+        };
+      }
+      // A reopened, deleted or exempt ticket must not shadow the real binding.
+      changeState(project, session, state => {
+        const current = readTicketInfo(project, ticketId);
+        if (
+          (current.status === 'done' || awaitingCompletion(current)) &&
+          current.type &&
+          DONE_GATED_TICKET_TYPES.has(current.type)
+        )
+          throw new EvidenceChanged(`${ticketId} changed during verification`);
+        state.doneGateOwedTickets = state.doneGateOwedTickets?.filter(id => id !== ticketId);
+      });
     }
-    const { status, type, folder } = ticket;
-    if (status === 'done' && type && DONE_GATED_TICKET_TYPES.has(type) && folder) {
-      return { ticketId, type, folder, later: owed.slice(index + 1) };
-    }
-    settleOwedDoneGate(projectDirectory, sessionId, ticketId);
+  } catch (error) {
+    return { blockReason: stateProblem(project, session, error) };
   }
   return undefined;
 }
 
-/** Settle an owed done gate: it passed every check, or no longer applies. */
+/** Recheck the evidence and take the continuation from the same update that removes the ID. */
 export function settleOwedDoneGate(
-  projectDirectory: string,
-  sessionId: string | RunIdentity | undefined,
-  ticketId: string,
-): void {
-  updateSessionState(projectDirectory, sessionId, state => {
-    state.doneGateOwedTickets = state.doneGateOwedTickets?.filter(id => id !== ticketId);
-  });
-}
-
-/** Continuation after one owed gate passes while others closed this run remain. */
-export function laterOwedDoneGatesMessage(gate: OwedDoneGate): string {
-  return `Done gate passed for ${gate.ticketId}. Ticket(s) ${gate.later.join(', ')} were also closed this session and still need their done gate — stop again to run it.`;
+  project: string,
+  session: Session | undefined,
+  gate: OwedDoneGate,
+): string | undefined {
+  if (!session) return 'Missing session. Restore the session and stop again.';
+  const { ticketId, type, folder, evidence } = gate;
+  try {
+    return changeState(project, session, state => {
+      const ticket = readTicketInfo(project, ticketId);
+      const paused = pausedFeatures(readableStateFilePaths(project, session));
+      if (
+        (gate.finish && paused.includes(ticketId)) ||
+        ticket.type !== type ||
+        (gate.finish ? !awaitingCompletion(ticket) : ticket.status !== 'done') ||
+        ticket.folder !== folder ||
+        evidenceSnapshot(project, folder) !== evidence
+      ) {
+        throw new EvidenceChanged('Ticket or evidence changed during verification');
+      }
+      // A phase-only edit leaves the status transition to Stop after the evidence passes.
+      if (gate.finish)
+        updateTicketStatus(
+          nodePath.join(resolveNamespaceRoot(project), 'tickets', folder),
+          'done',
+          'done',
+        );
+      state.doneGateOwedTickets = (state.doneGateOwedTickets ?? []).filter(id => id !== ticketId);
+      const later = state.doneGateOwedTickets.filter(
+        id => !paused.includes(id) || !awaitingCompletion(readTicketInfo(project, id)),
+      );
+      return later.length
+        ? `Done gate passed for ${ticketId}. Ticket(s) ${later.join(', ')} were also closed this session and still need their done gate — stop again to run it.`
+        : undefined;
+    });
+  } catch (error) {
+    return `Done gate for ${ticketId} is still pending. ${stateProblem(project, session, error)}`;
+  }
 }
 
 export function readSessionActiveTicket(
@@ -495,12 +682,8 @@ export function recordFailure(
 ): void {
   // Write to session state (recentFailures)
   if (sessionId && (typeof sessionId !== 'string' || sessionId.trim().length > 0)) {
-    const stateFile = getStateFilePath(projectDirectory, sessionId);
-    try {
-      const sourceFile =
-        readableStateFilePaths(projectDirectory, sessionId).find(path => existsSync(path)) ??
-        stateFile;
-      const state = JSON.parse(readFileSync(sourceFile, 'utf8'));
+    if (!readableStateFilePaths(projectDirectory, sessionId).some(file => existsSync(file))) return;
+    updateSessionState(projectDirectory, sessionId, state => {
       const failures: FailureEntry[] = state.recentFailures ?? [];
       // Per-pattern dedup: keep entries for other patterns, then append this
       // one with a fresh timestamp. Bounds the array by distinct pattern
@@ -538,10 +721,6 @@ export function recordFailure(
         }
       }
       state.incrementedPatterns = incremented;
-
-      writeFileSync(stateFile, JSON.stringify(state, null, 2));
-    } catch {
-      // Best effort — don't crash hooks on state write failure
-    }
+    });
   }
 }

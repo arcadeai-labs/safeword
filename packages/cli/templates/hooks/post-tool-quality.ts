@@ -25,6 +25,8 @@ import {
   readableStateFilePaths,
   readStoredSessionState,
   resolveQualityStateIdentity,
+  retainClose,
+  writeQualityState,
 } from './lib/quality-state.ts';
 import { getTicketInfo } from './lib/active-ticket.ts';
 import { shouldReviewPhase } from './lib/review-trigger.ts';
@@ -129,12 +131,13 @@ if (isEditTool(input.tool_name ?? '') && editedFile !== '') {
 
 // Stop resolves the same identity, so both hooks address one binding even when
 // Codex Desktop omits session_id (#5633).
-const stateFile = getStateFilePath(projectDirectory, resolveQualityStateIdentity(input));
+const identity = resolveQualityStateIdentity(input);
+const stateFile = getStateFilePath(projectDirectory, identity);
 
 // Load or create state
 function loadState(): QualityState {
   const existing = readStoredSessionState(projectDirectory, resolveQualityStateIdentity(input));
-  if (existing) return existing;
+  if (existing && typeof existing === 'object' && !Array.isArray(existing)) return existing;
   return {
     locSinceCommit: 0,
     lastCommitHash: '',
@@ -153,7 +156,7 @@ function saveState(state: QualityState): void {
       '/quality-state-*.json',
     );
   }
-  writeFileSync(stateFile, JSON.stringify(state, null, 2));
+  writeQualityState(projectDirectory, identity ?? 'undefined', state, before, pending);
 }
 
 function getHeadHash(): string {
@@ -190,12 +193,20 @@ function countLoc(): number {
 function endPauseUnlessInProgress(ticketId?: string, status?: string): void {
   const identity = resolveQualityStateIdentity(input);
   if (!identity || !ticketId || !status || status === 'in_progress') return;
-  forgetPausedFeature(readableStateFilePaths(projectDirectory, identity), ticketId);
+  try {
+    forgetPausedFeature(readableStateFilePaths(projectDirectory, identity), ticketId);
+  } catch (error) {
+    // A failed cleanup must not prevent the observer from recording a close.
+    pauseWarning = `Could not remove the pause for ${ticketId} (${String(error)}). Repair the pause file and save the ticket again before reopening it.`;
+  }
 }
 
 // --- Main ---
 
 const state = loadState();
+const before = { ...state };
+let pending: string | undefined;
+let pauseWarning: string | undefined;
 if (isEditTool(input.tool_name ?? '') && editedFile !== '') {
   state.editedSinceLastStop = true;
 }
@@ -281,7 +292,8 @@ function configuredRootTicketFile(filePath: string): string | undefined {
 // One `field: value` line from ticket.md frontmatter (same shape getTicketInfo
 // parses in lib/active-ticket.ts).
 function frontmatterField(content: string, field: string): string | undefined {
-  return content.match(new RegExp(`^${field}:\\s*(\\S+)`, 'm'))?.[1];
+  const value = content.match(new RegExp(`^${field}:\\s*(\\S+)`, 'm'))?.[1];
+  return field === 'id' ? value?.replace(/^(['"])(.+)\1$/u, '$2') : value;
 }
 
 function ticketStatusAtHead(ticketFile: string): string | undefined {
@@ -370,11 +382,7 @@ if (
         // A real close owes Stop's done gate, which can no longer find the
         // ticket through activeTicket (#5546). It fails closed: only positive
         // evidence that the ticket was already done rules a close out.
-        const realClose = isTicketCloseEdit(content, input.tool_input);
-        const owed = state.doneGateOwedTickets ?? [];
-        if (realClose && !owed.includes(ticketId)) {
-          state.doneGateOwedTickets = [...owed, ticketId];
-        }
+        if (isTicketCloseEdit(content, input.tool_input)) pending = ticketId;
       }
       state.activeTicket = null;
     }
@@ -383,6 +391,7 @@ if (
     // brings the ticket into an un-reviewed phase — autonomous-safe, since it
     // does not wait for a Stop. The Stop backstop covers non-edit phase bumps.
     const phase = frontmatterField(content, 'phase');
+    if (ticketStatus === 'in_progress' && phase === 'done') pending = ticketId;
     if (shouldReviewPhase(phase, state.lastReviewedPhase)) {
       reviewMessage = getQualityMessage(phase);
       state.lastReviewedPhase = phase;
@@ -411,7 +420,10 @@ if (
     const type = frontmatterField(content, 'type');
     if (id !== undefined) {
       if (status === 'in_progress') {
-        if (type !== 'epic') state.activeTicket = id;
+        if (type !== 'epic') {
+          state.activeTicket = id;
+          if (frontmatterField(content, 'phase') === 'done') pending = id;
+        }
       } else if (status !== undefined && state.activeTicket === id) {
         state.activeTicket = null;
       }
@@ -436,7 +448,16 @@ if (
   state.readinessReceiptPending = false;
 }
 
-saveState(state);
+try {
+  saveState(state);
+} catch (error) {
+  const action = pending
+    ? retainClose(stateFile, pending)
+    : 'Repair the session file or its permissions, then repeat the edit.';
+  reviewMessage = [`Could not save ${stateFile} (${String(error)}). ${action}`, reviewMessage]
+    .filter(Boolean)
+    .join('\n\n');
+}
 
 if (
   state.activeTicket &&
@@ -448,7 +469,9 @@ if (
   reviewMessage = [reviewMessage, context].filter(Boolean).join('\n\n');
 }
 
-const additionalContext = [reviewMessage, commitReminder].filter(Boolean).join('\n\n');
+const additionalContext = [reviewMessage, pauseWarning, commitReminder]
+  .filter(Boolean)
+  .join('\n\n');
 if (additionalContext) {
   console.log(
     JSON.stringify({

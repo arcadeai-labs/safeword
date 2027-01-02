@@ -6,6 +6,7 @@
  * unparseable) without throwing.
  */
 
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
@@ -44,6 +45,53 @@ const stateFile = (sessionId: string): string =>
   nodePath.join(context.projectDirectory, '.project', `quality-state-${sessionId}.json`);
 
 describe('readSessionState', () => {
+  it.skipIf(process.platform === 'win32')(
+    'preserves pending verification if the OS interrupts a write',
+    () => {
+      const original = JSON.stringify({ doneGateOwedTickets: ['1234'] });
+      writeFileSync(stateFile('limited'), original);
+      const source = nodePath.resolve(
+        import.meta.dirname,
+        '../../templates/hooks/lib/quality-state.ts',
+      );
+      const script = `import {updateSessionState} from ${JSON.stringify(source)};
+      updateSessionState(process.cwd(), 'limited', state => {
+        state.lastPromptReminderKey = 'x'.repeat(65536);
+        console.log('attempted');
+      });`;
+      // Limit only the child. A direct write will truncate the original after one block.
+      const child = spawnSync(
+        'bash',
+        ['-c', 'ulimit -f 1 && trap "" XFSZ && exec bun -e "$1"', 'write', script],
+        {
+          cwd: context.projectDirectory,
+          encoding: 'utf8',
+        },
+      );
+      expect(child.status, child.stderr).toBe(0);
+      expect(child.stdout).toContain('attempted');
+      expect(readFileSync(stateFile('limited'), 'utf8')).toBe(original);
+    },
+  );
+
+  it('serializes competing updates to pending verification in the same session', () => {
+    const project = context.projectDirectory;
+    writeFileSync(stateFile('race'), JSON.stringify({ doneGateOwedTickets: ['1234'] }));
+    let overlapping = false;
+    updateSessionState(project, 'race', state => {
+      updateSessionState(project, 'race', other => {
+        overlapping = true;
+        other.doneGateOwedTickets?.push('5678');
+      });
+      state.lastPromptReminderKey = 'reminder';
+    });
+    expect(overlapping).toBe(false);
+    expect(readSessionState(project, 'race')).toMatchObject({
+      doneGateOwedTickets: ['1234'],
+      lastPromptReminderKey: 'reminder',
+    });
+  });
+
   it('returns the parsed state when the per-session file exists', () => {
     writeFileSync(stateFile('s1'), JSON.stringify({ activeTicket: 'ABC123' }));
 

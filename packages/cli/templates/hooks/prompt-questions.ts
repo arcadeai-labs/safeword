@@ -3,7 +3,7 @@
 // Injects propose-and-converge principles + phase-aware status reminder
 
 import { createHash } from 'node:crypto';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 
 import {
   deriveTddStep,
@@ -15,11 +15,11 @@ import { READINESS_POINTER, shouldSurfaceReadiness } from './lib/readiness-point
 import type { BddPhase } from './lib/quality.ts';
 import {
   type FailureEntry,
-  getStateFilePath,
   pausedFeatures,
   type QualityState,
   readableStateFilePaths,
   readSessionState,
+  updateSessionState,
   safeSessionOperand,
   stateStorageKey,
 } from './lib/quality-state.ts';
@@ -67,7 +67,6 @@ let effectivePhase: string | undefined;
 // Phase-aware reminder from quality state (compressed cognitive state — one line)
 const hasSessionId = typeof input.session_id === 'string' && input.session_id.trim().length > 0;
 let parsedState: QualityState | undefined;
-let stateDirty = false;
 let derivationSucceeded = false;
 
 const loadedState = hasSessionId ? readSessionState(projectDirectory, input.session_id) : null;
@@ -165,20 +164,6 @@ if (loadedState) {
     derivationSucceeded = true;
   } catch {
     // State file corrupted or unreadable — skip reminder, keep core principles
-  } finally {
-    // A reminder failure after the boundary is observed must not keep the
-    // session in its quiet period. Keep the prompt hook best-effort if the
-    // final state write itself fails.
-    if (!derivationSucceeded && stateDirty && parsedState !== undefined) {
-      try {
-        writeFileSync(
-          getStateFilePath(projectDirectory, input.session_id),
-          JSON.stringify(parsedState, null, 2),
-        );
-      } catch {
-        // State write failed — preserve core prompt guidance
-      }
-    }
   }
 }
 
@@ -195,21 +180,10 @@ const reminderKey = createHash('sha256').update(steadyLines.join('\n')).digest('
 const suppressSteadyReminders =
   hasSessionId && derivationSucceeded && parsedState?.lastPromptReminderKey === reminderKey;
 
-if (hasSessionId && derivationSucceeded && parsedState !== undefined) {
-  if (parsedState.lastPromptReminderKey !== reminderKey) {
-    parsedState.lastPromptReminderKey = reminderKey;
-    stateDirty = true;
-  }
-  if (stateDirty) {
-    try {
-      writeFileSync(
-        getStateFilePath(projectDirectory, input.session_id),
-        JSON.stringify(parsedState, null, 2),
-      );
-    } catch {
-      // State write failed — preserve core prompt guidance
-    }
-  }
+if (hasSessionId && derivationSucceeded && parsedState && !suppressSteadyReminders) {
+  updateSessionState(projectDirectory, input.session_id, state => {
+    state.lastPromptReminderKey = reminderKey;
+  });
 }
 
 const outputLines = suppressSteadyReminders

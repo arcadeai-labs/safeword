@@ -10,11 +10,12 @@
  * the counter proves exactly how many times the done gate ran its tests.
  */
 import { execSync, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
+import { featurePausePath } from '../../templates/hooks/lib/quality-state.js';
 import {
   createTemporaryDirectory,
   createTypeScriptPackageJson,
@@ -25,6 +26,7 @@ import {
 } from '../helpers.js';
 import { prepareLegacyProject } from '../helpers/legacy-project.js';
 import { runDoneGate } from './done-gate-harness.js';
+import { checkPendingVerification } from './pending-verification.js';
 
 const fixture: { projectDirectory: string; setupCommit: string } = {
   projectDirectory: '',
@@ -139,7 +141,7 @@ function runPostToolUse(
   toolName: 'Edit' | 'MultiEdit' | 'Write' | 'Bash',
   toolInput: Record<string, unknown>,
   environment?: NodeJS.ProcessEnv,
-): void {
+): string {
   const result = spawnSync('bun', ['.safeword/hooks/post-tool-quality.ts'], {
     input: JSON.stringify({
       session_id: sessionId,
@@ -152,7 +154,27 @@ function runPostToolUse(
     encoding: 'utf8',
   });
   expect(result.status, result.stderr).toBe(0);
+  return result.stdout;
 }
+
+checkPendingVerification('claude', () => fixture.projectDirectory, {
+  prepare: (directory, id) => commitTaskTicket(directory, id, 'in_progress'),
+  close(directory, session, file, phaseOnly) {
+    const before = readFileSync(file, 'utf8');
+    const after = phaseOnly
+      ? before.replace('phase: implement', 'phase: done')
+      : before.replace('status: in_progress', 'status: done');
+    writeFileSync(file, after);
+    return runPostToolUse(directory, session, 'Edit', {
+      file_path: file,
+      old_string: before,
+      new_string: after,
+    });
+  },
+  stop: (directory, session) =>
+    runDoneGate(directory, session, undefined, { stopHookActive: true }),
+  setTestExitCode,
+});
 
 /** Apply MultiEdit replacements in order to ticket.md, then report them. */
 function multiEditTicketThroughPostToolUse(
@@ -259,6 +281,53 @@ describe('closing a ticket by edit owes the Stop done gate (#5546)', () => {
     expect(result.reason).toContain('Tests failed');
     expect(recentFailurePatterns(directory, 'session-block')).toContain('done-gate-tests-failed');
     expect(testRunCount(directory)).toBe(baseline + 1);
+  });
+
+  it('clears a paused binding when the ticket moves to backlog', () => {
+    const directory = fixture.projectDirectory;
+    const session = 'paused-backlog';
+    const file = commitTaskTicket(directory, '6543', 'in_progress');
+    const state = nodePath.join(directory, '.project', `quality-state-${session}.json`);
+    writeFileSync(state, JSON.stringify({ activeTicket: '6543', doneGateOwedTickets: ['2233'] }));
+    writeFileSync(featurePausePath(state), JSON.stringify('6543'));
+    editTicketThroughPostToolUse(
+      directory,
+      session,
+      file,
+      ticketMarkdown('6543', 'backlog', 'intake'),
+    );
+    const saved = JSON.parse(readFileSync(state, 'utf8'));
+    expect(saved.activeTicket).toBeNull();
+    expect(saved.doneGateOwedTickets).toEqual(['2233']);
+  });
+
+  it('keeps a closed feature pending when its implementation plan cannot be read', () => {
+    const directory = fixture.projectDirectory;
+    const session = 'unreadable-plan';
+    const file = closeCommittedTicket('8691', session);
+    writeFileSync(file, readFileSync(file, 'utf8').replace('type: task', 'type: feature'));
+    const folder = nodePath.dirname(file);
+    writeFileSync(nodePath.join(folder, 'spec.md'), '# Feature');
+    writeFileSync(nodePath.join(folder, 'test-definitions.md'), '- [x] Save the draft\n');
+    mkdirSync(nodePath.join(folder, 'impl-plan.md'));
+    const result = runDoneGate(directory, session);
+    expect(result.decision).toBe('block');
+    expect(result.reason).toContain('impl-plan.md');
+    const state = nodePath.join(directory, '.project', `quality-state-${session}.json`);
+    expect(JSON.parse(readFileSync(state, 'utf8')).doneGateOwedTickets).toEqual(['8691']);
+  });
+
+  it('binds the same quoted ticket ID when editing its report', () => {
+    const directory = fixture.projectDirectory;
+    const file = commitTaskTicket(directory, '8472', 'in_progress');
+    writeFileSync(file, readFileSync(file, 'utf8').replace('id: 8472', 'id: "8472"'));
+    const report = nodePath.join(nodePath.dirname(file), 'verify.md');
+    runPostToolUse(directory, 'report-edit', 'Write', {
+      file_path: report,
+      content: readFileSync(report, 'utf8'),
+    });
+    const state = nodePath.join(directory, '.project', 'quality-state-report-edit.json');
+    expect(JSON.parse(readFileSync(state, 'utf8')).activeTicket).toBe('8472');
   });
 
   it('keeps the gate owed through failed Stops until every check passes', () => {

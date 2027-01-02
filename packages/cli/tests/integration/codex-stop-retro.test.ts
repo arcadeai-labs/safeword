@@ -212,7 +212,12 @@ function evaluateFixtureEvidence(
   }
 }
 
-function bindCodexTicket(directory: string, sessionId: string, ticketId: string): void {
+function bindCodexTicket(
+  directory: string,
+  sessionId: string,
+  ticketId: string,
+  pending?: string[],
+): void {
   mkdirSync(nodePath.join(directory, '.project'), { recursive: true });
   writeFileSync(
     nodePath.join(directory, '.project', `quality-state-codex-${sessionId}.json`),
@@ -220,6 +225,7 @@ function bindCodexTicket(directory: string, sessionId: string, ticketId: string)
       locSinceCommit: 0,
       lastCommitHash: '',
       activeTicket: ticketId,
+      doneGateOwedTickets: pending,
       recentFailures: [],
       incrementedPatterns: [],
     }),
@@ -797,6 +803,17 @@ describe('codex/stop.ts retro adapter (CDX602)', () => {
       expect(output.reason).toContain('Architecture narrative');
       expect(output.reason).not.toContain(CODEX_FILER_SKILL_NAME);
       expect(readFileSync(nodePath.join(ticket, 'ticket.md'), 'utf8')).toMatch(/^status: done$/m);
+    });
+
+    it('retains the architecture reminder after a pending phase-only finish', () => {
+      writeConfig(dir, { surface: false, file: false });
+      const sessionId = freshSession('pending-architecture');
+      const ticket = writeTicket(dir, 'ARCEND');
+      bindCodexTicket(dir, sessionId, 'ARCEND', ['ARCEND']);
+      enableArchitectureAdvisory(dir);
+      const result = runHook(dir, { session_id: sessionId, cwd: dir });
+      expect(readFileSync(nodePath.join(ticket, 'ticket.md'), 'utf8')).toMatch(/^status: done$/m);
+      expect(JSON.parse(result.stdout).reason).toContain('Architecture narrative');
     });
 
     it('codex-done-gate.SWM1.R1.retains_unbound_architecture_advice_without_transition', () => {

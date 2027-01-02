@@ -10,6 +10,7 @@ import {
   pausedFeatures,
   safeSessionOperand,
   sessionStatePathForKey,
+  withLockedQualityState,
 } from '../../templates/hooks/lib/quality-state.js';
 import type { CommandInvocation } from '../cli-protocol/handler.js';
 import { type CliResult, createResult, invalidOperand } from '../cli-protocol/result.js';
@@ -45,8 +46,10 @@ function pause(stateFile: string, ticket: string): FileChange[] {
 
 /** Make the paused feature current again, whatever ticket replaced it during the detour. */
 function resume(stateFile: string, stateFiles: readonly string[], ticket: string): FileChange[] {
-  const state = { ...readState(stateFiles), activeTicket: ticket };
-  writeDurableFile(stateFile, JSON.stringify(state, undefined, 2), { mode: 0o600 });
+  withLockedQualityState(stateFiles, state => {
+    state.activeTicket = ticket;
+    writeDurableFile(stateFile, JSON.stringify(state, undefined, 2), { mode: 0o600 });
+  });
   const notes = forgetPausedFeature(stateFiles, ticket);
   return [
     { target: stateFile, operation: 'write' },
@@ -87,7 +90,15 @@ export function switchFeatureSession(
     );
   }
   const project = resolveProjectDirectory({ launchDirectory: invocation.cwd, cwd: invocation.cwd });
-  const changes = applySwitch(action, project, ticket, session);
+  let changes: FileChange[] | undefined;
+  try {
+    changes = applySwitch(action, project, ticket, session);
+  } catch (error) {
+    return invalidOperand(
+      command,
+      `Cannot ${action} ${ticket} (${String(error)}). Repair ${sessionStatePathForKey(project, session)} and retry.`,
+    );
+  }
   if (!changes) {
     return invalidOperand(
       command,
