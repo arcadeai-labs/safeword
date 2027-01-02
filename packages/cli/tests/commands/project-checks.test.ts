@@ -584,6 +584,21 @@ describe('project evidence commands', () => {
     expect(result.stdout).not.toContain('Typechecked tsconfig.test.json');
   });
 
+  it('checks consumers after deleting a source next to shared compiler options', () => {
+    const { commit } = evidenceFixture();
+    const { writeJson } = setupTypeScript();
+    writeJson('tsconfig.base.json', { compilerOptions: { types: [] } });
+    writeJson('app/tsconfig.json', { extends: '../tsconfig.base.json' });
+    writeTestFile(cwd, 'app/index.ts', 'export { value } from "../shared/util";');
+    writeTestFile(cwd, 'shared/util.ts', 'export const value = 1;');
+    commit();
+    startTicketBranch(cwd);
+    rmSync(nodePath.join(cwd, 'shared/util.ts'));
+    const result = invoke('verify');
+    expect(result.status).toBeGreaterThan(0);
+    expect(result.stdout).toMatch(/app\/index\.ts.*TS2307/u);
+  });
+
   it('checks implicit inputs outside the inheriting project after a config edit', () => {
     const { commit } = evidenceFixture();
     const { writeJson } = setupTypeScript();
