@@ -356,10 +356,11 @@ describe('review scope in the installed draft trial', () => {
           "console.log(JSON.stringify({ data: { status: 'pending', review_id: crypto.randomUUID() } }));",
         ].join('\n'),
       );
+      const env = { PATH: process.env.PATH, CODEX_HOME: cwd, CLAUDE_CONFIG_DIR: cwd };
       pendingReview({
         host,
         cwd,
-        env: { PATH: process.env.PATH, CODEX_HOME: cwd, CLAUDE_CONFIG_DIR: cwd },
+        env,
         runtime: path.join(cwd, 'dispatch.ts'),
         reviews: cwd,
         ticketId: 'FVBT6W',

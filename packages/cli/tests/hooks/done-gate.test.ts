@@ -99,6 +99,7 @@ describe('checkVerifyArtifact', () => {
   it.each([
     '- **PR Scope:** ❌ Unrelated changes',
     '- **PR Scope:** Failed',
+    '- **PR Scope:** **Failed**',
     '**PR Scope:** ✅ Matches\n- **PR Scope:** ❌ Unrelated changes',
     '* **PR Scope:** ✅ Matches\n**PR Scope:** ❌ Unrelated changes',
     '- **PR Scope:**\n- **Lint:** ✅ Clean',

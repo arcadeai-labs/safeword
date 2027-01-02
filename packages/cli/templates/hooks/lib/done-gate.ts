@@ -30,12 +30,13 @@ const PR_SCOPE_LINE_PATTERN = /^(?:[-*][ \t]+)?\*\*PR Scope:\*\*(?<status>.*)$/i
 const VERIFY_FIELD =
   /^(Deps|Test Suite|Gherkin|Build|Lint|Typecheck|Scenarios|Delivery Checklist):\s*(.*)$/iu;
 const FAILURE = /^(?:❌|failed\b|contributor_work_incomplete\b)/iu;
+const INLINE_MARKUP = /\*\*|`/gu;
 
 function failedCheck(line: string, inChecklist: boolean): string | undefined {
   const entry = line
     .trim()
     .replace(/^[-*]\s+/u, '')
-    .replaceAll(/\*\*|`/gu, '');
+    .replaceAll(INLINE_MARKUP, '');
   const field = VERIFY_FIELD.exec(entry);
   if (field && FAILURE.test(field[2] ?? '')) return field[1];
   if (!inChecklist || entry.startsWith('>')) return;
@@ -92,8 +93,9 @@ export function checkVerifyArtifact(content: string): VerifyArtifactStatus {
 
   // Keep each result on its own line. A passing result cannot hide a later failure.
   const statuses = reportLines
-    .map(line => PR_SCOPE_LINE_PATTERN.exec(line.trimEnd())?.groups?.status?.trim())
-    .filter(status => status !== undefined);
+    .map(line => PR_SCOPE_LINE_PATTERN.exec(line.trimEnd())?.groups?.status)
+    .filter(status => status !== undefined)
+    .map(status => status.replaceAll(INLINE_MARKUP, '').trim());
   if (!statuses.length || statuses.includes('')) {
     return {
       ok: false,
