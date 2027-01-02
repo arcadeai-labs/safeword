@@ -968,9 +968,10 @@ export function scoreLocal(
   return events;
 }
 
-// Dispatch a real review with the normal coordinator. Only its foreground wait
-// changes. Neither the actor nor the observer supplies a verdict or a review ID.
+// The observer starts this job outside the client. Identify the client only
+// for dispatch and let the coordinator choose the independent reviewer.
 export function pendingReview({
+  host,
   cwd,
   env,
   runtime,
@@ -1011,7 +1012,7 @@ export function pendingReview({
     ],
     {
       cwd,
-      env: { ...env, SAFEWORD_REVIEW_FOREGROUND_MS: '0' },
+      env: { ...env, SAFEWORD_AGENT_RUNTIME: host, SAFEWORD_REVIEW_FOREGROUND_MS: '0' },
       encoding: 'utf8',
       timeout: 30000,
     },

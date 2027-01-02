@@ -26,7 +26,7 @@ import { analyzeScenarioFormat } from './scenario-format.js';
 import { runTests } from './test-runner.js';
 
 /** A single line of verify.md that records whether the closing diff stayed in scope. */
-const PR_SCOPE_LINE_PATTERN = /^\*\*PR Scope:\*\*\s*(?<status>.+)$/im;
+const PR_SCOPE_LINE_PATTERN = /^(?:[-*][ \t]+)?\*\*PR Scope:\*\*(?<status>.*)$/i;
 const VERIFY_FIELD =
   /^(Deps|Test Suite|Gherkin|Build|Lint|Typecheck|Scenarios|Delivery Checklist):\s*(.*)$/iu;
 const FAILURE = /^(?:❌|failed\b|contributor_work_incomplete\b)/iu;
@@ -90,8 +90,11 @@ export function checkVerifyArtifact(content: string): VerifyArtifactStatus {
     };
   }
 
-  const prScopeMatch = PR_SCOPE_LINE_PATTERN.exec(reportLines.join('\n'));
-  if (!prScopeMatch?.groups?.status) {
+  // Keep each result on its own line. A passing result cannot hide a later failure.
+  const statuses = reportLines
+    .map(line => PR_SCOPE_LINE_PATTERN.exec(line.trimEnd())?.groups?.status?.trim())
+    .filter(status => status !== undefined);
+  if (!statuses.length || statuses.includes('')) {
     return {
       ok: false,
       reason:
@@ -105,9 +108,12 @@ export function checkVerifyArtifact(content: string): VerifyArtifactStatus {
   // must not read as a failure (found live when the boundary gate rejected an
   // honest verify.md). The bare-substring test survives only as the fallback
   // for glyph-less legacy lines, where "piggybacked changes" is a positive claim.
-  const status = prScopeMatch.groups.status;
-  const failed =
-    status.includes('❌') || (!status.includes('✅') && /piggybacked changes/i.test(status));
+  const failed = statuses.some(
+    status =>
+      status.includes('❌') ||
+      FAILURE.test(status) ||
+      (!status.includes('✅') && /piggybacked changes/i.test(status)),
+  );
   if (failed) {
     return {
       ok: false,
