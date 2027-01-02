@@ -306,6 +306,12 @@ describe('project evidence commands', () => {
     expect(result.status, result.stdout).toBe(0);
     expect(done().ok).toBe(true);
     expect(ready()).toBe(true);
+    writeTestFile(cwd, 'value.ts', 'export { value } from "./dep";');
+    writeTestFile(cwd, 'dep.ts', 'export const value = 1;');
+    commit();
+    writeTestFile(cwd, 'dep.ts', 'export const value = 2;');
+    const imported = invoke('verify');
+    expect(imported.status, imported.stdout).toBe(0);
     writeTestFile(cwd, 'other.ts', 'export const count: number = "bad";');
     expect(invoke('verify').status).toBeGreaterThan(0);
     for (const flag of ['--noCheck', '--listFilesOnly']) {
@@ -539,29 +545,32 @@ describe('project evidence commands', () => {
     expect(done().ok).toBe(false);
   });
 
-  it('still checks a named project whose options are inherited by its tests', () => {
-    const { commit, git } = evidenceFixture();
-    const { writeJson } = setupTypeScript();
-    writeJson('tsconfig.app.json', {
-      compilerOptions: { strict: true, types: [] },
-      include: ['src'],
-    });
-    writeJson('tsconfig.test.json', { extends: './tsconfig.app.json', include: ['tests'] });
-    writeTestFile(cwd, 'src/api.ts', 'export const value = "ok";');
-    writeTestFile(
-      cwd,
-      'src/caller.ts',
-      'import {value} from "./api"; export const n = value.length;',
-    );
-    writeTestFile(cwd, 'tests/api.ts', 'export {value} from "../src/api";');
-    commit();
-    git('branch', '-M', 'main');
-    git('checkout', '-qb', 'change-api');
-    writeTestFile(cwd, 'src/api.ts', 'export const value = null;');
-    const result = invoke('verify');
-    expect(result.status).toBeGreaterThan(0);
-    expect(result.stdout).toMatch(/src\/caller\.ts.*error TS/u);
-  });
+  it.each([{ include: ['src'] }, { exclude: ['dist'] }, {}])(
+    'still checks a named project inherited by its tests with options %j',
+    inputs => {
+      const { commit, git } = evidenceFixture();
+      const { writeJson } = setupTypeScript();
+      writeJson('tsconfig.app.json', {
+        compilerOptions: { strict: true, types: [] },
+        ...inputs,
+      });
+      writeJson('tsconfig.test.json', { extends: './tsconfig.app.json', include: ['tests'] });
+      writeTestFile(cwd, 'src/api.ts', 'export const value = "ok";');
+      writeTestFile(
+        cwd,
+        'src/caller.ts',
+        'import {value} from "./api"; export const n = value.length;',
+      );
+      writeTestFile(cwd, 'tests/api.ts', 'export {value} from "../src/api";');
+      commit();
+      git('branch', '-M', 'main');
+      git('checkout', '-qb', 'change-api');
+      writeTestFile(cwd, 'src/api.ts', 'export const value = null;');
+      const result = invoke('verify');
+      expect(result.status).toBeGreaterThan(0);
+      expect(result.stdout).toMatch(/src\/caller\.ts.*error TS/u);
+    },
+  );
 
   it.each([
     { scenario: 'no typecheck script', config: 'tsconfig.json' },

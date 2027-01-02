@@ -10,6 +10,8 @@ import { toRepoRelativePath } from '../utils/repo-path.js';
 // Paths are arguments or stdin data, never interpolated as code.
 // Canonicalize existing parents so symlinked workspace imports find virtual
 // output directories. Keep this fixed snippet on one line for shell consumers.
+// Let TypeScript expand default includes for inherited configs. An options-only
+// base may report TS18003 (no inputs), but its consumers must still compile.
 const CHECK_IN_MEMORY = String.raw`
 const bin = require('node:fs').realpathSync(process.argv[1]);
 const ts = require('node:module').createRequire(bin)('typescript');
@@ -81,6 +83,13 @@ if (request.args) {
   }
 } else {
   const solution = ts.readConfigFile(root, ts.sys.readFile).config?.references?.length;
+  if (request.inherited && !solution) {
+    const config = ts.getParsedCommandLineOfConfigFile(root, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic() {} });
+    if (config && !config.fileNames.length && config.errors.every(error => error.code === 18003)) {
+      console.log(JSON.stringify({ sources: [], covered: [], optionsOnly: true }));
+      process.exit(0);
+    }
+  }
   const options = solution ? { force: true } : { force: true, noEmit: true };
   const status = ts.createSolutionBuilder(host, [root], options).build();
   if (status) process.exitCode = status;
@@ -102,7 +111,7 @@ export function checkTypeScriptProject(
   config: string,
   inputs: string[],
   deadline: number,
-  args?: string[],
+  options: { args?: string[]; inherited: boolean },
 ): { failure: string } | { checked: string; sources: SourceProof[]; covered: string[] } {
   const label = toRepoRelativePath(cwd, config);
   const compiler = findTscBin(cwd, config);
@@ -119,7 +128,7 @@ export function checkTypeScriptProject(
     {
       cwd,
       encoding: 'utf8',
-      input: JSON.stringify({ inputs, args }),
+      input: JSON.stringify({ inputs, ...options }),
       timeout: remaining,
       maxBuffer: 16 * 1024 * 1024,
     },
@@ -129,8 +138,12 @@ export function checkTypeScriptProject(
     return { failure: `Typecheck failed for ${label}. ${detail}` };
   }
   // The compiler may print tracing before the final line of evidence.
-  const { sources, covered }: { sources: SourceProof[]; covered: string[] } = JSON.parse(
+  const {
+    sources,
+    covered,
+    optionsOnly,
+  }: { sources: SourceProof[]; covered: string[]; optionsOnly?: boolean } = JSON.parse(
     result.stdout.trimEnd().split('\n').at(-1) ?? '',
   );
-  return { checked: `Typechecked ${label}`, sources, covered };
+  return { checked: optionsOnly ? '' : `Typechecked ${label}`, sources, covered };
 }

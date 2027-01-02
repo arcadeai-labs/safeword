@@ -36,10 +36,7 @@ function configLinks(config: string) {
     .flat()
     .filter((base): base is string => typeof base === 'string' && base.startsWith('.'))
     .map(base => nodePath.resolve(directory, base.endsWith('.json') ? base : `${base}.json`));
-  const ownsInputs = [parsed.files, parsed.include].some(
-    value => Array.isArray(value) && value.length > 0,
-  );
-  return { references, bases, ownsInputs };
+  return { references, bases };
 }
 
 export function localTypecheck(
@@ -78,46 +75,34 @@ export function localTypecheck(
 function solution(root: string, cwd: string) {
   const projects = new Set<string>();
   const bases = new Set<string>();
-  let ownsInputs = false;
   function visit(config: string, asBase: boolean): void {
     const seen = asBase ? bases : projects;
     if (seen.has(config) || !config.startsWith(cwd + nodePath.sep)) return;
     seen.add(config);
     if (!existsSync(config)) return;
     const links = configLinks(config);
-    if (config === root) ownsInputs = links.ownsInputs;
     for (const base of links.bases) visit(base, true);
     if (!asBase) {
       for (const reference of links.references) visit(reference, false);
     }
   }
   visit(root, false);
-  return { root, projects, bases, ownsInputs };
+  return { root, projects, bases };
 }
 
 // A workspace may have independent solutions without a root tsconfig. Keep
 // outer callers so the compiler builds each linked chain together in memory.
-function workspaceSolutions(cwd: string, selected: Set<string>) {
-  const solutions = workspaceConfigs(cwd).map(root => solution(root, cwd));
-  const inherited = new Set(solutions.flatMap(item => [...item.bases]));
-  // An options file used only via extends is not a standalone build target.
-  const projects = solutions.filter(
-    item =>
-      nodePath.basename(item.root) === 'tsconfig.json' ||
-      selected.has(item.root) ||
-      item.ownsInputs ||
-      item.projects.size > 1 ||
-      !inherited.has(item.root),
-  );
+function workspaceSolutions(cwd: string) {
+  const projects = workspaceConfigs(cwd).map(root => solution(root, cwd));
   const roots = projects.filter(item =>
     projects.every(other => !other.projects.has(item.root) || item.projects.has(other.root)),
   );
-  return { roots, projects };
+  const inherited = new Set(roots.flatMap(item => [...item.bases]));
+  return { roots, projects, inherited };
 }
 
 function directChecks(scripts: Map<string, string>) {
   const direct = new Map<string, string[]>();
-  const explicit = new Map<string, string>();
   const selected = new Set<string>();
   // Only literal tsc invocations are safe to interpret. The project compiler
   // still parses the options and confirms coverage in the resulting program.
@@ -127,17 +112,14 @@ function directChecks(scripts: Map<string, string>) {
     const flag = args.findIndex(argument => argument === '-p' || argument === '--project');
     const target = flag === -1 ? undefined : args[flag + 1];
     if (target && isTypeScriptConfig(target)) selected.add(nodePath.resolve(directory, target));
-    const manifest = nodePath.join(directory, 'package.json');
-    direct.set(manifest, args);
-    for (const argument of args) {
-      if (isTypeScriptFile(argument)) explicit.set(nodePath.resolve(directory, argument), manifest);
-    }
+    if (args.some(argument => isTypeScriptFile(argument)))
+      direct.set(nodePath.join(directory, 'package.json'), args);
   }
-  return { direct, explicit, selected };
+  return { direct, selected };
 }
 
-function projectSelector(cwd: string, { explicit, selected }: ReturnType<typeof directChecks>) {
-  const { roots: solutions, projects } = workspaceSolutions(cwd, selected);
+function projectSelector(cwd: string, { direct, selected }: ReturnType<typeof directChecks>) {
+  const { roots: solutions, projects, inherited } = workspaceSolutions(cwd);
   const byDirectory = new Map<string, string[]>();
   for (const { root } of projects) {
     const directory = nodePath.dirname(root);
@@ -146,7 +128,6 @@ function projectSelector(cwd: string, { explicit, selected }: ReturnType<typeof 
     byDirectory.set(directory, configs);
   }
   function ownersOf(file: string): string[] {
-    const manifest = explicit.get(file);
     for (let dir = nodePath.dirname(file); ; dir = nodePath.dirname(dir)) {
       const configs = byDirectory.get(dir);
       if (configs) {
@@ -154,10 +135,14 @@ function projectSelector(cwd: string, { explicit, selected }: ReturnType<typeof 
         const preferred = configs.filter(config => config === standard || selected.has(config));
         return preferred.length > 0 ? preferred : configs;
       }
-      if (dir === cwd || dir === nodePath.dirname(dir)) return manifest ? [manifest] : [];
+      // Direct commands can reach an edited file through an import.
+      // Only the compiler's actual program can establish coverage.
+      const manifest = nodePath.join(dir, 'package.json');
+      if (direct.has(manifest)) return [manifest];
+      if (dir === cwd || dir === nodePath.dirname(dir)) return [];
     }
   }
-  return (file: string, exists: boolean): string[] => {
+  function select(file: string, exists: boolean): string[] {
     const configChange = isTypeScriptConfig(file) || solutions.some(item => item.bases.has(file));
     const owners = configChange ? [file] : ownersOf(file);
     const callers = solutions.filter(item =>
@@ -168,14 +153,15 @@ function projectSelector(cwd: string, { explicit, selected }: ReturnType<typeof 
     if (available.length > 0) return available;
     // A deleted package has no owner. Check surviving projects for broken imports.
     return exists ? [] : solutions.map(item => item.root);
-  };
+  }
+  return { select, inherited };
 }
 
 // A successful package script can have checked a different workspace. Use
 // the local compiler's program to establish which changed inputs it saw.
 export function affectedTypechecks(cwd: string, files: string[], scripts: Map<string, string>) {
   const checks = directChecks(scripts);
-  const select = projectSelector(cwd, checks);
+  const { select, inherited } = projectSelector(cwd, checks);
   const projects = new Map<string, string[]>();
   const uncovered: string[] = [];
   for (const file of files) {
@@ -190,12 +176,12 @@ export function affectedTypechecks(cwd: string, files: string[], scripts: Map<st
       projects.set(config, inputs);
     }
   }
-  return { projects, uncovered, direct: checks.direct };
+  return { projects, uncovered, direct: checks.direct, inherited };
 }
 
 export function checkAffectedProjects(
   cwd: string,
-  { projects, uncovered, direct }: ReturnType<typeof affectedTypechecks>,
+  { projects, uncovered, direct, inherited }: ReturnType<typeof affectedTypechecks>,
 ): { checked: string[]; failures: string[]; sources: SourceProof[] } {
   const failures: string[] = [];
   if (uncovered.length > 0)
@@ -209,14 +195,17 @@ export function checkAffectedProjects(
   // but require each changed file only once, from one of its own candidates.
   const pending = new Set(projects.values().toArray().flat());
   for (const [config, inputs] of projects) {
-    const result = checkTypeScriptProject(cwd, config, inputs, deadline, direct.get(config));
+    const result = checkTypeScriptProject(cwd, config, inputs, deadline, {
+      args: direct.get(config),
+      inherited: inherited.has(config),
+    });
     if ('failure' in result) {
       failures.push(result.failure);
       continue;
     }
     for (const file of result.covered) pending.delete(file);
     sources.push(...result.sources);
-    checked.push(result.checked);
+    if (result.checked) checked.push(result.checked);
   }
   if (failures.length === 0 && pending.size > 0) {
     const [file] = pending;
