@@ -47,3 +47,5 @@ last_modified: 2027-01-02T06:15:21.993Z
 - 2027-01-02 Review for brittleness: verify hung when `test` watches files, never said when a pass was not saved, and hid the gate's pinned-tools warning. All three reproduced, then fixed test-first.
 - 2027-01-02 Independent review (Codex): an interruption before the first check kept the earlier pass. Reproduced and fixed by withdrawing it first. The reuse tests now load the shipped template. Verify also plans Rust tests with the pinned tools, as the gate does.
 - 2027-01-02 Removed the extra gate test run from verify, with its five-minute limit. It made verify slower, and a timed-out watcher kept running in the background (reproduced).
+- 2027-01-02 Closing review (Codex): verify stayed silent when Safeword could not fingerprint the code, as outside git or with submodules. Fixed; it now says closing will run the tests.
+- 2027-01-02 Closed Part 1. The user asked for the merge once CI passes on the closing commit. Part 2 stays open in issue #164.

@@ -101,8 +101,8 @@ until the code changes. Only the command writes that record: a pass written in
 `verify.md` does not count.
 
 A `TEST_PASS_NOT_SAVED` finding means the checks passed but closing will run its
-tests again. If a check generated files, commit or ignore them, then rerun. If
-closing uses a different test command, nothing needs fixing. A
+tests again. If a check generated files, commit or ignore them, then rerun. For
+any other reason it gives, nothing needs fixing. A
 `PINNED_TOOLS_NOT_APPLIED` finding means the tests used other tool versions than
 the project pins: fix the reported cause before trusting a version-related failure.
 

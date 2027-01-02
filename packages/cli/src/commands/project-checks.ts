@@ -69,7 +69,7 @@ function verify(cwd: string, findings: Finding[]): Check[] {
   if (note !== undefined)
     findings.push({ code: 'PINNED_TOOLS_NOT_APPLIED', severity: 'warning', message: note });
   const gateCommands = planGateCommands(cwd, environment);
-  const fingerprint = gateCommands.length === 0 ? undefined : passFingerprint(cwd, gateCommands);
+  const fingerprint = passFingerprint(cwd, gateCommands);
 
   const testsRun = new Set<string>();
   const checks = (['verify', 'bdd', 'build', 'typecheck', 'deps'] as const).map((name): Check => {
@@ -92,11 +92,16 @@ function verify(cwd: string, findings: Finding[]): Check[] {
   });
 
   // Any failed check leaves no record, so the Done gate runs the tests itself.
-  if (fingerprint === undefined || checks.some(check => check.exitCode !== 0)) return checks;
+  if (gateCommands.length === 0 || checks.some(check => check.exitCode !== 0)) return checks;
   const notRun = gateCommands.filter(command => !testsRun.has(identity(command)));
   if (notRun.length > 0) {
     const commands = notRun.map(({ command }) => `\`${command}\``).join(', ');
     reportUnsavedPass(findings, `Closing uses ${commands}, which verify does not run.`);
+  } else if (fingerprint === undefined) {
+    reportUnsavedPass(
+      findings,
+      'Safeword cannot tell whether the code changes here, as outside git or with submodules.',
+    );
   } else if (!recordPassIfUnchanged(cwd, gateCommands, fingerprint)) {
     reportUnsavedPass(
       findings,

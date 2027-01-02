@@ -74,7 +74,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/testing/SKILL.md':
         '08452a7e52b7782831eea84c8af86be44fd0658b09f1e1dbd6f925f58047b205',
       '.claude/skills/verify/SKILL.md':
-        'ffcb5a10422d22357e2791020f8f543e0660b78911503a9a503d7db0283d0c03',
+        'fe8e202b37587b9585dcc1f5bef3c4c81a64f0a046b32aee87547933a759a990',
     },
     hook_files: {
       '.safeword/hooks/post-tool-lint.ts':

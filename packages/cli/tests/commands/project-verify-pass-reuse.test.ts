@@ -153,6 +153,18 @@ describe('the Done gate reuses a project verify pass', () => {
     });
   });
 
+  it('says so when Safeword cannot tell whether the code changed, as outside git', () => {
+    useScripts('test');
+    rmSync(nodePath.join(project, '.git'), { recursive: true });
+    const result = runProjectChecks(project, 'verify');
+
+    expect(result).toMatchObject({
+      state: 'healthy',
+      findings: [{ code: 'TEST_PASS_NOT_SAVED', severity: 'info' }],
+    });
+    expect(result.findings[0]?.message).toContain('outside git');
+  });
+
   it("reports when the project's pinned tools could not be applied", () => {
     useScripts('test');
     const mise = nodePath.join(outside, 'mise');
