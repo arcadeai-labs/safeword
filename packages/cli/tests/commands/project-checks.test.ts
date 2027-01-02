@@ -432,6 +432,25 @@ describe('project evidence commands', () => {
     expect(invoke('verify').stdout).toContain('TS2322');
   });
 
+  it('respects package overrides when shared options sit above the package', () => {
+    const { commit, git } = evidenceFixture();
+    const { writeJson } = setupTypeScript();
+    writeJson('tsconfig.base.json', { compilerOptions: { strict: true } });
+    writeJson('legacy/tsconfig.json', {
+      extends: '../tsconfig.base.json',
+      compilerOptions: { strict: false },
+    });
+    writeTestFile(cwd, 'legacy/value.ts', 'export const n: string = null;');
+    commit();
+    git('branch', '-M', 'main');
+    git('checkout', '-qb', 'change-options');
+    writeJson('tsconfig.base.json', { compilerOptions: { strict: true, skipLibCheck: true } });
+    const result = invoke('verify');
+    expect(result.status, result.stdout).toBe(0);
+    expect(result.stdout).toContain('Typechecked legacy/tsconfig.json');
+    expect(result.stdout).not.toContain('Typechecked tsconfig.base.json');
+  });
+
   it('checks the project that extends a changed shared compiler config', () => {
     const { commit } = evidenceFixture();
     const { writeJson } = setupTypeScript();

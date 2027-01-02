@@ -83,9 +83,12 @@ if (request.args) {
   }
 } else {
   const solution = ts.readConfigFile(root, ts.sys.readFile).config?.references?.length;
-  if (request.inherited && !solution) {
+  if (request.consumers && !solution && path.basename(root) !== 'tsconfig.json') {
     const config = ts.getParsedCommandLineOfConfigFile(root, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic() {} });
-    if (config && !config.fileNames.length && config.errors.every(error => error.code === 18003)) {
+    const implicit = !config?.raw.files && !config?.raw.include;
+    const nested = request.consumers.filter(dir => dir.startsWith(path.dirname(root) + path.sep));
+    const delegated = file => implicit && nested.some(dir => file.startsWith(dir + path.sep));
+    if (config && config.fileNames.every(delegated) && config.errors.every(error => error.code === 18003)) {
       console.log(JSON.stringify({ sources: [], covered: [], optionsOnly: true }));
       process.exit(0);
     }
@@ -111,7 +114,7 @@ export function checkTypeScriptProject(
   config: string,
   inputs: string[],
   deadline: number,
-  options: { args?: string[]; inherited: boolean },
+  options: { args?: string[]; consumers?: string[] },
 ): { failure: string } | { checked: string; sources: SourceProof[]; covered: string[] } {
   const label = toRepoRelativePath(cwd, config);
   const compiler = findTscBin(cwd, config);

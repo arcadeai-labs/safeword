@@ -97,7 +97,14 @@ function workspaceSolutions(cwd: string) {
   const roots = projects.filter(item =>
     projects.every(other => !other.projects.has(item.root) || item.projects.has(other.root)),
   );
-  const inherited = new Set(roots.flatMap(item => [...item.bases]));
+  const inherited = new Map<string, string[]>();
+  for (const project of projects) {
+    for (const base of project.bases) {
+      const consumers = inherited.get(base) ?? [];
+      consumers.push(nodePath.dirname(project.root));
+      inherited.set(base, consumers);
+    }
+  }
   return { roots, projects, inherited };
 }
 
@@ -197,7 +204,7 @@ export function checkAffectedProjects(
   for (const [config, inputs] of projects) {
     const result = checkTypeScriptProject(cwd, config, inputs, deadline, {
       args: direct.get(config),
-      inherited: inherited.has(config),
+      consumers: inherited.get(config),
     });
     if ('failure' in result) {
       failures.push(result.failure);
