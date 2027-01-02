@@ -4,6 +4,12 @@ Resume a native Safeword host at `define-behavior` using an independently approv
 
 The [paired scorecard](scorecard.md) records the measured revisions, outcomes and costs.
 
+The [bounded model pilot](bounded/README.md) compares the released specialist with the same reviewer given a model-generated counterexample. Replay the paired decisions and missing-row checks offline.
+
+The [approval turn replay](approval-turn-scorecard.md) checks whether a short answer can approve an earlier question after the active ticket or phase changes.
+
+The [formal tools comparison](formal-tools/README.md) replays the same rule with fast-check, Z3, Quint and Alloy, including controls for undersized search bounds.
+
 The earlier scorecards link some raw receipts under `../jobs/scenario-gate/`. Those paths refer to the operator’s local trial output. A fresh checkout contains the scorecards and the evidence bundles under `controls/`. Each scorecard identifies the inputs and outcomes available for its trial.
 
 ## Replay the scenario author controls

@@ -1,0 +1,30 @@
+# Read-only test workspace
+
+Each scenario is a string of commands separated by semicolons. Use at most 12 commands per string and 6 independent scenarios. Each starts in a fresh empty git project with advisory reviews enabled. Every test must make an explicit assertion after an operation. Use the exact spelling below. Example syntax is `put A old; upgrade; expect A current`.
+
+## Files
+
+The fixture narrows the real schema to two workflow entries in order A then B, the principles template and the per-namespace ignore file. No other features apply.
+
+| Symbol | File |
+| --- | --- |
+| A | .github/workflows/safeword-pr-review.yml |
+| B | .github/workflows/safeword-pr-review-publisher.yml |
+| P | .project/principles.md |
+| L | .safeword-project/principles.md |
+| D | docs/principles.md |
+| R | principles.md in the repository root |
+| X | team/rules.md |
+| G | .gitignore in the repository root |
+| I | .project/.gitignore |
+
+Use `put FILE VALUE` to write a file or `expect FILE VALUE` to assert exact bytes. Any file may be `absent` or `custom` (unrelated handwritten text). For A and B, use `current` (stock), `old` (stock with a prior release pin), `edited` (old plus a user comment) or `changed` (current plus a user comment). For other files use `template` for the stock principles or namespace ignore content as appropriate.
+
+## Commands
+
+- `enable` and `disable` set prReview.enabled. Only enabled projects should have stock workflows. Team edits take precedence over updates and cleanup.
+- `legacy` creates the old namespace directory. `modern` creates the new one. `root` and `docs` configure paths.projectRoot to . and docs respectively. `redirect` sets paths.principles to team/rules.md. Config settings persist across operations.
+- `upgrade`, `reset` and `full` run reconciliation in upgrade, uninstall and uninstall-full modes.
+- `preview` runs an upgrade dry run. `stop` plans an upgrade and applies only the first file action. It requires at least two pending write or removal actions.
+- `created FILE`, `updated FILE`, `removed FILE` or `unchanged FILE` check membership in the latest operation's reported changes. Unchanged means absent from all three lists. A preview reports intended changes. For stop the report covers the applied prefix.
+- Tests use the real planner and executor. Source extracts are available in the workspace as reconcile.ts, schema.ts and configured-paths.ts. These read-only excerpts omit unrelated code. No application shell or test execution is available to the author.

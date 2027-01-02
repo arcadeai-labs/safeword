@@ -1,74 +1,89 @@
-/**
- * Integration test: the UserPromptSubmit cloud-filing nudge hook (BNGK9W / #568).
- *
- * When the async Stop hook spooled unfiled drafts (REST 401 in cloud), the NEXT
- * user prompt surfaces ONE factual line so the live agent files them via MCP. When
- * the spool holds no unfiled drafts, the boundary stays silent.
- */
-
 import { spawnSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { spoolDrafts } from '../../templates/hooks/lib/retro-draft-spool.js';
-import {
-  createTemporaryDirectory,
-  removeTemporaryDirectory,
-  retroDraft as draft,
-  TIMEOUT_QUICK,
-  writeSelfReportConfig,
-} from '../helpers';
+import { recordSessionProject } from '../../templates/hooks/lib/project-directory.js';
+import { TIMEOUT_QUICK } from '../helpers.js';
 
-const SAFEWORD_ROOT = nodePath.resolve(import.meta.dirname, '../../../..');
-const PROMPT_RETRO_NUDGE = nodePath.join(SAFEWORD_ROOT, '.safeword/hooks/prompt-retro-nudge.ts');
+const HOOK = nodePath.resolve(import.meta.dirname, '../../templates/hooks/prompt-retro-nudge.ts');
 
-function runNudgeHook(directory: string, sessionId: string) {
-  return spawnSync('bun', [PROMPT_RETRO_NUDGE], {
-    input: JSON.stringify({ session_id: sessionId, prompt: 'do the thing' }),
-    cwd: directory,
-    env: { ...process.env, CLAUDE_PROJECT_DIR: directory },
-    encoding: 'utf8',
-    timeout: TIMEOUT_QUICK,
-  });
-}
+describe('prompt-retro-nudge (UserPromptSubmit opt-in friction hint)', () => {
+  let directory: string;
+  let linkedWorktree: string | undefined;
 
-describe('prompt-retro-nudge hook (BNGK9W — surface unfiled drafts once per batch)', () => {
-  let projectDirectory: string;
   beforeEach(() => {
-    projectDirectory = createTemporaryDirectory();
-    mkdirSync(nodePath.join(projectDirectory, '.git'), { recursive: true });
-    writeSelfReportConfig(projectDirectory, { file: true });
+    directory = mkdtempSync(nodePath.join(tmpdir(), 'sw-prompt-nudge-'));
+    mkdirSync(nodePath.join(directory, '.safeword'), { recursive: true });
+    linkedWorktree = undefined;
   });
+
   afterEach(() => {
-    removeTemporaryDirectory(projectDirectory);
+    rmSync(directory, { recursive: true, force: true });
+    if (linkedWorktree) rmSync(linkedWorktree, { recursive: true, force: true });
   });
 
-  it('surfaces exactly one factual line when unfiled drafts are spooled', () => {
-    spoolDrafts(projectDirectory, 'sess-1', [
-      draft('retro:aaaaaaaaaaaa', 'Alpha'),
-      draft('retro:bbbbbbbbbbbb', 'Beta'),
-    ]);
-    const result = runNudgeHook(projectDirectory, 'sess-1');
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain('additionalContext');
-    expect(result.stdout).toContain('2'); // count of unfiled drafts
-    expect(result.stdout).toContain('.safeword/retro-drafts'); // where they are
-  });
+  function runHook(prompt: string, sessionId?: string) {
+    return spawnSync('bun', [HOOK], {
+      cwd: directory,
+      env: { ...process.env, CLAUDE_PROJECT_DIR: directory },
+      input: JSON.stringify({
+        prompt,
+        ...(sessionId !== undefined && { session_id: sessionId }),
+      }),
+      encoding: 'utf8',
+      timeout: TIMEOUT_QUICK,
+    });
+  }
 
-  it('stays silent when the spool holds no unfiled drafts', () => {
-    mkdirSync(nodePath.join(projectDirectory, '.safeword'), { recursive: true });
-    const result = runNudgeHook(projectDirectory, 'sess-1');
+  it('stays completely silent by default when retro is not opted in', () => {
+    const result = runHook('Why did safeword block me with so much ceremony?');
     expect(result.status).toBe(0);
     expect(result.stdout.trim()).toBe('');
   });
 
-  it('nudges once per batch — a second prompt over the same unfiled set is silent', () => {
-    spoolDrafts(projectDirectory, 'sess-1', [draft('retro:aaaaaaaaaaaa', 'Alpha')]);
-    const first = runNudgeHook(projectDirectory, 'sess-1');
-    expect(first.stdout).toContain('additionalContext');
-    const second = runNudgeHook(projectDirectory, 'sess-1');
-    expect(second.stdout.trim()).toBe('');
+  it('stays silent on smooth prompts even when retro: true is enabled', () => {
+    writeFileSync(
+      nodePath.join(directory, '.safeword', 'config.json'),
+      JSON.stringify({ retro: true }),
+    );
+    const result = runHook('Add dark mode toggle to the header component');
+    expect(result.status).toBe(0);
+    expect(result.stdout.trim()).toBe('');
+  });
+
+  it('emits one local retro record hint when retro: true and user pushes back on Safeword', () => {
+    writeFileSync(
+      nodePath.join(directory, '.safeword', 'config.json'),
+      JSON.stringify({ retro: true }),
+    );
+    const result = runHook('Stop asking me for ceremony — why did safeword block a typo fix?');
+    expect(result.status).toBe(0);
+    const parsed = JSON.parse(result.stdout);
+    expect(parsed.hookSpecificOutput.hookEventName).toBe('UserPromptSubmit');
+    expect(parsed.hookSpecificOutput.additionalContext).toContain('safeword retro record');
+  });
+
+  it('resolves the active linked worktree via session pointer when launch cwd is unconfigured for retro', () => {
+    linkedWorktree = mkdtempSync(nodePath.join(tmpdir(), 'sw-prompt-nudge-wt-'));
+    mkdirSync(nodePath.join(linkedWorktree, '.safeword'), { recursive: true });
+    writeFileSync(nodePath.join(linkedWorktree, '.safeword', 'enrolled'), '1\n');
+    writeFileSync(
+      nodePath.join(linkedWorktree, '.safeword', 'config.json'),
+      JSON.stringify({ retro: true }),
+    );
+    const sessionId = `nudge-wt-${String(process.pid)}-${String(Date.now())}`;
+    recordSessionProject(sessionId, linkedWorktree);
+
+    const result = runHook(
+      'Stop asking me for ceremony — why did safeword block a typo fix?',
+      sessionId,
+    );
+    expect(result.status).toBe(0);
+    const parsed = JSON.parse(result.stdout);
+    expect(parsed.hookSpecificOutput.hookEventName).toBe('UserPromptSubmit');
+    expect(parsed.hookSpecificOutput.additionalContext).toContain('safeword retro record');
   });
 });

@@ -14,8 +14,7 @@ import nodePath from 'node:path';
 
 import { expect, it } from 'vitest';
 
-import { spoolDrafts } from '../../templates/hooks/lib/retro-draft-spool.js';
-import { initGitRepo, retroDraft, writeGateConfig } from '../helpers.js';
+import { initGitRepo, writeGateConfig } from '../helpers.js';
 import { codexAsset } from '../helpers/codex-candidate.js';
 it('preserves emitted Codex startup, prompt, lint and quality-state context in an owned project', () => {
   const root = mkdtempSync(nodePath.join(tmpdir(), 'codex-context-'));
@@ -101,17 +100,17 @@ it('preserves emitted Codex startup, prompt, lint and quality-state context in a
     expect(startup()).toContain(resourceHandbook);
     writeFileSync(dispatcher, dispatcherBytes);
 
-    writeGateConfig(project, { selfReport: { file: true } });
-    spoolDrafts(project, 'context-session', [retroDraft('retro:aaaaaaaaaaaa')]);
-    const prompt = () =>
-      JSON.parse(invoke('UserPromptSubmit')).hookSpecificOutput.additionalContext;
-    expect(prompt()).toContain("Safeword's retro spooled 1 unfiled finding");
-    expect(prompt()).not.toContain('unfiled finding');
+    writeGateConfig(project, { retro: true });
+    const prompt = (promptText = 'Why did safeword block me?') =>
+      JSON.parse(invoke('UserPromptSubmit', { prompt: promptText })).hookSpecificOutput
+        .additionalContext;
+    expect(prompt()).toContain('safeword retro record');
+    expect(prompt('Ordinary implementation prompt')).toBe('');
     const promptQueue = nodePath.join(project, '.project/codex-prompt-context.txt');
     writeFileSync(promptQueue, 'OWNED PROMPT CONTEXT\n');
-    expect(prompt()).toContain('OWNED PROMPT CONTEXT');
+    expect(prompt('Ordinary implementation prompt')).toContain('OWNED PROMPT CONTEXT');
     rmSync(promptQueue);
-    expect(prompt()).not.toContain('OWNED PROMPT CONTEXT');
+    expect(prompt('Ordinary implementation prompt')).toBe('');
     expect(invoke('PostToolUse', { tool_name: 'Write', tool_input: {} })).toBe('');
     const postQueue = nodePath.join(project, '.project/codex-post-tool-guidance.txt');
     writeFileSync(postQueue, 'OWNED POST CONTEXT\n');

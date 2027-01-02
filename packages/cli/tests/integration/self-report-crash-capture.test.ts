@@ -14,7 +14,7 @@ import nodePath from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { readReports } from '../../templates/hooks/lib/self-report.js';
+import { readRetroRecords } from '../../templates/hooks/lib/self-report.js';
 import { createTemporaryDirectory, removeTemporaryDirectory, TIMEOUT_QUICK } from '../helpers';
 
 const LIB = nodePath.resolve(import.meta.dirname, '../../templates/hooks/lib/self-report.ts');
@@ -50,15 +50,15 @@ describe('installCrashCapture (QYYC5Y)', () => {
     // Swallow-and-continue preserved: the host session is never broken.
     expect(result.status).toBe(0);
 
-    const records = readReports(directory);
+    const records = readRetroRecords(directory);
     expect(records).toHaveLength(1);
-    expect(records[0]?.source).toBe('crashy-hook');
-    expect(records[0]?.errorClass).toBe('TypeError');
+    expect(records[0]?.component).toBe('crashy-hook');
+    expect(records[0]?.summary).toContain('TypeError');
     // The error message ("kaboom") is never stored, and the fixture's own frame
     // (outside safeword) is dropped — a real hook crash retains its safeword
-    // frames; this throwaway fixture has none, so frames are absent here.
+    // frames; this throwaway fixture has none, so evidence is absent here.
     expect(JSON.stringify(records[0])).not.toContain('kaboom');
-    expect(records[0]?.frames).toBeUndefined();
+    expect(records[0]?.evidence).toBeUndefined();
   });
 
   it('attributes the crash to the explicitly-passed agent (cursor/codex hooks)', () => {
@@ -79,10 +79,10 @@ describe('installCrashCapture (QYYC5Y)', () => {
     });
 
     expect(result.status).toBe(0);
-    const records = readReports(directory);
+    const records = readRetroRecords(directory);
     expect(records).toHaveLength(1);
     expect(records[0]?.agent).toBe('cursor');
-    expect(records[0]?.source).toBe('cursor-after-file-edit');
+    expect(records[0]?.component).toBe('cursor-after-file-edit');
   });
 
   it('attributes a Cursor-plugin crash to Grok when the runtime env is grok', () => {
@@ -109,10 +109,10 @@ describe('installCrashCapture (QYYC5Y)', () => {
     });
 
     expect(result.status).toBe(0);
-    const records = readReports(directory);
+    const records = readRetroRecords(directory);
     expect(records).toHaveLength(1);
     expect(records[0]?.agent).toBe('grok');
-    expect(records[0]?.source).toBe('cursor-after-file-edit');
+    expect(records[0]?.component).toBe('cursor-after-file-edit');
   });
 
   it('records a crash in the project the hook resolved to, once it knows it (#5467)', () => {
@@ -139,7 +139,7 @@ describe('installCrashCapture (QYYC5Y)', () => {
     });
 
     expect(result.status).toBe(0);
-    expect(readReports(worktree)).toHaveLength(1);
-    expect(readReports(launch)).toHaveLength(0);
+    expect(readRetroRecords(worktree)).toHaveLength(1);
+    expect(readRetroRecords(launch)).toHaveLength(0);
   });
 });
