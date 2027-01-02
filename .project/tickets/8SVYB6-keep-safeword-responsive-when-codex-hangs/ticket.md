@@ -36,3 +36,6 @@ last_modified: 2027-01-02T17:04:00.837Z
 - Commits `54f1588c` (limits and messages) and `d080f873` (read-only next step).
 - Codex review `b621acf9` requested one change: the human migration report dropped lookup errors. Fixed with a failing test first. No CLI command uses that report with this option today.
 - 2027-01-02T17:10:28Z Codex review `b8d80615` approved. Verified and closed; CI on the final commit still has to pass before merging.
+- Cursor Bugbot found that a timed-out marketplace change was reported as leaving the profile unchanged. Profile removal had the same fault. Both now report a possible change, and marketplace changes use the new error code `PLUGIN_MARKETPLACE_UNKNOWN` with `safeword codex install` as recovery, which works whether or not the change landed. Four failing tests came first.
+- Bugbot also found that stopping a wrapper (such as the npm launcher) can leave the process it started running. Accepted as a limitation: `spawnSync` can only signal its direct child, and a separate process group would stop Ctrl-C from reaching Codex. The message now says Codex may still be finishing.
+- Codex review `44c4b08d` found the same fault when restoring the previous marketplace stalls. Fixed with a failing test first, then checked every Codex call that changes the profile: no other one reports an unknown result as definite.

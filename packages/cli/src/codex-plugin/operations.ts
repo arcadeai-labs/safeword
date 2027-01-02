@@ -101,7 +101,7 @@ function commandError(
   if (error.code === 'ETIMEDOUT') {
     const name = command === 'codex' ? 'Codex' : command;
     const next = limits.changesProfile
-      ? 'The Codex profile may have changed; run `safeword codex status` before retrying.'
+      ? 'The Codex profile may have changed, and Codex may still be finishing; run `safeword codex status` before retrying.'
       : 'Run that command in a terminal to see why, then retry.';
     return new Error(
       `${name} did not respond within ${limits.timeout / 1000} seconds, so Safeword stopped \`${invocation}\`. ${next}`,
@@ -109,6 +109,13 @@ function commandError(
     );
   }
   return new Error(`${command} could not be run: ${error.message}`, { cause: error });
+}
+
+function commandTimedOut(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error.cause as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT'
+  );
 }
 
 function run(
@@ -195,17 +202,28 @@ function runCodexMarketplace(
   failureContext: string,
   environment: NodeJS.ProcessEnv,
 ): string {
+  const changesProfile = arguments_[0] !== 'list';
   try {
-    return run('codex', ['plugin', 'marketplace', ...arguments_], environment, {
-      changesProfile: arguments_[0] !== 'list',
-    });
+    return run('codex', ['plugin', 'marketplace', ...arguments_], environment, { changesProfile });
   } catch (error) {
+    if (changesProfile && commandTimedOut(error)) {
+      // Installing again settles the marketplace whether or not the stalled change landed.
+      throw new CodexMigrationError(
+        'PLUGIN_MARKETPLACE_UNKNOWN',
+        `${failureContext}; plugin installation did not run: ${String(error)}`,
+        { cause: error, profileChanged: true, recoveryCommand: 'safeword codex install' },
+      );
+    }
     throw new CodexMigrationError(
       'PLUGIN_MARKETPLACE_FAILED',
       `${failureContext}; plugin installation did not run: ${String(error)}`,
       { cause: error },
     );
   }
+}
+
+function marketplaceStateIsUnknown(error: unknown): boolean {
+  return error instanceof CodexMigrationError && error.code === 'PLUGIN_MARKETPLACE_UNKNOWN';
 }
 
 interface ConfiguredMarketplace {
@@ -281,6 +299,8 @@ function replaceCodexMarketplace(
       environment,
     );
   } catch (error) {
+    // The enrollment may have landed, and restoring over it would wait on the same stalled Codex.
+    if (marketplaceStateIsUnknown(error)) throw error;
     try {
       runCodexMarketplace(
         marketplaceAddArguments(source, configured.ref ?? 'main'),
@@ -288,6 +308,7 @@ function replaceCodexMarketplace(
         environment,
       );
     } catch (restorationError) {
+      if (marketplaceStateIsUnknown(restorationError)) throw restorationError;
       const restoreCommand = [
         'codex',
         'plugin',
@@ -873,6 +894,7 @@ export function uninstallCodexPlugin(expected: unknown): CliResult {
         },
       ],
     });
+  let removalStarted = false;
   try {
     const plugin = observeCodexPlugin();
     const stale = staleProfileRemoval('codex', expected, { plugin });
@@ -883,6 +905,7 @@ export function uninstallCodexPlugin(expected: unknown): CliResult {
         data: { command: 'codex uninstall', plugin: PLUGIN_ID },
       });
     }
+    removalStarted = true;
     run('codex', ['plugin', 'remove', PLUGIN_ID, '--json'], process.env, { changesProfile: true });
     if (observeCodexPlugin().installed) {
       throw new Error(`Codex still reports ${PLUGIN_ID} after uninstall.`);
@@ -905,8 +928,21 @@ export function uninstallCodexPlugin(expected: unknown): CliResult {
       data: { command: 'codex uninstall', plugin: PLUGIN_ID },
     });
   } catch (error) {
+    const removalUnknown = removalStarted && commandTimedOut(error);
     return createResult({
       state: 'failed',
+      changed: removalUnknown,
+      effects: {
+        configuration: removalUnknown
+          ? [
+              {
+                kind: 'update',
+                target: 'Safeword Codex profile',
+                operation: 'mutation-incomplete',
+              },
+            ]
+          : [],
+      },
       errors: [
         {
           code: 'CODEX_PLUGIN_UNINSTALL_FAILED',
