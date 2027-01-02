@@ -107,7 +107,11 @@ export function classifyPrReadinessCommand(command: string): PrReadinessCommand 
 }
 
 /** The pull request a `gh pr ready` names, with any repository option to look it up by. */
-function readySelector(words: string[]): { selector?: string; repository: string[] } {
+function readySelector(words: string[]): {
+  isCreation: boolean;
+  selector?: string;
+  repository: string[];
+} {
   const repository: string[] = [];
   const positionals: string[] = [];
   for (let index = 1; index < words.length; index += 1) {
@@ -122,7 +126,8 @@ function readySelector(words: string[]): { selector?: string; repository: string
     }
   }
   // positionals: ['pr', 'ready', <selector>?]. Creating a pull request names none.
-  return { selector: positionals[1] === 'ready' ? positionals[2] : undefined, repository };
+  const isCreation = positionals[1] !== 'ready';
+  return { isCreation, selector: isCreation ? undefined : positionals[2], repository };
 }
 
 function run(
@@ -161,36 +166,41 @@ function worktreeForBranch(
 
 /**
  * Where the evidence for marking one pull request Ready lives: `directory` is the checkout to
- * evaluate; `missingBranch` names a PR head branch no local worktree has checked out.
+ * evaluate, and `pullRequestHead` the commit it must be at, when GitHub reported one;
+ * `missingBranch` names a PR head branch no local worktree has checked out.
  */
-export type PrReadinessTarget = { directory: string } | { missingBranch: string };
+export type PrReadinessTarget =
+  { directory: string; pullRequestHead?: string } | { missingBranch: string };
 
 /**
  * The checkout one `gh pr ready` targets when run in `directory`: the local worktree holding
  * the PR's head branch, else `directory`. The PR is looked up through `gh pr view`. A directory
  * already at the PR's head commit counts even with no branch checked out, as in Codex
- * worktrees. When a number or URL cannot be looked up, `directory` stands.
+ * worktrees. When a number or URL cannot be looked up, `directory` stands. With no PR named,
+ * `gh` uses the one for the branch checked out in `directory`.
  */
 function readyTarget(
   words: string[],
   directory: string,
   environment: NodeJS.ProcessEnv,
 ): PrReadinessTarget {
-  const { selector, repository } = readySelector(words);
-  if (selector === undefined) return { directory };
-  const isNumberOrUrl = /^\d+$|\/pull\/\d+/u.test(selector);
-  const namedBranch = isNumberOrUrl ? undefined : selector.replace(/^[^:]+:/u, '');
+  const { isCreation, selector, repository } = readySelector(words);
+  if (isCreation) return { directory };
   const fields = ['--json', 'headRefName,headRefOid', '--jq', '.headRefName + " " + .headRefOid'];
   const pullRequest = run(
     'gh',
-    ['pr', 'view', selector, ...repository, ...fields],
+    ['pr', 'view', ...(selector === undefined ? [] : [selector]), ...repository, ...fields],
     directory,
     environment,
   );
-  const [branch = namedBranch, head] = pullRequest?.split(' ') ?? [];
+  const [pullRequestBranch, head] = pullRequest?.split(' ') ?? [];
+  if (selector === undefined) return { directory, pullRequestHead: head };
+  const isNumberOrUrl = /^\d+$|\/pull\/\d+/u.test(selector);
+  const branch =
+    pullRequestBranch ?? (isNumberOrUrl ? undefined : selector.replace(/^[^:]+:/u, ''));
   if (!branch) return { directory };
   const worktree = worktreeForBranch(directory, branch, environment);
-  if (worktree !== undefined) return { directory: worktree };
+  if (worktree !== undefined) return { directory: worktree, pullRequestHead: head };
   const isAtHead =
     head !== undefined && run('git', ['rev-parse', 'HEAD'], directory, environment) === head;
   return isAtHead ? { directory } : { missingBranch: branch };
@@ -277,6 +287,19 @@ function currentHead(
   } catch {
     return undefined;
   }
+}
+
+/** Evidence covers one commit, so the checkout it came from must be at the PR's head. */
+export function checkPullRequestHead(
+  projectDirectory: string,
+  pullRequestHead: string,
+): PrReadinessVerdict {
+  const head = currentHead(projectDirectory);
+  if (head === pullRequestHead) return { ok: true };
+  const local = head?.slice(0, 8) ?? 'an unreadable commit';
+  return unfinished(
+    `The pull request is at ${pullRequestHead.slice(0, 8)}, but the checkout with its delivery evidence, ${projectDirectory}, is at ${local}. Push or pull so both are at the same verified commit, then run the Ready command again on its own.`,
+  );
 }
 
 /** Publish exact-HEAD readiness evidence after verified ticket completion. */

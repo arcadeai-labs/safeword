@@ -40,6 +40,7 @@ import { evaluateCriteriaGate, evaluateJtbdGate } from './lib/jtbd.ts';
 import { hasInspirationActivationCandidate } from './lib/inspiration.ts';
 import { classifyAnnotation, isValidSha, isValidSkipReason } from './lib/parse-annotation.ts';
 import {
+  checkPullRequestHead,
   classifyPrReadinessCommand,
   evaluatePrReadiness,
   type PrReadinessVerdict,
@@ -684,6 +685,9 @@ if (tool === 'Bash') {
         };
       } else if (hasSafewordProjectMarker(readinessDirectory)) {
         readiness = evaluatePrReadiness(readinessDirectory, input.session_id);
+        if (readiness.ok && target.pullRequestHead) {
+          readiness = checkPullRequestHead(readinessDirectory, target.pullRequestHead);
+        }
       }
       if (readiness.ok) continue;
       const checkoutContext =

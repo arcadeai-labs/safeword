@@ -444,15 +444,24 @@ describe('pull-request readiness from a session inside a nested worktree', () =>
 
 /** A `gh` stub that answers `gh pr view` with the pull request's branch and head commit. */
 function stubGhPath(branch: string, head = '0'.repeat(40)): string {
+  return ghPath(`if [ "$1 $2" = "pr view" ]; then echo "${branch} ${head}"; exit 0; fi\nexit 1`);
+}
+
+/** A `gh` that cannot reach GitHub. */
+function failingGhPath(): string {
+  return ghPath('exit 1');
+}
+
+function ghPath(script: string): string {
   const directory = createTemporaryDirectory();
   temporaryDirectories.push(directory);
-  writeTestFile(
-    directory,
-    'gh',
-    `#!/bin/sh\nif [ "$1 $2" = "pr view" ]; then echo "${branch} ${head}"; exit 0; fi\nexit 1\n`,
-  );
+  writeTestFile(directory, 'gh', `#!/bin/sh\n${script}\n`);
   chmodSync(nodePath.join(directory, 'gh'), 0o755);
   return `${directory}${nodePath.delimiter}${process.env.PATH ?? ''}`;
+}
+
+function headOf(directory: string): string {
+  return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: directory, encoding: 'utf8' }).trim();
 }
 
 function runReadyCommandFromLaunch(
@@ -522,8 +531,75 @@ describe('pull-request readiness for a command aimed at another worktree', () =>
     closeTicketInWorktree(session);
 
     const output = runReadyCommandFromLaunch(session, 'gh pr ready 9882', {
-      PATH: stubGhPath('wt'),
+      PATH: stubGhPath('wt', headOf(session.worktreeDirectory)),
     });
+
+    expect(output).toEqual({});
+  });
+
+  it.each(['gh pr ready 9882', 'gh pr ready wt', 'gh pr ready'])(
+    'denies %s when the verified worktree is not at the pull request head',
+    command => {
+      const session = worktreeSession();
+      closeTicketInWorktree(session);
+      const pullRequestHead = 'b'.repeat(40);
+
+      const output = runReadyCommandFromLaunch(
+        session,
+        command,
+        { PATH: stubGhPath('wt', pullRequestHead) },
+        session.worktreeDirectory,
+      );
+
+      expectDenied('Claude Code', output);
+      const reason = denialReason('Claude Code', output);
+      expect(reason).toContain(pullRequestHead.slice(0, 8));
+      expect(reason).toContain(headOf(session.worktreeDirectory).slice(0, 8));
+    },
+  );
+
+  it.each(['9882', 'https://github.com/arcadeai-labs/safeword/pull/9882'])(
+    'denies Ready for %s when GitHub cannot say which branch it is',
+    pullRequest => {
+      const session = worktreeSession();
+      closeTicketInWorktree(session);
+
+      const output = runReadyCommandFromLaunch(
+        session,
+        `gh pr ready ${pullRequest}`,
+        { PATH: failingGhPath() },
+        session.worktreeDirectory,
+      );
+
+      expectDenied('Claude Code', output);
+      expect(denialReason('Claude Code', output)).toContain(pullRequest);
+    },
+  );
+
+  it('allows a bare Ready from a verified worktree at the pull request head', () => {
+    const session = worktreeSession();
+    closeTicketInWorktree(session);
+
+    const output = runReadyCommandFromLaunch(
+      session,
+      'gh pr ready',
+      { PATH: stubGhPath('wt', headOf(session.worktreeDirectory)) },
+      session.worktreeDirectory,
+    );
+
+    expect(output).toEqual({});
+  });
+
+  it('opens a pull request without comparing it to an older one for the branch', () => {
+    const session = worktreeSession();
+    closeTicketInWorktree(session);
+
+    const output = runReadyCommandFromLaunch(
+      session,
+      'gh pr create --fill',
+      { PATH: stubGhPath('wt', 'b'.repeat(40)) },
+      session.worktreeDirectory,
+    );
 
     expect(output).toEqual({});
   });

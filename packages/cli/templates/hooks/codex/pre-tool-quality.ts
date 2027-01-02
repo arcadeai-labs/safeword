@@ -19,7 +19,8 @@ import {
 } from './pre-tool-quality-helpers.ts';
 import { classifyDoneTransition, parseTicketType } from '../grok/gate-adapter.ts';
 import { checkFeatureScenarios } from '../lib/done-gate.ts';
-import { resolveNamespaceRoot } from '../lib/namespace-root.ts';
+import { canonicalPathForGate, resolveNamespaceRoot } from '../lib/namespace-root.ts';
+import { canonicalEditTarget, resolveProjectDirectory } from '../lib/project-directory.ts';
 import {
   commandInvokesWriteReviewStamp,
   parseRecordSkillInvocationCommand,
@@ -118,10 +119,16 @@ for (const translated of translatedInputs) {
   const content = proposedContent(translated);
   if (classifyDoneTransition({ content }) !== 'done') continue;
 
-  const projectRoot = resolveProjectRoot();
-  const ticketPath = nodePath.resolve(projectRoot, filePath);
+  // Judge the checkout that owns the ticket, which may not be the one Codex launched in.
+  const launchDirectory = resolveProjectRoot();
+  const projectRoot = resolveProjectDirectory({
+    launchDirectory,
+    editedFile: filePath,
+    cwd: input.cwd,
+  });
+  const ticketPath = canonicalEditTarget(launchDirectory, filePath, input.cwd);
   const relativeTicketPath = nodePath.relative(
-    nodePath.join(resolveNamespaceRoot(projectRoot), 'tickets'),
+    canonicalPathForGate(nodePath.join(resolveNamespaceRoot(projectRoot), 'tickets')),
     ticketPath,
   );
   if (nodePath.isAbsolute(relativeTicketPath) || relativeTicketPath.startsWith('..')) continue;
