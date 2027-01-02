@@ -43,6 +43,12 @@ You use your agent the same way you always have. Type a prompt, get code. But no
   <TabItem label="Grok Build CLI">
     Run `safeword install --agents=grok-build` and restart Grok Build CLI. The shared skills and hook extension are installed in your profile. Check `safeword status` before relying on protection.
   </TabItem>
+  <TabItem label="Antigravity">
+    Run `safeword install --agents=antigravity`, then restart Antigravity CLI (`agy`) and review Safeword in the plugin list. The plugin is installed in your profile. Check `safeword status --agents=antigravity` before relying on protection.
+  </TabItem>
+  <TabItem label="OpenCode">
+    Run `safeword install --agents=opencode`. See [CLI](/safeword/reference/cli/) for the separate CLI and TUI checks. Check `safeword status --agents=opencode` before relying on protection.
+  </TabItem>
   <TabItem label="Codex">
     **Your agent gets scoped safeword plugin skills.** The Safeword Codex plugin exposes names such as `safeword:bdd`, `safeword:verify`, and `safeword:explain` instead of installing Safeword workflow files into your repo.
 

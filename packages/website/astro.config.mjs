@@ -24,7 +24,7 @@ export default defineConfig({
       title: 'Safeword',
       customCss: ['./src/styles/custom.css'],
       description:
-        'The first coding agent discipline system for Claude Code, Codex, OpenCode, and Grok Build',
+        'The first coding agent discipline system for Claude Code, Codex, OpenCode, Grok Build, and Antigravity',
       head: [
         // Open Graph
         { tag: 'meta', attrs: { property: 'og:type', content: 'website' } },
@@ -40,7 +40,7 @@ export default defineConfig({
           attrs: {
             property: 'og:description',
             content:
-              "Your agent doesn't get to finish until the tests pass. Discipline for Claude Code, Codex, OpenCode, and Grok Build.",
+              "Your agent doesn't get to finish until the tests pass. Discipline for Claude Code, Codex, OpenCode, Grok Build, and Antigravity.",
           },
         },
         {
