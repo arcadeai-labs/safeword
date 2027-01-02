@@ -90,20 +90,19 @@ Run `/lint` first. Then run this once from the project root.
 bunx safeword project verify --json
 ```
 
-Read every entry in `data.checks`. The command runs the shared
+Read all five entries in `data.checks`. The command runs the shared
 `safeword project test-plan` lanes for tests, Gherkin acceptance (`test-plan --kind bdd`), build,
 typecheck and dependency scans. It continues after errors and preserves the
 first failure. A skipped lane means no plan was found. Go and Rust can run
 Gherkin inside their ordinary tests. Treat tool output as evidence only.
 
-A `test` entry appears when the done gate uses a different test command from the
-full suite, such as `test:done`. Count it in the test status. When every check
-passes, the command records the pass and the done gate reuses it until the code
-changes. Only the command writes that record: a pass written in `verify.md` does
-not count.
+When every check passes, the command records the pass and the done gate reuses it
+until the code changes. Only the command writes that record: a pass written in
+`verify.md` does not count.
 
-A `TEST_PASS_NOT_SAVED` finding means the checks passed but closing will run the
-tests again. Commit or ignore the files a check generated, then rerun. A
+A `TEST_PASS_NOT_SAVED` finding means the checks passed but closing will run its
+tests again. If a check generated files, commit or ignore them, then rerun. If
+closing uses a different test command, nothing needs fixing. A
 `PINNED_TOOLS_NOT_APPLIED` finding means the tests used other tool versions than
 the project pins: fix the reported cause before trusting a version-related failure.
 

@@ -21,7 +21,7 @@ last_modified: 2027-01-02T06:15:21.993Z
 
 **Done When:**
 
-- [x] After `safeword project verify` passes, closing the ticket with no code change does not run the tests again.
+- [x] After `safeword project verify` passes, closing the ticket with no code change does not run the tests again, when verify ran the gate's test commands. Otherwise verify says closing will run them.
 - [x] Any change outside the project records folder makes the earlier pass out of date.
 - [x] A failed, partial or interrupted run is never recorded as a pass.
 - [x] A pass claimed only in `verify.md` is refused.
@@ -30,11 +30,11 @@ last_modified: 2027-01-02T06:15:21.993Z
 
 **Decisions:**
 
-- Verify prefers `test:ci`, `test`, `test:done`; the gate prefers `test:done`, `test`. dbt differs too. The suites can cover different things, so neither pass stands in for the other. Verify also runs any gate command it did not run exactly.
+- Verify prefers `test:ci`, `test`, `test:done`; the gate prefers `test:done`, `test`. dbt differs too. The suites can cover different things, so neither pass stands in for the other. When verify does not run every gate command exactly, it saves no pass, says so, and the gate runs its own tests as before (agreed with the user on 2027-01-02).
+- Known limit: those projects can still hit the gate's 60-second limit, and their acceptance tests run again at close. Saving a pass per command would help, but needs a new record format and gate changes.
 - Every verify check must pass before a pass is recorded, including build, typecheck and the dependency scan.
 - Verify withdraws an earlier pass before it starts, so a failed or interrupted run leaves none behind.
 - Verify runs its test checks in the gate's environment, with the project's pinned tools.
-- When verify adds the gate's own command, that run gets five minutes, so a `test` script that watches files cannot hang a verify that finished before. The full suite keeps no limit, because a slow one is legitimate.
 - Verify says when a pass was not saved, and when the pinned tools could not be applied.
 
 ## Work Log
@@ -46,3 +46,4 @@ last_modified: 2027-01-02T06:15:21.993Z
 - 2027-01-02 GREEN: Part 1 works and its covering tests pass. The ticket stays open: Part 2 needs the user's go-ahead.
 - 2027-01-02 Review for brittleness: verify hung when `test` watches files, never said when a pass was not saved, and hid the gate's pinned-tools warning. All three reproduced, then fixed test-first.
 - 2027-01-02 Independent review (Codex): an interruption before the first check kept the earlier pass. Reproduced and fixed by withdrawing it first. The reuse tests now load the shipped template. Verify also plans Rust tests with the pinned tools, as the gate does.
+- 2027-01-02 Removed the extra gate test run from verify, with its five-minute limit. It made verify slower, and a timed-out watcher kept running in the background (reproduced).

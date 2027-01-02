@@ -82,8 +82,10 @@ describe('project evidence commands', () => {
     const result = runProjectChecks(cwd, 'verify');
     expect(result.findings).toMatchObject([{ code: 'LOCAL_EVIDENCE_LIMITS', severity: 'warning' }]);
     expect(plan.mock.calls.map(([, options]) => options?.kind)).toEqual([
-      'verify',
+      // The Done gate's commands, then the checks themselves.
       'test',
+      'bdd',
+      'verify',
       'bdd',
       'build',
       'typecheck',

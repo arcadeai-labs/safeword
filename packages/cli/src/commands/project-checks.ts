@@ -12,7 +12,7 @@ import {
 } from '../../templates/hooks/lib/test-runner.js';
 import { type CliResult, createResult, type Finding } from '../cli-protocol/result.js';
 import { renderShellPlan } from '../test-plan/render.js';
-import { type PlanEntry, type PlanKind, resolveTestPlan } from '../test-plan/resolve.js';
+import { resolveTestPlan } from '../test-plan/resolve.js';
 import { packagedCliPath, packageRoot } from '../utils/package-paths.js';
 import { validatePersonaReference } from '../utils/personas.js';
 
@@ -24,18 +24,11 @@ interface Check {
   stderr: string;
 }
 
-function run(
-  cwd: string,
-  name: string,
-  args: string[],
-  env = process.env,
-  timeout?: number,
-): Check {
+function run(cwd: string, name: string, args: string[], env = process.env): Check {
   const result = spawnSync('bash', args, {
     cwd,
     env,
     encoding: 'utf8',
-    timeout,
     maxBuffer: 16 * 1024 * 1024,
   });
   const exitCode = result.error ? 1 : (result.status ?? 1);
@@ -60,24 +53,7 @@ function canInitializeGit(): boolean {
   }
 }
 
-/**
- * Limit for the gate's own test command. Verify did not run it before, so a `test` script that
- * watches files must not leave verify waiting forever.
- */
-const GATE_TEST_TIMEOUT_MS = 5 * 60_000;
-
-const VERIFY_LANES = ['verify', 'test', 'bdd', 'build', 'typecheck', 'deps'] as const;
-
-interface Lane {
-  name: (typeof VERIFY_LANES)[number];
-  /** What to run; absent when the plan could not be resolved. */
-  plan?: PlanEntry[];
-  error?: unknown;
-  /** The commands from this lane that the Done gate runs. */
-  gateCommands: RecordedCommand[];
-}
-
-function verify(cwd: string, findings: Finding[], gateTestTimeoutMs: number): Check[] {
+function verify(cwd: string, findings: Finding[]): Check[] {
   // First, so an interruption at any point leaves no earlier pass behind.
   clearRecordedPass(cwd);
   if (!canInitializeGit())
@@ -88,100 +64,76 @@ function verify(cwd: string, findings: Finding[], gateTestTimeoutMs: number): Ch
         'Local environment cannot run git init in temp dirs. Confirm affected failures outside this environment.',
     });
 
+  // Tests run in the Done gate's environment, so a pass here means what a pass there means.
   const { environment, note } = gateTestEnvironment(cwd);
   if (note !== undefined)
     findings.push({ code: 'PINNED_TOOLS_NOT_APPLIED', severity: 'warning', message: note });
-  const lanes = planLanes(cwd, environment);
-  const gateCommands = lanes.flatMap(({ gateCommands: commands }) => commands);
+  const gateCommands = planGateCommands(cwd, environment);
   const fingerprint = gateCommands.length === 0 ? undefined : passFingerprint(cwd, gateCommands);
 
-  const checks = lanes
-    // Listed only when it has something to run: usually `verify` already covers it.
-    .filter(({ name, plan }) => name !== 'test' || plan === undefined || plan.length > 0)
-    .map(lane => runLane(cwd, lane, environment, gateTestTimeoutMs));
+  const testsRun = new Set<string>();
+  const checks = (['verify', 'bdd', 'build', 'typecheck', 'deps'] as const).map((name): Check => {
+    const runsTests = name === 'verify' || name === 'bdd';
+    try {
+      const plan = resolveTestPlan(cwd, { kind: name, ...(runsTests && { environment }) });
+      if (runsTests) for (const entry of plan) testsRun.add(identity(entry));
+      const script = renderShellPlan(plan, name);
+      if (!script) return { name, status: 'skipped', exitCode: 0, stdout: '', stderr: '' };
+      return run(cwd, name, ['-c', script], runsTests ? environment : process.env);
+    } catch (error) {
+      return {
+        name,
+        status: 'failed',
+        exitCode: 1,
+        stdout: '',
+        stderr: `Evidence generation failed: ${String(error)}`,
+      };
+    }
+  });
 
   // Any failed check leaves no record, so the Done gate runs the tests itself.
-  if (
-    fingerprint !== undefined &&
-    checks.every(check => check.exitCode === 0) &&
-    !recordPassIfUnchanged(cwd, gateCommands, fingerprint)
-  ) {
-    findings.push({
-      code: 'TEST_PASS_NOT_SAVED',
-      severity: 'info',
-      message:
-        'The checks passed, but the pass was not saved, so closing the ticket will run the tests ' +
-        'again. Usually a check changed files: see `git status`, commit or ignore generated ' +
-        'files, then run verify again.',
-    });
+  if (fingerprint === undefined || checks.some(check => check.exitCode !== 0)) return checks;
+  const notRun = gateCommands.filter(command => !testsRun.has(identity(command)));
+  if (notRun.length > 0) {
+    const commands = notRun.map(({ command }) => `\`${command}\``).join(', ');
+    reportUnsavedPass(findings, `Closing uses ${commands}, which verify does not run.`);
+  } else if (!recordPassIfUnchanged(cwd, gateCommands, fingerprint)) {
+    reportUnsavedPass(
+      findings,
+      'Usually a check changed files: see `git status`, commit or ignore generated files, then run verify again.',
+    );
   }
   return checks;
 }
 
-const identity = (entry: PlanEntry) => JSON.stringify([entry.command, entry.cwd]);
+const identity = ({ command, cwd }: Pick<RecordedCommand, 'command' | 'cwd'>) =>
+  JSON.stringify([command, cwd]);
 
 /**
- * Plan every check. The Done gate runs the `test` and `bdd` plans, while `verify` prefers the
- * project's full suite, so the two can name different commands (`test:done` and `test`, say).
- * One passing says nothing certain about the other, so the `test` lane runs each gate command
- * that `verify` does not run exactly.
+ * The test commands the Done gate runs. `verify` prefers the project's full suite, so the two can
+ * differ (`test:done` and `test`, say), and one passing says nothing certain about the other.
  */
-function planLanes(cwd: string, environment: NodeJS.ProcessEnv): Lane[] {
-  const fullSuite = new Set<string>();
-  return VERIFY_LANES.map((name): Lane => {
-    try {
-      const plan = resolveTestPlan(cwd, {
-        kind: name,
-        ...(runsTests(name) && { environment }),
-      });
-      if (name === 'verify') for (const entry of plan) fullSuite.add(identity(entry));
-      const gateCommands =
-        name === 'test' || name === 'bdd'
-          ? plan.map(entry => ({ command: entry.command, cwd: entry.cwd, kind: name }))
-          : [];
-      return {
-        name,
-        plan: name === 'test' ? plan.filter(entry => !fullSuite.has(identity(entry))) : plan,
-        gateCommands,
-      };
-    } catch (error) {
-      return { name, error, gateCommands: [] };
-    }
-  });
-}
-
-/** Test lanes run in the Done gate's environment, so a pass here means what a pass there means. */
-function runsTests(kind: PlanKind): boolean {
-  return ['verify', 'test', 'bdd'].includes(kind);
-}
-
-function runLane(
-  cwd: string,
-  { name, plan, error }: Lane,
-  environment: NodeJS.ProcessEnv,
-  gateTestTimeoutMs: number,
-): Check {
-  if (plan === undefined) {
-    return {
-      name,
-      status: 'failed',
-      exitCode: 1,
-      stdout: '',
-      stderr: `Evidence generation failed: ${String(error)}`,
-    };
+function planGateCommands(cwd: string, environment: NodeJS.ProcessEnv): RecordedCommand[] {
+  try {
+    return (['test', 'bdd'] as const).flatMap(kind =>
+      resolveTestPlan(cwd, { kind, environment }).map(entry => ({
+        command: entry.command,
+        cwd: entry.cwd,
+        kind,
+      })),
+    );
+  } catch {
+    // No plan, no reusable pass: the checks below report why, and the gate resolves its own.
+    return [];
   }
-  const script = renderShellPlan(plan, name);
-  if (!script) return { name, status: 'skipped', exitCode: 0, stdout: '', stderr: '' };
-  if (name !== 'test')
-    return run(cwd, name, ['-c', script], runsTests(name) ? environment : process.env);
+}
 
-  const started = Date.now();
-  const check = run(cwd, name, ['-c', script], environment, gateTestTimeoutMs);
-  if (check.exitCode === 0 || Date.now() - started < gateTestTimeoutMs) return check;
-  const advice =
-    `Stopped after ${gateTestTimeoutMs / 1000}s. The Done gate runs this command too. ` +
-    'If it watches files, add a `test:done` script that runs the tests once.';
-  return { ...check, stderr: [advice, check.stderr].filter(Boolean).join('\n') };
+function reportUnsavedPass(findings: Finding[], reason: string): void {
+  findings.push({
+    code: 'TEST_PASS_NOT_SAVED',
+    severity: 'info',
+    message: `The checks passed, but closing the ticket will run its tests again. ${reason}`,
+  });
 }
 
 function collectPersonaFinding(cwd: string, line: string, findings: Finding[]): void {
@@ -243,14 +195,9 @@ function audit(cwd: string, findings: Finding[]): Check[] {
   return checks;
 }
 
-export function runProjectChecks(
-  cwd: string,
-  action: 'audit' | 'verify',
-  gateTestTimeoutMs = GATE_TEST_TIMEOUT_MS,
-): CliResult {
+export function runProjectChecks(cwd: string, action: 'audit' | 'verify'): CliResult {
   const findings: Finding[] = [];
-  const checks =
-    action === 'verify' ? verify(cwd, findings, gateTestTimeoutMs) : audit(cwd, findings);
+  const checks = action === 'verify' ? verify(cwd, findings) : audit(cwd, findings);
   const failed = checks.filter(check => check.exitCode !== 0);
   const exitCode = failed[0]?.exitCode ?? (findings.some(f => f.severity === 'error') ? 1 : 0);
   const needsAttention =

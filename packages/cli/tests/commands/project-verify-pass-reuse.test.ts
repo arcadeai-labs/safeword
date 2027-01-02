@@ -97,26 +97,25 @@ describe('the Done gate reuses a project verify pass', () => {
   });
 
   it.each([
-    { scripts: ['test', 'test:done', 'test:bdd'], ran: ['test', 'test:done', 'test:bdd'] },
-    { scripts: ['test:ci', 'test', 'test:bdd'], ran: ['test:ci', 'test', 'test:bdd'] },
-  ])("verify also runs the gate's own command when it differs: $scripts", ({ scripts, ran }) => {
-    useScripts(...scripts);
-    expect(verify()).toBe(0);
-    expect(takeRuns()).toEqual(ran);
+    { scripts: ['test', 'test:done', 'test:bdd'], suite: 'test', gate: 'test:done' },
+    { scripts: ['test:ci', 'test', 'test:bdd'], suite: 'test:ci', gate: 'test' },
+  ])(
+    'leaves $gate to the gate when verify runs $suite, and says so',
+    ({ scripts, suite, gate }) => {
+      useScripts(...scripts);
+      const result = runProjectChecks(project, 'verify');
+      expect(takeRuns()).toEqual([suite, 'test:bdd']);
+      expect(result).toMatchObject({
+        state: 'healthy',
+        findings: [{ code: 'TEST_PASS_NOT_SAVED', severity: 'info' }],
+      });
+      expect(result.findings[0]?.message).toContain(`\`npm run ${gate}\``);
 
-    expect(runTests(project).passed).toBe(true);
-    expect(takeRuns()).toEqual([]);
-  });
-
-  it("does not record a pass when only the gate's own command fails", () => {
-    useScripts('test', 'test:done');
-    script('test:done', 'exit 3');
-
-    expect(verify()).toBe(3);
-    takeRuns();
-    expect(runTests(project).passed).toBe(false);
-    expect(takeRuns()).toEqual(['test:done']);
-  });
+      script(gate, 'exit 3');
+      expect(runTests(project).passed).toBe(false);
+      expect(takeRuns()).toEqual([gate, 'test:bdd']);
+    },
+  );
 
   it('runs the tests again after the code changes', () => {
     useScripts('test');
@@ -152,18 +151,6 @@ describe('the Done gate reuses a project verify pass', () => {
       state: 'healthy',
       findings: [{ code: 'TEST_PASS_NOT_SAVED', severity: 'info' }],
     });
-  });
-
-  it("stops the gate's own command when it never finishes, and says what to do", () => {
-    useScripts('test:ci', 'test');
-    script('test', 'exec sleep 30');
-    const started = Date.now();
-    const result = runProjectChecks(project, 'verify', 1000);
-
-    expect(Date.now() - started).toBeLessThan(20_000);
-    expect(result.errors).toMatchObject([{ message: 'test exited 1' }]);
-    expect(result.errors[0]?.detail).toContain('test:done');
-    expect(existsSync(nodePath.join(project, '.git/safeword-test-pass.json'))).toBe(false);
   });
 
   it("reports when the project's pinned tools could not be applied", () => {
