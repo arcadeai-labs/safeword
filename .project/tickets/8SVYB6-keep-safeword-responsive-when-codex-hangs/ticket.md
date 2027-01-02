@@ -2,8 +2,8 @@
 id: 8SVYB6
 slug: keep-safeword-responsive-when-codex-hangs
 type: task
-phase: implement
-status: in_progress
+phase: done
+status: done
 created: 2027-01-02T17:04:00.837Z
 last_modified: 2027-01-02T17:04:00.837Z
 ---
@@ -35,3 +35,4 @@ last_modified: 2027-01-02T17:04:00.837Z
 - Decision: 3 minutes for profile changes, a judgement rather than a measurement. SIGKILL, because `spawnSync` keeps waiting when a child ignores SIGTERM.
 - Commits `54f1588c` (limits and messages) and `d080f873` (read-only next step).
 - Codex review `b621acf9` requested one change: the human migration report dropped lookup errors. Fixed with a failing test first. No CLI command uses that report with this option today.
+- 2027-01-02T17:10:28Z Codex review `b8d80615` approved. Verified and closed; CI on the final commit still has to pass before merging.
