@@ -33,7 +33,8 @@
     "node": "^22.22.3 || ^24.16.0 || >=26.3.0"
   },
   "scripts": {
-    "build": "tsup",
+    "build": "bun scripts/generate-reasoning.ts --check && tsup",
+    "generate:reasoning": "bun scripts/generate-reasoning.ts",
     "dev": "tsup --watch",
     "test": "node scripts/run-vitest-with-build-lock.mjs",
     "pretest:bdd": "tsup",

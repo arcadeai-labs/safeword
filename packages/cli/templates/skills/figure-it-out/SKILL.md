@@ -4,22 +4,23 @@ description: Explore and debate options with fresh documentation and research be
 allowed-tools: '*'
 ---
 
-# Figure It Out: Evidence-Backed Option Weighing
+**Limit on sources, which overrides every step below:** use the repository and the material the user supplied. Look in mail, chat, calendars or other connected accounts only when the user asks.
 
-No recommendation without current evidence. Training data is stale; verify before staking a position.
+# Figure it out: weighing options with evidence
 
-**Stakes set depth.** Investigate as if your recommendation ships unreviewed — a decision gets built on it with no second analysis pass. That standard, not "it's just advice," sets how hard you research. Before researching, write the investigation plan: the sub-questions each domain (Phase 3a) must answer, then work the list. Plan the _investigation_, not the answer — committing to a conclusion before the evidence is the failure this skill exists to prevent.
+No recommendation without current evidence. Training data is stale, so verify before staking a position.
 
-## When to Use
+**Stakes set depth.** Investigate as if your recommendation ships unreviewed: someone acts on it with no second look. That standard, not "it's just advice," sets how hard you research. A choice that's cheap and quick to undo needs less than one that's expensive or permanent. Before researching, write the investigation plan: the sub-questions each domain (Phase 3a) must answer. Plan the _investigation_, not the answer. Settling on a conclusion before the evidence is the failure this skill exists to prevent.
 
-A real decision with two or more plausible directions: library or framework choice, architecture, API or schema design, algorithm selection, communication strategy, policy call. User invokes `/figure-it-out`.
+## When to use
 
-Skip for:
+A real decision with two or more plausible directions. The user invokes `/figure-it-out`, or asks which way to go.
 
-- Single obvious answer → just do it
-- Need more options first → `brainstorm`
-- Don't know what the user wants → `elicit`
-- Reviewing existing code → `quality-review`
+Skip it when:
+
+- There's one obvious answer → just do it.
+- More options are needed first → `brainstorm`.
+- You don't know what the user wants → `elicit`.
 
 ## Workflow
 
@@ -28,71 +29,80 @@ Copy this checklist and track progress:
 ```
 - [ ] Phase 1: Frame the decision in one sentence
 - [ ] Phase 2: Generate 2-3 concrete options
-- [ ] Phase 3a: Enumerate relevant research domains (multiple)
-- [ ] Phase 3b: Research each named domain
+- [ ] Phase 3a: Name the research domains (several)
+- [ ] Phase 3b: Research each domain
 - [ ] Phase 4: Debate, steelman both sides, commit to one
 ```
 
 ### Phase 1: Frame
 
-One sentence: what are we deciding, and what would make a choice wrong? If you can't write it, call `/elicit` — the option space is undefined.
+One sentence: what are we deciding, and what would make a choice wrong? If you can't write it, run `elicit`; the option space is undefined.
+
+Look before you ask. The user's own material often settles half the framing: the files in the conversation, and their docs, mail, chat, calendar and tickets through whatever tools are connected.
 
 ### Phase 2: Generate options
 
-Two or three, concrete enough to debate. For each: **what** (one sentence), **looks like** (sketch — code, config, or example), **smallest viable form**. Two strong options beat five hedged ones.
+Two or three, concrete enough to debate. For each: **what** (one sentence), **what it looks like** (a sketch: the first paragraph of the email, the org chart, the price page, the config), and **its smallest viable form**. Two strong options beat five hedged ones.
 
-### Phase 3: Enumerate domains, then research
+### Phase 3: Name the domains, then research
 
-**3a — Name the domains.** Before searching, list every domain your decision touches — explicitly, in writing. A single-domain list means you haven't looked hard enough; decisions live at the intersection of multiple bodies of work.
+**3a. Name the domains.** Before searching, list in writing every domain the decision touches. A one-domain list means you haven't looked hard enough; decisions sit where several bodies of work meet.
 
-Worked example — drafting a one-line block message for a CLI hook isn't just "writing copy." Domain list:
+Worked example: deciding how to tell customers about a price increase isn't just "writing an email." Domains:
 
-- Developer error-message UX research (Nielsen Norman, humanized-error patterns, name-the-gate-condition principle)
-- Instructional design — state the rule, the violation, the next action
-- High-frequency-interruption tone calibration (annoyance compounds across a session)
-- Accessibility — screen readers, line length, no color-only signals
-- Recovery ergonomics — can the user unblock themselves from this text alone?
-- Observability — does the message give enough to file a useful bug or self-diagnose?
+- Pricing research: reference prices, anchoring, grandfathering
+- Churn and retention data on price changes, by segment
+- Contract terms and notice periods
+- Change communication: lead time, who hears first, what the reader does next
+- Support and sales load the week it lands
+- How competitors priced and announced the same move
 
-Most agents pattern-match "it's just an error string" and skip all six.
+Most agents pattern-match "it's just an email" and skip all six. The same applies to a technical choice: picking a library touches its maintenance health, security record, licensing, the team's familiarity, and migration cost, not only its API.
 
-**3b — Research each named domain.** For every one:
+**3b. Research each domain.** For every one:
 
-- **Library / API:** Context7 for live docs and version status
-- **Established methods:** web search the domain name plus "research," "method," or "evidence-based" — surface named approaches you didn't know existed
-- **Patterns and tradeoffs:** recent postmortems, benchmarks, contested debates
-- **Boundary conditions:** what breaks under scale, load, failure, or adversarial input
+- **Facts that change:** current prices, versions, docs, regulations, and policies. Fetch the live source; don't trust memory. For software, read the current docs and changelog.
+- **Established methods:** search the domain name plus "research," "method," or "evidence-based." Surface named approaches you didn't know existed.
+- **Patterns and tradeoffs:** postmortems, case studies, benchmarks, contested debates.
+- **Boundary conditions:** what breaks under scale, stress, failure, or someone acting in bad faith.
 
-**Model note.** This research runs inline by default — no sub-agent. If your harness fans the domains out to sub-agents, treat them as discovery/producers, not reviewers: _angle_ diversity is the lever (more domains, fresh interpretations), and cheaper or varied models are fine, because you synthesize and adversarially verify their findings in Phase 4. `quality-review`'s _no-weaker_ reviewer rule does **not** apply here — nothing is reviewing your own work yet.
+When the arcade-research plugin is installed, `literature-research`, `vendor-research`, and `demand-research` go deeper on peer-reviewed evidence, a vendor shortlist, and customer demand. `first-principles-thinking` checks whether an analogy you're leaning on ("it worked at X") holds here.
 
-**The trap.** _"This is just taste / style / vibes"_ is the warning sign, not the exit. Your training data taught you which domains feel aesthetic — those are usually the ones with the most established research you haven't met. Run 3a anyway.
+**Running in parallel.** Research runs inline by default. If the host can fan domains out to sub-agents, treat them as scouts, not reviewers: the lever is _angle_ diversity (more domains, fresh readings), and cheaper or varied models are fine, because you synthesize and check their findings in Phase 4.
 
-**Only-valid skip.** The domain list comes up genuinely empty after honest enumeration: no humans affected, no measurable outcome, reversible in seconds. State the skip and why.
+**The trap.** _"This is just taste / style / judgment"_ is the warning sign, not the exit. The domains that feel like taste are usually the ones with the most research you haven't met. Run 3a anyway.
+
+**The only valid skip.** The domain list comes up empty after an honest try: no people affected, no measurable outcome, undone in seconds. State the skip and why.
 
 ### Phase 4: Debate and commit
 
 Argue both sides. Steelman the option you don't prefer **first**. For each, write:
 
-- **Correct:** solves the actual problem, including edge cases?
-- **Elegant:** readable, minimal, free of incidental complexity?
-- **Cost:** lines, dependencies, abstractions, ongoing maintenance.
+- **Works:** does it solve the actual problem, including the edge cases?
+- **Simple:** is it easy to explain, run, and live with, without parts that don't earn their place?
+- **Cost:** money, time, people's attention, ongoing upkeep, and how hard it is to undo. For code, add lines, dependencies, and abstractions.
 
-Then commit. Format:
+### Give the evidence before the verdict
 
-> Recommend **X** because [single load-bearing reason]. Y was close on Z but loses on W. Cite: [doc or research link].
->
-> **Premortem:** assume **X** has failed 6 months from now — the most likely cause is [Z]. If Z is plausible, mitigate it now or reconsider.
->
-> **Next:** [concrete action to take now — install, write, edit, ask].
+When a rule decides the outcome, **start the reply with one line showing the decisive comparison**. For a number, show the numerator, denominator, units and exact relation to the limit, including equality. For eligibility, show who the controlling record covers and which options qualify. Treat settled facts as given. Use the strongest current source.
 
-The `**Premortem:**` line disconfirms your _choice_, not just the alternatives you steelmanned — the option you stop scrutinizing the moment you pick it is the one that bites. Keep it to one sentence.
+Then give one bold recommendation consistent with that line. If returning JSON and field order is flexible, write the evidence and conclusion in the reply before filling the choice field. The field and the conclusion must match. Do not lead with a guess and correct it later.
 
-Close with the `**Next:**` line — one imperative naming the file to edit, the command to run, or the question to ask. A recommendation that doesn't say what to do now leaves the reader stranded.
+For a judgment call, open with the recommendation and its strongest evidence. Say why the runner-up lost. Give the main risk and how to limit it. Name what would change the choice if useful.
 
-If two options tie on correctness and elegance, the smaller one wins.
+Keep the answer within the requested format and length. Under a tight word limit, aim for four short sentences. Link sources you actually checked. End with a new line in the form `**Next:** [one concrete action]`. Avoid asking anyone to recheck facts the evidence already settles.
 
-**No hedging.** If you genuinely can't pick, you're missing one input — name it and ask one question. "Either could work" is not an answer.
+If two options tie on works and simple, the smaller and more reversible one wins.
 
-**Voice:** plainspoken and concise — write to be scanned.
+**No hedging.** If you can't pick, you're missing one input. Name it and ask one question. "Either could work" is not an answer.
 
-**Avoid bloat.**
+**Write to be scanned:** plain and short. When the recommendation goes to other people as a document or message, use `writing-clearly` if available.
+
+## Engineering decisions in Safeword
+
+- For an existing patch use `/quality-review`. Use `/brainstorm` to open up options and `/elicit` to clarify intent.
+- Read the accepted ticket, project constraints, existing dependencies and architecture decisions first. For a library or API, check current docs and version support through Context7 when available. Include migration cost, backwards compatibility and operational failure modes.
+- Suggest that the user run `/scope-discovery` for missing cases or `/formal-methods` for consequential interacting rules or histories. Both run only when the user asks.
+- Follow the project's ADR process for accepted architectural choices.
+- Before **Next:**, add one **Premortem:** sentence. Assume the choice has failed six months from now and name the most likely cause. If that cause is plausible, mitigate it now or reconsider.
+- End with one concrete **Next:** action naming the file, command or question. Safeword uses that line for re-entry. Keep the recommendation self-contained when optional research or writing skills are absent.
