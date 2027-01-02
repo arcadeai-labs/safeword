@@ -64,7 +64,8 @@ def _fetch(path: str) -> str:
     for feed in GROK_FEEDS:
         try:
             with urllib.request.urlopen(f"{feed}/{path}", timeout=15) as response:
-                return response.read().decode("utf-8")
+                payload: bytes = response.read()
+                return payload.decode("utf-8")
         except (urllib.error.URLError, TimeoutError, UnicodeError) as error:
             errors.append(f"{feed}/{path}: {error}")
     raise RuntimeError("Could not read the Grok unified release feed: " + "; ".join(errors))

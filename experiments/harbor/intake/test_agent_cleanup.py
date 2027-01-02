@@ -124,7 +124,7 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
 
         with TemporaryDirectory() as directory:
             output = Path(directory) / "auth.json"
-            captured: dict[str, object] = {}
+            captured: dict[str, list[str]] = {}
 
             class FakeProc:
                 returncode = 0
@@ -157,7 +157,7 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
 
             self.assertEqual(output.read_text(), '{"token":"fixture"}\n')
             self.assertEqual(output.stat().st_mode & 0o777, 0o600)
-            inner = str(list(captured["args"])[-1])  # type: ignore[arg-type]
+            inner = captured["args"][-1]
             self.assertIn("grok login --device-auth", inner)
             self.assertIn(f"chown {os.getuid()}:{os.getgid()} /work/auth.json", inner)
 
@@ -254,17 +254,17 @@ class IntakeCleanupTest(unittest.IsolatedAsyncioTestCase):
                 commands: list[str] = []
 
                 async def checked(
-                    _env: object, command: str, log: list[str] = commands
+                    _env: object, command: str, cwd: str = "/app", *, log: list[str] = commands
                 ) -> str:
                     log.append(command)
                     if command.startswith("git add"):
                         raise RuntimeError("late setup failed")
                     return ""
 
-                agent.checked = checked
                 env = AsyncMock()
                 env.upload_file.side_effect = RuntimeError("late setup failed")
                 with (
+                    patch.object(agent, "checked", checked),
                     patch.object(IntakeAgent, "setup", AsyncMock()),
                     self.assertRaisesRegex(RuntimeError, "late setup failed"),
                 ):

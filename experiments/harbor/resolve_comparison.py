@@ -308,9 +308,9 @@ def main() -> None:
         models["antigravity"] = agy_requested
     grok_release = None
     if args.grok or args.grok_model:
-        available, listing = grok_catalog()
-        grok_requested = args.grok_model or installed_grok(available, listing)
-        if grok_requested not in available:
+        grok_models, listing = grok_catalog()
+        grok_requested = args.grok_model or installed_grok(grok_models, listing)
+        if grok_requested not in grok_models:
             raise ValueError(
                 f"The signed-in Grok catalog has no {grok_requested} model"
             )
