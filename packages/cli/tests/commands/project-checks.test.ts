@@ -530,9 +530,37 @@ describe('project evidence commands', () => {
     const result = invoke('verify');
     expect(result.status, result.stdout).toBe(0);
     expect(done().ok).toBe(true);
+    writeJson('tsconfig.json', { include: ['tools'], compilerOptions: { types: [] } });
+    writeTestFile(cwd, 'tools/build.ts', 'export const build = 1;');
+    const siblings = invoke('verify');
+    expect(siblings.status, siblings.stdout).toBe(0);
     writeTestFile(cwd, 'outside.ts', 'export const other = 3;');
     expect(invoke('verify').status).toBeGreaterThan(0);
     expect(done().ok).toBe(false);
+  });
+
+  it('still checks a named project whose options are inherited by its tests', () => {
+    const { commit, git } = evidenceFixture();
+    const { writeJson } = setupTypeScript();
+    writeJson('tsconfig.app.json', {
+      compilerOptions: { strict: true, types: [] },
+      include: ['src'],
+    });
+    writeJson('tsconfig.test.json', { extends: './tsconfig.app.json', include: ['tests'] });
+    writeTestFile(cwd, 'src/api.ts', 'export const value = "ok";');
+    writeTestFile(
+      cwd,
+      'src/caller.ts',
+      'import {value} from "./api"; export const n = value.length;',
+    );
+    writeTestFile(cwd, 'tests/api.ts', 'export {value} from "../src/api";');
+    commit();
+    git('branch', '-M', 'main');
+    git('checkout', '-qb', 'change-api');
+    writeTestFile(cwd, 'src/api.ts', 'export const value = null;');
+    const result = invoke('verify');
+    expect(result.status).toBeGreaterThan(0);
+    expect(result.stdout).toMatch(/src\/caller\.ts.*error TS/u);
   });
 
   it.each([

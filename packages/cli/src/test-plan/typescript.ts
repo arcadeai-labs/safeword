@@ -8,11 +8,7 @@ import {
   type SourceProof,
   workspaceConfigs,
 } from '../../templates/hooks/lib/typecheck-evidence.js';
-import {
-  findTsconfigUp,
-  isTypeScriptFile,
-  TYPECHECK_BUDGET_MS,
-} from '../../templates/hooks/lib/typecheck-gate.js';
+import { isTypeScriptFile, TYPECHECK_BUDGET_MS } from '../../templates/hooks/lib/typecheck-gate.js';
 import { toRepoRelativePath } from '../utils/repo-path.js';
 import type { PlanEntry } from './resolve.js';
 import { checkTypeScriptProject, typecheckCommand } from './typescript-compiler.js';
@@ -40,7 +36,10 @@ function configLinks(config: string) {
     .flat()
     .filter((base): base is string => typeof base === 'string' && base.startsWith('.'))
     .map(base => nodePath.resolve(directory, base.endsWith('.json') ? base : `${base}.json`));
-  return { references, bases };
+  const ownsInputs = [parsed.files, parsed.include].some(
+    value => Array.isArray(value) && value.length > 0,
+  );
+  return { references, bases, ownsInputs };
 }
 
 export function localTypecheck(
@@ -79,61 +78,94 @@ export function localTypecheck(
 function solution(root: string, cwd: string) {
   const projects = new Set<string>();
   const bases = new Set<string>();
+  let ownsInputs = false;
   function visit(config: string, asBase: boolean): void {
     const seen = asBase ? bases : projects;
     if (seen.has(config) || !config.startsWith(cwd + nodePath.sep)) return;
     seen.add(config);
     if (!existsSync(config)) return;
     const links = configLinks(config);
+    if (config === root) ownsInputs = links.ownsInputs;
     for (const base of links.bases) visit(base, true);
     if (!asBase) {
       for (const reference of links.references) visit(reference, false);
     }
   }
   visit(root, false);
-  return { root, projects, bases };
+  return { root, projects, bases, ownsInputs };
 }
 
 // A workspace may have independent solutions without a root tsconfig. Keep
 // outer callers so the compiler builds each linked chain together in memory.
-function workspaceSolutions(cwd: string) {
-  const solutions = workspaceConfigs(cwd)
-    .filter(file => nodePath.basename(file) === 'tsconfig.json')
-    .map(root => solution(root, cwd));
-  return solutions.filter(item =>
-    solutions.every(other => !other.projects.has(item.root) || item.projects.has(other.root)),
+function workspaceSolutions(cwd: string, selected: Set<string>) {
+  const solutions = workspaceConfigs(cwd).map(root => solution(root, cwd));
+  const inherited = new Set(solutions.flatMap(item => [...item.bases]));
+  // An options file used only via extends is not a standalone build target.
+  const projects = solutions.filter(
+    item =>
+      nodePath.basename(item.root) === 'tsconfig.json' ||
+      selected.has(item.root) ||
+      item.ownsInputs ||
+      item.projects.size > 1 ||
+      !inherited.has(item.root),
   );
+  const roots = projects.filter(item =>
+    projects.every(other => !other.projects.has(item.root) || item.projects.has(other.root)),
+  );
+  return { roots, projects };
 }
 
 function directChecks(scripts: Map<string, string>) {
   const direct = new Map<string, string[]>();
   const explicit = new Map<string, string>();
+  const selected = new Set<string>();
   // Only literal tsc invocations are safe to interpret. The project compiler
   // still parses the options and confirms coverage in the resulting program.
   for (const [directory, script] of scripts) {
     const [command, ...args] = script.trim().split(/[ \t]+/u);
     if (command !== 'tsc' || args.some(argument => !/^[\w./-]+$/u.test(argument))) continue;
+    const flag = args.findIndex(argument => argument === '-p' || argument === '--project');
+    const target = flag === -1 ? undefined : args[flag + 1];
+    if (target && isTypeScriptConfig(target)) selected.add(nodePath.resolve(directory, target));
     const manifest = nodePath.join(directory, 'package.json');
     direct.set(manifest, args);
     for (const argument of args) {
       if (isTypeScriptFile(argument)) explicit.set(nodePath.resolve(directory, argument), manifest);
     }
   }
-  return { direct, explicit };
+  return { direct, explicit, selected };
 }
 
-function projectSelector(cwd: string, explicit: Map<string, string>) {
-  const solutions = workspaceSolutions(cwd);
+function projectSelector(cwd: string, { explicit, selected }: ReturnType<typeof directChecks>) {
+  const { roots: solutions, projects } = workspaceSolutions(cwd, selected);
+  const byDirectory = new Map<string, string[]>();
+  for (const { root } of projects) {
+    const directory = nodePath.dirname(root);
+    const configs = byDirectory.get(directory) ?? [];
+    configs.push(root);
+    byDirectory.set(directory, configs);
+  }
+  function ownersOf(file: string): string[] {
+    const manifest = explicit.get(file);
+    for (let dir = nodePath.dirname(file); ; dir = nodePath.dirname(dir)) {
+      const configs = byDirectory.get(dir);
+      if (configs) {
+        const standard = nodePath.join(dir, 'tsconfig.json');
+        const preferred = configs.filter(config => config === standard || selected.has(config));
+        return preferred.length > 0 ? preferred : configs;
+      }
+      if (dir === cwd || dir === nodePath.dirname(dir)) return manifest ? [manifest] : [];
+    }
+  }
   return (file: string, exists: boolean): string[] => {
     const configChange = isTypeScriptConfig(file) || solutions.some(item => item.bases.has(file));
-    const owner = configChange ? file : (findTsconfigUp(cwd, file) ?? explicit.get(file));
-    if (owner) {
-      const callers = solutions.filter(
-        item => item.projects.has(owner) || (configChange && item.bases.has(owner)),
-      );
-      if (callers.length > 0) return callers.map(item => item.root);
-      if (existsSync(owner)) return [owner];
-    }
+    const owners = configChange ? [file] : ownersOf(file);
+    const callers = solutions.filter(item =>
+      owners.some(owner => item.projects.has(owner) || (configChange && item.bases.has(owner))),
+    );
+    if (callers.length > 0) return callers.map(item => item.root);
+    const available = owners.filter(owner => existsSync(owner));
+    if (available.length > 0) return available;
     // A deleted package has no owner. Check surviving projects for broken imports.
     return exists ? [] : solutions.map(item => item.root);
   };
@@ -142,8 +174,8 @@ function projectSelector(cwd: string, explicit: Map<string, string>) {
 // A successful package script can have checked a different workspace. Use
 // the local compiler's program to establish which changed inputs it saw.
 export function affectedTypechecks(cwd: string, files: string[], scripts: Map<string, string>) {
-  const { direct, explicit } = directChecks(scripts);
-  const select = projectSelector(cwd, explicit);
+  const checks = directChecks(scripts);
+  const select = projectSelector(cwd, checks);
   const projects = new Map<string, string[]>();
   const uncovered: string[] = [];
   for (const file of files) {
@@ -158,7 +190,7 @@ export function affectedTypechecks(cwd: string, files: string[], scripts: Map<st
       projects.set(config, inputs);
     }
   }
-  return { projects, uncovered, direct };
+  return { projects, uncovered, direct: checks.direct };
 }
 
 export function checkAffectedProjects(
@@ -173,14 +205,25 @@ export function checkAffectedProjects(
   const deadline = Date.now() + TYPECHECK_BUDGET_MS;
   const checked: string[] = [];
   const sources: SourceProof[] = [];
+  // Sibling configs can own disjoint files. Check every selected project,
+  // but require each changed file only once, from one of its own candidates.
+  const pending = new Set(projects.values().toArray().flat());
   for (const [config, inputs] of projects) {
     const result = checkTypeScriptProject(cwd, config, inputs, deadline, direct.get(config));
     if ('failure' in result) {
       failures.push(result.failure);
       continue;
     }
+    for (const file of result.covered) pending.delete(file);
     sources.push(...result.sources);
     checked.push(result.checked);
+  }
+  if (failures.length === 0 && pending.size > 0) {
+    const [file] = pending;
+    if (file)
+      failures.push(
+        `Typecheck did not cover ${toRepoRelativePath(cwd, file)}. Include it in the owning tsconfig.`,
+      );
   }
   return { checked, failures, sources };
 }

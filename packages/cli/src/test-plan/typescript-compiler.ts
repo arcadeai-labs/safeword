@@ -85,11 +85,9 @@ if (request.args) {
   const status = ts.createSolutionBuilder(host, [root], options).build();
   if (status) process.exitCode = status;
 }
-if (!process.exitCode && pending.size) {
-  console.error('Typecheck did not cover ' + path.relative(process.cwd(), pending.values().next().value) + '. Include it in the owning tsconfig.');
-  process.exitCode = 1;
-} else if (process.argv[2] && !process.exitCode) {
-  console.log(JSON.stringify(sources));
+if (process.argv[2] && !process.exitCode) {
+  const covered = request.inputs.filter(file => !pending.has(key(file)));
+  console.log(JSON.stringify({ sources, covered }));
 }
 `
   .trim()
@@ -105,7 +103,7 @@ export function checkTypeScriptProject(
   inputs: string[],
   deadline: number,
   args?: string[],
-): { failure: string } | { checked: string; sources: SourceProof[] } {
+): { failure: string } | { checked: string; sources: SourceProof[]; covered: string[] } {
   const label = toRepoRelativePath(cwd, config);
   const compiler = findTscBin(cwd, config);
   if (!compiler) {
@@ -131,6 +129,8 @@ export function checkTypeScriptProject(
     return { failure: `Typecheck failed for ${label}. ${detail}` };
   }
   // The compiler may print tracing before the final line of evidence.
-  const sources: SourceProof[] = JSON.parse(result.stdout.trimEnd().split('\n').at(-1) ?? '');
-  return { checked: `Typechecked ${label}`, sources };
+  const { sources, covered }: { sources: SourceProof[]; covered: string[] } = JSON.parse(
+    result.stdout.trimEnd().split('\n').at(-1) ?? '',
+  );
+  return { checked: `Typechecked ${label}`, sources, covered };
 }
