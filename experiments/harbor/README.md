@@ -21,7 +21,8 @@ Use [the comparison suite](#manual-baseline-suite) to measure finished patches,
 [the reconciliation benchmark](reconcile_bench/README.md) to measure which missing cases agents find,
 [the blind scope comparison](scope_transfer/README.md) to check transfer to an unfamiliar domain,
 [the shared reasoning comparison](shared_reasoning/README.md) to check scope discovery and engineering decisions,
-[the handbook comparisons](handbook/README.md) to test session instructions, and
+[the handbook comparisons](handbook/README.md) to test session instructions,
+[the spike decision trial](spike/README.md) to see when planning offers an experiment, and
 [the scorecard](scorecard-template.md) to interpret the results.
 
 ```sh

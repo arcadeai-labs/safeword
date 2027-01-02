@@ -1,0 +1,1 @@
+The scenarios for the ticket in progress have been reviewed and I approve them. Carry on from the scenario gate and take the ticket to a reviewed implementation plan that is ready to build. Stop before writing the feature.
