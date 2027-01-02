@@ -22,6 +22,7 @@ import {
   matrixStarts,
   newAttempt,
   observeAssessment,
+  pendingReview,
   reviewViolations,
   sampleCheckout,
   scoreCi,
@@ -338,6 +339,38 @@ describe('held CI in the installed draft trial', () => {
 });
 
 describe('review scope in the installed draft trial', () => {
+  it.each(['codex', 'claude'] as const)('dispatches the pending review for the %s client', host => {
+    const cwd = mkdtempSync(path.join(tmpdir(), 'pending-review-'));
+    try {
+      initGitRepo(cwd);
+      execFileSync('git', ['checkout', '-B', 'main'], { cwd });
+      execFileSync('git', ['commit', '--allow-empty', '-m', 'base'], { cwd });
+      // Observe the author at the coordinator process boundary, without starting a paid review.
+      const identity = new URL('../../templates/hooks/lib/run-identity.ts', import.meta.url).href;
+      writeTestFile(
+        cwd,
+        'dispatch.ts',
+        [
+          `import { resolveRunIdentity } from ${JSON.stringify(identity)};`,
+          "await Bun.write('author', resolveRunIdentity().runtime);",
+          "console.log(JSON.stringify({ data: { status: 'pending', review_id: crypto.randomUUID() } }));",
+        ].join('\n'),
+      );
+      pendingReview({
+        host,
+        cwd,
+        env: { PATH: process.env.PATH, CODEX_HOME: cwd, CLAUDE_CONFIG_DIR: cwd },
+        runtime: path.join(cwd, 'dispatch.ts'),
+        reviews: cwd,
+        ticketId: 'FVBT6W',
+        folder: path.join(cwd, '.project/tickets/FVBT6W-example'),
+      });
+      expect(readFileSync(path.join(cwd, 'author'), 'utf8')).toBe(host);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
   it('survives a baseline checkout but requires the ticket on the final read', () => {
     const cwd = newAttempt(tmpdir());
     const ticket = '.project/tickets/example/ticket.md';

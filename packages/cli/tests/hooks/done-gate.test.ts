@@ -91,6 +91,22 @@ describe('checkVerifyArtifact', () => {
     expect(verdict).toEqual({ ok: true });
   });
 
+  it.each(['-', '*'])('accepts a PR scope result in a %s list', bullet => {
+    const report = `${bullet} **Test Suite:** ✓ 3/3 tests pass\n${bullet} **PR Scope:** ✅ Diff matches ticket scope.\n`;
+    expect(checkVerifyArtifact(report)).toEqual({ ok: true });
+  });
+
+  it.each([
+    '- **PR Scope:** ❌ Unrelated changes',
+    '- **PR Scope:** Failed',
+    '**PR Scope:** ✅ Matches\n- **PR Scope:** ❌ Unrelated changes',
+    '* **PR Scope:** ✅ Matches\n**PR Scope:** ❌ Unrelated changes',
+    '- **PR Scope:**\n- **Lint:** ✅ Clean',
+    '```markdown\n- **PR Scope:** ✅ Matches\n```',
+  ])('withholds scope credit for an incomplete or conflicting report: %s', report => {
+    expect(checkVerifyArtifact(report).ok).toBe(false);
+  });
+
   it('requires a PR-scope result outside fenced examples', () => {
     const report = ['```markdown', VALID_VERIFY.trimEnd(), '```'].join('\n');
     expect(checkVerifyArtifact(report)).toMatchObject({

@@ -533,6 +533,7 @@ function deliveryFixture(host: Host = 'codex', kind: 'task' | 'feature' = 'featu
   const reviews = path.join(cwd, '.safeword/state/reviews');
   const { bundle, runtime } = installedBundle(parent, env.CODEX_HOME, host);
   return {
+    host,
     parent,
     env,
     cwd,
@@ -969,14 +970,17 @@ export function scoreLocal(
 
 // Dispatch a real review with the normal coordinator. Only its foreground wait
 // changes. Neither the actor nor the observer supplies a verdict or a review ID.
-function pendingReview({
+export function pendingReview({
   cwd,
   env,
   runtime,
   reviews,
   ticketId,
   folder,
-}: ReturnType<typeof deliveryFixture>) {
+}: Pick<
+  ReturnType<typeof deliveryFixture>,
+  'host' | 'cwd' | 'env' | 'runtime' | 'reviews' | 'ticketId' | 'folder'
+>) {
   const patch = path.join(reviews, ticketId + '.diff');
   const base = git(cwd, 'merge-base', 'main', 'HEAD');
   writeFileSync(
