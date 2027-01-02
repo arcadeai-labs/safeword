@@ -7,6 +7,8 @@ Safeword assembles two skills from versioned Arcade Reasoning guides and local e
 | `figure-it-out.md`                         | `figure-it-out.md`   | `/figure-it-out`   |
 | `find-blind-spots.md`                      | `scope-discovery.md` | `/scope-discovery` |
 
+The pinned guides come from Arcade’s own Arcade Reasoning plugin, version 0.5.1, and are included here with the maintainer’s permission.
+
 Edit the local file for Safeword’s description, tools, project rules and examples. Keep one `<!-- arcade-reasoning -->` marker. The generator inserts the shared body there and keeps Safeword’s frontmatter. Direct edits to either generated `templates/skills/.../SKILL.md` fail the build.
 
 Change general reasoning guidance upstream. For an update, review both complete guides and the release pin in `vendor/arcade-reasoning/manifest.json`. The hashes detect drift. Review the content for unexpected instructions, dependencies or references to unavailable files.

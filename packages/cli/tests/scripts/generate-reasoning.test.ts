@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
@@ -68,5 +69,50 @@ it('fails closed if an extension omits or duplicates the insertion point', () =>
       original.replace('<!-- arcade-reasoning -->', () => replacement),
     );
     expect(() => reasoningTemplates(copy)).toThrow('Expected one shared body');
+  }
+});
+
+function runGenerator(copy: string, ...arguments_: string[]) {
+  const script = nodePath.join(copy, 'scripts/generate-reasoning.ts');
+  cpSync(nodePath.join(cli, 'scripts/generate-reasoning.ts'), script);
+  cpSync(
+    nodePath.join(cli, 'scripts/lib/reconcile-generated-file.ts'),
+    nodePath.join(copy, 'scripts/lib/reconcile-generated-file.ts'),
+  );
+  return spawnSync('bun', [script, ...arguments_], { encoding: 'utf8' });
+}
+
+it('fails the check on a stale template without changing it, then passes once regenerated', () => {
+  const { copy } = isolatedInputs();
+  expect(runGenerator(copy).status).toBe(0);
+  const template = nodePath.join(copy, 'templates/skills/figure-it-out/SKILL.md');
+  writeFileSync(template, 'edited by hand');
+
+  const stale = runGenerator(copy, '--check');
+  expect(stale.status).not.toBe(0);
+  expect(stale.stderr).toContain('is stale');
+  expect(readFileSync(template, 'utf8')).toBe('edited by hand');
+
+  expect(runGenerator(copy).status).toBe(0);
+  expect(runGenerator(copy, '--check').status).toBe(0);
+});
+
+it('rejects a mistyped flag instead of overwriting templates', () => {
+  const { copy } = isolatedInputs();
+  expect(runGenerator(copy).status).toBe(0);
+  const template = nodePath.join(copy, 'templates/skills/figure-it-out/SKILL.md');
+  writeFileSync(template, 'edited by hand');
+
+  const result = runGenerator(copy, '--chekc');
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain('Unknown arguments: --chekc');
+  expect(readFileSync(template, 'utf8')).toBe('edited by hand');
+});
+
+it('puts the connected-account limit before any research step', () => {
+  for (const { content } of reasoningTemplates(cli)) {
+    const limit = content.indexOf('connected accounts only when the user asks');
+    expect(limit).toBeGreaterThan(-1);
+    expect(limit).toBeLessThan(content.indexOf('\n# '));
   }
 });

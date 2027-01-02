@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # Check a consequential rule
 
+Run this only after the user explicitly asks for `/formal-methods`. Another skill's suggestion does not count as a request.
+
 Start with one promise and what a user could observe if it broke. Match the strength of the check to the question. A single input can justify formal analysis when overflow, rounding or a mistaken decision has serious consequences.
 
 ## Decide what would settle the question
@@ -53,7 +55,7 @@ Before trusting a bounded pass, show that the scope can reach the decision where
 3. **Challenge a pass.** Where feasible, increase each relevant bound separately, then combine interacting changes. Compare newly enabled behavior, trigger counts and outcomes. If the search ends just before the decision, or new behavior keeps appearing at the limit, extend it or narrow the claim. Extra samples cannot reach an event the generator excludes.
 4. **Stop at a defensible conclusion.** A surviving known fault calls the check into question. Missing triggers or an exhausted budget leave the broader question **inconclusive**. Repeated passes at larger bounds build confidence. Only complete coverage of the claimed domain, a justified cutoff or a proof can close the remaining gap.
 
-For example, a Safeword approval model starting with the question already displayed needed **four** steps to show an unrelated reply granting approval. The third step only restored the ticket. A separate model needed **two** tickets to expose a chat switching between them. Derive these numbers anew for each model.
+For example, an approval model starting with the question already displayed needed **four** steps to show an unrelated reply granting approval. The third step only restored the ticket. A separate model needed **two** tickets to expose a chat switching between them. Derive these numbers anew for each model.
 
 ## Challenge the result
 

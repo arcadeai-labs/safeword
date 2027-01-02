@@ -4,6 +4,8 @@ description: Finds missing cases in tests, specs and models. Use for “what are
 disable-model-invocation: true
 ---
 
+Run this only after the user explicitly asks for `/scope-discovery`. Another skill's suggestion does not count as a request. Use the repository and the material the user supplied. Look in mail, chat, calendars or other connected accounts only when the user asks.
+
 <!-- arcade-reasoning -->
 
 ## Engineering checks in Safeword
