@@ -64,13 +64,42 @@ function normalizeProgressCells(line: string): string {
   return `${line.slice(0, stableEnd + 1)} <progress> | <progress> | <progress> | <progress> ${line.slice(finalPipe)}`;
 }
 
+/** Strip HTML comments from the start of a line, carrying an open comment across lines. */
+export function consumeLeadingHtmlComments(
+  text: string,
+  inComment: boolean,
+): { readonly rest: string; readonly inComment: boolean } {
+  let cursor = text.trim();
+  let inside = inComment;
+  while (cursor !== '') {
+    if (inside) {
+      const closeIndex = cursor.indexOf('-->');
+      if (closeIndex === -1) return { rest: '', inComment: true };
+      inside = false;
+      cursor = cursor.slice(closeIndex + 3).trim();
+    } else if (cursor.startsWith('<!--')) {
+      const closeIndex = cursor.indexOf('-->', 4);
+      if (closeIndex === -1) return { rest: '', inComment: true };
+      cursor = cursor.slice(closeIndex + 3).trim();
+    } else {
+      return { rest: cursor, inComment: false };
+    }
+  }
+  return { rest: '', inComment: inside };
+}
+
 /** Hash every Execution Plan byte except ordinary contributor progress cells. */
 export function normalizedExecutionPlanDigest(content: string): string {
   const lines = content.split('\n');
   const markerIndex = lines.findIndex(line => line.trim() === DELIVERY_CHECKLIST_MARKER);
   if (markerIndex !== -1) {
+    // The parser skips commented-out tables, so the digest must read the same live table.
+    let inComment = false;
     const headerIndex = lines.findIndex((line, index) => {
       if (index <= markerIndex) return false;
+      const consumed = consumeLeadingHtmlComments(line, inComment);
+      inComment = consumed.inComment;
+      if (consumed.rest !== line.trim()) return false;
       const cells = splitRow(line);
       return (
         cells?.length === DELIVERY_CHECKLIST_COLUMNS &&
