@@ -1021,6 +1021,18 @@ describe('pull-request readiness delivery gate', () => {
   );
 
   it.each<Host>(['Claude Code', 'OpenAI Codex', 'Cursor'])(
+    'denies Ready from an unenrolled repository into an unfinished enrolled one on %s',
+    host => {
+      const target = unfinishedProject();
+
+      for (const command of ['gh pr create --fill', 'gh pr ready 9882']) {
+        const output = runHostShellHook(host, unenrolledProject(), `cd '${target}' && ${command}`);
+        expectDenied(host, output);
+      }
+    },
+  );
+
+  it.each<Host>(['Claude Code', 'OpenAI Codex', 'Cursor'])(
     'denies ready-by-default creation before verified done on %s',
     host => {
       const output = runHostShellHook(host, unfinishedProject(), 'gh pr create --fill');

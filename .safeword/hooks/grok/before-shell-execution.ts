@@ -17,6 +17,7 @@ import {
   rememberCursorRunIdentity,
 } from '../lib/cursor-run-identity.ts';
 import { intakeShellWriteTargets } from '../lib/intake-write-targets.ts';
+import { classifyPrReadinessCommand } from '../lib/pr-readiness-guard.ts';
 import { resolveToolProjectDirectory } from '../lib/project-directory.ts';
 import { awaitsIntakeApproval, readSessionActiveTicket } from '../lib/quality-state.ts';
 import { cursorPluginRuntime, resolveRunIdentity } from '../lib/run-identity.ts';
@@ -64,7 +65,11 @@ const workspace = input.workspace_roots?.[0];
 if (workspace) process.chdir(workspace);
 
 const command = input.command ?? '';
-if (command === '' || !existsSync('.safeword')) {
+// A Ready command can target an enrolled checkout from anywhere, so the gate judges each target.
+if (!existsSync('.safeword') && classifyPrReadinessCommand(command) !== 'ready') {
+  emitAllowAndExit();
+}
+if (command === '') {
   emitAllowAndExit();
 }
 

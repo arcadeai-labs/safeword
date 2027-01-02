@@ -51,6 +51,9 @@ const PR_VALUE_OPTIONS = new Set([
   '-t',
 ]);
 
+/** Options that leave the pull request in Draft. */
+const DRAFT_OPTIONS = new Set(['--draft', '-d', '--undo']);
+
 interface PrOptions {
   positionals: string[];
   isDraft: boolean;
@@ -83,7 +86,7 @@ function parsePrOptions(words: string[]): PrOptions {
         continue;
       }
       const [, name = word, attached] = /^([^=]+)=(.*)$/su.exec(word) ?? [];
-      if (name === '--draft' || name === '-d') options.isDraft = (attached ?? 'true') === 'true';
+      if (DRAFT_OPTIONS.has(name)) options.isDraft = (attached ?? 'true') === 'true';
       if (!PR_VALUE_OPTIONS.has(name)) continue;
       if (attached === undefined) index += 1;
       const value = attached ?? words[index];
@@ -119,8 +122,7 @@ function classifyArguments(words: string[]): PrReadinessCommand {
   index = skipRepositoryOptions(words, index + 1);
   const operation = words[index];
   const arguments_ = words.slice(index + 1);
-  if (operation === 'ready') return arguments_.includes('--undo') ? 'draft' : 'ready';
-  if (operation !== 'create' && operation !== 'new') return 'other';
+  if (!['ready', 'create', 'new'].includes(operation ?? '')) return 'other';
   return parsePrOptions(arguments_).isDraft ? 'draft' : 'ready';
 }
 
@@ -183,10 +185,12 @@ const UNKNOWN_HEAD = 'unknown';
  * `missingBranch` names a PR head branch no local worktree has checked out;
  * `unknownPullRequest` is a number or URL GitHub could not be asked about.
  */
-export type PrReadinessTarget =
-  | { directory: string; pullRequestHead?: string }
-  | { missingBranch: string }
-  | { unknownPullRequest: string };
+export interface PrReadinessTarget {
+  directory: string;
+  pullRequestHead?: string;
+  missingBranch?: string;
+  unknownPullRequest?: string;
+}
 
 /** The branch and head commit of the pull request `gh pr ready` names, as GitHub reports them. */
 function readyPullRequest(
@@ -242,7 +246,7 @@ function readyTarget(
   if (isReady) {
     ({ selector: named, branch, head } = readyPullRequest(options, directory, environment));
     const isNumberOrUrl = named !== undefined && /^\d+$|\/pull\/\d+/u.test(named);
-    if (isNumberOrUrl && !branch) return { unknownPullRequest: named };
+    if (isNumberOrUrl && !branch) return { directory, unknownPullRequest: named };
   } else if (named) {
     head = pushedHead(options, directory, environment);
   }
@@ -253,7 +257,7 @@ function readyTarget(
   if (worktree !== undefined) return { directory: worktree, pullRequestHead };
   const isAtHead =
     head !== undefined && run('git', ['rev-parse', 'HEAD'], directory, environment) === head;
-  return isAtHead ? { directory } : { missingBranch: branch };
+  return isAtHead ? { directory } : { directory, missingBranch: branch };
 }
 
 /** Resolve a directory argument; a computed or home-relative one is unknown, so use `fallback`. */
@@ -293,24 +297,29 @@ export function prReadinessTargets(
   environment: NodeJS.ProcessEnv = process.env,
 ): PrReadinessTarget[] {
   const targets: PrReadinessTarget[] = [];
-  let directory = cwd;
-  let listDirectory = cwd;
+  let directories = [cwd];
+  let listDirectories = directories;
   let operatorBefore: ShellControlOperator = ';';
-  const groups: { directory: string; listDirectory: string }[] = [];
+  const groups: { directories: string[]; listDirectories: string[] }[] = [];
   for (const { command: segment, operatorAfter = ';' } of parseShellCommandList(command)) {
-    if (segment.startsWith('(')) groups.push({ directory, listDirectory });
+    if (segment.startsWith('(')) groups.push({ directories, listDirectories });
     const closedGroup = segment.endsWith(')') ? groups.pop() : undefined;
     const words = commandWords(ungrouped(segment));
     const isPiped = [operatorBefore, operatorAfter].some(operator => /^\|&?$/u.test(operator));
-    if (words[0] === 'cd' && !isPiped && operatorBefore !== '||') {
-      directory = resolveLiteral(directory, words.length === 2 ? words[1] : undefined, cwd);
+    if (words[0] === 'cd' && !isPiped) {
+      const target = words.length === 2 ? words[1] : undefined;
+      const changed = directories.map(directory => resolveLiteral(directory, target, cwd));
+      // A `cd` after `||` may or may not run, so judge both outcomes.
+      directories = operatorBefore === '||' ? [...directories, ...changed] : changed;
     } else if (classifyArguments(words) === 'ready') {
-      const context = prefixContext(segment, directory, cwd, environment);
-      targets.push(readyTarget(words, context.directory, context.environment));
+      for (const directory of new Set(directories)) {
+        const context = prefixContext(segment, directory, cwd, environment);
+        targets.push(readyTarget(words, context.directory, context.environment));
+      }
     }
-    if (closedGroup) ({ directory, listDirectory } = closedGroup);
-    if (operatorAfter === '&') directory = listDirectory;
-    if (operatorAfter === ';') listDirectory = directory;
+    if (closedGroup) ({ directories, listDirectories } = closedGroup);
+    if (operatorAfter === '&') directories = listDirectories;
+    if (operatorAfter === ';') listDirectories = directories;
     operatorBefore = operatorAfter;
   }
   return targets;

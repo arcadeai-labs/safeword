@@ -25,6 +25,7 @@ describe('classifyPrReadinessCommand', () => {
     ['cd packages/cli && gh pr ready', 'compound command'],
     ['(cd packages/cli && gh pr ready)', 'subshell'],
     ['gh pr create --title change', 'ready-by-default creation'],
+    ['gh pr ready --undo=false', 'return to Draft turned off'],
     ['gh pr new --fill', 'documented create alias'],
     ['command gh pr create --fill', 'command prefix'],
     ['gh pr create --title "--draft" --fill', 'Draft-looking option value'],
@@ -49,6 +50,7 @@ describe('classifyPrReadinessCommand', () => {
     ['gh pr create -fd', 'combined fill and Draft flags'],
     ['gh pr create -Rdev/repo -d', 'Draft flag after an attached repository'],
     ['gh pr ready --undo', 'return to Draft'],
+    ['gh pr ready --undo=true', 'return to Draft with a flag value'],
   ])('classifies %s as Draft-safe (%s)', (command, _shape) => {
     expect(classifyPrReadinessCommand(command)).toBe('draft');
   });
@@ -73,12 +75,21 @@ describe('prReadinessTargets', () => {
     ['cd /repo/wt && sleep 1 & gh pr ready', 'cd in a background job'],
     ['( cd /repo/wt; true ); gh pr ready', 'cd in a subshell'],
     ['( cd /repo/wt; true) && sleep 1 & gh pr ready', 'cd in a background subshell'],
-    ['true || cd /repo/wt; gh pr ready', 'cd that only runs after a failure'],
   ])('keeps the shell cwd for %s (%s)', (command, _shape) => {
     expect(prReadinessTargets(command, '/repo/launch')).toMatchObject([
       { directory: '/repo/launch' },
     ]);
   });
+
+  it.each(['false || cd /repo/wt; gh pr ready', 'true || cd /repo/wt; gh pr ready'])(
+    'judges both checkouts when %s may or may not change directory',
+    command => {
+      expect(prReadinessTargets(command, '/repo/launch')).toMatchObject([
+        { directory: '/repo/launch' },
+        { directory: '/repo/wt' },
+      ]);
+    },
+  );
 
   it.each([
     'cd ../wt && gh pr ready',
