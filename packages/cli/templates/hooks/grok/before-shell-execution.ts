@@ -1,9 +1,9 @@
 #!/usr/bin/env bun
-// Safeword: Cursor beforeShellExecution adapter — blocking commit gate.
+// Safeword: Grok Build and Cursor beforeShellExecution adapter — blocking commit gate.
 //
 // Fires before any shell command. Translates the command into the Claude gate's
 // `Bash` shape, spawns pre-tool-quality.ts as the source of truth, and maps a
-// denial onto Cursor's { permission: 'deny' } decision. The gate's Bash branch
+// denial onto the host's { permission: 'deny' } decision. The gate's Bash branch
 // enforces the REFACTOR commit gate (a refactor commit may not touch test files).
 
 import { existsSync } from 'node:fs';
@@ -74,13 +74,12 @@ stashCursorTranscript(input);
 // postToolUse carries no cwd, so remember where this command runs for it (#5392).
 stashCursorShellCwd(input);
 
-// The stamp helper's process env has no run identity on Cursor; stash the
-// conversation id right before the command runs (mirrors the proof bridge,
-// separate cache — #630).
+// The helper shell may lack both the runtime and conversation ID.
 function stashReviewStampIdentity(): void {
   if (!commandInvokesWriteReviewStamp(command)) return;
   rememberCursorReviewStampIdentity({
     projectDirectory: process.cwd(),
+    runtime: cursorPluginRuntime(),
     id: input.conversation_id,
   });
 }

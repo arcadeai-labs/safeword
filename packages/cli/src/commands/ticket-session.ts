@@ -8,6 +8,7 @@ import {
   featurePausePath,
   forgetPausedFeature,
   pausedFeatures,
+  readPauseNote,
   resolveActiveStateFilePath,
   safeSessionOperand,
   sessionStatePathForKey,
@@ -57,16 +58,55 @@ function readState(stateFiles: readonly string[]): { activeTicket?: unknown } {
   }
 }
 
+function sessionPaused(project: string, session: string, ticket: string): boolean {
+  return pausedFeatures(sessionStateFiles(project, session)).includes(ticket);
+}
+
+// A list under the Cursor key belongs to Cursor. A string note predates the split.
+function cursorOwnsPause(project: string, session: string, ticket: string): boolean {
+  const note = readPauseNote(sessionStatePathForKey(project, session));
+  return Array.isArray(note) && note.includes(ticket);
+}
+
+// An old Cursor key must not report success while Grok still has the feature paused,
+// and it must not clear a legacy note while Grok is on a detour.
+function migratedResumeKey(project: string, session: string, ticket: string): string | undefined {
+  if (!session.startsWith('cursor-')) return;
+  const grok = session.replace(/^cursor-/u, 'grok-');
+  const grokFile = sessionStatePathForKey(project, grok);
+  if (existsSync(grokFile) && !cursorOwnsPause(project, session, ticket)) {
+    if (sessionPaused(project, grok, ticket)) return grok;
+    const cursorNote = readPauseNote(sessionStatePathForKey(project, session));
+    if (cursorNote === ticket && readState([grokFile]).activeTicket !== ticket) return grok;
+  }
+  return undefined;
+}
+
 interface FileChange {
   target: string;
   operation: 'write' | 'remove';
 }
 
-function pause(stateFile: string, ticket: string): FileChange[] {
+function addPause(stateFile: string, ticket: string): FileChange {
   const note = featurePausePath(stateFile);
-  const paused = [...pausedFeatures([stateFile]), ticket];
-  writeDurableFile(note, JSON.stringify(paused), { mode: 0o600 });
-  return [{ target: note, operation: 'write' }];
+  const paused = new Set(pausedFeatures([stateFile]));
+  paused.add(ticket);
+  writeDurableFile(note, JSON.stringify([...paused]), { mode: 0o600 });
+  return { target: note, operation: 'write' };
+}
+
+function pause(project: string, session: string, stateFile: string, ticket: string): FileChange[] {
+  const changes: FileChange[] = [];
+  // Both hosts could read a legacy pause. Preserve it before Cursor writes its own list.
+  if (session.startsWith('cursor-')) {
+    const legacy = readPauseNote(stateFile);
+    if (typeof legacy === 'string') {
+      const grok = session.replace(/^cursor-/u, 'grok-');
+      changes.push(addPause(sessionStatePathForKey(project, grok), legacy));
+    }
+  }
+  changes.push(addPause(stateFile, ticket));
+  return changes;
 }
 
 /** Make the paused feature current again, whatever ticket replaced it during the detour. */
@@ -100,7 +140,9 @@ function applySwitch(
     const isPaused = pausedFeatures(stateFiles).includes(ticket);
     if (!isPaused && readState(stateFiles).activeTicket !== ticket) return undefined;
     if (isPaused === (action === 'pause')) return [];
-    return action === 'pause' ? pause(stateFile, ticket) : resume(stateFile, stateFiles, ticket);
+    return action === 'pause'
+      ? pause(project, session, stateFile, ticket)
+      : resume(stateFile, stateFiles, ticket);
   });
 }
 
@@ -117,6 +159,13 @@ export function switchFeatureSession(
     );
   }
   const project = resolveProjectDirectory({ launchDirectory: invocation.cwd, cwd: invocation.cwd });
+  const migrated = action === 'resume' && migratedResumeKey(project, session, ticket);
+  if (migrated) {
+    return invalidOperand(
+      command,
+      `This feature is paused in Grok. Run safeword ticket resume ${ticket} ${migrated} to restore it in Grok.`,
+    );
+  }
   const changes = applySwitch(action, project, ticket, session);
   if (!changes) {
     return invalidOperand(

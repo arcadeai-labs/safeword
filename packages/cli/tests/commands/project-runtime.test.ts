@@ -88,6 +88,12 @@ describe('packaged project runtime', () => {
     });
   });
 
+  it('ignores stamp arguments passed to another command', () => {
+    expect(
+      commandInvokesWriteReviewStamp('bunx other-cli project runtime write-review-stamp -- spec'),
+    ).toBe(false);
+  });
+
   it('recognizes packaged proof commands for Codex session bridging', () => {
     expect(
       parsePackagedRecordSkillInvocation(
