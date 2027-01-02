@@ -132,6 +132,20 @@ describe('runTests (resolves its suite via safeword project test-plan)', () => {
     expect(result.toolchainMissing).toBeFalsy();
   });
 
+  it.each([
+    ['a 404 from the code under test', 'GET /users/1: Not Found'],
+    ['an assertion about a missing command', 'expected stderr to contain: command not found'],
+    ['the same line a shell prints', '/bin/sh: vitest: command not found'],
+  ])('does not flag toolchainMissing when a failing test prints %s', (_case, line) => {
+    const project = makeProject({ 'test:done': `echo "${line}"; exit 1` });
+
+    const result = runTests(project);
+
+    expect(result.passed).toBe(false);
+    expect(result.toolchainMissing).toBeFalsy();
+    expect(result.output).toContain(line);
+  });
+
   it('skips when the project has no runnable test scripts', () => {
     const project = makeProject({});
 

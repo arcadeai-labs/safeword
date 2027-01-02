@@ -68,10 +68,9 @@ export interface TestResult {
   /** true when the canonical test-plan command failed or returned invalid output. */
   resolutionFailed?: boolean;
   /**
-   * true when a command failed because its binary was not found (exit 127 /
-   * "command not found") — an environment problem (uninstalled toolchain), not a
-   * red test. Lets the caller surface an install recovery instead of "tests
-   * failed". (Issue #325.)
+   * true when a command exited 127: its binary was not found, which is an environment problem
+   * (uninstalled toolchain), not a red test. Lets the caller surface an install recovery instead
+   * of "tests failed". (Issue #325.)
    */
   toolchainMissing?: boolean;
 }
@@ -382,9 +381,9 @@ function runSingleTestCommand(
     }
 
     const combined = (err.stdout ?? '') + (err.stderr ?? '');
-    // Exit 127 (or a shell "command not found") means the runner binary is
-    // absent — an uninstalled toolchain, not a failing test.
-    const toolchainMissing = err.status === 127 || /command not found|: not found/i.test(combined);
+    // Exit 127 means the program is absent. Don't search the output for that: a failing test can
+    // print the same words.
+    const toolchainMissing = err.status === 127;
     return {
       passed: false,
       output: formatCommandOutput(
