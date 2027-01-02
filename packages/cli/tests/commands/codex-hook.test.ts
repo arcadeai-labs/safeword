@@ -236,6 +236,68 @@ describe('packagedNamespaceRootLabel', () => {
     });
   });
 
+  // Codex runs native hooks from the plugin directory, so only the payload names the project (#139).
+  it.each([
+    {
+      action: 'closing a feature with no scenarios',
+      git: true,
+      phase: 'verify',
+      patch: [
+        '*** Update File: .project/tickets/FEAT01-demo/ticket.md',
+        '@@',
+        '-phase: verify',
+        '-status: in_progress',
+        '+phase: done',
+        '+status: done',
+      ],
+    },
+    {
+      action: 'writing code outside a Git project',
+      git: false,
+      phase: 'implement',
+      patch: ['*** Add File: src/app.ts', '+export {};'],
+    },
+  ])('denies $action from the plugin directory', ({ git, phase, patch }) => {
+    const pluginDirectory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-native-plugin-'));
+    const projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-native-project-'));
+    directories.push(pluginDirectory, projectDirectory);
+    if (git) initializeCommittedProject(projectDirectory);
+    // Turn off phase review so that only the rule under test can deny the edit.
+    markSafewordProject(projectDirectory, { reviewGate: false });
+    const ticketDirectory = nodePath.join(projectDirectory, '.project/tickets/FEAT01-demo');
+    mkdirSync(ticketDirectory, { recursive: true });
+    writeFileSync(
+      nodePath.join(ticketDirectory, 'ticket.md'),
+      `---\nid: FEAT01\ntype: feature\nphase: ${phase}\nstatus: in_progress\n---\n`,
+    );
+    writeFileSync(
+      nodePath.join(projectDirectory, '.project/quality-state-codex-native-session.json'),
+      JSON.stringify({ activeTicket: 'FEAT01' }),
+    );
+
+    const result = runCodexHook(
+      pluginDirectory,
+      'pre-tool-use',
+      {
+        cwd: projectDirectory,
+        session_id: 'native-session',
+        tool_name: 'apply_patch',
+        tool_input: { command: ['*** Begin Patch', ...patch, '*** End Patch'].join('\n') },
+      },
+      { CLAUDE_PROJECT_DIR: undefined },
+      true,
+    );
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout, 'the forbidden edit was allowed').not.toBe('');
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      hookSpecificOutput: {
+        permissionDecision: 'deny',
+        permissionDecisionReason: expect.stringContaining('test-definitions.md'),
+      },
+    });
+  });
+
   it('does not let a packaged-hook test write proof into its runner profile', () => {
     const projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-codex-hook-'));
     const runnerCodexHome = mkdtempSync(nodePath.join(tmpdir(), 'safeword-test-runner-profile-'));

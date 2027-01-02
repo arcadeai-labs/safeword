@@ -180,6 +180,20 @@ describe('Cursor preToolUse edit-gate parity (F2TKR3)', () => {
     expect(decision.agent_message).toContain('Tasks are exempt from this gate');
   });
 
+  it.each(['designApprovalGate', 'architectureReviewGate'])(
+    'still denies an application-code write when %s is off',
+    option => {
+      // Turning one option off must not make the adapter skip the shared gate (#139).
+      writeGateConfig(projectRoot, { [option]: false });
+      seedActiveTicket(projectRoot);
+
+      const decision = runAdapter(projectRoot, { filePath: 'src/app.ts' });
+
+      expect(decision.permission).toBe('deny');
+      expect(decision.user_message).toContain('test-definitions.md');
+    },
+  );
+
   it('allows meta/project writes so scenario work is never deadlocked', () => {
     seedActiveTicket(projectRoot);
 
