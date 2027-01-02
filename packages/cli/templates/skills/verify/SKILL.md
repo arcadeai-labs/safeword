@@ -96,6 +96,16 @@ typecheck and dependency scans. It continues after errors and preserves the
 first failure. A skipped lane means no plan was found. Go and Rust can run
 Gherkin inside their ordinary tests. Treat tool output as evidence only.
 
+When every check passes, the command records the pass and the done gate reuses it
+until the code changes. Only the command writes that record: a pass written in
+`verify.md` does not count.
+
+A `TEST_PASS_NOT_SAVED` finding means the checks passed but closing will run its
+tests again. If a check generated files, commit or ignore them, then rerun. For
+any other reason it gives, nothing needs fixing. A
+`PINNED_TOOLS_NOT_APPLIED` finding means the tests used other tool versions than
+the project pins: fix the reported cause before trusting a version-related failure.
+
 The `/lint` command handles linting with auto-fix. Report any remaining unfixable errors. Aggregate every attempted stack test into the final `**Test Suite:**` status, and every attempted stack build into the final `**Build:**` status. **Typecheck is part of the gate, not optional:** when the ticket changed TypeScript, a passing targeted-test run is not "ready" until `test-plan --kind typecheck` (or `/lint`, which runs `tsc --noEmit`) is green — CI's lint job runs it and will go red otherwise. A skipped or empty test-plan is not a failure when the project lacks a matching automated check; it is an explicit evidence gap to mention when the ticket touched that stack.
 
 If `LOCAL_EVIDENCE_LIMITS` is non-empty, keep running checks that can run, but classify affected failures as `⚠️ Local environment limitation: <reason>`. The common Cursor sandbox symptom is `.git/hooks/: Operation not permitted` during `git init`. A failure caused only by that preflight is not proof of product failure; confirm outside the sandbox or in CI before calling it real.
