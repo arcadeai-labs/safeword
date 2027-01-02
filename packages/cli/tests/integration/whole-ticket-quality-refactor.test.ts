@@ -151,7 +151,8 @@ describe('whole-ticket quality-review + refactor gate (W610WW)', () => {
     const result = runDoneGate('session-w2');
 
     expect(result.reason).toContain('/quality-review');
-    expect(result.reason.toLowerCase()).toContain('missing');
+    expect(result.decision).toBe('block');
+    expect(result.reason).toContain('w2');
     const retry = runDoneGate('session-w2', true);
     expect(retry.decision).toBe('block');
     expect(retry.reason).toContain('/quality-review');
@@ -191,7 +192,8 @@ describe('whole-ticket quality-review + refactor gate (W610WW)', () => {
 
     const result = runDoneGate('session-w4');
 
-    expect(result.reason).not.toMatch(/quality-review/);
+    expect(result.exitCode).toBe(0);
+    expect(result.decision, result.reason).toBeUndefined();
   });
 
   it('a legacy unannotated multi-scenario TASK is NOT blocked for a missing quality review', () => {
@@ -245,6 +247,7 @@ describe('whole-ticket quality-review + refactor gate (W610WW)', () => {
 
     const result = runDoneGate('session-w6');
 
-    expect(result.reason).not.toMatch(/cross-scenario|quality-review|ledger/i);
+    expect(result.exitCode).toBe(0);
+    expect(result.decision, result.reason).toBeUndefined();
   });
 });

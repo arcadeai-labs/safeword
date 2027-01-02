@@ -277,6 +277,8 @@ describe('closing a ticket by edit owes the Stop done gate (#5546)', () => {
       const retry = () => runDoneGate(directory, session, undefined, { stopHookActive: true });
       const blocked = retry();
       expect(blocked.decision).toBe('block');
+      expect(blocked.reason).toContain(id);
+      expect(blocked.systemMessage).toContain('/explain');
       expect(blocked.reason).toContain('/verify');
       expect(blocked.reason).toContain('/audit');
       expect(pending()).toEqual([id]);

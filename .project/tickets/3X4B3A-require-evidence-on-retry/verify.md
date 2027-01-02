@@ -1,5 +1,19 @@
 # Keep verification requirements in force when agents retry
 
+## Retry guidance follow-up, 2027-01-02 UTC
+
+**PR Scope:** ✅ Only retry guidance, its tests, generated mirrors and ticket evidence changed in this follow-up. Skill requirements and the session scope of invocation records are unchanged.
+
+**Test Suite:** ✅ Five focused cases first failed because no ticket appeared. The first eight-suite run exposed two fixture assumptions. An unbound test for 902 had selected 901 when their timestamps tied, and a task checked for one word instead of a blocked decision. Binding fixtures to their own sessions and checking decisions corrected both. The seven suites below plus `tests/lifecycle/origin-main-contract.test.ts` passed all 88 tests. After formatting the message, 12 selected cases in the four affected suites passed. The final whole-ticket rerun passed all eight cases after strengthening two success assertions.
+
+**Build and typecheck:** ✅ `scripts/dev bun run verify:local` passed 1,402 local tests, 315 offline Python tests with six skips, builds and type checks. These runs overlap. Full and acceptance checks belong to CI on a future push. Earlier results below refer only to their named revision.
+
+**Lint and generation:** ✅ Scoped ESLint on integration tests, Prettier, Git whitespace checks, template parity and all six generated checks passed. The root linter ignores shipped templates. The lifecycle manifest changed only its template digest. The retry still identifies the ticket and missing command, and offers `/explain`. The helper itself reports missing run identity. No alternate recovery or bypass was added.
+
+**Dep Drift:** ✅ No dependency change. The repository dependency plan passed. Go reported zero vulnerable calls, one finding in imported packages and 19 in required modules.
+
+## Earlier verification
+
 ## Verify Checklist
 
 Verified `7e2b9661` on macOS on 2027-01-01 UTC against `e81f9ec0`.

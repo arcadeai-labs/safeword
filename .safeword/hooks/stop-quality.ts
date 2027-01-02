@@ -391,9 +391,9 @@ if (currentPhase === 'done') {
     });
     if (!skillCheck.ok) {
       recordFailure(projectDir, stateIdentity, 'done-gate-tests-failed');
-      const missingList = skillCheck.missing.map(s => `/${s}`).join(' and ');
+      const actions = skillCheck.missing.map(skill => `/${skill}`).join(', then ');
       hardBlockDone(
-        `Required skill invocation(s) missing in this session: ${missingList}. Run ${missingList} before marking this ticket done. The helper-written log (skill-invocations.log under the project namespace root) proves current-session invocation; hand-written verify.md does not satisfy this gate. If you ran ${missingList} but no session-scoped proof was logged, inline shell execution may have been denied, the fallback helper may not have been run, the client may not have provided a compatible session id, or Bun could not run the installed helper. Check the invocation-log block at the top of the skill and .safeword/hooks/record-skill-invocation.ts.`,
+        `Run ${actions} in this session to finish ${ticketInfo.folder ?? 'this ticket'}.`,
       );
     }
   }
