@@ -88,8 +88,8 @@ Both approaches work in your project's `eslint.config.mjs`. Safeword's LLM hook 
 
 ### Can I remove Safeword later?
 
-Yes. Run `bunx safeword uninstall --agents=none --full` to preview the removal, then run the exact `--yes --plan <id>` command Safeword prints. Your application code is unaffected. See [CLI](/safeword/reference/cli/) for details.
+Yes. Run `bunx safeword@latest uninstall --agents=none --full` to preview the removal, then run the exact `--yes --plan <id>` command Safeword prints. Your application code is unaffected. See [CLI](/safeword/reference/cli/) for details.
 
 ### What if I only want some of the features?
 
-Install plugins in your user profile and select the agents for each project with `safeword install --agents=claude,codex`. After the exact current plugin proves it handled a prompt, Safeword automatically retires only recognized legacy Claude entries. Existing custom, modified, malformed, or third-party settings remain yours and are reported without blocking the prompt. See [Configuration](/safeword/reference/configuration/) for details.
+Install plugins in your user profile and select the agents for each project with `bunx safeword@latest install --agents=claude,codex`. List every agent you want, because the list replaces the saved one. After the exact current plugin proves it handled a prompt, Safeword automatically retires only recognized legacy Claude entries. Existing custom, modified, malformed, or third-party settings remain yours and are reported without blocking the prompt. See [Configuration](/safeword/reference/configuration/) for details.

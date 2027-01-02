@@ -3,7 +3,7 @@ title: Configuration
 description: Safeword configuration reference
 ---
 
-Most projects work great with the defaults. This page covers customization when you need it.
+Most projects work great with the defaults. This page covers customization when you need it. Where it shortens a command to `safeword …`, type `bunx safeword@latest …` in your terminal.
 
 ## ESLint Setup
 
@@ -124,7 +124,7 @@ Your project's chosen SQL formatter owns SQL formatting; safeword adapts to it:
 
 Claude Code hooks run from the Safeword plugin installed with `safeword install --agents=claude`. The plugin is installed in your user profile. Fresh install does not create legacy Safeword-owned Claude hook settings. On an upgraded project, the first successful prompt handled by the exact current plugin automatically removes only byte-for-byte recognized Safeword legacy files and hook entries. Modified, malformed, or third-party content is preserved and reported without blocking the prompt. See [Hooks & Skills](/safeword/reference/hooks-and-skills/) for what runs automatically.
 
-There is no switch for a single hook. Use the settings below to tune or turn off individual gates. To stop Safeword's hooks for one agent in this project, run `safeword install --agents=<the agents you want>` without it.
+There is no switch for a single hook. Use the settings below to tune or turn off individual gates. To stop Safeword's hooks for one agent in this project, run `bunx safeword@latest install --agents=<the agents you want>` without it.
 
 ### Review gates
 

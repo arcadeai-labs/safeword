@@ -18,10 +18,6 @@
 - [Bun](https://bun.sh) — Safeword's hooks and native plugin CLI bundles run with Bun
 - The supported Claude Code release in [current host releases](packages/cli/src/lifecycle/host-releases.json), if you use the Claude Code plugin
 
-**1.0 prereleases:** `safeword@latest` still resolves to the 0.x line. Release
-candidates publish to the npm `next` tag; replace `@latest` with `@next` in the
-commands below to try them.
-
 **1. Install in your project and native agent profiles:**
 
 ```bash
@@ -31,10 +27,11 @@ bunx safeword@latest install
 
 Safeword installs plugins in your user profile. A new project selects Claude Code and
 Codex by default. Each repository remembers its own selection in
-`.safeword/config.json`. To change it, list every agent you want in that repository.
+`.safeword/config.json`. To change it, list every agent you want in that repository. The list replaces the saved
+one, so any agent you leave out is turned off there.
 
 ```bash
-bunx safeword@latest install --agents=grok-build
+bunx safeword@latest install --agents=claude,codex,grok-build
 # Or install every integration:
 bunx safeword@latest install --agents=claude,codex,opencode,grok-build,antigravity
 ```
@@ -42,7 +39,7 @@ bunx safeword@latest install --agents=claude,codex,opencode,grok-build,antigravi
 OpenCode is opt-in. Safeword bundles its OpenCode 2 plugin and enrolls the selected project in the OpenCode profile. The plugin provides the commands, agents, and skills.
 
 ```bash
-bunx safeword@latest install --agents=opencode
+bunx safeword@latest install --agents=claude,codex,opencode
 bunx safeword@latest conformance --agents=opencode --runtime=cli
 bunx safeword@latest conformance --agents=opencode --runtime=tui
 bunx safeword@latest status --agents=opencode
@@ -55,14 +52,14 @@ Removing a project leaves its profile plugins installed, even after the last pro
 Antigravity CLI is opt-in. Include every agent you want to keep when changing the project selection.
 
 ```bash
-safeword install --agents=antigravity
-safeword conformance --agents=antigravity
-safeword status --agents=antigravity
+bunx safeword@latest install --agents=claude,codex,antigravity
+bunx safeword@latest conformance --agents=antigravity
+bunx safeword@latest status --agents=antigravity
 ```
 
 Restart Antigravity CLI and review Safeword in the plugin list. Safeword installs
 one user plugin in `~/.gemini/config/plugins/safeword`. The hooks check the project
-selection. Run `safeword install` again to repair or upgrade the selected integrations.
+selection. Run `bunx safeword@latest install` again to repair or upgrade the selected integrations.
 Other apps can see a shared profile plugin. Support claims apply only to the runtimes
 tested. The Antigravity check validates the package and discovery. Protection remains
 unverified until native enforcement is demonstrated.
@@ -83,9 +80,9 @@ bunx safeword@latest doctor
 **Project selection.** Each developer installs Safeword in their own profile.
 Skills may appear in other repositories and in apps that share that profile.
 Safeword hooks enforce project rules only where the agent is selected.
-To enable Claude alone, run `safeword install --agents=claude`, then
-`/reload-plugins` inside Claude Code. Check activation with `safeword claude status`.
-Use `safeword claude cleanup` for legacy hook diagnostics.
+To enable Claude alone, run `bunx safeword@latest install --agents=claude`, then
+`/reload-plugins` inside Claude Code. Check activation with `bunx safeword@latest claude status`.
+Use `bunx safeword@latest claude cleanup` for legacy hook diagnostics.
 
 Existing projects keep their working legacy Claude hooks until the exact current
 plugin successfully handles a prompt. That prompt then retires every byte and
@@ -106,9 +103,9 @@ Cleanup never installs, enables, reloads, or changes plugin trust. Automatic
 migration is bounded, never blocks a successful prompt, and resumes from a
 durable transaction after interruption or a competing developer process.
 
-**Codex startup.** Each developer runs `safeword install` in the project to set up
+**Codex startup.** Each developer runs `bunx safeword@latest install` in the project to set up
 their profile. Review changed hooks in Codex Settings > Hooks or `/hooks`, fully
-restart Codex, then resume the task. Run `safeword codex status` to check protection.
+restart Codex, then resume the task. Run `bunx safeword@latest codex status` to check protection.
 Opening a checkout does not install plugins or project dependencies.
 
 On the first ordinary upgrade of an unmodified

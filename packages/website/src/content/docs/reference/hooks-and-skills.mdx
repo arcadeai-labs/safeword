@@ -39,7 +39,7 @@ Hooks run automatically at key moments. You don't invoke them—they work in the
 
 <Tabs syncKey="agent">
   <TabItem label="Claude Code">
-    Safeword's Claude Code support is plugin-backed. Run `safeword install`, then `/reload-plugins` to load the plugin in the current task. Each project selects which profile plugins enforce its rules.
+    Safeword's Claude Code support is plugin-backed. Run `bunx safeword@latest install`, then `/reload-plugins` to load the plugin in the current task. Each project selects which profile plugins enforce its rules.
 
     | When                  | What happens |
     | --------------------- | ------------ |
@@ -60,7 +60,7 @@ Hooks run automatically at key moments. You don't invoke them—they work in the
 
   </TabItem>
   <TabItem label="Codex">
-    Safeword's Codex support is plugin-backed. Each developer runs `safeword install` in the project to install the selected plugins in their user profile. Review changed hooks in Desktop Settings > Hooks (or `/hooks` in the terminal TUI), fully restart Codex, then resume this task to load the plugin. If the restart completes without current lifecycle hook proof, status reports that the Codex surface remains unprotected instead of asking for another restart. Install writes no repository workflow tree or mutation-event hook.
+    Safeword's Codex support is plugin-backed. Each developer runs `bunx safeword@latest install` in the project to install the selected plugins in their user profile. Review changed hooks in Desktop Settings > Hooks (or `/hooks` in the terminal TUI), fully restart Codex, then resume this task to load the plugin. If the restart completes without current lifecycle hook proof, status reports that the Codex surface remains unprotected instead of asking for another restart. Install writes no repository workflow tree or mutation-event hook.
 
 | When                            | What happens                                                                                                                              |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
@@ -84,11 +84,10 @@ Hooks run automatically at key moments. You don't invoke them—they work in the
 
   </TabItem>
   <TabItem label="OpenCode">
-    Run `safeword install --agents=opencode` to select OpenCode for this project. Safeword's profile plugin runs its checks before edits and shell commands. See [CLI](/safeword/reference/cli/) for the separate CLI and TUI checks. OpenCode Desktop remains advisory.
+    Run `bunx safeword@latest install --agents=claude,codex,opencode` to select OpenCode for this project. Safeword's profile plugin runs its checks before edits and shell commands. See [CLI](/safeword/reference/cli/) for the separate CLI and TUI checks. OpenCode Desktop remains advisory.
   </TabItem>
   <TabItem label="Grok Build">
-    Run `safeword install --agents=grok-build` to select Grok Build for this project.
-    If you also use other agents here, list them in the same command.
+    Run `bunx safeword@latest install --agents=claude,codex,grok-build` to select Grok Build for this project.
     Safeword installs the shared plugin and its Grok Build extension in your user profile.
     Installation leaves existing `.cursor/` files alone.
     At session start, Safeword can tell the agent about a newer release. It leaves upgrades and commits to you.
@@ -98,11 +97,11 @@ Hooks run automatically at key moments. You don't invoke them—they work in the
 
   </TabItem>
   <TabItem label="Antigravity">
-    Run `safeword install --agents=antigravity`, then restart Antigravity CLI (`agy`) and review Safeword in the plugin list. Safeword's checks run before edits and shell commands. Native protection remains unverified until the host demonstrates that it runs the hooks.
+    Run `bunx safeword@latest install --agents=claude,codex,antigravity`, then restart Antigravity CLI (`agy`) and review Safeword in the plugin list. Safeword's checks run before edits and shell commands. Native protection remains unverified until the host demonstrates that it runs the hooks.
   </TabItem>
 </Tabs>
 
-If you use several agents, list them all in one `--agents` value.
+List every agent you use in one `--agents` value. It replaces the saved list, so any agent you leave out is turned off in this project.
 
 ### Auto-linting
 

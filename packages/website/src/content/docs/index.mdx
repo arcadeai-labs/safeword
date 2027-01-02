@@ -30,7 +30,7 @@ Your senior engineers stop trusting it. Your vibe-coders can't tell working code
 
 ## The Fix
 
-**Automatic Enforcement** — Every edit gets linted. Every phase exit needs an independent review. Your agent can't skip it.
+**Automatic Enforcement** — Every edit gets linted. By default, work needs a review before it moves to the next phase. Skipping one takes a logged reason.
 
 **Strict Quality** — Code, architecture, docs, dependencies. Nothing slips through.
 
@@ -46,7 +46,7 @@ To update later, run the install command again.
 
 ## What Happens
 
-Safeword adds project configuration and linting setup to your repo, and delivers its skills and hooks through each agent's native plugin — it never modifies your application code. Commit the project configuration — your team gets discipline the moment they pull.
+Safeword adds project configuration and linting setup to your repo, and delivers its skills and hooks through each agent's native plugin — it never modifies your application code. Commit the project configuration, then have each teammate run the install command once in their checkout.
 
 Under the hood, your agent now moves through five phases — clarify, classify, build, verify, done — with gates that stop it skipping straight to "done." See [The Workflow](/safeword/getting-started/workflow/).
 
