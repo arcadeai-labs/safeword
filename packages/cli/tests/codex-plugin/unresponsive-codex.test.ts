@@ -1,7 +1,7 @@
 /* eslint-disable unicorn/no-null -- Codex plugin observations use null for an unreported version */
 
 import type * as ChildProcess from 'node:child_process';
-import { chmodSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,7 +17,7 @@ import { installFakeCodexRuntime } from '../helpers/fake-codex-runtime.js';
 
 const { codexLimits, hung } = vi.hoisted(() => ({
   codexLimits: new Map<string, number | undefined>(),
-  hung: { command: undefined as string | undefined },
+  hung: { matches: (_invocation: string): boolean => false },
 }));
 
 // Real processes, shorter waits: record the limit each Codex call asks for, and cut the hung call's
@@ -36,7 +36,7 @@ vi.mock('node:child_process', async importOriginal => {
       codexLimits.set(invocation, options.timeout);
       return actual.spawnSync(command, arguments_, {
         ...options,
-        ...(options.timeout !== undefined && invocation === hung.command && { timeout: 1000 }),
+        ...(options.timeout !== undefined && hung.matches(invocation) && { timeout: 1000 }),
       });
     },
   };
@@ -54,7 +54,7 @@ describe('when Codex does not respond', () => {
 
   beforeEach(() => {
     codexLimits.clear();
-    hung.command = undefined;
+    hung.matches = () => false;
     directory = createTemporaryDirectory();
     initGitRepo(directory);
     ({ bin, codexHome } = installFakeCodexRuntime(directory, {
@@ -71,17 +71,24 @@ describe('when Codex does not respond', () => {
     removeTemporaryDirectory(directory);
   });
 
-  /** Hang on one Codex command, ignoring polite termination, and answer the others normally. */
-  function hangOn(hungCommand: string): void {
-    hung.command = hungCommand;
+  /**
+   * Hang on one Codex command, ignoring polite termination, and answer the others normally.
+   * `answersFirst` lets the first call to that command through.
+   */
+  function hangOn(hungCommand: string, { answersFirst = false } = {}): void {
     const codex = nodePath.join(bin, 'codex');
     const working = nodePath.join(bin, 'working-codex');
+    const answered = nodePath.join(directory, 'answered');
+    if (!answersFirst) writeFileSync(answered, '');
+    hung.matches = invocation => invocation === hungCommand && existsSync(answered);
     writeFileSync(working, readFileSync(codex));
     chmodSync(working, 0o755);
     writeFileSync(
       codex,
       `#!/bin/sh
-if [ "$*" = '${hungCommand}' ]; then
+if [ "$*" = '${hungCommand}' ] && [ ! -e '${answered}' ]; then
+  : > '${answered}'
+elif [ "$*" = '${hungCommand}' ]; then
   trap '' TERM
   sleep ${HANG_SECONDS}
   exit 0
@@ -146,6 +153,23 @@ exec '${working}' "$@"
       const changes = / (?:add|remove|upgrade) /u.test(command);
       expect(limit, command).toBe(changes ? changeLimit : readLimit);
     }
+  });
+
+  it('explains the failure in the human migration report', () => {
+    hangOn(LIST, { answersFirst: true });
+    const output = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+    const exitCode = process.exitCode;
+    let report: string;
+    try {
+      installCodexPlugin({ cwd: directory, reportMigrationState: true });
+      report = output.mock.calls.map(([chunk]) => String(chunk)).join('');
+    } finally {
+      output.mockRestore();
+      process.exitCode = exitCode;
+    }
+
+    expect(report).toMatch(/Codex did not respond within \d+ seconds/u);
+    expect(report).toContain('Next: safeword codex status');
   });
 
   it('still says Codex is required when it is not installed', () => {

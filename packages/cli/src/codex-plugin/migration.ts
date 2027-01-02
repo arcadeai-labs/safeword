@@ -242,6 +242,7 @@ export function renderCodexMigrationHuman(result: CodexMigrationResultV2): strin
   const lines = [`Codex migration: ${result.state}`, `Protection: ${result.protected}`];
   const context = codexMigrationContext(result);
   if (context !== undefined) lines.push(context);
+  lines.push(...result.errors.map(error => error.message));
   const next = result.next_actions[0];
   if (next !== undefined) {
     lines.push(`Next: ${'command' in next ? next.command : next.instruction}`);
