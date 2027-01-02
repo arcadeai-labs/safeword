@@ -135,6 +135,7 @@ describe('runTests (resolves its suite via safeword project test-plan)', () => {
   it.each([
     ['a 404 from the code under test', 'GET /users/1: Not Found'],
     ['an assertion about a missing command', 'expected stderr to contain: command not found'],
+    ['the same line a shell prints', '/bin/sh: vitest: command not found'],
   ])('does not flag toolchainMissing when a failing test prints %s', (_case, line) => {
     const project = makeProject({ 'test:done': `echo "${line}"; exit 1` });
 
@@ -143,18 +144,6 @@ describe('runTests (resolves its suite via safeword project test-plan)', () => {
     expect(result.passed).toBe(false);
     expect(result.toolchainMissing).toBeFalsy();
     expect(result.output).toContain(line);
-  });
-
-  // `pnpm -r` and make replace the shell's 127 with their own exit code.
-  it.each([
-    'packages/app test: /bin/sh: vitest: command not found',
-    '/bin/bash: line 1: vitest: command not found',
-    'sh: 1: vitest: not found',
-    'zsh: command not found: vitest',
-  ])('flags toolchainMissing when a wrapper hides exit 127: %s', line => {
-    const project = makeProject({ 'test:done': `echo "${line}" 1>&2; exit 1` });
-
-    expect(runTests(project).toolchainMissing).toBe(true);
   });
 
   it('skips when the project has no runnable test scripts', () => {
