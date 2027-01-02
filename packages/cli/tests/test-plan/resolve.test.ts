@@ -366,6 +366,19 @@ describe('resolveTestPlan — the command reflects the detected runner', () => {
     expect(entryFor(plan, 'rust')?.command).toBe(NEXTEST_WITH_DOCS);
   });
 
+  it('looks up tools and Rust targets in the environment it is given', () => {
+    // A real Cargo would find this library, so only the stand-in's answer drops the doc tests.
+    const root = makeRepo({ 'Cargo.toml': '[package]\nname="x"\n', 'src/lib.rs': '' });
+    const tools = makeRepo({});
+    const metadata = JSON.stringify({ packages: [{ targets: [{ kind: ['bin'] }] }] });
+    for (const tool of ['cargo', 'cargo-nextest']) {
+      writeFileSync(nodePath.join(tools, tool), `#!/bin/sh\necho '${metadata}'\n`, { mode: 0o755 });
+    }
+
+    const plan = resolveTestPlan(root, { environment: { PATH: tools } });
+    expect(entryFor(plan, 'rust')).toMatchObject({ command: NEXTEST, available: true });
+  });
+
   it('rust falls back to cargo test --workspace without nextest', () => {
     const root = makeRepo({ 'Cargo.toml': '[package]\nname="x"\n' });
     const plan = resolveTestPlan(root, { isToolAvailable: onlyTools('cargo') });

@@ -53,6 +53,8 @@ export interface ResolveOptions {
   kind?: PlanKind;
   /** Injected for tests; defaults to a real `command -v` probe. */
   isToolAvailable?: (tool: string) => boolean;
+  /** Where tools are looked up; defaults to this process's own environment. */
+  environment?: NodeJS.ProcessEnv;
 }
 
 type ToolProbe = (tool: string) => boolean;
@@ -304,14 +306,15 @@ function allToolsAvailable(): boolean {
   return true;
 }
 
-function defaultIsToolAvailable(tool: string): boolean {
+function isToolInstalled(tool: string, environment: NodeJS.ProcessEnv): boolean {
   const fake = process.env.NODE_ENV === 'test' ? process.env.SAFEWORD_FAKE_TOOLS : undefined;
   if (fake !== undefined) return fakeToolProbe(fake)(tool);
   if (process.platform === 'win32') {
-    return spawnSync('where.exe', [tool], { stdio: 'ignore' }).status === 0;
+    return spawnSync('where.exe', [tool], { env: environment, stdio: 'ignore' }).status === 0;
   }
   return (
     spawnSync('/bin/sh', ['-c', 'command -v "$1"', 'safeword-tool-probe', tool], {
+      env: environment,
       stdio: 'ignore',
     }).status === 0
   );
@@ -820,9 +823,10 @@ const CARGO_NON_LIBRARY_KINDS = new Set(['bench', 'bin', 'custom-build', 'exampl
  * because globs, exclusions and path dependencies decide which crates it tests. When it
  * can't answer, doc tests stay in the plan so none are skipped by mistake.
  */
-function cargoHasLibrary(cwd: string): boolean {
+function cargoHasLibrary(cwd: string, environment: NodeJS.ProcessEnv): boolean {
   const metadata = spawnSync('cargo', ['metadata', '--no-deps', '--format-version', '1'], {
     cwd,
+    env: environment,
     encoding: 'utf8',
   });
   try {
@@ -842,6 +846,7 @@ function resolveRust(
   index: ManifestIndex,
   kind: PlanKind,
   isAvailable: ToolProbe,
+  environment: NodeJS.ProcessEnv,
 ): PlanEntry | undefined {
   // bdd folds into the native Rust lane: cucumber-rs runs under `cargo test` (a
   // harness=false test target), so no separate lane. (typecheck IS handled below —
@@ -891,7 +896,7 @@ function resolveRust(
     return entry(
       'rust',
       cwd,
-      cargoHasLibrary(cwd) ? `${nextest} && cargo test --doc --workspace` : nextest,
+      cargoHasLibrary(cwd, environment) ? `${nextest} && cargo test --doc --workspace` : nextest,
       'nextest',
       isAvailable('cargo'),
     );
@@ -929,7 +934,8 @@ function resolveSql(
  */
 export function resolveTestPlan(root: string, options: ResolveOptions = {}): PlanEntry[] {
   const kind = options.kind ?? 'test';
-  const isAvailable = options.isToolAvailable ?? defaultIsToolAvailable;
+  const environment = options.environment ?? process.env;
+  const isAvailable = options.isToolAvailable ?? (tool => isToolInstalled(tool, environment));
   const installedPacks = readInstalledPacks(root);
   // Lanes inside folders git ignores (build output, trial checkouts) are not the project's (#9867).
   const ignored = gitIgnoredPaths(root);
@@ -1003,7 +1009,7 @@ export function resolveTestPlan(root: string, options: ResolveOptions = {}): Pla
     ),
   );
   const rust = rustDirectories.map(directory =>
-    resolveRust(directory, directManifestIndex(directory), kind, isAvailable),
+    resolveRust(directory, directManifestIndex(directory), kind, isAvailable, environment),
   );
   const sql = directoriesWithAnyManifest(root, SQL_PROJECT_MARKERS, ignored).map(directory =>
     resolveSql(directory, directManifestIndex(directory), kind, isAvailable),
