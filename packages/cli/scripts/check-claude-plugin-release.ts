@@ -79,7 +79,10 @@ for (const proof of [
 const documentation = [
   readFileSync(nodePath.join(repoRoot, 'README.md'), 'utf8'),
   readFileSync(nodePath.join(pluginRoot, 'README.md'), 'utf8'),
-].join('\n');
+]
+  .join('\n')
+  // Setup steps name the version to run, such as `bunx safeword@latest install`.
+  .replaceAll('safeword@latest ', 'safeword ');
 for (const command of [
   'safeword install --agents=claude',
   'safeword claude status',
