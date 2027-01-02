@@ -335,6 +335,20 @@ function conversation() {
   return { gate, prompt, root, save, ticket };
 }
 
+it('preserves damaged pending verification and the pause until resume can save', () => {
+  const { ticket, root, gate } = conversation();
+  expect(ticket('pause', 'FTR123')).toBe(0);
+  const state = path.join(root, '.project/quality-state-author.json');
+  const damaged = '{"doneGateOwedTickets":["OTH456"';
+  writeFileSync(state, damaged);
+  expect(ticket('resume', 'FTR123')).not.toBe(0);
+  expect(readFileSync(state, 'utf8')).toBe(damaged);
+  writeFileSync(state, `${damaged}]}`);
+  expect(ticket('resume', 'FTR123')).toBe(0);
+  expect(JSON.parse(readFileSync(state, 'utf8')).doneGateOwedTickets).toEqual(['OTH456']);
+  expect(gate()).toContain('FTR123');
+});
+
 const detours: [string, Detour[]][] = [
   ['starting another ticket', [['OTH456', 'in_progress', 'task']]],
   ['closing another ticket', [['OTH456', 'done', 'task']]],

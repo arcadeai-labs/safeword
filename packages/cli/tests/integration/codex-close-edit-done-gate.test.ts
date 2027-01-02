@@ -27,6 +27,7 @@ import {
   testCliPath,
   writeTestFile,
 } from '../helpers.js';
+import { checkPendingVerification } from './pending-verification.js';
 
 const fixture: { projectDirectory: string; setupCommit: string } = {
   projectDirectory: '',
@@ -166,18 +167,28 @@ function runCodexHook(
 }
 
 /** Report a native Codex apply_patch event for the ticket close. */
-function closeThroughCodexPostToolUse(directory: string, run: CodexRun, ticketFile: string): void {
+function closeThroughCodexPostToolUse(
+  directory: string,
+  run: CodexRun,
+  ticketFile: string,
+  phaseOnly = false,
+): string {
   const before = readFileSync(ticketFile, 'utf8');
-  writeFileSync(ticketFile, before.replace('status: in_progress', 'status: done'));
-  runCodexHook(directory, run, 'post-tool-use', {
+  const from = phaseOnly ? 'phase: implement' : 'status: in_progress';
+  const to = phaseOnly ? 'phase: done' : 'status: done';
+  writeFileSync(
+    ticketFile,
+    before.replace(from, () => to),
+  );
+  return runCodexHook(directory, run, 'post-tool-use', {
     tool_name: 'apply_patch',
     tool_input: {
       command: [
         '*** Begin Patch',
         `*** Update File: ${nodePath.relative(directory, ticketFile)}`,
         '@@',
-        '-status: in_progress',
-        '+status: done',
+        `-${from}`,
+        `+${to}`,
         '*** End Patch',
       ].join('\n'),
     },
@@ -193,6 +204,42 @@ function runCodexStop(
   const stdout = runCodexHook(directory, run, 'stop', { stop_hook_active: continuation });
   return JSON.parse(stdout.trim()) as { decision?: string; reason?: string };
 }
+
+checkPendingVerification('codex', () => fixture.projectDirectory, {
+  prepare: commitTaskTicket,
+  close: (directory, session, file, phaseOnly) =>
+    closeThroughCodexPostToolUse(
+      directory,
+      { payload: { session_id: session }, env: {} },
+      file,
+      phaseOnly,
+    ),
+  stop: (directory, session) =>
+    runCodexStop(directory, { payload: { session_id: session }, env: {} }, true),
+  setTestExitCode,
+});
+
+it('retains the architecture reminder after a pending phase-only finish', () => {
+  const directory = fixture.projectDirectory;
+  const run: CodexRun = { payload: { session_id: 'pending-architecture' }, env: {} };
+  setTestExitCode(directory, 0);
+  const ticket = commitTaskTicket(directory, 'ARCEND');
+  writeTestFile(directory, 'ARCHITECTURE.md', '# Architecture\n\nHuman narrative.\n');
+  git(directory, 'add ARCHITECTURE.md');
+  git(directory, 'commit -q --no-verify -m architecture');
+  git(directory, 'branch architecture-base');
+  git(directory, 'branch --set-upstream-to=architecture-base');
+  try {
+    writeTestFile(directory, 'src/added/index.ts', 'export const added = 1;\n');
+    closeThroughCodexPostToolUse(directory, run, ticket, true);
+    const result = runCodexStop(directory, run);
+    expect(readFileSync(ticket, 'utf8')).toMatch(/^status: done$/m);
+    expect(result.reason).toContain('Architecture narrative');
+  } finally {
+    git(directory, 'branch --unset-upstream');
+    git(directory, 'branch -d architecture-base');
+  }
+});
 
 describe.each(Object.entries(RUNS))(
   'Codex Stop runs the done gate owed by a close-by-edit (%s)',
@@ -231,6 +278,45 @@ describe.each(Object.entries(RUNS))(
         const primaryBaseline = testRunCount(primary);
         expect(runCodexStop(primary, other)).toEqual({});
         expect(testRunCount(linked)).toBe(0);
+        const state = nodePath.join(
+          linked,
+          '.project',
+          `quality-state-codex-${session.payload.session_id ?? session.env.CODEX_THREAD_ID}.json`,
+        );
+        const saved = readFileSync(state, 'utf8');
+        const tools = nodePath.join(temporary, 'tools');
+        mkdirSync(tools);
+        writeFileSync(
+          nodePath.join(tools, 'git'),
+          `#!/bin/sh
+if [ "$1" = worktree ] && [ "$2" = list ]; then
+  if [ -z "$LEGACY_GIT" ]; then exit 1; fi
+  if [ "$4" = -z ]; then exit 129; fi
+fi
+PATH="$ORIGINAL_PATH" exec git "$@"
+`,
+          { mode: 0o755 },
+        );
+        const broken = {
+          ...session,
+          env: {
+            ...session.env,
+            ORIGINAL_PATH: process.env.PATH ?? '',
+            PATH: `${tools}:${process.env.PATH}`,
+          },
+        };
+        const unavailable = runCodexStop(primary, broken, true);
+        expect(unavailable.decision).toBe('block');
+        expect(unavailable.reason).toMatch(/worktree.*(retry|again)/i);
+        expect(readFileSync(state, 'utf8')).toBe(saved);
+        writeFileSync(state, '{');
+        const legacy = { ...broken, env: { ...broken.env, LEGACY_GIT: '1' } };
+        expect(runCodexStop(primary, legacy, true).reason).toContain(state);
+        const damaged = runCodexStop(primary, session, true);
+        expect(damaged.decision).toBe('block');
+        expect(damaged.reason).toContain(state);
+        expect(readFileSync(state, 'utf8')).toBe('{');
+        writeFileSync(state, saved);
         expect(runCodexStop(primary, session)).toMatchObject({
           decision: 'block',
           reason: expect.stringContaining('Tests failed'),
@@ -239,6 +325,7 @@ describe.each(Object.entries(RUNS))(
         setTestExitCode(linked, 0);
         expect(runCodexStop(primary, session, true)).toEqual({});
         expect(testRunCount(linked)).toBe(2);
+        expect(runCodexStop(primary, legacy, true)).toEqual({});
         expect(runCodexStop(primary, session)).toEqual({});
         expect(testRunCount(linked)).toBe(2);
         expect(testRunCount(primary)).toBe(primaryBaseline);

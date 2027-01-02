@@ -80,7 +80,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/post-tool-lint.ts':
         'a1779513108c3f0dc6296bb765752507c65f3ff9c29af35e1e28878ace079f06',
       '.safeword/hooks/post-tool-quality.ts':
-        'ef6a79d4a4a6aac8f234f3a80385cde0c14a34aa20b54ee8ef1b223c8921fe5d',
+        'f32d2c2796288b8c00155375fce9733a59c89c82b13ab21cacb97fe10bc00e72',
       '.safeword/hooks/post-tool-skill-nudge.ts':
         'f4d019b562b3de9256ff1a7e206e38650a6d13297d1908e61a8868792756c872',
       '.safeword/hooks/pre-tool-git-bare-fix.sh':
@@ -104,7 +104,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/session-safeword-context.ts':
         '0c54231000694c482d4b2c92fa1bf55f4c6211910c310f2d29836cdb61719937',
       '.safeword/hooks/stop-quality.ts':
-        '4fc6cf51cd922957afe28dfa5cb7dcd314e66bd7eb8b0a49fc88afd46f084681',
+        '1fa0b349f88851f46f5ac8e721e28d5f7b34f5a4f328d1b633b6b654980cbd27',
     },
     hooks: {
       SessionStart: [

@@ -1251,10 +1251,17 @@ for (let index = 0; index < 10; index += 1) {
 
   it('captures uncaught failures inside codex/stop.ts while preserving fail-open {} stdout', () => {
     mkdirSync(nodePath.join(directory, '.project'), { recursive: true });
+    // Throw at the host boundary after project selection. Damaged pending lists now block normally.
+    const fault = nodePath.join(directory, 'broken-host.ts');
     writeFileSync(
-      nodePath.join(directory, '.project', 'quality-state-codex-s1.json'),
-      JSON.stringify({ doneGateOwedTickets: 123 }),
-      'utf8',
+      fault,
+      `
+      const stdin = Bun.stdin;
+      const decode = stdin.json.bind(stdin);
+      stdin.json = async () => Object.defineProperty(await decode(), 'turn_id', {
+        get() { throw new TypeError('Host turn unavailable'); },
+      });
+    `,
     );
     const codexStopHook = nodePath.resolve(
       import.meta.dirname,
@@ -1263,7 +1270,7 @@ for (let index = 0; index < 10; index += 1) {
     const env = { ...process.env };
     delete env.CLAUDE_PROJECT_DIR;
 
-    const result = spawnSync('bun', [codexStopHook], {
+    const result = spawnSync('bun', ['--preload', fault, codexStopHook], {
       cwd: tmpdir(),
       env,
       input: JSON.stringify({ cwd: directory, session_id: 's1' }),
@@ -1489,10 +1496,6 @@ for (let index = 0; index < 10; index += 1) {
     mkdirSync(nodePath.join(claudeProject, '.safeword'), { recursive: true });
     mkdirSync(nodePath.join(claudeProject, '.project'), { recursive: true });
     writeFileSync(nodePath.join(claudeProject, '.safeword', 'enrolled'), '1\n');
-    writeFileSync(
-      nodePath.join(claudeProject, '.project', 'quality-state-claude-c1.json'),
-      JSON.stringify({ editedSinceLastStop: true, doneGateOwedTickets: 123 }),
-    );
     const stopQualityHook = nodePath.resolve(
       import.meta.dirname,
       '../../templates/hooks/stop-quality.ts',
@@ -1500,7 +1503,12 @@ for (let index = 0; index < 10; index += 1) {
     const claudeResult = spawnSync('bun', [stopQualityHook], {
       cwd: claudeProject,
       env: { ...cleanEnvironment(), CLAUDECODE: '1', CLAUDE_PROJECT_DIR: claudeProject },
-      input: JSON.stringify({ session_id: 'c1', cwd: claudeProject, stop_hook_active: false }),
+      input: JSON.stringify({
+        session_id: 'c1',
+        cwd: claudeProject,
+        stop_hook_active: false,
+        transcript_path: {},
+      }),
       encoding: 'utf8',
     });
     expect(claudeResult.status).toBe(0);
@@ -1554,10 +1562,6 @@ for (let index = 0; index < 10; index += 1) {
       nodePath.join(antigravityProject, '.safeword', 'config.json'),
       JSON.stringify({ installAgents: 'antigravity' }),
     );
-    writeFileSync(
-      nodePath.join(antigravityProject, '.project', 'quality-state-antigravity-agy1.json'),
-      JSON.stringify({ editedSinceLastStop: true, doneGateOwedTickets: 123 }),
-    );
     const cliEntrypoint = nodePath.resolve(import.meta.dirname, '../../src/cli.ts');
     const antigravityResult = spawnSync(
       'bun',
@@ -1568,6 +1572,7 @@ for (let index = 0; index < 10; index += 1) {
         input: JSON.stringify({
           cwd: antigravityProject,
           session_id: 'agy1',
+          transcript_path: {},
           hook_event_name: 'Stop',
           continuation_active: false,
         }),

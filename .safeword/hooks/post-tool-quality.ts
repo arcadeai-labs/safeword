@@ -12,9 +12,12 @@ import { ensureTransientStateIgnore } from './lib/project-state.ts';
 import { finalizeReadinessReceipt } from './lib/pr-readiness-guard.ts';
 import { getQualityMessage } from './lib/quality.ts';
 import {
+  appendClose,
   awaitsIntakeApproval,
   featureSwitchHint,
   forgetPausedFeature,
+  getStateFilePath,
+  retainClose,
   stateStorageKey,
   LOC_LIMIT,
   LOC_REMINDER_STEP,
@@ -26,6 +29,7 @@ import {
   resolveActiveStateFilePath,
   resolveQualityStateIdentity,
   saveLockedSessionState,
+  SessionReadError,
 } from './lib/quality-state.ts';
 import { getTicketInfo } from './lib/active-ticket.ts';
 import { shouldReviewPhase } from './lib/review-trigger.ts';
@@ -204,13 +208,7 @@ function applyPostToolMutations(
     assignOptionalStateField(current, state, 'recentCompletedTicket');
     assignOptionalStateField(current, state, 'readinessReceiptPending');
   }
-  if (mutations.newlyOwedDoneGateTickets.length > 0) {
-    const existing = current.doneGateOwedTickets ?? [];
-    current.doneGateOwedTickets = [
-      ...existing,
-      ...mutations.newlyOwedDoneGateTickets.filter(id => !existing.includes(id)),
-    ];
-  }
+  for (const id of mutations.newlyOwedDoneGateTickets) appendClose(current, id);
   if (mutations.reviewedPhaseThisRun !== undefined) {
     current.lastReviewedPhase = mutations.reviewedPhaseThisRun;
   }
@@ -231,10 +229,14 @@ function saveState(state: QualityState, mutations: StateMutationFlags): void {
   saveLockedSessionState(projectDirectory, stateIdentity, current => {
     applyPostToolMutations(current, state, mutations);
     if (stateIdentity && mutations.ticketToUnpause) {
-      forgetPausedFeature(
-        readableStateFilePaths(projectDirectory, stateIdentity),
-        mutations.ticketToUnpause,
-      );
+      try {
+        forgetPausedFeature(
+          readableStateFilePaths(projectDirectory, stateIdentity),
+          mutations.ticketToUnpause,
+        );
+      } catch (error) {
+        pauseWarning = `Could not remove the pause for ${mutations.ticketToUnpause} (${String(error)}). Repair the pause file and save the ticket again before reopening it.`;
+      }
     }
   });
 }
@@ -341,6 +343,7 @@ if (state.locSinceCommit >= LOC_THRESHOLD && !isGitOperationInProgress(projectDi
 // Implement-step TDD reviews still happen as internal self-checks, but quiet
 // implement mode keeps ordinary RED/GREEN/REFACTOR progress out of chat.
 let reviewMessage: string | null = null;
+let pauseWarning: string | undefined;
 
 // `<namespace root>/tickets/<folder>/…` → absolute path of that folder's
 // ticket.md. The regex covers the default and legacy roots; a configured
@@ -371,7 +374,8 @@ function configuredRootTicketFile(filePath: string): string | undefined {
 // One `field: value` line from ticket.md frontmatter (same shape getTicketInfo
 // parses in lib/active-ticket.ts).
 function frontmatterField(content: string, field: string): string | undefined {
-  return content.match(new RegExp(`^${field}:\\s*(\\S+)`, 'm'))?.[1];
+  const value = content.match(new RegExp(`^${field}:\\s*(\\S+)`, 'm'))?.[1];
+  return field === 'id' ? value?.replace(/^(['"])(.+)\1$/u, '$2') : value;
 }
 
 function ticketStatusAtHead(ticketFile: string): string | undefined {
@@ -465,14 +469,7 @@ if (
         // A real close owes Stop's done gate, which can no longer find the
         // ticket through activeTicket (#5546). It fails closed: only positive
         // evidence that the ticket was already done rules a close out.
-        const realClose = isTicketCloseEdit(content, input.tool_input);
-        const owed = state.doneGateOwedTickets ?? [];
-        if (realClose) {
-          newlyOwedDoneGateTickets.push(ticketId);
-          if (!owed.includes(ticketId)) {
-            state.doneGateOwedTickets = [...owed, ticketId];
-          }
-        }
+        if (isTicketCloseEdit(content, input.tool_input)) newlyOwedDoneGateTickets.push(ticketId);
       }
       state.activeTicket = null;
       mutations.activeTicketMutated = true;
@@ -482,6 +479,9 @@ if (
     // brings the ticket into an un-reviewed phase — autonomous-safe, since it
     // does not wait for a Stop. The Stop backstop covers non-edit phase bumps.
     const phase = frontmatterField(content, 'phase');
+    if (ticketStatus === 'in_progress' && phase === 'done' && ticketId) {
+      newlyOwedDoneGateTickets.push(ticketId);
+    }
     if (shouldReviewPhase(phase, state.lastReviewedPhase)) {
       reviewMessage = getQualityMessage(phase);
       state.lastReviewedPhase = phase;
@@ -513,6 +513,7 @@ if (
       if (status === 'in_progress') {
         if (type !== 'epic') {
           state.activeTicket = id;
+          if (frontmatterField(content, 'phase') === 'done') newlyOwedDoneGateTickets.push(id);
           mutations.activeTicketMutated = true;
         }
       } else if (status !== undefined && state.activeTicket === id) {
@@ -541,7 +542,17 @@ if (
   mutations.receiptStateMutated = true;
 }
 
-saveState(state, { ...mutations, newlyOwedDoneGateTickets });
+try {
+  saveState(state, { ...mutations, newlyOwedDoneGateTickets });
+} catch (error) {
+  const file = getStateFilePath(projectDirectory, stateIdentity);
+  const action = newlyOwedDoneGateTickets.length
+    ? newlyOwedDoneGateTickets.map(id => retainClose(file, id)).join(' ')
+    : 'Repair the session file or its permissions, then repeat the edit.';
+  const problem =
+    error instanceof SessionReadError ? error.message : `Could not save ${file} (${String(error)})`;
+  reviewMessage = [`${problem}. ${action}`, reviewMessage].filter(Boolean).join('\n\n');
+}
 
 if (
   state.activeTicket &&
@@ -602,7 +613,9 @@ if (
   }
 }
 
-const additionalContext = [reviewMessage, commitReminder, retroNudge].filter(Boolean).join('\n\n');
+const additionalContext = [reviewMessage, pauseWarning, commitReminder, retroNudge]
+  .filter(Boolean)
+  .join('\n\n');
 if (additionalContext) {
   console.log(
     JSON.stringify({

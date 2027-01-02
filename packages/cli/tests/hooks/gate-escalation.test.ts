@@ -11,6 +11,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   rmSync,
   utimesSync,
@@ -704,7 +705,8 @@ describe('gate-bounce local retro capture (recordFailure)', () => {
       locSinceCommit: 12,
       incrementedPatterns: ['loc-exceeded'],
     });
-    expect(existsSync(corruptLegacyPath)).toBe(false);
+    // The unreadable file may still contain a pending close. Keep it for recovery.
+    expect(readFileSync(corruptLegacyPath, 'utf8')).toBe('{corrupt-json');
 
     // Consolidating a legacy session file into a newer claude-scoped file migrates its feature pause marker.
     const pausedLegacyPath = sessionStatePathForKey(projectDirectory, 'paused-s3');

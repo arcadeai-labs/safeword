@@ -1,10 +1,11 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 import { getTicketInfo } from '../../templates/hooks/lib/active-ticket.js';
 import { hasSafewordProjectMarker } from '../../templates/hooks/lib/namespace-root.js';
 import { resolveProjectDirectory } from '../../templates/hooks/lib/project-directory.js';
 import {
+  checkedState,
   featurePausePath,
   forgetPausedFeature,
   pausedFeatures,
@@ -47,16 +48,6 @@ function sessionStateFiles(project: string, session: string): string[] {
   ];
 }
 
-function readState(stateFiles: readonly string[]): { activeTicket?: unknown } {
-  const saved = stateFiles.find(file => existsSync(file));
-  try {
-    const state: unknown = saved ? JSON.parse(readFileSync(saved, 'utf8')) : {};
-    return typeof state === 'object' && state !== null && !Array.isArray(state) ? state : {};
-  } catch {
-    return {};
-  }
-}
-
 interface FileChange {
   target: string;
   operation: 'write' | 'remove';
@@ -71,7 +62,7 @@ function pause(stateFile: string, ticket: string): FileChange[] {
 
 /** Make the paused feature current again, whatever ticket replaced it during the detour. */
 function resume(stateFile: string, stateFiles: readonly string[], ticket: string): FileChange[] {
-  const state = { ...readState(stateFiles), activeTicket: ticket };
+  const state = { ...checkedState(stateFiles), activeTicket: ticket };
   writeDurableFile(stateFile, JSON.stringify(state, undefined, 2), { mode: 0o600 });
   const notes = forgetPausedFeature(stateFiles, ticket);
   return [
@@ -98,7 +89,7 @@ function applySwitch(
     const stateFiles = sessionStateFiles(project, session);
     const [stateFile = lockFile] = stateFiles;
     const isPaused = pausedFeatures(stateFiles).includes(ticket);
-    if (!isPaused && readState(stateFiles).activeTicket !== ticket) return undefined;
+    if (!isPaused && checkedState(stateFiles).activeTicket !== ticket) return undefined;
     if (isPaused === (action === 'pause')) return [];
     return action === 'pause' ? pause(stateFile, ticket) : resume(stateFile, stateFiles, ticket);
   });
@@ -117,7 +108,15 @@ export function switchFeatureSession(
     );
   }
   const project = resolveProjectDirectory({ launchDirectory: invocation.cwd, cwd: invocation.cwd });
-  const changes = applySwitch(action, project, ticket, session);
+  let changes: FileChange[] | undefined;
+  try {
+    changes = applySwitch(action, project, ticket, session);
+  } catch (error) {
+    return invalidOperand(
+      command,
+      `Cannot ${action} ${ticket} (${String(error)}). Check the session file and retry.`,
+    );
+  }
   if (!changes) {
     return invalidOperand(
       command,
