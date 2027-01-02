@@ -9,11 +9,16 @@
  */
 
 import { execSync, spawnSync } from 'node:child_process';
+import { renameSync } from 'node:fs';
 import nodePath from 'node:path';
 import process from 'node:process';
 
-import { afterEach, beforeEach, describe, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import {
+  getStateFilePath,
+  resolveQualityStateIdentity,
+} from '../../templates/hooks/lib/quality-state.js';
 import {
   createTemporaryDirectory,
   expectHookAllow,
@@ -34,7 +39,12 @@ const PRE_TOOL_QUALITY = nodePath.join(
 );
 
 /** Invoke pre-tool-quality with a Bash(git commit) payload. */
-function runBashCommitHook(cwd: string, command: string, sessionId = 'test-session'): HookResult {
+function runBashCommitHook(
+  cwd: string,
+  command: string,
+  sessionId: string | undefined = 'test-session',
+  environment: Record<string, string> = {},
+): HookResult {
   const result = spawnSync('bun', [PRE_TOOL_QUALITY], {
     input: JSON.stringify({
       session_id: sessionId,
@@ -43,7 +53,7 @@ function runBashCommitHook(cwd: string, command: string, sessionId = 'test-sessi
       tool_input: { command },
     }),
     cwd,
-    env: { ...process.env, CLAUDE_PROJECT_DIR: cwd },
+    env: { ...process.env, CLAUDE_PROJECT_DIR: cwd, ...environment },
     encoding: 'utf8',
     timeout: TIMEOUT_QUICK,
   });
@@ -137,6 +147,33 @@ describe('commit-time REFACTOR gate', () => {
     if (projectDirectory) {
       removeTemporaryDirectory(projectDirectory);
     }
+  });
+
+  describe('when Codex Desktop omits session_id', () => {
+    const desktop = { SAFEWORD_AGENT_RUNTIME: 'codex', CODEX_THREAD_ID: 'desktop-thread' };
+
+    function runDesktopHook(command: string): HookResult {
+      const { cwd } = setupRefactorProject({ 'src/foo.test.ts': 'export {};' });
+      projectDirectory = cwd;
+      writeTestFile(cwd, '.safeword/enrolled', '');
+      renameSync(
+        nodePath.join(cwd, '.safeword-project/quality-state-test-session.json'),
+        getStateFilePath(cwd, resolveQualityStateIdentity({}, desktop)),
+      );
+      // An empty id is what the hook resolves through CODEX_THREAD_ID.
+      return runBashCommitHook(cwd, command, '', desktop);
+    }
+
+    it('still refuses a REFACTOR commit that touches tests', () => {
+      const result = runDesktopHook('git commit -m "refactor: clean up foo"');
+      expectHookDeny(result, 'REFACTOR commit may not touch test file');
+    });
+
+    it("checks pull request readiness against the session's own ticket", () => {
+      const result = runDesktopHook('gh pr ready');
+      expect(result.stdout).toContain('"permissionDecision":"deny"');
+      expect(result.stdout).not.toContain('Open or resume the delivery ticket');
+    });
   });
 
   it('Scenario 7: REFACTOR-step commit touching only app code passes', () => {

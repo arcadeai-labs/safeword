@@ -583,8 +583,8 @@ function recordedReviewStamps(): ReviewStamp[] {
  * Permissive on every other path — missing state, missing ticket, wrong phase,
  * wrong step, or unreachable git all silently allow.
  */
-function enforceRefactorCommitGate(sessionId?: string): void {
-  const state = readSessionState(projectDirectory, sessionId);
+function enforceRefactorCommitGate(): void {
+  const state = readSessionState(projectDirectory, sessionIdentity);
   if (!state?.activeTicket) return;
 
   const ticket = getTicketInfo(projectDirectory, state.activeTicket);
@@ -753,7 +753,7 @@ if (tool === 'Bash') {
           reason: `No local worktree has the pull request's branch ${target.missingBranch} checked out, so its delivery evidence cannot be checked. Check out and verify that branch, then retry.`,
         };
       } else if (hasSafewordProjectMarker(readinessDirectory)) {
-        readiness = evaluatePrReadiness(readinessDirectory, input.session_id);
+        readiness = evaluatePrReadiness(readinessDirectory, sessionIdentity);
       }
       if (readiness.ok) continue;
       const checkoutContext =
@@ -795,7 +795,7 @@ if (tool === 'Bash') {
     );
   }
   if (GIT_COMMIT_COMMAND.test(command)) {
-    enforceRefactorCommitGate(input.session_id);
+    enforceRefactorCommitGate();
   }
   if (scenarioContext) {
     console.log(

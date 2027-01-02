@@ -59,6 +59,15 @@ function spawnClaudeHookProcess(
   });
 }
 
+/** Codex documents exit 2 with a reason on stderr as the way a hook refuses an action. */
+const CODEX_REFUSAL_EXIT_CODE = 2;
+/** What a hook exits with when it crashes before its own crash handling loads. */
+const STARTUP_FAILURE_EXIT_CODE = 1;
+
+/**
+ * Run a Claude hook for Codex. A hook that never reached a verdict (killed, not
+ * started or failed to load) reports a refusal, so no caller can read it as a pass.
+ */
 export function runClaudeHookAsCodex(claudeHookPath: string, translated: ClaudeHookInput) {
   const launchDirectory = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
   const targetProjectDirectory = resolveProjectDirectory({
@@ -78,7 +87,15 @@ export function runClaudeHookAsCodex(claudeHookPath: string, translated: ClaudeH
     status: result.status ?? undefined,
     error: spawnFailureError(result),
   });
-  return { ...result, stderr: finalized.stderr };
+  if (result.status !== null && result.status !== STARTUP_FAILURE_EXIT_CODE) {
+    return { ...result, status: result.status, stderr: finalized.stderr };
+  }
+  const cause = result.signal ?? result.error?.message ?? 'it failed to start';
+  return {
+    ...result,
+    status: CODEX_REFUSAL_EXIT_CODE,
+    stderr: `Safeword could not finish its check (${cause}), so this action was blocked. Retry it once the check runs cleanly.\n${finalized.stderr}`,
+  };
 }
 
 interface PatchHunk {

@@ -26,6 +26,8 @@ import {
   captureSkipOverride,
   clearRetroLedger,
   detectAgent,
+  finalizeSpawnedChildHookCapture,
+  formatCrashCaptureAck,
   MAX_RETRO_LEDGER_BYTES,
   readRetroConfig,
   readRetroRecords,
@@ -329,6 +331,29 @@ for (let index = 0; index < 10; index += 1) {
     const records = readRetroRecords(directory);
     expect(records.find(row => row.component === 'shared-gate')?.occurrences).toBe(workers * 10);
     expect(records.filter(row => row.component.startsWith('worker-'))).toHaveLength(workers * 10);
+  });
+
+  it('acknowledges a child hook crash only once the ledger holds it', () => {
+    const finalize = () =>
+      finalizeSpawnedChildHookCapture({
+        hookPath: '/hooks/pre-tool-quality.ts',
+        projectDirectory: directory,
+        childAckToken: 'child',
+        outerAckToken: 'outer',
+        agent: 'codex',
+        rawStderr: 'TypeError: boom',
+        status: 1,
+        error: undefined,
+      }).stderr;
+    const ledger = resolveRetrosPath(directory);
+    symlinkSync(nodePath.join(directory, 'elsewhere'), ledger);
+
+    expect(finalize()).not.toContain(formatCrashCaptureAck('outer'));
+    expect(readRetroRecords(directory)).toEqual([]);
+
+    unlinkSync(ledger);
+    expect(finalize()).toContain(formatCrashCaptureAck('outer'));
+    expect(readRetroRecords(directory)).toHaveLength(1);
   });
 
   it('refuses symlinked ledger targets and preserves native runtime frames', () => {

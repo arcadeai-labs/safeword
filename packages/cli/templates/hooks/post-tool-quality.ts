@@ -173,6 +173,8 @@ interface StateMutationFlags {
   receiptStateMutated: boolean;
   reviewedPhaseThisRun?: string;
   newlyOwedDoneGateTickets: readonly string[];
+  /** Only in-progress work can be paused, so a ticket that leaves that status loses its pause. */
+  ticketToUnpause?: string;
 }
 
 function applyPostToolMutations(
@@ -228,6 +230,12 @@ function saveState(state: QualityState, mutations: StateMutationFlags): void {
   }
   saveLockedSessionState(projectDirectory, stateIdentity, current => {
     applyPostToolMutations(current, state, mutations);
+    if (stateIdentity && mutations.ticketToUnpause) {
+      forgetPausedFeature(
+        readableStateFilePaths(projectDirectory, stateIdentity),
+        mutations.ticketToUnpause,
+      );
+    }
   });
 }
 
@@ -259,12 +267,6 @@ function countLoc(): number {
   } catch {
     return 0;
   }
-}
-
-/** Only in-progress work can be paused, so leaving that status means its gates return on reopening. */
-function endPauseUnlessInProgress(ticketId?: string, status?: string): void {
-  if (!stateIdentity || !ticketId || !status || status === 'in_progress') return;
-  forgetPausedFeature(readableStateFilePaths(projectDirectory, stateIdentity), ticketId);
 }
 
 // --- Main ---
@@ -435,7 +437,9 @@ if (
 
     // Auto-clear binding when ticket reaches done or backlog
     const ticketStatus = frontmatterField(content, 'status');
-    endPauseUnlessInProgress(ticketId, ticketStatus);
+    if (ticketStatus !== undefined && ticketStatus !== 'in_progress') {
+      mutations.ticketToUnpause = ticketId;
+    }
     if (
       ticketStatus !== undefined &&
       ticketStatus !== 'done' &&
@@ -515,7 +519,7 @@ if (
         state.activeTicket = null;
         mutations.activeTicketMutated = true;
       }
-      endPauseUnlessInProgress(id, status);
+      if (status !== undefined && status !== 'in_progress') mutations.ticketToUnpause = id;
     }
   }
 }

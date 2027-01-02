@@ -5,6 +5,13 @@ import path from 'node:path';
 
 import { afterEach, expect, it } from 'vitest';
 
+import { observeOpenCodeTicket } from '../../src/opencode/observe-ticket.js';
+import {
+  pausedFeatures,
+  resolveActiveStateFilePath,
+  withSessionStateLock,
+} from '../../templates/hooks/lib/quality-state.js';
+
 const roots: string[] = [];
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
@@ -325,7 +332,7 @@ function conversation() {
     });
   const prompt = () => hook('prompt-questions.ts', { prompt: 'continue' });
   save('FTR123', 'in_progress', 'feature');
-  return { gate, prompt, save, ticket };
+  return { gate, prompt, root, save, ticket };
 }
 
 const detours: [string, Detour[]][] = [
@@ -438,4 +445,29 @@ it('resumes after a detour when Claude state and its pause note use different ke
   });
   expect(JSON.parse(readFileSync(rawNote, 'utf8'))).toEqual(['FTR789']);
   expect(existsSync(path.join(project, 'quality-state-author.json'))).toBe(false);
+});
+
+it('leaves pause notes alone while another command holds the session lock', () => {
+  const { root, save, ticket } = conversation();
+  expect(ticket('pause', 'FTR123')).toBe(0);
+  const stateFile = resolveActiveStateFilePath(root, 'author');
+  const closeFromOpenCode = () =>
+    observeOpenCodeTicket(
+      {
+        cwd: root,
+        session_id: 'author',
+        tool_name: 'Write',
+        tool_input: { file_path: '.project/tickets/FTR123-work/ticket.md', content: '' },
+      },
+      root,
+    );
+
+  withSessionStateLock(stateFile, () => {
+    save('FTR123', 'done', 'feature');
+    closeFromOpenCode();
+  });
+  expect(pausedFeatures([stateFile])).toEqual(['FTR123']);
+
+  closeFromOpenCode();
+  expect(pausedFeatures([stateFile])).toEqual([]);
 });

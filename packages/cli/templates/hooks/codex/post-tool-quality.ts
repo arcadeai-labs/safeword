@@ -52,7 +52,7 @@ const claudeHookPath = nodePath.join(hookDirectory, '..', 'post-tool-quality.ts'
 function extractPostToolContext(
   result: ReturnType<typeof runClaudeHookAsCodex>,
 ): string | undefined {
-  if ((result.status ?? 0) !== 0) return undefined;
+  if (result.status !== 0) return undefined;
   const output = (result.stdout ?? '').trim();
   if (output === '') return undefined;
   try {

@@ -80,13 +80,13 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/post-tool-lint.ts':
         'a1779513108c3f0dc6296bb765752507c65f3ff9c29af35e1e28878ace079f06',
       '.safeword/hooks/post-tool-quality.ts':
-        'd022701ab773dd68de2113cc04f34e3596c24ad35ae50bdf4fef17bbcc33c887',
+        'ef6a79d4a4a6aac8f234f3a80385cde0c14a34aa20b54ee8ef1b223c8921fe5d',
       '.safeword/hooks/post-tool-skill-nudge.ts':
         'f4d019b562b3de9256ff1a7e206e38650a6d13297d1908e61a8868792756c872',
       '.safeword/hooks/pre-tool-git-bare-fix.sh':
         '0c75b7be01af1312cbbe86cf5964fb23520c8b9ef90f49075dd74e27ba58d414',
       '.safeword/hooks/pre-tool-quality.ts':
-        'a3f6056f94a9c358869697adf715e9af4d6761940a1f19c6f44e818129c24ef3',
+        '963666dbf7ab2bf779831acbc70b07c5c5a0947763d041a87e8ef2d57f2547fe',
       '.safeword/hooks/prompt-questions.ts':
         'a3f88301c6fbc9f8bdd6d19d2cf6e7085211b188e6c9eecf09f4de2f3125d20d',
       '.safeword/hooks/prompt-retro-nudge.ts':

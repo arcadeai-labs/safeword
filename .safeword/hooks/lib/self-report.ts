@@ -626,7 +626,7 @@ export function finalizeSpawnedChildHookCapture(options: {
   rawStderr: string;
   status: number | undefined;
   error: Error | undefined;
-}): { stderr: string; handledCrash: boolean } {
+}): { stderr: string } {
   const {
     hookPath,
     projectDirectory,
@@ -647,12 +647,10 @@ export function finalizeSpawnedChildHookCapture(options: {
     .replaceAll(`${childPolicyMarker}\n`, '')
     .replaceAll(childPolicyMarker, '');
 
-  let handledCrash = childRecorded;
+  // The outer process records the crash itself unless this acknowledges a stored record.
+  let crashRecorded = childRecorded;
   if ((error !== undefined || (status ?? 0) !== 0) && !childRecorded && !policyDenied) {
-    if (
-      existsSync(nodePath.join(projectDirectory, '.safeword')) &&
-      readRetroConfig(projectDirectory).capture
-    ) {
+    if (existsSync(nodePath.join(projectDirectory, '.safeword'))) {
       const parentDirectory = nodePath.basename(nodePath.dirname(hookPath));
       const stem = nodePath.basename(hookPath, nodePath.extname(hookPath));
       const component =
@@ -661,7 +659,7 @@ export function finalizeSpawnedChildHookCapture(options: {
           : stem;
       const rawDetail =
         cleanedStderr.trim() || error?.message || `exit ${String(status ?? 'signal')}`;
-      recordRetroEntry(projectDirectory, {
+      const record = recordRetroEntry(projectDirectory, {
         source: 'auto',
         type: 'bug',
         component,
@@ -669,16 +667,16 @@ export function finalizeSpawnedChildHookCapture(options: {
         evidence: extractRedactedCrashEvidence(rawDetail),
         agent,
       });
+      crashRecorded = record !== undefined;
     }
-    handledCrash = true;
   }
 
   const needsTrailingNewline = cleanedStderr !== '' && !cleanedStderr.endsWith('\n');
   const stderrWithOuterAck =
-    handledCrash && outerAckToken
+    crashRecorded && outerAckToken
       ? `${cleanedStderr}${needsTrailingNewline ? '\n' : ''}${formatCrashCaptureAck(outerAckToken)}\n`
       : cleanedStderr;
-  return { stderr: stderrWithOuterAck, handledCrash };
+  return { stderr: stderrWithOuterAck };
 }
 
 export function buildRetroFrictionNudge(projectDirectory: string): string | undefined {

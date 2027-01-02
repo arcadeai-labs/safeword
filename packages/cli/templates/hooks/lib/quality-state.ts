@@ -258,7 +258,10 @@ export function pausedFeatures(stateFiles: readonly string[]): string[] {
   return [...new Set(paused.filter(ticket => typeof ticket === 'string'))];
 }
 
-/** Remove a feature from the pause notes that name it, returning the notes that changed. */
+/**
+ * Remove a feature from the pause notes that name it, returning the notes that changed.
+ * Call it under the session state lock: it rewrites notes another command may be editing.
+ */
 export function forgetPausedFeature(stateFiles: readonly string[], ticket: string): string[] {
   const notes: string[] = [];
   for (const stateFile of stateFiles) {

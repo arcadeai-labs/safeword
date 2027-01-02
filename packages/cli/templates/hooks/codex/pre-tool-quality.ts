@@ -170,6 +170,7 @@ const results: ReturnType<typeof runClaudeHookAsCodex>[] = [];
 for (const translated of translatedInputs) {
   const result = runClaudeHookAsCodex(claudeHookPath, translated);
   results.push(result);
+  if (result.status !== 0) break;
   const reason = denialReasonFromHookOutput(result.stdout ?? '');
   if (reason === undefined) continue;
   const codexReason = formatCodexReason(reason);
@@ -184,14 +185,14 @@ for (const translated of translatedInputs) {
 
   process.stdout.write(formatCodexReason(result.stdout ?? ''));
   if (result.stderr !== '') process.stderr.write(formatCodexReason(result.stderr ?? ''));
-  process.exit(result.status ?? 0);
+  process.exit(result.status);
 }
 
 for (const result of results) {
   writeHookOutput(result);
 }
 
-const failedResult = results.find(result => (result.status ?? 0) !== 0);
+const failedResult = results.find(result => result.status !== 0);
 
 // Same one-step bridge for write-review-stamp.ts (#630): the stamp helper's
 // process env has no run identity on Codex, so stash the session id right
