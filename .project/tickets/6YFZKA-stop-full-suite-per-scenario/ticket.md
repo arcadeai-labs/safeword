@@ -18,12 +18,12 @@ last_modified: 2027-01-02T06:14:04.862Z
 
 **Done When:**
 
-- Both places in `TDD.md` give the new instruction, and the testing guide agrees.
+- `TDD.md` states the new instruction once, at scenario close. Its other two full-run instructions are gone, and the testing guide agrees.
 - No other shipped instruction asks for a full run after each scenario.
 - Every supported host gets the change, and the parity and generated-surface checks pass.
 - An agent evaluation with several scenarios and a slow suite shows earlier scenarios rerun, without a full run after each one.
 
-**Tests:** `packages/cli/tests/hooks/scenario-close-test-scope-documentation.test.ts` covers the wording in the templates and installed copies. Existing catalogue and delivery tests cover the hosts.
+**Tests:** `packages/cli/tests/hooks/scenario-close-test-scope-documentation.test.ts` checks that the templates state the scope once. Existing parity, catalogue and delivery tests cover installed copies and hosts.
 
 **External issue:** https://github.com/arcadeai-labs/safeword/issues/159
 
@@ -34,3 +34,4 @@ last_modified: 2027-01-02T06:14:04.862Z
 - 2027-01-02T06:14:04.862Z Started: Created ticket 6YFZKA
 - 2027-01-02T06:20:00.000Z Checked the issue against the code. Both quoted places exist and no hook enforces them. A third place was missing from the issue: the feature-source section of `TDD.md` required the whole `test:bdd` lane before a scenario was complete. It falls under "no other shipped instruction", so it changes too.
 - 2027-01-02T07:25:00.000Z Implemented and verified; results are in `verify.md`. The quick tests first timed out twice waiting for another checkout's test lock, then passed. `safeword install` also added unrelated dependencies to `package.json`, `bun.lock` and `experiments/harbor`; those were reverted. The ticket stays at verify until CI passes, because closing it can start the full suite locally.
+- 2027-01-02T14:55:00.000Z Revised before pushing. Passing a feature path to `test:bdd` has no effect when a project chains commands in that script, as this repository does. Running a whole feature file also fails until its last scenario is done. The rule now lives only at scenario close, which differs from the issue's request to repeat it in both places. "Fast" now means "finishes in seconds".

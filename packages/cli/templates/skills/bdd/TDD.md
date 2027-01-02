@@ -108,7 +108,7 @@ When the scenario source is a `.feature` file and the Cucumber lane exists, RED 
 - Bind the scenario steps before requesting the independent executable RED review. Its attested run must reach the actor-facing `When` and observe the failing `Then` at the claimed boundary; undefined or pending steps alone cannot earn the receipt required for GREEN. If the bound scenario already passes, do not claim missing behavior; follow “A scenario that already passes” below.
 - Keep step definitions thin; call app, API, CLI, or shell helpers from steps. Do not bury business logic in Cucumber glue.
 - Use Vitest for lower-level implementation proof when it gives faster or more precise coverage, especially pure functions and module contracts.
-- A scenario is not complete until the relevant implementation tests and this feature's completed scenarios pass. Give `test:bdd` this feature file's path so other features don't run. Scenarios you have not started may still be undefined. An explicitly tagged `@manual` or `@live` scenario instead requires the ticket-work-log evidence and ledger annotations described above.
+- A scenario is not complete until both the relevant implementation tests and the scenario itself, run through Cucumber, pass. An explicitly tagged `@manual` or `@live` scenario instead requires the ticket-work-log evidence and ledger annotations described above.
 
 ### Walking Skeleton (first scenario only)
 
@@ -155,7 +155,7 @@ Keep ordinary per-step self-checks quiet; surface only blockers, scope decisions
 
 - **After RED:** Adversarially check the actual test boundary — could this test pass while the user-facing claim remains broken? A same-process test cannot prove caller-exit survival, an injected fake cannot prove real CLI wiring, and a unit test cannot prove a runtime or protocol boundary. **Where a coverage gap goes:** a missing scenario is a scope change, not a mid-implement edit — defer it to a follow-up ticket, or loop back to `define-behavior`, re-run `scenario-gate`, and revise and re-review `impl-plan.md` and `execution-plan.md` before resuming implementation. Do not silently append scenarios to a signed-off `test-definitions.md`.
 - **After GREEN:** Keep code minimal to what the test requires. When the step adds shared surface (a helper, util, or type others would reach for), grep the repository first and prefer the standard library or an installed dependency over creating a duplicate.
-- **After REFACTOR (scenario close):** Re-confirm scenario proof fidelity (`When` uses the actor-facing entry point; `Then` observes the actor-visible result). After refactoring, run this feature's completed scenarios and the tests for the code you changed. Run the full suite here only if it is fast. Otherwise, it runs once in Verify or CI. Search for what uses the changed code when choosing tests, and fix anything that broke before starting the next scenario. If this scenario introduced a **new** external dependency or third-party API, run `/quality-review` now to verify versions, deprecated APIs, and security before later scenarios build on it.
+- **After REFACTOR (scenario close):** Re-confirm scenario proof fidelity (`When` uses the actor-facing entry point; `Then` observes the actor-visible result). Then, even if you skipped refactoring, run this feature's completed scenarios and the tests for the code you changed and the code that uses it. Select the scenarios by line or name, and check that no others ran. If the project's `test:bdd` script ignores the selection, run its Cucumber command directly and keep its tag exclusions. Run the full suite here only if it finishes in seconds. Otherwise, it runs once in Verify or CI. Fix anything that broke before starting the next scenario. If this scenario introduced a **new** external dependency or third-party API, run `/quality-review` now to verify versions, deprecated APIs, and security before later scenarios build on it.
 
 ### Trusted executable RED review
 
@@ -352,9 +352,7 @@ At the bottom of `test-definitions.md`, add one row for the whole-ticket cross-s
 pass." A launched, queued, lock-waiting, timed-out, or still-running command is
 not GREEN. Mark GREEN only after the relevant command reaches a terminal result
 that reports the intended test passing. Run the targeted tests at GREEN for
-fast feedback. After refactoring, run this feature's completed scenarios and the
-tests for the code you changed. Run the full suite here only if it is fast.
-Otherwise, it runs once in Verify or CI.
+fast feedback, then the wider scenario-close check after REFACTOR.
 
 ### Red flags — stop and rethink:
 

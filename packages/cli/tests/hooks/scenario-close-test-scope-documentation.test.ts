@@ -3,32 +3,23 @@ import nodePath from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-const repoRoot = nodePath.resolve(import.meta.dirname, '../../../..');
+const templates = nodePath.resolve(import.meta.dirname, '../../templates');
 
-function readProse(path: string): string {
-  return readFileSync(nodePath.join(repoRoot, path), 'utf8').replaceAll(/\s+/gu, ' ');
-}
-
-const scenarioCloseRule =
-  "run this feature's completed scenarios and the tests for the code you changed. Run the full suite here only if it is fast. Otherwise, it runs once in Verify or CI.";
-
+// Parity tests cover the installed copies.
 describe('scenario close test scope (issue #159)', () => {
-  it.each([
-    'packages/cli/templates/skills/bdd/TDD.md',
-    '.safeword/skills/bdd/TDD.md',
-    '.claude/skills/bdd/TDD.md',
-  ])('%s scopes both scenario-close instructions to related tests', path => {
-    const tdd = readProse(path);
+  it('states the scope once, at scenario close', () => {
+    const tdd = readFileSync(nodePath.join(templates, 'skills/bdd/TDD.md'), 'utf8');
+    const close = tdd.split('\n').find(line => line.startsWith('- **After REFACTOR'));
 
-    expect(tdd.split(scenarioCloseRule)).toHaveLength(3);
-    expect(tdd).not.toMatch(/run the full suite once/iu);
-    expect(tdd).not.toContain('implementation tests and `test:bdd` pass');
+    expect(close).toContain('completed scenarios');
+    expect(close).toContain('the code you changed');
+    expect(tdd.match(/full suite/giu)).toHaveLength(1);
+    expect(close).toMatch(/full suite here only if/iu);
   });
 
-  it.each(['packages/cli/templates/guides/testing-guide.md', '.safeword/guides/testing-guide.md'])(
-    '%s gives the same scenario-close scope',
-    path => {
-      expect(readProse(path)).toContain(scenarioCloseRule);
-    },
-  );
+  it('lists scenario close as focused testing in the testing guide', () => {
+    const guide = readFileSync(nodePath.join(templates, 'guides/testing-guide.md'), 'utf8');
+
+    expect(guide).toMatch(/^\| Focused .*scenario close/mu);
+  });
 });
