@@ -3,7 +3,11 @@ import nodePath from 'node:path';
 import { parseArgs } from 'node:util';
 
 import rootPackage from '../../../package.json' with { type: 'json' };
-import { cursorPluginHookManifest, grokCliHookManifest } from '../src/grok-plugin/bindings.js';
+import {
+  cursorPluginHookManifest,
+  GROK_RUNTIME_COMMAND,
+  grokCliHookManifest,
+} from '../src/grok-plugin/bindings.js';
 import { writePortableCoreCatalogue } from '../src/host-contract/portable-core.js';
 import { CURSOR_PLUGIN_LAYOUT, PORTABLE_PLUGIN_LAYOUT } from '../src/schema.js';
 import { VERSION } from '../src/version.js';
@@ -45,7 +49,7 @@ await publishFreshDirectory(nodePath.resolve(values.output), async output => {
     nodePath.join(output, CURSOR_PLUGIN_LAYOUT.templates),
     { recursive: true },
   );
-  const cli = await buildPluginCliBundle(packageRoot, rootPackage.packageManager, 'Grok');
+  const cli = await buildPluginCliBundle(packageRoot, rootPackage.packageManager, 'Cursor');
   writeFileSync(nodePath.join(output, CURSOR_PLUGIN_LAYOUT.runtime), cli);
   if (values['core-output']) {
     await publishFreshDirectory(nodePath.resolve(values['core-output']), core => {
@@ -54,9 +58,7 @@ await publishFreshDirectory(nodePath.resolve(values.output), async output => {
         core,
         VERSION,
         {},
-        {
-          runtimeCommand: 'SAFEWORD_AGENT_RUNTIME=grok bun "$SAFEWORD_PLUGIN_RUNTIME"',
-        },
+        { runtimeCommand: GROK_RUNTIME_COMMAND },
       );
       const runtime = nodePath.join(core, PORTABLE_PLUGIN_LAYOUT.runtime);
       mkdirSync(nodePath.dirname(runtime), { recursive: true });
@@ -77,7 +79,7 @@ await publishFreshDirectory(nodePath.resolve(values.output), async output => {
     },
   });
   if (!dispatcher.success || dispatcher.outputs.length !== 1)
-    throw new Error('Grok dispatcher bundle failed');
+    throw new Error('Cursor dispatcher bundle failed');
   writeFileSync(
     nodePath.join(output, CURSOR_PLUGIN_LAYOUT.dispatcher),
     normalizePluginCliBundle(await dispatcher.outputs[0].text()),

@@ -74,7 +74,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/post-tool-lint.ts':
         'a1779513108c3f0dc6296bb765752507c65f3ff9c29af35e1e28878ace079f06',
       '.safeword/hooks/post-tool-quality.ts':
-        '8585d840129bdc906b226820e601cb1591084a791f452e9775e85994d7d0d037',
+        '7a32c4edd269fc30bc7c7f5764e2963058056e22c2d3c239767160587a1ac00b',
       '.safeword/hooks/post-tool-skill-nudge.ts':
         'f4d019b562b3de9256ff1a7e206e38650a6d13297d1908e61a8868792756c872',
       '.safeword/hooks/pre-tool-git-bare-fix.sh':

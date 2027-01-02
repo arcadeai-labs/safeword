@@ -98,7 +98,7 @@ describe('review route preferences', () => {
     });
   });
 
-  it('prefers a user Grok route list over a project historical Cursor list', () => {
+  it('uses a project historical Cursor list before a personal Grok preference', () => {
     const { cwd, user } = fixture();
     mkdirSync(nodePath.dirname(user), { recursive: true });
     writeFileSync(
@@ -116,8 +116,8 @@ describe('review route preferences', () => {
       }),
     );
     expect(effectiveConfiguredRoutes(cwd, 'grok')).toMatchObject({
-      source: 'user',
-      routes: [{ reviewer: 'codex', model: 'vendor/user-grok' }],
+      source: 'project',
+      routes: [{ reviewer: 'claude', model: 'vendor/project-cursor' }],
     });
   });
 

@@ -2,10 +2,10 @@
 id: 16NXRK
 slug: run-grok-build-in-harbor
 type: task
-phase: intake
-status: in_progress
+phase: done
+status: done
 created: 2026-12-28T16:11:12.144Z
-last_modified: 2026-12-28T22:07:03Z
+last_modified: 2027-01-01T09:20:23.737Z
 ---
 
 # Run Grok Build in Harbor evaluations
@@ -32,7 +32,7 @@ last_modified: 2026-12-28T22:07:03Z
 - `grok` and `grok-build` normalize to the Harbor host, and prepare pins the unified Linux CLI plus Safeword's Grok profile plugins.
 - `python -m intake.grok_auth login` writes a mode `0600` account file, and trials wipe the container login on setup failure and exit.
 - Spend metering prices grok-4.6 uncached input, cache reads, and output, including the long-context tier.
-- Intake, delivery, and scenario runners accept Grok, with Claude as the cross-agent reviewer.
+- Intake, delivery, and scenario runners accept Grok, with Claude as the assigned cross-agent reviewer. Delivery also counts a Codex approval, because EAKS54 gives Grok authors the Claude-then-Codex review chain that Antigravity uses.
 
 ## Tests
 
@@ -47,3 +47,5 @@ last_modified: 2026-12-28T22:07:03Z
 - 2026-12-28T17:05:00.000Z Docker image built with unified grok 2.0.25. Packaged `grok-plugin/runtime/cli.js install --agents=grok-build --offline` enabled `safeword` and `safeword-cursor`. The first install failed until `grok-plugin/package.json` was added beside `runtime/cli.js`.
 - 2026-12-28T20:51:35Z Harbor now stamps Grok trials as `SAFEWORD_AGENT_RUNTIME=grok`. Offline Harbor suites passed: 74 unittest cases plus 9 spend tests, including Grok long-context pricing. Paid live trials were not run. Ticket stays in intake.
 - 2026-12-28T22:07:03Z Shared Cursor-plugin hooks now keep a Grok Harbor session stamped as Grok through stop, edit, closeout, and review-stamp crash/identity paths. Paid live trials were not run. Ticket stays in intake.
+- 2027-01-01T07:47:29Z Closed. Review led to fixes for logins left behind after late or cancelled setup, Grok spend that was undercounted or unpriced, and invalid runs that could pass. Recorded that delivery counts a Claude or Codex approval. Paid live trials were not run. Evidence is in `verify.md`.
+- 2027-01-01T07:47:30.413Z Phase: intake → done

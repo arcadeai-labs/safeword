@@ -27,7 +27,6 @@ export function parseConfiguredReviewRoutes(
   config: Record<string, unknown>,
   author: SupportedReviewAuthor,
   source: string,
-  fallback = true,
 ): readonly ReviewRoute[] | undefined {
   const configured = config.crossAgentReviewRoutes;
   if (configured === undefined) return undefined;
@@ -38,21 +37,13 @@ export function parseConfiguredReviewRoutes(
   );
   if (unsupportedAuthor !== undefined)
     throw configError(`contains an unsupported author key; use ${REVIEW_AUTHOR_CHOICES}`, source);
-  const exact = parseAuthorRouteList(configured, author, source);
-  if (exact !== undefined || !fallback) return exact;
-  return author === 'grok' ? parseAuthorRouteList(configured, 'cursor', source) : undefined;
-}
-
-function parseAuthorRouteList(
-  configured: Record<string, unknown>,
-  author: SupportedReviewAuthor,
-  source: string,
-): readonly ReviewRoute[] | undefined {
-  const values = configured[author];
+  // The public rename must not discard a project's explicitly configured reviewers.
+  const key = author === 'grok' && !Object.hasOwn(configured, 'grok') ? 'cursor' : author;
+  const values = configured[key];
   if (values === undefined) return undefined;
   if (!Array.isArray(values) || values.length === 0)
-    throw configError(`.${author} must be a non-empty array`, source);
-  return values.map((value, index) => parseRoute(value, index, author, source));
+    throw configError(`.${key} must be a non-empty array`, source);
+  return values.map((value, index) => parseRoute(value, index, key, source));
 }
 
 export function parseRouteText(value: string, author: SupportedReviewAuthor): ReviewRoute {

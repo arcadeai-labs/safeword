@@ -237,6 +237,11 @@ export function isFeatureSessionPaused(stateFile: string, ticket: string): boole
   }
 }
 
+/** State can move to a new session key while its pause marker stays under the old one. */
+function isPausedAtAnyPath(stateFiles: readonly string[], ticket: string): boolean {
+  return stateFiles.some(stateFile => isFeatureSessionPaused(stateFile, ticket));
+}
+
 function isRunIdentity(value: string | RunIdentity | undefined): value is RunIdentity {
   return typeof value === 'object' && value !== null && 'runtime' in value && 'sessionKey' in value;
 }
@@ -274,6 +279,14 @@ function legacyStateFilePath(projectDirectory: string, sessionId: string): strin
   return nodePath.join(resolveNamespaceRoot(projectDirectory), `quality-state-${sessionId}.json`);
 }
 
+/** Where releases before the Grok rename kept this conversation's state. */
+function formerCursorStateFilePath(projectDirectory: string, conversationId: string): string {
+  return getStateFilePath(
+    projectDirectory,
+    resolveRunIdentity({ conversation_id: conversationId }, { runtime: 'cursor' }),
+  );
+}
+
 function readableStateFilePaths(
   projectDirectory: string,
   sessionId: string | RunIdentity,
@@ -284,46 +297,51 @@ function readableStateFilePaths(
       return [primary, legacyStateFilePath(projectDirectory, sessionId.sessionKey)];
     }
     if (sessionId.runtime === 'grok' && sessionId.sessionKey) {
-      return [primary, sessionStatePathForKey(projectDirectory, `cursor-${sessionId.sessionKey}`)];
+      return [primary, formerCursorStateFilePath(projectDirectory, sessionId.sessionKey)];
     }
     return [primary];
   }
   if (process.env.SAFEWORD_AGENT_RUNTIME === 'grok' && sessionId.trim().length > 0) {
-    return [primary, sessionStatePathForKey(projectDirectory, `cursor-${sessionId}`)];
+    return [primary, formerCursorStateFilePath(projectDirectory, sessionId)];
   }
   return [primary];
 }
 
 /**
- * Read and parse the per-session quality-state file, or `null` when it is absent
- * or unreadable/unparseable. Centralizes the read+parse+tolerate-failure idiom the
- * quality hooks share; read-only callers use this directly, while read-modify-write
- * callers (post-tool, prompt-questions, the stop-quality writer) still own their
- * own read+write so the write half stays explicit.
+ * The stored per-session state, including a paused feature binding, or `null` when
+ * it is absent or unreadable/unparseable. Only writers that must be able to clear a
+ * paused binding need this view; everything else uses `readSessionState`.
  */
-export function readSessionState(
+export function readStoredSessionState(
   projectDirectory: string,
   sessionId: string | RunIdentity | undefined,
 ): QualityState | null {
   if (!sessionId || (typeof sessionId === 'string' && sessionId.trim().length === 0)) return null;
   for (const filePath of readableStateFilePaths(projectDirectory, sessionId)) {
     try {
-      const state = JSON.parse(readFileSync(filePath, 'utf8')) as QualityState;
-      const ticket = state.activeTicket;
-      if (
-        ticket &&
-        readableStateFilePaths(projectDirectory, sessionId).some(path =>
-          isFeatureSessionPaused(path, ticket),
-        )
-      ) {
-        return { ...state, activeTicket: null };
-      }
-      return state;
+      return JSON.parse(readFileSync(filePath, 'utf8')) as QualityState;
     } catch {
       // Try the next compatible path.
     }
   }
   return null;
+}
+
+/**
+ * Read the per-session quality state with a paused feature hidden, or `null` when it
+ * is absent or unreadable/unparseable. Centralizes the read+parse+tolerate-failure
+ * idiom the quality hooks share; read-modify-write callers still own their write.
+ */
+export function readSessionState(
+  projectDirectory: string,
+  sessionId: string | RunIdentity | undefined,
+): QualityState | null {
+  const state = readStoredSessionState(projectDirectory, sessionId);
+  if (!sessionId || !state?.activeTicket) return state;
+  const filePaths = readableStateFilePaths(projectDirectory, sessionId);
+  return isPausedAtAnyPath(filePaths, state.activeTicket)
+    ? { ...state, activeTicket: null }
+    : state;
 }
 
 /**
@@ -374,19 +392,16 @@ export function writeQualityState(
   const stateFile = getStateFilePath(projectDirectory, sessionId);
   const persisted: Partial<QualityState> = { ...state };
   try {
-    const sourceFile =
-      readableStateFilePaths(projectDirectory, sessionId).find(path => existsSync(path)) ??
-      stateFile;
-    if (existsSync(sourceFile)) {
+    const filePaths = readableStateFilePaths(projectDirectory, sessionId);
+    const sourceFile = filePaths.find(path => existsSync(path));
+    if (sourceFile) {
       const stored = JSON.parse(readFileSync(sourceFile, 'utf8')) as Partial<QualityState>;
       const storedTicket = stored.activeTicket;
       if (
         typeof storedTicket === 'string' &&
         storedTicket.length > 0 &&
         (persisted.activeTicket === null || persisted.activeTicket === undefined) &&
-        readableStateFilePaths(projectDirectory, sessionId).some(path =>
-          isFeatureSessionPaused(path, storedTicket),
-        )
+        isPausedAtAnyPath(filePaths, storedTicket)
       ) {
         persisted.activeTicket = storedTicket;
       }

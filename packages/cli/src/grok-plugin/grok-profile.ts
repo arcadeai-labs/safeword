@@ -29,7 +29,7 @@ import {
 import { getTemplatesDirectory } from '../utils/fs.js';
 import { acquireProfileLock, releaseProfileLock } from '../utils/profile-lock.js';
 import { VERSION } from '../version.js';
-import { grokCliHookManifest } from './bindings.js';
+import { GROK_RUNTIME_COMMAND, grokCliHookManifest } from './bindings.js';
 
 function paths(context: LifecycleContext) {
   const env = context.environment ?? process.env;
@@ -63,7 +63,7 @@ function stageGrokPackages(stageRoot: string): Record<'safeword' | 'safeword-gro
     core,
     VERSION,
     {},
-    { runtimeCommand: 'SAFEWORD_AGENT_RUNTIME=grok bun "$SAFEWORD_PLUGIN_RUNTIME"' },
+    { runtimeCommand: GROK_RUNTIME_COMMAND },
   );
   const coreRuntime = nodePath.join(core, PORTABLE_PLUGIN_LAYOUT.runtime);
   mkdirSync(nodePath.dirname(coreRuntime), { recursive: true });
@@ -246,8 +246,9 @@ function updateProfile(context: LifecycleContext, remove: boolean) {
       rmSync(stageRoot, { recursive: true, force: true });
     }
   }
-  const retired = retireLegacyExtension(legacy, legacyDigest);
+  // Settings stop naming the former plugin before its files go, so a failed write leaves it usable.
   if (before !== after) writeSettings(config, after);
+  const retired = retireLegacyExtension(legacy, legacyDigest);
   if (remove) for (const pkg of packages) pkg.remove();
   return createResult({ state: changed || retired || before !== after ? 'changed' : 'healthy' });
 }

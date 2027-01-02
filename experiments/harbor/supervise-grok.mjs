@@ -9,7 +9,10 @@ const comparison = comparisonFile ? readJson(comparisonFile, null) : null;
 const expectedModel = hostModel ?? comparison?.models.grok;
 const logs = comparison && dirname(comparisonFile);
 const authorFile = logs && join(logs, 'author-spend.json');
-const author = authorFile && readJson(authorFile, { cost_usd: 0, messages: {} });
+const author = authorFile && readJson(authorFile, { cost_usd: 0, settled_delta_usd: 0 });
+// Grok restarts message IDs and usage totals on every run, including a resumed session.
+const earlier = { ...author };
+const messages = {};
 const child = spawn('bash', ['-o', 'pipefail', '-c', command], {
   detached: true,
   stdio: ['inherit', 'pipe', 'inherit'],
@@ -73,10 +76,26 @@ function checkBudget() {
 const budgetCheck = comparison && setInterval(checkBudget, 250);
 budgetCheck?.unref?.();
 
-function recordAuthorCost(settledCost) {
-  const observed = Object.values(author.messages).reduce((sum, cost) => sum + cost, 0);
-  if (settledCost !== undefined) author.settled_delta_usd = Math.max(0, settledCost - observed);
-  author.cost_usd = observed + (author.settled_delta_usd ?? 0);
+const TOKEN_FIELDS = [
+  'input_tokens',
+  'output_tokens',
+  'cache_read_input_tokens',
+  'cache_creation_input_tokens',
+];
+
+/** Usage in the run total that no assistant event reported, such as subagent work. */
+function unseenUsage(total) {
+  const seen = field =>
+    Object.values(messages).reduce((sum, { usage }) => sum + (usage[field] ?? 0), 0);
+  return Object.fromEntries(
+    TOKEN_FIELDS.map(field => [field, Math.max(0, (total[field] ?? 0) - seen(field))]),
+  );
+}
+
+function recordAuthorCost(unseen = 0) {
+  const observed = Object.values(messages).reduce((sum, { cost }) => sum + cost, 0);
+  author.settled_delta_usd = earlier.settled_delta_usd + unseen;
+  author.cost_usd = earlier.cost_usd + observed + unseen;
   saveJson(authorFile, author);
   checkBudget();
 }
@@ -105,17 +124,27 @@ stream.on('line', line => {
     const cost = priceUsage(comparison.pricing, 'grok', message.model, message.usage);
     if (cost === null || message.model !== expectedModel) {
       stopForModel(message.model);
-    } else if (author.messages[message.id] !== cost) {
-      author.messages[message.id] = cost;
+    } else if (messages[message.id]?.cost !== cost) {
+      messages[message.id] = { cost, usage: message.usage };
       recordAuthorCost();
     }
   }
   if (event?.type === 'result') {
     if (author && event.usage) {
-      const settled = priceUsage(comparison.pricing, 'grok', expectedModel, event.usage, {
-        aggregate: true,
-      });
-      if (settled !== null) recordAuthorCost(settled);
+      // Unseen tokens above the long-context threshold may be one long request, so charge that rate.
+      const unseen = priceUsage(
+        comparison.pricing,
+        'grok',
+        expectedModel,
+        unseenUsage(event.usage),
+      );
+      if (unseen === null) {
+        budgetStopped = true;
+        saveJson(join(logs, 'budget-stop.json'), { reason: 'author_usage_unpriced' });
+        stop('Harbor stopped a Grok run whose usage could not be priced.');
+      } else {
+        recordAuthorCost(unseen);
+      }
     }
     terminalResult = event;
     clearTimeout(timer);

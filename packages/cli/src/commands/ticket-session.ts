@@ -14,13 +14,6 @@ import type { CommandInvocation } from '../cli-protocol/handler.js';
 import { type CliResult, createResult, invalidOperand } from '../cli-protocol/result.js';
 import { writeDurableFile } from '../codex-plugin/durable-write.js';
 
-function compatibleSessionKeys(session: string): string[] {
-  if (session.startsWith('grok-')) {
-    return [session, `cursor-${session.slice('grok-'.length)}`];
-  }
-  return [session];
-}
-
 function boundFeature(project: string, stateFile: string, ticket: string): boolean {
   if (!hasSafewordProjectMarker(project)) return false;
   try {
@@ -29,6 +22,12 @@ function boundFeature(project: string, stateFile: string, ticket: string): boole
   } catch {
     return false;
   }
+}
+
+/** A Grok session upgraded midway can still be paused under its former cursor key. */
+function formerStateFiles(project: string, session: string): string[] {
+  if (!session.startsWith('grok-')) return [];
+  return [sessionStatePathForKey(project, session.replace(/^grok-/u, 'cursor-'))];
 }
 
 function restorePausedTicket(stateFiles: string[], primary: string, ticket: string): void {
@@ -56,19 +55,24 @@ function sessionAllowsTicketAction(
   return bound || (action === 'resume' && paused);
 }
 
-function applyPauseChange(
+/** Pause or resume the binding, returning the markers that changed. */
+function switchMarkers(
   action: 'pause' | 'resume',
+  stateFiles: readonly string[],
   ticket: string,
-  markers: string[],
-  stateFiles: string[],
-  primary: string,
-): void {
-  if (action === 'pause') {
-    writeDurableFile(featurePausePath(primary), JSON.stringify(ticket), { mode: 0o600 });
-    return;
+): string[] {
+  const paused = stateFiles.filter(file => isFeatureSessionPaused(file, ticket));
+  if (action === 'resume') {
+    const markers = paused.map(file => featurePausePath(file));
+    for (const marker of markers) rmSync(marker, { force: true });
+    return markers;
   }
-  for (const pauseMarker of markers) rmSync(pauseMarker, { force: true });
-  restorePausedTicket(stateFiles, primary, ticket);
+  if (paused.length > 0) return [];
+  const markers = stateFiles.slice(0, 1).map(file => featurePausePath(file));
+  for (const marker of markers) {
+    writeDurableFile(marker, JSON.stringify(ticket), { mode: 0o600 });
+  }
+  return markers;
 }
 
 export function switchFeatureSession(
@@ -84,11 +88,8 @@ export function switchFeatureSession(
     );
   }
   const project = resolveProjectDirectory({ launchDirectory: invocation.cwd, cwd: invocation.cwd });
-  const stateFiles = compatibleSessionKeys(session).map(key =>
-    sessionStatePathForKey(project, key),
-  );
-  const markers = stateFiles.map(file => featurePausePath(file));
-  const marker = featurePausePath(sessionStatePathForKey(project, session));
+  const stateFile = sessionStatePathForKey(project, session);
+  const stateFiles = [stateFile, ...formerStateFiles(project, session)];
   const paused = stateFiles.some(file => isFeatureSessionPaused(file, ticket));
   const bound = stateFiles.some(file => boundFeature(project, file, ticket));
   if (!sessionAllowsTicketAction(action, bound, paused)) {
@@ -97,25 +98,19 @@ export function switchFeatureSession(
       'This conversation is not bound to that feature in this checkout.',
     );
   }
-  const changed = paused !== (action === 'pause');
-  const markerOperation = action === 'pause' ? 'write' : 'remove';
-  if (changed) {
-    applyPauseChange(action, ticket, markers, stateFiles, sessionStatePathForKey(project, session));
-  }
+  const markers = switchMarkers(action, stateFiles, ticket);
+  if (action === 'resume' && markers.length > 0) restorePausedTicket(stateFiles, stateFile, ticket);
+  const changed = markers.length > 0;
   return createResult({
     state: changed ? 'changed' : 'healthy',
     changed,
     data: { command, ticket, session, paused: action === 'pause' },
     effects: {
-      files: changed
-        ? [
-            {
-              kind: 'file',
-              target: path.relative(invocation.cwd, marker),
-              operation: markerOperation,
-            },
-          ]
-        : [],
+      files: markers.map(marker => ({
+        kind: 'file',
+        target: path.relative(invocation.cwd, marker),
+        operation: action === 'pause' ? 'write' : 'remove',
+      })),
     },
     nextActions:
       action === 'pause'
