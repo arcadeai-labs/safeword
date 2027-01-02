@@ -84,6 +84,8 @@ process.stdin.on('end', () => {
     NODE_ENV: 'test',
     PATH: `${reviewer}:${process.env.PATH ?? ''}`,
     SAFEWORD_AGENT_RUNTIME: 'cursor',
+    // These suites may run inside Claude Code, which would otherwise name itself.
+    CLAUDECODE: undefined,
     SAFEWORD_PLUGIN_CLI: cli,
     SAFEWORD_REVIEW_KEY_ROOT: nodePath.join(root, 'keys'),
     SAFEWORD_NO_UPDATE_CHECK: '1',
@@ -166,12 +168,12 @@ process.stdin.on('end', () => {
     expect(stamped.status, `${stamped.stdout}\n${stamped.stderr}`).toBe(0);
     expect(stamped.stdout).toContain('stamped');
   }
-  const advance = () =>
+  const advance = (agent: Record<string, string | undefined> = {}) =>
     spawnSync('bun', [nodePath.join(project, '.safeword/hooks/pre-tool-quality.ts')], {
       cwd: project,
       encoding: 'utf8',
       timeout: 15_000,
-      env: environment,
+      env: { ...environment, ...agent },
       input: JSON.stringify({
         tool_name: 'Edit',
         tool_input: {
@@ -481,6 +483,43 @@ console.log(JSON.stringify({ schema_version: 1, ok: true, state: 'healthy', data
       expect(readFileSync(driftProject.ticketPath, 'utf8')).toContain('phase: plan-implementation');
     },
   );
+});
+
+// Claude reads the guide in its own plugin, so the Cursor copy cannot mislead it.
+describe('Cursor guide from another Safeword version', () => {
+  const claude = { SAFEWORD_AGENT_RUNTIME: undefined, CLAUDECODE: '1' };
+  const changeGuide = (root: string, guide: string) => {
+    const path = nodePath.join(root, guide);
+    writeFileSync(path, `${readFileSync(path, 'utf8')}\nA rule from another version.\n`);
+  };
+
+  it(
+    'does not stop Claude, and still stops Cursor and agents nobody named',
+    { timeout: 90_000 },
+    () => {
+      const installed = fixture();
+      changeGuide(installed.project, '.safeword/skills/bdd/PLAN_IMPLEMENTATION.md');
+
+      expect(installed.advance(claude).stdout.trim()).toBe('');
+      for (const agent of [
+        {},
+        { SAFEWORD_AGENT_RUNTIME: undefined },
+        { ...claude, GROK_HOOK_EVENT: 'PreToolUse' },
+      ]) {
+        const refused = installed.advance(agent).stdout;
+        expect(refused).toContain('canonical_contract_copy_mismatch');
+        expect(refused).toContain('another version installed it');
+        expect(refused).toContain('safeword install --agents=cursor');
+      }
+    },
+  );
+
+  it('still stops Claude when its own plugin guide is damaged', { timeout: 90_000 }, () => {
+    const installed = fixture();
+    changeGuide(installed.distribution, 'templates/skills/bdd/PLAN_IMPLEMENTATION.md');
+
+    expect(installed.advance(claude).stdout).toContain('canonical_contract_copy_mismatch');
+  });
 });
 
 // Currency is separate from whole-copy integrity at dispatch/admission.

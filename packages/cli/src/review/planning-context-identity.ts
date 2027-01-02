@@ -20,6 +20,7 @@ import {
 import { ReviewPacketError } from './packet-error.js';
 import { PlanningContextError } from './planning-context-error.js';
 import type { PlanningContextDependency, PlanningReviewIdentity } from './planning-role-context.js';
+import type { ReviewInstructions } from './released-instructions.js';
 import { scenarioReviewRubric } from './review-rubric.js';
 
 interface MarkdownNode {
@@ -722,6 +723,7 @@ function semanticRoleIdentity(
   packet: ReviewPacket,
   { role, path }: PlanningContextDependency,
   content: string,
+  reviewedUnder?: ReviewInstructions,
 ): string {
   if (role === 'ticket') return semanticTicketIdentity(content);
   if (role === 'scenarios') return identity(gherkinIdentity(parseFeature(content)));
@@ -733,16 +735,21 @@ function semanticRoleIdentity(
     }
     return identity({
       plan: artifactIdentity(content),
-      contract: packet.upstream_plan_contract.reviewer.sha256,
+      contract:
+        reviewedUnder?.['plan-implementation'] ?? packet.upstream_plan_contract.reviewer.sha256,
     });
   }
   return artifactIdentity(content);
 }
 
-/** Derived only from the neutral packet; persisted by the existing authenticated job owner. */
+/**
+ * Derived only from the neutral packet; persisted by the existing authenticated job owner.
+ * `reviewedUnder` compares an earlier release's approval using that release's instructions.
+ */
 // eslint-disable-next-line complexity -- Each planning role and upstream policy has distinct currency semantics.
 export function createPlanningReviewIdentity(
   packet: ReviewPacket,
+  reviewedUnder?: ReviewInstructions,
 ): PlanningReviewIdentity | undefined {
   const context = packet.planning_context;
   if (context === undefined) return undefined;
@@ -764,7 +771,8 @@ export function createPlanningReviewIdentity(
     if (file === undefined) throw new PlanningContextError(dependency.role, dependency.path);
     try {
       const semantic =
-        selected?.get(file.path) || semanticRoleIdentity(packet, dependency, file.content);
+        selected?.get(file.path) ||
+        semanticRoleIdentity(packet, dependency, file.content, reviewedUnder);
       return { ...dependency, semantic_digest: sha256(semantic) };
     } catch (error) {
       if (error instanceof PlanningContextError) throw error;
@@ -791,6 +799,6 @@ export function createPlanningReviewIdentity(
           ? (packet.execution_plan_normalized_digest ?? sha256(file.content))
           : sha256(file.content),
     })),
-    canonical_contract_digest: contractDigest,
+    canonical_contract_digest: reviewedUnder?.[reviewKind] ?? contractDigest,
   };
 }

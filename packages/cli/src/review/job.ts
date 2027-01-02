@@ -32,6 +32,7 @@ import {
 import { readFileSafe } from '../utils/fs.js';
 import { computeSkipMask, parseHeading } from '../utils/markdown-sections.js';
 import { parseTicketMetadata } from '../utils/ticket-metadata.js';
+import { VERSION } from '../version.js';
 import { retryCommand } from './command.js';
 import { REVIEW_AUTHORS } from './contract.js';
 import {
@@ -62,6 +63,11 @@ import {
   withoutPhaseStamps,
 } from './planning-context-identity.js';
 import { isPlanningReviewIdentity, type PlanningReviewIdentity } from './planning-role-context.js';
+import {
+  attachesScenarioLedger,
+  releasesThatReviewed,
+  type ReviewInstructions,
+} from './released-instructions.js';
 import {
   hasRequiredPlanningEvidence,
   hasValidReviewerOutputBody,
@@ -373,6 +379,21 @@ function beforeScenarioProgress(packet: ReviewPacket, progress?: ProgressPoint):
   };
 }
 
+/** The packet an earlier release would have built from today's files. */
+function packetForRelease(
+  packet: ReviewPacket,
+  release: ReviewInstructions | undefined,
+  context: readonly string[],
+): ReviewPacket {
+  if (release === undefined || packet.kind !== 'plan-execution' || attachesScenarioLedger(release))
+    return packet;
+  const plan = packet.logical_files[0];
+  if (plan === undefined) return packet;
+  const ledger = nodePath.join(nodePath.dirname(plan.path), 'test-definitions.md');
+  if (context.some(path => nodePath.normalize(path) === ledger)) return packet;
+  return { ...packet, context_files: packet.context_files?.filter(file => file.path !== ledger) };
+}
+
 function reviewIdentity(
   cwd: string,
   kind: ReviewKind,
@@ -383,6 +404,7 @@ function reviewIdentity(
     readonly planningContractUse: PlanningContractUse;
     readonly ticketPreimage?: TicketPreimage;
     readonly beforeProgress?: ProgressPoint;
+    readonly reviewedUnder?: ReviewInstructions;
   },
 ): {
   fingerprint: string;
@@ -393,7 +415,7 @@ function reviewIdentity(
   ledger?: ReviewPacketFile;
   testRows?: number[];
 } {
-  const { execution, planningContractUse } = options;
+  const { execution, planningContractUse, reviewedUnder } = options;
   // A GREEN receipt is bound to the reviewed scenario's ledger block, not just
   // its human-readable label. Other scenarios share this progress ledger, so
   // their later GREEN/REFACTOR updates are outputs rather than proof inputs.
@@ -404,10 +426,14 @@ function reviewIdentity(
   });
   try {
     const packet = beforeScenarioProgress(
-      packetWithTicketPreimage(cwd, prepared.packet, options.ticketPreimage),
+      packetWithTicketPreimage(
+        cwd,
+        packetForRelease(prepared.packet, reviewedUnder, context),
+        options.ticketPreimage,
+      ),
       options.beforeProgress,
     );
-    const planningIdentity = createPlanningReviewIdentity(packet);
+    const planningIdentity = createPlanningReviewIdentity(packet, reviewedUnder);
     const projectedContext = planningFingerprintContext(packet, planningIdentity);
     const domain = representationDomain(prepared.packet);
     const hashes = reviewHashes(packet, domain);
@@ -1018,19 +1044,37 @@ function planningSourceDigests(identity: PlanningReviewIdentity): ReadonlyMap<st
   ]);
 }
 
-function staleMessage(changed: readonly string[]): string {
+/** Whether only the reviewer's instructions could differ, as after a build that was never released. */
+function usedOtherInstructions(
+  recorded: PlanningReviewIdentity | undefined,
+  current: PlanningReviewIdentity | undefined,
+): boolean {
+  return (
+    recorded !== undefined &&
+    current !== undefined &&
+    recorded.canonical_contract_digest !== current.canonical_contract_digest
+  );
+}
+
+function staleMessage(changed: readonly string[], otherInstructions: boolean): string {
+  if (otherInstructions && changed.length === 0)
+    return `No reviewed file changed, but another Safeword build ran this review with different instructions. Run it again with Safeword ${VERSION}.`;
   return changed.length === 0
     ? 'The reviewed source changed after this review started; run a fresh review.'
     : `The reviewed source changed after this review started (${changed.join(', ')}); run a fresh review.`;
 }
 
-function staleResult(record: ReviewJobRecord, changed: readonly string[] = []): CliResult {
+function staleResult(
+  record: ReviewJobRecord,
+  changed: readonly string[] = [],
+  otherInstructions = false,
+): CliResult {
   return createResult({
     state: 'action_required',
     findings: [
       {
         code: 'REVIEW_STALE',
-        message: staleMessage(changed),
+        message: staleMessage(changed, otherInstructions),
         severity: 'warning',
       },
     ],
@@ -1298,13 +1342,17 @@ function acceptedScenarioTicketPreimage(cwd: string, record: ReviewJobRecord) {
 function acceptedScenarioResult(cwd: string, record: ReviewJobRecord): CliResult | undefined {
   const ticketPreimage = acceptedScenarioTicketPreimage(cwd, record);
   if (ticketPreimage === false || record.result === undefined) return;
-  const accepted = reviewIdentity(cwd, record.kind, record.targets, record.context ?? [], {
-    execution: record.execution,
-    planningContractUse: 'currency',
-    ticketPreimage,
-  });
-  if (!matchesReview(cwd, record, accepted)) return;
-  return withReviewProvenance(cwd, record, record.result, accepted.excludedTargets);
+  for (const reviewedUnder of [undefined, ...releasesThatReviewed(record.review_identity)]) {
+    const accepted = reviewIdentity(cwd, record.kind, record.targets, record.context ?? [], {
+      execution: record.execution,
+      planningContractUse: 'currency',
+      ticketPreimage,
+      reviewedUnder,
+    });
+    if (matchesReview(cwd, record, accepted))
+      return withReviewProvenance(cwd, record, record.result, accepted.excludedTargets);
+  }
+  return undefined;
 }
 
 type Identity = ReturnType<typeof reviewIdentity>;
@@ -1339,16 +1387,33 @@ function scenarioProgressIdentity(
   return current;
 }
 
+/** Compare under this build's instructions, then under those of the release that reviewed it. */
 function currentReviewIdentity(
   cwd: string,
   record: ReviewJobRecord,
   planningContractUse: PlanningContractUse,
+) {
+  const current = reviewIdentityUnder(cwd, record, planningContractUse);
+  if (matchesReview(cwd, record, current)) return current;
+  for (const release of releasesThatReviewed(record.review_identity)) {
+    const earlier = reviewIdentityUnder(cwd, record, planningContractUse, release);
+    if (matchesReview(cwd, record, earlier)) return earlier;
+  }
+  return current;
+}
+
+function reviewIdentityUnder(
+  cwd: string,
+  record: ReviewJobRecord,
+  planningContractUse: PlanningContractUse,
+  reviewedUnder?: ReviewInstructions,
 ) {
   const identity = (beforeProgress?: ProgressPoint) =>
     reviewIdentity(cwd, record.kind, record.targets, record.context ?? [], {
       execution: record.execution,
       planningContractUse,
       beforeProgress,
+      reviewedUnder,
     });
   const current = identity();
   if (matchesReview(cwd, record, current)) return current;
@@ -1402,6 +1467,7 @@ function terminalResult(cwd: string, record: ReviewJobRecord): CliResult {
       return staleResult(
         record,
         changedPlanningSources(record.review_identity, current.reviewIdentity),
+        usedOtherInstructions(record.review_identity, current.reviewIdentity),
       );
     }
     if (record.result !== undefined)

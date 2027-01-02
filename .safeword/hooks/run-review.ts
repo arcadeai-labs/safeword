@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import nodePath from 'node:path';
 
-import { safewordClis, trustedSafewordClis } from './lib/safeword-cli.ts';
+import { reviewClis, trustedSafewordClis } from './lib/safeword-cli.ts';
 
 type Candidate = readonly [command: string, prefix: readonly string[], workingDirectory?: string];
 
@@ -139,16 +139,15 @@ export function reviewCandidates(
   environment: NodeJS.ProcessEnv = process.env,
 ): Candidate[] {
   const projectDirectory = reviewProjectRoot(startDirectory, environment);
-  return safewordClis(projectDirectory, environment).map(cli => [cli.command, cli.args, cli.cwd]);
+  return reviewClis(projectDirectory, environment).map(cli => [cli.command, cli.args, cli.cwd]);
 }
 
 /**
  * Resolve only distribution-owned CLIs for receipt verification.
  *
- * The normal review launcher intentionally prefers project-local and source
- * CLIs for development. A receipt is a trust-boundary check, though: accepting
- * JSON from a CLI the reviewed project can rewrite would let that project mint
- * its own approval. Keep those convenient routes out of the verifier.
+ * The normal review launcher may fall back to project-local and source CLIs. A receipt is a
+ * trust-boundary check, though: accepting JSON from a CLI the reviewed project can rewrite would
+ * let that project mint its own approval. Keep those convenient routes out of the verifier.
  */
 export function receiptReviewCandidates(
   projectDirectory = process.cwd(),

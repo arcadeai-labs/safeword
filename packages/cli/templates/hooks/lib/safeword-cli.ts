@@ -20,6 +20,8 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
+import { confirmedAgent } from './run-identity.ts';
+
 export interface SafewordCli {
   command: string;
   args: string[];
@@ -350,13 +352,18 @@ export function askTrustedSafeword<T>(
   if (projectWritablePluginCli(projectDirectory) !== undefined) return { kind: 'refused' };
   const candidates = trustedSafewordClis(projectDirectory);
   if (candidates.length === 0) return { kind: 'missing' };
+  // The check depends on which guide the agent reads, and the trusted environment omits its name.
+  const agent = confirmedAgent();
   for (const cli of candidates) {
     const run = spawnSync(
       cli.command,
       [...cli.args, '--json', '--no-input', '--cwd', projectDirectory, ...question],
       {
         cwd: cli.cwd,
-        env: trustedEnvironment(projectDirectory),
+        env: {
+          ...trustedEnvironment(projectDirectory),
+          ...(agent !== undefined && { SAFEWORD_AGENT_RUNTIME: agent }),
+        },
         encoding: 'utf8',
         // A first `bun x` run may download the pinned package.
         timeout: cli.downloads === true ? 30_000 : 5000,
@@ -405,6 +412,27 @@ export function safewordClis(
     ...bunScripts.map(path => ({ command: 'bun', args: [path], cwd: projectDirectory })),
     ...(installed === undefined ? [] : [{ command: installed, args: [], cwd: projectDirectory }]),
     ...pinnedBunx(projectDirectory, projectDirectory),
+  ];
+}
+
+/**
+ * CLIs that may run a review, in preference order. Gates check a review with the released build, so
+ * in Safeword's own checkout that build also runs it; the source CLI is the last resort. To try
+ * unreleased review instructions, run `bun packages/cli/src/cli.ts review run` directly.
+ */
+export function reviewClis(
+  projectDirectory: string,
+  environment: NodeJS.ProcessEnv = process.env,
+): SafewordCli[] {
+  const source = sourceCli(projectDirectory);
+  if (source === undefined) return safewordClis(projectDirectory, environment);
+  return [
+    // Trusted CLIs run from their own directory, so name the project explicitly.
+    ...trustedSafewordClis(projectDirectory, environment).map(cli => ({
+      ...cli,
+      args: [...cli.args, '--cwd', projectDirectory],
+    })),
+    { command: 'bun', args: [source], cwd: projectDirectory },
   ];
 }
 

@@ -1,10 +1,32 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  confirmedAgent,
   cursorPluginRuntime,
   getRunStorageKey,
   resolveRunIdentity,
 } from '../../templates/hooks/lib/run-identity.js';
+
+describe('confirmed agent', () => {
+  it.each([
+    ['its own launcher', { SAFEWORD_AGENT_RUNTIME: 'codex' }, 'codex'],
+    ['Claude Code', { CLAUDECODE: '1' }, 'claude'],
+    ['a launcher inside Claude Code', { CLAUDECODE: '1', SAFEWORD_AGENT_RUNTIME: 'grok' }, 'grok'],
+  ])('names the agent from %s', (_source, env, agent) => {
+    expect(confirmedAgent(env)).toBe(agent);
+  });
+
+  // Codex sets CLAUDE_PLUGIN_ROOT, and Grok runs Claude's hooks, so neither proves Claude.
+  it.each([
+    ['nothing', {}],
+    ['a shared plugin variable', { CLAUDE_PLUGIN_ROOT: '/plugin', CLAUDE_PROJECT_DIR: '/project' }],
+    ['an unknown launcher', { SAFEWORD_AGENT_RUNTIME: 'unknown' }],
+    ['Claude hooks run by Grok', { CLAUDECODE: '1', GROK_HOOK_EVENT: 'PreToolUse' }],
+    ['Claude hooks run by Cursor', { CLAUDECODE: '1', CURSOR_VERSION: '3.1.0' }],
+  ])('leaves the agent unconfirmed given %s', (_source, env) => {
+    expect(confirmedAgent(env)).toBeUndefined();
+  });
+});
 
 describe('run identity normalization (WHFTDK)', () => {
   it('normalizes Claude session_id into the shared identity contract', () => {
