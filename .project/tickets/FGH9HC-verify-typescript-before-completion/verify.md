@@ -42,3 +42,11 @@ Under `packages/cli/tests` the 20 files were:
 The adapter rerun covered `opencode/dispatcher.test.ts`, `commands/codex-hook.test.ts` and `host-contract/codex-quality-adoption.test.ts`. It overlaps the 20-file run.
 
 The [original CI run](https://github.com/arcadeai-labs/safeword/actions/runs/53205417292) failed 14 cases on both Node versions. The fixtures now commit installation files before simulating edits. Main removed the retired retro test.
+
+## Follow-up checks
+
+The [host run](https://github.com/arcadeai-labs/safeword/actions/runs/53263498870) exposed two more instances of installed TypeScript scaffolding entering a ticket diff. After separating installation from closure, 8 tests passed in `host-contract/{cursor-project-verification,propagation-opencode-policy,propagation-opencode-readiness,propagation-readiness-ownership,propagation-cursor-native-retained,propagation-cursor-native-source}.test.ts`. All 18 host jobs passed in the [next run](https://github.com/arcadeai-labs/safeword/actions/runs/53265241317).
+
+That run found one crash attribution regression on both Node versions. The adapter now leaves invalid edit targets to the shared hook. The independent review also caught two edge cases. A patch from a subdirectory must resolve both the ticket and any changed compiler inputs from the host working directory. Rewriting an already closed ticket must leave it closed without requesting verification again. Both cases failed before the fix and passed after it.
+
+The final adapter run passed 145 tests across the three adapter files above and `hooks/self-report.test.ts`, `hooks/codex-pre-tool-quality-helpers.test.ts`, `project-directory-parity.test.ts` and `integration/codex-close-edit-done-gate.test.ts`. The independent reviewer approved the revised handling. Exit 3 is explicitly classified as a policy denial by both the CLI and the crash reporter.

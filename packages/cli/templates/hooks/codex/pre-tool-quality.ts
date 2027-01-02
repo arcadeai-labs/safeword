@@ -6,7 +6,7 @@
 // understands.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import nodePath from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -21,7 +21,7 @@ import { classifyDoneTransition, parseTicketType } from '../grok/gate-adapter.ts
 import { typecheckEvidenceError, typecheckInputs } from '../lib/typecheck-evidence.ts';
 import { checkFeatureScenarios } from '../lib/done-gate.ts';
 import { canonicalPathForGate, resolveNamespaceRoot } from '../lib/namespace-root.ts';
-import { resolveProjectDirectory } from '../lib/project-directory.ts';
+import { canonicalEditTarget, resolveProjectDirectory } from '../lib/project-directory.ts';
 import { recordFailure, resolveQualityStateIdentity } from '../lib/quality-state.ts';
 import {
   commandInvokesWriteReviewStamp,
@@ -72,8 +72,7 @@ function proposedContent(input: ClaudeHookInput): string | undefined {
   return edits.length > 0 ? edits.join('\n') : undefined;
 }
 
-function denyDoneTransition(reason: string): never {
-  const projectRoot = resolveProjectRoot();
+function denyDoneTransition(projectRoot: string, reason: string): never {
   if (
     existsSync(nodePath.join(projectRoot, '.safeword')) ||
     existsSync(nodePath.join(projectRoot, '.safeword-project')) ||
@@ -112,9 +111,8 @@ function resolveProjectRoot(): string {
 
 const input = await readInput();
 if (!input) process.exit(0);
-crashCapture.setProject(
-  resolveProjectDirectory({ launchDirectory: resolveProjectRoot(), cwd: input.cwd }),
-);
+const launchDirectory = resolveProjectRoot();
+crashCapture.setProject(resolveProjectDirectory({ launchDirectory, cwd: input.cwd }));
 
 // Gate-proof bridge: Codex exposes session_id only to this hook, not to the
 // record-skill-invocation.ts command it precedes. Stash it in a short-lived,
@@ -141,47 +139,53 @@ for (const translated of translatedInputs) {
   let content = proposedContent(translated);
   const directClose = classifyDoneTransition({ content }) === 'done';
   if (!directClose && process.env.SAFEWORD_AGENT_RUNTIME !== 'opencode') continue;
-  const projectRoot = resolveProjectRoot();
-  const ticketPath = nodePath.resolve(projectRoot, filePath);
+  const projectRoot = resolveProjectDirectory({
+    launchDirectory,
+    editedFile: filePath,
+    cwd: translated.cwd,
+  });
+  const ticketPath = canonicalEditTarget(launchDirectory, filePath, translated.cwd);
   const relativeTicketPath = nodePath.relative(
     canonicalPathForGate(nodePath.join(resolveNamespaceRoot(projectRoot), 'tickets')),
-    canonicalPathForGate(ticketPath),
+    ticketPath,
   );
   if (nodePath.isAbsolute(relativeTicketPath) || relativeTicketPath.startsWith('..')) continue;
+  // Leave invalid edit targets to the shared hook that reports those failures.
+  const prior = statSync(ticketPath, { throwIfNoEntry: false })?.isFile()
+    ? readFileSync(ticketPath, 'utf8')
+    : undefined;
+  // Rewriting an already closed ticket is not a new completion.
+  if (classifyDoneTransition({ content: prior }) === 'done') continue;
   if (!directClose) {
-    // An OpenCode Edit can replace just the status value. Only treat a
-    // transition into done as a close, so later work-log edits stay quiet.
+    // An OpenCode Edit can replace just the status value.
     const { old_string: before, new_string: after } = translated.tool_input;
-    if (!before || !after || !existsSync(ticketPath)) continue;
-    const prior = readFileSync(ticketPath, 'utf8');
-    if (classifyDoneTransition({ content: prior }) === 'done') continue;
+    if (!before || !after || !prior) continue;
     content = prior.replaceAll(before, () => after);
     if (classifyDoneTransition({ content }) !== 'done') continue;
   }
   const ticketDirectory = nodePath.dirname(ticketPath);
-  let ticketType = parseTicketType(content);
-  if (!ticketType && existsSync(ticketPath)) {
-    ticketType = parseTicketType(readFileSync(ticketPath, 'utf8'));
-  }
+  const ticketType = parseTicketType(content) ?? parseTicketType(prior);
   if (ticketType === 'feature') {
     const verdict = checkFeatureScenarios(projectRoot, ticketDirectory);
     if (!verdict.ok)
-      denyDoneTransition(verdict.reason ?? 'Feature scenario evidence is incomplete.');
+      denyDoneTransition(projectRoot, verdict.reason ?? 'Feature scenario evidence is incomplete.');
   }
   // OpenCode has no Stop gate to catch missing proof after the edit.
   if (process.env.SAFEWORD_AGENT_RUNTIME === 'opencode') {
     // Evidence describes the tree before this patch, never its pending edits.
-    const pending = translatedInputs.flatMap(({ tool_input }) =>
+    const root = canonicalPathForGate(projectRoot);
+    const pending = translatedInputs.flatMap(({ tool_input, cwd }) =>
       tool_input.file_path
-        ? [nodePath.relative(projectRoot, nodePath.resolve(projectRoot, tool_input.file_path))]
+        ? [nodePath.relative(root, canonicalEditTarget(launchDirectory, tool_input.file_path, cwd))]
         : [],
     );
     if (typecheckInputs(projectRoot, pending).length > 0)
       denyDoneTransition(
+        projectRoot,
         'Apply the TypeScript edits first, run safeword project verify, then close the ticket separately.',
       );
     const reason = typecheckEvidenceError(projectRoot);
-    if (reason) denyDoneTransition(reason);
+    if (reason) denyDoneTransition(projectRoot, reason);
   }
 }
 

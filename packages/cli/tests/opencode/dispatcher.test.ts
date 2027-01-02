@@ -116,7 +116,7 @@ describe('packaged OpenCode dispatcher', () => {
     execFileSync('git', ['add', '.'], { cwd: project });
     execFileSync('git', ['commit', '-qm', 'baseline'], { cwd: project });
     startTicketBranch(project);
-    const close = (command?: string, prefix = 'status: ') =>
+    const close = (command?: string, prefix = 'status: ', cwd = project) =>
       spawnSync(process.execPath, [dispatcherPath], {
         cwd: project,
         env: {
@@ -127,6 +127,7 @@ describe('packaged OpenCode dispatcher', () => {
           SAFEWORD_CODEX_DENY_MODE: 'exit-code',
         },
         input: JSON.stringify({
+          cwd,
           hook_event_name: 'PreToolUse',
           session_id: 'opencode-session',
           tool_name: command ? 'apply_patch' : 'Edit',
@@ -163,6 +164,12 @@ describe('packaged OpenCode dispatcher', () => {
       ].join('\n');
     expect(close(patch('README.md')).status).toBe(0);
     expect.soft(close(patch('base.json')).status).toBe(3);
+    const nested = nodePath.join(project, 'packages', 'cli');
+    mkdirSync(nested, { recursive: true });
+    const relative = patch('../../base.json').replace('.project/', '../../.project/');
+    const fromPackage = close(relative, undefined, nested);
+    expect.soft(fromPackage.status, fromPackage.stderr).toBe(3);
+    expect.soft(fromPackage.stderr).toContain('Apply the TypeScript edits first');
     const simultaneous = close(patch('src/new.ts'));
     expect(simultaneous.status).toBe(3);
     expect(simultaneous.stderr).toContain('safeword project verify');
@@ -171,5 +178,14 @@ describe('packaged OpenCode dispatcher', () => {
     expect(missing.status).toBe(3);
     expect(missing.stderr).toContain('safeword project verify');
     expect(close(undefined, '').status).toBe(3);
+    writeFileSync(
+      nodePath.join(ticketDirectory, 'ticket.md'),
+      '---\ntype: feature\nphase: done\nstatus: done\n---\n# Feature\n',
+    );
+    const updateLog = patch('README.md').replace(
+      '-status: in_progress\n+status: done',
+      '-status: done\n+status: done\n+note: Updated',
+    );
+    expect(close(updateLog).status).toBe(0);
   });
 });
