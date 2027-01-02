@@ -49,7 +49,10 @@ function commandRows(): string[][] {
     .map(command => [
       `\`${command.name}\``,
       command.effectClass,
-      command.description.replaceAll('|', String.raw`\|`),
+      // Flags must be code, or smart punctuation turns `--flag` into an en dash.
+      command.description
+        .replaceAll('|', String.raw`\|`)
+        .replaceAll(/(?<![\w`-])--[a-z][\w-]*/gu, '`$&`'),
     ]);
 }
 
