@@ -10,8 +10,10 @@ import { ensureTransientStateIgnore } from './project-state.js';
 import { readSessionState } from './quality-state.js';
 import type { RunIdentity } from './run-identity.js';
 import {
+  commandWordIndex,
   commandWords,
   parseShellCommandList,
+  parseShellWords,
   type ShellControlOperator,
   splitShellSegments,
 } from './shell-segments.js';
@@ -122,15 +124,15 @@ function classifyArguments(words: string[]): PrReadinessCommand {
   return parsePrOptions(arguments_).isDraft ? 'draft' : 'ready';
 }
 
-/** A segment's words without the parentheses of a `( … )` group around it. */
-function ungroupedWords(segment: string): string[] {
-  return commandWords(segment.replaceAll(/^\(+|\)+$/gu, ''));
+/** A segment without the parentheses of a `( … )` group around it. */
+function ungrouped(segment: string): string {
+  return segment.replaceAll(/^\(+|\)+$/gu, '');
 }
 
 export function classifyPrReadinessCommand(command: string): PrReadinessCommand {
   let classification: PrReadinessCommand = 'other';
   for (const segment of splitShellSegments(command)) {
-    const segmentClassification = classifyArguments(ungroupedWords(segment));
+    const segmentClassification = classifyArguments(commandWords(ungrouped(segment)));
     if (segmentClassification === 'ready') return 'ready';
     if (segmentClassification === 'draft') classification = 'draft';
   }
@@ -171,9 +173,13 @@ function worktreeForBranch(
   return undefined;
 }
 
+/** Stands in for a pull request commit GitHub could not report. */
+const UNKNOWN_HEAD = 'unknown';
+
 /**
  * Where the evidence for marking one pull request Ready lives: `directory` is the checkout to
- * evaluate, and `pullRequestHead` the commit it must be at, when GitHub reported one;
+ * evaluate, and `pullRequestHead` the commit it must be at (`UNKNOWN_HEAD` when GitHub could not
+ * report it, absent when `gh` pushes the checkout itself);
  * `missingBranch` names a PR head branch no local worktree has checked out;
  * `unknownPullRequest` is a number or URL GitHub could not be asked about.
  */
@@ -229,23 +235,51 @@ function readyTarget(
   environment: NodeJS.ProcessEnv,
 ): PrReadinessTarget {
   const options = parsePrOptions(words.slice(1));
+  const isReady = options.positionals[1] === 'ready';
   let named = options.head;
   let branch: string | undefined;
   let head: string | undefined;
-  if (options.positionals[1] === 'ready') {
+  if (isReady) {
     ({ selector: named, branch, head } = readyPullRequest(options, directory, environment));
     const isNumberOrUrl = named !== undefined && /^\d+$|\/pull\/\d+/u.test(named);
     if (isNumberOrUrl && !branch) return { unknownPullRequest: named };
   } else if (named) {
     head = pushedHead(options, directory, environment);
   }
-  if (!named) return { directory, pullRequestHead: head };
+  const pullRequestHead = head ?? (isReady || named ? UNKNOWN_HEAD : undefined);
+  if (!named) return { directory, pullRequestHead };
   branch ??= named.replace(/^[^:]+:/u, '');
   const worktree = worktreeForBranch(directory, branch, environment);
-  if (worktree !== undefined) return { directory: worktree, pullRequestHead: head };
+  if (worktree !== undefined) return { directory: worktree, pullRequestHead };
   const isAtHead =
     head !== undefined && run('git', ['rev-parse', 'HEAD'], directory, environment) === head;
   return isAtHead ? { directory } : { missingBranch: branch };
+}
+
+/** Resolve a directory argument; a computed or home-relative one is unknown, so use `fallback`. */
+function resolveLiteral(directory: string, target: string | undefined, fallback: string): string {
+  const isLiteral = target !== undefined && !/^[~-]|[$`]/u.test(target);
+  return isLiteral ? nodePath.resolve(directory, target) : fallback;
+}
+
+/** Where, and against which GitHub repository, a command runs given its `env -C` and `GH_*=` prefix. */
+function prefixContext(
+  segment: string,
+  directory: string,
+  cwd: string,
+  environment: NodeJS.ProcessEnv,
+): { directory: string; environment: NodeJS.ProcessEnv } {
+  const words = parseShellWords(ungrouped(segment));
+  const prefix = words.slice(0, commandWordIndex(words));
+  const context = { directory, environment };
+  for (const [index, word] of prefix.entries()) {
+    const [, attached] = /^(?:-C|--chdir=)(.+)$/su.exec(word) ?? [];
+    const target = word === '-C' || word === '--chdir' ? prefix[index + 1] : attached;
+    if (target !== undefined) context.directory = resolveLiteral(directory, target, cwd);
+    const [, name, value] = /^(GH_REPO|GH_HOST)=(.*)$/su.exec(word) ?? [];
+    if (name) context.environment = { ...context.environment, [name]: value };
+  }
+  return context;
 }
 
 /**
@@ -266,15 +300,13 @@ export function prReadinessTargets(
   for (const { command: segment, operatorAfter = ';' } of parseShellCommandList(command)) {
     if (segment.startsWith('(')) groups.push({ directory, listDirectory });
     const closedGroup = segment.endsWith(')') ? groups.pop() : undefined;
-    const words = ungroupedWords(segment);
+    const words = commandWords(ungrouped(segment));
     const isPiped = [operatorBefore, operatorAfter].some(operator => /^\|&?$/u.test(operator));
     if (words[0] === 'cd' && !isPiped && operatorBefore !== '||') {
-      const target = words[1];
-      // A computed or home-relative target is not knowable here; fall back to the shell cwd.
-      const isLiteral = words.length === 2 && target !== undefined && !/^[~-]|[$`]/u.test(target);
-      directory = isLiteral ? nodePath.resolve(directory, target) : cwd;
+      directory = resolveLiteral(directory, words.length === 2 ? words[1] : undefined, cwd);
     } else if (classifyArguments(words) === 'ready') {
-      targets.push(readyTarget(words, directory, environment));
+      const context = prefixContext(segment, directory, cwd, environment);
+      targets.push(readyTarget(words, context.directory, context.environment));
     }
     if (closedGroup) ({ directory, listDirectory } = closedGroup);
     if (operatorAfter === '&') directory = listDirectory;
@@ -336,6 +368,11 @@ export function checkPullRequestHead(
   projectDirectory: string,
   pullRequestHead: string,
 ): PrReadinessVerdict {
+  if (pullRequestHead === UNKNOWN_HEAD) {
+    return unfinished(
+      `GitHub could not report which commit this pull request would ship, so the delivery evidence in ${projectDirectory} cannot be matched to it. Check that the branch is pushed and \`gh auth status\` passes, then retry.`,
+    );
+  }
   const head = currentHead(projectDirectory);
   if (head === pullRequestHead) return { ok: true };
   const local = head?.slice(0, 8) ?? 'an unreadable commit';

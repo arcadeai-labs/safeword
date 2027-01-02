@@ -75,7 +75,9 @@ describe('prReadinessTargets', () => {
     ['( cd /repo/wt; true) && sleep 1 & gh pr ready', 'cd in a background subshell'],
     ['true || cd /repo/wt; gh pr ready', 'cd that only runs after a failure'],
   ])('keeps the shell cwd for %s (%s)', (command, _shape) => {
-    expect(prReadinessTargets(command, '/repo/launch')).toEqual([{ directory: '/repo/launch' }]);
+    expect(prReadinessTargets(command, '/repo/launch')).toMatchObject([
+      { directory: '/repo/launch' },
+    ]);
   });
 
   it.each([
@@ -88,7 +90,11 @@ describe('prReadinessTargets', () => {
     'cd ../wt && gh pr ready && cd "$OLDPWD"',
     'cd ../wt && cd /tmp | cat; gh pr ready',
     'cd ../wt; cd /tmp && sleep 1 & gh pr ready',
-  ])('follows only the literal cd that moves the shell in %s', command => {
-    expect(prReadinessTargets(command, '/repo/launch')).toEqual([{ directory: '/repo/wt' }]);
+    'env -C ../wt gh pr ready',
+    'env -C../wt gh pr ready',
+    'env --chdir=/repo/wt gh pr ready',
+    'cd /repo && env --chdir wt A=1 gh pr ready',
+  ])('follows only the literal directory change that applies in %s', command => {
+    expect(prReadinessTargets(command, '/repo/launch')).toMatchObject([{ directory: '/repo/wt' }]);
   });
 });
