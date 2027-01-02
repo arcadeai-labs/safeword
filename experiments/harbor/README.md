@@ -11,9 +11,16 @@ runs locally and uses no model account. This suite pins Harbor 0.25.0 to
 reproduce the recorded trials. The dependency lock and CLI contract should
 be checked together when upgrading Harbor.
 
+For the current decisions on scope discovery, formal methods and regression checks,
+start with [the reasoning findings](reasoning-findings.md).
+
 Use [the comparison suite](#manual-baseline-suite) to measure finished patches,
 [the intake runner](intake/README.md) to assess plans before coding,
 [the release build check](#release-build-check) to see Claude or Codex finish a feature,
+[the formal methods benchmark](formal_bench/README.md) to compare generated checkers,
+[the reconciliation benchmark](reconcile_bench/README.md) to measure which missing cases agents find,
+[the blind scope comparison](scope_transfer/README.md) to check transfer to an unfamiliar domain,
+[the shared reasoning comparison](shared_reasoning/README.md) to check scope discovery and engineering decisions,
 [the handbook comparisons](handbook/README.md) to test session instructions, and
 [the scorecard](scorecard-template.md) to interpret the results.
 
@@ -41,6 +48,31 @@ metadata, and verifier results. Review future fixtures before adding the
 upload flag. Keep raw session transcripts in their local archive.
 
 [Harbor integration docs](https://docs.langchain.com/langsmith/harbor-integrations)
+
+## Replaying archived results
+
+The reconciliation experiments first ran on revisions that predate this public
+repository. Their replays now build from the first public release, `18085bda`,
+which behaves differently in places. We ran 22 replays on 2027-01-02. The
+archives are unchanged and remain the record of the original runs.
+
+These nine still reproduce their archive:
+
+- `reconcile_bench.report --replay` and `reconcile_bench.diagnostics`
+- `shared_reasoning.second_pass --rebuild` and `shared_reasoning.validation --rebuild`
+- `--rebuild` for `activation.execution.score` and for the `additive`, `mapping`,
+  `maintenance` and `testing_skill` reports in `activation`
+
+These thirteen stop with a mismatch. Their archived scores can still be read, but
+not rechecked by rebuilding Safeword from this repository:
+
+- `shared_reasoning` with `--rebuild`: `source`, `short`, `selective`, `placement`,
+  `replay`, `followup` and `order`, including `order --pause` and `order --intent`
+- `shared_reasoning.requirement_probe`
+- `reconcile_bench.scope.report --replay`, with and without `--followup`
+- `scope_transfer.repair.run`
+
+Replays that need Docker or run archived model code were not part of this check.
 
 ## Release build check
 
