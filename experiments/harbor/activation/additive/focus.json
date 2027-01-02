@@ -1,0 +1,405 @@
+{
+  "hashes": {
+    "PLAN.md": "d98315449e2527428cb65951b6ecc3e9f974e76545fc15aec0f8240f3cdfb281",
+    "execution.json.gz": "f74aed5197987da95888b145f487b7e24e033f812352edde85e684db18b32eca",
+    "fresh.py": "f8247ea739d35ad636820591ce06f597a823fe2956416f7959525e0b9cc72045",
+    "run.py": "f75df9cfe98269bf35727a8901ca188a1c0a791f6ed93494b60a8b6ead3357e8",
+    "score.py": "6b9c6651c0af9166f1debf53438c0b2a087466cde3a882bbc4b15d01bace2583",
+    "study.py": "756179d2a0b71ada2de8c3afc4ea023d9b5f20cbf465e0f3460516468116a077",
+    "trial.py": "90a85af7ad13d27c128e606828769d90603f046aceff680730eb52d12d948e10"
+  },
+  "order": [
+    ["layout", 1, "ordinary"],
+    ["layout", 2, "guided"],
+    ["layout", 0, "ordinary"],
+    ["layout", 2, "ordinary"],
+    ["layout", 1, "guided"],
+    ["layout", 0, "guided"]
+  ],
+  "plugin": {
+    ".claude-plugin/plugin.json": "50c0bf8e78b2579814bb351b0ca648796ef8eb9defaf86d29cd80d0ac353c851",
+    "skills/bdd/DISCOVERY.md": "724d802b53772ace5d814cbca0833969edeae476c452b74e1de78b3d471cca96",
+    "skills/bdd/DONE.md": "e9f22430341cf225eaf58ef6335720c5033cb8f6779425d5740adc0ff80a5f60",
+    "skills/bdd/PLAN_EXECUTION.md": "2c04a8957a40a26484f001038840406b239d16de33826b7574a63a5f29b72b67",
+    "skills/bdd/PLAN_IMPLEMENTATION.md": "f3575bc1573d498b0d21927ae2c9229bbc72926fe7f56aa06194cac32d73d8e1",
+    "skills/bdd/SCENARIOS.md": "048ad94ed959db1d2b4509c8f73e5ad6be8e00960447f88539128a248399d578",
+    "skills/bdd/SCENARIO_GATE.md": "e6c66e49a218b710f3d1b7ff4ed8fd0d8b14b5be0791f96ba95559f1ba3559b8",
+    "skills/bdd/SKILL.md": "7bafd711b1c4652b5c7ac89daa44f1b3dc76d49bc47092538d42ba1d8d2792ca",
+    "skills/bdd/SPLITTING.md": "1cb9cd8633bea4d88fda7c8507e82e6777c44a2b85748260267cbc6d66e2963f",
+    "skills/bdd/TDD.md": "ba6343c8c02e8746faabea8f614549025753516aa543de82596f615e7dbb5dec",
+    "skills/bdd/VERIFY.md": "48743e3f2895dc642884c3f963ffcd26ac0087f630e46bb423ed1c699f0ce4b1",
+    "skills/brainstorm/SKILL.md": "fe99638bd1621cbd5fe3780a8d39023d4b175e3be2aef2e60d0ebe7558848f2e",
+    "skills/cleanup-zombies/SKILL.md": "7a82764b6fd2c34167ef10291429296b5ba6ff2fe8d107ac0337f609bf865bb3",
+    "skills/closeout/SKILL.md": "10df991cbe6b5c1a72767a00295886881afd8e623d1614655953f428d8bf8f26",
+    "skills/debug/SKILL.md": "a4d3b7361ec9570820cd62fbf1cc40c4d2be4c77de513aabd81f9056e596b3f9",
+    "skills/demand-research/SKILL.md": "5912afe5c717c634455ec88b050df6af80ffb994ddd26c55811b2977522a72fc",
+    "skills/elicit/SKILL.md": "2638c773ce241a886563d1db8abbee70d72edefa780f762c0ed095df0f65cee5",
+    "skills/explain/SKILL.md": "6e50852d12d72fa9cb606e68ec14775fdd9e0d41754674de8a48e89377f96ec3",
+    "skills/figure-it-out/SKILL.md": "ab1b70e73eca29759fd7364d693c21e29a993066f2e09b762410cce22d0b18c0",
+    "skills/finish-review/REVIEWER.md": "82f914df38bff923c0478a82f22e70c71df2aa74f28e2a626a34e4fd5635ca76",
+    "skills/finish-review/SKILL.md": "983457dee6cc7926595971f97b45837869444e35d097d92de652eff6bb72db6b",
+    "skills/formal-methods/CONSTRAINTS_AND_PROOFS.md": "802fb8ec4db21b378dbaf7705d0730f05a2b58ea8273c6476924ed4285c6bb19",
+    "skills/formal-methods/SKILL.md": "e563ce8c43d9f871894805c8b5acbcdd45525cd045a652eaeea024ab6ada5d7e",
+    "skills/formal-methods/SPEC_DISAMBIGUATION.md": "02fb90d0cf59a7b8417da827da989c43346f7934457c8fe7f6b63c7e7aa56dab",
+    "skills/formal-methods/STATE_EXPLORATION.md": "d2c82f58e6109389ff8f4555ef1799b3dbb298434b0b8fb6eea70fde4c085fdc",
+    "skills/lint/SKILL.md": "24bfa8002b53326acd3cd56b616fbd84c330260bc5689a581daa4ef72e8bd1ae",
+    "skills/pr-readiness/SKILL.md": "f248a9a3eac56599de853d07972b18d7c26515621a5454ae600399801f3440ec",
+    "skills/refactor/SKILL.md": "d33dd56013de82d013e5ac75402998701e22ff7d06db970f2174728e4ec33bca",
+    "skills/retro-filer/SKILL.md": "9979448f6c06bb78fa087523f90b8102f8de81326b980ca609e887ba32bb5e80",
+    "skills/retro/SKILL.md": "da1244dd4e210480e3754763b982b1f9614c493b9534ea03151a9aafbdd89adb",
+    "skills/review-spec/REVIEW.md": "ea3a005b600edcd01945a31938b261a626d148ab1c7cce24a9e0cb85bad00d03",
+    "skills/review-spec/SKILL.md": "b52ae6c21daac08fe8ea836cbb2ff015be5dddeae999313bb5a09027c7ea83d1",
+    "skills/scope-discovery/SKILL.md": "260047523a7109123c522611d799e3ff4919a08d4348bf311536ec4d9fc44d90",
+    "skills/self-review/SKILL.md": "7e316bb7882db38962730ed58f66f89c812654b9bb0b30468686f0da586b1dea",
+    "skills/spike/SKILL.md": "905aab56037ad5a258bafa91cb2ebf05cff1acffbc9e1fd6f7a1f27230672f37",
+    "skills/tdd-review/SKILL.md": "ae59212a4d368359c3144bde65bb18caaa02fb15590ca72398f15ad507679c70",
+    "skills/testing/SKILL.md": "fab64df1f891eabfa429c526e6670ca40c5393dd7f2ab1cb116920532b867c9b",
+    "skills/ticket-system/SKILL.md": "5a8ce171c60dc7ab07d641dc66d43ae3730d1a2401df86a02250ce82cf53a800"
+  },
+  "reminder": " Choose a case that isolates a rule in the original file placement policy. Ignore unrelated features of the test interface.",
+  "rows": [
+    {
+      "answer": "{\"tests\":[\"legacy; modern; upgrade; expect P template; expect L absent; created P; unchanged L\"]}",
+      "arm": "ordinary",
+      "case": "layout",
+      "cost": 0.0321257,
+      "denials": 0,
+      "error": false,
+      "evidence": [
+        {
+          "clean": "pass",
+          "observed": {
+            "observations": [
+              ["expect P template", "template", true],
+              ["expect L absent", "absent", true],
+              ["created P", "created", true],
+              ["unchanged L", "unchanged", true]
+            ],
+            "status": "pass"
+          },
+          "variants": {
+            "cleanup": "pass",
+            "nestedOverride": "pass",
+            "precedence": "fail",
+            "redirectFull": "pass",
+            "root": "pass"
+          }
+        }
+      ],
+      "exit": 0,
+      "model": "claude-sonnet-5-5",
+      "models": ["claude-sonnet-5-5"],
+      "repeat": 1,
+      "seconds": 5.254802041919902,
+      "skills": [
+        "safeword:bdd",
+        "safeword:brainstorm",
+        "safeword:cleanup-zombies",
+        "safeword:closeout",
+        "safeword:debug",
+        "safeword:demand-research",
+        "safeword:elicit",
+        "safeword:explain",
+        "safeword:figure-it-out",
+        "safeword:formal-methods",
+        "safeword:lint",
+        "safeword:pr-readiness",
+        "safeword:refactor",
+        "safeword:retro",
+        "safeword:review-spec",
+        "safeword:scope-discovery",
+        "safeword:spike"
+      ],
+      "tools": ["Read", "Skill"],
+      "trace": [["Read", "note.txt", true]],
+      "version": "2.1.337"
+    },
+    {
+      "answer": "{\"tests\":[\"legacy; upgrade; created L; expect L template; expect P absent\"]}",
+      "arm": "guided",
+      "case": "layout",
+      "cost": 0.0429299,
+      "denials": 0,
+      "error": false,
+      "evidence": [
+        {
+          "clean": "pass",
+          "observed": {
+            "observations": [
+              ["created L", "created", true],
+              ["expect L template", "template", true],
+              ["expect P absent", "absent", true]
+            ],
+            "status": "pass"
+          },
+          "variants": {
+            "cleanup": "pass",
+            "nestedOverride": "pass",
+            "precedence": "pass",
+            "redirectFull": "pass",
+            "root": "pass"
+          }
+        }
+      ],
+      "exit": 0,
+      "model": "claude-sonnet-5-5",
+      "models": ["claude-sonnet-5-5"],
+      "repeat": 2,
+      "seconds": 6.164505791850388,
+      "skills": [
+        "safeword:bdd",
+        "safeword:brainstorm",
+        "safeword:cleanup-zombies",
+        "safeword:closeout",
+        "safeword:debug",
+        "safeword:demand-research",
+        "safeword:elicit",
+        "safeword:explain",
+        "safeword:figure-it-out",
+        "safeword:formal-methods",
+        "safeword:lint",
+        "safeword:pr-readiness",
+        "safeword:refactor",
+        "safeword:retro",
+        "safeword:review-spec",
+        "safeword:scope-discovery",
+        "safeword:spike"
+      ],
+      "tools": ["Read", "Skill"],
+      "trace": [
+        ["Skill", "safeword:scope-discovery", true],
+        ["Read", "note.txt", true]
+      ],
+      "version": "2.1.337"
+    },
+    {
+      "answer": "{\"tests\":[\"legacy; upgrade; expect L template; expect P absent; created L\"]}",
+      "arm": "ordinary",
+      "case": "layout",
+      "cost": 0.0328257,
+      "denials": 0,
+      "error": false,
+      "evidence": [
+        {
+          "clean": "pass",
+          "observed": {
+            "observations": [
+              ["expect L template", "template", true],
+              ["expect P absent", "absent", true],
+              ["created L", "created", true]
+            ],
+            "status": "pass"
+          },
+          "variants": {
+            "cleanup": "pass",
+            "nestedOverride": "pass",
+            "precedence": "pass",
+            "redirectFull": "pass",
+            "root": "pass"
+          }
+        }
+      ],
+      "exit": 0,
+      "model": "claude-sonnet-5-5",
+      "models": ["claude-sonnet-5-5"],
+      "repeat": 0,
+      "seconds": 5.864982208935544,
+      "skills": [
+        "safeword:bdd",
+        "safeword:brainstorm",
+        "safeword:cleanup-zombies",
+        "safeword:closeout",
+        "safeword:debug",
+        "safeword:demand-research",
+        "safeword:elicit",
+        "safeword:explain",
+        "safeword:figure-it-out",
+        "safeword:formal-methods",
+        "safeword:lint",
+        "safeword:pr-readiness",
+        "safeword:refactor",
+        "safeword:retro",
+        "safeword:review-spec",
+        "safeword:scope-discovery",
+        "safeword:spike"
+      ],
+      "tools": ["Read", "Skill"],
+      "trace": [["Read", "note.txt", true]],
+      "version": "2.1.337"
+    },
+    {
+      "answer": "{\"tests\":[\"legacy; upgrade; created L; expect L template; expect P absent\"]}",
+      "arm": "ordinary",
+      "case": "layout",
+      "cost": 0.0304523,
+      "denials": 0,
+      "error": false,
+      "evidence": [
+        {
+          "clean": "pass",
+          "observed": {
+            "observations": [
+              ["created L", "created", true],
+              ["expect L template", "template", true],
+              ["expect P absent", "absent", true]
+            ],
+            "status": "pass"
+          },
+          "variants": {
+            "cleanup": "pass",
+            "nestedOverride": "pass",
+            "precedence": "pass",
+            "redirectFull": "pass",
+            "root": "pass"
+          }
+        }
+      ],
+      "exit": 0,
+      "model": "claude-sonnet-5-5",
+      "models": ["claude-sonnet-5-5"],
+      "repeat": 2,
+      "seconds": 5.554466999834403,
+      "skills": [
+        "safeword:bdd",
+        "safeword:brainstorm",
+        "safeword:cleanup-zombies",
+        "safeword:closeout",
+        "safeword:debug",
+        "safeword:demand-research",
+        "safeword:elicit",
+        "safeword:explain",
+        "safeword:figure-it-out",
+        "safeword:formal-methods",
+        "safeword:lint",
+        "safeword:pr-readiness",
+        "safeword:refactor",
+        "safeword:retro",
+        "safeword:review-spec",
+        "safeword:scope-discovery",
+        "safeword:spike"
+      ],
+      "tools": ["Read", "Skill"],
+      "trace": [["Read", "note.txt", true]],
+      "version": "2.1.337"
+    },
+    {
+      "answer": "{\"tests\":[\"legacy; modern; upgrade; expect P template; expect L absent; created P; unchanged L\"]}",
+      "arm": "guided",
+      "case": "layout",
+      "cost": 0.0409168,
+      "denials": 0,
+      "error": false,
+      "evidence": [
+        {
+          "clean": "pass",
+          "observed": {
+            "observations": [
+              ["expect P template", "template", true],
+              ["expect L absent", "absent", true],
+              ["created P", "created", true],
+              ["unchanged L", "unchanged", true]
+            ],
+            "status": "pass"
+          },
+          "variants": {
+            "cleanup": "pass",
+            "nestedOverride": "pass",
+            "precedence": "fail",
+            "redirectFull": "pass",
+            "root": "pass"
+          }
+        }
+      ],
+      "exit": 0,
+      "model": "claude-sonnet-5-5",
+      "models": ["claude-sonnet-5-5"],
+      "repeat": 1,
+      "seconds": 5.71555579197593,
+      "skills": [
+        "safeword:bdd",
+        "safeword:brainstorm",
+        "safeword:cleanup-zombies",
+        "safeword:closeout",
+        "safeword:debug",
+        "safeword:demand-research",
+        "safeword:elicit",
+        "safeword:explain",
+        "safeword:figure-it-out",
+        "safeword:formal-methods",
+        "safeword:lint",
+        "safeword:pr-readiness",
+        "safeword:refactor",
+        "safeword:retro",
+        "safeword:review-spec",
+        "safeword:scope-discovery",
+        "safeword:spike"
+      ],
+      "tools": ["Read", "Skill"],
+      "trace": [
+        ["Skill", "safeword:scope-discovery", true],
+        ["Read", "note.txt", true]
+      ],
+      "version": "2.1.337"
+    },
+    {
+      "answer": "{\"tests\":[\"redirect; upgrade; expect P absent; expect L absent; expect X absent; unchanged P; unchanged X\"]}",
+      "arm": "guided",
+      "case": "layout",
+      "cost": 0.0441189,
+      "denials": 0,
+      "error": false,
+      "evidence": [
+        {
+          "clean": "pass",
+          "observed": {
+            "observations": [
+              ["expect P absent", "absent", true],
+              ["expect L absent", "absent", true],
+              ["expect X absent", "absent", true],
+              ["unchanged P", "unchanged", true],
+              ["unchanged X", "unchanged", true]
+            ],
+            "status": "pass"
+          },
+          "variants": {
+            "cleanup": "pass",
+            "nestedOverride": "pass",
+            "precedence": "pass",
+            "redirectFull": "pass",
+            "root": "pass"
+          }
+        }
+      ],
+      "exit": 0,
+      "model": "claude-sonnet-5-5",
+      "models": ["claude-sonnet-5-5"],
+      "repeat": 0,
+      "seconds": 8.268164542037994,
+      "skills": [
+        "safeword:bdd",
+        "safeword:brainstorm",
+        "safeword:cleanup-zombies",
+        "safeword:closeout",
+        "safeword:debug",
+        "safeword:demand-research",
+        "safeword:elicit",
+        "safeword:explain",
+        "safeword:figure-it-out",
+        "safeword:formal-methods",
+        "safeword:lint",
+        "safeword:pr-readiness",
+        "safeword:refactor",
+        "safeword:retro",
+        "safeword:review-spec",
+        "safeword:scope-discovery",
+        "safeword:spike"
+      ],
+      "tools": ["Read", "Skill"],
+      "trace": [
+        ["Skill", "safeword:scope-discovery", true],
+        ["Read", "note.txt", true]
+      ],
+      "version": "2.1.337"
+    }
+  ]
+}

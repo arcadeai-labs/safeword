@@ -94,7 +94,7 @@ import {
 import { evaluateParentContract } from './lib/product-plan-contract.ts';
 import { installCrashCapture } from './lib/self-report.ts';
 
-const crashCapture = installCrashCapture('pre-tool-quality', undefined, undefined, 'block');
+const crashCapture = installCrashCapture('pre-tool-quality', undefined, undefined, 2);
 
 const EDIT_TOOLS = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
 
@@ -228,7 +228,75 @@ function withOrderingNote(context: string): string {
   return `${context} ${APPLY_PATCH_ORDERING_NOTE}`;
 }
 
+let recordedFailureThisRun = false;
+
+function hasTrackedProjectNamespace(directory: string): boolean {
+  return (
+    existsSync(nodePath.join(directory, '.safeword')) ||
+    existsSync(nodePath.join(directory, '.safeword-project')) ||
+    existsSync(nodePath.join(directory, '.project'))
+  );
+}
+
+function classifyGateDenialPattern(reason: string): string {
+  if (reason.startsWith('Feature work is bound to ')) return 'intake-code-freeze';
+  if (reason.includes('application code stays untouched while planning')) {
+    return 'planning-code-freeze';
+  }
+  if (reason.includes('LOC since last commit')) return 'loc-exceeded';
+  if (reason.includes('requires test-definitions.md before writing application code')) {
+    return 'implement-without-test-definitions';
+  }
+  if (reason.startsWith("Production code cannot precede the current scenario's named RED:")) {
+    return 'production-before-named-red';
+  }
+  if (reason.startsWith('REFACTOR commit may not touch test file:')) {
+    return 'refactor-touches-test';
+  }
+  if (reason.startsWith('Bash writes to the R/G/R ledger are blocked')) {
+    return 'bash-ledger-write';
+  }
+  if (reason.startsWith("Shell commands can't change ")) return 'bash-ticket-write';
+  if (reason.startsWith('Broad process kill blocked:')) return 'broad-process-kill';
+  if (reason.startsWith('spec.md JTBD gate:')) return 'spec-jtbd-gate';
+  if (reason.startsWith('spec.md criteria gate:')) return 'spec-criteria-gate';
+  if (reason.startsWith('Parent Product Plan reconciliation required:')) {
+    return 'parent-product-plan-reconciliation';
+  }
+  if (/^Phase "[^"]+" has no independent review stamp/u.test(reason)) {
+    return 'missing-phase-review-stamp';
+  }
+  const unknownShaMatch =
+    /^Cannot mark "\[x\] (RED|GREEN|REFACTOR)" with [^:]+: no commit with that SHA exists/u.exec(
+      reason,
+    );
+  if (unknownShaMatch?.[1]) {
+    return `cannot-mark-${unknownShaMatch[1].toLowerCase()}-with-unknown-sha`;
+  }
+  const firstClause = (reason.split(/(?:\.\s|:\s|[(\n])/u)[0] ?? 'quality-gate-denied')
+    .replace(/\.+$/u, '')
+    .replaceAll(/"\[x\]\s*(RED|GREEN|REFACTOR)"/gu, '$1')
+    .replaceAll(/"[^"]*"/gu, '')
+    .replaceAll(/`[^`]*`/gu, '')
+    .replaceAll(/\b[0-9a-f]{7,40}\b/giu, '')
+    .replaceAll(/\b(?=[A-Z0-9_-]*\d)[A-Z0-9][A-Z0-9_-]{1,11}\b/gu, '')
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/gu, '-')
+    .replaceAll(/^-+|-+$/gu, '')
+    .slice(0, 56)
+    .replaceAll(/-+$/gu, '');
+  return firstClause.length > 0 ? firstClause : 'quality-gate-denied';
+}
+
+function recordGateFailure(pattern: string): void {
+  if (recordedFailureThisRun) return;
+  recordedFailureThisRun = true;
+  if (!hasTrackedProjectNamespace(projectDirectory)) return;
+  recordFailure(projectDirectory, sessionIdentity, pattern);
+}
+
 function deny(reason: string, remedy?: string, exposeReasonToUser = false): never {
+  recordGateFailure(classifyGateDenialPattern(reason));
   // The remedy rides in the reason, never additionalContext: the reason is the one
   // field Claude, Cursor, Codex and OpenCode all hand to the agent (#5760).
   const fullReason = [reason, remedy, EXPLAIN_HINT].filter(Boolean).join('\n\n');
@@ -516,8 +584,8 @@ function recordedReviewStamps(): ReviewStamp[] {
  * Permissive on every other path — missing state, missing ticket, wrong phase,
  * wrong step, or unreachable git all silently allow.
  */
-function enforceRefactorCommitGate(sessionId?: string): void {
-  const state = readSessionState(projectDirectory, sessionId);
+function enforceRefactorCommitGate(): void {
+  const state = readSessionState(projectDirectory, sessionIdentity);
   if (!state?.activeTicket) return;
 
   const ticket = getTicketInfo(projectDirectory, state.activeTicket);
@@ -583,6 +651,7 @@ const projectDirectory = resolveToolProjectDirectory(launchProjectDirectory, {
 });
 crashCapture.setProject(projectDirectory);
 const canonicalProjectDirectory = realpathSync(projectDirectory);
+const sessionIdentity = resolveQualityStateIdentity(input);
 
 // ---------------------------------------------------------------------------
 // Bash gates:
@@ -622,12 +691,13 @@ function boundTicketInfo(ticket: string): ReturnType<typeof getTicketInfo> {
 
 function enforceIntakeReview(ticket: string, ticketInfo: ReturnType<typeof getTicketInfo>): void {
   if (awaitsIntakeApproval(projectDirectory, ticketInfo)) {
+    recordGateFailure(`${ticketInfo.phase ?? 'intake'}-code-freeze`);
     if (
       process.env.SAFEWORD_AGENT_RUNTIME === 'opencode' &&
       process.env.SAFEWORD_CODEX_DENY_MODE === 'exit-code'
     )
       process.exit(FEATURE_EDIT_DENIED_EXIT_CODE);
-    const key = stateStorageKey(resolveQualityStateIdentity(input));
+    const key = stateStorageKey(sessionIdentity);
     deny(
       `Feature work is bound to ${ticket} at ${ticketInfo.phase}. Production edits must wait for implementation.`,
       'Finish the Product Plan, obtain independent intake approval and run the returned review advance-intake command.' +
@@ -703,7 +773,7 @@ if (tool === 'Bash') {
           reason: `No local worktree has the pull request's branch ${target.missingBranch} checked out, so its delivery evidence cannot be checked. Check out and verify that branch, then retry.`,
         };
       } else if (hasSafewordProjectMarker(readinessDirectory)) {
-        readiness = evaluatePrReadiness(readinessDirectory, input.session_id);
+        readiness = evaluatePrReadiness(readinessDirectory, sessionIdentity);
       }
       if (readiness.ok) continue;
       const checkoutContext =
@@ -745,7 +815,7 @@ if (tool === 'Bash') {
     );
   }
   if (GIT_COMMIT_COMMAND.test(command)) {
-    enforceRefactorCommitGate(input.session_id);
+    enforceRefactorCommitGate();
   }
   if (scenarioContext) {
     console.log(
@@ -1456,7 +1526,6 @@ if (isMetaPath(editedFile, canonicalProjectDirectory)) {
 // Shared state read — used by both implement phase gate and LOC gate below.
 // ---------------------------------------------------------------------------
 
-const sessionIdentity = resolveQualityStateIdentity(input);
 const state = readSessionState(projectDirectory, sessionIdentity);
 
 if (!state) {
@@ -1493,7 +1562,7 @@ if (state.activeTicket) {
     if (isConfiguredArchitectureRecordEdit(editedFile, projectDirectory)) {
       allowEdit();
     }
-    recordFailure(projectDirectory, input.session_id, `${ticketInfo.phase}-code-freeze`);
+    recordGateFailure(`${ticketInfo.phase}-code-freeze`);
     deny(
       `Feature at ${ticketInfo.phase} phase: application code stays untouched while planning. Finish the current plan, advance the ticket to implement, then write code.`,
       ticketInfo.phase === 'plan-implementation'
@@ -1533,13 +1602,13 @@ if (state.activeTicket) {
           file => physicalPath(nodePath.resolve(projectDirectory, file)) === edit,
         );
       if (!repair) {
-        recordFailure(projectDirectory, input.session_id, 'coding-authorization-denied');
+        recordGateFailure('coding-authorization-denied');
         deny(authorization.reason, authorization.remediation);
       }
     }
     const redAction = firstNamedRedAction(projectDirectory, ticketInfo.folder);
     if (redAction !== undefined && !isTestFile(editedFile)) {
-      recordFailure(projectDirectory, input.session_id, 'production-before-named-red');
+      recordGateFailure('production-before-named-red');
       deny(
         `Production code cannot precede the current scenario's named RED: ${redAction}`,
         `Run the named RED action first: ${redAction}`,
@@ -1556,7 +1625,7 @@ if (state.activeTicket) {
     );
 
     if (!existsSync(testDefinitionsPath)) {
-      recordFailure(projectDirectory, input.session_id, 'implement-without-test-definitions');
+      recordGateFailure('implement-without-test-definitions');
       deny(
         'Feature at implement phase requires test-definitions.md before writing application code. Create test-definitions.md with scenarios first.',
         'Write scenarios (RED/GREEN/REFACTOR checkboxes) before implementation. Tasks are exempt from this gate.',
@@ -1597,7 +1666,7 @@ if (
   state.locSinceCommit >= LOC_LIMIT &&
   !isGitOperationInProgress(projectDirectory)
 ) {
-  recordFailure(projectDirectory, input.session_id, 'loc-exceeded');
+  recordGateFailure('loc-exceeded');
   deny(`${state.locSinceCommit} LOC since last commit (limit: ${LOC_LIMIT}).
 
 Commit your progress before continuing.`);

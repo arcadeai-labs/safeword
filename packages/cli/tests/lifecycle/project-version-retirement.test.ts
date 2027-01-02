@@ -13,7 +13,7 @@ import { writeClaudePluginMode } from '../../src/claude-plugin/migration-state.j
 import { checkHealth } from '../../src/health.js';
 import { convergeSetup } from '../../src/lifecycle/project-install.js';
 import { projectLifecycleSchema } from '../../src/lifecycle/schema.js';
-import { captureGateEscalation, readReports } from '../../templates/hooks/lib/self-report.js';
+import { captureGateEscalation, readRetroRecords } from '../../templates/hooks/lib/self-report.js';
 import { createTemporaryDirectory, removeTemporaryDirectory } from '../helpers.js';
 import { useIsolatedClaudePluginState } from '../helpers/claude-plugin-state.js';
 
@@ -127,7 +127,7 @@ describe('a plugin project without a version file', () => {
 
     captureGateEscalation(cwd, 'session', 'location');
 
-    expect(readReports(cwd).map(report => report.safewordVersion)).toEqual(['7.7.7']);
+    expect(readRetroRecords(cwd).map(report => report.version)).toEqual(['7.7.7']);
   });
 
   it('still refuses an install from an older Safeword', async () => {

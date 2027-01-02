@@ -1,515 +1,685 @@
-// Safeword: self-observation capture core (ticket QYYC5Y, issue #345).
-//
-// Safeword's hooks swallow their own exceptions (catch -> exit 0) and its CLI
-// can exit non-zero — both signals are thrown away today. This module captures
-// them as SANITIZED, structured records in a zero-egress local spool so safeword
-// can later notice when it is the problem, without ever leaking customer data.
-//
-// Security model: DENY BY DEFAULT. A record is built only from an allowlist of
-// fields. Raw error MESSAGES are never stored (they can carry paths, secrets, or
-// file contents). Stack frames are filtered to safeword-internal frames only and
-// their absolute/home prefix is stripped. The viewer (read path) does no
-// sanitizing because nothing sensitive was ever written.
-//
-// Self-contained on purpose: imports only node:* so the CLI's `src/` can import
-// it (bundled by tsup, like templates/config.ts) AND the hooks can run it under
-// bun in a customer repo. No third-party dependencies.
-
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import fs, {
+  closeSync,
+  constants as fsConstants,
+  existsSync,
+  fstatSync,
+  ftruncateSync,
+  lstatSync,
+  openSync,
+  readFileSync,
+  readSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+} from 'node:fs';
 import nodePath from 'node:path';
+import process from 'node:process';
 
-import { appendJsonlRecords, readJsonlRecords } from './jsonl-spool.js';
-import { resolveLaunchDirectory } from './project-directory.ts';
-import { pinnedSafewordVersion, runningPluginVersion } from './safeword-cli.ts';
+import { isSafeParentDirectory, withExclusivePathLock, writeAllBytes } from './path-lock.js';
+import { boundRedactionInput, redactSecrets } from './redact-secrets.js';
+import { resolveRunIdentity } from './run-identity.js';
+import {
+  packageSafewordVersion,
+  pinnedSafewordVersion,
+  runningPluginVersion,
+} from './safeword-cli.js';
 
-/** The agent harness safeword is running under. */
-export type AgentId = 'claude' | 'cursor' | 'grok' | 'codex' | 'unknown';
+export type RetroAgentId =
+  'claude' | 'codex' | 'antigravity' | 'grok' | 'cursor' | 'opencode' | 'unknown';
 
-const AGENT_IDS = new Set<AgentId>(['claude', 'cursor', 'grok', 'codex', 'unknown']);
+export type RetroFindingType = 'bug' | 'rough-edge' | 'gap';
+export type RetroSource = 'auto' | 'agent';
 
-/**
- * Detect the running agent. `SAFEWORD_AGENT_RUNTIME` is authoritative when set to
- * a known id — this is the same cross-process channel safeword's run-identity
- * system uses (the cursor/codex adapters set it on the hook they spawn), so
- * attribution stays consistent across the codebase. Otherwise: `claude` is
- * reliable (CLAUDE_*); cursor/codex by their env prefixes; else `unknown`.
- */
-export function detectAgent(env: Record<string, string | undefined> = process.env): AgentId {
-  const declared = env.SAFEWORD_AGENT_RUNTIME;
-  if (declared && AGENT_IDS.has(declared as AgentId)) return declared as AgentId;
-  if (env.CLAUDE_PROJECT_DIR || env.CLAUDE_SESSION_ID || env.CLAUDE_CODE_SESSION_ID)
+export interface RetroRecord {
+  id: string;
+  firstSeen: string;
+  lastSeen: string;
+  occurrences: number;
+  source: RetroSource;
+  type: RetroFindingType;
+  agent: RetroAgentId;
+  component: string;
+  summary: string;
+  evidence?: string;
+  version?: string;
+}
+
+export interface RetroConfig {
+  capture: boolean;
+  retro: boolean;
+}
+
+const VALID_TYPES = new Set<RetroFindingType>(['bug', 'rough-edge', 'gap']);
+const VALID_AGENTS = new Set<RetroAgentId>([
+  'claude',
+  'codex',
+  'antigravity',
+  'grok',
+  'cursor',
+  'opencode',
+  'unknown',
+]);
+const SAFE_SEMVER_PATTERN = /^[vV]?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u;
+export const MAX_RETRO_LEDGER_BYTES = 2 * 1024 * 1024;
+export function isRetroFindingType(value: unknown): value is RetroFindingType {
+  return typeof value === 'string' && VALID_TYPES.has(value as RetroFindingType);
+}
+
+function detectFallbackHostFromEnv(env: Record<string, string | undefined>): RetroAgentId {
+  if (Boolean(env.ANTIGRAVITY_AGENT) || Boolean(env.ANTIGRAVITY_CLI_ALIAS)) return 'antigravity';
+  if (Boolean(env.OPENCODE) || Boolean(env.OPENCODE_CONFIG_DIR)) return 'opencode';
+  if (Boolean(env.CURSOR_PLUGIN_ROOT) || Boolean(env.CURSOR_TRACE_ID)) return 'cursor';
+  if (env.CODEX_CI !== undefined && env.CODEX_CI !== '') return 'codex';
+  if (
+    Boolean(env.CLAUDECODE) ||
+    Boolean(env.CLAUDE_CODE_ENTRYPOINT) ||
+    Boolean(env.CLAUDE_PLUGIN_ROOT) ||
+    Boolean(env.CLAUDE_PROJECT_DIR)
+  ) {
     return 'claude';
-  const keys = Object.keys(env);
-  if (keys.some(key => key.startsWith('CURSOR'))) return 'cursor';
-  if (keys.some(key => key.startsWith('CODEX') || key.startsWith('SAFEWORD_CODEX'))) return 'codex';
+  }
   return 'unknown';
 }
 
-/** Caller-supplied raw signal. Free-form fields are sanitized before storage. */
-export interface SelfReportSignal {
-  /** Hook name or CLI command that produced the signal (sanitized to a token). */
-  source: string;
-  /** The agent harness this fired under. Bounded to the AgentId enum on storage. */
-  agent?: AgentId;
-  /** Error constructor/name, e.g. 'TypeError'. Sanitized to a bare identifier. */
-  errorClass?: string;
-  /** Raw `error.stack` string. Frame-filtered to safeword-internal frames only. */
-  stack?: string;
-  /** Process exit code, for CLI non-zero-exit signals. */
-  exitCode?: number;
+export function detectAgent(
+  env: Record<string, string | undefined> = process.env,
+  rawInput: unknown = {},
+): RetroAgentId {
+  // The adapter's declaration wins over inherited host variables. GROK_HOME only
+  // names a profile directory, so it never identifies the running host.
+  const declared = env.SAFEWORD_AGENT_RUNTIME as RetroAgentId | undefined;
+  if (declared && declared !== 'unknown' && VALID_AGENTS.has(declared)) return declared;
+  if (
+    Boolean(env.GROK_PLUGIN_ROOT) ||
+    env.CURSOR_PLUGIN_ROOT?.includes(`${nodePath.sep}.grok${nodePath.sep}`) === true
+  ) {
+    return 'grok';
+  }
+  const resolved = resolveRunIdentity(rawInput, { env }).runtime;
+  return resolved === 'unknown' ? detectFallbackHostFromEnv(env) : resolved;
 }
 
-/** The sanitized, persisted record. Allowlisted fields only — no free-form text. */
-export interface SelfReportRecord {
-  ts: string;
-  sessionId: string;
-  safewordVersion: string;
-  source: string;
-  agent: AgentId;
-  errorClass?: string;
-  frames?: string[];
-  exitCode?: number;
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Context the caller supplies that isn't part of the raw signal. */
-export interface SelfReportContext {
-  sessionId: string;
-  safewordVersion: string;
-}
-
-const SELF_REPORT_DIR = nodePath.join('.safeword', 'self-reports');
-
-/** Caps the spool file so a crash-looping hook can't grow it without bound. */
-const MAX_RECORDS_PER_FILE = 200;
-
-/**
- * Per-project self-observation policy (`.safeword/config.json` → `selfReport`).
- * Capture and Stop retro auto-extraction (`surface`) contact no server unless
- * filing is enabled, so they default to on. Filing opens public GitHub issues on
- * the upstream safeword repo under the user's own account, so it stays off until
- * the project sets `file: true`. A missing or malformed config never turns it on.
- */
-export interface SelfReportConfig {
-  capture: boolean;
-  surface: boolean;
-  file: boolean;
-}
-
-const SELF_REPORT_DEFAULTS: SelfReportConfig = { capture: true, surface: true, file: false };
-
-/** Read the `selfReport` policy, falling back to defaults on any missing/bad input. */
-export function readSelfReportConfig(projectDirectory: string): SelfReportConfig {
+export function readRetroConfig(projectDirectory: string): RetroConfig {
   try {
     const raw = readFileSync(nodePath.join(projectDirectory, '.safeword', 'config.json'), 'utf8');
-    const parsed = JSON.parse(raw) as {
-      selfReport?: Partial<Record<keyof SelfReportConfig, unknown>>;
-    };
-    const config = parsed.selfReport ?? {};
-    return {
-      capture: typeof config.capture === 'boolean' ? config.capture : SELF_REPORT_DEFAULTS.capture,
-      surface: typeof config.surface === 'boolean' ? config.surface : SELF_REPORT_DEFAULTS.surface,
-      file: typeof config.file === 'boolean' ? config.file : SELF_REPORT_DEFAULTS.file,
-    };
+    const parsed: unknown = JSON.parse(raw);
+    if (!isPlainRecord(parsed)) return { capture: true, retro: false };
+    const retroField = parsed.retro;
+    const selfReportField = parsed.selfReport;
+    const retro = retroField === true || (isPlainRecord(retroField) && retroField.enabled === true);
+    const captureDisabled =
+      (isPlainRecord(selfReportField) && selfReportField.capture === false) ||
+      (isPlainRecord(retroField) && retroField.capture === false);
+    return { capture: !captureDisabled, retro };
   } catch {
-    return { ...SELF_REPORT_DEFAULTS };
+    return { capture: true, retro: false };
   }
 }
 
-// A frame is safeword-internal only when BOTH hold: its path contains a
-// separator-bounded segment exactly equal to `safeword` or `.safeword` (NOT a
-// substring — `my-safeword/` or `acme-safeword/` must not match), AND the tail
-// after that segment begins with a known safeword-internal prefix. The segment
-// check drops customer absolute paths; the tail-prefix allowlist additionally
-// drops a customer project that merely happens to be named `safeword`. Anything
-// else is dropped whole — no prefix, filename, or token-shaped tail can leak.
-const SAFEWORD_SEGMENTS = new Set(['safeword', '.safeword']);
-const INTERNAL_TAIL_PREFIXES = ['packages/cli/', 'hooks/', 'dist/', 'templates/'];
-const MAX_FRAMES = 20;
-
-/** Absolute path of the per-session spool file. Session ids use the shared
- * session-token rule (FG6V57) — pinned byte-identical with triage.ts and
- * retro-draft-spool.ts by a parity contract; sanitizeToken stays for the
- * other free-form fields (version, source). */
-export function spoolPath(projectDirectory: string, sessionId: string): string {
-  return nodePath.join(
-    projectDirectory,
-    SELF_REPORT_DIR,
-    `${sessionId.replaceAll(/[^\w.-]/g, '_').slice(0, 80) || 'unknown'}.jsonl`,
-  );
+function canonicalPath(targetPath: string): string {
+  try {
+    return nodePath.resolve(process.cwd(), targetPath);
+  } catch {
+    return targetPath;
+  }
 }
 
-/** Reduce a free-form string to a safe, bounded token. */
-function sanitizeToken(value: string): string {
-  return value.replaceAll(/[^\w.@-]/g, '').slice(0, 80);
+function samePhysicalDirectory(left: string, right: string): boolean {
+  try {
+    const leftStats = statSync(left);
+    const rightStats = statSync(right);
+    return leftStats.dev === rightStats.dev && leftStats.ino === rightStats.ino;
+  } catch {
+    return canonicalPath(left) === canonicalPath(right);
+  }
 }
 
-/** Reduce an error class to a bare identifier (defends against odd `name`s). */
-function sanitizeErrorClass(value: string): string {
-  return value.replaceAll(/[^\w$]/g, '').slice(0, 80);
+function ownsGitLedger(projectDirectory: string, toplevel: string): boolean {
+  if (samePhysicalDirectory(toplevel, projectDirectory)) return true;
+  const projectConfigured = existsSync(nodePath.join(projectDirectory, '.safeword'));
+  const toplevelConfigured = existsSync(nodePath.join(toplevel, '.safeword'));
+  return !projectConfigured && toplevelConfigured;
+}
+
+export function resolveRetrosPath(projectDirectory: string): string {
+  const dotGit = nodePath.join(projectDirectory, '.git');
+  const dotGitStats = lstatSync(dotGit, { throwIfNoEntry: false });
+  if (
+    dotGitStats?.isDirectory() &&
+    !dotGitStats.isSymbolicLink() &&
+    existsSync(nodePath.join(dotGit, 'HEAD'))
+  ) {
+    return nodePath.join(dotGit, 'safeword', 'retros.jsonl');
+  }
+  const result = spawnSync('git', ['rev-parse', '--show-toplevel', '--git-common-dir'], {
+    cwd: projectDirectory,
+    encoding: 'utf8',
+    timeout: 5000,
+  });
+  if (result.status === 0) {
+    const lines = result.stdout
+      .split('\n')
+      .map(line => line.trim())
+      .filter(Boolean);
+    const [toplevel, common] = lines;
+    if (toplevel && common && ownsGitLedger(projectDirectory, toplevel)) {
+      const resolvedCommon = nodePath.isAbsolute(common)
+        ? common
+        : nodePath.resolve(projectDirectory, common);
+      return nodePath.join(resolvedCommon, 'safeword', 'retros.jsonl');
+    }
+  }
+  return nodePath.join(projectDirectory, '.safeword', 'retros.jsonl');
+}
+
+function normalizeField(value: string, maxLength: number): string {
+  return redactSecrets(boundRedactionInput(value))
+    .replaceAll(/\s+/gu, ' ')
+    .trim()
+    .slice(0, maxLength)
+    .trimEnd();
+}
+
+export function retroFingerprint(
+  type: RetroFindingType,
+  component: string,
+  summary: string,
+): string {
+  const normalizedComponent = normalizeField(component || 'safeword', 80).toLowerCase();
+  const normalizedSummary = normalizeField(summary, 240).toLowerCase();
+  const key = `${type}|${normalizedComponent}|${normalizedSummary}`;
+  return createHash('sha256').update(key).digest('hex').slice(0, 12);
+}
+
+function isSafeLedgerEntry(filePath: string): boolean {
+  const stats = lstatSync(filePath, { throwIfNoEntry: false });
+  if (stats === undefined) return true;
+  return stats.isFile() && !stats.isSymbolicLink() && stats.nlink === 1;
+}
+
+function readExactBytes(descriptor: number, byteLength: number): Buffer | undefined {
+  if (byteLength === 0) return Buffer.alloc(0);
+  const buffer = Buffer.alloc(byteLength);
+  let offset = 0;
+  while (offset < byteLength) {
+    const chunk = readSync(descriptor, buffer, offset, byteLength - offset, offset);
+    if (chunk <= 0) return undefined;
+    offset += chunk;
+  }
+  return buffer;
+}
+
+function readSafeLedgerText(filePath: string): string | undefined {
+  const directory = nodePath.dirname(filePath);
+  if (!isSafeParentDirectory(directory, false) || !isSafeLedgerEntry(filePath)) return undefined;
+  if (!existsSync(filePath)) return undefined;
+  let descriptor: number | undefined;
+  try {
+    descriptor = openSync(filePath, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
+    const opened = fstatSync(descriptor);
+    if (!opened.isFile() || opened.nlink !== 1) return undefined;
+    return readExactBytes(descriptor, opened.size)?.toString('utf8');
+  } catch {
+    return undefined;
+  } finally {
+    if (descriptor !== undefined) closeSync(descriptor);
+  }
+}
+
+function mergeRetroRow(existing: RetroRecord, incoming: RetroRecord, count: number): void {
+  existing.occurrences += count;
+  if (incoming.firstSeen < existing.firstSeen) existing.firstSeen = incoming.firstSeen;
+  if (incoming.lastSeen >= existing.lastSeen) existing.lastSeen = incoming.lastSeen;
+  existing.agent = incoming.agent;
+  if (incoming.evidence) existing.evidence = incoming.evidence;
+  if (incoming.version) existing.version = incoming.version;
+}
+
+function parseLedgerLine(line: string): RetroRecord | undefined {
+  try {
+    const record = JSON.parse(line) as RetroRecord;
+    if (!isRetroFindingType(record?.type) || typeof record.id !== 'string') return undefined;
+    if (typeof record.component !== 'string' || typeof record.summary !== 'string') {
+      return undefined;
+    }
+    const firstSeen = typeof record.firstSeen === 'string' ? record.firstSeen : '';
+    const lastSeen = typeof record.lastSeen === 'string' ? record.lastSeen : firstSeen;
+    const source: RetroSource = record.source === 'auto' ? 'auto' : 'agent';
+    const agent: RetroAgentId = typeof record.agent === 'string' ? record.agent : 'unknown';
+    return { ...record, firstSeen, lastSeen, source, agent };
+  } catch {
+    return undefined;
+  }
+}
+
+function foldRetroText(content: string): RetroRecord[] {
+  const folded = new Map<string, RetroRecord>();
+  for (const line of content.split('\n')) {
+    if (line.trim().length === 0) continue;
+    const record = parseLedgerLine(line);
+    if (!record) continue;
+    const count =
+      typeof record.occurrences === 'number' &&
+      Number.isInteger(record.occurrences) &&
+      record.occurrences >= 1
+        ? record.occurrences
+        : 1;
+    const existing = folded.get(record.id);
+    if (existing) {
+      mergeRetroRow(existing, record, count);
+    } else {
+      folded.set(record.id, { ...record, occurrences: count });
+    }
+  }
+  return [...folded.values()];
+}
+
+/** One row per finding. Lines this version cannot parse are kept verbatim. */
+function compactRetroText(content: string): string {
+  const unparsed = content
+    .split('\n')
+    .filter(line => line.trim().length > 0 && parseLedgerLine(line) === undefined);
+  const rows = foldRetroText(content).map(row => JSON.stringify(row));
+  return `${[...unparsed, ...rows].join('\n')}\n`;
+}
+
+function readRetroRecordsFromPath(filePath: string): RetroRecord[] {
+  const content = readSafeLedgerText(filePath);
+  if (content === undefined) return [];
+  return foldRetroText(content);
+}
+
+export function readRetroRecords(projectDirectory: string): RetroRecord[] {
+  return readRetroRecordsFromPath(resolveRetrosPath(projectDirectory));
 }
 
 /**
- * If `location` lies inside safeword, return its internal tail (path relative to
- * the safeword install, with the absolute/home prefix stripped). Otherwise
- * undefined. Separator-bounded segment match (`/` and `\`) + internal-prefix
- * allowlist — see SAFEWORD_SEGMENTS / INTERNAL_TAIL_PREFIXES. Tries safeword
- * segments from last to first so the most specific (e.g. materialized
- * `.safeword/hooks/…`) wins.
+ * Replace a full ledger with its folded rows plus the new event. The caller holds the
+ * lock; the rename keeps unlocked readers on either the old or the new complete file.
  */
-export function safewordInternalTail(location: string): string | undefined {
-  const segments = location.split(/[/\\]/);
-  for (let index = segments.length - 1; index >= 0; index--) {
-    const segment = segments[index];
-    if (segment === undefined || !SAFEWORD_SEGMENTS.has(segment)) continue;
-    const tail = segments.slice(index + 1).join('/');
-    if (INTERNAL_TAIL_PREFIXES.some(prefix => tail.startsWith(prefix))) return tail;
+function compactLedgerWithEvent(
+  filePath: string,
+  original: string,
+  payload: string,
+  eventId: string,
+): RetroRecord | undefined {
+  const compacted = compactRetroText(`${original}\n${payload}`);
+  const buffer = Buffer.from(compacted, 'utf8');
+  if (buffer.length > MAX_RETRO_LEDGER_BYTES) return undefined;
+  const temporaryPath = `${filePath}.compact-${String(process.pid)}-${randomUUID()}`;
+  let descriptor: number | undefined;
+  try {
+    descriptor = openSync(
+      temporaryPath,
+      fsConstants.O_CREAT |
+        fsConstants.O_EXCL |
+        fsConstants.O_WRONLY |
+        (fsConstants.O_NOFOLLOW ?? 0),
+      0o600,
+    );
+    if (!writeAllBytes(descriptor, buffer)) return undefined;
+    renameSync(temporaryPath, filePath);
+    return foldRetroText(compacted).find(row => row.id === eventId);
+  } finally {
+    if (descriptor !== undefined) closeSync(descriptor);
+    try {
+      unlinkSync(temporaryPath);
+    } catch {
+      // Already renamed into place, or never created.
+    }
+  }
+}
+
+function appendAndVerifyRetroEvent(filePath: string, event: RetroRecord): RetroRecord | undefined {
+  const payload = `${JSON.stringify(event)}\n`;
+  if (Buffer.byteLength(payload, 'utf8') > MAX_RETRO_LEDGER_BYTES) return undefined;
+
+  return withExclusivePathLock(filePath, true, () => {
+    if (!isSafeLedgerEntry(filePath)) return undefined;
+    let descriptor: number | undefined;
+    try {
+      descriptor = fs.openSync(
+        filePath,
+        fsConstants.O_RDWR |
+          fsConstants.O_CREAT |
+          fsConstants.O_APPEND |
+          (fsConstants.O_NOFOLLOW ?? 0),
+        0o600,
+      );
+      const opened = fstatSync(descriptor);
+      if (!opened.isFile() || opened.nlink !== 1) {
+        return undefined;
+      }
+      const originalBytes = readExactBytes(descriptor, opened.size);
+      if (!originalBytes) return undefined;
+      const beforeCount =
+        foldRetroText(originalBytes.toString('utf8')).find(row => row.id === event.id)
+          ?.occurrences ?? 0;
+      const needsLeadingNewline =
+        originalBytes.length > 0 && originalBytes[originalBytes.length - 1] !== 0x0a;
+      const framedBuffer = Buffer.from(needsLeadingNewline ? `\n${payload}` : payload, 'utf8');
+      if (originalBytes.length + framedBuffer.length > MAX_RETRO_LEDGER_BYTES) {
+        return compactLedgerWithEvent(filePath, originalBytes.toString('utf8'), payload, event.id);
+      }
+      if (!writeAllBytes(descriptor, framedBuffer)) {
+        try {
+          ftruncateSync(descriptor, originalBytes.length);
+        } catch {
+          // Best-effort rollback of partial trailing bytes.
+        }
+        return undefined;
+      }
+      const updatedBytes = readExactBytes(descriptor, originalBytes.length + framedBuffer.length);
+      const stored = updatedBytes
+        ? foldRetroText(updatedBytes.toString('utf8')).find(row => row.id === event.id)
+        : undefined;
+      if (stored?.occurrences !== beforeCount + 1) {
+        try {
+          ftruncateSync(descriptor, originalBytes.length);
+        } catch {
+          // Best-effort rollback when verified readback does not match.
+        }
+        return undefined;
+      }
+      return stored;
+    } catch {
+      return undefined;
+    } finally {
+      if (descriptor !== undefined) closeSync(descriptor);
+    }
+  });
+}
+
+function sanitizeVersionField(candidate: unknown): string | undefined {
+  if (typeof candidate !== 'string') return undefined;
+  const trimmed = candidate.trim();
+  if (trimmed.length === 0 || trimmed.length > 64) return undefined;
+  if (!SAFE_SEMVER_PATTERN.test(trimmed)) return undefined;
+  if (redactSecrets(trimmed) !== trimmed) return undefined;
+  return trimmed;
+}
+
+function resolveCurrentVersion(
+  projectDirectory: string,
+  explicitVersion: string | undefined,
+): string | undefined {
+  const candidates = [
+    explicitVersion,
+    runningPluginVersion(),
+    pinnedSafewordVersion(projectDirectory),
+    packageSafewordVersion(projectDirectory),
+  ];
+  for (const candidate of candidates) {
+    const valid = sanitizeVersionField(candidate);
+    if (valid !== undefined) return valid;
   }
   return undefined;
 }
 
-/**
- * Keep only safeword-internal stack frames, with the absolute/home prefix
- * stripped. Customer frames — including those under a path that merely contains
- * "safeword" as a substring or a customer repo named "safeword" — are dropped.
- * Returns cleaned frame strings like `at fn (packages/cli/.../foo.ts:42:10)`,
- * capped at MAX_FRAMES.
- */
-// A real V8 stack-frame label looks like `foo`, `Foo.bar`, `Object.<anonymous>`,
-// `async foo`, `new Foo`, or `foo [as bar]`. `error.stack` is an arbitrary string,
-// though, so a crafted label on an otherwise-safeword-located frame could smuggle
-// text past the path filter. Keep the label ONLY when it matches this conservative
-// grammar (no `/`, spaces, quotes, or path shapes); otherwise drop it and emit the
-// already-sanitized location alone.
-const SAFE_FRAME_LABEL = /^(?:async |get |set |new )*[\w$.<>]+(?: \[as [\w$.<>]+\])?$/;
-
-function safeFrameLabel(label: string): string {
-  return label.length > 0 && label.length <= 120 && SAFE_FRAME_LABEL.test(label) ? label : '';
-}
-
-export function sanitizeStackFrames(stack: string | undefined): string[] {
-  if (!stack) return [];
-  const frames: string[] = [];
-  for (const rawLine of stack.split('\n')) {
-    const line = rawLine.trim();
-    if (!line.startsWith('at ')) continue;
-
-    // Split a frame into its function label and its location. Two shapes:
-    //   `at <fn> (<path>:line:col)`  and  `at <path>:line:col` (no function).
-    const rest = line.slice('at '.length);
-    let fn = '';
-    let location: string;
-    const openParen = rest.indexOf('(');
-    if (openParen !== -1 && rest.endsWith(')')) {
-      fn = safeFrameLabel(rest.slice(0, openParen).trim());
-      location = rest.slice(openParen + 1, -1);
-    } else {
-      location = rest.trim();
-    }
-
-    const tail = safewordInternalTail(location);
-    if (tail === undefined) continue;
-
-    frames.push(fn ? `at ${fn} (${tail})` : `at ${tail}`);
-    if (frames.length >= MAX_FRAMES) break;
-  }
-  return frames;
-}
-
-/** Build a sanitized record from a raw signal + context. Allowlist only. */
-export function buildRecord(signal: SelfReportSignal, ctx: SelfReportContext): SelfReportRecord {
-  const record: SelfReportRecord = {
-    ts: new Date().toISOString(),
-    // FG6V57 session-token rule (see spoolPath); the other fields keep sanitizeToken.
-    sessionId: ctx.sessionId.replaceAll(/[^\w.-]/g, '_').slice(0, 80) || 'unknown',
-    safewordVersion: sanitizeToken(ctx.safewordVersion) || 'unknown',
-    source: sanitizeToken(signal.source) || 'unknown',
-    // Bounded to the enum on storage — deny-by-default for an unexpected value.
-    agent: signal.agent && AGENT_IDS.has(signal.agent) ? signal.agent : 'unknown',
-  };
-
-  if (signal.errorClass) {
-    const cls = sanitizeErrorClass(signal.errorClass);
-    if (cls) record.errorClass = cls;
-  }
-
-  const frames = sanitizeStackFrames(signal.stack);
-  if (frames.length > 0) record.frames = frames;
-
-  if (typeof signal.exitCode === 'number' && Number.isFinite(signal.exitCode)) {
-    record.exitCode = Math.trunc(signal.exitCode);
-  }
-
-  return record;
-}
-
-/**
- * Capture a signal: build the sanitized record and append it to the session
- * spool. BEST-EFFORT — never throws and never alters the caller's control flow.
- */
-export function recordSignal(
+export function recordRetroEntry(
   projectDirectory: string,
-  sessionId: string,
-  signal: SelfReportSignal,
-  safewordVersion: string,
-): void {
+  entry: {
+    source: RetroSource;
+    type: RetroFindingType;
+    component: string;
+    summary: string;
+    evidence?: string;
+    agent?: RetroAgentId;
+    version?: string;
+  },
+): RetroRecord | undefined {
   try {
-    const record = buildRecord(signal, { sessionId, safewordVersion });
-    // Cap + fail-open handled by the shared spool: once the session file holds
-    // MAX_RECORDS_PER_FILE, further records are dropped (bounds a crash-loop).
-    appendJsonlRecords(
-      spoolPath(projectDirectory, sessionId),
-      [JSON.stringify(record)],
-      MAX_RECORDS_PER_FILE,
-    );
+    if (!isRetroFindingType(entry.type)) return undefined;
+    const source: RetroSource = entry.source === 'auto' ? 'auto' : 'agent';
+    if (source === 'auto' && !readRetroConfig(projectDirectory).capture) return undefined;
+    const component = normalizeField(entry.component || 'safeword', 80);
+    const summary = normalizeField(entry.summary, 240);
+    if (!summary) return undefined;
+    const evidence = entry.evidence ? normalizeField(entry.evidence, 400) : undefined;
+    const id = retroFingerprint(entry.type, component, summary);
+    const now = new Date().toISOString();
+    const agent =
+      entry.agent !== undefined && VALID_AGENTS.has(entry.agent) ? entry.agent : detectAgent();
+    const version = resolveCurrentVersion(projectDirectory, entry.version);
+    const event: RetroRecord = {
+      id,
+      firstSeen: now,
+      lastSeen: now,
+      occurrences: 1,
+      source,
+      type: entry.type,
+      agent,
+      component,
+      summary,
+      ...(evidence && { evidence }),
+      ...(version && { version }),
+    };
+    const filePath = resolveRetrosPath(projectDirectory);
+    return appendAndVerifyRetroEvent(filePath, event);
   } catch {
-    // Self-observation must never break the host. Swallow.
+    return undefined;
   }
 }
 
-/** The Safeword version that ran: the plugin's own, else the one copied hooks came from. */
-function readInstalledVersion(projectDirectory: string): string {
-  return runningPluginVersion() ?? pinnedSafewordVersion(projectDirectory) ?? 'unknown';
+export type ClearRetroOutcome = 'cleared' | 'absent' | 'failed';
+
+export function clearRetroLedger(projectDirectory: string): ClearRetroOutcome {
+  const filePath = resolveRetrosPath(projectDirectory);
+  const directory = nodePath.dirname(filePath);
+  const directoryStats = lstatSync(directory, { throwIfNoEntry: false });
+  if (directoryStats === undefined) return 'absent';
+  if (!directoryStats.isDirectory() || directoryStats.isSymbolicLink()) return 'failed';
+
+  return (
+    withExclusivePathLock<ClearRetroOutcome>(filePath, false, () => {
+      const stats = lstatSync(filePath, { throwIfNoEntry: false });
+      if (stats === undefined) return 'absent';
+      if (!isSafeLedgerEntry(filePath)) return 'failed';
+      try {
+        unlinkSync(filePath);
+        return 'cleared';
+      } catch (error) {
+        return (error as NodeJS.ErrnoException)?.code === 'ENOENT' ? 'absent' : 'failed';
+      }
+    }) ?? 'failed'
+  );
 }
 
-/**
- * Install a crash backstop for a hook: an UNCAUGHT exception or rejection is
- * captured as a sanitized signal, then the hook exits 0 — preserving safeword's
- * swallow-and-continue contract (a hook must never break the host session) while
- * no longer throwing the bug signal away. Expected, explicitly-caught conditions
- * (no stdin, no git) never reach here, so this only fires on genuine bugs.
- *
- * A hook that decides whether an action may run passes `onCrash: 'block'`: it
- * exits 2 with a reason on stderr instead, since exit 0 with no output reads as
- * "allowed". Exit 1 will not do, because Claude Code lets the call go ahead on it.
- *
- * Hooks install the backstop before reading input, so it starts on the launch
- * checkout; once a hook resolves the project it is working in (a worktree, say)
- * it calls `setProject`, and later crashes are recorded there (#5467).
- */
+export function sanitizeInternalStack(stack: string | undefined): string | undefined {
+  if (!stack) return undefined;
+  const frames = stack
+    .split('\n')
+    .slice(1)
+    .map(line => line.trim().replaceAll('\\', '/'))
+    .filter(line =>
+      /(?:\/\.safeword\/|\/templates\/hooks\/|\/packages\/cli\/|\/runtime\/|\/safeword\/dist\/)/u.test(
+        line,
+      ),
+    )
+    .slice(0, 3)
+    .map(line =>
+      redactSecrets(
+        line.replace(
+          /^.*?(?=(?:\.safeword|templates\/hooks|packages\/cli|runtime|safeword\/dist)\/)/u,
+          '',
+        ),
+      ),
+    );
+  return frames.length > 0 ? frames.join(' <- ') : undefined;
+}
+
+export const CRASH_CAPTURE_ACK_ENV = 'SAFEWORD_CRASH_CAPTURE_ACK_TOKEN';
+
+export function formatCrashCaptureAck(token: string): string {
+  return `[safeword-crash-captured:${token}]`;
+}
+
+export function formatPolicyDenialAck(token: string): string {
+  return `[safeword-policy-denied:${token}]`;
+}
+
 export function installCrashCapture(
-  hookName: string,
-  initialProjectDirectory: string = resolveLaunchDirectory(),
-  agent?: AgentId,
-  onCrash: 'continue' | 'block' = 'continue',
-): { setProject: (projectDirectory: string) => void } {
-  let projectDirectory = initialProjectDirectory;
-  const handler = (reason: unknown): void => {
-    const error = reason instanceof Error ? reason : new Error(String(reason));
-    if (readSelfReportConfig(projectDirectory).capture) {
-      const sessionId =
-        process.env.CLAUDE_SESSION_ID ?? process.env.CLAUDE_CODE_SESSION_ID ?? 'hook';
-      recordSignal(
-        projectDirectory,
-        sessionId,
-        {
-          source: hookName,
-          agent: agent ?? detectAgent(),
-          errorClass: error.name,
-          stack: error.stack,
-        },
-        readInstalledVersion(projectDirectory),
-      );
+  source: string,
+  initialProjectDirectory?: string,
+  runtime?: RetroAgentId,
+  exitCode = 0,
+): {
+  setProject(directory: string): void;
+  capture(reason: unknown): void;
+  readonly ackToken: string | undefined;
+} {
+  const ackToken = process.env[CRASH_CAPTURE_ACK_ENV];
+  if (ackToken !== undefined) {
+    delete process.env[CRASH_CAPTURE_ACK_ENV];
+  }
+  let hasExplicitProject = initialProjectDirectory !== undefined;
+  let projectDirectory = initialProjectDirectory ?? process.env.CLAUDE_PROJECT_DIR;
+  const captureWithReceipt = (reason: unknown): boolean => {
+    const target = projectDirectory ?? process.cwd();
+    if (hasExplicitProject || existsSync(nodePath.join(target, '.safeword'))) {
+      const thrown = reason instanceof Error ? reason : new Error(String(reason));
+      const agent = runtime ?? detectAgent();
+      const recorded = recordRetroEntry(target, {
+        source: 'auto',
+        type: 'bug',
+        component: source,
+        summary: `Uncaught ${thrown.name || 'Error'} in ${source}`,
+        evidence: sanitizeInternalStack(thrown.stack),
+        agent,
+      });
+      return recorded !== undefined;
     }
-    if (onCrash === 'block') {
-      process.stderr.write(
-        `Safeword could not check this action, so it was blocked. ${hookName} failed: ${error.message}\n`,
-      );
-      process.exit(2);
-    }
-    process.exit(0);
+    return false;
   };
-  process.on('uncaughtException', handler);
-  process.on('unhandledRejection', handler);
+  const capture = (reason: unknown): void => {
+    captureWithReceipt(reason);
+  };
+  const onFatal = (reason: unknown): void => {
+    const recorded = captureWithReceipt(reason);
+    if (recorded && ackToken) {
+      process.stderr.write(`${formatCrashCaptureAck(ackToken)}\n`);
+    }
+    if (exitCode !== 0) {
+      const detail = reason instanceof Error ? reason.message : String(reason);
+      process.stderr.write(`Safeword ${source} failed: ${detail}\n`);
+    }
+    process.exit(exitCode);
+  };
+  process.on('uncaughtException', onFatal);
+  process.on('unhandledRejection', onFatal);
   return {
-    setProject: resolved => {
-      projectDirectory = resolved;
+    setProject(directory: string): void {
+      hasExplicitProject = true;
+      projectDirectory = directory;
     },
+    capture,
+    ackToken,
   };
 }
 
-/**
- * Capture a retro bare drain (GH644A): the filing gate observed dispatched
- * draft signatures leave the spool with no filed ack. Allowlist-only mirror of
- * captureGateEscalation; once-per-batch is the GATE's job (tripwired flag),
- * cross-session dedup happens downstream via signatureOf.
- */
-export function captureBareDrain(projectDirectory: string, sessionId: string | undefined): void {
-  if (!readSelfReportConfig(projectDirectory).capture) return;
-  recordSignal(
-    projectDirectory,
-    sessionId ?? 'hook',
-    { source: 'retro-filing-gate', agent: detectAgent(), errorClass: 'RetroBareDrain' },
-    readInstalledVersion(projectDirectory),
-  );
-}
-
-/**
- * Capture a retro filing fault (#1936): the code-owned filing path HELD a GitHub
- * credential and the write still failed — an authenticated 5xx, a terminal
- * 403/404/422, or the dedup enumeration exceeding its bound.
- *
- * This exists because the handoff wording is deliberately cause-neutral (#1900).
- * The dispatch and nudge land in the transcript retro's own extractor mines, so
- * they must not diagnose a cause; but that neutrality would otherwise make a real
- * transport fault indistinguishable from the ordinary "no credential here" lane
- * and leave it permanently invisible. Routing the fault through self-report keeps
- * the transcript neutral while still reporting the defect.
- *
- * Not fired when no credential was available: that is the designed lane, not a
- * fault. Best-effort and config-gated like every sibling; never affects filing.
- */
-export function captureRetroFilingFault(
-  projectDirectory: string,
-  sessionId: string | undefined,
-): void {
-  if (!readSelfReportConfig(projectDirectory).capture) return;
-  recordSignal(
-    projectDirectory,
-    sessionId ?? 'hook',
-    { source: 'retro-run', agent: detectAgent(), errorClass: 'RetroFilingFault' },
-    readInstalledVersion(projectDirectory),
-  );
-}
-
-/**
- * Capture a gate-escalation signal: a safeword gate (`pattern`) has fired enough
- * times across sessions to escalate — a candidate for maintainer review (a
- * too-aggressive gate, OR a correct gate firing on a recurring problem; the
- * record does not assert which). Stored as `{agent}:GateEscalation@{pattern}`.
- * Best-effort and config-gated (`selfReport.capture`); never affects the caller.
- */
 export function captureGateEscalation(
   projectDirectory: string,
-  sessionId: string | undefined,
+  _sessionId: string | undefined,
   pattern: string,
 ): void {
-  if (!readSelfReportConfig(projectDirectory).capture) return;
-  recordSignal(
-    projectDirectory,
-    sessionId ?? 'hook',
-    { source: pattern, agent: detectAgent(), errorClass: 'GateEscalation' },
-    readInstalledVersion(projectDirectory),
-  );
+  recordRetroEntry(projectDirectory, {
+    source: 'auto',
+    type: 'rough-edge',
+    component: 'quality-gate',
+    summary: `Repeated gate block in one session: ${pattern}`,
+  });
 }
 
-/** Parse one spool file into records, skipping blank/malformed lines. */
-function parseSpoolFile(filePath: string): SelfReportRecord[] {
-  return readJsonlRecords(filePath, value => value as SelfReportRecord);
-}
-
-/** Read all records from every session spool file. Skips malformed lines. */
-export function readReports(projectDirectory: string): SelfReportRecord[] {
-  const dir = nodePath.join(projectDirectory, SELF_REPORT_DIR);
-  if (!existsSync(dir)) return [];
-  let files: string[];
-  try {
-    files = readdirSync(dir).filter(name => name.endsWith('.jsonl'));
-  } catch {
-    return [];
-  }
-  return files.flatMap(name => parseSpoolFile(nodePath.join(dir, name)));
-}
-
-/** Read only the records captured for one session (its single spool file). */
-export function readSessionReports(
+export function captureSkipOverride(
   projectDirectory: string,
-  sessionId: string,
-): SelfReportRecord[] {
-  return parseSpoolFile(spoolPath(projectDirectory, sessionId));
+  component: string,
+  reason: string,
+): void {
+  if (!existsSync(nodePath.join(projectDirectory, '.safeword'))) return;
+  recordRetroEntry(projectDirectory, {
+    source: 'auto',
+    type: 'rough-edge',
+    component,
+    summary: `Used skip override on ${component}`,
+    evidence: `skip: ${reason}`,
+  });
 }
 
-/** One grouped signature with its occurrence count. */
-export interface SelfReportGroup {
-  signature: string;
-  count: number;
-  agent: AgentId;
-  source: string;
-  errorClass?: string;
-  exitCode?: number;
+export function extractRedactedCrashEvidence(rawDetail: string): string | undefined {
+  return redactSecrets(boundRedactionInput(rawDetail))
+    .split(/\r?\n/u)
+    .find(line => line.trim().length > 0);
 }
 
-/**
- * Stable signature for a record — the dedup key. Agent-prefixed
- * (`{agent}:{class}@{source}` or `{agent}:exitN@{source}`) so the same failure in
- * Claude vs Cursor vs Codex files as distinct, attributed issues.
- */
-export function signatureOf(record: SelfReportRecord): string {
-  const agent = record.agent ?? 'unknown';
-  const core = record.errorClass
-    ? `${record.errorClass}@${record.source}`
-    : `exit${record.exitCode ?? '?'}@${record.source}`;
-  return `${agent}:${core}`;
-}
+export function finalizeSpawnedChildHookCapture(options: {
+  hookPath: string;
+  projectDirectory: string;
+  childAckToken: string;
+  outerAckToken?: string;
+  agent: RetroAgentId;
+  rawStderr: string;
+  status: number | undefined;
+  error: Error | undefined;
+}): { stderr: string } {
+  const {
+    hookPath,
+    projectDirectory,
+    childAckToken,
+    outerAckToken,
+    agent,
+    rawStderr,
+    status,
+    error,
+  } = options;
+  const childCrashMarker = formatCrashCaptureAck(childAckToken);
+  const childPolicyMarker = formatPolicyDenialAck(childAckToken);
+  const childRecorded = rawStderr.includes(childCrashMarker);
+  const policyDenied = rawStderr.includes(childPolicyMarker) || status === 3 || status === 4;
+  const cleanedStderr = rawStderr
+    .replaceAll(`${childCrashMarker}\n`, '')
+    .replaceAll(childCrashMarker, '')
+    .replaceAll(`${childPolicyMarker}\n`, '')
+    .replaceAll(childPolicyMarker, '');
 
-/** Group records by signature (class@source, or cli:source:exit), count desc. */
-export function summarizeReports(records: SelfReportRecord[]): SelfReportGroup[] {
-  const groups = new Map<string, SelfReportGroup>();
-  for (const record of records) {
-    const signature = signatureOf(record);
-    const existing = groups.get(signature);
-    if (existing) {
-      existing.count += 1;
-    } else {
-      groups.set(signature, {
-        signature,
-        count: 1,
-        agent: record.agent ?? 'unknown',
-        source: record.source,
-        errorClass: record.errorClass,
-        exitCode: record.exitCode,
+  // The outer process records the crash itself unless this acknowledges a stored record.
+  let crashRecorded = childRecorded;
+  if ((error !== undefined || (status ?? 0) !== 0) && !childRecorded && !policyDenied) {
+    if (existsSync(nodePath.join(projectDirectory, '.safeword'))) {
+      const parentDirectory = nodePath.basename(nodePath.dirname(hookPath));
+      const stem = nodePath.basename(hookPath, nodePath.extname(hookPath));
+      const component =
+        parentDirectory === 'codex' || parentDirectory === 'grok'
+          ? `${parentDirectory}-${stem}`
+          : stem;
+      const rawDetail =
+        cleanedStderr.trim() || error?.message || `exit ${String(status ?? 'signal')}`;
+      const record = recordRetroEntry(projectDirectory, {
+        source: 'auto',
+        type: 'bug',
+        component,
+        summary: `Uncaught startup failure in ${component}`,
+        evidence: extractRedactedCrashEvidence(rawDetail),
+        agent,
       });
+      crashRecorded = record !== undefined;
     }
   }
-  return groups
-    .values()
-    .toArray()
-    .toSorted((a, b) => b.count - a.count);
+
+  const needsTrailingNewline = cleanedStderr !== '' && !cleanedStderr.endsWith('\n');
+  const stderrWithOuterAck =
+    crashRecorded && outerAckToken
+      ? `${cleanedStderr}${needsTrailingNewline ? '\n' : ''}${formatCrashCaptureAck(outerAckToken)}\n`
+      : cleanedStderr;
+  return { stderr: stderrWithOuterAck };
 }
 
-/** A ready-to-file GitHub issue draft for one self-report signature. */
-export interface SelfReportIssueDraft {
-  signature: string;
-  title: string;
-  body: string;
-  labels: string[];
-}
-
-/**
- * Build a sanitized, ready-to-file issue draft per signature. The agent's job is
- * only transport: search for an open issue with the title, then comment-or-create.
- * The body is assembled from ALLOWLISTED record fields only — the same fields the
- * capture sanitizer permits — so no customer data can reach a public issue here.
- */
-export function formatIssueDrafts(records: SelfReportRecord[]): SelfReportIssueDraft[] {
-  return summarizeReports(records).map(group => {
-    const matching = records.filter(record => signatureOf(record) === group.signature);
-    const versions = [...new Set(matching.map(record => record.safewordVersion))].sort();
-    const frames = matching.find(record => record.frames?.length)?.frames ?? [];
-
-    const lines = [
-      'Safeword self-reported this signal from its own runtime — a bug or rough edge in safeword, not in the host project.',
-      '',
-      `- **Signature:** \`${group.signature}\``,
-      `- **Agent:** \`${group.agent}\``,
-      `- **Occurrences this report:** ${group.count}`,
-      `- **Source:** \`${group.source}\``,
-      group.errorClass
-        ? `- **Error class:** \`${group.errorClass}\``
-        : `- **Exit code:** ${group.exitCode ?? 'unknown'}`,
-      `- **Safeword version(s):** ${versions.join(', ') || 'unknown'}`,
-      '',
-      frames.length > 0
-        ? ['**Stack (safeword-internal frames only):**', '```', ...frames, '```'].join('\n')
-        : '_No stack frames captured (CLI-exit signal)._',
-      '',
-      '<sub>Auto-drafted by `safeword retro signals --format issue`; sanitized at capture (allowlist-only, no customer data).</sub>',
-    ];
-
-    return {
-      signature: group.signature,
-      title: `[self-report] ${group.signature}`,
-      body: lines.join('\n'),
-      labels: ['self-reported'],
-    };
-  });
+export function buildRetroFrictionNudge(projectDirectory: string): string | undefined {
+  if (!readRetroConfig(projectDirectory).retro) return undefined;
+  return 'Safeword retro (opt-in): after helping the user, if this turn exposed a Safeword bug, rough-edge, or gap, record it once via `safeword retro record --type <bug|rough-edge|gap> --component <name> --summary "<1 line>" --evidence "<quote or command>"`.';
 }

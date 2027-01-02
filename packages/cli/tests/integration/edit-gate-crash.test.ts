@@ -17,7 +17,7 @@ import nodePath from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { readReports } from '../../templates/hooks/lib/self-report.js';
+import { readRetroRecords } from '../../templates/hooks/lib/self-report.js';
 import { createTemporaryDirectory, removeTemporaryDirectory, TIMEOUT_QUICK } from '../helpers';
 
 const HOOKS = nodePath.resolve(import.meta.dirname, '../../templates/hooks');
@@ -118,7 +118,7 @@ describe('edit gate that cannot finish its check', () => {
 
       expect(result.status).toBe(2);
       expect(result.stdout).toBe('');
-      expect(result.stderr).toContain('Safeword could not check this action');
+      expect(result.stderr).toMatch(/^Safeword .*pre-tool-quality failed: /mu);
     },
   );
 
@@ -126,9 +126,9 @@ describe('edit gate that cannot finish its check', () => {
     breakTicket();
     runGate('pre-tool-quality.ts', ticketPath);
 
-    const records = readReports(project);
+    const records = readRetroRecords(project);
     expect(records).toHaveLength(1);
-    expect(records[0]?.source).toBe('pre-tool-quality');
+    expect(records[0]?.component).toBe('pre-tool-quality');
   });
 
   it('blocks a crash when crash capture is turned off', () => {
@@ -139,6 +139,6 @@ describe('edit gate that cannot finish its check', () => {
     );
 
     expect(runGate('pre-tool-quality.ts', ticketPath).status).toBe(2);
-    expect(readReports(project)).toHaveLength(0);
+    expect(readRetroRecords(project)).toHaveLength(0);
   });
 });

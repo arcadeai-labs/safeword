@@ -22,9 +22,14 @@ import {
   runClaudeHookAsCodex,
   translateCodexInputToClaudeInputs,
 } from './pre-tool-quality-helpers.ts';
+import { resolveProjectDirectory } from '../lib/project-directory.ts';
 import { installCrashCapture } from '../lib/self-report.ts';
 
-installCrashCapture('codex-post-tool-quality', undefined, 'codex');
+const crashCapture = installCrashCapture(
+  'codex-post-tool-quality',
+  undefined,
+  process.env.SAFEWORD_AGENT_RUNTIME === 'opencode' ? 'opencode' : 'codex',
+);
 
 async function readInput(): Promise<CodexHookInput | undefined> {
   try {
@@ -36,6 +41,7 @@ async function readInput(): Promise<CodexHookInput | undefined> {
 
 const input = await readInput();
 if (!input) process.exit(0);
+crashCapture.setProject(resolveProjectDirectory({ cwd: input.cwd }));
 
 const translatedInputs = translateCodexInputToClaudeInputs(input);
 if (translatedInputs.length === 0) process.exit(0);
@@ -43,12 +49,30 @@ if (translatedInputs.length === 0) process.exit(0);
 const hookDirectory = nodePath.dirname(fileURLToPath(import.meta.url));
 const claudeHookPath = nodePath.join(hookDirectory, '..', 'post-tool-quality.ts');
 
+function extractPostToolContext(
+  result: ReturnType<typeof runClaudeHookAsCodex>,
+): string | undefined {
+  if (result.status !== 0) return undefined;
+  const output = (result.stdout ?? '').trim();
+  if (output === '') return undefined;
+  try {
+    const parsed = JSON.parse(output) as {
+      hookSpecificOutput?: { additionalContext?: unknown };
+    };
+    return typeof parsed.hookSpecificOutput?.additionalContext === 'string' &&
+      parsed.hookSpecificOutput.additionalContext.trim() !== ''
+      ? parsed.hookSpecificOutput.additionalContext
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 // Run ALL targets — each spawn accumulates state — then forward every context:
 // one patch can earn a commit reminder on one file and a phase review on another.
 const contexts = translatedInputs
-  .map(translated => runClaudeHookAsCodex(claudeHookPath, translated).stdout ?? '')
-  .filter(output => output.trim() !== '')
-  .map(output => JSON.parse(output).hookSpecificOutput.additionalContext as string);
+  .map(translated => extractPostToolContext(runClaudeHookAsCodex(claudeHookPath, translated)))
+  .filter((context): context is string => context !== undefined);
 if (contexts.length > 0) {
   console.log(
     JSON.stringify({

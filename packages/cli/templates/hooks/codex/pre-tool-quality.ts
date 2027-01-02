@@ -19,16 +19,27 @@ import {
 } from './pre-tool-quality-helpers.ts';
 import { classifyDoneTransition, parseTicketType } from '../grok/gate-adapter.ts';
 import { checkFeatureScenarios } from '../lib/done-gate.ts';
-import { resolveNamespaceRoot } from '../lib/namespace-root.ts';
+import { canonicalPathForGate, resolveNamespaceRoot } from '../lib/namespace-root.ts';
+import { resolveProjectDirectory } from '../lib/project-directory.ts';
+import { recordFailure, resolveQualityStateIdentity } from '../lib/quality-state.ts';
 import {
   commandInvokesWriteReviewStamp,
   parseRecordSkillInvocationCommand,
   rememberCodexReviewStampIdentity,
   rememberCodexRunIdentity,
 } from '../lib/cursor-run-identity.ts';
-import { installCrashCapture } from '../lib/self-report.ts';
+import {
+  CRASH_CAPTURE_ACK_ENV,
+  formatPolicyDenialAck,
+  installCrashCapture,
+} from '../lib/self-report.ts';
 
-installCrashCapture('codex-pre-tool-quality', undefined, 'codex', 'block');
+const crashCapture = installCrashCapture(
+  'codex-pre-tool-quality',
+  undefined,
+  process.env.SAFEWORD_AGENT_RUNTIME === 'opencode' ? 'opencode' : 'codex',
+  2,
+);
 
 const EXIT_CODE_DENY_MODE = 'exit-code';
 // Exit 2 is a generic denial; exit 3 lets OpenCode show bounded close recovery.
@@ -61,6 +72,14 @@ function proposedContent(input: ClaudeHookInput): string | undefined {
 }
 
 function denyDoneTransition(reason: string): never {
+  const projectRoot = resolveProjectRoot();
+  if (
+    existsSync(nodePath.join(projectRoot, '.safeword')) ||
+    existsSync(nodePath.join(projectRoot, '.safeword-project')) ||
+    existsSync(nodePath.join(projectRoot, '.project'))
+  ) {
+    recordFailure(projectRoot, resolveQualityStateIdentity(input ?? {}), 'done-gate-tests-failed');
+  }
   const fullReason = `${reason}\n\n${CODEX_EXPLAIN_HINT}`;
   if (process.env.SAFEWORD_CODEX_DENY_MODE === EXIT_CODE_DENY_MODE) {
     console.error(fullReason);
@@ -92,6 +111,9 @@ function resolveProjectRoot(): string {
 
 const input = await readInput();
 if (!input) process.exit(0);
+crashCapture.setProject(
+  resolveProjectDirectory({ launchDirectory: resolveProjectRoot(), cwd: input.cwd }),
+);
 
 // Gate-proof bridge: Codex exposes session_id only to this hook, not to the
 // record-skill-invocation.ts command it precedes. Stash it in a short-lived,
@@ -121,8 +143,8 @@ for (const translated of translatedInputs) {
   const projectRoot = resolveProjectRoot();
   const ticketPath = nodePath.resolve(projectRoot, filePath);
   const relativeTicketPath = nodePath.relative(
-    nodePath.join(resolveNamespaceRoot(projectRoot), 'tickets'),
-    ticketPath,
+    canonicalPathForGate(nodePath.join(resolveNamespaceRoot(projectRoot), 'tickets')),
+    canonicalPathForGate(ticketPath),
   );
   if (nodePath.isAbsolute(relativeTicketPath) || relativeTicketPath.startsWith('..')) continue;
   const ticketDirectory = nodePath.dirname(ticketPath);
@@ -141,29 +163,36 @@ const claudeHookPath = nodePath.join(hookDirectory, '..', 'pre-tool-quality.ts')
 
 // Stop at the first refusal, which refuses the whole patch. Codex lets an edit through
 // when this hook runs past its time limit, so checking the rest could undo the refusal.
+if (crashCapture.ackToken !== undefined) {
+  process.env[CRASH_CAPTURE_ACK_ENV] = crashCapture.ackToken;
+}
 const results: ReturnType<typeof runClaudeHookAsCodex>[] = [];
 for (const translated of translatedInputs) {
   const result = runClaudeHookAsCodex(claudeHookPath, translated);
   results.push(result);
+  if (result.status !== 0) break;
   const reason = denialReasonFromHookOutput(result.stdout ?? '');
   if (reason === undefined) continue;
   const codexReason = formatCodexReason(reason);
 
   if (process.env.SAFEWORD_CODEX_DENY_MODE === EXIT_CODE_DENY_MODE) {
+    if (crashCapture.ackToken !== undefined) {
+      process.stderr.write(`${formatPolicyDenialAck(crashCapture.ackToken)}\n`);
+    }
     console.error(codexReason);
     process.exit(2);
   }
 
   process.stdout.write(formatCodexReason(result.stdout ?? ''));
   if (result.stderr !== '') process.stderr.write(formatCodexReason(result.stderr ?? ''));
-  process.exit(result.status ?? 0);
+  process.exit(result.status);
 }
 
 for (const result of results) {
   writeHookOutput(result);
 }
 
-const failedResult = results.find(result => (result.status ?? 0) !== 0);
+const failedResult = results.find(result => result.status !== 0);
 
 // Same one-step bridge for write-review-stamp.ts (#630): the stamp helper's
 // process env has no run identity on Codex, so stash the session id right

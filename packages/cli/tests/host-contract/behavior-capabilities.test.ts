@@ -46,12 +46,6 @@ it.each([
     4,
   ],
   [
-    'bounded_continuation',
-    'retrospective.filing',
-    '(capabilities as {continuationHooks:string[]}).continuationHooks = [];',
-    2,
-  ],
-  [
     'session_end observation',
     'session.quality-state-cleanup',
     "(capabilities.lifecycle as Record<string,string>).session_end = 'unavailable';",

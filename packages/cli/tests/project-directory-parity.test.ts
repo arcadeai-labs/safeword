@@ -122,11 +122,6 @@ const LEGITIMATE: Record<string, string> = {
 };
 
 const PENDING: Record<string, string> = {
-  // Retro spool (#5467 PR 3).
-  'templates/hooks/stop-retro.ts': 'PR 3',
-  'templates/hooks/prompt-retro-nudge.ts': 'PR 3',
-  'templates/hooks/stop-retro-filing.ts': 'PR 3',
-  'src/commands/retro.ts': 'PR 3',
   // CLI resolvers and the Codex/Cursor adapters (#5467 PR 4).
   'templates/hooks/run-review.ts': 'PR 4',
   'templates/hooks/codex/pre-tool-quality.ts': 'PR 4',
@@ -139,7 +134,6 @@ const PENDING: Record<string, string> = {
   'src/codex-plugin/project-directory.ts': 'PR 4',
   'src/commands/codex-hook.ts': 'PR 4',
   'src/commands/project-runtime.ts': 'PR 4',
-  'src/self-report-capture.ts': 'PR 4',
   'src/claude-plugin/runtime/dispatch.ts': 'PR 4',
   'src/codex-plugin/operations.ts': 'PR 4',
   // Skill helper scripts: an explicit project argument, else the process cwd.

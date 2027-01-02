@@ -6,11 +6,9 @@ import nodePath from 'node:path';
 
 import { expect, it } from 'vitest';
 
-import { spoolDrafts } from '../../templates/hooks/lib/retro-draft-spool.js';
-import { retroDraft } from '../helpers.js';
 import { codexAsset } from '../helpers/codex-candidate.js';
 
-it('preserves packaged Codex Stop filing/no-op, option and two-attempt cap responses', () => {
+it('preserves packaged Codex Stop no-op response on clean projects', () => {
   const root = mkdtempSync(nodePath.join(tmpdir(), 'codex-stop-relations-'));
   try {
     const project = nodePath.join(root, 'project'),
@@ -57,24 +55,7 @@ it('preserves packaged Codex Stop filing/no-op, option and two-attempt cap respo
       return JSON.parse(result.stdout);
     };
     expect(invoke()).toEqual({});
-    spoolDrafts(project, 'owned-stop', [retroDraft('retro:aaaaaaaaaaaa')]);
-    const config = nodePath.join(project, '.safeword/config.json');
-    const configure = (file: boolean) => {
-      writeFileSync(
-        config,
-        JSON.stringify({ selfReport: { capture: false, surface: false, file } }),
-      );
-    };
-    configure(false);
-    expect(invoke()).toEqual({});
-    configure(true);
     expect(invoke(true)).toEqual({});
-    for (let attempt = 0; attempt < 2; attempt++)
-      expect(invoke()).toMatchObject({
-        decision: 'block',
-        reason: expect.stringContaining('safeword:retro-filer'),
-      });
-    expect(invoke()).toEqual({});
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -239,7 +239,7 @@ jobs:
   test:
     if: github.event_name != 'merge_group'
     name: test (node ${{ matrix.node-version }})
-    needs: [host-contract-tests, relay-inputs]
+    needs: [host-contract-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -298,7 +298,6 @@ jobs:
         run: bun run test --exclude 'tests/host-contract/**'
         env:
           TEST_POETRY: '1'
-          QUALIFY_RELAY_IMAGE: ${{ needs.relay-inputs.outputs.qualify }}
 
       - name: Non-git physical install proof
         # Keeps the expensive install path out of the default suite while
@@ -440,9 +439,6 @@ jobs:
       - host-contract-tests
       - test
       - lint
-      - relay-inputs
-      - collector-inputs
-      - worker-inputs
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions: {}
@@ -454,7 +450,7 @@ jobs:
           node <<'JS'
           const jobs = JSON.parse(process.env.RESULTS);
           const queued = process.env.GITHUB_EVENT_NAME === 'merge_group';
-          const full = ['dependency-audit', 'go-lint-context', 'host-contract-tests', 'test', 'lint', 'relay-inputs', 'collector-inputs', 'worker-inputs'];
+          const full = ['dependency-audit', 'go-lint-context', 'host-contract-tests', 'test', 'lint'];
           const shared = ['dogfood-parity', 'cli-contract', 'opencode-conformance'];
           const required = new Set([...shared, ...(queued ? ['queue-tests'] : full)]);
           for (const name of new Set([...required, ...Object.keys(jobs)])) {
@@ -466,205 +462,3 @@ jobs:
             }
           }
           JS
-
-  relay-inputs:
-    if: github.event_name != 'merge_group'
-    name: Retro relay deployment inputs
-    runs-on: ubuntu-latest
-    outputs:
-      deploy: ${{ steps.changed.outputs.deploy }}
-      qualify: ${{ steps.changed.outputs.qualify }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 2
-
-      - id: changed
-        name: Detect relay deployment inputs
-        env:
-          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          SHA: ${{ github.sha }}
-        run: node scripts/retro-deploy-inputs.cjs relay "$BEFORE" "$SHA"
-
-  deploy-retro-relay:
-    name: Deploy Retro Relay
-    # High and critical advisories block automatic production delivery. The
-    # environment-protected deploy-retro-relay workflow stays the manual
-    # break-glass path for an urgent relay security fix.
-    needs: [dogfood-parity, dependency-audit, opencode-conformance, test, lint, relay-inputs]
-    if: github.ref == 'refs/heads/main' && needs.relay-inputs.outputs.deploy == 'true'
-    runs-on: ubuntu-latest
-    environment: retro-relay-production
-    concurrency:
-      group: retro-relay-production
-      cancel-in-progress: true
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: 24.18.1
-
-      - name: Install Railway CLI
-        run: npm install --global @railway/cli@5.30.3
-
-      - name: Validate deployment configuration
-        env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
-          RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_RETRO_RELAY_PROJECT_ID }}
-          RAILWAY_ENVIRONMENT: ${{ vars.RAILWAY_RETRO_RELAY_ENVIRONMENT }}
-          RAILWAY_SERVICE: ${{ vars.RAILWAY_RETRO_RELAY_SERVICE }}
-        run: |
-          if [ -z "$RAILWAY_TOKEN" ]; then
-            echo '::error::Missing RAILWAY_TOKEN environment secret. Add a project-scoped Railway token.'
-            exit 1
-          fi
-          if [ -z "$RAILWAY_PROJECT_ID" ] || [ -z "$RAILWAY_ENVIRONMENT" ] || [ -z "$RAILWAY_SERVICE" ]; then
-            echo '::error::Missing Railway production environment configuration.'
-            exit 1
-          fi
-
-      - name: Deploy through Railway
-        env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
-          RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_RETRO_RELAY_PROJECT_ID }}
-          RAILWAY_ENVIRONMENT: ${{ vars.RAILWAY_RETRO_RELAY_ENVIRONMENT }}
-          RAILWAY_SERVICE: ${{ vars.RAILWAY_RETRO_RELAY_SERVICE }}
-        run: >-
-          railway up --ci
-          --project "$RAILWAY_PROJECT_ID"
-          --environment "$RAILWAY_ENVIRONMENT"
-          --service "$RAILWAY_SERVICE"
-
-  collector-inputs:
-    if: github.event_name != 'merge_group'
-    name: Retro collector deployment inputs
-    runs-on: ubuntu-latest
-    outputs:
-      deploy: ${{ steps.changed.outputs.deploy }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 2
-
-      - id: changed
-        name: Detect collector deployment inputs
-        env:
-          BEFORE: ${{ github.event.before }}
-          SHA: ${{ github.sha }}
-        run: node scripts/retro-deploy-inputs.cjs collector "$BEFORE" "$SHA"
-
-  deploy-retro-collector:
-    name: Deploy Retro Collector
-    needs: [dogfood-parity, dependency-audit, opencode-conformance, test, lint, collector-inputs]
-    if: github.ref == 'refs/heads/main' && needs.collector-inputs.outputs.deploy == 'true'
-    runs-on: ubuntu-latest
-    environment: retro-relay-production
-    concurrency:
-      group: retro-collector-production
-      cancel-in-progress: true
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: 24.18.1
-
-      - name: Install Railway CLI
-        run: npm install --global @railway/cli@5.30.3
-
-      - name: Validate deployment configuration
-        env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
-          RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_RETRO_RELAY_PROJECT_ID }}
-          RAILWAY_ENVIRONMENT: ${{ vars.RAILWAY_RETRO_RELAY_ENVIRONMENT }}
-          RAILWAY_SERVICE: ${{ vars.RAILWAY_RETRO_COLLECTOR_SERVICE }}
-        run: |
-          if [ -z "$RAILWAY_TOKEN" ]; then
-            echo '::error::Missing RAILWAY_TOKEN environment secret. Add a project-scoped Railway token.'
-            exit 1
-          fi
-          if [ -z "$RAILWAY_PROJECT_ID" ] || [ -z "$RAILWAY_ENVIRONMENT" ] || [ -z "$RAILWAY_SERVICE" ]; then
-            echo '::error::Missing Railway collector production configuration.'
-            exit 1
-          fi
-
-      - name: Deploy through Railway
-        env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
-          RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_RETRO_RELAY_PROJECT_ID }}
-          RAILWAY_ENVIRONMENT: ${{ vars.RAILWAY_RETRO_RELAY_ENVIRONMENT }}
-          RAILWAY_SERVICE: ${{ vars.RAILWAY_RETRO_COLLECTOR_SERVICE }}
-        run: >-
-          railway up --ci
-          --project "$RAILWAY_PROJECT_ID"
-          --environment "$RAILWAY_ENVIRONMENT"
-          --service "$RAILWAY_SERVICE"
-
-      - name: Verify production collector
-        run: node packages/retro-collector/scripts/production-canary.mjs
-
-  worker-inputs:
-    if: github.event_name != 'merge_group'
-    name: Retro worker deployment inputs
-    runs-on: ubuntu-latest
-    outputs:
-      deploy: ${{ steps.changed.outputs.deploy }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 2
-
-      - id: changed
-        name: Detect worker deployment inputs
-        env:
-          BEFORE: ${{ github.event.before }}
-          SHA: ${{ github.sha }}
-        run: node scripts/retro-deploy-inputs.cjs worker "$BEFORE" "$SHA"
-
-  deploy-retro-worker:
-    name: Deploy Retro Worker
-    needs: [dogfood-parity, dependency-audit, opencode-conformance, test, lint, worker-inputs]
-    if: github.ref == 'refs/heads/main' && needs.worker-inputs.outputs.deploy == 'true'
-    runs-on: ubuntu-latest
-    environment: retro-relay-production
-    concurrency:
-      group: retro-worker-production
-      cancel-in-progress: true
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: 24.18.1
-
-      - name: Install Railway CLI
-        run: npm install --global @railway/cli@5.30.3
-
-      - name: Validate deployment configuration
-        env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
-          RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_RETRO_RELAY_PROJECT_ID }}
-          RAILWAY_ENVIRONMENT: ${{ vars.RAILWAY_RETRO_RELAY_ENVIRONMENT }}
-          RAILWAY_SERVICE: ${{ vars.RAILWAY_RETRO_WORKER_SERVICE }}
-        run: |
-          if [ -z "$RAILWAY_TOKEN" ]; then
-            echo '::error::Missing RAILWAY_TOKEN environment secret. Add a project-scoped Railway token.'
-            exit 1
-          fi
-          if [ -z "$RAILWAY_PROJECT_ID" ] || [ -z "$RAILWAY_ENVIRONMENT" ] || [ -z "$RAILWAY_SERVICE" ]; then
-            echo '::error::Missing Railway worker production configuration.'
-            exit 1
-          fi
-
-      - name: Deploy through Railway
-        env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
-          RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_RETRO_RELAY_PROJECT_ID }}
-          RAILWAY_ENVIRONMENT: ${{ vars.RAILWAY_RETRO_RELAY_ENVIRONMENT }}
-          RAILWAY_SERVICE: ${{ vars.RAILWAY_RETRO_WORKER_SERVICE }}
-        run: >-
-          railway up --ci
-          --project "$RAILWAY_PROJECT_ID"
-          --environment "$RAILWAY_ENVIRONMENT"
-          --service "$RAILWAY_SERVICE"

@@ -186,13 +186,13 @@ class AuthorCommandTest(unittest.TestCase):
                 planning_agent = self.agent(IntakeAgent, host)
                 build_agent = self.agent(DeliveryAgent, host)
                 if host == "antigravity":
-                    self.assertEqual(planning_agent.reviewer, "claude")
+                    self.assertEqual(planning_agent.reviewer, "codex")
                     build_agent.agy_conversation = "conv-123"
                     resumed = build_agent.author_command("Continue", "out", 2)
                     self.assertIn("--conversation conv-123", resumed)
                     self.assertIn("supervise-antigravity.mjs", resumed)
                 if host == "grok":
-                    self.assertEqual(planning_agent.reviewer, "claude")
+                    self.assertEqual(planning_agent.reviewer, "codex")
                     build_agent.grok_session = "sess-123"
                     resumed = build_agent.author_command("Continue", "out", 2)
                     self.assertIn("--resume sess-123", resumed)
