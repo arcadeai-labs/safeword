@@ -5,7 +5,13 @@ import path from 'node:path';
 
 import { afterEach, expect, it } from 'vitest';
 
-import { readSessionState } from '../../templates/hooks/lib/quality-state.js';
+import { observeOpenCodeTicket } from '../../src/opencode/observe-ticket.js';
+import {
+  pausedFeatures,
+  readSessionState,
+  resolveActiveStateFilePath,
+  withSessionStateLock,
+} from '../../templates/hooks/lib/quality-state.js';
 import { resolveRunIdentity } from '../../templates/hooks/lib/run-identity.js';
 
 const roots: string[] = [];
@@ -381,7 +387,7 @@ function conversation() {
     });
   const prompt = () => hook('prompt-questions.ts', { prompt: 'continue' });
   save('FTR123', 'in_progress', 'feature');
-  return { gate, prompt, save, ticket };
+  return { gate, prompt, root, save, ticket };
 }
 
 const detours: [string, Detour[]][] = [
@@ -454,4 +460,69 @@ it('reminds the agent about a paused feature until it is resumed', () => {
 
   expect(ticket('resume', 'FTR123')).toBe(0);
   expect(prompt()).not.toContain(reminder);
+});
+
+it('resumes after a detour when Claude state and its pause note use different keys', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'feature-session-scoped-'));
+  roots.push(root);
+  const project = path.join(root, '.project');
+  mkdirSync(path.join(project, 'tickets/FTR123-delivery'), { recursive: true });
+  mkdirSync(path.join(root, '.safeword'));
+  writeFileSync(path.join(root, '.safeword/enrolled'), '');
+  writeFileSync(
+    path.join(project, 'tickets/FTR123-delivery/ticket.md'),
+    '---\nid: FTR123\nstatus: in_progress\ntype: feature\nphase: intake\n---\n',
+  );
+  const scopedState = path.join(project, 'quality-state-claude-author.json');
+  writeFileSync(scopedState, '{"activeTicket":"TSK456","locSinceCommit":7}');
+  const rawNote = path.join(project, 'quality-state.pause-author.json');
+  writeFileSync(rawNote, '["FTR123","FTR789"]');
+
+  const result = spawnSync(
+    'bun',
+    [
+      path.resolve(import.meta.dirname, '../../dist/cli.js'),
+      'ticket',
+      'resume',
+      'FTR123',
+      'author',
+      '--cwd',
+      root,
+      '--json',
+    ],
+    { cwd: root, encoding: 'utf8' },
+  );
+
+  expect(result.status, result.stderr || result.stdout).toBe(0);
+  expect(JSON.parse(readFileSync(scopedState, 'utf8'))).toEqual({
+    activeTicket: 'FTR123',
+    locSinceCommit: 7,
+  });
+  expect(JSON.parse(readFileSync(rawNote, 'utf8'))).toEqual(['FTR789']);
+  expect(existsSync(path.join(project, 'quality-state-author.json'))).toBe(false);
+});
+
+it('leaves pause notes alone while another command holds the session lock', () => {
+  const { root, save, ticket } = conversation();
+  expect(ticket('pause', 'FTR123')).toBe(0);
+  const stateFile = resolveActiveStateFilePath(root, 'author');
+  const closeFromOpenCode = () =>
+    observeOpenCodeTicket(
+      {
+        cwd: root,
+        session_id: 'author',
+        tool_name: 'Write',
+        tool_input: { file_path: '.project/tickets/FTR123-work/ticket.md', content: '' },
+      },
+      root,
+    );
+
+  withSessionStateLock(stateFile, () => {
+    save('FTR123', 'done', 'feature');
+    closeFromOpenCode();
+  });
+  expect(pausedFeatures([stateFile])).toEqual(['FTR123']);
+
+  closeFromOpenCode();
+  expect(pausedFeatures([stateFile])).toEqual([]);
 });

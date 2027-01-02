@@ -3,8 +3,20 @@
  * Used by both post-tool-quality.ts (observer) and pre-tool-quality.ts (enforcer).
  */
 
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import nodePath from 'node:path';
+import process from 'node:process';
 import {
   DONE_GATED_TICKET_TYPES,
   getTicketInfo,
@@ -18,6 +30,7 @@ import {
 } from './namespace-root.js';
 import { reviewGateAppliesToPhase } from './review-ledger.js';
 import { getRunStorageKey, resolveRunIdentity, type RunIdentity } from './run-identity.js';
+import { withExclusivePathLock } from './path-lock.js';
 import { captureGateEscalation } from './self-report.js';
 
 // The OpenCode profile maps this status to a bounded, actionable message.
@@ -170,6 +183,8 @@ export interface QualityState {
   locAtLastReminder?: number;
   recentFailures: FailureEntry[];
   incrementedPatterns: string[];
+  /** Patterns that already bounced 2x+ in this session and recorded a local retro rough-edge. */
+  escalatedPatterns?: string[];
   /**
    * The BDD phase last surfaced for review. Dedups the per-phase review across
    * the PostToolUse trigger (autonomous-safe) and the Stop backstop, so each
@@ -256,7 +271,10 @@ export function pausedFeatures(stateFiles: readonly string[]): string[] {
   return [...new Set(pauseNotes(stateFiles).flatMap(note => note.paused))];
 }
 
-/** Remove a feature from the pause notes that name it, returning the notes that changed. */
+/**
+ * Remove a feature from the pause notes that name it, returning the notes that changed.
+ * Call it under the session state lock: it rewrites notes another command may be editing.
+ */
 export function forgetPausedFeature(stateFiles: readonly string[], ticket: string): string[] {
   const notes: string[] = [];
   for (const { stateFile, paused } of pauseNotes(stateFiles)) {
@@ -307,6 +325,124 @@ function legacyStateFilePath(projectDirectory: string, sessionId: string): strin
   return nodePath.join(resolveNamespaceRoot(projectDirectory), `quality-state-${sessionId}.json`);
 }
 
+interface SessionStateTargets {
+  readonly candidates: readonly string[];
+  readonly defaultTarget: string;
+  /** Set when every write must land here, whichever candidate was read. */
+  readonly writeTarget?: string;
+}
+
+function claudeCompatibleSessionKey(
+  sessionId: string | RunIdentity | undefined,
+): string | undefined {
+  if (isRunIdentity(sessionId)) {
+    return sessionId.runtime === 'claude' && sessionId.sessionKey
+      ? sessionId.sessionKey
+      : undefined;
+  }
+  if (sessionId === undefined || sessionId.trim().length === 0) return undefined;
+  const runtime = process.env.SAFEWORD_AGENT_RUNTIME;
+  if (runtime === undefined || runtime === '' || runtime === 'claude') {
+    return sessionId;
+  }
+  return undefined;
+}
+
+function grokConversationKey(sessionId: string | RunIdentity | undefined): string | undefined {
+  if (isRunIdentity(sessionId)) {
+    return sessionId.runtime === 'grok' && sessionId.sessionKey ? sessionId.sessionKey : undefined;
+  }
+  return process.env.SAFEWORD_AGENT_RUNTIME === 'grok' && sessionId?.trim() ? sessionId : undefined;
+}
+
+interface StateCandidateSnapshot {
+  readonly filePath: string;
+  readonly index: number;
+  readonly exists: boolean;
+  readonly valid: boolean;
+  readonly mtimeNs: bigint;
+  readonly ctimeNs: bigint;
+}
+
+function readParsedPlainState(filePath: string): Partial<QualityState> | undefined {
+  if (!existsSync(filePath)) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(filePath, 'utf8'));
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+      ? (parsed as Partial<QualityState>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function snapshotStateCandidate(filePath: string, index: number): StateCandidateSnapshot {
+  try {
+    const stats = statSync(filePath, { bigint: true });
+    return {
+      filePath,
+      index,
+      exists: true,
+      valid: readParsedPlainState(filePath) !== undefined,
+      mtimeNs: stats.mtimeNs,
+      ctimeNs: stats.ctimeNs,
+    };
+  } catch {
+    return {
+      filePath,
+      index,
+      exists: false,
+      valid: false,
+      mtimeNs: 0n,
+      ctimeNs: 0n,
+    };
+  }
+}
+
+function orderStateCandidates(candidates: readonly string[]): string[] {
+  if (candidates.length <= 1) return [...candidates];
+  const decorated = candidates.map((filePath, index) => snapshotStateCandidate(filePath, index));
+  decorated.sort((left, right) => {
+    if (left.valid !== right.valid) return left.valid ? -1 : 1;
+    if (left.exists !== right.exists) return left.exists ? -1 : 1;
+    if (left.exists && right.exists) {
+      if (left.mtimeNs !== right.mtimeNs) return right.mtimeNs > left.mtimeNs ? 1 : -1;
+      if (left.ctimeNs !== right.ctimeNs) return right.ctimeNs > left.ctimeNs ? 1 : -1;
+    }
+    return left.index - right.index;
+  });
+  return decorated.map(entry => entry.filePath);
+}
+
+function resolveSessionStateTargets(
+  projectDirectory: string,
+  sessionId: string | RunIdentity | undefined,
+): SessionStateTargets {
+  const claudeKey = claudeCompatibleSessionKey(sessionId);
+  if (claudeKey !== undefined) {
+    const legacy = legacyStateFilePath(projectDirectory, claudeKey);
+    const scoped = sessionStatePathForKey(projectDirectory, `claude-${claudeKey}`);
+    const naturalOrder = isRunIdentity(sessionId) ? [scoped, legacy] : [legacy, scoped];
+    return {
+      candidates: scoped === legacy ? [legacy] : orderStateCandidates(naturalOrder),
+      defaultTarget: legacy,
+    };
+  }
+  const primary = getStateFilePath(projectDirectory, sessionId);
+  const grokKey = grokConversationKey(sessionId);
+  if (grokKey !== undefined) {
+    return {
+      candidates: [primary, formerCursorStateFilePath(projectDirectory, grokKey)],
+      defaultTarget: primary,
+      writeTarget: primary,
+    };
+  }
+  return {
+    candidates: [primary],
+    defaultTarget: primary,
+  };
+}
+
 /** Where releases before the Grok rename kept this conversation's state. */
 function formerCursorStateFilePath(projectDirectory: string, conversationId: string): string {
   return getStateFilePath(
@@ -319,20 +455,15 @@ export function readableStateFilePaths(
   projectDirectory: string,
   sessionId: string | RunIdentity,
 ): string[] {
-  const primary = getStateFilePath(projectDirectory, sessionId);
-  if (isRunIdentity(sessionId)) {
-    if (sessionId.runtime === 'claude' && sessionId.sessionKey) {
-      return [primary, legacyStateFilePath(projectDirectory, sessionId.sessionKey)];
-    }
-    if (sessionId.runtime === 'grok' && sessionId.sessionKey) {
-      return [primary, formerCursorStateFilePath(projectDirectory, sessionId.sessionKey)];
-    }
-    return [primary];
-  }
-  if (process.env.SAFEWORD_AGENT_RUNTIME === 'grok' && sessionId.trim().length > 0) {
-    return [primary, formerCursorStateFilePath(projectDirectory, sessionId)];
-  }
-  return [primary];
+  return [...resolveSessionStateTargets(projectDirectory, sessionId).candidates];
+}
+
+export function resolveActiveStateFilePath(
+  projectDirectory: string,
+  sessionId: string | RunIdentity | undefined,
+): string {
+  const { candidates, defaultTarget } = resolveSessionStateTargets(projectDirectory, sessionId);
+  return candidates.find(candidate => existsSync(candidate)) ?? defaultTarget;
 }
 
 /**
@@ -345,13 +476,131 @@ export function readStoredSessionState(
 ): QualityState | null {
   if (!sessionId || (typeof sessionId === 'string' && sessionId.trim().length === 0)) return null;
   for (const filePath of readableStateFilePaths(projectDirectory, sessionId)) {
-    try {
-      return JSON.parse(readFileSync(filePath, 'utf8')) as QualityState;
-    } catch {
-      // Try the next compatible path.
-    }
+    const state = readParsedPlainState(filePath);
+    if (state) return state as QualityState;
   }
   return null;
+}
+
+function lockableCanonicalTarget(filePath: string): string {
+  const directory = nodePath.dirname(filePath);
+  mkdirSync(directory, { recursive: true });
+  try {
+    return nodePath.join(realpathSync(directory), nodePath.basename(filePath));
+  } catch {
+    return filePath;
+  }
+}
+
+function writeJsonAtomically(filePath: string, value: unknown): void {
+  const directory = nodePath.dirname(filePath);
+  mkdirSync(directory, { recursive: true });
+  const temporaryPath = nodePath.join(
+    directory,
+    `.${nodePath.basename(filePath)}.tmp-${String(process.pid)}-${randomUUID()}`,
+  );
+  try {
+    writeFileSync(temporaryPath, JSON.stringify(value, null, 2));
+    renameSync(temporaryPath, filePath);
+  } finally {
+    try {
+      unlinkSync(temporaryPath);
+    } catch {
+      // Temporary file was already renamed into place or never created.
+    }
+  }
+}
+
+/** Combine pause notes before a duplicate state file goes, so no paused feature is lost. */
+function mergePauseNotes(candidates: readonly string[], activeTarget: string): void {
+  const duplicates = candidates
+    .filter(candidate => candidate !== activeTarget)
+    .map(candidate => featurePausePath(candidate))
+    .filter(note => existsSync(note));
+  if (duplicates.length === 0) return;
+  const paused = pausedFeatures([activeTarget, ...candidates]);
+  if (paused.length > 0) writeJsonAtomically(featurePausePath(activeTarget), paused);
+  for (const note of duplicates) rmSync(note, { force: true });
+}
+
+function consolidateClaudeSessionSiblings(
+  candidates: readonly string[],
+  activeTarget: string,
+): void {
+  try {
+    mergePauseNotes(candidates, activeTarget);
+  } catch {
+    // Keep the duplicates: readers still check every candidate's pause note.
+    return;
+  }
+  for (const candidate of candidates) {
+    if (candidate !== activeTarget) rmSync(candidate, { force: true });
+  }
+}
+
+/**
+ * Run `action` under the lock every writer of this state file takes. Throws when the lock
+ * stays busy, so an explicit command never reports a switch that did not happen.
+ */
+export function withSessionStateLock<T>(stateFile: string, action: () => T): T {
+  const outcome = withExclusivePathLock(lockableCanonicalTarget(stateFile), true, () => ({
+    value: action(),
+  }));
+  if (!outcome) throw new Error(`Session state is busy: ${stateFile}. Run the command again.`);
+  return outcome.value;
+}
+
+function commitSessionState(
+  projectDirectory: string,
+  sessionId: string | RunIdentity | undefined,
+  mutate: (state: Partial<QualityState>) => void,
+  allowUndefinedSession = false,
+): boolean {
+  const hasSession = Boolean(
+    sessionId && !(typeof sessionId === 'string' && sessionId.trim().length === 0),
+  );
+  if (!hasSession && !allowUndefinedSession) {
+    return false;
+  }
+  try {
+    const initialTargets: SessionStateTargets = hasSession
+      ? resolveSessionStateTargets(projectDirectory, sessionId)
+      : {
+          candidates: [getStateFilePath(projectDirectory, undefined)],
+          defaultTarget: getStateFilePath(projectDirectory, undefined),
+        };
+    const lockTarget = lockableCanonicalTarget(initialTargets.defaultTarget);
+    return (
+      withExclusivePathLock(lockTarget, true, () => {
+        const { candidates, defaultTarget, writeTarget } = hasSession
+          ? resolveSessionStateTargets(projectDirectory, sessionId)
+          : initialTargets;
+        const source =
+          candidates.find(candidate => readParsedPlainState(candidate) !== undefined) ??
+          candidates.find(candidate => existsSync(candidate)) ??
+          defaultTarget;
+        const activeTarget = writeTarget ?? source;
+        const state = readParsedPlainState(source) ?? {};
+        mutate(state);
+        writeJsonAtomically(activeTarget, state);
+        // A former Cursor-keyed file stays readable; only Claude duplicates merge.
+        if (writeTarget === undefined) {
+          consolidateClaudeSessionSiblings(candidates, activeTarget);
+        }
+        return true;
+      }) === true
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function saveLockedSessionState(
+  projectDirectory: string,
+  sessionId: string | RunIdentity | undefined,
+  mutate: (state: Partial<QualityState>) => void,
+): boolean {
+  return commitSessionState(projectDirectory, sessionId, mutate, true);
 }
 
 /**
@@ -379,28 +628,7 @@ export function updateSessionState(
   sessionId: string | RunIdentity | undefined,
   mutate: (state: Partial<QualityState>) => void,
 ): void {
-  if (!sessionId) return;
-  const stateFile = getStateFilePath(projectDirectory, sessionId);
-  try {
-    mkdirSync(nodePath.dirname(stateFile), { recursive: true });
-    let parsed: unknown = {};
-    const sourceFile = readableStateFilePaths(projectDirectory, sessionId).find(path =>
-      existsSync(path),
-    );
-    if (sourceFile) {
-      try {
-        parsed = JSON.parse(readFileSync(sourceFile, 'utf8'));
-      } catch {
-        // Recover to an empty root and replace it below.
-      }
-    }
-    const state: Partial<QualityState> =
-      typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? parsed : {};
-    mutate(state);
-    writeFileSync(stateFile, JSON.stringify(state, null, 2));
-  } catch {
-    // Best effort — a state write failure must not crash the hook.
-  }
+  commitSessionState(projectDirectory, sessionId, mutate);
 }
 
 /** A done gate this run owes for a ticket it closed by an edit (#5546). */
@@ -493,7 +721,29 @@ export function writeCounters(
   projectDirectory: string,
   counters: Record<string, CounterEntry>,
 ): void {
-  writeFileSync(getCounterFilePath(projectDirectory), JSON.stringify(counters, null, 2));
+  const counterTarget = lockableCanonicalTarget(getCounterFilePath(projectDirectory));
+  withExclusivePathLock(counterTarget, true, () => {
+    writeJsonAtomically(counterTarget, counters);
+  });
+}
+
+function incrementPersistentCounter(projectDirectory: string, pattern: string): void {
+  try {
+    const counterTarget = lockableCanonicalTarget(getCounterFilePath(projectDirectory));
+    withExclusivePathLock(counterTarget, true, () => {
+      const counters = readCounters(projectDirectory);
+      const existing = counters[pattern];
+      const count =
+        typeof existing?.count === 'number' && Number.isFinite(existing.count) ? existing.count : 0;
+      counters[pattern] = {
+        count: count + 1,
+        lastSeen: new Date().toISOString().slice(0, 10),
+      };
+      writeJsonAtomically(counterTarget, counters);
+    });
+  } catch {
+    // Best effort — counter persistence must not crash hooks.
+  }
 }
 
 /**
@@ -505,55 +755,49 @@ export function recordFailure(
   sessionId: string | RunIdentity | undefined,
   pattern: string,
 ): void {
-  // Write to session state (recentFailures)
-  if (sessionId && (typeof sessionId !== 'string' || sessionId.trim().length > 0)) {
-    const stateFile = getStateFilePath(projectDirectory, sessionId);
-    try {
-      const sourceFile =
-        readableStateFilePaths(projectDirectory, sessionId).find(path => existsSync(path)) ??
-        stateFile;
-      const state = JSON.parse(readFileSync(sourceFile, 'utf8'));
-      const failures: FailureEntry[] = state.recentFailures ?? [];
-      // Per-pattern dedup: keep entries for other patterns, then append this
-      // one with a fresh timestamp. Bounds the array by distinct pattern
-      // count instead of letting it grow with repeats, and keeps the array
-      // ordered by last-occurrence so `failures[last]` is the most-recent
-      // pattern (prompt-questions relies on this). Ticket 8CMXNG.
-      const updated = failures.filter(f => f.pattern !== pattern);
-      updated.push({ pattern, timestamp: new Date().toISOString() });
-      state.recentFailures = updated;
+  let shouldIncrementCounter = false;
+  let shouldCaptureEscalation = false;
 
-      // Per-session dedup for counter increment
-      const incremented: string[] = state.incrementedPatterns ?? [];
-      if (!incremented.includes(pattern)) {
-        incremented.push(pattern);
+  const committed = commitSessionState(projectDirectory, sessionId, state => {
+    const failures = Array.isArray(state.recentFailures) ? state.recentFailures : [];
+    // Per-pattern dedup: keep entries for other patterns, then append this
+    // one with a fresh timestamp. Bounds the array by distinct pattern
+    // count instead of letting it grow with repeats, and keeps the array
+    // ordered by last-occurrence so `failures[last]` is the most-recent
+    // pattern (prompt-questions relies on this). Ticket 8CMXNG.
+    const updated = failures.filter(f => f?.pattern !== pattern);
+    updated.push({ pattern, timestamp: new Date().toISOString() });
+    state.recentFailures = updated;
 
-        // Increment persistent counter
-        const counters = readCounters(projectDirectory);
-        const entry = counters[pattern] ?? { count: 0, lastSeen: '' };
-        entry.count += 1;
-        entry.lastSeen = new Date().toISOString().slice(0, 10);
-        counters[pattern] = entry;
-        writeCounters(projectDirectory, counters);
-
-        // Self-observation (#344): a gate that escalates is worth a maintainer's
-        // look — it may be a too-aggressive gate OR a correct gate firing on a
-        // recurring problem (e.g. tests-failed). The record is a candidate for
-        // review, not an asserted false-positive. Emit once at the crossing; the
-        // bound is one signal per counter-file lifetime (a counter reset re-arms
-        // it). Best-effort — never affects this function's callers.
-        if (entry.count === ESCALATION_THRESHOLD) {
-          const escalationKey = isRunIdentity(sessionId)
-            ? (getRunStorageKey(sessionId) ?? undefined)
-            : sessionId;
-          captureGateEscalation(projectDirectory, escalationKey, pattern);
-        }
+    // Per-session dedup for persistent cross-session counter (prompt-questions CLAUDE.md hint).
+    // Local retro rough-edge capture fires on 2x+ bounces within the same session (once per
+    // session/pattern episode) so single blocks across separate sessions are never misreported
+    // as a repeated in-session bounce.
+    const incremented = Array.isArray(state.incrementedPatterns)
+      ? [...state.incrementedPatterns]
+      : [];
+    if (!incremented.includes(pattern)) {
+      incremented.push(pattern);
+      shouldIncrementCounter = true;
+    } else {
+      const escalated = Array.isArray(state.escalatedPatterns) ? [...state.escalatedPatterns] : [];
+      if (!escalated.includes(pattern)) {
+        escalated.push(pattern);
+        state.escalatedPatterns = escalated;
+        shouldCaptureEscalation = true;
       }
-      state.incrementedPatterns = incremented;
-
-      writeFileSync(stateFile, JSON.stringify(state, null, 2));
-    } catch {
-      // Best effort — don't crash hooks on state write failure
     }
+    state.incrementedPatterns = incremented;
+  });
+
+  if (!committed) return;
+  if (shouldIncrementCounter) {
+    incrementPersistentCounter(projectDirectory, pattern);
+  }
+  if (shouldCaptureEscalation) {
+    const escalationKey = isRunIdentity(sessionId)
+      ? (getRunStorageKey(sessionId) ?? undefined)
+      : sessionId;
+    captureGateEscalation(projectDirectory, escalationKey, pattern);
   }
 }

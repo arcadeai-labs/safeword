@@ -6,8 +6,7 @@ import nodePath from 'node:path';
 
 import { afterEach, expect, it } from 'vitest';
 
-import { spoolDrafts } from '../../templates/hooks/lib/retro-draft-spool.js';
-import { retroDraft, setupReconcileTest, writeGateConfig } from '../helpers.js';
+import { setupReconcileTest, writeGateConfig } from '../helpers.js';
 import { prepareClaudeCandidate } from '../helpers/claude-candidate.js';
 
 const roots: string[] = [];
@@ -96,16 +95,6 @@ it.each(['legacy', 'native'] as const)(
     expect(blocked.reason).toContain('plan-implementation phase');
     writePhase('clarify');
     expect(invoke('Stop', 'stop-quality.ts')).toBe('');
-    // The existing filing owner requests continuation, never performs the external filing here.
-    writeGateConfig(project, { selfReport: { file: true } });
-    spoolDrafts(project, 'synthetic-stop', [retroDraft('retro:aaaaaaaaaaaa')]);
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const filing = JSON.parse(invoke('Stop', 'stop-retro-filing.ts'));
-      expect(filing.decision).toBe('block');
-      expect(filing.reason).toContain('safeword-retro-filer');
-      expect(filing.reason).toContain('synthetic-stop.jsonl');
-      expect(filing.reason).toContain('then end the turn');
-    }
-    expect(invoke('Stop', 'stop-retro-filing.ts')).toBe('');
+    writeGateConfig(project, { retro: true });
   },
 );

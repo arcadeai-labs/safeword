@@ -1606,13 +1606,10 @@ Given(
   },
 );
 
-Given(
-  'the public relay recovery command {string}',
-  function (this: UnifiedInstallWorld, command: string) {
-    initializeHosts(this);
-    this.relayRecoveryCommand = command;
-  },
-);
+Given('the local retro command {string}', function (this: UnifiedInstallWorld, command: string) {
+  initializeHosts(this);
+  this.relayRecoveryCommand = command;
+});
 
 When('the user requests global JSON output', function (this: UnifiedInstallWorld) {
   if (this.relayRecoveryCommand !== undefined) {
@@ -1632,12 +1629,12 @@ When('the user requests global JSON output', function (this: UnifiedInstallWorld
   runRawCommand(this, arguments_);
 });
 
-Then('capabilities lists the relay recovery command', function (this: UnifiedInstallWorld) {
-  const invocation = requiredValue(this.relayRecoveryCommand, 'relay recovery command');
+Then('capabilities lists the local retro command', function (this: UnifiedInstallWorld) {
+  const invocation = requiredValue(this.relayRecoveryCommand, 'local retro command');
   const command = commandCatalog.find(
     candidate => invocation === candidate.name || invocation.startsWith(`${candidate.name} `),
   )?.name;
-  assert.ok(command, `No catalogue command matches relay recovery invocation: ${invocation}`);
+  assert.ok(command, `No catalogue command matches local retro invocation: ${invocation}`);
   const project = requiredValue(this.projectRoot, 'project root');
   const result = spawnSync(
     process.execPath,

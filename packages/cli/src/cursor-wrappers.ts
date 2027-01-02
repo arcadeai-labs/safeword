@@ -37,6 +37,8 @@ const CURSOR_ACTION_SKILLS = [
   'review-spec',
   'retro',
   'spike',
+  'formal-methods',
+  'scope-discovery',
 ] as const;
 
 export const CURSOR_RULE_WRAPPERS: readonly CursorRuleWrapper[] = [
@@ -104,12 +106,6 @@ export const CURSOR_RULE_WRAPPERS: readonly CursorRuleWrapper[] = [
     alwaysApply: false,
     referencePath: '.safeword/skills/testing/SKILL.md',
     skill: 'testing',
-  },
-  {
-    name: 'safeword-retro-filer',
-    alwaysApply: false,
-    referencePath: '.safeword/skills/retro-filer/SKILL.md',
-    skill: 'retro-filer',
   },
   {
     name: 'bdd-core',

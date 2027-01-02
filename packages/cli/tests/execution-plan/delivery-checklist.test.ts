@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import nodePath from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -401,5 +404,62 @@ describe('Delivery Plan contract', () => {
     expect(
       normalizedExecutionPlanDigest(reviewed.replace('no runtime boundary', 'different reason')),
     ).not.toBe(normalizedExecutionPlanDigest(reviewed));
+  });
+
+  it('ignores a commented-out example checklist when parsing and hashing the live one', () => {
+    const marker = '<!-- safeword:delivery-checklist:v1 -->';
+    const plan = completeDeliveryPlan();
+    const table = plan.slice(plan.indexOf('| ID |', plan.indexOf(marker)));
+    const example = table.split('\n').slice(0, 3).join('\n');
+    const reviewed = plan.replace(marker, () => `${marker}\n\n<!-- Example:\n${example}\n-->`);
+    const progressed = reviewed.replace(
+      '| item-5 | data and compatibility | Complete data and compatibility | contributor | proof-5 | open | missing | | |',
+      '| item-5 | data and compatibility | Complete data and compatibility | contributor | proof-5 | complete | current_revision_real_boundary | abc123 | receipt:r1 |',
+    );
+
+    expect(progressed).not.toBe(reviewed);
+    expect(parseDeliveryPlanContract(reviewed)).toMatchObject({ ok: true });
+    expect(normalizedExecutionPlanDigest(progressed)).toBe(normalizedExecutionPlanDigest(reviewed));
+  });
+
+  it.each([
+    ['an unclosed comment', '<!-- never closed'],
+    ['prose', 'Use one row per obligation.'],
+    ['prose after a comment', '<!-- note --> Use one row per obligation.'],
+  ])('rejects %s between the checklist marker and its table', (_name, text) => {
+    const marker = '<!-- safeword:delivery-checklist:v1 -->';
+    const plan = completeDeliveryPlan().replace(marker, () => `${marker}\n\n${text}\n`);
+
+    expect(parseDeliveryPlanContract(plan)).toMatchObject({
+      ok: false,
+      code: 'invalid_delivery_checklist',
+    });
+  });
+
+  it('parses a filled scaffold built directly from execution-plan-template.md', () => {
+    const templatePath = nodePath.resolve(
+      import.meta.dirname,
+      '../../templates/doc-templates/execution-plan-template.md',
+    );
+    const template = readFileSync(templatePath, 'utf8');
+    const filled = template
+      .replaceAll('[proof-id]', 'suite-proof')
+      .replace('[Real system boundary exercised]', 'CLI test runner')
+      .replace(String.raw`[real_boundary \| partial_or_structural]`, 'real_boundary')
+      .replace(String.raw`[current_required \| compatible_earlier_allowed]`, 'current_required')
+      .replace('"replace-me"', '"bun","run","test"')
+      .replaceAll(/\[[^[\]]+obligation\]/giu, 'Deliver accepted obligation');
+
+    const parsed = parseDeliveryPlanContract(filled);
+    expect(parsed).toMatchObject({
+      ok: true,
+      specifications: [
+        {
+          id: 'suite-proof',
+          qualifiesAs: 'real_boundary',
+          currency: 'current_required',
+        },
+      ],
+    });
   });
 });

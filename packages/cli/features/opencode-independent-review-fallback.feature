@@ -79,16 +79,16 @@ Feature: OpenCode independent review fallback
   Rule: opencode-independent-review-fallback.TBU1.R3 — OpenCode-authored work is reviewed by another runtime and never treats OpenCode self-review as independent
 
     @surface.opencode @surface.claude-code @surface.openai-codex @surface.safeword-cli
-    Scenario: Claude is the preferred reviewer for OpenCode-authored work
-      Given the real review command has OpenCode-authored work and usable Claude and Codex reviewers
+    Scenario: Codex is the preferred reviewer for OpenCode-authored work
+      Given the real review command has OpenCode-authored work and usable Codex and Claude reviewers
       When the builder requests an independent review through that command
-      Then Claude completes the review and neither Codex nor OpenCode is invoked
+      Then Codex completes the review and neither Claude nor OpenCode is invoked
 
     @surface.opencode @surface.claude-code @surface.openai-codex @surface.safeword-cli
-    Scenario: Codex reviews OpenCode-authored work when Claude cannot complete
-      Given OpenCode-authored work, exhausted Claude routes, and a usable Codex reviewer
+    Scenario: Claude reviews OpenCode-authored work when Codex cannot complete
+      Given OpenCode-authored work, exhausted Codex routes, and a usable Claude reviewer
       When the builder requests an independent review
-      Then Codex completes a cross-agent review and no OpenCode self-review is recorded
+      Then Claude completes a cross-agent review and no OpenCode self-review is recorded
 
     @rejection @surface.opencode @surface.safeword-cli
     Scenario Outline: OpenCode self-review cannot satisfy independence

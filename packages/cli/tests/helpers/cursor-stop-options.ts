@@ -5,10 +5,9 @@ import nodePath from 'node:path';
 import { expect } from 'vitest';
 
 import { cursorEditedMarkerPath } from '../../templates/hooks/lib/cursor-state.js';
-import { spoolDrafts } from '../../templates/hooks/lib/retro-draft-spool.js';
-import { FILER_AGENT_NAME } from '../../templates/hooks/lib/retro-filing-gate.js';
-import { hasNudged, sentinelPath } from '../../templates/hooks/lib/retro-trigger.js';
-import { retroDraft } from '../helpers.js';
+
+/** Hooks key shared /tmp files by conversation, so keep the ID per process. */
+export const CURSOR_FEEDBACK_ID = `cursor-feedback-${process.pid}`;
 
 /** Actual installed commands; fixtures are ordinary domain state, never admitted proof. */
 export function characterizeCursorStopOptions(
@@ -39,7 +38,7 @@ export function characterizeCursorStopOptions(
       }),
     ).join('\n'),
   );
-  const invoke = (id = 'cursor-feedback', extra: Record<string, unknown> = {}) => {
+  const invoke = (id = CURSOR_FEEDBACK_ID, extra: Record<string, unknown> = {}) => {
     const result = spawnSync('sh', ['-c', command], {
       cwd: project,
       env: {
@@ -74,9 +73,9 @@ export function characterizeCursorStopOptions(
   );
   expect(invoke('foreign-options-conversation')).toEqual({});
   for (const status of ['aborted', 'error'])
-    expect(invoke('cursor-feedback', { status })).toEqual({});
+    expect(invoke(CURSOR_FEEDBACK_ID, { status })).toEqual({});
   expect(invoke().followup_message).toContain('Test toolchain not found');
-  expect(invoke('cursor-feedback', { loop_count: 1 }).followup_message).toContain(
+  expect(invoke(CURSOR_FEEDBACK_ID, { loop_count: 1 }).followup_message).toContain(
     'Test toolchain not found',
   );
   writeFileSync(
@@ -125,7 +124,7 @@ export function characterizeCursorStopOptions(
     const result = spawnSync('git', args, { cwd: project, env, encoding: 'utf8' });
     expect(result.status, result.stderr).toBe(0);
   }
-  const ownMarker = cursorEditedMarkerPath({ conversation_id: 'cursor-feedback' });
+  const ownMarker = cursorEditedMarkerPath({ conversation_id: CURSOR_FEEDBACK_ID });
   try {
     mkdirSync(addedModule, { recursive: true });
     writeFileSync(nodePath.join(addedModule, 'index.ts'), 'export const added = true;\n');
@@ -142,24 +141,10 @@ export function characterizeCursorStopOptions(
   try {
     config(false, false);
     expect(invoke(id)).toEqual({});
-    expect(hasNudged(id, temporary)).toBe(false);
-    config(true, false);
-    expect(invoke(id).followup_message).toContain(transcript);
-    expect(hasNudged(id, temporary)).toBe(true);
-    expect(invoke(id)).toEqual({});
-    rmSync(sentinelPath(id, temporary), { force: true });
-    spoolDrafts(project, id, [retroDraft('retro:aaaaaaaaaaaa')]);
-    config(true, true);
     writeFileSync(marker, '');
-    expect(invoke(id).followup_message).toContain(FILER_AGENT_NAME);
-    config(false, true);
-    expect(invoke(id).followup_message).toContain(FILER_AGENT_NAME);
-    expect(hasNudged(id, temporary)).toBe(false);
-    config(false, false);
     expect(invoke(id)).toEqual({});
     for (const status of ['aborted', 'error']) expect(invoke(id, { status })).toEqual({});
   } finally {
     rmSync(marker, { force: true });
-    rmSync(sentinelPath(id, temporary), { force: true });
   }
 }

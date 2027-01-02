@@ -37,7 +37,7 @@ def normalize_host(host: str) -> str:
 
 def expected_reviewer(host: str) -> str:
     canonical = normalize_host(host)
-    return "codex" if canonical == "claude" else "claude"
+    return "claude" if canonical == "codex" else "codex"
 
 
 PAIRED_TASKS = {

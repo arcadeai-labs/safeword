@@ -24,16 +24,7 @@ function workflow(name: string) {
 
 const ci = workflow('ci.yml');
 const common = ['dogfood-parity', 'cli-contract', 'opencode-conformance'];
-const full = [
-  'dependency-audit',
-  'go-lint-context',
-  'host-contract-tests',
-  'test',
-  'lint',
-  'relay-inputs',
-  'collector-inputs',
-  'worker-inputs',
-];
+const full = ['dependency-audit', 'go-lint-context', 'host-contract-tests', 'test', 'lint'];
 const queue = ['queue-tests'];
 
 describe('merge queue', () => {
@@ -121,6 +112,10 @@ describe('merge queue', () => {
     for (const [id, job] of Object.entries(ci.jobs)) {
       if (id.startsWith('deploy-')) expect(job.if).toContain("github.ref == 'refs/heads/main'");
     }
+  });
+
+  it('starts the main suite without waiting for the host contract tests', () => {
+    expect(ci.jobs.test?.needs ?? []).not.toContain('host-contract-tests');
   });
 
   it.each(['pull_request', 'push', 'merge_group'])(

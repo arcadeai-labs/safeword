@@ -24,7 +24,6 @@ const sharedStop = {
   hosts: ['codex', 'cursor'],
   reason: 'Composed completion handler. Claude uses its own Stop hooks.',
 };
-const editorStop = { hosts: ['cursor'], reason: 'Editor-specific follow-up handling.' };
 
 /** Shared semantics only. Native event names and delivery belong to the integration registry. */
 export const SHARED_BEHAVIOR_BINDINGS: SharedBehaviorBinding[] = [
@@ -45,14 +44,6 @@ export const SHARED_BEHAVIOR_BINDINGS: SharedBehaviorBinding[] = [
     owner: 'hooks/lib/auto-upgrade.ts',
     entrypoint: 'runAutoUpgrade',
     trigger: 'session_start',
-    guarantees: ['observe'],
-  },
-  {
-    id: 'retrospective.extract',
-    scope: claudeHook,
-    requireExplicitRoutes: true,
-    owner: 'hooks/stop-retro.ts',
-    trigger: 'stop',
     guarantees: ['observe'],
   },
   {
@@ -103,13 +94,6 @@ export const SHARED_BEHAVIOR_BINDINGS: SharedBehaviorBinding[] = [
         { hosts: ['antigravity'], reason: 'Portable Stop may request one follow-up.' },
       ],
       ['quality.stop', 'hooks/stop-quality.ts', 'stop', 'reject_action', claudeHook],
-      [
-        'retrospective.filing',
-        'hooks/stop-retro-filing.ts',
-        'stop',
-        'bounded_continuation',
-        claudeHook,
-      ],
     ] as const
   ).map(([id, owner, trigger, guarantee, scope]) => ({
     id,
@@ -183,20 +167,6 @@ export const SHARED_BEHAVIOR_BINDINGS: SharedBehaviorBinding[] = [
         'architectureDocumentNudgeForProject',
         'observe',
         sharedStop,
-      ],
-      [
-        'retrospective.filing-decision',
-        'retro-filing-gate',
-        'decideRetroFilingGate',
-        'bounded_continuation',
-        sharedStop,
-      ],
-      [
-        'retrospective.availability',
-        'retro-trigger',
-        'decideRetroAvailableNudge',
-        'observe',
-        editorStop,
       ],
     ] as const
   ).map(([id, file, entrypoint, guarantee, scope]) => ({

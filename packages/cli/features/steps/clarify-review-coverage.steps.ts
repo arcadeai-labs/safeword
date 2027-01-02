@@ -10,7 +10,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import nodePath from 'node:path';
 import { promisify } from 'node:util';
 
@@ -83,7 +83,7 @@ const CHANGE_REQUEST_FINDING = 'Needs work.';
 const REAL_CLI_PROCESS_TIMEOUT_MS = 15_000;
 const REAL_CLI_STEP_TIMEOUT_MS = 20_000;
 const fixtureDirectories = new Set<string>();
-const trustedFixtureRoot = repoRoot;
+const trustedFixtureRoot = nodePath.join(homedir(), '.cache', 'safeword-test-reviewers');
 const ownedFixtureMarker = '.safeword-test-fixture';
 
 function cleanupFixtureDirectories(): void {
@@ -102,9 +102,11 @@ function createFixtureDirectory(prefix: string): string {
 }
 
 function createTrustedFixtureDirectory(prefix: string): string {
-  // Reviewer discovery rejects executables outside the trusted project tree,
-  // so these PATH stubs must live under cwd and be removed after each scenario.
-  const directory = mkdtempSync(nodePath.join(trustedFixtureRoot, `.${prefix}`));
+  // Reviewer discovery rejects executables beneath a group-writable folder, which a
+  // checkout can be, so these PATH stubs use the same private folder as the Vitest suites.
+  mkdirSync(trustedFixtureRoot, { recursive: true, mode: 0o700 });
+  chmodSync(trustedFixtureRoot, 0o700);
+  const directory = mkdtempSync(nodePath.join(trustedFixtureRoot, prefix));
   writeFileSync(nodePath.join(directory, ownedFixtureMarker), 'owned by cucumber\n');
   fixtureDirectories.add(directory);
   return directory;

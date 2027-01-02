@@ -1,195 +1,77 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { createTemporaryDirectory, runCli, writeSelfReportConfig } from '../helpers.js';
-
-function installFakeGitHubCli(directory: string): { bin: string; log: string } {
-  const bin = nodePath.join(directory, 'bin');
-  const log = nodePath.join(directory, 'gh.log');
-  mkdirSync(bin, { recursive: true });
-  const executable = nodePath.join(bin, 'gh');
-  writeFileSync(
-    executable,
-    String.raw`#!/bin/sh
-set -eu
-printf '%s\n' "$*" >> "$SAFEWORD_GH_LOG"
-case "$*" in
-  "auth token")
-    if [ "$SAFEWORD_GH_TOKEN_FAIL" = "1" ]; then
-      exit 1
-    fi
-    printf 'keychain-token\n'
-    ;;
-  "api user --jq .login")
-    if [ "$SAFEWORD_GH_AUTH_FAIL" = "1" ]; then
-      exit 1
-    fi
-    printf 'alex\n'
-    ;;
-  "issue create "*)
-    printf 'https://github.com/acme/demo/issues/321\n'
-    ;;
-  "issue view "*)
-    exit 0
-    ;;
-  "issue edit "*)
-    exit 0
-    ;;
-  "repo view "*)
-    printf 'private\n'
-    ;;
-  *)
-    printf 'unexpected gh invocation: %s\n' "$*" >&2
-    exit 97
-    ;;
-esac
-`,
-    { mode: 0o755 },
-  );
-  chmodSync(executable, 0o755);
-  return { bin, log };
-}
-
-function githubEnvironment(
-  fixture: ReturnType<typeof installFakeGitHubCli>,
-): Record<string, string> {
-  return {
-    PATH: `${fixture.bin}:${process.env.PATH ?? ''}`,
-    GITHUB_TOKEN: `ghp_${'a'.repeat(24)}`,
-    SAFEWORD_GH_LOG: fixture.log,
-    SAFEWORD_GH_AUTH_FAIL: '0',
-    SAFEWORD_GH_TOKEN_FAIL: '0',
-    SAFEWORD_NO_UPDATE_CHECK: '1',
-  };
-}
+import { createTemporaryDirectory, runCli } from '../helpers.js';
 
 describe('configured public-command wiring', () => {
-  it('drives retro run through extraction, egress, triage, and recoverable spooling', async () => {
-    const command = ['retro', 'run'] as const;
-    {
-      const directory = createTemporaryDirectory();
-      writeSelfReportConfig(directory, { file: true });
-      const github = installFakeGitHubCli(directory);
-      const transcript = nodePath.join(directory, 'transcript.jsonl');
-      const findings = nodePath.join(directory, 'findings.json');
-      writeFileSync(transcript, '{"type":"user","message":"the gate omitted its source"}\n');
-      writeFileSync(
-        findings,
-        JSON.stringify([
-          {
-            category: 'rough-edge',
-            title: 'Coverage gate message omits file and number',
-            safeword_surface: 'hooks/stop-quality.ts',
-            what_happened: 'The coverage gate blocked with no file and no number.',
-            why_friction: 'I could not tell the user how to unblock.',
-            repro: 'safeword check after an edit that drops coverage',
-          },
-        ]),
-      );
-
-      const result = await runCli(
-        [
-          ...command,
-          '--transcript',
-          transcript,
-          '--findings',
-          findings,
-          '--session-id',
-          'configured-wiring',
-          '--json',
-          '--no-input',
-          '--cwd',
-          directory,
-        ],
-        {
-          cwd: directory,
-          env: {
-            ...githubEnvironment(github),
-            GITHUB_TOKEN: '',
-            SAFEWORD_GH_TOKEN_FAIL: '1',
-          },
-        },
-      );
-
-      expect(result.exitCode, result.stdout).toBe(0);
-      expect(result.stderr).toBe('');
-      expect(JSON.parse(result.stdout)).toMatchObject({
-        state: 'changed',
-        changed: true,
-        effects: {
-          files: [
-            {
-              kind: 'create',
-              target: `.safeword/retro-drafts/configured-wiring.jsonl`,
-            },
-          ],
-        },
-        data: {
-          command: 'retro run',
-          agent_filing_needed: true,
-          result: {
-            created: [],
-            failed: ['Coverage gate message omits file and number'],
-          },
-        },
-      });
-      expect(
-        existsSync(nodePath.join(directory, '.safeword/retro-drafts/configured-wiring.jsonl')),
-      ).toBe(true);
-    }
-  });
-
-  it('saves retro findings and makes no GitHub call until the project opts in', async () => {
+  it('records, lists, and clears local retro findings with zero network effects', async () => {
     const directory = createTemporaryDirectory();
-    const github = installFakeGitHubCli(directory);
-    const transcript = nodePath.join(directory, 'transcript.jsonl');
-    const findings = nodePath.join(directory, 'findings.json');
-    writeFileSync(transcript, '{"type":"user","message":"the gate omitted its source"}\n');
-    writeFileSync(
-      findings,
-      JSON.stringify([
-        {
-          category: 'rough-edge',
-          title: 'Coverage gate message omits file and number',
-          safeword_surface: 'hooks/stop-quality.ts',
-          what_happened: 'The coverage gate blocked with no file and no number.',
-          why_friction: 'I could not tell the user how to unblock.',
-          repro: 'safeword check after an edit that drops coverage',
-        },
-      ]),
-    );
+    mkdirSync(nodePath.join(directory, '.safeword'), { recursive: true });
 
-    const result = await runCli(
+    const recorded = await runCli(
       [
         'retro',
-        'run',
-        '--transcript',
-        transcript,
-        '--findings',
-        findings,
-        '--session-id',
-        'kept-local',
+        'record',
+        '--type',
+        'rough-edge',
+        '--component',
+        'hooks/stop-quality.ts',
+        '--summary',
+        'Coverage gate message omits file and number',
+        '--evidence',
+        'safeword project verify after an edit that drops coverage',
         '--json',
         '--no-input',
         '--cwd',
         directory,
       ],
-      {
-        cwd: directory,
-        env: { ...githubEnvironment(github), GITHUB_TOKEN: '', SAFEWORD_GH_TOKEN_FAIL: '1' },
-      },
+      { cwd: directory },
     );
 
-    expect(result.exitCode, result.stdout).toBe(0);
-    expect(JSON.parse(result.stdout)).toMatchObject({
-      effects: { network: [] },
-      findings: [{ code: 'RETRO_FINDINGS_NOT_POSTED' }],
-      data: { agent_filing_needed: false },
+    expect(recorded.exitCode, recorded.stdout).toBe(0);
+    expect(recorded.stderr).toBe('');
+    expect(JSON.parse(recorded.stdout)).toMatchObject({
+      state: 'changed',
+      changed: true,
+      effects: {
+        files: [{ kind: 'create', target: '.safeword/retros.jsonl' }],
+        network: [],
+      },
+      data: {
+        command: 'retro record',
+        record: {
+          type: 'rough-edge',
+          component: 'hooks/stop-quality.ts',
+          occurrences: 1,
+        },
+      },
     });
-    expect(
-      readFileSync(nodePath.join(directory, '.safeword/retro-drafts/kept-local.jsonl'), 'utf8'),
-    ).toContain('Coverage gate message omits file and number');
+    const ledger = nodePath.join(directory, '.safeword/retros.jsonl');
+    expect(existsSync(ledger)).toBe(true);
+    expect(readFileSync(ledger, 'utf8')).toContain('Coverage gate message omits file and number');
+
+    const listed = await runCli(['retro', 'list', '--json', '--no-input', '--cwd', directory], {
+      cwd: directory,
+    });
+    expect(listed.exitCode).toBe(0);
+    expect(JSON.parse(listed.stdout)).toMatchObject({
+      state: 'healthy',
+      changed: false,
+      effects: { network: [] },
+      data: { command: 'retro list', total: 1 },
+    });
+
+    const cleared = await runCli(['retro', 'clear', '--json', '--no-input', '--cwd', directory], {
+      cwd: directory,
+    });
+    expect(cleared.exitCode).toBe(0);
+    expect(JSON.parse(cleared.stdout)).toMatchObject({
+      state: 'changed',
+      changed: true,
+      data: { command: 'retro clear', cleared: true },
+    });
+    expect(existsSync(ledger)).toBe(false);
   });
 });
