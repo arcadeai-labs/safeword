@@ -452,6 +452,13 @@ function failingGhPath(): string {
   return ghPath('exit 1');
 }
 
+/** A `gh` stub that answers `gh api` for one branch's commit, optionally only for one repository. */
+function branchHeadGhPath(endpoint: string, head: string, ghRepo = ''): string {
+  return ghPath(
+    `if [ "$1 $2 $GH_REPO" = "api ${endpoint} ${ghRepo}" ]; then echo "${head}"; exit 0; fi\nexit 1`,
+  );
+}
+
 function ghPath(script: string): string {
   const directory = createTemporaryDirectory();
   temporaryDirectories.push(directory);
@@ -636,6 +643,74 @@ describe('pull-request readiness for a command aimed at another worktree', () =>
       session,
       `cd '${session.worktreeDirectory}' && gh pr create --title change --body description`,
     );
+
+    expect(output).toEqual({});
+  });
+
+  it.each([
+    'gh pr create --fill --head wt',
+    'gh pr create --fill --head=wt',
+    'gh pr create -fHwt',
+    'gh pr create -H wt --fill',
+  ])('judges %s by the named branch, not the checkout it runs in', command => {
+    const finished = worktreeSession();
+    closeTicketInWorktree(finished);
+    const unfinished = worktreeSession();
+    // Only the launch checkout is verified, so its evidence must not cover `wt`.
+    closeTicketInWorktree({
+      ...unfinished,
+      worktreeDirectory: unfinished.launchDirectory,
+    });
+
+    expect(runReadyCommandFromLaunch(finished, command, { PATH: failingGhPath() })).toEqual({});
+    const output = runReadyCommandFromLaunch(unfinished, command, { PATH: failingGhPath() });
+    expectDenied('Claude Code', output);
+    expect(denialReason('Claude Code', output)).toContain('implementation');
+  });
+
+  it.each(['elsewhere', '9882'])(
+    'denies creating from %s, a branch checked out nowhere',
+    branch => {
+      const session = worktreeSession();
+      closeTicketInWorktree(session);
+
+      const output = runReadyCommandFromLaunch(
+        session,
+        `gh pr create --fill --head ${branch}`,
+        { PATH: failingGhPath() },
+        session.worktreeDirectory,
+      );
+
+      expectDenied('Claude Code', output);
+      expect(denialReason('Claude Code', output)).toContain(`branch ${branch} checked out`);
+    },
+  );
+
+  it('denies creating from a pushed branch whose commit is not the verified one', () => {
+    const session = worktreeSession();
+    closeTicketInWorktree(session);
+    const pushedHead = 'b'.repeat(40);
+
+    const output = runReadyCommandFromLaunch(session, 'gh pr create --fill --head wt', {
+      PATH: branchHeadGhPath('repos/{owner}/{repo}/git/ref/heads/wt', pushedHead),
+    });
+
+    expectDenied('Claude Code', output);
+    expect(denialReason('Claude Code', output)).toContain(pushedHead.slice(0, 8));
+  });
+
+  it('looks up a fork branch in the fork and the repository the command names', () => {
+    const session = worktreeSession();
+    closeTicketInWorktree(session);
+    const command = 'gh pr create --fill -Rdev/repo --head me:wt';
+
+    const output = runReadyCommandFromLaunch(session, command, {
+      PATH: branchHeadGhPath(
+        'repos/me/{repo}/git/ref/heads/wt',
+        headOf(session.worktreeDirectory),
+        'dev/repo',
+      ),
+    });
 
     expect(output).toEqual({});
   });

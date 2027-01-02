@@ -29,6 +29,12 @@ describe('classifyPrReadinessCommand', () => {
     ['command gh pr create --fill', 'command prefix'],
     ['gh pr create --title "--draft" --fill', 'Draft-looking option value'],
     ['gh pr create -Bd', 'value-bearing short flag whose value looks like Draft'],
+    ['gh pr create -Rdev/repo --fill', 'attached repository whose name looks like Draft'],
+    ['gh pr create -fRdev/repo', 'repository attached to a combined short flag'],
+    ['gh pr create -R -d --fill', 'repository value that looks like Draft'],
+    ['gh pr create --attach --draft --fill', 'attachment value that looks like Draft'],
+    ['gh pr create --recover -d', 'recovery value that looks like Draft'],
+    ['gh pr create -d=false --fill', 'Draft flag turned off'],
     ['gh pr create --draft --fill && gh pr ready', 'Ready wins across chained segments'],
   ])('classifies %s as Ready-making (%s)', (command, _shape) => {
     expect(classifyPrReadinessCommand(command)).toBe('ready');
@@ -41,6 +47,7 @@ describe('classifyPrReadinessCommand', () => {
     ['gh pr create -d --fill', 'short Draft flag'],
     ['gh pr create -dF body.md', 'combined Draft and body-file flags'],
     ['gh pr create -fd', 'combined fill and Draft flags'],
+    ['gh pr create -Rdev/repo -d', 'Draft flag after an attached repository'],
     ['gh pr ready --undo', 'return to Draft'],
   ])('classifies %s as Draft-safe (%s)', (command, _shape) => {
     expect(classifyPrReadinessCommand(command)).toBe('draft');
