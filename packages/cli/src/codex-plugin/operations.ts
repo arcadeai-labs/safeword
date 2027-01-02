@@ -62,6 +62,11 @@ const MARKETPLACE_SOURCE = 'arcadeai-labs/safeword';
 // it. Registrations of it are replaced with the public repository.
 const LEGACY_MARKETPLACE_SOURCE = 'arcadeai/safeword';
 const PLUGIN_ID = 'safeword@safeword';
+// When Codex cannot reach its plugin catalog it gives up after 30 seconds and still lists installed
+// plugins, so a shorter limit would discard a good answer.
+const READ_TIMEOUT_MS = 45_000;
+// Changes can also clone a marketplace, and stopping one midway can leave the profile incomplete.
+const PROFILE_CHANGE_TIMEOUT_MS = 180_000;
 const CODEX_CONFIG_PATH = CODEX_MIGRATION_SCHEMA.paths.config;
 type CodexPluginList = {
   installed?: {
@@ -83,14 +88,53 @@ function resolveCodexEnvironment(environment: NodeJS.ProcessEnv = process.env): 
   return { ...process.env, ...environment };
 }
 
+function commandError(
+  command: string,
+  arguments_: string[],
+  error: NodeJS.ErrnoException,
+  limits: { timeout: number; changesProfile: boolean },
+): Error {
+  if (error.code === 'ENOENT') {
+    return new Error(`${command} is required. Install it, then re-run this command.`);
+  }
+  const invocation = [command, ...arguments_].join(' ');
+  if (error.code === 'ETIMEDOUT') {
+    const name = command === 'codex' ? 'Codex' : command;
+    const next = limits.changesProfile
+      ? 'The Codex profile may have changed, and Codex may still be finishing; run `safeword codex status` before retrying.'
+      : 'Run that command in a terminal to see why, then retry.';
+    return new Error(
+      `${name} did not respond within ${limits.timeout / 1000} seconds, so Safeword stopped \`${invocation}\`. ${next}`,
+      { cause: error },
+    );
+  }
+  return new Error(`${command} could not be run: ${error.message}`, { cause: error });
+}
+
+function commandTimedOut(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error.cause as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT'
+  );
+}
+
 function run(
   command: string,
   arguments_: string[],
   environment: NodeJS.ProcessEnv = process.env,
+  { changesProfile = false }: { changesProfile?: boolean } = {},
 ): string {
-  const result = spawnSync(command, arguments_, { encoding: 'utf8', env: environment });
-  if (result.error)
-    throw new Error(`${command} is required. Install it, then re-run this command.`);
+  const timeout = changesProfile ? PROFILE_CHANGE_TIMEOUT_MS : READ_TIMEOUT_MS;
+  const result = spawnSync(command, arguments_, {
+    encoding: 'utf8',
+    env: environment,
+    // spawnSync waits for the child to exit even after the limit, so the signal cannot be ignorable.
+    killSignal: 'SIGKILL',
+    timeout,
+  });
+  if (result.error) {
+    throw commandError(command, arguments_, result.error, { timeout, changesProfile });
+  }
   if (result.status !== 0) {
     const detail = (result.stderr || result.stdout).trim();
     throw new Error(detail || `${command} ${arguments_.join(' ')} failed.`);
@@ -158,15 +202,28 @@ function runCodexMarketplace(
   failureContext: string,
   environment: NodeJS.ProcessEnv,
 ): string {
+  const changesProfile = arguments_[0] !== 'list';
   try {
-    return run('codex', ['plugin', 'marketplace', ...arguments_], environment);
+    return run('codex', ['plugin', 'marketplace', ...arguments_], environment, { changesProfile });
   } catch (error) {
+    if (changesProfile && commandTimedOut(error)) {
+      // Installing again settles the marketplace whether or not the stalled change landed.
+      throw new CodexMigrationError(
+        'PLUGIN_MARKETPLACE_UNKNOWN',
+        `${failureContext}; plugin installation did not run: ${String(error)}`,
+        { cause: error, profileChanged: true, recoveryCommand: 'safeword codex install' },
+      );
+    }
     throw new CodexMigrationError(
       'PLUGIN_MARKETPLACE_FAILED',
       `${failureContext}; plugin installation did not run: ${String(error)}`,
       { cause: error },
     );
   }
+}
+
+function marketplaceStateIsUnknown(error: unknown): boolean {
+  return error instanceof CodexMigrationError && error.code === 'PLUGIN_MARKETPLACE_UNKNOWN';
 }
 
 interface ConfiguredMarketplace {
@@ -242,6 +299,8 @@ function replaceCodexMarketplace(
       environment,
     );
   } catch (error) {
+    // The enrollment may have landed, and restoring over it would wait on the same stalled Codex.
+    if (marketplaceStateIsUnknown(error)) throw error;
     try {
       runCodexMarketplace(
         marketplaceAddArguments(source, configured.ref ?? 'main'),
@@ -249,6 +308,7 @@ function replaceCodexMarketplace(
         environment,
       );
     } catch (restorationError) {
+      if (marketplaceStateIsUnknown(restorationError)) throw restorationError;
       const restoreCommand = [
         'codex',
         'plugin',
@@ -408,7 +468,7 @@ function addCodexPluginToProfile(
   const marketplaceReplaced = refreshOrAddCodexMarketplace(marketplaceSource, environment);
   const recoveryCommand = `codex plugin add ${PLUGIN_ID} --json`;
   try {
-    run('codex', ['plugin', 'add', PLUGIN_ID, '--json'], environment);
+    run('codex', ['plugin', 'add', PLUGIN_ID, '--json'], environment, { changesProfile: true });
   } catch (error) {
     throw new CodexMigrationError(
       'PLUGIN_INSTALL_FAILED',
@@ -544,6 +604,10 @@ export function observeCodexMigrationResult(
       message: pluginObservationError.message,
       retryable: true,
     });
+    // The plugin's state is unknown, so suggest checking again rather than changing the profile.
+    result.next_actions = [
+      { command: 'safeword codex status', mutates: false, requires_human: false },
+    ];
   }
   if (configObservationError !== undefined) {
     result.errors.push({
@@ -830,6 +894,7 @@ export function uninstallCodexPlugin(expected: unknown): CliResult {
         },
       ],
     });
+  let removalStarted = false;
   try {
     const plugin = observeCodexPlugin();
     const stale = staleProfileRemoval('codex', expected, { plugin });
@@ -840,7 +905,8 @@ export function uninstallCodexPlugin(expected: unknown): CliResult {
         data: { command: 'codex uninstall', plugin: PLUGIN_ID },
       });
     }
-    run('codex', ['plugin', 'remove', PLUGIN_ID, '--json']);
+    removalStarted = true;
+    run('codex', ['plugin', 'remove', PLUGIN_ID, '--json'], process.env, { changesProfile: true });
     if (observeCodexPlugin().installed) {
       throw new Error(`Codex still reports ${PLUGIN_ID} after uninstall.`);
     }
@@ -862,8 +928,21 @@ export function uninstallCodexPlugin(expected: unknown): CliResult {
       data: { command: 'codex uninstall', plugin: PLUGIN_ID },
     });
   } catch (error) {
+    const removalUnknown = removalStarted && commandTimedOut(error);
     return createResult({
       state: 'failed',
+      changed: removalUnknown,
+      effects: {
+        configuration: removalUnknown
+          ? [
+              {
+                kind: 'update',
+                target: 'Safeword Codex profile',
+                operation: 'mutation-incomplete',
+              },
+            ]
+          : [],
+      },
       errors: [
         {
           code: 'CODEX_PLUGIN_UNINSTALL_FAILED',
