@@ -193,7 +193,7 @@ const property = fc.property(context, context, (p, s) => !ticketAllows(p, s));
 await fc.assert(property, { seed: 1, numRuns: 50 });
 ```
 
-Expect `[2, 2]`. Add `path: '1:1:2', endOnFailure: true` to the options to replay this version. The same generator on both Safeword host adapters found a failure on case two and shrank it twice. Shrinking follows the generator's order. For just 16 combinations, enumerate them all for regression coverage.
+Expect `[2, 2]`. Add `path: '1:1:2', endOnFailure: true` to the options to replay this version. Shrinking follows the generator's order. For just 16 combinations, enumerate them all for regression coverage.
 
 ### Quint for event order
 
@@ -222,4 +222,4 @@ quint verify consent.qnt --backend=apalache --invariant=safe --max-steps=3
 quint verify consent.qnt --backend=apalache --invariant=safe --max-steps=4
 ```
 
-The first search ends at restoration. The second finds both events missed. Check the named invariant and trace, since a nonzero exit can also mean a setup failure. [Simulation](https://quint.sh/docs/simulator) samples schedules. In the larger approval trial one sample missed the failure, while additional samples exposed it. Include a direct reply as a separate success control in a real model.
+The first search ends at restoration. The second finds both events missed. Check the named invariant and trace, since a nonzero exit can also mean a setup failure. [Simulation](https://quint.sh/docs/simulator) samples schedules. One sample can miss a failure that further samples expose. Include a direct reply as a separate success control in a real model.

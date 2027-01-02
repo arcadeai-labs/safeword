@@ -53,7 +53,11 @@ export function reasoningTemplates(cliRoot: string) {
 }
 
 if (isDirectGeneratorInvocation(import.meta.filename)) {
-  const check = process.argv.includes('--check');
+  const arguments_ = process.argv.slice(2);
+  const check = arguments_.length === 1 && arguments_[0] === '--check';
+  if (arguments_.length > 0 && !check) {
+    throw new Error(`Unknown arguments: ${arguments_.join(' ')}. Use --check or no arguments.`);
+  }
   const templates = reasoningTemplates(nodePath.resolve(import.meta.dirname, '..'));
   for (const template of templates) {
     if (reconcileGeneratedFile({ ...template, check }) === 'stale') {

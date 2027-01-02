@@ -38,7 +38,7 @@ Use [Z3](https://microsoft.github.io/z3guide/docs/logic/basiccommands/) for comb
 - **UNSAT** excludes violations of the encoded claim under the given assumptions. Check correspondence and any unrolling limits before extending that conclusion.
 - **Unknown, timeout or incomplete encoding** leaves the affected claim open.
 
-Cross-check more than the first witness when feasible. In the Safeword trial, Z3 predicted four incorrect approvals in a 16-case matrix. We replayed every cell on two host adapters and checked both the decision count and the planning gate. All 32 observations matched that model of the faulty behavior. The independent direct-answer rule identified which outcomes were wrong.
+Cross-check more than the first witness when feasible. For a small matrix, replay every cell on the real implementation and compare both the decision and its downstream effect. Agreement shows that the model describes the code, faults included. Use an independent rule to decide which outcomes are wrong.
 
 With the Z3 CLI installed, save this as `rounding.smt2` and run `z3 rounding.smt2`. Here integer division after adding two represents rounding halves upward for this small nonnegative domain. Expect two `sat` responses, then a witness at 2 or 3. Replay it in the JavaScript example.
 
