@@ -1,0 +1,59 @@
+---
+import DefaultHeader from '@astrojs/starlight/components/Header.astro';
+import SiteTitle from '@astrojs/starlight/components/SiteTitle.astro';
+import SocialIcons from '@astrojs/starlight/components/SocialIcons.astro';
+
+const isSplash = Boolean(Astro.locals.starlightRoute.entry.data.hero);
+---
+
+{
+  isSplash ? (
+    <div class="splash-header">
+      <SiteTitle />
+      <nav aria-label="Site">
+        <a class="docs-link" href="/safeword/getting-started/quick-start/">
+          Docs
+        </a>
+        <SocialIcons />
+      </nav>
+    </div>
+  ) : (
+    <DefaultHeader />
+  )
+}
+
+<style>
+  .splash-header,
+  nav {
+    display: flex;
+    align-items: center;
+  }
+
+  .splash-header {
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  nav {
+    gap: 1.5rem;
+  }
+
+  .docs-link {
+    padding: 0.6rem 0;
+    font-family: var(--sw-font-display);
+    font-size: 1.1rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-decoration: none;
+    text-transform: uppercase;
+  }
+
+  nav :global(a[rel='me']) {
+    padding: 0.625rem;
+    margin-inline-end: -0.625rem;
+  }
+
+  .docs-link:hover {
+    text-decoration: underline;
+  }
+</style>

@@ -12,6 +12,14 @@ describe('shipped CLI documentation contract', () => {
     expect(renderCliReference(source)).toBe(source);
   });
 
+  it('formats flags as code so smart punctuation cannot change them', () => {
+    const path = new URL('../../../website/src/content/docs/reference/cli.mdx', import.meta.url);
+    const prose = readFileSync(path, 'utf8')
+      .replaceAll(/```[\s\S]*?```/gu, '')
+      .replaceAll(/`[^`]*`/gu, '');
+    expect(prose).not.toMatch(/(?<![\w-])--[a-z]/u);
+  });
+
   it('accepts deprecated commands only inside matched compatibility regions', () => {
     expect(
       checkCliTerminology(

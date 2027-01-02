@@ -118,6 +118,26 @@ describe('public CLI documentation', () => {
     expect(sharedContext).toContain('Publish is CI-driven via OIDC trusted publishing');
   });
 
+  it('keeps website links inside the published base path', () => {
+    const config = readFileSync(
+      nodePath.join(REPO_ROOT, 'packages/website/astro.config.mjs'),
+      'utf8',
+    );
+    const base = /base: '(?<base>[^']+)'/u.exec(config)?.groups?.base;
+    expect(base).toBeDefined();
+
+    const strayLinks = surfaceFiles('packages/website/src/content/docs', '**/*.{md,mdx}').flatMap(
+      file =>
+        readFileSync(file, 'utf8')
+          .matchAll(/(?:\]\(|href=")(?<url>\/[^)"\s]*)/gu)
+          .map(match => match.groups?.url ?? '')
+          .filter(url => url !== base && !url.startsWith(`${base}/`))
+          .map(url => `${nodePath.basename(file)}: ${url}`)
+          .toArray(),
+    );
+    expect(strayLinks).toEqual([]);
+  });
+
   it('publishes the exhaustive lifecycle and compatibility reference', () => {
     const reference = readFileSync(
       nodePath.join(REPO_ROOT, 'packages/website/src/content/docs/reference/cli.mdx'),

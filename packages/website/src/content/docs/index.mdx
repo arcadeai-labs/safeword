@@ -1,28 +1,24 @@
 ---
 title: The first coding agent discipline system
-description: The first coding agent discipline system for Claude Code, Codex, Cursor, and OpenCode
+description: The first coding agent discipline system for Claude Code, Codex, OpenCode, Grok Build, and Antigravity
 template: splash
+editUrl: false
 hero:
-  tagline: Your agent doesn't get to finish until the tests pass.
+  title: Your agent doesn’t get to finish until the tests pass.
+  tagline: Safeword is the first coding agent discipline system for Claude Code, Codex, OpenCode, Grok Build, and Antigravity.
 ---
 
-<a href="/getting-started/quick-start" class="splash-docs-link">
-  Docs
-</a>
+It runs alongside your existing stack — never modifies your application code or runtime dependencies.
 
-<p class="hero-subtitle">
-  <span>
-    Safeword is the first coding agent discipline system for Claude Code, Codex, Cursor, and
-    OpenCode.
-  </span>
-  <br />
-  <span class="hero-subtitle-detail">
-    It runs alongside your existing stack — never modifies your application code or runtime
-    dependencies.
-  </span>
-</p>
+```bash
+bunx safeword@latest install
+```
 
----
+<div class="button-links">
+  <a class="primary" href="/safeword/getting-started/quick-start/">
+    Quick Start
+  </a>
+</div>
 
 ## The Problem
 
@@ -32,11 +28,9 @@ Your senior engineers stop trusting it. Your vibe-coders can't tell working code
 
 <p class="soul">AI doesn't decide when it's done. You do.</p>
 
----
-
 ## The Fix
 
-**Automatic Enforcement** — Every edit gets linted. Every phase exit needs an independent review. Your agent can't skip it.
+**Automatic Enforcement** — Every edit gets linted. By default, work needs a review before it moves to the next phase. Skipping one takes a logged reason.
 
 **Strict Quality** — Code, architecture, docs, dependencies. Nothing slips through.
 
@@ -44,96 +38,25 @@ Your senior engineers stop trusting it. Your vibe-coders can't tell working code
 
 **Human-friendly** — Guardrails only fire during AI sessions. Your workflow stays the same. Use the linting in CI or precommit hooks if you want — your choice.
 
----
+## Requirements
 
-## Install
+Works with **Claude Code**, **Codex**, **OpenCode**, **Grok Build**, and **Antigravity**. Requires Node (22.22.3+, 24.16+, or 26.3+) and Bun. Auto-detects **TypeScript**, **Python** (beta), **Go** (beta), **Rust** (beta), **SQL/dbt** (beta).
 
-```bash
-bunx safeword@latest install
-```
-
-Works with **Claude Code**, **Codex**, **Cursor**, and **OpenCode**. Requires Node (22.22.3+, 24.16+, or 26.3+) and Bun. Auto-detects **TypeScript**, **Python** (beta), **Go** (beta), **Rust** (beta), **SQL/dbt** (beta).
-
----
+To update later, run the install command again.
 
 ## What Happens
 
-Safeword adds project configuration and linting setup to your repo, and delivers its skills and hooks through each agent's native plugin — it never modifies your application code. Commit the project configuration — your team gets discipline the moment they pull.
+Safeword adds project configuration and linting setup to your repo, and delivers its skills and hooks through each agent's native plugin — it never modifies your application code. Commit the project configuration, then have each teammate run the install command once in their checkout.
 
-Under the hood, your agent now moves through five phases — clarify, classify, build, verify, done — with gates that stop it skipping straight to "done." See [The Workflow](/getting-started/workflow).
-
----
-
-## Stay Current
-
-```bash
-bunx safeword@latest install
-```
-
----
+Under the hood, your agent now moves through five phases — clarify, classify, build, verify, done — with gates that stop it skipping straight to "done." See [The Workflow](/safeword/getting-started/workflow/).
 
 ## Reference
 
-<nav class="ref-links">
+<nav class="button-links" aria-label="Reference">
 
-[Quick Start](/getting-started/quick-start)
-[CLI](/reference/cli)
-[Hooks & Skills](/reference/hooks-and-skills)
-[Configuration](/reference/configuration)
+[Quick Start](/safeword/getting-started/quick-start/)
+[CLI](/safeword/reference/cli/)
+[Hooks & Skills](/safeword/reference/hooks-and-skills/)
+[Configuration](/safeword/reference/configuration/)
 
 </nav>
-
----
-
-<footer class="splash-footer">
-
-[GitHub](https://github.com/arcadeai-labs/safeword) · MIT License · © {new Date().getFullYear()}
-
-</footer>
-
-<script is:inline>{`
-  (function() {
-    var lineHeight = 0;
-    var lineOffset = '76px';
-    var line = null;
-
-    function calculateDimensions() {
-      var footer = document.querySelector('.splash-footer');
-      if (!footer) return;
-
-      var el = footer, top = 0;
-      while (el) { top += el.offsetTop; el = el.offsetParent; }
-      lineHeight = top + footer.offsetHeight;
-
-      var style = getComputedStyle(document.documentElement);
-      lineOffset = style.getPropertyValue('--sw-line-offset') || '76px';
-    }
-
-    function createLine() {
-      if (line) line.remove();
-      calculateDimensions();
-
-      line = document.createElement('div');
-      line.id = 'sw-vertical-line';
-      document.documentElement.appendChild(line);
-      updateLine();
-    }
-
-    function updateLine() {
-      if (!line) return;
-      var scrollY = window.scrollY || window.pageYOffset;
-      var viewportHeight = window.innerHeight;
-      var visibleEnd = Math.min(lineHeight - scrollY, viewportHeight);
-
-      if (visibleEnd <= 0) {
-        line.style.display = 'none';
-      } else {
-        line.style.cssText = 'position:fixed;top:0;left:' + lineOffset + ';width:4px;height:' + visibleEnd + 'px;background:#000;pointer-events:none;z-index:9999;';
-      }
-    }
-
-    createLine();
-    window.addEventListener('resize', createLine);
-    window.addEventListener('scroll', updateLine);
-  })();
-`}</script>

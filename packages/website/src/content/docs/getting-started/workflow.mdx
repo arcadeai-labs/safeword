@@ -9,42 +9,16 @@ Every safeword session runs through the same five phases, in order. Each phase h
 
 ```mermaid
 flowchart TD
-    start([You ask for something])
-    start --> propose
+    accTitle: The five phases of a Safeword session
+    accDescr: A request moves through clarify, classify, build, verify and done, in that order.
 
-    subgraph clarify ["1 · Clarify — propose and converge"]
-      direction TB
-      propose["Agent proposes a direction<br/>and surfaces the open questions"]
-      converged{"Converged?"}
-      propose --> converged
-      converged -->|"not yet"| propose
-    end
+    clarify["1 · Clarify<br/>agree on a direction"]
+    classify["2 · Classify<br/>patch, task or feature"]
+    build["3 · Build<br/>write and review the change"]
+    verify["4 · Verify<br/>the agent runs the tests"]
+    done["5 · Done<br/>tests pass, report is valid"]
 
-    converged -->|"yes"| classify{"2 · Classify<br/>how big is it?"}
-
-    classify -->|"mechanical, no new behavior"| patch["patch — fix it directly"]
-    classify -->|"isolated behavior or bug fix"| task["task — TDD"]
-    classify -->|"new capability · new state · many flows"| feature["feature — BDD"]
-
-    feature --> phase0["Phase 0 spec:<br/>Intake Brief → Jobs To Be Done → Product Inspiration → Rules → scope"]
-    phase0 --> g1{{"Phase gate:<br/>scope / out_of_scope / done_when"}}
-    g1 --> scenarios["Define-behavior scenarios"]
-    scenarios --> g2{{"Phase gate:<br/>.feature scenarios + test-definitions.md ledger"}}
-    g2 --> sgate["Scenario gate:<br/>adversarial scenario review"]
-    sgate --> plan["Plan implementation:<br/>impl-plan.md — approach decisions and evidence"]
-    plan --> g2b{{"Implementation gate:<br/>current review + enabled human approval"}}
-    g2b --> execution["Plan execution:<br/>execution-plan.md — proof and build order"]
-    execution --> executionGate{{"Execution gate:<br/>current reviewed execution-plan.md"}}
-    executionGate --> build
-
-    task --> build["3 · Build<br/>RED → GREEN → REFACTOR"]
-    patch --> verify
-
-    build --> verify["4 · Verify<br/>the agent runs the tests"]
-    verify --> g3{{"Done gate:<br/>verify.md exists"}}
-    g3 --> done([5 · Done])
-
-    loc{{"LOC gate — remind at ~400 lines, block at 1,200"}} -.->|throughout build| build
+    clarify --> classify --> build --> verify --> done
 ```
 
 ## 1 · Clarify
@@ -67,6 +41,25 @@ The agent sizes the work — it doesn't announce a label, it just picks the righ
 - **patch** goes straight to the fix.
 - **task** runs the TDD loop: a failing test (RED), the minimum code to pass (GREEN), then cleanup (REFACTOR).
 - **feature** writes define-behavior scenarios first (saved to `features/<slug>.feature`, with `test-definitions.md` as the RED/GREEN/REFACTOR progress ledger) and validates them at the scenario gate. Implementation Planning captures current, comparable, version-matched primary evidence and settles approach decisions in `impl-plan.md`. After semantic review and any enabled human approval, Execution Planning turns those decisions into concrete proof and build order in `execution-plan.md`. Its semantic review checks that every step can start without inventing a decision. Implementation then follows the same TDD loop.
+
+A feature passes these steps and gates on its way through Build:
+
+```mermaid
+flowchart TD
+    accTitle: The steps and gates of a feature
+    accDescr: A feature goes from its spec to scenarios, a scenario review, an implementation plan and an execution plan before the build starts. A gate follows the spec, the scenarios and each plan.
+
+    spec["Phase 0 spec:<br/>Intake Brief → Jobs To Be Done<br/>→ Product Inspiration<br/>→ Rules → scope"]
+    spec --> g1{{"Phase gate:<br/>scope, out_of_scope,<br/>done_when"}}
+    g1 --> scenarios["Define-behavior<br/>scenarios"]
+    scenarios --> g2{{"Phase gate:<br/>.feature scenarios +<br/>test-definitions.md"}}
+    g2 --> sgate["Scenario gate:<br/>adversarial review"]
+    sgate --> plan["Plan implementation:<br/>decisions and evidence<br/>in impl-plan.md"]
+    plan --> g3{{"Implementation gate:<br/>current review + enabled<br/>human approval"}}
+    g3 --> execution["Plan execution:<br/>proof and build order<br/>in execution-plan.md"]
+    execution --> g4{{"Execution gate:<br/>current reviewed<br/>execution-plan.md"}}
+    g4 --> build["Build:<br/>RED → GREEN → REFACTOR"]
+```
 
 Planning review checks for both missing accepted work and additions outside
 your scope. A Product Plan inventories each persona's consequential success,
@@ -100,22 +93,16 @@ The agent runs the relevant tests itself after every fix, task, or feature. It n
 
 ## 5 · Done
 
-A ticket can't close until `verify.md` exists in its folder — the artifact the `/verify` skill produces. No artifact, no done.
+A ticket can't close until its tests pass and its folder has a valid `verify.md`, the report the `/verify` skill produces. Safeword runs the tests itself instead of trusting the report. A feature also needs every scenario checked off.
 
 <Aside type="caution" title="The gates hard-block">
 Safeword runs hooks every turn to track which phase the agent is in. These gates stop work cold rather than warn:
 
-- **Phase gate** — can't start TDD without `test-definitions.md`; can't write that file without `scope` / `out_of_scope` / `done_when` in the ticket, and a feature also needs `spec.md` and `dimensions.md` first.
-- **Phase-exit review gate** — on by default: changing a ticket's `phase:` is blocked until the phase being left has an independent review stamp (or a logged skip reason). Narrow or disable it with `reviewGate` — see [Configuration](/reference/configuration#review-gates).
+- **Phase gate** — a feature can't start TDD without `test-definitions.md`; nobody can write that file without `scope` / `out_of_scope` / `done_when` in the ticket, and a feature also needs `spec.md` and `dimensions.md` first.
+- **Phase-exit review gate** — on by default: changing a ticket's `phase:` is blocked until the phase being left has an independent review stamp (or a logged skip reason). Narrow or disable it with `reviewGate` — see [Configuration](/safeword/reference/configuration/#review-gates).
 - **Inspiration gates** — newly scaffolded features can't leave intake or planning without a current reference record (or a specific unsuccessful-search record). External material is treated as untrusted evidence: it cannot replace requirements, disclose private context, or authorize execution or copying.
 - **Planning gates** — a feature can't enter Execution Planning without a current reviewed Implementation Plan, or enter implementation without a current reviewed Execution Plan. It can't reach verification until the Implementation Plan is reconciled against what actually shipped.
 - **LOC gate** — reminds the agent to commit from roughly 400 uncommitted lines of project code and blocks further edits at 1,200, so no single change grows an unreviewable blast radius.
-- **Done gate** — can't close a ticket without `verify.md`.
+- **Done gate** — can't close a ticket with failing tests or without a valid `verify.md`. Features also need complete scenarios.
 
 </Aside>
-
-<footer class="docs-footer">
-
-[GitHub](https://github.com/arcadeai-labs/safeword) · MIT License · © 2026
-
-</footer>

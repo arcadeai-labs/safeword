@@ -3,7 +3,7 @@ title: Configuration
 description: Safeword configuration reference
 ---
 
-Most projects work great with the defaults. This page covers customization when you need it.
+Most projects work great with the defaults. This page covers customization when you need it. Where it shortens a command to `safeword …`, type `bunx safeword@latest …` in your terminal.
 
 ## ESLint Setup
 
@@ -19,7 +19,7 @@ export default defineConfig([
 ]);
 ```
 
-Safeword's generated config uses [`defineConfig`](https://eslint.org/docs/latest/use/configure/configuration-files#the-defineconfig-helper) (ESLint ≥10.4) — the canonical flat-config helper. It enables file-scoped `extends:` and validates the config shape at lint time.
+Safeword's generated config uses [`defineConfig`](https://eslint.org/docs/latest/use/configure/configuration-files#configuration-file) (ESLint ≥10.4) — the canonical flat-config helper. It enables file-scoped `extends:` and validates the config shape at lint time.
 
 **Available configs:**
 
@@ -90,7 +90,7 @@ Safeword auto-detects your stack and configures linting accordingly:
 | Rust (beta)    | clippy            | rustc         | —                  |
 | SQL/dbt (beta) | SQLFluff          | —             | —                  |
 
-Detected packs are recorded in `installedPacks` in `.safeword/config.json`. Every `safeword install` re-detects languages and adds packs for newly detected ones, so after adding a language just run `safeword install` again — don't delete `config.json`, which also holds your other settings and project UUID.
+Detected packs are recorded in `installedPacks` in `.safeword/config.json`. Every `safeword install` re-detects languages and adds packs for newly detected ones, so after adding a language just run `safeword install` again — don't delete `config.json`, which also holds your other settings.
 
 Edit-time linting uses the generated language-pack config when it exists. For JavaScript/TypeScript, Python, Go, and Rust, a missing config falls back to the tool's defaults and reports once per session that Safeword rules are not active. SQLFluff runs only when its generated config exists. The lint hook never repairs a pack, runs installation, stages files, or creates a commit. Session-start checks are advisory only and never install or mutate project files; to update Safeword or repair a missing pack, run `safeword install`.
 
@@ -98,13 +98,13 @@ Edit-time linting uses the generated language-pack config when it exists. For Ja
 
 If your project uses Biome, dprint, or Rome, Safeword detects it automatically and skips Prettier installation. Your formatter keeps running as-is.
 
-**Safeword still installs ESLint.** This is intentional — Biome doesn't support:
+**Safeword still installs ESLint.** This is intentional. Biome covers some of the same ground, but Safeword's ESLint presets add:
 
-- **Security scanning** — catches unsafe patterns like `eval()`, non-literal regex, prototype pollution
+- **Security scanning** — non-literal regex, file-path, and child-process checks, plus unsafe-regex detection
 - **Cyclomatic complexity** — flags overly complex functions that AI agents tend to generate
-- **Framework-specific rules** — React hooks, Next.js best practices, Astro components
+- **Framework plugins** — the React Hooks, Next.js, and Astro ESLint rules
 
-Both tools coexist cleanly — ESLint handles code analysis (bugs, security, complexity) while Biome handles formatting. Safeword configures Biome to ignore safeword's own files.
+After an edit, the lint hook runs only your project's local Biome (or Ultracite) on files that Biome config covers. Safeword's ESLint rules run when you run ESLint yourself, for example `eslint .`. Safeword configures Biome to ignore safeword's own files.
 
 | With Biome        | Without Biome     |
 | ----------------- | ----------------- |
@@ -122,9 +122,9 @@ Your project's chosen SQL formatter owns SQL formatting; safeword adapts to it:
 
 ## Hook Configuration
 
-Claude Code hooks run from the Safeword plugin installed with `safeword install --agents=claude`. The plugin is installed in your user profile. Fresh install does not create legacy Safeword-owned Claude hook settings. On an upgraded project, the first successful prompt handled by the exact current plugin automatically removes only byte-for-byte recognized Safeword legacy files and hook entries. Modified, malformed, or third-party content is preserved and reported without blocking the prompt. See [Hooks & Skills](/reference/hooks-and-skills) for what runs automatically.
+Claude Code hooks run from the Safeword plugin installed with `safeword install --agents=claude`. The plugin is installed in your user profile. Fresh install does not create legacy Safeword-owned Claude hook settings. On an upgraded project, the first successful prompt handled by the exact current plugin automatically removes only byte-for-byte recognized Safeword legacy files and hook entries. Modified, malformed, or third-party content is preserved and reported without blocking the prompt. See [Hooks & Skills](/safeword/reference/hooks-and-skills/) for what runs automatically.
 
-To disable a specific hook, remove the safeword hook entry from that agent's config.
+There is no switch for a single hook. Use the settings below to tune or turn off individual gates. To stop Safeword's hooks for one agent in this project, run `bunx safeword@latest install --agents=<the agents you want>` without it.
 
 ### Review gates
 
@@ -203,7 +203,7 @@ The default scope for `set` and `reset` is `user`; pass `--scope project` explic
 
 On macOS and Linux the user profile is `$XDG_CONFIG_HOME/safeword/config.json`, falling back to `~/.config/safeword/config.json`. On Windows it uses `%XDG_CONFIG_HOME%\safeword\config.json` when set, then `%APPDATA%\Safeword\config.json`, then `%USERPROFILE%\.config\safeword\config.json`. For each author independently, a project entry replaces the user entry, which replaces the built-in chain; lists are never merged. Because project configuration is repository-controlled, it can replace a user's independent chain with degraded same-author routes, just as the existing project-level `crossAgentReview` setting can select `prefer` or `off`; review repository configuration before trusting its coverage policy. Reset removes only that author at the selected scope, preserving other Safeword settings and revealing the next scope.
 
-Only `crossAgentReviewRoutes` is user-scoped today; review policy and legacy primary/alternate model settings remain project-scoped. Effective route reads validate both files before applying precedence, so malformed JSON in either file fails visibly even when the other scope has a route. Fix or remove the named malformed file, then retry.
+Only `crossAgentReviewRoutes` is user-scoped today; review policy and legacy primary/alternate model settings remain project-scoped. Malformed JSON in the project file always fails visibly, even when your user profile has a route. The user file is read only when the project has no route for that author, and malformed JSON there then fails too. Fix or remove the named file, then retry.
 
 - `prefer` (default) — Claude-authored work is sent to headless Codex and Codex-authored work to headless Claude. When failures permit further attempts and the run budget allows, Safeword tries the eligible alternate-model route, then OpenCode, then a same-agent headless fallback. OpenCode, Grok Build and Antigravity work routes to Codex and then Claude; OpenCode self-review is never independent. A completed same-agent result names the actual reviewer and states that the review was not independent. After eligible planning CLI routes fail, a foreground agent may receive a sealed continuation for host-native or self-review findings; their actual verdict is preserved.
 - `off` — applies to non-planning review kinds only. Product, scenario, Implementation and Execution planning remain blocked until review policy is `prefer`; `off` cannot bypass their required review.
@@ -219,7 +219,9 @@ either legacy route per agent with `crossAgentReviewPrimaryModel` or
 `crossAgentReviewAlternateModel`; environment variables
 `SAFEWORD_REVIEW_PRIMARY_MODEL_CLAUDE`, `SAFEWORD_REVIEW_PRIMARY_MODEL_CODEX`,
 `SAFEWORD_REVIEW_ALTERNATE_MODEL_CLAUDE`, and
-`SAFEWORD_REVIEW_ALTERNATE_MODEL_CODEX` take precedence. Model identifiers must
+`SAFEWORD_REVIEW_ALTERNATE_MODEL_CODEX` take precedence.
+`SAFEWORD_REVIEW_EFFORT_CLAUDE` sets the Claude reviewer's effort: `low`,
+`medium`, `high`, `xhigh`, or `max`. Model identifiers must
 be 1–200 characters using letters, digits, `.`, `_`, `:`, `/`, or `-`, and cannot
 begin with `-`.
 Invalid legacy environment selectors fall through to the configured selector;
@@ -256,7 +258,7 @@ integrity remains separately required for authoring, dispatch and admission.
 
 For projects that opt into ranked routes, `safeword status` reports each configured route in order for the detected Claude, Codex, or OpenCode author runtime. A plain terminal with no detected author does not select an author-specific route list. Installation and compatibility come from bounded local inspection; OpenCode model routes also report whether the exact provider-qualified model appears in `opencode models --pure`. Catalogue presence is not proof that credentials or inference work. Only the most recent integrity-validated review job for the exact runtime plus explicit model—or the explicit runtime-default marker—reports `proven` or `known_failure`. Older records without that exact identity prove nothing. `--offline` skips this optional catalogue inspection while preserving the remaining local status checks.
 
-Foreground review attempts default to two minutes, with packet preparation and reviewer work across all routes bounded to four and a half minutes. Durable background review attempts default to ten minutes within a thirty-minute shared bound. Final synchronous integrity checks and bounded process cleanup may finish after the shared deadline. `SAFEWORD_REVIEW_TIMEOUT_MS` and `SAFEWORD_REVIEW_RUN_BOUND_MS` accept positive millisecond values when a caller needs shorter limits; neither can raise the applicable foreground or background ceiling.
+`safeword review run` starts the review in the background and waits up to 75 seconds for it. If the review is still running, the command returns `REVIEW_PENDING` with the command that collects the result. Set `SAFEWORD_REVIEW_FOREGROUND_MS` to change that wait (0 to 540000). Each review attempt defaults to ten minutes, and all attempts share a thirty-minute limit. `SAFEWORD_REVIEW_TIMEOUT_MS` (per attempt) and `SAFEWORD_REVIEW_RUN_BOUND_MS` (whole run) accept positive millisecond values; neither can extend the thirty-minute limit. Final integrity checks and process cleanup may finish after it.
 
 Keep each review packet to the smallest coherent set of artifacts that lets the reviewer judge the change: include the implementation together with directly coupled tests, contracts, and documentation, but split unrelated subsystems into separate reviews. This preserves enough context for a meaningful verdict without making the primary route consume the alternate route's reserved time.
 
@@ -280,11 +282,12 @@ All keys live in `.safeword/config.json`. Review policy defaults to `prefer`,
 including when the file is absent, unreadable or malformed. Individual settings
 apply their documented validation and defaults.
 
-| Key                  | Default | Effect                                                                                                                                                                    |
-| -------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `autoUpgrade`        | `true`  | Grok Build and legacy Claude hooks announce each release once per project. Set `false`, `SAFEWORD_NO_AUTO_UPGRADE`, or `CI` to mute. Updates require an explicit install. |
-| `selfReport.capture` | `true`  | Record sanitized Safeword crashes and repeated friction in a local ledger. Nothing leaves your machine.                                                                   |
-| `retro`              | `false` | Set `true` to remind the agent to record Safeword friction locally as it works.                                                                                           |
+| Key                  | Default        | Effect                                                                                                                                                                                     |
+| -------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `installAgents`      | `claude,codex` | Agents whose Safeword hooks run in this project. Set by `safeword install --agents=…`; accepts `claude`, `codex`, `opencode`, `grok-build`, and `antigravity`, comma-separated, or `none`. |
+| `autoUpgrade`        | `true`         | Grok Build and legacy Claude hooks announce each release once per project. Set `false`, `SAFEWORD_NO_AUTO_UPGRADE`, or `CI` to mute. Updates require an explicit install.                  |
+| `selfReport.capture` | `true`         | Record sanitized Safeword crashes and repeated friction in a local ledger. Nothing leaves your machine.                                                                                    |
+| `retro`              | `false`        | Set `true` to remind the agent to record Safeword friction locally as it works.                                                                                                            |
 
 ## Customizing Without Losing Upgrades
 
@@ -292,13 +295,16 @@ Safeword has two types of files:
 
 **Overwritten on upgrade** (you shouldn't edit these directly):
 
-- Claude Code, Codex, and OpenCode workflows, hooks, guides, and templates live in each agent's versioned plugin delivery — never in your repo, so there is nothing project-local to edit
-- With Cursor selected: `.safeword/hooks/*`, `.safeword/guides/*`, `.safeword/templates/*`, `.safeword/skills/*`, `.cursor/rules/*`, `.cursor/commands/*`
+- Claude Code, Codex, OpenCode, Grok Build, and Antigravity workflows, hooks, guides, and templates live in each agent's versioned plugin delivery — never in your repo, so there is nothing project-local to edit
+- On projects still using the legacy Claude project hooks: `.safeword/hooks/*`, `.safeword/guides/*`, `.safeword/templates/*`, `.safeword/skills/*`
+- `cucumber.mjs` — the acceptance-lane runner. Relocate the lane with `paths.features` and `paths.steps` instead of editing it. Safeword skips this file when your project has its own Cucumber setup
 
 **Never overwritten** (safe to customize):
 
-- `eslint.config.mjs`, `.prettierrc`, `tsconfig.json`, `knip.json`, `cucumber.mjs`
+- `eslint.config.mjs`, `.prettierrc`, `tsconfig.json`, `knip.json`
 - Language-specific configs: `ruff.toml`, `mypy.ini`, `.golangci.yml`, `clippy.toml`, `rustfmt.toml`, `.sqlfluff`
+
+One exception: if you already have an ESLint config that doesn't reference Safeword, install adds `safeword.configs.vendoredIgnores` to it and saves the original as `<config>.safeword-bak`. Pass `--no-modify` or set `SAFEWORD_NO_MODIFY=1` to add it yourself.
 
 **Created once, yours afterward** (scaffolded if missing, never overwritten once you've edited them):
 
@@ -308,9 +314,8 @@ Safeword has two types of files:
 **Partially updated** (your customizations preserved, safeword keys re-merged):
 
 - `AGENTS.md`, `CLAUDE.md` — cleanup only: install removes an obsolete Safeword link block left by older releases and never adds one; the Safeword handbook (`SAFEWORD.md`) reaches agents through a SessionStart hook
-- `.cursor/hooks.json` — safeword hooks updated, your custom hooks preserved
 - `package.json` — lint/format/`test:bdd` scripts and devDependencies merged (every project; created minimal + private if missing)
-- `.mcp.json` (and `.cursor/mcp.json` with Cursor) — MCP server config merged
+- `.mcp.json` — MCP server config merged
 - `biome.json` — safeword ignore patterns merged (if Biome detected)
 
 **To customize something that gets overwritten:**
@@ -329,11 +334,11 @@ Safeword's project knowledge — tickets, learnings, principles, personas, gloss
 
 A project with neither directory resolves to `.project/`.
 
-The `paths` object also supports per-file overrides — `principles`, `personas`, `glossary`, `surfaces`, and `architecture` — which default to matching `.md` files under the resolved root. A per-file key wins over the root for its file.
+The `paths` object also supports per-file overrides — `principles`, `personas`, `glossary`, `surfaces`, and `architecture` — which default to matching `.md` files under the resolved root. A per-file key wins over the root for its file. `architecture` has one exception: when it is unset, `/audit` and the stale-architecture reminder look for `ARCHITECTURE.md` at the project root, while planning review and `safeword doctor` use `architecture.md` in the namespace root. Set `paths.architecture` to point them all at one place.
 
 Persona headers may carry an explicit short code, for example `## Platform Operator (PO)`. Automatic codes use **3–4 letters** (`Platform Operator` → `PLO`); explicit overrides may use **2–4 letters**. Carry the resolved code unchanged through JTBD ids and Gherkin lineage (`oauth-flow.PO1.R1`). Safeword still accepts existing explicit 5–6 character codes and resolves former derived aliases, so upgrading does not require renaming historical specs or scenarios.
 
-Two directory keys, `features` and `steps`, point the BDD acceptance lane at relocated (or host-owned) directories. Unlike the per-file overrides they **augment** the defaults rather than replace them: `safeword project lint-gherkin` and the `safeword doctor` spec gate read the configured `features` directory _in addition to_ root `features/` and the workspace-package conventions, and the scaffolded `cucumber.mjs` runner reads both keys (`steps` matters only to the runner, for relocated TypeScript step definitions). Set them when your acceptance suite lives elsewhere (e.g. `tests/behaviors` + `tests/steps`), including when install detected an existing cucumber harness and skipped the starter lane:
+Two directory keys, `features` and `steps`, point the BDD acceptance lane at relocated (or host-owned) directories. Unlike the per-file overrides they **augment** the defaults rather than replace them: `safeword project lint-gherkin` and the `safeword doctor` spec gate read the configured `features` directory _in addition to_ root `features/` and the workspace-package conventions, and the scaffolded `cucumber.mjs` runner reads both keys (`steps` is also read by Safeword's ESLint preset, to apply its step-file rules there). Set them when your acceptance suite lives elsewhere (e.g. `tests/behaviors` + `tests/steps`), including when install detected an existing cucumber harness and skipped the starter lane:
 
 ```json
 {
@@ -395,9 +400,3 @@ Put custom content in your namespace root (`.project/` by default):
 - Team conventions
 
 Safeword preserves authored content in this folder. Hooks also store transient state such as `skill-invocations.log` here.
-
-<footer class="docs-footer">
-
-[GitHub](https://github.com/arcadeai-labs/safeword) · MIT License · © 2026
-
-</footer>

@@ -39,7 +39,8 @@ function commandsForFiles(command, files) {
 
 export default {
   '*.{js,jsx,ts,tsx,mjs,mts,cjs,cts}': eslintAndPrettier,
-  '*.{vue,svelte,astro}': ['eslint --fix', 'prettier --write'],
+  // Prettier has no parser for these without a plugin, so it skips them; ESLint still checks them.
+  '*.{vue,svelte,astro}': ['eslint --fix', 'prettier --write --ignore-unknown'],
   '*.{json,css,scss,html,yaml,yml,graphql}': files => commandsForFiles('prettier --write', files),
   // prettier runs BEFORE markdownlint on purpose: markdownlint must judge the
   // bytes that actually get committed. Linting first let prettier invalidate a
