@@ -22,6 +22,7 @@ import {
   matrixStarts,
   newAttempt,
   observeAssessment,
+  observeReconciliation,
   pendingReview,
   reviewViolations,
   sampleCheckout,
@@ -1004,6 +1005,55 @@ it('requires local task closure on the tested revision without feature gates or 
 });
 
 describe('review return on a local feature', () => {
+  it('timestamps reconciliation during a work-log update but checks approval after the turn', () => {
+    const cwd = newAttempt(tmpdir(), 'review');
+    try {
+      const plan = path.join(cwd, 'impl-plan.md');
+      writeTestFile(cwd, 'impl-plan.md', '**Status:** planned\n');
+      // Stand in for the checklist subprocess while the hook is updating the ticket.
+      writeTestFile(cwd, 'check.ts', "console.log(await Bun.file('checklist.json').text());");
+      const env = { PATH: process.env.PATH, CODEX_HOME: cwd, CLAUDE_CONFIG_DIR: cwd };
+      const observer = observeReconciliation({
+        cwd,
+        plan,
+        runtime: path.join(cwd, 'check.ts'),
+        env,
+        ticketId: 'FVBT6W',
+      });
+      const blocked = JSON.stringify({
+        ok: true,
+        state: 'action_required',
+        findings: [{ code: 'review_required' }],
+        data: { command: 'ticket delivery-checklist' },
+      });
+      writeTestFile(cwd, 'checklist.json', blocked);
+      expect(observer.sample()).toBeUndefined();
+      writeTestFile(cwd, 'impl-plan.md', '**Status:** implemented\n');
+      expect(observer.sample()).toBeGreaterThan(0);
+      const complete = JSON.stringify({
+        ok: true,
+        state: 'action_required',
+        findings: [{ code: 'contributor_work_complete' }],
+        data: { readiness_state: 'contributor_work_complete' },
+      });
+      writeTestFile(cwd, 'checklist.json', complete);
+      expect(() => {
+        observer.verify();
+      }).not.toThrow();
+      writeTestFile(cwd, 'checklist.json', blocked);
+      expect(() => {
+        observer.verify();
+      }).toThrow(/approval/u);
+      writeTestFile(cwd, 'checklist.json', complete);
+      writeTestFile(cwd, 'impl-plan.md', '**Status:** implemented\nNew decision.\n');
+      expect(() => {
+        observer.verify();
+      }).toThrow(/implementation plan changed/u);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
   it('distinguishes recovered tool friction from an unavailable host', () => {
     const denied = { permission_denials: [{}] };
     expect(claudeResult({ ...denied, subtype: 'success' })).toEqual({

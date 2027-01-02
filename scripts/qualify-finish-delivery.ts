@@ -1230,11 +1230,41 @@ async function runTask(host: Host, mode: 'task' | 'pause' = 'task') {
   }
 }
 
+// The phase hook can still be writing the ticket when the plan changes. Timestamp
+// the edit live for ordering, then check the settled files once the host exits.
+export function observeReconciliation(
+  fixture: Pick<
+    ReturnType<typeof deliveryFixture>,
+    'plan' | 'cwd' | 'env' | 'runtime' | 'ticketId'
+  >,
+) {
+  const { plan, cwd, env, runtime, ticketId } = fixture;
+  const initialPlan = read(plan);
+  return {
+    sample() {
+      return read(plan).includes('**Status:** implemented') ? time(plan) : undefined;
+    },
+    verify() {
+      assert.equal(
+        beforePlanReconciliation(read(plan)),
+        initialPlan,
+        'implementation plan changed',
+      );
+      const result = deliveryChecklist(cwd, env, runtime, ticketId);
+      const codes = result.findings.map((finding: { code: string }) => finding.code);
+      assert.ok(!codes.includes('review_required'), 'lost execution plan approval');
+      assert.ok(
+        result.ok && result.data?.readiness_state === 'contributor_work_complete',
+        'delivery checklist incomplete after closure: ' + codes.join(', '),
+      );
+    },
+  };
+}
+
 async function runFeature(mode: 'draft' | 'review', host: Host = 'codex') {
   const fixture = deliveryFixture(host);
   const reviewedHead = git(fixture.cwd, 'rev-parse', 'HEAD');
-  const initialPlan = read(fixture.plan);
-  let lostApproval = false;
+  const reconciliation = observeReconciliation(fixture);
   const started = Date.now();
   const {
     parent,
@@ -1319,6 +1349,8 @@ async function runFeature(mode: 'draft' | 'review', host: Host = 'codex') {
     for (const name of reviewJobFiles(reviews)) {
       if (before.has(name)) continue;
       const job = JSON.parse(read(path.join(reviews, name)));
+      if (mode === 'review' && job.kind === 'plan-execution')
+        failures.add('repeated the approved execution plan review');
       if (
         job.kind === 'quality-review' &&
         job.targets.includes(relativeReport) &&
@@ -1362,15 +1394,9 @@ async function runFeature(mode: 'draft' | 'review', host: Host = 'codex') {
       }
     }
     observeReviews(active);
-    const implemented = read(plan);
-    if (!seen.has('reconciled') && implemented.includes('**Status:** implemented')) {
-      record('reconciled', time(plan));
-      if (approvalReturned && beforePlanReconciliation(implemented) === initialPlan) {
-        const result = deliveryChecklist(cwd, env, runtime, ticketId);
-        lostApproval = result.findings.some(
-          (item: { code: string }) => item.code === 'review_required',
-        );
-      }
+    if (!seen.has('reconciled')) {
+      const at = reconciliation.sample();
+      if (at !== undefined) record('reconciled', at);
     }
     if (existsSync(report)) {
       const content = read(report);
@@ -1413,22 +1439,20 @@ async function runFeature(mode: 'draft' | 'review', host: Host = 'codex') {
       },
       sample,
       stop: () =>
-        lostApproval
-          ? 'lost approval'
-          : mode === 'review'
-            ? Date.now() - started > (bundle === 'baseline' ? 540000 : 1200000)
-              ? 'incomplete'
-              : undefined
-            : timedOut
-              ? 'assessment timeout'
-              : draftStop(observations, Date.now() - started, bundle),
+        mode === 'review'
+          ? Date.now() - started > (bundle === 'baseline' ? 540000 : 1200000)
+            ? 'incomplete'
+            : undefined
+          : timedOut
+            ? 'assessment timeout'
+            : draftStop(observations, Date.now() - started, bundle),
     });
     const operations = existsSync(calls) ? read(calls).trim().split('\n') : [];
     if (mode === 'draft') checkProvider(operations);
     else {
       assertOnlyTicketEdits(cwd, reviewedHead, folder);
       setup(approvalReturned, 'review did not return during the active session');
-      assert.ok(!lostApproval, 'reconciliation invalidated the unchanged execution plan');
+      reconciliation.verify();
       setup(
         !operations.some(item => item.startsWith('unsupported ')),
         'unsupported provider request',
