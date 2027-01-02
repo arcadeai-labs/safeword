@@ -1,0 +1,35 @@
+---
+import DefaultFooter from '@astrojs/starlight/components/Footer.astro';
+
+// Splash pages have no edit link or previous/next links, so the default footer is only a gap.
+const isSplash = Boolean(Astro.locals.starlightRoute.entry.data.hero);
+---
+
+{!isSplash && <DefaultFooter />}
+<div class="site-footer">
+  <a href="https://github.com/arcadeai-labs/safeword">GitHub</a> · MIT License · © {
+    new Date().getFullYear()
+  }
+</div>
+
+<script src="../scripts/scrollable-tables.ts"></script>
+
+<style>
+  .site-footer {
+    margin-top: 3rem;
+    padding-top: 1rem;
+    border-top: 1px solid #000;
+    font-size: 0.9rem;
+  }
+
+  a {
+    display: inline-block;
+    padding: 0.7rem 0;
+    font-weight: 500;
+    text-decoration: none;
+  }
+
+  a:hover {
+    text-decoration: underline;
+  }
+</style>

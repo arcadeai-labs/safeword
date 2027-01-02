@@ -5,9 +5,12 @@ import { defineConfig } from 'astro/config';
 import mermaid from 'astro-mermaid';
 
 const __dirname = import.meta.dirname;
+const site = 'https://arcadeai-labs.github.io';
+const socialImage = `${site}/safeword/og.png`;
+const socialImageAlt = "Safeword: Your agent doesn't get to finish until the tests pass.";
 
 export default defineConfig({
-  site: 'https://arcadeai-labs.github.io',
+  site,
   base: '/safeword',
   vite: {
     cacheDir: path.resolve(__dirname, 'node_modules/.vite'),
@@ -19,10 +22,38 @@ export default defineConfig({
   },
   integrations: [
     // Must come before starlight so it processes ```mermaid fences first.
-    mermaid({ theme: 'neutral', autoTheme: true, enableLog: false }),
+    mermaid({
+      theme: 'neutral',
+      autoTheme: false,
+      enableLog: false,
+      // Keep labels at their natural size; custom.css lets a wide diagram scroll.
+      mermaidConfig: {
+        fontFamily: "'IBM Plex Sans', sans-serif",
+        flowchart: { useMaxWidth: false, wrappingWidth: 280 },
+      },
+    }),
     starlight({
       title: 'Safeword',
       customCss: ['./src/styles/custom.css'],
+      components: {
+        Footer: './src/components/footer.astro',
+        Header: './src/components/header.astro',
+        ThemeProvider: './src/components/theme-provider.astro',
+        ThemeSelect: './src/components/theme-select.astro',
+      },
+      expressiveCode: {
+        themes: ['github-dark-default'],
+        useStarlightUiThemeColors: false,
+        styleOverrides: {
+          borderRadius: '6px',
+          borderWidth: '0px',
+          codeBackground: '#000',
+          codeFontFamily: "'Monaspace Krypton', monospace",
+          codePaddingBlock: '1.5rem',
+          codePaddingInline: '1.25rem',
+          frames: { terminalBackground: '#000', frameBoxShadowCssValue: 'none' },
+        },
+      },
       description:
         'The first coding agent discipline system for Claude Code, Codex, OpenCode, Grok Build, and Antigravity',
       head: [
@@ -47,7 +78,13 @@ export default defineConfig({
           tag: 'meta',
           attrs: { property: 'og:site_name', content: 'Safeword' },
         },
+        { tag: 'meta', attrs: { property: 'og:image', content: socialImage } },
+        { tag: 'meta', attrs: { property: 'og:image:width', content: '1200' } },
+        { tag: 'meta', attrs: { property: 'og:image:height', content: '630' } },
+        { tag: 'meta', attrs: { property: 'og:image:alt', content: socialImageAlt } },
         // Twitter
+        { tag: 'meta', attrs: { name: 'twitter:image', content: socialImage } },
+        { tag: 'meta', attrs: { name: 'twitter:image:alt', content: socialImageAlt } },
         {
           tag: 'meta',
           attrs: { name: 'twitter:card', content: 'summary_large_image' },

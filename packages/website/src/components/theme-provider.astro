@@ -1,0 +1,5 @@
+{/* The site is light-only. Inlined so the page never paints with Starlight's dark default. */}
+{/* eslint-disable-next-line astro/no-unsafe-inline-scripts -- static code that must run before first paint */}
+<script is:inline>
+  document.documentElement.dataset.theme = 'light';
+</script>

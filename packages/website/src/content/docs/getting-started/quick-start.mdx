@@ -27,7 +27,7 @@ A new project selects Claude Code and Codex. To change the selection, list all t
 
 You use your agent the same way you always have. Type a prompt, get code. But now there's a safety net running in the background.
 
-<Tabs>
+<Tabs syncKey="agent">
   <TabItem label="Claude Code">
     Run `safeword install --agents=claude`, then `/reload-plugins` inside Claude Code. This installs the plugin in your profile and selects Claude in this repository.
 
@@ -40,15 +40,6 @@ You use your agent the same way you always have. Type a prompt, get code. But no
     **Every phase exit gets an independent review.** When a ticket moves between phases, Safeword requires a review stamp from a fresh-context reviewer (another agent CLI when available) before the move lands. Catches things like missing error handling, security issues, or code that doesn't match the codebase style.
 
   </TabItem>
-  <TabItem label="Grok Build CLI">
-    Run `safeword install --agents=grok-build` and restart Grok Build CLI. The shared skills and hook extension are installed in your profile. Check `safeword status` before relying on protection.
-  </TabItem>
-  <TabItem label="Antigravity">
-    Run `safeword install --agents=antigravity`, then restart Antigravity CLI (`agy`) and review Safeword in the plugin list. The plugin is installed in your profile. Check `safeword status --agents=antigravity` before relying on protection.
-  </TabItem>
-  <TabItem label="OpenCode">
-    Run `safeword install --agents=opencode`. See [CLI](/safeword/reference/cli/) for the separate CLI and TUI checks. Check `safeword status --agents=opencode` before relying on protection.
-  </TabItem>
   <TabItem label="Codex">
     **Your agent gets scoped safeword plugin skills.** The Safeword Codex plugin exposes names such as `safeword:bdd`, `safeword:verify`, and `safeword:explain` instead of installing Safeword workflow files into your repo.
 
@@ -59,6 +50,15 @@ You use your agent the same way you always have. Type a prompt, get code. But no
     **Stop completion and nudges run through Codex continuations.** The packaged `safeword hook codex stop` entrypoint checks shared evidence for the session-bound, in-progress done-phase ticket and marks it done only when that evidence passes. It otherwise continues the turn with exact remediation or advisory text such as an ARCHITECTURE.md drift nudge; it never stages, commits, or opens a PR.
 
   </TabItem>
+  <TabItem label="OpenCode">
+    Run `safeword install --agents=opencode`. See [CLI](/safeword/reference/cli/) for the separate CLI and TUI checks. Check `safeword status --agents=opencode` before relying on protection.
+  </TabItem>
+  <TabItem label="Grok Build">
+    Run `safeword install --agents=grok-build` and restart Grok Build CLI. The shared skills and hook extension are installed in your profile. Check `safeword status` before relying on protection.
+  </TabItem>
+  <TabItem label="Antigravity">
+    Run `safeword install --agents=antigravity`, then restart Antigravity CLI (`agy`) and review Safeword in the plugin list. The plugin is installed in your profile. Check `safeword status --agents=antigravity` before relying on protection.
+  </TabItem>
 </Tabs>
 
 ## Try It
@@ -67,7 +67,7 @@ Open your project and ask your agent to build something real:
 
 > "Add an API endpoint that returns user profile data"
 
-<Tabs>
+<Tabs syncKey="agent">
   <TabItem label="Claude Code">
     Watch what happens:
 
@@ -77,9 +77,6 @@ Open your project and ask your agent to build something real:
     4. Your agent receives findings; apply formatting and fixes explicitly or through commit tooling
     5. When the ticket moves to its next phase, an independent review runs first
 
-  </TabItem>
-  <TabItem label="Grok Build CLI">
-    Run `safeword install --agents=grok-build` and restart Grok Build CLI. The shared skills and hook extension are installed in your profile. Check `safeword status` before relying on protection.
   </TabItem>
   <TabItem label="Codex">
     Watch what happens:
@@ -91,6 +88,9 @@ Open your project and ask your agent to build something real:
     5. Native plugin hooks provide the normal Safeword workflow gates
     6. A legacy installation stays in place as protection until you run `safeword codex migrate --finalize`
 
+  </TabItem>
+  <TabItem label="Grok Build">
+    Run `safeword install --agents=grok-build` and restart Grok Build CLI. The shared skills and hook extension are installed in your profile. Check `safeword status` before relying on protection.
   </TabItem>
 </Tabs>
 
@@ -129,9 +129,3 @@ bunx safeword@latest install
 ```
 
 Your customizations are preserved. Only the core files get updated.
-
-<footer class="docs-footer">
-
-[GitHub](https://github.com/arcadeai-labs/safeword) · MIT License · © {new Date().getFullYear()}
-
-</footer>

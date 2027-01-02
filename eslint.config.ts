@@ -55,6 +55,7 @@ export default defineConfig([
   ...safeword.configs.recommendedTypeScript,
   ...safeword.configs.vitest,
   ...safeword.configs.playwright,
+  ...safeword.configs.astro,
   eslintConfigPrettier,
 
   // Config files override - dynamic imports, untyped module loads
