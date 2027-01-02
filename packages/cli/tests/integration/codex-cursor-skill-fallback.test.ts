@@ -25,16 +25,12 @@ import nodePath from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { createTemporaryDirectory, removeTemporaryDirectory, testCliPath } from '../helpers.js';
 import {
-  createTemporaryDirectory,
-  createTypeScriptPackageJson,
-  initGitRepo,
-  INSTALL_DEPENDENCIES_ENV,
-  removeTemporaryDirectory,
-  testCliPath,
-} from '../helpers.js';
-import { prepareLegacyProject } from '../helpers/legacy-project.js';
-import { runDoneGate, writeFeatureTicketAtDone } from './done-gate-harness.js';
+  prepareDoneGateProject,
+  runDoneGate,
+  writeFeatureTicketAtDone,
+} from './done-gate-harness.js';
 
 // The done-gate's gated skills. record-skill-invocation.ts is skill-name
 // agnostic, so the fallback mechanism is exercised across all three.
@@ -128,9 +124,7 @@ describe('Codex/Cursor skill-invocation fallback → done-gate E2E (#295)', () =
 
   beforeAll(() => {
     projectDirectory = createTemporaryDirectory();
-    createTypeScriptPackageJson(projectDirectory);
-    initGitRepo(projectDirectory);
-    prepareLegacyProject(projectDirectory, INSTALL_DEPENDENCIES_ENV);
+    prepareDoneGateProject(projectDirectory);
   });
 
   afterAll(() => {

@@ -9,15 +9,12 @@ import nodePath from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { createTemporaryDirectory, removeTemporaryDirectory } from '../helpers.js';
 import {
-  createTemporaryDirectory,
-  createTypeScriptPackageJson,
-  initGitRepo,
-  INSTALL_DEPENDENCIES_ENV,
-  removeTemporaryDirectory,
-} from '../helpers.js';
-import { prepareLegacyProject } from '../helpers/legacy-project.js';
-import { runDoneGate, writeFeatureTicketAtDone } from './done-gate-harness.js';
+  prepareDoneGateProject,
+  runDoneGate,
+  writeFeatureTicketAtDone,
+} from './done-gate-harness.js';
 
 function writeSkillLog(directory: string, entries: string[]): void {
   const safewordDirectory = nodePath.join(directory, '.project');
@@ -33,9 +30,7 @@ describe('skill-invocation gate: end-to-end (147)', () => {
 
   beforeAll(() => {
     projectDirectory = createTemporaryDirectory();
-    createTypeScriptPackageJson(projectDirectory);
-    initGitRepo(projectDirectory);
-    prepareLegacyProject(projectDirectory, INSTALL_DEPENDENCIES_ENV);
+    prepareDoneGateProject(projectDirectory);
   });
 
   afterAll(() => {

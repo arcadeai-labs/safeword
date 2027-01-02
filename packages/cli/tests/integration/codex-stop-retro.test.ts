@@ -135,7 +135,7 @@ function enableArchitectureAdvisory(directory: string): void {
     cwd: directory,
     stdio: 'pipe',
   });
-  writeTestFile(directory, 'src/added/index.ts', 'export const added = 1;\n');
+  writeTestFile(directory, 'src/added/index.js', 'export const added = 1;\n');
 }
 
 function runHook(directory: string, input: unknown, env: Record<string, string | undefined> = {}) {

@@ -14,15 +14,8 @@ import nodePath from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import {
-  createTemporaryDirectory,
-  createTypeScriptPackageJson,
-  initGitRepo,
-  INSTALL_DEPENDENCIES_ENV,
-  removeTemporaryDirectory,
-  writeTestFile,
-} from '../helpers.js';
-import { prepareLegacyProject } from '../helpers/legacy-project.js';
+import { createTemporaryDirectory, removeTemporaryDirectory, writeTestFile } from '../helpers.js';
+import { prepareDoneGateProject } from './done-gate-harness.js';
 
 const shared: { projectDirectory: string; ticketSeq: number } = {
   projectDirectory: '',
@@ -31,9 +24,7 @@ const shared: { projectDirectory: string; ticketSeq: number } = {
 
 beforeAll(() => {
   shared.projectDirectory = createTemporaryDirectory();
-  createTypeScriptPackageJson(shared.projectDirectory);
-  initGitRepo(shared.projectDirectory);
-  prepareLegacyProject(shared.projectDirectory, INSTALL_DEPENDENCIES_ENV);
+  prepareDoneGateProject(shared.projectDirectory);
 });
 
 afterAll(() => {
