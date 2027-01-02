@@ -583,6 +583,10 @@ export function observeCodexMigrationResult(
       message: pluginObservationError.message,
       retryable: true,
     });
+    // The plugin's state is unknown, so suggest checking again rather than changing the profile.
+    result.next_actions = [
+      { command: 'safeword codex status', mutates: false, requires_human: false },
+    ];
   }
   if (configObservationError !== undefined) {
     result.errors.push({

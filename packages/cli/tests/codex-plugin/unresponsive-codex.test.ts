@@ -44,6 +44,7 @@ vi.mock('node:child_process', async importOriginal => {
 
 const HANG_SECONDS = 10;
 const LIST = 'plugin list --json';
+const CHECK_AGAIN = { command: 'safeword codex status', mutates: false, requiresHuman: false };
 const MISSING = 'codex is required. Install it, then re-run this command.';
 
 describe('when Codex does not respond', () => {
@@ -107,6 +108,7 @@ exec '${working}' "$@"
       }),
     ]);
     expect(result.errors[0]?.message).not.toMatch(/is required|Install it/u);
+    expect(result.nextActions).toEqual([CHECK_AGAIN]);
     expect(result.data).toMatchObject({
       configured: false,
       surfaces: [{ name: 'project' }, { name: 'codex', state: 'failed' }],
@@ -149,8 +151,19 @@ exec '${working}' "$@"
   it('still says Codex is required when it is not installed', () => {
     rmSync(nodePath.join(bin, 'codex'));
 
-    expect(observeCodexMigration(directory).errors).toEqual([
+    const result = observeCodexMigration(directory);
+
+    expect(result.errors).toEqual([
       expect.objectContaining({ code: 'PLUGIN_OBSERVATION_FAILED', message: MISSING }),
+    ]);
+    expect(result.nextActions).toEqual([CHECK_AGAIN]);
+  });
+
+  it('still suggests migrating when Codex answers that the plugin is not installed', () => {
+    writeFileSync(nodePath.join(codexHome, 'plugin-state'), 'absent');
+
+    expect(observeCodexMigration(directory).nextActions).toEqual([
+      { command: 'safeword codex migrate', mutates: true, requiresHuman: true },
     ]);
   });
 
