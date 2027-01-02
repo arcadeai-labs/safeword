@@ -3,8 +3,6 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
   schema_version: 1,
   current: {
     files: {
-      '.claude/agents/safeword-retro-filer.md':
-        '5bb381cc71dcfcddae1dbf1e301fcf9d13b1a66c75b48f1d98d21f3a1b0e4751',
       '.claude/agents/safeword-reviewer.md':
         '54f2b47dec3639b711b7c2557b017c452b4667aa7092296a01328c7b5668efaf',
       '.claude/skills/audit/SKILL.md':
@@ -63,10 +61,8 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
         '955c8d9445ef2f62c9f23bb91a5502c842295eadb3807890b463d262bdd49731',
       '.claude/skills/refactor/SKILL.md':
         '5f72899fba5ecc93dcaf5acb739f24a0fec72f5a246aa8d98a4413b1bf691a6a',
-      '.claude/skills/retro-filer/SKILL.md':
-        '2bc784db30ceafdf3089c87b114e31a4d4207952ef3d6f4bfeaaeaadefae3e12',
       '.claude/skills/retro/SKILL.md':
-        '2622e4b5ce27d5a1bed84114a466e4bdffd4e31b1665264dc6b23f129ff50239',
+        '7dce570d8748e48c36e717dbdbe75ccd7fdd568eb5b067c6dc1ad227be1e47cd',
       '.claude/skills/review-spec/REVIEW.md':
         '560fe3b468361ada77db60ce9a4c6bab64bba8e43d7ab44136fca846aa1d876f',
       '.claude/skills/review-spec/SKILL.md':
@@ -78,23 +74,23 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/testing/SKILL.md':
         '08452a7e52b7782831eea84c8af86be44fd0658b09f1e1dbd6f925f58047b205',
       '.claude/skills/verify/SKILL.md':
-        '3284514de30ad11ee9a8508b4366d63fdb162943d9e2ae997ac01fdc768e6972',
+        '6cc5cc8363ddd190576aa42f2974d4451e0df1ed9103ca664b13ce3f6052d98f',
     },
     hook_files: {
       '.safeword/hooks/post-tool-lint.ts':
         'a1779513108c3f0dc6296bb765752507c65f3ff9c29af35e1e28878ace079f06',
       '.safeword/hooks/post-tool-quality.ts':
-        '7ed00d06ea12f556165c1004f74f8f6fdb75f959d2024a9afc83c867629b20a7',
+        'ef6a79d4a4a6aac8f234f3a80385cde0c14a34aa20b54ee8ef1b223c8921fe5d',
       '.safeword/hooks/post-tool-skill-nudge.ts':
         'f4d019b562b3de9256ff1a7e206e38650a6d13297d1908e61a8868792756c872',
       '.safeword/hooks/pre-tool-git-bare-fix.sh':
         '0c75b7be01af1312cbbe86cf5964fb23520c8b9ef90f49075dd74e27ba58d414',
       '.safeword/hooks/pre-tool-quality.ts':
-        '2e42a6938e9e69ffc12f98836bd8e62a1019e3549b061dd602976a29dc226b4d',
+        '963666dbf7ab2bf779831acbc70b07c5c5a0947763d041a87e8ef2d57f2547fe',
       '.safeword/hooks/prompt-questions.ts':
-        '9db585e9eb97e87d464d855bfc918a9b9512c1647919bee52f4f58f5dcf792cd',
+        'a3f88301c6fbc9f8bdd6d19d2cf6e7085211b188e6c9eecf09f4de2f3125d20d',
       '.safeword/hooks/prompt-retro-nudge.ts':
-        '78353d6f47adb0ed9969e83b40429d5792a98789dff67ec0bc4d5a024b1da457',
+        'ce9e935842e5e580f77c6c548e08f12719d9331ded07b7a644cba708427cfcab',
       '.safeword/hooks/scenario-handoff.ts':
         'f6f4f76fee6fd0f46234ab5c973b2359d10078e9075d205ef6a8c50266cdf093',
       '.safeword/hooks/session-auto-upgrade.ts':
@@ -108,11 +104,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/session-safeword-context.ts':
         '0c54231000694c482d4b2c92fa1bf55f4c6211910c310f2d29836cdb61719937',
       '.safeword/hooks/stop-quality.ts':
-        '8249bafb79a50d228800097340138016dbee82f5a2ac12bf1bdac5b6771cefde',
-      '.safeword/hooks/stop-retro-filing.ts':
-        'e9c1d905b4f394d04a97e6892a8f8ecb9c44d067c31c86a39590c2e5b450c05a',
-      '.safeword/hooks/stop-retro.ts':
-        'ecdb55e277a4188e5daf1c9a9de3f5e28bed724a14064e374eb4db10a9d0921e',
+        '4fc6cf51cd922957afe28dfa5cb7dcd314e66bd7eb8b0a49fc88afd46f084681',
     },
     hooks: {
       SessionStart: [
@@ -126,11 +118,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
         '6a8b982c578e094444df4106084135358672b402f3dbed42d0860cdff163cf0c',
         'da9392c2520f6de0f4f5a649a58b578b7115f3a06ae6fb161bc71da58913ec80',
       ],
-      Stop: [
-        'b1a641275edfca16f26bdfd99f9f83f832373ca1da813d96518f7d713b061ae0',
-        '167b3fe8cf355f66018c6c0f774b6d2e73ebecc81d4659701f9bfe45e1001722',
-        'fb64b381e9af34f6a19277b572e46f9069266073c12e93e6851893a6a34b5429',
-      ],
+      Stop: ['b1a641275edfca16f26bdfd99f9f83f832373ca1da813d96518f7d713b061ae0'],
       PreToolUse: [
         '921a0c53ce98ef7d84b1c6e4607f4703d1bda419fb6c813d0ed2925b0f16a9cc',
         'b999d2b8223d74226377cc18ba5ae8e166586195c72208758ff115b91e2dce20',

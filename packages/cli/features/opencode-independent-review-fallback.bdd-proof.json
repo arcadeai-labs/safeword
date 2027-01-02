@@ -40,13 +40,13 @@
         "returns degraded same-author feedback after OpenCode fails under prefer policy"
       ]
     ],
-    "Claude is the preferred reviewer for OpenCode-authored work": [
+    "Codex is the preferred reviewer for OpenCode-authored work": [
       "packages/cli/tests/cli-protocol/review-wiring.test.ts",
-      "uses Claude first for OpenCode-authored work"
+      "uses Codex first for OpenCode-authored work"
     ],
-    "Codex reviews OpenCode-authored work when Claude cannot complete": [
+    "Claude reviews OpenCode-authored work when Codex cannot complete": [
       "packages/cli/tests/cli-protocol/review-wiring.test.ts",
-      "uses Codex for OpenCode-authored work after Claude cannot complete"
+      "uses Claude for OpenCode-authored work after Codex cannot complete"
     ],
     "OpenCode self-review cannot satisfy independence": [
       "packages/cli/tests/hooks/review-ledger.test.ts",

@@ -81,13 +81,12 @@ import {
   ReconcileExecutionError,
   type ReconcileResult,
 } from '../reconcile.js';
-import {
-  ensurePublicRetroProjectConfig,
-  publicRetroConfigNeedsUpdate,
-  validatePublicRetroProjectConfig,
-} from '../retro/public-config.js';
 import type { SafewordSchema } from '../schema.js';
 import { PLANNING_CONTRACT_TEMPLATE_PATHS } from '../schema.js';
+import {
+  recordCaughtBoundaryCrash,
+  unwrapUnexpectedRuntimeDefect,
+} from '../self-report-capture.js';
 import { PROJECT_VERSION_PATH } from '../utils/configured-paths.js';
 import { createProjectContext } from '../utils/context.js';
 import {
@@ -242,7 +241,6 @@ function configNeedsCompatibilityUpdate(
 ): boolean {
   try {
     if (installAgentsNeedUpdate(cwd, installAgents)) return true;
-    if (publicRetroConfigNeedsUpdate(cwd)) return true;
     // Creating the manifest can introduce a language pack during reconciliation.
     if (packageJsonMissing) return true;
     if (getMissingPacks(cwd).length > 0) return true;
@@ -535,7 +533,7 @@ export async function createSetupPlan(
     configNeedsCompatibilityUpdate(cwd, packageJsonMissing, options.installAgents)
       ? [plannedFileEffect(cwd, '.safeword/config.json')]
       : []),
-    ...(publicRetroConfigNeedsUpdate(cwd)
+    ...(configNeedsCompatibilityUpdate(cwd, packageJsonMissing, options.installAgents)
       ? [{ kind: 'update' as const, target: '.safeword/config.json' }]
       : []),
     ...plannedOwnershipRecordEffects(cwd, schema, reconciliationEffects.packages),
@@ -682,10 +680,9 @@ export async function convergeSetup(
 ): Promise<CliResult> {
   let packageJsonWasMissing: boolean;
   try {
-    validatePublicRetroProjectConfig(cwd);
     packageJsonWasMissing = packageJsonNeedsCreation(cwd);
   } catch (error) {
-    return setupFailure(error, {});
+    return setupFailure(cwd, error, {});
   }
   return convergeSetupValidated(cwd, options, packageJsonWasMissing);
 }
@@ -726,7 +723,7 @@ async function convergeSetupValidated(
       schema: options.schema,
     });
   } catch (setupError) {
-    return setupFailure(setupError, {
+    return setupFailure(cwd, setupError, {
       files: [
         ...versionMarkerEffects,
         ...(packageJsonCreated ? [{ kind: 'create', target: 'package.json' }] : []),
@@ -1216,7 +1213,6 @@ function applyCompatibilityMigrations(
     stripDeadConfigVersion(nodePath.join(cwd, '.safeword')),
   );
   observeFileStage(cwd, ['.safeword/config.json'], completedEffects, () => {
-    ensurePublicRetroProjectConfig(cwd);
     rememberProjectInstallAgents(cwd, installAgents);
   });
 }
@@ -1306,9 +1302,11 @@ function offlineCodexHandoffFindings(cwd: string): Finding[] {
 }
 
 function recordCodexHandoffFailure(
+  cwd: string,
   error: unknown,
   completedEffects: CompletedSetupEffects,
 ): Finding[] {
+  recordCaughtBoundaryCrash(error, 'install', cwd);
   if (error instanceof CodexMigrationError && error.profileChanged) {
     completedEffects.configuration.push(...codexProfileFailureEffects(error));
     completedEffects.destructive.push(...codexProfileFailureDestructiveEffects(error));
@@ -1375,7 +1373,7 @@ function migrateLegacyCodexDuringSetup(
       },
     ];
   } catch (error) {
-    return recordCodexHandoffFailure(error, completedEffects);
+    return recordCodexHandoffFailure(cwd, error, completedEffects);
   }
 }
 
@@ -1641,7 +1639,25 @@ function setupFailureDetails(setupError: unknown): Pick<CliResult, 'findings' | 
   };
 }
 
-function setupFailure(setupError: unknown, initialEffects: Partial<Effects>): CliResult {
+export function setupPreflightFailure(
+  setupError: unknown,
+  command?: 'plan' | 'uninstall',
+): CliResult {
+  const defect = unwrapUnexpectedRuntimeDefect(setupError);
+  if (defect) throw defect;
+  return createResult({
+    state: 'failed',
+    ...setupFailureDetails(setupError),
+    ...(command !== undefined && { data: { command } }),
+  });
+}
+
+function setupFailure(
+  cwd: string,
+  setupError: unknown,
+  initialEffects: Partial<Effects>,
+): CliResult {
+  recordCaughtBoundaryCrash(setupError, 'install', cwd);
   const reconciliationEffects =
     setupError instanceof ReconcileExecutionError
       ? {

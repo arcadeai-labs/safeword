@@ -36,7 +36,6 @@ export const expectedRetirements = [
   'cursor.rule.pr-readiness.purpose',
   'cursor.rule.quality-review.purpose',
   'cursor.rule.refactor.purpose',
-  'cursor.rule.retro-filer.purpose',
   'cursor.rule.tdd-review.purpose',
   'cursor.rule.testing.purpose',
   'cursor.rule.ticket-system.purpose',

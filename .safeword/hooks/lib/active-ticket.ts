@@ -498,16 +498,18 @@ export function getInProgressTicketFolders(projectDirectory: string): string[] {
   if (!existsSync(ticketsDirectory)) return [];
 
   try {
-    return readdirSync(ticketsDirectory).filter(folder => {
-      if (folder === 'completed' || folder === 'tmp') return false;
-      const ticketFile = nodePath.join(ticketsDirectory, folder, 'ticket.md');
-      if (!existsSync(ticketFile)) return false;
-      const content = readFileSync(ticketFile, 'utf8');
-      return (
-        content.match(/^status:\s*(\S+)/m)?.[1] === 'in_progress' &&
-        content.match(/^type:\s*(\S+)/m)?.[1] !== 'epic'
-      );
-    });
+    return readdirSync(ticketsDirectory)
+      .toSorted((left, right) => left.localeCompare(right))
+      .filter(folder => {
+        if (folder === 'completed' || folder === 'tmp') return false;
+        const ticketFile = nodePath.join(ticketsDirectory, folder, 'ticket.md');
+        if (!existsSync(ticketFile)) return false;
+        const content = readFileSync(ticketFile, 'utf8');
+        return (
+          content.match(/^status:\s*(\S+)/m)?.[1] === 'in_progress' &&
+          content.match(/^type:\s*(\S+)/m)?.[1] !== 'epic'
+        );
+      });
   } catch {
     return [];
   }
@@ -518,10 +520,12 @@ export function getActiveTicket(projectDirectory: string): ActiveTicketInfo {
   if (!existsSync(ticketsDirectory)) return EMPTY;
 
   try {
-    const folders = readdirSync(ticketsDirectory).filter(f => {
-      if (f === 'completed' || f === 'tmp') return false;
-      return existsSync(nodePath.join(ticketsDirectory, f, 'ticket.md'));
-    });
+    const folders = readdirSync(ticketsDirectory)
+      .toSorted((left, right) => left.localeCompare(right))
+      .filter(f => {
+        if (f === 'completed' || f === 'tmp') return false;
+        return existsSync(nodePath.join(ticketsDirectory, f, 'ticket.md'));
+      });
 
     let latestFolder = '';
     let latestContent = '';

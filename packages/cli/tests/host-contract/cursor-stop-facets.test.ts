@@ -10,8 +10,6 @@ const intended = [
   ['completion.session-evidence', 'hooks/lib/done-gate.ts', 'permitted_alternative'],
   ['typecheck.implement-advice', 'hooks/lib/typecheck-gate.ts', 'implementation'],
   ['architecture.done-advice', 'hooks/lib/architecture-document-nudge.ts', 'implementation'],
-  ['retrospective.filing-decision', 'hooks/lib/retro-filing-gate.ts', 'implementation'],
-  ['retrospective.availability', 'hooks/lib/retro-trigger.ts', 'implementation'],
 ] as const;
 function stopFacets(current: RegistrationReport) {
   return current.data.handler_facets.filter(row => row.composition_id === 'cursor.stop');
@@ -79,9 +77,7 @@ it('relates all five known Stop facets to each exact registration without granti
         configuration: { hook: { loop_limit: 1 } },
       });
       const guarantee =
-        disposition === 'permitted_alternative' || id === 'retrospective.filing-decision'
-          ? 'bounded_continuation'
-          : 'observe';
+        disposition === 'permitted_alternative' ? 'bounded_continuation' : 'observe';
       expect(row.declared_guarantee).toBe(guarantee);
       expect(
         current.data.behavior_adoptions.some(

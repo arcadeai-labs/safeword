@@ -12,7 +12,7 @@ def expected_reviewer(host: str) -> str:
     canonical = {"agy": "antigravity", "grok-build": "grok"}.get(host, host)
     if canonical not in ("claude", "codex", "antigravity", "grok"):
         raise ValueError(f"Unsupported Harbor host: {host}")
-    return "codex" if canonical == "claude" else "claude"
+    return "claude" if canonical == "codex" else "codex"
 
 
 def authored_by(author_agent: object, host: str) -> bool:

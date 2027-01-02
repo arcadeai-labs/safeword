@@ -46,22 +46,20 @@ Feature: Codex plugin hook parity
       When the packaged Codex PostToolUse command runs
       Then it emits no language skill nudge additionalContext
 
-  Rule: Stop preserves continuations retro work and fail-open behavior
+  Rule: Stop preserves continuations and fail-open behavior
 
     @codex-plugin-hook-parity.TB1.R3 @surface.openai-codex @surface.safeword-cli
-    Scenario: Packaged Stop emits architecture continuation before filing continuation
+    Scenario: Packaged Stop emits architecture continuation
       Given a Codex done-phase session with an architecture documentation nudge
-      And retro drafts are also waiting to be filed
       When the packaged Codex Stop command runs
       Then it blocks with the architecture continuation
-      And it does not emit a second continuation
 
     @codex-plugin-hook-parity.TB1.R3 @surface.openai-codex @surface.safeword-cli
-    Scenario: Packaged Stop runs retro extraction invisibly
+    Scenario: Packaged Stop does not spawn background retro extraction
       Given a substantial Codex Stop payload with a readable transcript
       When the packaged Codex Stop command runs
-      Then it launches the Codex retro extraction path
-      And it returns no conversation-visible output unless filing is required
+      Then it does not launch any background retro extraction
+      And it exits successfully with the no-continuation JSON object
 
     @codex-plugin-hook-parity.TB1.R3 @surface.openai-codex @surface.safeword-cli
     Scenario: Packaged Stop fails open with valid JSON
