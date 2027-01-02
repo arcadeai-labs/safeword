@@ -19,7 +19,7 @@ Safeword is a **process layer** for AI coding agents. It enforces quality practi
 
 No. Safeword adds development-only code quality tools (`devDependencies`) and configuration files. Your runtime dependencies, application code, and build pipeline are untouched.
 
-For JS/TS projects, it installs ESLint, Prettier, and supporting plugins with the `-D` flag. For Python (beta), Go (beta), Rust (beta), and SQL/dbt (beta), it uses language-native linters (ruff, golangci-lint, clippy, sqlfluff) that are standard development tools.
+It installs ESLint, Prettier, Cucumber, and supporting packages as `devDependencies`. A project without a `package.json` gets a private one to hold them. For Python (beta), Go (beta), Rust (beta), and SQL/dbt (beta), it uses language-native linters (ruff, golangci-lint, clippy, sqlfluff) that are standard development tools.
 
 ### Will it overwrite my CLAUDE.md?
 
@@ -27,13 +27,13 @@ No. Safeword neither creates `CLAUDE.md` or `AGENTS.md` nor adds imports to them
 
 ### I already use Biome / dprint — is that a problem?
 
-Safeword detects alternative formatters and skips Prettier installation. But it still installs ESLint because Biome and dprint don't cover:
+Safeword detects alternative formatters and skips Prettier installation. But it still installs ESLint for checks those tools only partly cover:
 
-- **Security scanning** — catches unsafe patterns like `eval()`, non-literal regex, prototype pollution
+- **Security scanning** — unsafe or non-literal regex, file paths, and child processes
 - **Cyclomatic complexity** — flags overly complex functions that AI agents tend to generate
-- **Framework-specific rules** — React hooks, Next.js best practices, Astro components
+- **Framework-specific rules** — the React Hooks, Next.js, and Astro ESLint rules
 
-Both tools coexist — ESLint handles code analysis while Biome handles formatting. Safeword configures Biome to ignore safeword's own files. See [Configuration](/reference/configuration) for details.
+Both tools coexist. After an edit, Safeword runs your Biome setup; its ESLint rules run when you run ESLint. Safeword configures Biome to ignore safeword's own files. See [Configuration](/safeword/reference/configuration/) for details.
 
 ### Do my teammates need to install Safeword?
 
@@ -41,7 +41,7 @@ No global Safeword install is required. Commit the shared project configuration.
 
 ### Will it interfere with my development workflow?
 
-No. Safeword's hooks and stricter linting rules only fire during AI agent sessions (Claude Code / Codex / Cursor / OpenCode events). They never run when you code normally, and Safeword never installs git hooks or modifies your commit hooks. Safeword also adds `lint`, `format`, and `test:bdd` scripts to your `package.json` — you can wire these into CI pipelines or precommit hooks if you want, but it's your choice.
+No. Safeword's hooks and stricter linting rules only fire during AI agent sessions (events from the agents you selected). They never run when you code normally, and Safeword never installs git hooks or modifies your commit hooks. Safeword also adds scripts such as `lint`, `lint:gherkin`, `format`, `format:check`, and `test:bdd` to your `package.json` when those names are free (the format scripts only when you have no other formatter) — you can wire these into CI pipelines or precommit hooks if you want, but it's your choice.
 
 ### Some lint rules are wrong for my project type
 
@@ -84,18 +84,18 @@ export default defineConfig([
 ]);
 ```
 
-Both approaches work in your project's `eslint.config.mjs`. Safeword's LLM hook honors your project config — customer overrides win on any conflict with safeword's strict rules, so what you disable stays disabled in both your IDE/pre-commit and the LLM hook. The same contract applies to `ruff.toml` (Python) and `.golangci.yml` (Go): edit your project config, your rules win everywhere. See [Configuration](/reference/configuration) for details.
+Both approaches work in your project's `eslint.config.mjs`. Safeword's LLM hook honors your project config — customer overrides win on any conflict with safeword's strict rules, so what you disable stays disabled in both your IDE/pre-commit and the LLM hook. The same contract applies to `ruff.toml` (Python) and `.golangci.yml` (Go): edit your project config, your rules win everywhere. See [Configuration](/safeword/reference/configuration/) for details.
 
 ### Can I remove Safeword later?
 
-Yes. Run `bunx safeword uninstall --agents=none --full` to preview the removal, then run the exact `--yes --plan <id>` command Safeword prints. Your application code is unaffected. See [CLI](/reference/cli) for details.
+Yes. Run `bunx safeword uninstall --agents=none --full` to preview the removal, then run the exact `--yes --plan <id>` command Safeword prints. Your application code is unaffected. See [CLI](/safeword/reference/cli/) for details.
 
 ### What if I only want some of the features?
 
-Install plugins in your user profile and select the agents for each project with `safeword install --agents=claude,codex`. After the exact current plugin proves it handled a prompt, Safeword automatically retires only recognized legacy Claude entries. Existing custom, modified, malformed, or third-party settings remain yours and are reported without blocking the prompt. See [Configuration](/reference/configuration) for details.
+Install plugins in your user profile and select the agents for each project with `safeword install --agents=claude,codex`. After the exact current plugin proves it handled a prompt, Safeword automatically retires only recognized legacy Claude entries. Existing custom, modified, malformed, or third-party settings remain yours and are reported without blocking the prompt. See [Configuration](/safeword/reference/configuration/) for details.
 
 <footer class="docs-footer">
 
-[GitHub](https://github.com/arcadeai-labs/safeword) · MIT License · © 2026
+[GitHub](https://github.com/arcadeai-labs/safeword) · MIT License · © {new Date().getFullYear()}
 
 </footer>

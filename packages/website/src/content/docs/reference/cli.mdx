@@ -69,14 +69,14 @@ canonical commands below.
 Every public command accepts the same global options before or after the
 command:
 
-| Option       | Meaning                                               |
-| ------------ | ----------------------------------------------------- |
-| `--json`     | Write one schema-versioned JSON envelope to stdout    |
-| `--no-input` | Never prompt; return the required next action instead |
-| `--cwd`      | Operate on an explicit project directory              |
-| `--offline`  | Refuse work that declares network access              |
-| `--quiet`    | Suppress healthy human output                         |
-| `--verbose`  | Include detailed findings and completed effects       |
+| Option       | Meaning                                                          |
+| ------------ | ---------------------------------------------------------------- |
+| `--json`     | Write one schema-versioned JSON envelope to stdout               |
+| `--no-input` | Never prompt; return the required next action instead            |
+| `--cwd`      | Operate on an explicit project directory                         |
+| `--offline`  | Refuse work that needs the network; skip optional network checks |
+| `--quiet`    | Suppress healthy human output                                    |
+| `--verbose`  | Include detailed findings and completed effects                  |
 
 Use `safeword capabilities --json --no-input` to discover command effects,
 prompt and network policy, aliases, schema versions, and executable fixtures.
@@ -102,7 +102,7 @@ authorizes coding, human approval, merging, or rollout.
 
 `ticket new` always creates its project record locally and works offline. Teams
 tracking work in GitHub Issues or Linear link external issues in `ticket.md`
-frontmatter via optional `external_issue`, `related`, and `supersedes` keys.
+frontmatter via the optional `external_issue` and `external_prs` keys.
 
 ## Core lifecycle
 
@@ -152,29 +152,36 @@ for CI health gates and debugging.
 
 ### What gets installed
 
-| What                | Action                                             | Purpose                                                         |
-| ------------------- | -------------------------------------------------- | --------------------------------------------------------------- |
-| `.safeword/`        | Stores project enrollment and configuration        | Selects which user-profile plugins run in this project          |
-| `eslint.config.mjs` | Creates file                                       | Linting config (JS/TS)                                          |
-| `package.json`      | Creates if missing; adds devDependencies + scripts | Quality tools + BDD lane (all projects)                         |
-| `cucumber.mjs`      | Creates file                                       | Gherkin acceptance-runner config (cucumber-js)                  |
-| `features/`         | Creates starter                                    | Gherkin `.feature` files — yours after creation                 |
-| `steps/`            | Creates starter                                    | TypeScript step definitions — yours after creation              |
-| `.golangci.yml`     | Creates file                                       | Linting config (Go)                                             |
-| `ruff.toml`         | Creates file                                       | Linting config (Python)                                         |
-| `mypy.ini`          | Creates file                                       | Type checking (Python)                                          |
-| `.importlinter`     | Creates when layout is unambiguous                 | Circular-import guard (Python) — yours after creation           |
-| `clippy.toml`       | Creates file                                       | Linting config (Rust)                                           |
-| `rustfmt.toml`      | Creates file                                       | Formatting config (Rust)                                        |
-| `Cargo.toml`        | Adds lints section                                 | clippy lints (Rust)                                             |
-| `.sqlfluff`         | Creates file (unless Prettier formats your SQL)    | Linting config (SQL/dbt)                                        |
-| `.mcp.json`         | Creates or merges                                  | MCP server config (`context7`, plus `playwright` when detected) |
+| What                                        | Action                                             | Purpose                                                             |
+| ------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------- |
+| `.safeword/`                                | Stores project enrollment and configuration        | Selects which user-profile plugins run in this project              |
+| `eslint.config.mjs`                         | Creates file                                       | Linting config (JS/TS)                                              |
+| `package.json`                              | Creates if missing; adds devDependencies + scripts | Quality tools + BDD lane (all projects)                             |
+| `cucumber.mjs`                              | Creates file                                       | Gherkin acceptance-runner config (cucumber-js)                      |
+| `features/`                                 | Creates starter                                    | Gherkin `.feature` files — yours after creation                     |
+| `steps/`                                    | Creates starter                                    | TypeScript step definitions — yours after creation                  |
+| `.golangci.yml`                             | Creates file                                       | Linting config (Go)                                                 |
+| `ruff.toml`                                 | Creates file                                       | Linting config (Python)                                             |
+| `mypy.ini`                                  | Creates file                                       | Type checking (Python)                                              |
+| `.importlinter`                             | Creates when layout is unambiguous                 | Circular-import guard (Python) — yours after creation               |
+| `clippy.toml`                               | Creates file                                       | Linting config (Rust)                                               |
+| `rustfmt.toml`                              | Creates file                                       | Formatting config (Rust)                                            |
+| `Cargo.toml`                                | Adds lints section                                 | clippy lints (Rust)                                                 |
+| `.sqlfluff`                                 | Creates file (unless Prettier formats your SQL)    | Linting config (SQL/dbt)                                            |
+| `.mcp.json`                                 | Creates or merges                                  | MCP server config (`context7`, plus `playwright` when detected)     |
+| `.project/`                                 | Creates starters                                   | Principles, personas, glossary, and surfaces — yours after creation |
+| `tsconfig.json`, `.prettierrc`, `knip.json` | Creates when missing and applicable                | TypeScript, formatting, and dead-code config                        |
+| `.dependency-cruiser.cjs`                   | Creates when an architecture is detected           | Dependency rules (JS/TS)                                            |
+| `deny.toml`                                 | Creates file                                       | `cargo deny` supply-chain config (Rust)                             |
+| `.gitignore`, `.prettierignore`             | Adds a marked block                                | Ignores Safeword state and generated files                          |
 
 Install auto-detects your stack. A TypeScript project won't get Go (beta), Python (beta), Rust (beta), or SQL/dbt (beta) tooling.
 
 `safeword install --agents=claude` installs the Claude plugin in your profile and selects it for this project. Eligible stable declarations use the verified `stable` channel and opt into Claude's native marketplace updater. An explicit `autoUpdate: false` remains authoritative. Fresh install does not create legacy Safeword-owned Claude hooks or skills.
 
 OpenCode 2 is opt-in. `safeword install --agents=opencode` enrolls the selected project and adds the bundled plugin to the current OpenCode profile. `safeword status --agents=opencode` reports installation, conformance, and activation separately. OpenCode Desktop remains advisory.
+
+Safeword supports the exact OpenCode release in the [current host releases](https://github.com/arcadeai-labs/safeword/blob/main/packages/cli/src/lifecycle/host-releases.json). Activation currently requires macOS; on other platforms the plugin installs but its protection stays inactive.
 
 ## Claude Code plugin
 
@@ -199,13 +206,13 @@ semantic skill digests retain byte-exact verification.
 
 The **BDD acceptance lane is universal**: every project gets cucumber-js wired (`test:bdd` script, `features/` + `steps/` starters, `@cucumber/cucumber` + `tsx` + `@types/node` as devDependencies, plus `typescript` and a strict no-emit `tsconfig.json` when the project has neither, so the steps type-check and lint). Step definitions are always TypeScript — they test your app from the outside (shell out to `go test`, `cargo test`, or hit it over HTTP), so a pure Go/Python/Rust repo gets a minimal private `package.json` created to host the lane.
 
-**Unless you already have cucumber**: when install detects an existing cucumber harness — any `cucumber.{json,yaml,yml,js,cjs,mjs}` it didn't scaffold, or a `@cucumber/cucumber` dependency it didn't add — it skips the starter lane entirely (no files, no deps, no `test:bdd`) and prints the `paths.features` / `paths.steps` config lines that point safeword's BDD tooling at your suite instead. `safeword doctor` keeps warning until those paths are set, and warns about duplicate lanes left by older safeword versions (it never deletes anything itself). Uninstallation likewise leaves your cucumber config untouched; when safeword's own scaffolded lane is present, `uninstall` treats the cucumber devDependencies as Safeword-owned effects in its exact plan.
+**Unless you already have cucumber**: when install detects an existing cucumber harness — any `cucumber.{json,yaml,yml,js,cjs,mjs}` it didn't scaffold, or a `@cucumber/cucumber` dependency it didn't add — it skips the starter lane entirely (no files, no deps, no `test:bdd`) and prints the `paths.features` / `paths.steps` config lines that point safeword's BDD tooling at your suite instead. `safeword doctor` keeps warning until those paths are set, and warns about duplicate lanes left by older safeword versions (it never deletes anything itself). Uninstallation likewise leaves your cucumber config untouched; when safeword's own scaffolded lane is present, `uninstall --full` lists the cucumber devDependencies for removal in its exact plan; a plain `uninstall` leaves them installed.
 
 ## Project, ticket, and retro commands
 
 ```bash
 safeword project sync-config [--check]
-safeword project test-plan [dir] [--kind <kind>] [--format human|json|sh]
+safeword project test-plan [dir] [--kind <kind>] [--format human|sh]
 safeword project lint-gherkin [files...]
 safeword project pr-ready [pull] --cwd <delivery-worktree>
 
@@ -246,8 +253,8 @@ Ready API has no atomic expected-head precondition.
 `plan-execution`, `delivery-compatibility`, and `executable-red`. It keeps Claude-authored work on Codex
 first and Codex-authored work on Claude first. If that preferred independent
 route is exhausted, a compatible OpenCode CLI is tried before same-author
-degraded review. OpenCode-authored work is sent to Codex and then Claude;
-OpenCode self-review is never accepted as
+degraded review. Work authored in OpenCode, Grok Build, or Antigravity is sent to Codex and then
+Claude. `review routes set` overrides this order. OpenCode self-review is never accepted as
 independent evidence. OpenCode is invoked one-shot with JSON events, a stdin
 prompt, `--pure`, deny-all tool permissions, and the shared review deadline and
 integrity checks.
@@ -256,8 +263,9 @@ Review packets retain their 256 KiB per-target and 1 MiB aggregate limits.
 An oversized target is omitted only when the committed repository attributes
 mark it `linguist-generated=true`. The result reports its path in
 `data.excluded_targets`; every eligible authored target still reaches the
-reviewer unchanged. An unmarked oversized target or a review with no eligible
-targets fails before reviewer launch.
+reviewer unchanged. In a `quality-review`, an unmarked oversized
+`bun.lock` up to 8 MiB is reviewed as a diff. Any other unmarked oversized target,
+or a review with no eligible targets, fails before reviewer launch.
 
 For completed durable reviews, `review status` authenticates the stored result
 and revalidates the current packet. Its `data.review_excluded_targets` contains
@@ -295,10 +303,10 @@ Python projects using standard-library test discovery can set `test-runner = "un
 Run any command with `--help` for its complete option set. Use the global
 `--json` option for the stable result envelope.
 
-`project test` executes project-owned commands, which may access the network.
-It therefore refuses `--offline` before starting a runner. In JSON mode, output
-is captured separately for every executed runner; without `--json`, runners
-inherit the terminal streams directly.
+`project verify` runs project-owned commands, which may access the network.
+It therefore refuses `--offline` before starting a runner. Safeword captures each
+check's output and prints it when all checks finish. With `--json`, each check's
+output and exit code appear separately in `data.checks`.
 
 ## Compatibility routes
 
@@ -398,10 +406,10 @@ Resume the safe migration for the current profile and repository:
 bunx safeword@latest codex migrate
 ```
 
-This explicit flow remains available for diagnosis and recovery. Ordinary
-install or upgrade now handles a fully recognized, unmodified legacy installation
-automatically: it installs the profile plugin first, then transactionally backs up and removes the recognized legacy
-assets. If installation fails, the complete legacy installation remains.
+When an ordinary install finds a legacy installation, it installs the profile
+plugin and keeps the legacy hooks and assets in place as protection. Restart
+Codex, review `/hooks`, then finalize as shown below to back them up and remove
+them. If plugin installation fails, the complete legacy installation remains.
 
 Once status reports `compatibility`, preview or explicitly confirm
 finalization:
@@ -452,6 +460,6 @@ Run `safeword plan` to preview reconciliation without changing the project.
 
 <footer class="docs-footer">
 
-[GitHub](https://github.com/arcadeai-labs/safeword) · MIT License · © 2026
+[GitHub](https://github.com/arcadeai-labs/safeword) · MIT License · © {new Date().getFullYear()}
 
 </footer>

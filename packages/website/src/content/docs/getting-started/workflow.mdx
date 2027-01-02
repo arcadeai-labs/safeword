@@ -41,7 +41,7 @@ flowchart TD
     patch --> verify
 
     build --> verify["4 · Verify<br/>the agent runs the tests"]
-    verify --> g3{{"Done gate:<br/>verify.md exists"}}
+    verify --> g3{{"Done gate:<br/>tests pass + valid verify.md"}}
     g3 --> done([5 · Done])
 
     loc{{"LOC gate — remind at ~400 lines, block at 1,200"}} -.->|throughout build| build
@@ -100,22 +100,22 @@ The agent runs the relevant tests itself after every fix, task, or feature. It n
 
 ## 5 · Done
 
-A ticket can't close until `verify.md` exists in its folder — the artifact the `/verify` skill produces. No artifact, no done.
+A ticket can't close until its tests pass and its folder has a valid `verify.md`, the report the `/verify` skill produces. Safeword runs the tests itself instead of trusting the report. A feature also needs every scenario checked off.
 
 <Aside type="caution" title="The gates hard-block">
 Safeword runs hooks every turn to track which phase the agent is in. These gates stop work cold rather than warn:
 
-- **Phase gate** — can't start TDD without `test-definitions.md`; can't write that file without `scope` / `out_of_scope` / `done_when` in the ticket, and a feature also needs `spec.md` and `dimensions.md` first.
-- **Phase-exit review gate** — on by default: changing a ticket's `phase:` is blocked until the phase being left has an independent review stamp (or a logged skip reason). Narrow or disable it with `reviewGate` — see [Configuration](/reference/configuration#review-gates).
+- **Phase gate** — a feature can't start TDD without `test-definitions.md`; nobody can write that file without `scope` / `out_of_scope` / `done_when` in the ticket, and a feature also needs `spec.md` and `dimensions.md` first.
+- **Phase-exit review gate** — on by default: changing a ticket's `phase:` is blocked until the phase being left has an independent review stamp (or a logged skip reason). Narrow or disable it with `reviewGate` — see [Configuration](/safeword/reference/configuration/#review-gates).
 - **Inspiration gates** — newly scaffolded features can't leave intake or planning without a current reference record (or a specific unsuccessful-search record). External material is treated as untrusted evidence: it cannot replace requirements, disclose private context, or authorize execution or copying.
 - **Planning gates** — a feature can't enter Execution Planning without a current reviewed Implementation Plan, or enter implementation without a current reviewed Execution Plan. It can't reach verification until the Implementation Plan is reconciled against what actually shipped.
 - **LOC gate** — reminds the agent to commit from roughly 400 uncommitted lines of project code and blocks further edits at 1,200, so no single change grows an unreviewable blast radius.
-- **Done gate** — can't close a ticket without `verify.md`.
+- **Done gate** — can't close a ticket with failing tests or without a valid `verify.md`. Features also need complete scenarios.
 
 </Aside>
 
 <footer class="docs-footer">
 
-[GitHub](https://github.com/arcadeai-labs/safeword) · MIT License · © 2026
+[GitHub](https://github.com/arcadeai-labs/safeword) · MIT License · © {new Date().getFullYear()}
 
 </footer>

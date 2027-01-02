@@ -21,7 +21,7 @@ bunx safeword@latest install
 
 Takes about 30 seconds. Works with TypeScript, Python (beta), Go (beta), Rust (beta), and SQL/dbt (beta) projects.
 
-A new project selects Claude Code and Codex. To change the selection, list all the agents you want. For example, `safeword install --agents=claude,codex,opencode,grok-build,antigravity` selects all five. Plugins live in your user profile. Each repository remembers which agents should enforce Safeword. See [OpenCode setup](/reference/cli/) for its separate CLI and TUI checks.
+A new project selects Claude Code and Codex. To change the selection, list all the agents you want. For example, `safeword install --agents=claude,codex,opencode,grok-build,antigravity` selects all five. Plugins live in your user profile. Each repository remembers which agents should enforce Safeword. See [OpenCode setup](/safeword/reference/cli/) for its separate CLI and TUI checks.
 
 ## What Changes
 
@@ -83,7 +83,7 @@ Open your project and ask your agent to build something real:
     3. Review changed hooks, fully restart Codex, then resume the task
     4. After the restart, your agent follows scoped plugin skills such as `safeword:bdd`; if lifecycle proof is still absent, status reports the unsupported surface without repeating the restart step
     5. Native plugin hooks provide the normal Safeword workflow gates
-    6. A recognized legacy installation is backed up and removed automatically only after native installation succeeds
+    6. A legacy installation stays in place as protection until you run `safeword codex migrate --finalize`
 
   </TabItem>
 </Tabs>
@@ -94,15 +94,15 @@ Safeword added a few folders to your project:
 
 | Folder / surface           | What's in it                                                                 |
 | -------------------------- | ---------------------------------------------------------------------------- |
-| `.safeword/`               | `enrolled` and `config.json` — project enrollment and configuration          |
+| `.safeword/`               | Enrollment, selected agents, project settings and linter configuration       |
 | Safeword Claude plugin     | Skills, hooks, agents, guides and templates in your profile                  |
 | Safeword Codex plugin      | Profile-scoped workflow skills and hooks                                     |
 | Safeword OpenCode delivery | Profile plugin, commands, agents, and skills (only with `--agents=opencode`) |
-| `.safeword/config.json`    | Selected agents and other project settings                                   |
+| `.mcp.json`                | Context7 documentation server, plus Playwright when your project uses it     |
 
 Installation creates `.safeword/` and, by default, `.project/` for tickets and learnings. Commit the shared files. Opening a checkout in Codex does not install plugins or dependencies.
 
-For JS/TS projects, safeword also adds ESLint and Prettier as **devDependencies** in your `package.json`. These are development-only code quality tools — they don't ship with your application.
+Safeword also adds linter and formatter configuration, a starter acceptance-test setup in `features/` and `steps/`, and **devDependencies** such as ESLint, Prettier and Cucumber. A Python, Go or Rust project without a `package.json` gets a private one to hold them. These are development-only tools — they don't ship with your application.
 
 ## Go Deeper
 
@@ -110,9 +110,9 @@ Most developers stop here. The defaults work well and you don't need to configur
 
 When you're ready to understand what's happening under the hood:
 
-- [The Workflow](/getting-started/workflow) — The five phases your agent moves through, and the gates that enforce them
-- [Hooks & Skills](/reference/hooks-and-skills) — Automatic checks, slash commands, and structured workflows
-- [Configuration](/reference/configuration) — Customize what gets enforced
+- [The Workflow](/safeword/getting-started/workflow/) — The five phases your agent moves through, and the gates that enforce them
+- [Hooks & Skills](/safeword/reference/hooks-and-skills/) — Automatic checks, slash commands, and structured workflows
+- [Configuration](/safeword/reference/configuration/) — Customize what gets enforced
 
 ## Staying Current
 
@@ -126,6 +126,6 @@ Your customizations are preserved. Only the core files get updated.
 
 <footer class="docs-footer">
 
-[GitHub](https://github.com/arcadeai-labs/safeword) · MIT License · © 2026
+[GitHub](https://github.com/arcadeai-labs/safeword) · MIT License · © {new Date().getFullYear()}
 
 </footer>

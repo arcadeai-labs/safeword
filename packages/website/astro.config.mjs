@@ -7,7 +7,7 @@ import mermaid from 'astro-mermaid';
 const __dirname = import.meta.dirname;
 
 export default defineConfig({
-  site: 'https://themostlygreat.github.io',
+  site: 'https://arcadeai-labs.github.io',
   base: '/safeword',
   vite: {
     cacheDir: path.resolve(__dirname, 'node_modules/.vite'),
@@ -24,7 +24,7 @@ export default defineConfig({
       title: 'Safeword',
       customCss: ['./src/styles/custom.css'],
       description:
-        'The first coding agent discipline system for Claude Code, Codex, Cursor, and OpenCode',
+        'The first coding agent discipline system for Claude Code, Codex, OpenCode, and Grok Build',
       head: [
         // Open Graph
         { tag: 'meta', attrs: { property: 'og:type', content: 'website' } },
@@ -40,7 +40,7 @@ export default defineConfig({
           attrs: {
             property: 'og:description',
             content:
-              "Your agent doesn't get to finish until the tests pass. Discipline for Claude Code, Codex, Cursor, and OpenCode.",
+              "Your agent doesn't get to finish until the tests pass. Discipline for Claude Code, Codex, OpenCode, and Grok Build.",
           },
         },
         {
