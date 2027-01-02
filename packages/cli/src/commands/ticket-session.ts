@@ -1,4 +1,4 @@
-import { readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
 import { getTicketInfo } from '../../templates/hooks/lib/active-ticket.js';
@@ -30,6 +30,10 @@ function formerStateFiles(project: string, session: string): string[] {
   return [sessionStatePathForKey(project, session.replace(/^grok-/u, 'cursor-'))];
 }
 
+function currentBindingFiles(stateFile: string, formerFiles: readonly string[]): string[] {
+  return existsSync(stateFile) ? [stateFile] : [...formerFiles];
+}
+
 function restorePausedTicket(stateFiles: string[], primary: string, ticket: string): void {
   let state: Record<string, unknown> = {};
   for (const stateFile of stateFiles) {
@@ -55,18 +59,31 @@ function sessionAllowsTicketAction(
   return bound || (action === 'resume' && paused);
 }
 
+function pausedMarkers(stateFiles: readonly string[], ticket: string): string[] {
+  return stateFiles
+    .filter(file => isFeatureSessionPaused(file, ticket))
+    .map(file => featurePausePath(file));
+}
+
+function applyResume(
+  markers: readonly string[],
+  stateFiles: string[],
+  stateFile: string,
+  ticket: string,
+): void {
+  if (markers.length === 0) return;
+  restorePausedTicket(stateFiles, stateFile, ticket);
+  for (const marker of markers) rmSync(marker, { force: true });
+}
+
 /** Pause or resume the binding, returning the markers that changed. */
 function switchMarkers(
   action: 'pause' | 'resume',
   stateFiles: readonly string[],
   ticket: string,
 ): string[] {
-  const paused = stateFiles.filter(file => isFeatureSessionPaused(file, ticket));
-  if (action === 'resume') {
-    const markers = paused.map(file => featurePausePath(file));
-    for (const marker of markers) rmSync(marker, { force: true });
-    return markers;
-  }
+  const paused = pausedMarkers(stateFiles, ticket);
+  if (action === 'resume') return paused;
   if (paused.length > 0) return [];
   const markers = stateFiles.slice(0, 1).map(file => featurePausePath(file));
   for (const marker of markers) {
@@ -89,9 +106,12 @@ export function switchFeatureSession(
   }
   const project = resolveProjectDirectory({ launchDirectory: invocation.cwd, cwd: invocation.cwd });
   const stateFile = sessionStatePathForKey(project, session);
-  const stateFiles = [stateFile, ...formerStateFiles(project, session)];
+  const formerFiles = formerStateFiles(project, session);
+  const stateFiles = [stateFile, ...formerFiles];
   const paused = stateFiles.some(file => isFeatureSessionPaused(file, ticket));
-  const bound = stateFiles.some(file => boundFeature(project, file, ticket));
+  const bound = currentBindingFiles(stateFile, formerFiles).some(file =>
+    boundFeature(project, file, ticket),
+  );
   if (!sessionAllowsTicketAction(action, bound, paused)) {
     return invalidOperand(
       command,
@@ -99,19 +119,25 @@ export function switchFeatureSession(
     );
   }
   const markers = switchMarkers(action, stateFiles, ticket);
-  if (action === 'resume' && markers.length > 0) restorePausedTicket(stateFiles, stateFile, ticket);
+  if (action === 'resume') applyResume(markers, stateFiles, stateFile, ticket);
   const changed = markers.length > 0;
+  const files = markers.map(marker => ({
+    kind: 'file' as const,
+    target: path.relative(invocation.cwd, marker),
+    operation: action === 'pause' ? ('write' as const) : ('remove' as const),
+  }));
+  if (action === 'resume' && changed) {
+    files.push({
+      kind: 'file',
+      target: path.relative(invocation.cwd, stateFile),
+      operation: 'write',
+    });
+  }
   return createResult({
     state: changed ? 'changed' : 'healthy',
     changed,
     data: { command, ticket, session, paused: action === 'pause' },
-    effects: {
-      files: markers.map(marker => ({
-        kind: 'file',
-        target: path.relative(invocation.cwd, marker),
-        operation: action === 'pause' ? 'write' : 'remove',
-      })),
-    },
+    effects: { files },
     nextActions:
       action === 'pause'
         ? [

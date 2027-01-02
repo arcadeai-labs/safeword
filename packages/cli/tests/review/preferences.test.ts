@@ -15,8 +15,10 @@ describe('review route preferences', () => {
   const originalXdg = process.env.XDG_CONFIG_HOME;
   const originalHome = process.env.HOME;
   afterEach(() => {
-    process.env.XDG_CONFIG_HOME = originalXdg;
-    process.env.HOME = originalHome;
+    if (originalXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = originalXdg;
+    if (originalHome === undefined) delete process.env.HOME;
+    else process.env.HOME = originalHome;
   });
 
   function fixture(): { cwd: string; user: string } {

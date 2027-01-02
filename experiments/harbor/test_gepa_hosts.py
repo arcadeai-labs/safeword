@@ -453,6 +453,23 @@ class GepaProtocolTest(unittest.TestCase):
                 HANDBOOK,
             )
 
+    def test_candidate_without_the_sizing_heading_is_rejected(self) -> None:
+        from gepa_pilot import pack_host_bundle
+
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        source = root / "bundle.tar"
+        source.write_bytes(handbook_tar(FOUR_HOST_HANDBOOKS))
+        with self.assertRaisesRegex(ValueError, "sizing"):
+            pack_host_bundle(
+                source,
+                root / "claude.tar",
+                "claude",
+                "Classify work by size before coding.",
+                HANDBOOK,
+            )
+
 
 class GepaTraceTest(unittest.TestCase):
     def setUp(self) -> None:

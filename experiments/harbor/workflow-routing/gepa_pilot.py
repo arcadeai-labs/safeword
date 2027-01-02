@@ -162,7 +162,9 @@ def pack_host_bundle(
         if candidate.strip() == seed:
             shutil.copyfile(source, output)
             return
-        if any(marker in candidate for marker in SECTION_STOPS):
+        if not candidate.strip().startswith(SECTION_START) or any(
+            marker in candidate for marker in SECTION_STOPS
+        ):
             raise ValueError("Candidate must stay inside the sizing section")
         rewritten = (prefix + candidate.strip() + "\n\n" + suffix).encode()
         replace: dict[str, bytes] = {path: rewritten}

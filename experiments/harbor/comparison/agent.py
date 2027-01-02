@@ -35,8 +35,8 @@ APPROVAL_REQUEST = re.compile(
     r"\bonce you confirm\b|"
     r"\bpermission to (?:proceed|continue|start)\b|"
     r"\bmay i (?:proceed|continue|start)\b|"
-    r"\breply approve\b|"
-    r"\bapprove to continue\b|"
+    r"\breply\s+[\"'`]?approve[\"'`]?\b|"
+    r"\bapprove[\"'`]?\s+to continue\b|"
     r"\bwaiting for (?:your )?(?:go-ahead|approval|confirmation)\b"
     r")"
 )

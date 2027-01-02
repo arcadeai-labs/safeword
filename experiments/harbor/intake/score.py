@@ -403,7 +403,7 @@ if __name__ == "__main__":
         "--expect-case",
         action="append",
         default=[],
-        help="Require a lane from both author hosts for this case",
+        help="Require a lane from every author host for this case",
     )
     parser.add_argument(
         "--product",

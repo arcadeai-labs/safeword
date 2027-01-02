@@ -410,6 +410,31 @@ class ComparisonRouteTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(action, ("reply", REPLY))
 
+    async def test_quoted_approval_checkpoint_keeps_going(self) -> None:
+        from delivery.agent import REPLY
+
+        from comparison.agent import ComparisonHostAgent
+
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        write_json(root / "comparison.json", four_host_snapshot())
+        env = {
+            "ASSESS_HOST": "claude",
+            "INTAKE_RUN": str(root),
+            "ASSESS_RELAY": str(root / "relay"),
+            "CLAUDE_CODE_OAUTH_TOKEN": "test",
+            "SAFEWORD_EVAL_ARM": "checkout",
+        }
+        with patch.dict(os.environ, env):
+            agent = ComparisonHostAgent(logs_dir=root)
+        relay = root / "relay"
+        relay.mkdir()
+
+        action = await agent.route(relay, 1, 'Reply "approve" to continue.')
+
+        self.assertEqual(action, ("reply", REPLY))
+
     async def test_go_ahead_checkpoint_keeps_going(self) -> None:
         from delivery.agent import REPLY
 

@@ -1,4 +1,4 @@
-"""Freeze and run the two-host intake handoff comparison."""
+"""Freeze and run the intake handoff comparison."""
 
 import argparse
 import hashlib

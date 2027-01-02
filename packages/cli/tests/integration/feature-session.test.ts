@@ -119,6 +119,51 @@ it.each([
   expect(existsSync(formerMarker)).toBe(false);
 });
 
+it('ignores a leftover Cursor binding after the Grok state moves to another ticket', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'feature-session-stale-cursor-'));
+  roots.push(root);
+  const project = path.join(root, '.project');
+  mkdirSync(path.join(project, 'tickets/FTR123-delivery'), { recursive: true });
+  mkdirSync(path.join(project, 'tickets/TSK456-detour'), { recursive: true });
+  mkdirSync(path.join(root, '.safeword'));
+  writeFileSync(path.join(root, '.safeword/enrolled'), '');
+  writeFileSync(
+    path.join(project, 'tickets/FTR123-delivery/ticket.md'),
+    '---\nid: FTR123\nstatus: in_progress\ntype: feature\nphase: intake\n---\n',
+  );
+  writeFileSync(
+    path.join(project, 'tickets/TSK456-detour/ticket.md'),
+    '---\nid: TSK456\nstatus: in_progress\ntype: task\nphase: intake\n---\n',
+  );
+  writeFileSync(path.join(project, 'quality-state-cursor-conv.json'), '{"activeTicket":"FTR123"}');
+  writeFileSync(path.join(project, 'quality-state-grok-conv.json'), '{"activeTicket":"TSK456"}');
+
+  const result = spawnSync(
+    'bun',
+    [
+      path.resolve(import.meta.dirname, '../../dist/cli.js'),
+      'ticket',
+      'resume',
+      'FTR123',
+      'grok-conv',
+      '--cwd',
+      root,
+      '--json',
+    ],
+    { cwd: root, encoding: 'utf8' },
+  );
+
+  expect(result.status).not.toBe(0);
+  const payload = JSON.parse(result.stdout || result.stderr) as {
+    errors: { message: string }[];
+  };
+  expect(payload.errors[0]?.message).toContain('not bound');
+  const stored = JSON.parse(
+    readFileSync(path.join(project, 'quality-state-grok-conv.json'), 'utf8'),
+  ) as { activeTicket: string };
+  expect(stored.activeTicket).toBe('TSK456');
+});
+
 it('keeps the paused feature binding after quality hooks persist session state', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'feature-session-pause-'));
   roots.push(root);
