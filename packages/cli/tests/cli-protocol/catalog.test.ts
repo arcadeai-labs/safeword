@@ -114,9 +114,7 @@ describe('CLI command catalog', () => {
       'project pr-ready',
       'project record-skill-invocation',
       'project runtime',
-      'project retro-drain',
       'project review-knowledge',
-      'project public-retros',
       'project namespace-root',
       'codex migrate',
       'codex status',
@@ -145,10 +143,9 @@ describe('CLI command catalog', () => {
       'review routes set',
       'review routes list',
       'review routes reset',
-      'retro run',
-      'retro signals',
-      'retro-relay-retry',
-      'retro-relay-discard',
+      'retro list',
+      'retro record',
+      'retro clear',
       'capabilities',
     ]);
 

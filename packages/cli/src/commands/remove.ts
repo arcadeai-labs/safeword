@@ -14,6 +14,7 @@ import { type CliResult, createResult } from '../cli-protocol/result.js';
 import type { ReconcileResult } from '../reconcile.js';
 import { ReconcileExecutionError } from '../reconcile.js';
 import type { SafewordSchema } from '../schema.js';
+import { recordCaughtBoundaryCrash } from '../self-report-capture.js';
 import type { DependencyInstallResult } from '../utils/install.js';
 import { uninstallDependencies } from '../utils/install.js';
 
@@ -235,6 +236,7 @@ export async function removeProject(cwd: string, options: RemoveOptions): Promis
     if (options.plan !== plan.id) return stalePlan(plan);
     return await applyRemoval(cwd, mode, options.schema);
   } catch (removeError) {
+    recordCaughtBoundaryCrash(removeError, 'uninstall', cwd);
     const partial = partialRemovalEffects(removeError);
     return createResult({
       state: 'failed',

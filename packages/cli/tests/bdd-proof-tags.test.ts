@@ -13,8 +13,6 @@ import {
   defaultVitestExclude,
   defaultVitestInclude,
 } from '../../../vitest.default-projects.js';
-import collectorVitestConfig from '../../retro-collector/vitest.config.js';
-import relayVitestConfig from '../../retro-relay/vitest.config.js';
 import { collectExecutableFeatureFiles } from '../src/utils/feature-source.js';
 import cliVitestConfig from '../vitest.config.js';
 
@@ -893,11 +891,7 @@ describe('BDD proof provenance', () => {
   });
 
   it('uses the same include and exclude rules as the shipped Vitest configs', () => {
-    const shippedConfigs = new Map([
-      ['packages/cli', cliVitestConfig],
-      ['packages/retro-relay', relayVitestConfig],
-      ['packages/retro-collector', collectorVitestConfig],
-    ]);
+    const shippedConfigs = new Map([['packages/cli', cliVitestConfig]]);
     expect(shippedConfigs.keys().toArray()).toEqual(
       DEFAULT_VITEST_PROJECTS.map(project => project.root),
     );

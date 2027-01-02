@@ -11,6 +11,7 @@ import { ensureTransientStateIgnore } from './project-state.js';
 import { matchesVerificationTree, verificationTree } from './test-runner.js';
 import { readSessionState } from './quality-state.js';
 import { typecheckEvidenceError } from './typecheck-evidence.js';
+import type { RunIdentity } from './run-identity.js';
 import {
   commandWords,
   parseShellCommandList,
@@ -434,7 +435,7 @@ function isTicketHere(projectDirectory: string, ticketId: string): boolean {
 
 export function evaluatePrReadiness(
   projectDirectory: string,
-  sessionId: string | undefined,
+  sessionId: string | RunIdentity | undefined,
   environment: NodeJS.ProcessEnv = process.env,
 ): PrReadinessVerdict {
   const state = readSessionState(projectDirectory, sessionId);

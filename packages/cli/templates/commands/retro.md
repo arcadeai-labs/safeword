@@ -1,6 +1,6 @@
 ---
 description: |-
-  Run a safeword retrospective on the current session on demand — pull friction (bugs / rough edges / gaps) out of the session transcript and, if the project opted in, file it upstream through the outbound safety check. Use when the user says "run a retro", "/retro", "retrospective on this session", or wants to capture friction before the session ends. The retro also auto-fires at Stop; this is the manual, on-demand path.
+  Run a local Safeword retrospective on the current session — inspect conversation friction (bugs, rough edges, and gaps in Safeword) and record findings locally into the gitignored retro ledger. Use when the user says "run a retro", "/retro", or wants to capture Safeword friction locally. Do NOT use for host-project bugs or remote GitHub issue filing.
 ---
 
 Read and follow the instructions in .safeword/skills/retro/SKILL.md

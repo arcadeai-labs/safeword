@@ -283,4 +283,4 @@ No sections, no ceremony. Single line.
 
 ## Summary
 
-This command verifies ticket criteria (the done gate). Use it before marking any feature ticket complete. It also works without a ticket for quick project health checks (tests + build + lint + dep drift).
+This command verifies ticket criteria (the done gate). Use it before marking any feature ticket complete. It also works without a ticket for quick project health checks (tests + build + lint + dep drift). If `.safeword/config.json` enables `"retro": true` and any unrecorded Safeword `bug`, `rough-edge`, or `gap` surfaced during this work, record it locally once via `safeword retro record`.

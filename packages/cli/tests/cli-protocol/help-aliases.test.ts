@@ -80,8 +80,6 @@ describe('canonical help and compatibility aliases', () => {
       'codex',
       'ticket',
       'retro',
-      'retro-relay-retry',
-      'retro-relay-discard',
       'capabilities',
     ]) {
       expect(result.stdout).toContain(canonical);

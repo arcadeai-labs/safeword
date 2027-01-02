@@ -913,8 +913,7 @@ export function hasCodexEnvelopeProvenance(root: string, composition: HandlerCom
   return (
     namedScopesPresent(file, envelope.localPolicyScopes, ['codexHook', runner.name.text]) &&
     hasCodexQueueCall(file, runner, composition.event) &&
-    hasCodexNativeAuthority(root, file, parent) &&
-    (composition.event !== 'Stop' || hasCodexExtractionProvenance(root))
+    hasCodexNativeAuthority(root, file, parent)
   );
 }
 function hasCodexNativeAuthority(root: string, file: ts.SourceFile, parent: ts.Node): boolean {
@@ -966,31 +965,6 @@ function hasCodexQueueCall(
     )
   );
 }
-function hasCodexExtractionProvenance(root: string): boolean {
-  const owner = 'packages/cli/templates/hooks/codex/stop.ts';
-  const file = source(root, owner);
-  const requirements = {
-    main: [['runRetroExtraction', 'projectDirectory', 'input']],
-    runRetroExtraction: [['resolveExtractCommand', 'projectDirectory', 'decision']],
-  };
-  return (
-    Object.entries(requirements).every(([name, required]) => {
-      const scope = file.statements.find(
-        node => ts.isFunctionDeclaration(node) && node.name?.text === name,
-      );
-      const calls = scope ? callSignatures(scope, file) : new Set<string>();
-      return required.every(call => calls.has(JSON.stringify(call)));
-    }) &&
-    hasOwnerCall(
-      root,
-      owner,
-      'packages/cli/templates/hooks/lib/retro-trigger.ts',
-      'decideRetroRun',
-    ) &&
-    hasOwnerCall(root, owner, 'packages/cli/templates/hooks/lib/retro-extract.ts', 'retroChildArgs')
-  );
-}
-
 /** Current module protocol and native transport shape, not branch or IDE delivery proof. */
 export function hasCursorEnvelopeProvenance(
   root: string,
@@ -1028,7 +1002,6 @@ export function hasCursorEnvelopeProvenance(
     ['evaluateSessionDoneEvidence', 'process.cwd()', 'runIdentity'],
     ['cursorEditedMarkerReadPath', 'input'],
     ['isAutomatedEvidenceRun', 'process.cwd()', 'runIdentity'],
-    ['emitRetroOrEmpty', 'input'],
   ];
   return (
     required.every(call => moduleCalls.has(JSON.stringify(call))) &&

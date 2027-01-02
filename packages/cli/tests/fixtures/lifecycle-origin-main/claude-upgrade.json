@@ -2,5 +2,5 @@
   "integration": "claude",
   "operation": "upgrade",
   "result_sha256": "3fbe1cd612fd2eac65b3aa2ae2288467a7690ddd90f590a6e69ddb8f4251921b",
-  "tree_sha256": "20a78a945e209289748c61cfd18c53b5213e6f1c2daf4a7ce6b45d6bdaa974a2"
+  "tree_sha256": "33f13a14b1a7774637b9e500f9a2c4d462387088b869660042f68d197e602f1e"
 }

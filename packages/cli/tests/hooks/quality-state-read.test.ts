@@ -157,6 +157,12 @@ describe('readSessionState', () => {
     updateSessionState(context.projectDirectory, grokIdentity, () => {});
     const paused = readSessionState(context.projectDirectory, grokIdentity);
     expect(paused?.activeTicket).toBeNull();
+
+    updateSessionState(context.projectDirectory, grokIdentity, state => {
+      state.locSinceCommit = 1;
+    });
+    const stored = readFileSync(stateFile('grok-upgraded'), 'utf8');
+    expect(JSON.parse(stored)).toMatchObject({ activeTicket: 'FTR123' });
   });
 
   it('maps raw Cursor conversation ids to the Cursor-scoped state file', () => {
