@@ -1,5 +1,15 @@
 # Restore Harbor checks for contributors
 
+## Pre-merge verification on 2027-01-02 UTC
+
+**PR Scope:** ✅ Compared with main at `f27eebc5`, the repair changes only the five Harbor Python files and this ticket’s records. The fixture keeps the Codex reviewer and changes only the author between the positive and negative checks.
+
+**Test Suite:** ✅ At `e6011717`, offline Harbor discovery passed 315 tests with six skips. `scripts/dev bun run verify:local` passed 1,402 quick tests, the same Python lane, builds and type checks. The locked mypy command passed all 111 files and Ruff passed the five changed files. No live trials ran.
+
+**Audit:** The Python diff adds no imports or unused declarations. The dependency checks passed. Go reported no affected calls, one finding in imported packages and 19 in required modules. Independent review `5e961f4b-b0c0-411c-9bf9-f76cf3b31092` approved the five Python files. Their contents are unchanged after syncing main.
+
+## Earlier verification
+
 ## Verify Checklist
 
 Verified `a897c628` locally against `222fe71f` on 2027-01-02 UTC.
