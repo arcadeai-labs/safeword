@@ -175,7 +175,15 @@ function commandProgress(
   return managedReview && options.json ? createManagedReviewProgress(progress) : progress;
 }
 
-async function executeDefinition(command: Command, definition: CommandDefinition): Promise<void> {
+export interface RegisterCatalogOptions {
+  readonly onHandlerCrash?: (handlerError: unknown, commandName: string, cwd: string) => void;
+}
+
+async function executeDefinition(
+  command: Command,
+  definition: CommandDefinition,
+  catalogOptions?: RegisterCatalogOptions,
+): Promise<void> {
   const globalOptions = readGlobalOptions(command);
   const commandOptions = readCommandOptions(command);
   const progress = commandProgress(definition, globalOptions);
@@ -192,6 +200,7 @@ async function executeDefinition(command: Command, definition: CommandDefinition
         progress,
       });
     } catch (handlerError) {
+      catalogOptions?.onHandlerCrash?.(handlerError, definition.name, globalOptions.cwd);
       result = createResult({
         state: 'failed',
         errors: [
@@ -215,7 +224,11 @@ async function executeDefinition(command: Command, definition: CommandDefinition
   });
 }
 
-function addDefinitionAction(command: Command, definition: CommandDefinition): void {
+function addDefinitionAction(
+  command: Command,
+  definition: CommandDefinition,
+  catalogOptions?: RegisterCatalogOptions,
+): void {
   addGlobalOptions(command);
   addDefinitionOptions(command, definition);
   if (definition.aliasFor === undefined || !familyNames().has(definition.name)) {
@@ -226,15 +239,22 @@ function addDefinitionAction(command: Command, definition: CommandDefinition): v
     if (actionCommand !== command) {
       throw new Error(`Commander did not supply the command boundary for ${definition.name}`);
     }
-    await executeDefinition(command, definition);
+    await executeDefinition(command, definition, catalogOptions);
   });
 }
 
-export function registerPublicCommandCatalog(program: Command): void {
+export function registerPublicCommandCatalog(
+  program: Command,
+  catalogOptions?: RegisterCatalogOptions,
+): void {
   const families = registerFamilies(program);
   for (const definition of commandCatalog) {
     if (definition.classification === 'internal') continue;
-    addDefinitionAction(definitionCommand(program, families, definition), definition);
+    addDefinitionAction(
+      definitionCommand(program, families, definition),
+      definition,
+      catalogOptions,
+    );
   }
 
   const compatibilityHelp = compatibilityRoutes
@@ -247,6 +267,6 @@ export function registerPublicCommandCatalog(program: Command): void {
 
   program.action(async () => {
     const definition = findCommandDefinition('status');
-    await executeDefinition(program, definition);
+    await executeDefinition(program, definition, catalogOptions);
   });
 }

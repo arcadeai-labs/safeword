@@ -65,6 +65,7 @@ experiments/**/checker
 node_modules/
 .safeword/.update-cache.json
 .safeword/config.local.json
+.safeword/retros.jsonl
 .safeword/retro-attempts/
 .safeword/retro-drafts/
 .safeword/self-reports/

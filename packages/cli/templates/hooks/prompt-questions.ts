@@ -3,7 +3,7 @@
 // Injects propose-and-converge principles + phase-aware status reminder
 
 import { createHash } from 'node:crypto';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 
 import {
   deriveTddStep,
@@ -15,13 +15,13 @@ import { READINESS_POINTER, shouldSurfaceReadiness } from './lib/readiness-point
 import type { BddPhase } from './lib/quality.ts';
 import {
   type FailureEntry,
-  getStateFilePath,
   pausedFeatures,
   type QualityState,
   readableStateFilePaths,
   readSessionState,
   safeSessionOperand,
   stateStorageKey,
+  updateSessionState,
 } from './lib/quality-state.ts';
 import { resolveSessionProjectDirectory } from './lib/project-directory.ts';
 
@@ -170,14 +170,10 @@ if (loadedState) {
     // session in its quiet period. Keep the prompt hook best-effort if the
     // final state write itself fails.
     if (!derivationSucceeded && stateDirty && parsedState !== undefined) {
-      try {
-        writeFileSync(
-          getStateFilePath(projectDirectory, input.session_id),
-          JSON.stringify(parsedState, null, 2),
-        );
-      } catch {
-        // State write failed — preserve core prompt guidance
-      }
+      const preservedKey = parsedState.lastPromptReminderKey;
+      updateSessionState(projectDirectory, input.session_id, current => {
+        current.lastPromptReminderKey = preservedKey;
+      });
     }
   }
 }
@@ -201,14 +197,9 @@ if (hasSessionId && derivationSucceeded && parsedState !== undefined) {
     stateDirty = true;
   }
   if (stateDirty) {
-    try {
-      writeFileSync(
-        getStateFilePath(projectDirectory, input.session_id),
-        JSON.stringify(parsedState, null, 2),
-      );
-    } catch {
-      // State write failed — preserve core prompt guidance
-    }
+    updateSessionState(projectDirectory, input.session_id, current => {
+      current.lastPromptReminderKey = reminderKey;
+    });
   }
 }
 

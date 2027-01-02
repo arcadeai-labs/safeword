@@ -8,6 +8,7 @@ import { atomicWriteFile } from './jsonl-spool.js';
 import { resolveNamespaceRoot } from './namespace-root.js';
 import { ensureTransientStateIgnore } from './project-state.js';
 import { readSessionState } from './quality-state.js';
+import type { RunIdentity } from './run-identity.js';
 import {
   commandWords,
   parseShellCommandList,
@@ -167,16 +168,19 @@ function worktreeForBranch(
 /**
  * Where the evidence for marking one pull request Ready lives: `directory` is the checkout to
  * evaluate, and `pullRequestHead` the commit it must be at, when GitHub reported one;
- * `missingBranch` names a PR head branch no local worktree has checked out.
+ * `missingBranch` names a PR head branch no local worktree has checked out;
+ * `unknownPullRequest` is a number or URL GitHub could not be asked about.
  */
 export type PrReadinessTarget =
-  { directory: string; pullRequestHead?: string } | { missingBranch: string };
+  | { directory: string; pullRequestHead?: string }
+  | { missingBranch: string }
+  | { unknownPullRequest: string };
 
 /**
  * The checkout one `gh pr ready` targets when run in `directory`: the local worktree holding
  * the PR's head branch, else `directory`. The PR is looked up through `gh pr view`. A directory
  * already at the PR's head commit counts even with no branch checked out, as in Codex
- * worktrees. When a number or URL cannot be looked up, `directory` stands. With no PR named,
+ * worktrees. A number or URL that cannot be looked up names no checkout to judge. With no PR named,
  * `gh` uses the one for the branch checked out in `directory`.
  */
 function readyTarget(
@@ -198,7 +202,7 @@ function readyTarget(
   const isNumberOrUrl = /^\d+$|\/pull\/\d+/u.test(selector);
   const branch =
     pullRequestBranch ?? (isNumberOrUrl ? undefined : selector.replace(/^[^:]+:/u, ''));
-  if (!branch) return { directory };
+  if (!branch) return { unknownPullRequest: selector };
   const worktree = worktreeForBranch(directory, branch, environment);
   if (worktree !== undefined) return { directory: worktree, pullRequestHead: head };
   const isAtHead =
@@ -442,7 +446,7 @@ function isTicketHere(projectDirectory: string, ticketId: string): boolean {
 
 export function evaluatePrReadiness(
   projectDirectory: string,
-  sessionId: string | undefined,
+  sessionId: string | RunIdentity | undefined,
   environment: NodeJS.ProcessEnv = process.env,
 ): PrReadinessVerdict {
   const state = readSessionState(projectDirectory, sessionId);

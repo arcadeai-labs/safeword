@@ -82,7 +82,7 @@ class ReviewPolicyTest(unittest.TestCase):
         receipt = {
             "id": "specialist",
             "features": {"f.feature": "rev"},
-            "reviewer": "claude",
+            "reviewer": "codex",
             "model": "m",
         }
 
@@ -103,7 +103,7 @@ class ReviewPolicyTest(unittest.TestCase):
                     "data": {
                         "status": "approved",
                         "author_agent": "cursor",
-                        "actual_reviewer": "claude",
+                        "actual_reviewer": "codex",
                         "independence": "cross-agent",
                         "reviewer_model": "m",
                     }
