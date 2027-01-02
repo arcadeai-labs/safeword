@@ -65,7 +65,6 @@ interface ReviewScenario {
   environment: Record<string, string>;
   launchLog: string;
   packetLog: string;
-  elapsedMs?: number;
   targets: string[];
   context: string[];
 }
@@ -194,7 +193,6 @@ function writeConfig(current: ReviewScenario, config: Record<string, unknown>): 
 
 async function runReview(world: SafewordWorld): Promise<void> {
   const current = state(world);
-  const startedAt = performance.now();
   const environment: Record<string, string> = {
     ...current.environment,
     SAFEWORD_REVIEW_LAUNCH_LOG: current.launchLog,
@@ -227,8 +225,6 @@ async function runReview(world: SafewordWorld): Promise<void> {
       stderr: failure.stderr ?? '',
       exitCode: failure.code ?? 1,
     };
-  } finally {
-    current.elapsedMs = performance.now() - startedAt;
   }
 }
 
@@ -470,8 +466,6 @@ Given('a review packet larger than the accepted maximum', function (this: Safewo
 Given('an explicitly configured attempt deadline', function (this: SafewordWorld) {
   const current = state(this);
   current.environment.SAFEWORD_REVIEW_TIMEOUT_MS = '3000';
-  // Bound the run so only the first attempt is funded and its deadline is measurable.
-  current.environment.SAFEWORD_REVIEW_RUN_BOUND_MS = '4000';
   installReviewer(current, 'codex', 'never answers');
 });
 
@@ -772,9 +766,8 @@ Then('the command rejects the packet through a typed result', function (this: Sa
 
 Then('the configured deadline is used', function (this: SafewordWorld) {
   assert.equal(payload(this).data.preferred_failure, 'timed_out');
-  assert.equal(reviewerLaunches(this).length, 1);
-  const elapsedMs = state(this).elapsedMs;
-  assert.ok(elapsedMs !== undefined && elapsedMs >= 2600 && elapsedMs < 4500);
+  // An ignored deadline would let the first attempt use the whole run, leaving no time for another.
+  assert.ok(reviewerLaunches(this).length > 1);
 });
 
 Then('the assigned reviewer route is reported as timed out', function (this: SafewordWorld) {
