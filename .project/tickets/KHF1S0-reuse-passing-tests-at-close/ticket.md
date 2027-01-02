@@ -1,0 +1,44 @@
+---
+id: KHF1S0
+slug: reuse-passing-tests-at-close
+type: task
+phase: verify
+status: in_progress
+external_issue: https://github.com/arcadeai-labs/safeword/issues/164
+created: 2027-01-02T06:15:21.993Z
+last_modified: 2027-01-02T06:15:21.993Z
+---
+
+# Close finished tickets without repeating tests that already passed
+
+**Goal:** Closing a ticket on unchanged code reuses the pass from safeword project verify
+
+**Why:** The Done gate repeats tests that passed minutes earlier and can time out on a slow machine
+
+**Scope:** Part 1 of issue #164. `safeword project verify` records a pass that the Done gate accepts for the same code and the same test commands.
+
+**Out of Scope:** Part 2 (accepting CI results), which waits for the user's approval. The gate's time limits, its other checks and what counts as "same code".
+
+**Done When:**
+
+- [x] After `safeword project verify` passes, closing the ticket with no code change does not run the tests again.
+- [x] Any change outside the project records folder makes the earlier pass out of date.
+- [x] A failed, partial or interrupted run is never recorded as a pass.
+- [x] A pass claimed only in `verify.md` is refused.
+
+**Tests:** `packages/cli/tests/commands/project-verify-pass-reuse.test.ts` runs the real command and the real gate runner against each case above, plus projects where the two use different commands.
+
+**Decisions:**
+
+- Verify prefers `test:ci`, `test`, `test:done`; the gate prefers `test:done`, `test`. dbt differs too. The suites can cover different things, so neither pass stands in for the other. Verify also runs any gate command it did not run exactly.
+- Every verify check must pass before a pass is recorded, including build, typecheck and the dependency scan.
+- Verify withdraws an earlier pass before it starts, so a failed or interrupted run leaves none behind.
+- Verify runs its test checks in the gate's environment, with the project's pinned tools.
+
+## Work Log
+
+<!-- Progress history, not part of the accepted contract: record scope, Out of Scope, Done When, decisions, and inline task Tests above; log failed attempts and bug root causes below so retries do not loop. -->
+
+- 2027-01-02T06:15:21.993Z Started: Created ticket KHF1S0
+- 2027-01-02 RED: 7 of 14 new cases failed on missing behavior; the other 7 guard existing refusals. Found that a pass recorded by the gate survived a later failing verify on the same code.
+- 2027-01-02 GREEN: Part 1 works and its covering tests pass. The ticket stays open: Part 2 needs the user's go-ahead.

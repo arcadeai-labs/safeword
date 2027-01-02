@@ -304,14 +304,19 @@ function allToolsAvailable(): boolean {
   return true;
 }
 
-function defaultIsToolAvailable(tool: string): boolean {
+/** Whether `tool` is on the PATH of `environment`, which defaults to this process's own. */
+export function isToolInstalled(
+  tool: string,
+  environment: NodeJS.ProcessEnv = process.env,
+): boolean {
   const fake = process.env.NODE_ENV === 'test' ? process.env.SAFEWORD_FAKE_TOOLS : undefined;
   if (fake !== undefined) return fakeToolProbe(fake)(tool);
   if (process.platform === 'win32') {
-    return spawnSync('where.exe', [tool], { stdio: 'ignore' }).status === 0;
+    return spawnSync('where.exe', [tool], { env: environment, stdio: 'ignore' }).status === 0;
   }
   return (
     spawnSync('/bin/sh', ['-c', 'command -v "$1"', 'safeword-tool-probe', tool], {
+      env: environment,
       stdio: 'ignore',
     }).status === 0
   );
@@ -929,7 +934,7 @@ function resolveSql(
  */
 export function resolveTestPlan(root: string, options: ResolveOptions = {}): PlanEntry[] {
   const kind = options.kind ?? 'test';
-  const isAvailable = options.isToolAvailable ?? defaultIsToolAvailable;
+  const isAvailable = options.isToolAvailable ?? (tool => isToolInstalled(tool));
   const installedPacks = readInstalledPacks(root);
   // Lanes inside folders git ignores (build output, trial checkouts) are not the project's (#9867).
   const ignored = gitIgnoredPaths(root);

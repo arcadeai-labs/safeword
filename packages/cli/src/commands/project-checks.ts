@@ -3,9 +3,21 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
+import {
+  clearRecordedPass,
+  gateTestEnvironment,
+  passFingerprint,
+  type RecordedCommand,
+  recordPassIfUnchanged,
+} from '../../templates/hooks/lib/test-runner.js';
 import { type CliResult, createResult, type Finding } from '../cli-protocol/result.js';
 import { renderShellPlan } from '../test-plan/render.js';
-import { resolveTestPlan } from '../test-plan/resolve.js';
+import {
+  isToolInstalled,
+  type PlanEntry,
+  type PlanKind,
+  resolveTestPlan,
+} from '../test-plan/resolve.js';
 import { packagedCliPath, packageRoot } from '../utils/package-paths.js';
 import { validatePersonaReference } from '../utils/personas.js';
 
@@ -46,6 +58,17 @@ function canInitializeGit(): boolean {
   }
 }
 
+const VERIFY_LANES = ['verify', 'test', 'bdd', 'build', 'typecheck', 'deps'] as const;
+
+interface Lane {
+  name: (typeof VERIFY_LANES)[number];
+  /** What to run; absent when the plan could not be resolved. */
+  plan?: PlanEntry[];
+  error?: unknown;
+  /** The commands from this lane that the Done gate runs. */
+  gateCommands: RecordedCommand[];
+}
+
 function verify(cwd: string, findings: Finding[]): Check[] {
   if (!canInitializeGit())
     findings.push({
@@ -54,21 +77,75 @@ function verify(cwd: string, findings: Finding[]): Check[] {
       message:
         'Local environment cannot run git init in temp dirs. Confirm affected failures outside this environment.',
     });
-  return (['verify', 'bdd', 'build', 'typecheck', 'deps'] as const).map((name): Check => {
+
+  const environment = gateTestEnvironment(cwd);
+  const lanes = planLanes(cwd, environment);
+  const gateCommands = lanes.flatMap(({ gateCommands: commands }) => commands);
+  clearRecordedPass(cwd);
+  const fingerprint = gateCommands.length === 0 ? undefined : passFingerprint(cwd, gateCommands);
+
+  const checks = lanes
+    // Listed only when it has something to run: usually `verify` already covers it.
+    .filter(({ name, plan }) => name !== 'test' || plan === undefined || plan.length > 0)
+    .map(lane => runLane(cwd, lane, environment));
+
+  // Any failed check leaves no record, so the Done gate runs the tests itself.
+  if (fingerprint !== undefined && checks.every(check => check.exitCode === 0)) {
+    recordPassIfUnchanged(cwd, gateCommands, fingerprint);
+  }
+  return checks;
+}
+
+const identity = (entry: PlanEntry) => JSON.stringify([entry.command, entry.cwd]);
+
+/**
+ * Plan every check. The Done gate runs the `test` and `bdd` plans, while `verify` prefers the
+ * project's full suite, so the two can name different commands (`test:done` and `test`, say).
+ * One passing says nothing certain about the other, so the `test` lane runs each gate command
+ * that `verify` does not run exactly.
+ */
+function planLanes(cwd: string, environment: NodeJS.ProcessEnv): Lane[] {
+  const fullSuite = new Set<string>();
+  return VERIFY_LANES.map((name): Lane => {
     try {
-      const plan = renderShellPlan(resolveTestPlan(cwd, { kind: name }), name);
-      if (!plan) return { name, status: 'skipped', exitCode: 0, stdout: '', stderr: '' };
-      return run(cwd, name, ['-c', plan]);
-    } catch (error) {
+      const plan = resolveTestPlan(cwd, {
+        kind: name,
+        ...(runsTests(name) && { isToolAvailable: tool => isToolInstalled(tool, environment) }),
+      });
+      if (name === 'verify') for (const entry of plan) fullSuite.add(identity(entry));
+      const gateCommands =
+        name === 'test' || name === 'bdd'
+          ? plan.map(entry => ({ command: entry.command, cwd: entry.cwd, kind: name }))
+          : [];
       return {
         name,
-        status: 'failed',
-        exitCode: 1,
-        stdout: '',
-        stderr: `Evidence generation failed: ${String(error)}`,
+        plan: name === 'test' ? plan.filter(entry => !fullSuite.has(identity(entry))) : plan,
+        gateCommands,
       };
+    } catch (error) {
+      return { name, error, gateCommands: [] };
     }
   });
+}
+
+/** Test lanes run in the Done gate's environment, so a pass here means what a pass there means. */
+function runsTests(kind: PlanKind): boolean {
+  return ['verify', 'test', 'bdd'].includes(kind);
+}
+
+function runLane(cwd: string, { name, plan, error }: Lane, environment: NodeJS.ProcessEnv): Check {
+  if (plan === undefined) {
+    return {
+      name,
+      status: 'failed',
+      exitCode: 1,
+      stdout: '',
+      stderr: `Evidence generation failed: ${String(error)}`,
+    };
+  }
+  const script = renderShellPlan(plan, name);
+  if (!script) return { name, status: 'skipped', exitCode: 0, stdout: '', stderr: '' };
+  return run(cwd, name, ['-c', script], runsTests(name) ? environment : process.env);
 }
 
 function collectPersonaFinding(cwd: string, line: string, findings: Finding[]): void {

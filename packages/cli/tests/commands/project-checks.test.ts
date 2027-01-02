@@ -83,6 +83,7 @@ describe('project evidence commands', () => {
     expect(result.findings).toMatchObject([{ code: 'LOCAL_EVIDENCE_LIMITS', severity: 'warning' }]);
     expect(plan.mock.calls.map(([, options]) => options?.kind)).toEqual([
       'verify',
+      'test',
       'bdd',
       'build',
       'typecheck',
