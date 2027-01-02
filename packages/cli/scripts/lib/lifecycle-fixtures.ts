@@ -17,7 +17,9 @@ export const LIFECYCLE_FIXTURE_ROOT = nodePath.resolve(
   '../../tests/fixtures/lifecycle-origin-main',
 );
 // Finder litter is never tracked, so it must not make a local digest disagree with CI.
-const IGNORED_NAMES = new Set(['.DS_Store']);
+export function isTemplateDigestInput(name: string): boolean {
+  return name !== '.DS_Store';
+}
 
 // Code-unit order, not localeCompare: the digest is compared across machines.
 function byName(left: { name: string }, right: { name: string }): number {
@@ -29,7 +31,7 @@ export function lifecycleFixtureTemplatesDigest(root = TEMPLATES_ROOT): string {
   const hash = createHash('sha256');
   const visit = (directory: string): void => {
     const entries = readdirSync(directory, { withFileTypes: true })
-      .filter(entry => !IGNORED_NAMES.has(entry.name))
+      .filter(entry => isTemplateDigestInput(entry.name))
       .toSorted(byName);
     for (const entry of entries) {
       const path = nodePath.join(directory, entry.name);
@@ -80,7 +82,7 @@ export function changedLifecycleResults(
     .toSorted((left, right) => left.localeCompare(right));
 }
 
-const LIFECYCLE_CONTRACT = 'tests/lifecycle/origin-main-contract.test.ts';
+export const LIFECYCLE_CONTRACT = 'tests/lifecycle/origin-main-contract.test.ts';
 
 export interface LifecycleFixtureFailure {
   readonly surface: string;
