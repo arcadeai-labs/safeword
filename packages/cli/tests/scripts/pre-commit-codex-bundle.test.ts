@@ -146,6 +146,20 @@ describe('pre-commit Codex bundle check for CLI source', () => {
     expect(attempt.output).toContain('git add packages/cli/codex-plugin');
   });
 
+  it.each([
+    'vendor/arcade-reasoning/figure-it-out.md',
+    'packages/cli/reasoning/figure-it-out.md',
+    'packages/cli/scripts/generate-reasoning.ts',
+    'packages/cli/templates/skills/figure-it-out/SKILL.md',
+  ])('refuses a stale shared reasoning change to %s', path => {
+    stageEdit(path);
+
+    const attempt = runPreCommit('stale');
+
+    expect(attempt.gateCalls).toEqual([GATE]);
+    expect(attempt.refused).toBe(true);
+  });
+
   it('adds no generated-surface check to a commit outside CLI source', () => {
     stageEdit('README.md');
 
@@ -165,6 +179,6 @@ describe('check-generated-surfaces.ts --codex-only', { timeout: TIMEOUT_ACCEPTAN
     const output = `${result.stdout}${result.stderr}`;
 
     expect(output).toContain('Codex plugin');
-    expect(output).not.toMatch(/Claude|Cursor|Lifecycle|5 generated surfaces/);
+    expect(output).not.toMatch(/Claude|Cursor|Lifecycle|reasoning|generated surfaces/);
   });
 });
