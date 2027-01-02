@@ -327,6 +327,8 @@ const CURSOR_COMMAND_WRAPPER_OWNED_FILES: Record<string, FileDefinition> = Objec
     'refactor',
     'retro',
     'spike',
+    'formal-methods',
+    'scope-discovery',
     'testing',
     'explain',
     'verify',
@@ -357,6 +359,10 @@ const CURSOR_SHARED_SKILL_FILES = [
   'figure-it-out/SKILL.md',
   'finish-review/SKILL.md',
   'finish-review/REVIEWER.md',
+  'formal-methods/SKILL.md',
+  'formal-methods/CONSTRAINTS_AND_PROOFS.md',
+  'formal-methods/SPEC_DISAMBIGUATION.md',
+  'formal-methods/STATE_EXPLORATION.md',
   'lint/SKILL.md',
   'pr-readiness/SKILL.md',
   'quality-review/SKILL.md',
@@ -365,6 +371,7 @@ const CURSOR_SHARED_SKILL_FILES = [
   'retro-filer/SKILL.md',
   'review-spec/SKILL.md',
   'review-spec/REVIEW.md',
+  'scope-discovery/SKILL.md',
   'spike/SKILL.md',
   'testing/SKILL.md',
   'verify/SKILL.md',
@@ -1226,6 +1233,18 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.claude/skills/finish-review/REVIEWER.md': {
       template: 'skills/finish-review/REVIEWER.md',
     },
+    '.claude/skills/formal-methods/SKILL.md': {
+      template: 'skills/formal-methods/SKILL.md',
+    },
+    '.claude/skills/formal-methods/CONSTRAINTS_AND_PROOFS.md': {
+      template: 'skills/formal-methods/CONSTRAINTS_AND_PROOFS.md',
+    },
+    '.claude/skills/formal-methods/SPEC_DISAMBIGUATION.md': {
+      template: 'skills/formal-methods/SPEC_DISAMBIGUATION.md',
+    },
+    '.claude/skills/formal-methods/STATE_EXPLORATION.md': {
+      template: 'skills/formal-methods/STATE_EXPLORATION.md',
+    },
     '.claude/skills/refactor/SKILL.md': {
       template: 'skills/refactor/SKILL.md',
     },
@@ -1273,6 +1292,7 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.claude/skills/verify/SKILL.md': { template: 'skills/verify/SKILL.md' },
     '.claude/skills/audit/SKILL.md': { template: 'skills/audit/SKILL.md' },
     '.claude/skills/explain/SKILL.md': { template: 'skills/explain/SKILL.md' },
+    '.claude/skills/scope-discovery/SKILL.md': { template: 'skills/scope-discovery/SKILL.md' },
     '.claude/skills/review-spec/SKILL.md': {
       template: 'skills/review-spec/SKILL.md',
     },
