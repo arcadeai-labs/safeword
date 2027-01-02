@@ -120,6 +120,7 @@ same test can run as focused during TDD, smoke on PR, and release before publish
 
 **Lane guardrails:**
 
+- **Scenario close stays focused:** After refactoring, run this feature's completed scenarios and the tests for the code you changed. Run the full suite here only if it is fast. Otherwise, it runs once in Verify or CI.
 - **Smoke stays small:** Include 1–2 primary journeys and startup/health checks, not exhaustive edge cases. Treat a smoke failure as a stop signal.
 - **Live-fire is opt-in and guarded:** Never hide money-spending, notification-sending, or rate-limited external calls inside the default test command. Use dedicated test tenants/sandboxes, record environment + cleanup, and separate product bugs from provider outages.
 - **Release tests the artifact, not source:** Pack or build the deliverable (e.g., `npm pack` installed into a temporary directory) and invoke the public entrypoint so missing files, exports, or permissions fail before publish.
