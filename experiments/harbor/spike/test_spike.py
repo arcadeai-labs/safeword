@@ -326,6 +326,23 @@ class SetupCleanupTest(unittest.TestCase):
                     checked.assert_awaited_with(environment, WIPE_LOGINS)
 
 
+class AuthorCommandTest(unittest.TestCase):
+    def test_lets_claude_edit_a_spike_worktree_outside_the_project(self) -> None:
+        agent = object.__new__(SpikeAgent)
+        agent.host, agent.expected, agent.effort = "claude", "model", "medium"
+        agent.budget, agent.env = 1.0, {}
+        command = agent.author_command("Plan it", "/logs/agent/out.jsonl", 1)
+        words = shlex.split(command)
+        # The author's own command line is one quoted word inside the supervisor's.
+        while "--allowedTools" not in words:
+            nested = [word for word in words if "--allowedTools" in word]
+            self.assertEqual(len(nested), 1, command)
+            words = shlex.split(nested[0])
+        tools = words[words.index("--allowedTools") + 1].split(",")
+        for tool in ("Read(//**)", "Edit(//**)", "Write(//**)", "Bash"):
+            self.assertIn(tool, tools)
+
+
 class StopTest(unittest.TestCase):
     def test_reads_the_phase_from_the_ticket_header_only(self) -> None:
         with TemporaryDirectory() as temp:
