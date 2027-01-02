@@ -114,6 +114,10 @@ describe('merge queue', () => {
     }
   });
 
+  it('starts the main suite without waiting for the host contract tests', () => {
+    expect(ci.jobs.test?.needs ?? []).not.toContain('host-contract-tests');
+  });
+
   it.each(['pull_request', 'push', 'merge_group'])(
     'rejects missing, failed, cancelled and unexpectedly skipped %s jobs',
     event => {

@@ -5,7 +5,7 @@ type: task
 phase: done
 status: done
 created: 2027-01-01T05:59:07.429Z
-last_modified: 2027-01-02T16:00:55.706Z
+last_modified: 2027-01-02T17:17:05.181Z
 scope:
   - Enforce the existing session skill requirements on every Stop handled by stop-quality.ts.
 out_of_scope:
@@ -42,3 +42,4 @@ done_when:
 - 2027-01-02 Reopened for retry guidance. The hook repeats generic troubleshooting and leaves the user to identify which ticket needs work. Check a single feature and a feature behind a completed task.
 - 2027-01-02T16:00:27.721Z Five cases reproduced the unidentified ticket. Bound test sessions to avoid an earlier ticket winning a timestamp tie. The hook now names the folder and the outstanding commands. Independent review 905b1e6e-475c-480d-b3ed-ef154e58aac2 approved. Identity failures retain their helper diagnostic and /explain. Keep that detail off routine retries.
 - 2027-01-02T16:00:55.706Z The retry guidance checks in verify.md ran on local changes over c961f17b. All 88 focused checks and verify:local passed. Formatting and two strengthened success checks passed their targeted reruns. Independent verification review ceec4dc1-b178-477c-ad5f-ba238e2284be approved. User authorized local closure after verification.
+- 2027-01-02T17:17:05.181Z Synced main at 94a7e0fa. Only the template digest conflicted. Regeneration preserved the installation expectations. The eight retry suites passed all 88 cases. The first run with three additional main suites had one failure in the test reuse added by #166. An isolated rerun failed with the default macOS temporary path. The same folder via /var and /private/var produced different command keys. Using the physical temporary path passed all three additional suites with 161 passes and seven skips. The retry fix does not change the test runner or command resolver.
