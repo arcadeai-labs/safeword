@@ -3,7 +3,14 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
-import { verificationTree } from '../../templates/hooks/lib/test-runner.js';
+import {
+  clearRecordedPass,
+  gateTestEnvironment,
+  passFingerprint,
+  type RecordedCommand,
+  recordPassIfUnchanged,
+  verificationTree,
+} from '../../templates/hooks/lib/test-runner.js';
 import {
   ignoredTypeScriptNames,
   invalidateTypecheck,
@@ -58,10 +65,11 @@ function runPlan(
   cwd: string,
   name: PlanKind,
   entries = resolveTestPlan(cwd, { kind: name }),
+  environment = process.env,
 ): Check {
   const plan = renderShellPlan(entries, name);
   if (!plan) return { name, status: 'skipped', exitCode: 0, stdout: '', stderr: '' };
-  return run(cwd, name, ['-c', plan]);
+  return run(cwd, name, ['-c', plan], environment);
 }
 
 function runTypecheck(cwd: string): Check {
@@ -99,6 +107,8 @@ function runTypecheck(cwd: string): Check {
 }
 
 function verify(cwd: string, findings: Finding[]): Check[] {
+  // First, so an interruption at any point leaves no earlier pass behind.
+  clearRecordedPass(cwd);
   if (!canInitializeGit())
     findings.push({
       code: 'LOCAL_EVIDENCE_LIMITS',
@@ -106,10 +116,22 @@ function verify(cwd: string, findings: Finding[]): Check[] {
       message:
         'Local environment cannot run git init in temp dirs. Confirm affected failures outside this environment.',
     });
-  return (['verify', 'bdd', 'build', 'typecheck', 'deps'] as const).map((name): Check => {
+
+  // Tests run in the Done gate's environment, so a pass here means what a pass there means.
+  const { environment, note } = gateTestEnvironment(cwd);
+  if (note !== undefined)
+    findings.push({ code: 'PINNED_TOOLS_NOT_APPLIED', severity: 'warning', message: note });
+  const gateCommands = planGateCommands(cwd, environment);
+  const fingerprint = passFingerprint(cwd, gateCommands);
+
+  const testsRun = new Set<string>();
+  const checks = (['verify', 'bdd', 'build', 'typecheck', 'deps'] as const).map((name): Check => {
+    const runsTests = name === 'verify' || name === 'bdd';
     try {
       if (name === 'typecheck') return runTypecheck(cwd);
-      return runPlan(cwd, name);
+      const plan = resolveTestPlan(cwd, { kind: name, ...(runsTests && { environment }) });
+      if (runsTests) for (const entry of plan) testsRun.add(identity(entry));
+      return runPlan(cwd, name, plan, runsTests ? environment : process.env);
     } catch (error) {
       return {
         name,
@@ -119,6 +141,55 @@ function verify(cwd: string, findings: Finding[]): Check[] {
         stderr: `Evidence generation failed: ${String(error)}`,
       };
     }
+  });
+
+  // Any failed check leaves no record, so the Done gate runs the tests itself.
+  if (gateCommands.length === 0 || checks.some(check => check.exitCode !== 0)) return checks;
+  const notRun = gateCommands.filter(command => !testsRun.has(identity(command)));
+  if (notRun.length > 0) {
+    const commands = notRun.map(({ command }) => `\`${command}\``).join(', ');
+    reportUnsavedPass(findings, `Closing uses ${commands}, which verify does not run.`);
+  } else if (fingerprint === undefined) {
+    reportUnsavedPass(
+      findings,
+      'Safeword cannot tell whether the code changes here, as outside git or with submodules.',
+    );
+  } else if (!recordPassIfUnchanged(cwd, gateCommands, fingerprint)) {
+    reportUnsavedPass(
+      findings,
+      'Usually a check changed files: see `git status`, commit or ignore generated files, then run verify again.',
+    );
+  }
+  return checks;
+}
+
+const identity = ({ command, cwd }: Pick<RecordedCommand, 'command' | 'cwd'>) =>
+  JSON.stringify([command, cwd]);
+
+/**
+ * The test commands the Done gate runs. `verify` prefers the project's full suite, so the two can
+ * differ (`test:done` and `test`, say), and one passing says nothing certain about the other.
+ */
+function planGateCommands(cwd: string, environment: NodeJS.ProcessEnv): RecordedCommand[] {
+  try {
+    return (['test', 'bdd'] as const).flatMap(kind =>
+      resolveTestPlan(cwd, { kind, environment }).map(entry => ({
+        command: entry.command,
+        cwd: entry.cwd,
+        kind,
+      })),
+    );
+  } catch {
+    // No plan, no reusable pass: the checks below report why, and the gate resolves its own.
+    return [];
+  }
+}
+
+function reportUnsavedPass(findings: Finding[], reason: string): void {
+  findings.push({
+    code: 'TEST_PASS_NOT_SAVED',
+    severity: 'info',
+    message: `The checks passed, but closing the ticket will run its tests again. ${reason}`,
   });
 }
 
@@ -186,7 +257,8 @@ export function runProjectChecks(cwd: string, action: 'audit' | 'verify'): CliRe
   const checks = action === 'verify' ? verify(cwd, findings) : audit(cwd, findings);
   const failed = checks.filter(check => check.exitCode !== 0);
   const exitCode = failed[0]?.exitCode ?? (findings.some(f => f.severity === 'error') ? 1 : 0);
-  const needsAttention = findings.length > 0 || checks.every(c => c.status === 'skipped');
+  const needsAttention =
+    findings.some(f => f.severity !== 'info') || checks.every(c => c.status === 'skipped');
   const successState = needsAttention ? 'action_required' : 'healthy';
   return createResult({
     state: exitCode ? 'failed' : successState,
