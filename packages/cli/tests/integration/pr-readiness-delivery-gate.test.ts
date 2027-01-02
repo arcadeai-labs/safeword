@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } f
 import nodePath from 'node:path';
 import process from 'node:process';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createTemporaryDirectory,
@@ -44,7 +44,13 @@ const CURSOR_POST_TOOL_QUALITY = nodePath.join(
 );
 const temporaryDirectories: string[] = [];
 
+// By default GitHub has exactly the commits that are checked out locally.
+beforeEach(() => {
+  vi.stubEnv('PATH', syncedGhPath());
+});
+
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const directory of temporaryDirectories.splice(0)) removeTemporaryDirectory(directory);
 });
 
@@ -444,15 +450,40 @@ describe('pull-request readiness from a session inside a nested worktree', () =>
 
 /** A `gh` stub that answers `gh pr view` with the pull request's branch and head commit. */
 function stubGhPath(branch: string, head = '0'.repeat(40)): string {
+  return ghPath(`if [ "$1 $2" = "pr view" ]; then echo "${branch} ${head}"; exit 0; fi\nexit 1`);
+}
+
+/** A `gh` stub whose branches and pull requests are at the same commits as the local ones. */
+function syncedGhPath(): string {
+  return ghPath(`case "$1 $2" in
+  "pr view") case "$3" in --*) ref=HEAD ;; *) ref=$3 ;; esac; head=$(git rev-parse --verify "$ref") || exit 1; echo "$ref $head" ;;
+  api*) git rev-parse --verify "\${2#*/heads/}" ;;
+  *) exit 1 ;;
+esac`);
+}
+
+/** A `gh` that cannot reach GitHub. */
+function failingGhPath(): string {
+  return ghPath('exit 1');
+}
+
+/** A `gh` stub that answers `gh api` for one branch's commit, optionally only for one repository. */
+function branchHeadGhPath(endpoint: string, head: string, ghRepo = ''): string {
+  return ghPath(
+    `if [ "$1 $2 $GH_REPO" = "api ${endpoint} ${ghRepo}" ]; then echo "${head}"; exit 0; fi\nexit 1`,
+  );
+}
+
+function ghPath(script: string): string {
   const directory = createTemporaryDirectory();
   temporaryDirectories.push(directory);
-  writeTestFile(
-    directory,
-    'gh',
-    `#!/bin/sh\nif [ "$1 $2" = "pr view" ]; then echo "${branch} ${head}"; exit 0; fi\nexit 1\n`,
-  );
+  writeTestFile(directory, 'gh', `#!/bin/sh\n${script}\n`);
   chmodSync(nodePath.join(directory, 'gh'), 0o755);
   return `${directory}${nodePath.delimiter}${process.env.PATH ?? ''}`;
+}
+
+function headOf(directory: string): string {
+  return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: directory, encoding: 'utf8' }).trim();
 }
 
 function runReadyCommandFromLaunch(
@@ -522,8 +553,76 @@ describe('pull-request readiness for a command aimed at another worktree', () =>
     closeTicketInWorktree(session);
 
     const output = runReadyCommandFromLaunch(session, 'gh pr ready 9882', {
-      PATH: stubGhPath('wt'),
+      PATH: stubGhPath('wt', headOf(session.worktreeDirectory)),
     });
+
+    expect(output).toEqual({});
+  });
+
+  it.each(['gh pr ready 9882', 'gh pr ready wt', 'gh pr ready'])(
+    'denies %s when the verified worktree is not at the pull request head',
+    command => {
+      const session = worktreeSession();
+      closeTicketInWorktree(session);
+      const pullRequestHead = 'b'.repeat(40);
+
+      const output = runReadyCommandFromLaunch(
+        session,
+        command,
+        { PATH: stubGhPath('wt', pullRequestHead) },
+        session.worktreeDirectory,
+      );
+
+      expectDenied('Claude Code', output);
+      const reason = denialReason('Claude Code', output);
+      expect(reason).toContain(pullRequestHead.slice(0, 8));
+      expect(reason).toContain(headOf(session.worktreeDirectory).slice(0, 8));
+    },
+  );
+
+  it.each(['9882', 'https://github.com/arcadeai-labs/safeword/pull/9882'])(
+    'denies Ready for %s when GitHub cannot say which branch it is',
+    pullRequest => {
+      const session = worktreeSession();
+      closeTicketInWorktree(session);
+
+      const output = runReadyCommandFromLaunch(
+        session,
+        `gh pr ready ${pullRequest}`,
+        { PATH: failingGhPath() },
+        session.worktreeDirectory,
+      );
+
+      expectDenied('Claude Code', output);
+      expect(denialReason('Claude Code', output)).toContain(pullRequest);
+    },
+  );
+
+  it.each([
+    'gh pr ready',
+    'gh pr ready 2>&1',
+    'gh pr ready 2>&1 | tail -5',
+    'gh pr ready > /dev/null',
+    'gh pr ready wt 2>/dev/null',
+  ])('allows %s from a verified worktree at the pull request head', command => {
+    const session = worktreeSession();
+    closeTicketInWorktree(session);
+
+    const output = runReadyCommandFromLaunch(session, command, {}, session.worktreeDirectory);
+
+    expect(output).toEqual({});
+  });
+
+  it('opens a pull request without comparing it to an older one for the branch', () => {
+    const session = worktreeSession();
+    closeTicketInWorktree(session);
+
+    const output = runReadyCommandFromLaunch(
+      session,
+      'gh pr create --fill',
+      { PATH: stubGhPath('wt', 'b'.repeat(40)) },
+      session.worktreeDirectory,
+    );
 
     expect(output).toEqual({});
   });
@@ -560,6 +659,121 @@ describe('pull-request readiness for a command aimed at another worktree', () =>
       session,
       `cd '${session.worktreeDirectory}' && gh pr create --title change --body description`,
     );
+
+    expect(output).toEqual({});
+  });
+
+  it.each([
+    'gh pr create --fill --head wt',
+    'gh pr create --fill --head=wt',
+    'gh pr create -fHwt',
+    'gh pr create -H wt --fill',
+  ])('judges %s by the named branch, not the checkout it runs in', command => {
+    const finished = worktreeSession();
+    closeTicketInWorktree(finished);
+    const unfinished = worktreeSession();
+    // Only the launch checkout is verified, so its evidence must not cover `wt`.
+    closeTicketInWorktree({
+      ...unfinished,
+      worktreeDirectory: unfinished.launchDirectory,
+    });
+
+    expect(runReadyCommandFromLaunch(finished, command)).toEqual({});
+    const output = runReadyCommandFromLaunch(unfinished, command);
+    expectDenied('Claude Code', output);
+    expect(denialReason('Claude Code', output)).toContain('implementation');
+  });
+
+  it.each(['elsewhere', '9882'])(
+    'denies creating from %s, a branch checked out nowhere',
+    branch => {
+      const session = worktreeSession();
+      closeTicketInWorktree(session);
+
+      const output = runReadyCommandFromLaunch(
+        session,
+        `gh pr create --fill --head ${branch}`,
+        { PATH: failingGhPath() },
+        session.worktreeDirectory,
+      );
+
+      expectDenied('Claude Code', output);
+      expect(denialReason('Claude Code', output)).toContain(`branch ${branch} checked out`);
+    },
+  );
+
+  it.each(['gh pr ready', 'gh pr ready wt', 'gh pr create --fill --head wt'])(
+    'denies %s when GitHub cannot report the commit it would ship',
+    command => {
+      const session = worktreeSession();
+      closeTicketInWorktree(session);
+
+      const output = runReadyCommandFromLaunch(
+        session,
+        command,
+        { PATH: failingGhPath() },
+        session.worktreeDirectory,
+      );
+
+      expectDenied('Claude Code', output);
+      expect(denialReason('Claude Code', output)).toContain('GitHub could not report');
+    },
+  );
+
+  it.each(['env -u GH_REPO', 'env --unset=GH_REPO', 'env -i', 'env -'])(
+    'ignores an inherited GH_REPO that %s removes',
+    prefix => {
+      const session = worktreeSession();
+      closeTicketInWorktree(session);
+      const verified = headOf(session.worktreeDirectory);
+
+      const output = runReadyCommandFromLaunch(session, `${prefix} gh pr ready 9882`, {
+        GH_REPO: 'dev/other',
+        PATH: ghPath(`[ -n "$GH_REPO" ] && echo "wt ${verified}" || echo "wt ${'b'.repeat(40)}"`),
+      });
+
+      expectDenied('Claude Code', output);
+      expect(denialReason('Claude Code', output)).toContain('bbbbbbbb');
+    },
+  );
+
+  it('looks up the pull request in the repository GH_REPO names for the command', () => {
+    const session = worktreeSession();
+    closeTicketInWorktree(session);
+
+    const output = runReadyCommandFromLaunch(session, 'GH_REPO=dev/repo gh pr ready 9882', {
+      PATH: ghPath(`[ "$GH_REPO" = dev/repo ] && echo "wt ${'b'.repeat(40)}"`),
+    });
+
+    expectDenied('Claude Code', output);
+    expect(denialReason('Claude Code', output)).toContain('bbbbbbbb');
+  });
+
+  it('denies creating from a pushed branch whose commit is not the verified one', () => {
+    const session = worktreeSession();
+    closeTicketInWorktree(session);
+    const pushedHead = 'b'.repeat(40);
+
+    const output = runReadyCommandFromLaunch(session, 'gh pr create --fill --head wt', {
+      PATH: branchHeadGhPath('repos/{owner}/{repo}/git/ref/heads/wt', pushedHead),
+    });
+
+    expectDenied('Claude Code', output);
+    expect(denialReason('Claude Code', output)).toContain(pushedHead.slice(0, 8));
+  });
+
+  it('looks up a fork branch in the fork and the repository the command names', () => {
+    const session = worktreeSession();
+    closeTicketInWorktree(session);
+    const command = 'gh pr create --fill -Rdev/repo --head me:wt';
+
+    const output = runReadyCommandFromLaunch(session, command, {
+      PATH: branchHeadGhPath(
+        'repos/me/{repo}/git/ref/heads/wt',
+        headOf(session.worktreeDirectory),
+        'dev/repo',
+      ),
+    });
 
     expect(output).toEqual({});
   });
@@ -821,6 +1035,18 @@ describe('pull-request readiness delivery gate', () => {
       }
       expect(existsSync(nodePath.join(directory, '.project'))).toBe(false);
       expect(existsSync(nodePath.join(directory, '.safeword'))).toBe(false);
+    },
+  );
+
+  it.each<Host>(['Claude Code', 'OpenAI Codex', 'Cursor'])(
+    'denies Ready from an unenrolled repository into an unfinished enrolled one on %s',
+    host => {
+      const target = unfinishedProject();
+
+      for (const command of ['gh pr create --fill', 'gh pr ready 9882']) {
+        const output = runHostShellHook(host, unenrolledProject(), `cd '${target}' && ${command}`);
+        expectDenied(host, output);
+      }
     },
   );
 

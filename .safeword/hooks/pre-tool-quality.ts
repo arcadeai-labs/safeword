@@ -40,6 +40,7 @@ import { evaluateCriteriaGate, evaluateJtbdGate } from './lib/jtbd.ts';
 import { hasInspirationActivationCandidate } from './lib/inspiration.ts';
 import { classifyAnnotation, isValidSha, isValidSkipReason } from './lib/parse-annotation.ts';
 import {
+  checkPullRequestHead,
   classifyPrReadinessCommand,
   evaluatePrReadiness,
   type PrReadinessVerdict,
@@ -729,31 +730,34 @@ if (tool === 'Bash') {
     )?.activeTicket;
     if (ticket) enforceIntakeReview(ticket, getTicketInfo(projectDirectory, ticket));
   }
-  if (
-    hasSafewordProjectMarker(projectDirectory) &&
-    classifyPrReadinessCommand(command) === 'ready'
-  ) {
+  if (classifyPrReadinessCommand(command) === 'ready') {
     // Judge each checkout the command targets — the PR's worktree — not the shell's.
     const targets = prReadinessTargets(
       command,
       nodePath.resolve(launchProjectDirectory, input.cwd ?? '.'),
     );
     for (const target of targets) {
-      const readinessDirectory =
-        'directory' in target
-          ? resolveProjectDirectory({
-              launchDirectory: launchProjectDirectory,
-              cwd: target.directory,
-            })
-          : projectDirectory;
-      let readiness: PrReadinessVerdict = { ok: true };
-      if ('missingBranch' in target) {
+      const readinessDirectory = resolveProjectDirectory({
+        launchDirectory: launchProjectDirectory,
+        cwd: target.directory,
+      });
+      if (!hasSafewordProjectMarker(readinessDirectory)) continue;
+      let readiness: PrReadinessVerdict;
+      if (target.missingBranch) {
         readiness = {
           ok: false,
           reason: `No local worktree has the pull request's branch ${target.missingBranch} checked out, so its delivery evidence cannot be checked. Check out and verify that branch, then retry.`,
         };
-      } else if (hasSafewordProjectMarker(readinessDirectory)) {
+      } else if (target.unknownPullRequest) {
+        readiness = {
+          ok: false,
+          reason: `GitHub could not be asked which branch pull request ${target.unknownPullRequest} uses, so its delivery evidence cannot be checked. Confirm \`gh pr view ${target.unknownPullRequest}\` works, then retry.`,
+        };
+      } else {
         readiness = evaluatePrReadiness(readinessDirectory, sessionIdentity);
+        if (readiness.ok && target.pullRequestHead) {
+          readiness = checkPullRequestHead(readinessDirectory, target.pullRequestHead);
+        }
       }
       if (readiness.ok) continue;
       const checkoutContext =
