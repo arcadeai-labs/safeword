@@ -1,13 +1,50 @@
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import {
   projectEnvironment,
   resolveProjectDirectory,
 } from '../../templates/hooks/lib/project-directory.js';
+import {
+  CRASH_CAPTURE_ACK_ENV,
+  extractRedactedCrashEvidence,
+  formatCrashCaptureAck,
+  readRetroConfig,
+  recordRetroEntry,
+} from '../../templates/hooks/lib/self-report.js';
 import { projectSelects } from '../lifecycle/project-selection.js';
+import { markCliCrashAlreadyRecorded, recordCliCrash } from '../self-report-capture.js';
 import { portableBindings } from './bindings.js';
 import { enableAntigravityCommand, hasUnselectedAntigravityProject } from './profile.js';
+
+class PortableChildReportedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PortableChildReportedError';
+  }
+}
+
+class PortableChildCrashError extends Error {
+  readonly owner: string;
+  constructor(owner: string, message: string) {
+    super(message);
+    this.name = 'PortableChildCrashError';
+    this.owner = owner;
+  }
+}
+
+function isUnexpectedRuntimeDefect(error: unknown): boolean {
+  return (
+    error instanceof TypeError ||
+    error instanceof ReferenceError ||
+    error instanceof SyntaxError ||
+    error instanceof RangeError ||
+    error instanceof URIError ||
+    error instanceof EvalError
+  );
+}
 
 interface PortableEvent {
   cwd: string;
@@ -85,6 +122,8 @@ function fileCalls(profile: PortableEvent['tool_profile'], native: Record<string
 
 function execute(owner: string, root: string, event: PortableEvent) {
   const bun = process.versions.bun ? process.execPath : 'bun';
+  const ackToken = randomUUID();
+  const ackMarker = formatCrashCaptureAck(ackToken);
   const result = spawnSync(bun, ['--no-env-file', nodePath.join(root, 'templates', owner)], {
     cwd: event.cwd,
     input: JSON.stringify({
@@ -95,12 +134,24 @@ function execute(owner: string, root: string, event: PortableEvent) {
     encoding: 'utf8',
     env: {
       ...projectEnvironment(event.cwd),
+      [CRASH_CAPTURE_ACK_ENV]: ackToken,
       SAFEWORD_AGENT_RUNTIME: 'antigravity',
       SAFEWORD_PACKAGED_CONTEXT_PATH: nodePath.join(root, 'templates/SAFEWORD.md'),
       SAFEWORD_PLUGIN_CLI: nodePath.join(root, 'runtime/cli.js'),
     },
   });
-  if (result.status !== 0) throw new Error(result.stderr?.trim() || 'Safeword hook failed');
+  const rawStderr = result.stderr ?? '';
+  const childRecorded = rawStderr.includes(ackMarker);
+  const cleanedStderr = rawStderr.replaceAll(ackMarker, '').trim();
+  if (result.error || result.status !== 0) {
+    const message = cleanedStderr || result.error?.message || 'Safeword hook failed';
+    if (childRecorded) {
+      const reported = new PortableChildReportedError(message);
+      markCliCrashAlreadyRecorded(reported);
+      throw reported;
+    }
+    throw new PortableChildCrashError(owner, message);
+  }
   return translate(result.stdout.trim(), event.hook_event_name);
 }
 type Response = { decision?: string; reason?: string; additional_context?: string } | undefined;
@@ -120,23 +171,56 @@ function translate(output: string, event: string): Response {
   return undefined;
 }
 
+function recordPortableHookCrash(
+  error: unknown,
+  behavior: string,
+  pre: boolean,
+  resolvedCwd: string | undefined,
+): void {
+  if (!resolvedCwd || error instanceof PortableChildReportedError) return;
+  if (error instanceof PortableChildCrashError) {
+    markCliCrashAlreadyRecorded(error);
+    if (
+      existsSync(nodePath.join(resolvedCwd, '.safeword')) &&
+      readRetroConfig(resolvedCwd).capture
+    ) {
+      const component = nodePath.basename(error.owner, nodePath.extname(error.owner));
+      recordRetroEntry(resolvedCwd, {
+        source: 'auto',
+        type: 'bug',
+        component,
+        summary: `Uncaught startup failure in ${component}`,
+        evidence: extractRedactedCrashEvidence(error.message),
+        agent: 'antigravity',
+      });
+    }
+    return;
+  }
+  if (pre && !isUnexpectedRuntimeDefect(error)) return;
+  recordCliCrash(error, ['node', 'safeword', 'hook', 'portable', behavior], resolvedCwd);
+}
+
 /** A passing gate leaves the caller's own permissions intact. */
 export function dispatchPortableHook(
   behavior: string,
   event: PortableEvent,
   root: string,
 ): Response {
+  process.env.SAFEWORD_AGENT_RUNTIME ||= 'antigravity';
   const binding = portableBindings.find(row => row.behavior === behavior);
   const pre = event.hook_event_name === 'PreToolUse';
+  let resolvedCwd: string | undefined;
   try {
     if (!nodePath.isAbsolute(event.cwd)) throw new Error('Missing project directory');
     const cwd = resolveProjectDirectory({ launchDirectory: event.cwd, cwd: event.cwd });
+    resolvedCwd = cwd;
     const input = { ...event, cwd };
     if (!selected(binding, input)) {
       return unselectedSessionHint(binding, input.cwd);
     }
     return runHandlers(binding.owner, input, root);
   } catch (error) {
+    recordPortableHookCrash(error, behavior, pre, resolvedCwd);
     if (pre)
       return {
         decision: 'deny',

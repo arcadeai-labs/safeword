@@ -8,12 +8,7 @@ import type { CommandHandler, CommandInvocation } from './handler.js';
 import { onlineRequired } from './online-required.js';
 import { stringOption } from './option-values.js';
 import { type CliResult, createResult, invalidOperand } from './result.js';
-import {
-  retroRelayDiscardHandler,
-  retroRelayRetryHandler,
-  retroRunHandler,
-  retroSignalsHandler,
-} from './retro-handlers.js';
+import { retroClearHandler, retroListHandler, retroRecordHandler } from './retro-handlers.js';
 import {
   executableRedGateHandler,
   reviewAdvanceIntakeHandler,
@@ -417,24 +412,6 @@ async function projectRuntimeHandler(invocation: CommandInvocation): Promise<Cli
   return runProjectRuntime(invocation.cwd, helper, (rawArguments as string[] | undefined) ?? []);
 }
 
-async function publicRetrosHandler(invocation: CommandInvocation): Promise<CliResult> {
-  const state = invocation.operands[0];
-  if (state !== 'off' && state !== 'on') {
-    return invalidOperand('project public-retros', 'public-retros state must be "off" or "on".');
-  }
-  const { configurePublicRetros } = await import('../commands/public-retros.js');
-  return configurePublicRetros(invocation.cwd, state);
-}
-
-async function retroDrainHandler(invocation: CommandInvocation): Promise<CliResult> {
-  const { runRetroDrain } = await import('../commands/retro-drain.js');
-  const spool = invocation.operands[0];
-  if (spool !== undefined && typeof spool !== 'string') {
-    return invalidOperand('project retro-drain', 'retro-drain spool must be text.');
-  }
-  return runRetroDrain(invocation.cwd, spool, invocation.options);
-}
-
 async function lintGherkinHandler(invocation: CommandInvocation): Promise<CliResult> {
   const { observeGherkinLint } = await import('../commands/lint-gherkin.js');
   const rawFiles = invocation.operands[0];
@@ -461,8 +438,6 @@ const HANDLERS: Readonly<Record<string, CommandHandler>> = {
   'project record-skill-invocation': recordSkillInvocationHandler,
   'project runtime': projectRuntimeHandler,
   'project review-knowledge': reviewKnowledgeHandler,
-  'project public-retros': publicRetrosHandler,
-  'project retro-drain': retroDrainHandler,
   'project audit': async invocation => {
     if (invocation.offline) return onlineRequired('project audit');
     const { runProjectChecks } = await import('../commands/project-checks.js');
@@ -510,10 +485,9 @@ const HANDLERS: Readonly<Record<string, CommandHandler>> = {
   'review routes list': reviewRoutesListHandler,
   'review routes reset': reviewRoutesResetHandler,
   'review cancel': reviewCancelHandler,
-  'retro run': retroRunHandler,
-  'retro signals': retroSignalsHandler,
-  'retro-relay-retry': retroRelayRetryHandler,
-  'retro-relay-discard': retroRelayDiscardHandler,
+  'retro list': retroListHandler,
+  'retro record': retroRecordHandler,
+  'retro clear': retroClearHandler,
   'hook scenario-handoff': () =>
     Promise.resolve(
       createResult({

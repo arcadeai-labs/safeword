@@ -75,10 +75,12 @@ export function createContractRepoFixture(options?: { history?: boolean }): stri
     'packages/cli/templates',
     'packages/opencode-v2-plugin/src',
     'scripts',
-  ])
+  ]) {
+    rmSync(nodePath.join(checkout, relative), { recursive: true, force: true });
     cpSync(nodePath.join(repo, relative), nodePath.join(checkout, relative), {
       recursive: true,
     });
+  }
   overlayTrackedChanges(checkout);
   for (const relative of ['node_modules', 'packages/cli/node_modules'])
     symlinkSync(nodePath.join(repo, relative), nodePath.join(checkout, relative), 'dir');

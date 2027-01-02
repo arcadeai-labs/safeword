@@ -327,6 +327,8 @@ const CURSOR_COMMAND_WRAPPER_OWNED_FILES: Record<string, FileDefinition> = Objec
     'refactor',
     'retro',
     'spike',
+    'formal-methods',
+    'scope-discovery',
     'testing',
     'explain',
     'verify',
@@ -357,14 +359,18 @@ const CURSOR_SHARED_SKILL_FILES = [
   'figure-it-out/SKILL.md',
   'finish-review/SKILL.md',
   'finish-review/REVIEWER.md',
+  'formal-methods/SKILL.md',
+  'formal-methods/CONSTRAINTS_AND_PROOFS.md',
+  'formal-methods/SPEC_DISAMBIGUATION.md',
+  'formal-methods/STATE_EXPLORATION.md',
   'lint/SKILL.md',
   'pr-readiness/SKILL.md',
   'quality-review/SKILL.md',
   'refactor/SKILL.md',
   'retro/SKILL.md',
-  'retro-filer/SKILL.md',
   'review-spec/SKILL.md',
   'review-spec/REVIEW.md',
+  'scope-discovery/SKILL.md',
   'spike/SKILL.md',
   'testing/SKILL.md',
   'verify/SKILL.md',
@@ -456,6 +462,7 @@ const NAMESPACE_TRANSIENT_BASENAMES: readonly string[] = [
 export const SAFEWORD_TRANSIENT_PATHS: readonly string[] = [
   '.safeword/.update-cache.json',
   '.safeword/config.local.json',
+  '.safeword/retros.jsonl',
   '.safeword/retro-attempts/',
   '.safeword/retro-drafts/',
   '.safeword/self-reports/',
@@ -617,22 +624,6 @@ function bddLaneFile(templatePath: string): ManagedFileDefinition {
     removeIfUnmodified: templateContent,
   };
 }
-
-// Filing invariants contract-pinned in retro.md (#801). Single-line bullets on
-// purpose: contracts match exact substrings, so a rewrap would break the check.
-const SHARED_FILING_INVARIANTS = [
-  '- **Opt-in** — file only when `selfReport.file` is `true`; after that, no approval per issue: sanitization + dedup + caps are the safeguards.',
-  "- **Upstream only** — `arcadeai-labs/safeword`, never the host project's tracker.",
-  '- **Code owns egress** — nothing leaves beyond what the sanitized output contains.',
-];
-
-// One session-id → safe-token rule (FG6V57): triage (public ledger JSON), the
-// retro draft spool (filename), and self-report (local records) each reduce an
-// attacker-influenceable session id to a bare bounded token. The spool module is
-// deliberately self-contained (node:* only), so the rule is pinned byte-identical
-// across the three files instead of shared via import — edit them together.
-// (Keep this string minimal: an equivalent-but-reformatted regex fails the pin.)
-const SESSION_TOKEN_RULE = [String.raw`.replaceAll(/[^\w.-]/g, '_').slice(0, 80) || 'unknown'`];
 
 /** Marker substring identifying a retired boundary-gate shim line (ZJMZ50). */
 const BOUNDARY_SHIM_MARKER = '# Safeword boundary gate';
@@ -898,6 +889,20 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/lib/branch-staleness.ts',
     '.safeword/guides/self-report-filing.md',
     '.safeword/guides/verification-lanes-guide.md',
+    '.safeword/hooks/lib/drain-retro-spool.ts',
+    '.safeword/hooks/lib/retro-draft-spool.ts',
+    '.safeword/hooks/lib/retro-debug.ts',
+    '.safeword/hooks/lib/retro-extract.ts',
+    '.safeword/hooks/lib/retro-filing-gate.ts',
+    '.safeword/hooks/lib/retro-nudge.ts',
+    '.safeword/hooks/lib/retro-trigger.ts',
+    '.safeword/hooks/stop-retro-filing.ts',
+    '.safeword/hooks/stop-retro.ts',
+    '.claude/agents/safeword-retro-filer.md',
+    '.cursor/agents/safeword-retro-filer.md',
+    '.claude/skills/retro-filer/SKILL.md',
+    '.safeword/skills/retro-filer/SKILL.md',
+    '.cursor/rules/safeword-retro-filer.mdc',
     // Grok Build hook adapters moved from hooks/cursor to hooks/grok (XVQZSW)
     '.safeword/hooks/cursor/after-file-edit.ts',
     '.safeword/hooks/cursor/gate-adapter.ts',
@@ -950,6 +955,8 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/skills/ticket-system',
     '.claude/skills/tdd-review',
     '.safeword/skills/tdd-review',
+    '.claude/skills/retro-filer',
+    '.safeword/skills/retro-filer',
     '.claude/skills/closeout',
     '.safeword/skills/closeout',
     '.safeword/logs',
@@ -1043,13 +1050,8 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.safeword/hooks/lib/project-directory.ts': { template: 'hooks/lib/project-directory.ts' },
     '.safeword/hooks/lib/child-exit.ts': { template: 'hooks/lib/child-exit.ts' },
     '.safeword/hooks/lib/behavior-contract.ts': { template: 'hooks/lib/behavior-contract.ts' },
-    '.safeword/hooks/lib/drain-retro-spool.ts': { template: 'hooks/lib/drain-retro-spool.ts' },
-    '.safeword/hooks/lib/retro-draft-spool.ts': { template: 'hooks/lib/retro-draft-spool.ts' },
-    '.safeword/hooks/lib/retro-debug.ts': { template: 'hooks/lib/retro-debug.ts' },
-    '.safeword/hooks/lib/retro-extract.ts': { template: 'hooks/lib/retro-extract.ts' },
-    '.safeword/hooks/lib/retro-filing-gate.ts': { template: 'hooks/lib/retro-filing-gate.ts' },
-    '.safeword/hooks/lib/retro-nudge.ts': { template: 'hooks/lib/retro-nudge.ts' },
-    '.safeword/hooks/lib/retro-trigger.ts': { template: 'hooks/lib/retro-trigger.ts' },
+    '.safeword/hooks/lib/redact-secrets.ts': { template: 'hooks/lib/redact-secrets.ts' },
+    '.safeword/hooks/lib/path-lock.ts': { template: 'hooks/lib/path-lock.ts' },
     '.safeword/hooks/lib/self-report.ts': { template: 'hooks/lib/self-report.ts' },
     '.safeword/hooks/lib/skill-invocation-log.ts': {
       template: 'hooks/lib/skill-invocation-log.ts',
@@ -1153,18 +1155,9 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
       template: 'hooks/session-cleanup-quality.ts',
     },
     '.safeword/hooks/stop-quality.ts': { template: 'hooks/stop-quality.ts' },
-    '.safeword/hooks/stop-retro-filing.ts': { template: 'hooks/stop-retro-filing.ts' },
-    '.safeword/hooks/stop-retro.ts': { template: 'hooks/stop-retro.ts' },
     '.safeword/hooks/scenario-handoff.ts': { template: 'hooks/scenario-handoff.ts' },
     '.safeword/hooks/lib/scenario-handoff.ts': { template: 'hooks/lib/scenario-handoff.ts' },
 
-    // Retro filer subagent (GH628F, issue #628): the filing procedure lives in
-    // the agent definition, dispatched by the per-harness stop gates. One
-    // markdown source serves Claude and Cursor; Codex takes TOML. OWNED (not
-    // managed): overwritten on upgrade and removed on reset — a leftover copy
-    // would keep `.cursor/` alive after reset.
-    '.claude/agents/safeword-retro-filer.md': { template: 'agents/safeword-retro-filer.md' },
-    '.cursor/agents/safeword-retro-filer.md': { template: 'agents/safeword-retro-filer.md' },
     '.claude/agents/safeword-reviewer.md': { template: 'agents/safeword-reviewer.md' },
     '.cursor/agents/safeword-reviewer.md': { template: 'agents/safeword-reviewer.md' },
 
@@ -1226,6 +1219,18 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.claude/skills/finish-review/REVIEWER.md': {
       template: 'skills/finish-review/REVIEWER.md',
     },
+    '.claude/skills/formal-methods/SKILL.md': {
+      template: 'skills/formal-methods/SKILL.md',
+    },
+    '.claude/skills/formal-methods/CONSTRAINTS_AND_PROOFS.md': {
+      template: 'skills/formal-methods/CONSTRAINTS_AND_PROOFS.md',
+    },
+    '.claude/skills/formal-methods/SPEC_DISAMBIGUATION.md': {
+      template: 'skills/formal-methods/SPEC_DISAMBIGUATION.md',
+    },
+    '.claude/skills/formal-methods/STATE_EXPLORATION.md': {
+      template: 'skills/formal-methods/STATE_EXPLORATION.md',
+    },
     '.claude/skills/refactor/SKILL.md': {
       template: 'skills/refactor/SKILL.md',
     },
@@ -1273,6 +1278,7 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     '.claude/skills/verify/SKILL.md': { template: 'skills/verify/SKILL.md' },
     '.claude/skills/audit/SKILL.md': { template: 'skills/audit/SKILL.md' },
     '.claude/skills/explain/SKILL.md': { template: 'skills/explain/SKILL.md' },
+    '.claude/skills/scope-discovery/SKILL.md': { template: 'skills/scope-discovery/SKILL.md' },
     '.claude/skills/review-spec/SKILL.md': {
       template: 'skills/review-spec/SKILL.md',
     },
@@ -1284,9 +1290,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
     },
     '.claude/skills/retro/SKILL.md': { template: 'skills/retro/SKILL.md' },
     '.claude/skills/spike/SKILL.md': { template: 'skills/spike/SKILL.md' },
-    '.claude/skills/retro-filer/SKILL.md': {
-      template: 'skills/retro-filer/SKILL.md',
-    },
     // Claude skills — contextual (auto-triggered, no slash command)
     '.claude/skills/brainstorm/SKILL.md': {
       template: 'skills/brainstorm/SKILL.md',
@@ -1615,22 +1618,6 @@ export const SAFEWORD_SCHEMA: SafewordSchema = {
   // Used by runParity() in src/parity.ts for both release tests and pre-commit
   // (see ticket 144). Path key = file relative to repo root.
   contracts: {
-    'packages/cli/src/retro/triage.ts': {
-      // Shared session-token rule (FG6V57) — see SESSION_TOKEN_RULE above.
-      requires: SESSION_TOKEN_RULE,
-    },
-    'packages/cli/templates/hooks/lib/retro-draft-spool.ts': {
-      // Shared session-token rule (FG6V57); the .safeword mirror follows via pairs.
-      requires: SESSION_TOKEN_RULE,
-    },
-    'packages/cli/templates/hooks/lib/self-report.ts': {
-      // Shared session-token rule (FG6V57); sanitizeToken stays for non-session fields.
-      requires: SESSION_TOKEN_RULE,
-    },
-    'packages/cli/templates/guides/retro.md': {
-      // Filing invariants contract (#801).
-      requires: SHARED_FILING_INVARIANTS,
-    },
     'packages/cli/templates/hooks/lib/quality.ts': {
       requires: ['QUALITY_REVIEW_MESSAGE', 'GENERIC_REVIEW_EVIDENCE', 'getQualityEvidence'],
     },

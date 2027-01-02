@@ -22,7 +22,12 @@ import { hasSafewordProjectMarker } from '../utils/configured-paths.js';
 import { canonicalDirectory } from '../utils/fs.js';
 import { coordinateSelectedIntegrations, PRODUCTION_INTEGRATIONS } from './integrations.js';
 import { findEnclosingProject, nestedProjectRefused } from './nested-install.js';
-import { convergeSetup, createSetupPlan, type SetupPlanOptions } from './project-install.js';
+import {
+  convergeSetup,
+  createSetupPlan,
+  type SetupPlanOptions,
+  setupPreflightFailure,
+} from './project-install.js';
 import { projectLifecycleSchema } from './schema.js';
 
 interface LifecycleInstallAdapters {
@@ -644,9 +649,14 @@ function installReplayFlags(options: SetupPlanOptions): string {
 async function profileInstallPlan(invocation: CommandInvocation): Promise<CliResult> {
   const selection = profileInstallSelection(invocation);
   if (!selection.ok) return selection.result;
-  const prepared = await prepareLifecycle(invocation.cwd, 'install', selection.agents, {
-    profileOnly: true,
-  });
+  let prepared: PreparedLifecycle;
+  try {
+    prepared = await prepareLifecycle(invocation.cwd, 'install', selection.agents, {
+      profileOnly: true,
+    });
+  } catch (error) {
+    return setupPreflightFailure(error, 'plan');
+  }
   return lifecyclePlanResult('install', prepared);
 }
 
@@ -684,12 +694,17 @@ export async function planLifecycle(invocation: CommandInvocation): Promise<CliR
     installAgents: explicitProjectAgents(agents),
     noModify: invocation.options.modify === false,
   };
-  const prepared =
-    operation === 'install'
-      ? await prepareLifecycle(invocation.cwd, 'install', agents, {
-          install: installOptions,
-        })
-      : await prepareLifecycle(invocation.cwd, 'uninstall', agents);
+  let prepared: PreparedLifecycle;
+  try {
+    prepared =
+      operation === 'install'
+        ? await prepareLifecycle(invocation.cwd, 'install', agents, {
+            install: installOptions,
+          })
+        : await prepareLifecycle(invocation.cwd, 'uninstall', agents);
+  } catch (error) {
+    return setupPreflightFailure(error, 'plan');
+  }
   return reportPreservedWorkflows(
     invocation.cwd,
     lifecyclePlanResult(operation, prepared, installOptions),
@@ -880,9 +895,14 @@ async function profileRemoval(
       ],
     });
   }
-  const prepared = await prepareLifecycle(invocation.cwd, 'uninstall', parsed.selection.agents, {
-    profileOnly: true,
-  });
+  let prepared: PreparedLifecycle;
+  try {
+    prepared = await prepareLifecycle(invocation.cwd, 'uninstall', parsed.selection.agents, {
+      profileOnly: true,
+    });
+  } catch (error) {
+    return setupPreflightFailure(error, mode === 'plan' ? 'plan' : 'uninstall');
+  }
   return mode === 'plan'
     ? lifecyclePlanResult('uninstall', prepared)
     : applyUninstallRequest(invocation, prepared);
@@ -900,9 +920,14 @@ export async function uninstallLifecycle(invocation: CommandInvocation): Promise
   }
   const full = invocation.options.full === true;
   const agents = parsed.selection.agents;
-  const prepared = await prepareLifecycle(invocation.cwd, 'uninstall', agents, {
-    full,
-  });
+  let prepared: PreparedLifecycle;
+  try {
+    prepared = await prepareLifecycle(invocation.cwd, 'uninstall', agents, {
+      full,
+    });
+  } catch (error) {
+    return setupPreflightFailure(error, 'uninstall');
+  }
   return reportPreservedWorkflows(
     invocation.cwd,
     await applyUninstallRequest(invocation, prepared),

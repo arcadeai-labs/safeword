@@ -132,7 +132,7 @@ const retiredCursorWorkflowPurpose = {
       'claude-native': {
         SessionStart: 1,
         UserPromptSubmit: 1,
-        Stop: 3,
+        Stop: 1,
         PreToolUse: 3,
         PostToolUse: 1,
         SessionEnd: 1,
@@ -264,7 +264,6 @@ CURSOR_HOOKS.sessionStart.push({ command: 'bun ./.safeword/hooks/session-safewor
     const configured = fixtureSource(directory, 'packages/cli/src/templates/config.ts');
     expect(configured).toContain('SessionEnd:');
     expect(configured).toContain('asyncRewakeHook(');
-    expect(configured).toContain('asyncHook(');
     for (const handler of handlers) expect(configured).toContain(handler.slice('hooks/'.length));
     const result = runContractRepoCheck(directory);
     expect(result.status).toBe(2);
@@ -287,8 +286,7 @@ CURSOR_HOOKS.sessionStart.push({ command: 'bun ./.safeword/hooks/session-safewor
     for (const [handler, event, execution, interpreter] of [
       [handlers[0], 'SessionEnd', 'synchronous', 'bun'],
       [handlers[1], 'SessionStart', 'async-rewake', 'bun'],
-      [handlers[2], 'Stop', 'background', 'bun'],
-      [handlers[3], 'PreToolUse', 'synchronous', 'bash'],
+      [handlers[2], 'PreToolUse', 'synchronous', 'bash'],
     ]) {
       expect(report.data.handler_inventory).toContainEqual(
         expect.objectContaining({
