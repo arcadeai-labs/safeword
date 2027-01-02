@@ -21,7 +21,6 @@ import { promisify } from 'node:util';
 
 import { expect } from 'vitest';
 
-import { shortHash } from '../src/retro/hash.js';
 import {
   createPackageJson,
   SAFEWORD_BASE_DEV_DEPENDENCIES,
@@ -1345,52 +1344,6 @@ export function spawnHookScript(
     timeout: TIMEOUT_QUICK,
   });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
-}
-
-// ---------------------------------------------------------------------------
-// Retro draft-spool fixtures (shared by the retro spool/nudge/filing-gate unit
-// suites and the stop-hook integration suites — ticket GH628F cross-scenario
-// refactor; previously copy-pasted in eight files).
-// ---------------------------------------------------------------------------
-
-/**
- * A canonical post-egress retro draft, keyed by signature. The body carries the
- * `safeword-retro-signature` marker that dedup and drain semantics key on.
- */
-export function retroDraft(
-  signature: string,
-  title = 'A friction',
-): { signature: string; title: string; body: string; labels: string[] } {
-  return {
-    signature,
-    title,
-    body: `body for ${title}\n<!-- safeword-retro-signature: ${signature} -->`,
-    labels: ['self-report', 'retro', 'rough-edge'],
-  };
-}
-
-/**
- * A retro draft sealed the way `buildDraft` seals it: `bodyDigest` over the
- * final body (JDK0F0). Digest-less `retroDraft` stays the legacy fixture.
- */
-export function sealedRetroDraft(
-  signature: string,
-  title = 'A friction',
-): ReturnType<typeof retroDraft> & { bodyDigest: string } {
-  const base = retroDraft(signature, title);
-  return { ...base, bodyDigest: shortHash(base.body) };
-}
-
-/** Append one shape-valid ack line to a session's retro ack file (GH644A fixtures). */
-export function appendRetroAck(
-  dir: string,
-  sessionId: string,
-  signature: string,
-  issue: number,
-): void {
-  const file = nodePath.join(dir, '.safeword', 'retro-drafts', `${sessionId}.acks.jsonl`);
-  mkdirSync(nodePath.dirname(file), { recursive: true });
-  writeFileSync(file, `${JSON.stringify({ signature, issue })}\n`, { flag: 'a' });
 }
 
 /** Write `.safeword/config.json` with a `selfReport` block (stop-hook fixtures). */

@@ -1,14 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 import process from 'node:process';
@@ -653,39 +645,19 @@ Then('it blocks with the architecture continuation', function (this: SafewordWor
   assert.match(parsed.reason ?? '', /Architecture narrative \(ARCHITECTURE\.md\) may be stale/u);
 });
 
-Then('it does not emit a second continuation', function (this: SafewordWorld) {
-  const parsed = JSON.parse(this.result.stdout) as { reason?: string };
-  assert.doesNotMatch(parsed.reason ?? '', /safeword-retro-filer/u);
-});
+Then(
+  'it does not launch any background retro extraction',
+  function (this: CodexPluginHookParityWorld) {
+    assert.equal(this.result.exitCode, 0, this.result.stderr || this.result.stdout);
+    assert.ok(this.retroRecordPath, 'retro extraction record path was not prepared');
+    assert.equal(existsSync(this.retroRecordPath), false, 'unexpected retro extraction child ran');
+  },
+);
 
 Then('it exits successfully with the no-continuation JSON object', function (this: SafewordWorld) {
   assert.equal(this.result.exitCode, 0, this.result.stderr || this.result.stdout);
   assert.equal(this.result.stdout.trim(), '{}');
 });
-
-Then('it launches the Codex retro extraction path', function (this: CodexPluginHookParityWorld) {
-  assert.equal(this.result.exitCode, 0, this.result.stderr || this.result.stdout);
-  assert.ok(this.retroRecordPath, 'retro extraction record path was not prepared');
-  assert.equal(existsSync(this.retroRecordPath), true, 'retro extraction child did not run');
-  const record = JSON.parse(readFileSync(this.retroRecordPath, 'utf8')) as {
-    argv?: string[];
-    cwd?: string;
-    agent?: string;
-    child?: string;
-  };
-  assert.equal(record.cwd, realpathSync(this.temporaryDirectory));
-  assert.equal(record.agent, 'codex');
-  assert.equal(record.child, '1');
-  assert.ok(record.argv?.includes('retro'), 'retro child did not receive the retro command');
-  assert.ok(record.argv?.includes('--auto-extract'), 'retro child was not auto-extracting');
-});
-
-Then(
-  'it returns no conversation-visible output unless filing is required',
-  function (this: SafewordWorld) {
-    assert.equal(this.result.stdout.trim(), '{}');
-  },
-);
 
 Then('SessionStart performs no implicit upgrade', function (this: SafewordWorld) {
   assert.equal(this.result.exitCode, 0, this.result.stderr || this.result.stdout);

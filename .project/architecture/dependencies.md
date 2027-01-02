@@ -4,7 +4,7 @@ The [CLI manifest](../../packages/cli/package.json) lists the dependencies and t
 
 ## Runtime (`dependencies`)
 
-The CLI edits Claude settings with a range-aware JSONC parser to preserve unrelated comments and formatting. Before sending a retrospective, the CLI scans it for secrets in the same process.
+The CLI edits Claude settings with a range-aware JSONC parser to preserve unrelated comments and formatting.
 
 ## Dev (`devDependencies`)
 

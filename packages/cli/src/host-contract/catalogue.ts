@@ -372,12 +372,6 @@ const SCRIPT_REWRITES: readonly { readonly invocation: string; readonly replacem
     invocation: 'bun .safeword/hooks/resolve-project-knowledge.ts',
     replacement: '{cli} project review-knowledge --json',
   },
-  // Prefix swap with no `--json`: the caller consumes raw stdout (the retro
-  // filer streams the validated JSONL onward), which the envelope would replace.
-  {
-    invocation: 'bun .safeword/hooks/lib/drain-retro-spool.ts ',
-    replacement: '{cli} project retro-drain ',
-  },
   {
     invocation: 'bun "$PROJECT_DIR/.safeword/hooks/record-skill-invocation.ts" "$PROJECT_DIR" ',
     replacement: '{cli} project record-skill-invocation --cwd "$PROJECT_DIR" ',

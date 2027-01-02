@@ -6,7 +6,6 @@ import { fixtureSource } from './contract-repo-fixture.js';
 export const handlers = [
   'hooks/session-cleanup-quality.ts',
   'hooks/session-auto-upgrade.ts',
-  'hooks/stop-retro.ts',
   'hooks/pre-tool-git-bare-fix.sh',
 ];
 

@@ -74,7 +74,7 @@ class ScopeTest(unittest.TestCase):
                 "result": {
                     "data": {
                         "status": "approved",
-                        "actual_reviewer": "claude",
+                        "actual_reviewer": "codex",
                         "author_agent": "cursor",
                         "independence": "cross-agent",
                         "confirmed_reviewer_model": {"model": "test"},
@@ -84,12 +84,12 @@ class ScopeTest(unittest.TestCase):
         }
         self.assertTrue(
             check_receipt(
-                receipt, records, features, ticket, "grok", {"claude": "test"}
+                receipt, records, features, ticket, "grok", {"codex": "test"}
             )
         )
-        records["a"]["result"]["data"]["author_agent"] = "codex"
+        records["a"]["result"]["data"]["author_agent"] = "claude"
         self.assertFalse(
             check_receipt(
-                receipt, records, features, ticket, "grok", {"claude": "test"}
+                receipt, records, features, ticket, "grok", {"codex": "test"}
             )
         )

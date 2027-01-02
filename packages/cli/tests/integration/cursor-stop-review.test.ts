@@ -179,8 +179,8 @@ describe('Cursor stop review surface', () => {
   it('attributes Cursor-plugin edit crashes to the current plugin runtime', () => {
     for (const hookPath of [CURSOR_AFTER_FILE_EDIT, TEMPLATE_CURSOR_AFTER_FILE_EDIT]) {
       const content = readFileSync(hookPath, 'utf8');
-      expect(content).toContain(
-        "installCrashCapture('cursor-after-file-edit', undefined, cursorPluginRuntime());",
+      expect(content).toMatch(
+        /installCrashCapture\(\s*'cursor-after-file-edit',\s*undefined,\s*cursorPluginRuntime\(\),?\s*\)/,
       );
     }
   });

@@ -45,14 +45,17 @@ it('uses the latest Sol then Terra for Claude-authored reviews', () => {
   ]);
 });
 
-it('gives the Codex fallback its Sol then Terra chain for Cursor-authored reviews', () => {
-  expect(builtInReviewRoutes(project(), 'cursor')).toEqual([
-    { reviewer: 'claude', model: 'opus', independence: 'cross-agent' },
-    { reviewer: 'claude', model: 'sonnet', independence: 'cross-agent' },
-    { reviewer: 'codex', model: 'gpt-6.1-sol', independence: 'cross-agent' },
-    { reviewer: 'codex', model: 'gpt-6.1-terra', independence: 'cross-agent' },
-  ]);
-});
+it.each(['cursor', 'antigravity'] as const)(
+  'uses the latest Sol then Terra before Claude for %s-authored reviews',
+  author => {
+    expect(builtInReviewRoutes(project(), author)).toEqual([
+      { reviewer: 'codex', model: 'gpt-6.1-sol', independence: 'cross-agent' },
+      { reviewer: 'codex', model: 'gpt-6.1-terra', independence: 'cross-agent' },
+      { reviewer: 'claude', model: 'opus', independence: 'cross-agent' },
+      { reviewer: 'claude', model: 'sonnet', independence: 'cross-agent' },
+    ]);
+  },
+);
 
 it('preserves configured primary and alternate models', () => {
   const directory = project({

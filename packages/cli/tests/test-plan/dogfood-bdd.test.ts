@@ -30,7 +30,7 @@ function makeDogfoodProject(failedBuild?: string): string {
       },
     }),
   );
-  for (const name of ['cli', 'retro-relay']) {
+  for (const name of ['cli']) {
     const directory = nodePath.join(root, 'packages', name);
     mkdirSync(directory, { recursive: true });
     const marker = (label: string) =>
@@ -40,7 +40,7 @@ function makeDogfoodProject(failedBuild?: string): string {
       JSON.stringify({
         scripts: {
           build: marker(`${name} build`) + (failedBuild === name ? ' && exit 1' : ''),
-          ...(name === 'cli' && { 'test:bdd': marker('bdd') }),
+          'test:bdd': marker('bdd'),
         },
       }),
     );
@@ -48,27 +48,26 @@ function makeDogfoodProject(failedBuild?: string): string {
   return root;
 }
 
-it('runs the dogfood BDD plan once after both required builds', () => {
+it('runs the dogfood BDD plan once after the required CLI build', () => {
   const root = makeDogfoodProject();
   const plan = resolveTestPlan(root, { kind: 'bdd', isToolAvailable: () => true });
   for (const entry of plan) execSync(entry.command, { cwd: entry.cwd, stdio: 'pipe' });
 
   expect(readFileSync(nodePath.join(root, 'executed'), 'utf8').trim().split('\n')).toEqual([
     'cli build',
-    'retro-relay build',
     'bdd',
   ]);
   expect(plan.map(entry => entry.cwd)).toEqual([root]);
 });
 
-it.each(['cli', 'retro-relay'])('blocks BDD when the %s prerequisite build fails', failedBuild => {
-  const root = makeDogfoodProject(failedBuild);
+it('blocks BDD when the cli prerequisite build fails', () => {
+  const root = makeDogfoodProject('cli');
   const plan = resolveTestPlan(root, { kind: 'bdd', isToolAvailable: () => true });
 
   expect(() => {
     for (const entry of plan) execSync(entry.command, { cwd: entry.cwd, stdio: 'pipe' });
   }).toThrow();
-  expect(readFileSync(nodePath.join(root, 'executed'), 'utf8').trim().split('\n')).toEqual(
-    failedBuild === 'cli' ? ['cli build'] : ['cli build', 'retro-relay build'],
-  );
+  expect(readFileSync(nodePath.join(root, 'executed'), 'utf8').trim().split('\n')).toEqual([
+    'cli build',
+  ]);
 });

@@ -8,6 +8,7 @@ import { atomicWriteFile } from './jsonl-spool.js';
 import { resolveNamespaceRoot } from './namespace-root.js';
 import { ensureTransientStateIgnore } from './project-state.js';
 import { readSessionState } from './quality-state.js';
+import type { RunIdentity } from './run-identity.js';
 import {
   commandWords,
   parseShellCommandList,
@@ -419,7 +420,7 @@ function isTicketHere(projectDirectory: string, ticketId: string): boolean {
 
 export function evaluatePrReadiness(
   projectDirectory: string,
-  sessionId: string | undefined,
+  sessionId: string | RunIdentity | undefined,
   environment: NodeJS.ProcessEnv = process.env,
 ): PrReadinessVerdict {
   const state = readSessionState(projectDirectory, sessionId);
