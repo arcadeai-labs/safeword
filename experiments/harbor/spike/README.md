@@ -18,7 +18,7 @@ uv run --locked python -m unittest spike.test_spike
 uv run --locked python -m spike.run jobs/spike-scans claude scans --comparison jobs/models.json --revision REVISION
 ```
 
-`REVISION` must contain the generated plugins you want to test. A feature branch keeps the last release's plugins, so two unreleased versions would install identical guidance.
+`REVISION` is the commit to test. By default, the run installs the plugins saved in that commit, which stay at the last release until the next version bump. To test unreleased guidance, set `SAFEWORD_EVAL_CANDIDATE_PLUGINS=1`, which builds the plugins from that commit's source.
 
 Read the messages and saved tickets for each run, without knowing its version. Record:
 
