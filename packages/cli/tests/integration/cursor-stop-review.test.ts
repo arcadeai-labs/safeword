@@ -35,7 +35,8 @@ const TEMPLATE_CURSOR_AFTER_FILE_EDIT = nodePath.join(
   SAFEWORD_ROOT,
   'packages/cli/templates/hooks/grok/after-file-edit.ts',
 );
-const CONVERSATION_ID = 'conv-quiet-implement';
+// The marker lives directly in /tmp, which every checkout shares, so keep the name per process.
+const CONVERSATION_ID = `conv-quiet-implement-${process.pid}`;
 const MARKER_FILE = `/tmp/safeword-grok-edited-grok-${CONVERSATION_ID}`;
 
 function moveArchitectureFingerprint(cwd: string): void {
@@ -68,7 +69,7 @@ function buildProject(phase: string, options: { architectureDrift?: boolean } = 
 function bindActiveTicketThroughCursorPostTool(cwd: string): void {
   const stateFile = nodePath.join(
     cwd,
-    '.safeword-project/quality-state-grok-conv-quiet-implement.json',
+    `.safeword-project/quality-state-grok-${CONVERSATION_ID}.json`,
   );
   const ticketPath = nodePath.join(cwd, '.safeword-project/tickets/JENFZX-demo/ticket.md');
 

@@ -6,6 +6,9 @@ import { expect } from 'vitest';
 
 import { cursorEditedMarkerPath } from '../../templates/hooks/lib/cursor-state.js';
 
+/** Hooks key shared /tmp files by conversation, so keep the ID per process. */
+export const CURSOR_FEEDBACK_ID = `cursor-feedback-${process.pid}`;
+
 /** Actual installed commands; fixtures are ordinary domain state, never admitted proof. */
 export function characterizeCursorStopOptions(
   project: string,
@@ -35,7 +38,7 @@ export function characterizeCursorStopOptions(
       }),
     ).join('\n'),
   );
-  const invoke = (id = 'cursor-feedback', extra: Record<string, unknown> = {}) => {
+  const invoke = (id = CURSOR_FEEDBACK_ID, extra: Record<string, unknown> = {}) => {
     const result = spawnSync('sh', ['-c', command], {
       cwd: project,
       env: {
@@ -70,9 +73,9 @@ export function characterizeCursorStopOptions(
   );
   expect(invoke('foreign-options-conversation')).toEqual({});
   for (const status of ['aborted', 'error'])
-    expect(invoke('cursor-feedback', { status })).toEqual({});
+    expect(invoke(CURSOR_FEEDBACK_ID, { status })).toEqual({});
   expect(invoke().followup_message).toContain('Test toolchain not found');
-  expect(invoke('cursor-feedback', { loop_count: 1 }).followup_message).toContain(
+  expect(invoke(CURSOR_FEEDBACK_ID, { loop_count: 1 }).followup_message).toContain(
     'Test toolchain not found',
   );
   writeFileSync(
@@ -121,7 +124,7 @@ export function characterizeCursorStopOptions(
     const result = spawnSync('git', args, { cwd: project, env, encoding: 'utf8' });
     expect(result.status, result.stderr).toBe(0);
   }
-  const ownMarker = cursorEditedMarkerPath({ conversation_id: 'cursor-feedback' });
+  const ownMarker = cursorEditedMarkerPath({ conversation_id: CURSOR_FEEDBACK_ID });
   try {
     mkdirSync(addedModule, { recursive: true });
     writeFileSync(nodePath.join(addedModule, 'index.ts'), 'export const added = true;\n');

@@ -18,7 +18,10 @@ import nodePath from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 
 import { setupReconcileTest } from '../helpers.js';
-import { characterizeCursorStopOptions } from '../helpers/cursor-stop-options.js';
+import {
+  characterizeCursorStopOptions,
+  CURSOR_FEEDBACK_ID,
+} from '../helpers/cursor-stop-options.js';
 const roots: string[] = [];
 function readVersion(path: string): string | undefined {
   return existsSync(path) ? readFileSync(path, 'utf8') : undefined;
@@ -44,7 +47,7 @@ function characterizeStop(project: string, command: string, env: NodeJS.ProcessE
       timeout: 30_000,
       input: JSON.stringify({
         workspace_roots: [project],
-        conversation_id: 'cursor-feedback',
+        conversation_id: CURSOR_FEEDBACK_ID,
         generation_id: 'cursor-feedback-turn',
         transcript_path: transcript,
         loop_count,
@@ -112,7 +115,7 @@ it.each(['project', 'native'] as const)(
       env,
       encoding: 'utf8',
       timeout: 30_000,
-      input: JSON.stringify({ workspace_roots: [project], conversation_id: 'cursor-feedback' }),
+      input: JSON.stringify({ workspace_roots: [project], conversation_id: CURSOR_FEEDBACK_ID }),
     });
     expect(disabledUpgrade.status, disabledUpgrade.stderr).toBe(0);
     expect(disabledUpgrade.stdout).toBe('');
@@ -139,7 +142,7 @@ it.each(['project', 'native'] as const)(
       input: JSON.stringify({
         workspace_roots: [project],
         file_path: edited,
-        conversation_id: 'cursor-feedback',
+        conversation_id: CURSOR_FEEDBACK_ID,
         generation_id: 'cursor-feedback-turn',
       }),
     });
@@ -161,7 +164,7 @@ it.each(['project', 'native'] as const)(
       env,
       encoding: 'utf8',
       timeout: 30_000,
-      input: JSON.stringify({ workspace_roots: [project], conversation_id: 'cursor-feedback' }),
+      input: JSON.stringify({ workspace_roots: [project], conversation_id: CURSOR_FEEDBACK_ID }),
     });
     expect(context.status, context.stderr).toBe(0);
     expect(JSON.parse(context.stdout).additional_context).toContain(
@@ -228,7 +231,7 @@ it.each(['project', 'native'] as const)(
         encoding: 'utf8',
         timeout: 30_000,
         input: JSON.stringify({
-          conversation_id: 'cursor-feedback',
+          conversation_id: CURSOR_FEEDBACK_ID,
           workspace_roots: [project],
           tool_name: 'Write',
           tool_input: { file_path: file },

@@ -30,6 +30,7 @@
     "deps": "depcruise packages/*/src --config .dependency-cruiser.cjs",
     "deps:graph": "depcruise packages/*/src --config .dependency-cruiser.cjs --output-type dot | dot -T svg > dependency-graph.svg",
     "deps:validate": "depcruise packages/*/src --config .dependency-cruiser.cjs --output-type err",
+    "verify:local": "scripts/verify-local.sh",
     "check:cli-contract": "bun run --cwd packages/cli check:cli-contract",
     "pretest:bdd": "bun run --cwd packages/cli build",
     "test:bdd": "bun run --cwd packages/cli test:bdd",
