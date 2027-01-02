@@ -101,7 +101,7 @@ if git diff --cached --name-only | grep -q '^packages/cli/templates/'; then
   fi
 fi
 
-# Check all six surfaces, including shared reasoning inputs and isolated Claude
+# Check all seven surfaces, including shared reasoning inputs and isolated Claude
 # and Codex builds on feature branches. Version bumps must also include an
 # up-to-date marketplace snapshot. For CLI source alone, check the Codex
 # candidate or the versioned release snapshot. Bypassable with --no-verify.

@@ -44,6 +44,16 @@ changed contracts. Planning dispatch, status, receipt verification, and phase ad
 repairs; an incompatible older reader must refuse admission. Reassess if the
 canonical region or evidence ownership changes.
 
+**#169 extension: approvals survive a Safeword update.** An approval counts under
+the reviewer instructions that produced it when those instructions shipped in a
+release and every reviewed file is unchanged. Otherwise each update that reworded
+a reviewer would cancel finished planning and block coding.
+`released-instructions.generated.ts` records each release's instruction hashes at
+the version bump. Instructions that were never released still make the review
+stale, because they could come from a checkout the reviewed project can edit. To
+require fresh reviews after an important correction, remove the earlier release
+from that list. Whole-copy integrity checks are unchanged.
+
 **Historical record status:** The surrounding Proposed label remains unchanged;
 implemented-main facts are not new proposals. Plan approval accepts only its
 explicit continuation decisions and does not promote the whole historical

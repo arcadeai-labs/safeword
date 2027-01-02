@@ -290,10 +290,12 @@ describe('owned Execution review resolves accepted upstream plan', () => {
       const after = `${before} Revised judgment.`;
       const reviewedContract = bundle.slice(start);
       expect(reviewedContract).toContain(before);
-      writeFileSync(
-        runtime,
-        bundle.slice(0, start) + reviewedContract.replace(before, () => after),
-      );
+      // Approvals from a release survive an update. Treat these instructions as unreleased.
+      const unreleased = (
+        bundle.slice(0, start) + reviewedContract.replace(before, () => after)
+      ).replace('return RELEASED_INSTRUCTIONS.filter(', () => 'return [].filter(');
+      expect(unreleased).toContain('return [].filter(');
+      writeFileSync(runtime, unreleased);
       expect(
         status(),
         'Execution approval must depend on the upstream canonical contract bytes',

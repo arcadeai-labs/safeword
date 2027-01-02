@@ -174,6 +174,8 @@ if (fixMode) {
     await runBunScript(script);
   }
   if (snapshotMode(repoRoot, process.env.SAFEWORD_SNAPSHOT_BASE || 'HEAD') === 'release') {
+    // Both plugin runtimes bundle this record, so it must precede them.
+    await runBunScript('record-released-instructions.ts');
     await runBunScript('generate-codex-plugin.ts');
     console.log('→ generate-claude-plugin.ts (release)');
     await runBunScript('generate-claude-plugin.ts');
@@ -208,6 +210,12 @@ async function checkAllSurfaces(): Promise<(Failure | undefined)[]> {
       surface: 'Claude candidate / release snapshot and historical catalogue',
       script: 'check-claude-snapshot.ts',
       fix: 'bun run generate:claude-historical-catalogue (then generate:claude-plugin for releases)',
+    }),
+    checkScript({
+      surface: 'Released review instructions',
+      script: 'record-released-instructions.ts',
+      args: ['--check'],
+      fix: 'bun run fix:generated-surfaces',
     }),
     Promise.resolve(checkCursorWrappers()),
     Promise.resolve(lifecycleFailure),
@@ -244,7 +252,7 @@ if (codexOnly) {
 } else {
   console.log(
     fixMode
-      ? 'Verified all 6 surfaces. Stage the regenerated files.'
-      : 'All 6 generated surfaces current.',
+      ? 'Verified all 7 surfaces. Stage the regenerated files.'
+      : 'All 7 generated surfaces current.',
   );
 }
