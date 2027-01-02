@@ -34,6 +34,7 @@ import { resolveNamespaceRoot } from './lib/namespace-root.ts';
 import { resolveSessionProjectDirectory } from './lib/project-directory.ts';
 import { architectureDocumentNudgeForProject } from './lib/architecture-document-nudge.ts';
 import { evaluateParentContract } from './lib/product-plan-contract.ts';
+import { claudeScenarioEvent } from './lib/scenario-handoff.ts';
 import { installCrashCapture } from './lib/self-report.ts';
 
 const crashCapture = installCrashCapture('stop-quality');
@@ -90,7 +91,7 @@ function getCurrentTicketInfo(sessionId: StateIdentity): TicketInfo {
       return { phase: 'done', type: owedDoneGate.type, folder: owedDoneGate.folder };
 
     const state = readSessionState(projectDir, sessionId);
-    if (!state) return fallbackGlobalScan();
+    if (state?.activeTicket === undefined) return fallbackGlobalScan();
     if (!state.activeTicket) return empty;
 
     const ticket = getTicketInfo(projectDir, state.activeTicket);
@@ -191,6 +192,11 @@ if (!existsSync(safewordDir)) {
   process.exit(0);
 }
 
+// Dispatch scenario-handoff Stop unconditionally before any terminating gate
+// (usage limit, owed done gate, cumulative artifacts, or planning prerequisites)
+// while keeping all hard-block enforcement intact below.
+const scenarioQuestionPresented = presentedScenarioQuestion();
+
 // Every state read and write below goes through the identity PostToolUse
 // wrote under, so a Codex run without session_id still finds its state (#5633).
 const stateIdentity = resolveQualityStateIdentity(input);
@@ -234,6 +240,10 @@ try {
   );
 }
 
+if (currentPhase !== 'done' && scenarioQuestionPresented) {
+  if (hadTurnEdit) consumeEdit();
+  process.exit(0);
+}
 /**
  * Check last transcript line for usage limit phrases.
  * Exits with code 1 if found — avoids false positives from conversation content
@@ -327,6 +337,13 @@ function readEvidence(folder: string): string {
       `Cannot read evidence for ${folder} (${String(error)}). Restore the file and stop again.`,
     );
   }
+}
+
+function presentedScenarioQuestion(): boolean {
+  return (
+    claudeScenarioEvent({ ...input, cwd: projectDir, hook_event_name: 'Stop' }).status ===
+    'presented'
+  );
 }
 
 if (currentPhase === 'done') {

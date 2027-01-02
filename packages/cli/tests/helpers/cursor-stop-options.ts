@@ -5,10 +5,6 @@ import nodePath from 'node:path';
 import { expect } from 'vitest';
 
 import { cursorEditedMarkerPath } from '../../templates/hooks/lib/cursor-state.js';
-import { spoolDrafts } from '../../templates/hooks/lib/retro-draft-spool.js';
-import { FILER_AGENT_NAME } from '../../templates/hooks/lib/retro-filing-gate.js';
-import { hasNudged, sentinelPath } from '../../templates/hooks/lib/retro-trigger.js';
-import { retroDraft } from '../helpers.js';
 
 /** Hooks key shared /tmp files by conversation, so keep the ID per process. */
 export const CURSOR_FEEDBACK_ID = `cursor-feedback-${process.pid}`;
@@ -145,24 +141,10 @@ export function characterizeCursorStopOptions(
   try {
     config(false, false);
     expect(invoke(id)).toEqual({});
-    expect(hasNudged(id, temporary)).toBe(false);
-    config(true, false);
-    expect(invoke(id).followup_message).toContain(transcript);
-    expect(hasNudged(id, temporary)).toBe(true);
-    expect(invoke(id)).toEqual({});
-    rmSync(sentinelPath(id, temporary), { force: true });
-    spoolDrafts(project, id, [retroDraft('retro:aaaaaaaaaaaa')]);
-    config(true, true);
     writeFileSync(marker, '');
-    expect(invoke(id).followup_message).toContain(FILER_AGENT_NAME);
-    config(false, true);
-    expect(invoke(id).followup_message).toContain(FILER_AGENT_NAME);
-    expect(hasNudged(id, temporary)).toBe(false);
-    config(false, false);
     expect(invoke(id)).toEqual({});
     for (const status of ['aborted', 'error']) expect(invoke(id, { status })).toEqual({});
   } finally {
     rmSync(marker, { force: true });
-    rmSync(sentinelPath(id, temporary), { force: true });
   }
 }

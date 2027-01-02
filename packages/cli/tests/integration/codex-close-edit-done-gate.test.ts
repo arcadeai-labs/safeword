@@ -219,6 +219,28 @@ checkPendingVerification('codex', () => fixture.projectDirectory, {
   setTestExitCode,
 });
 
+it('retains the architecture reminder after a pending phase-only finish', () => {
+  const directory = fixture.projectDirectory;
+  const run: CodexRun = { payload: { session_id: 'pending-architecture' }, env: {} };
+  setTestExitCode(directory, 0);
+  const ticket = commitTaskTicket(directory, 'ARCEND');
+  writeTestFile(directory, 'ARCHITECTURE.md', '# Architecture\n\nHuman narrative.\n');
+  git(directory, 'add ARCHITECTURE.md');
+  git(directory, 'commit -q --no-verify -m architecture');
+  git(directory, 'branch architecture-base');
+  git(directory, 'branch --set-upstream-to=architecture-base');
+  try {
+    writeTestFile(directory, 'src/added/index.ts', 'export const added = 1;\n');
+    closeThroughCodexPostToolUse(directory, run, ticket, true);
+    const result = runCodexStop(directory, run);
+    expect(readFileSync(ticket, 'utf8')).toMatch(/^status: done$/m);
+    expect(result.reason).toContain('Architecture narrative');
+  } finally {
+    git(directory, 'branch --unset-upstream');
+    git(directory, 'branch -d architecture-base');
+  }
+});
+
 describe.each(Object.entries(RUNS))(
   'Codex Stop runs the done gate owed by a close-by-edit (%s)',
   (_label, makeRun) => {

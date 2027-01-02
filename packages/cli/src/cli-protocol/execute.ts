@@ -57,7 +57,7 @@ export function readGlobalOptions(command: Command): GlobalCliOptions {
 /**
  * Resolve command-specific options across a command family boundary. A family
  * can itself be a retained alias (`retro`) while also owning canonical leaves
- * (`retro run`); Commander may parse a duplicated option onto either node.
+ * (`retro list`); Commander may parse a duplicated option onto either node.
  */
 export function readCommandOptions(command: Command): Readonly<Record<string, unknown>> {
   return Object.fromEntries(

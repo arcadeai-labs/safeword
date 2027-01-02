@@ -1341,36 +1341,27 @@ esac
     const projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-codex-hook-'));
     directories.push(projectDirectory);
     const sessionId = 'prompt-parity-session';
-    const spoolDirectory = nodePath.join(projectDirectory, '.safeword', 'retro-drafts');
-    markSafewordProject(projectDirectory, { selfReport: { file: true } });
-    mkdirSync(spoolDirectory, { recursive: true });
-    writeFileSync(
-      nodePath.join(spoolDirectory, `${sessionId}.jsonl`),
-      `${JSON.stringify({
-        signature: 'retro:prompt-parity',
-        title: 'Prompt parity',
-        body: 'Sanitized finding.',
-        labels: ['bug'],
-      })}\n`,
-    );
+    markSafewordProject(projectDirectory, { retro: true });
 
-    const runPromptHook = () =>
-      runCodexHook(projectDirectory, 'user-prompt-submit', {
-        hook_event_name: 'UserPromptSubmit',
-        session_id: sessionId,
-      });
-
-    const first = runPromptHook();
+    const first = runCodexHook(projectDirectory, 'user-prompt-submit', {
+      hook_event_name: 'UserPromptSubmit',
+      session_id: sessionId,
+      prompt: 'why did safeword block this edit?',
+    });
     expect(first.status, first.stderr).toBe(0);
     const firstOutput = JSON.parse(first.stdout) as {
       hookSpecificOutput?: { additionalContext?: unknown; hookEventName?: unknown };
     };
     expect(firstOutput.hookSpecificOutput?.hookEventName).toBe('UserPromptSubmit');
     expect(String(firstOutput.hookSpecificOutput?.additionalContext)).toContain(
-      "Safeword's retro spooled 1 unfiled finding",
+      'safeword retro record',
     );
 
-    const second = runPromptHook();
+    const second = runCodexHook(projectDirectory, 'user-prompt-submit', {
+      hook_event_name: 'UserPromptSubmit',
+      session_id: sessionId,
+      prompt: 'fix the typo in README',
+    });
     expect(second.status, second.stderr).toBe(0);
     const secondOutput = JSON.parse(second.stdout) as {
       hookSpecificOutput?: { additionalContext?: unknown };
@@ -1533,5 +1524,288 @@ esac
     expect(result.status).toBe(0);
     expect(result.stdout).toBe('');
     expect(result.stderr).toContain('unknown Codex hook event: before-tool-use');
+  });
+
+  it('allows a canonical ticket.md apply_patch update with two non-contiguous hunks', () => {
+    const projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-codex-hook-'));
+    directories.push(projectDirectory);
+    markSafewordProject(projectDirectory);
+    const ticketFolder = nodePath.join(projectDirectory, '.project', 'tickets', 'MH1-multi-hunk');
+    mkdirSync(ticketFolder, { recursive: true });
+    writeFileSync(
+      nodePath.join(ticketFolder, 'ticket.md'),
+      [
+        '---',
+        'id: MH1',
+        'slug: multi-hunk',
+        'type: task',
+        'status: in_progress',
+        'phase: implement',
+        'updated: 2026-01-01',
+        '---',
+        '',
+        '## Goal',
+        'Keep unchanged middle section intact.',
+        '',
+        '## Acceptance Criteria',
+        '- [ ] First check',
+        '- [ ] Second check',
+        '',
+      ].join('\n'),
+    );
+
+    const patch = [
+      '*** Begin Patch',
+      '*** Update File: .project/tickets/MH1-multi-hunk/ticket.md',
+      '@@',
+      ' phase: implement',
+      '-updated: 2026-01-01',
+      '+updated: 2026-01-02',
+      ' ---',
+      '@@',
+      ' ## Acceptance Criteria',
+      '-- [ ] First check',
+      '+- [x] First check',
+      ' - [ ] Second check',
+      '*** End Patch',
+    ].join('\n');
+
+    const result = runCodexHook(projectDirectory, 'pre-tool-use', {
+      session_id: 'multi-hunk-session',
+      tool_name: 'apply_patch',
+      tool_input: { command: patch },
+    });
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout.trim()).toBe('');
+  });
+
+  it('preserves CLAUDE_PROJECT_DIR as launch checkout when tool cwd is a subdirectory', () => {
+    const projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-codex-hook-'));
+    directories.push(projectDirectory);
+    markSafewordProject(projectDirectory);
+    const subdirectory = nodePath.join(projectDirectory, 'app');
+    mkdirSync(subdirectory, { recursive: true });
+    const ticketFolder = nodePath.join(
+      projectDirectory,
+      '.project',
+      'tickets',
+      'SUB1-intake-guard',
+    );
+    mkdirSync(ticketFolder, { recursive: true });
+    writeFileSync(
+      nodePath.join(ticketFolder, 'ticket.md'),
+      '---\nid: SUB1\ntype: feature\nphase: intake\nstatus: in_progress\n---\n',
+    );
+    writeFileSync(
+      nodePath.join(projectDirectory, '.project', 'quality-state-codex-sub-session.json'),
+      JSON.stringify({ activeTicket: 'SUB1' }),
+    );
+
+    const result = runCodexHook(projectDirectory, 'pre-tool-use', {
+      cwd: 'app',
+      session_id: 'sub-session',
+      tool_name: 'Bash',
+      tool_input: { command: 'cat < input > report 2>&1' },
+    });
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('"permissionDecision":"deny"');
+  });
+
+  it('denies apply_patch moves that create a feature ticket.md directly at phase: implement', () => {
+    const projectDirectory = mkdtempSync(nodePath.join(tmpdir(), 'safeword-codex-hook-'));
+    directories.push(projectDirectory);
+    markSafewordProject(projectDirectory);
+    mkdirSync(nodePath.join(projectDirectory, '.project', 'tickets', 'F1-example'), {
+      recursive: true,
+    });
+    writeFileSync(
+      nodePath.join(projectDirectory, '.project', 'draft.md'),
+      '---\nid: F1\ntype: feature\nphase: implement\nstatus: in_progress\n---\n',
+    );
+
+    const pureMovePatch = [
+      '*** Begin Patch',
+      '*** Update File: .project/draft.md',
+      '*** Move to: .project/tickets/F1-example/ticket.md',
+      '*** End Patch',
+    ].join('\n');
+
+    const pureMoveResult = runCodexHook(projectDirectory, 'pre-tool-use', {
+      session_id: 'move-bypass-session',
+      tool_name: 'apply_patch',
+      tool_input: { command: pureMovePatch },
+    });
+    expect(pureMoveResult.status).toBe(0);
+    expect(pureMoveResult.stdout).toContain('"permissionDecision":"deny"');
+
+    writeFileSync(
+      nodePath.join(projectDirectory, '.project', 'draft-intake.md'),
+      '---\nid: F1\ntype: feature\nphase: intake\nstatus: in_progress\n---\n',
+    );
+    const hunkMovePatch = [
+      '*** Begin Patch',
+      '*** Update File: .project/draft-intake.md',
+      '*** Move to: .project/tickets/F1-example/ticket.md',
+      '@@',
+      '-phase: intake',
+      '+phase: implement',
+      '*** End Patch',
+    ].join('\n');
+
+    const hunkMoveResult = runCodexHook(projectDirectory, 'pre-tool-use', {
+      session_id: 'move-hunk-bypass-session',
+      tool_name: 'apply_patch',
+      tool_input: { command: hunkMovePatch },
+    });
+    expect(hunkMoveResult.status).toBe(0);
+    expect(hunkMoveResult.stdout).toContain('"permissionDecision":"deny"');
+
+    const validIntakeMovePatch = [
+      '*** Begin Patch',
+      '*** Update File: .project/draft-intake.md',
+      '*** Move to: .project/tickets/F1-example/ticket.md',
+      '*** End Patch',
+    ].join('\n');
+
+    const validMoveResult = runCodexHook(projectDirectory, 'pre-tool-use', {
+      session_id: 'move-valid-session',
+      tool_name: 'apply_patch',
+      tool_input: { command: validIntakeMovePatch },
+    });
+    expect(validMoveResult.status, validMoveResult.stderr).toBe(0);
+    expect(validMoveResult.stdout.trim()).toBe('');
+  });
+
+  it('captures packaged Codex PreToolUse startup crashes before installCrashCapture executes without duplicating child-captured crashes', async () => {
+    const { readRetroRecords } = await import('../../templates/hooks/lib/self-report.js');
+    const { packageDirectory, projectDirectory } = createPackagedCliFixture();
+    writeFileSync(
+      nodePath.join(packageDirectory, 'templates', 'hooks', 'codex', 'pre-tool-quality.ts'),
+      "import './missing-startup-dependency.ts';\n",
+    );
+
+    const startupCrashResult = spawnSync(
+      'bun',
+      [nodePath.join(packageDirectory, 'dist/cli.js'), 'hook', 'codex', 'pre-tool-use'],
+      {
+        cwd: projectDirectory,
+        input: JSON.stringify({
+          session_id: 'startup-crash-session',
+          tool_name: 'Bash',
+          tool_input: { command: 'echo hi' },
+        }),
+        encoding: 'utf8',
+      },
+    );
+
+    expect(startupCrashResult.status).toBe(2);
+    expect(readRetroRecords(projectDirectory)).toEqual([
+      expect.objectContaining({
+        source: 'auto',
+        type: 'bug',
+        agent: 'codex',
+        component: 'codex-pre-tool-quality',
+        summary: 'Uncaught startup failure in codex-pre-tool-quality',
+        occurrences: 1,
+      }),
+    ]);
+
+    const runtimeCrashProject = mkdtempSync(nodePath.join(tmpdir(), 'safeword-codex-hook-'));
+    directories.push(runtimeCrashProject);
+    markSafewordProject(runtimeCrashProject);
+    const ticketDirectoryCollision = nodePath.join(
+      runtimeCrashProject,
+      '.project',
+      'tickets',
+      'CRASH1-eisdir',
+      'ticket.md',
+    );
+    mkdirSync(ticketDirectoryCollision, { recursive: true });
+    const runtimeCrashResult = runCodexHook(runtimeCrashProject, 'pre-tool-use', {
+      session_id: 'runtime-crash-session',
+      tool_name: 'Edit',
+      tool_input: {
+        file_path: ticketDirectoryCollision,
+        old_string: 'phase: intake',
+        new_string: 'phase: implement',
+      },
+    });
+    expect(runtimeCrashResult.status).toBe(2);
+    expect(readRetroRecords(runtimeCrashProject)).toEqual([
+      expect.objectContaining({
+        source: 'auto',
+        type: 'bug',
+        agent: 'codex',
+        component: 'pre-tool-quality',
+        occurrences: 1,
+      }),
+    ]);
+
+    // Nested PostToolUse startup crash in shared post-tool-quality.ts before installCrashCapture
+    // executes must record an auto bug while keeping the PostToolUse observer fail-open (exit 0).
+    const postStartupProject = mkdtempSync(nodePath.join(tmpdir(), 'safeword-codex-hook-'));
+    const postBrokenPackage = mkdtempSync(nodePath.join(tmpdir(), 'safeword-broken-post-pkg-'));
+    directories.push(postStartupProject, postBrokenPackage);
+    markSafewordProject(postStartupProject);
+    cpSync(
+      nodePath.resolve(import.meta.dirname, '../../templates'),
+      nodePath.join(postBrokenPackage, 'templates'),
+      { recursive: true },
+    );
+    cpSync(
+      nodePath.resolve(import.meta.dirname, '../../dist'),
+      nodePath.join(postBrokenPackage, 'dist'),
+      { recursive: true },
+    );
+    cpSync(
+      nodePath.resolve(import.meta.dirname, '../../package.json'),
+      nodePath.join(postBrokenPackage, 'package.json'),
+    );
+    symlinkSync(
+      nodePath.resolve(import.meta.dirname, '../../node_modules'),
+      nodePath.join(postBrokenPackage, 'node_modules'),
+      'dir',
+    );
+    const longStartupUrlSecret = `longStartupUrlSecret${'A'.repeat(230)}`;
+    const startupStderrLine = `Error: https://alice:${longStartupUrlSecret}@example.invalid/hook\n`;
+    writeFileSync(
+      nodePath.join(postBrokenPackage, 'templates', 'hooks', 'post-tool-quality.ts'),
+      [`process.stderr.write(${JSON.stringify(startupStderrLine)});`, 'process.exit(1);', ''].join(
+        '\n',
+      ),
+    );
+    const isolatedCodexHome = mkdtempSync(nodePath.join(tmpdir(), 'safeword-codex-hook-profile-'));
+    directories.push(isolatedCodexHome);
+    const postStartupResult = spawnSync(
+      process.execPath,
+      [nodePath.join(postBrokenPackage, 'dist', 'cli.js'), 'hook', 'codex', 'post-tool-use'],
+      {
+        cwd: postStartupProject,
+        input: JSON.stringify({
+          session_id: 'post-startup-crash-session',
+          tool_name: 'Write',
+          tool_input: {
+            file_path: nodePath.join(postStartupProject, 'src', 'index.ts'),
+            content: 'export const x = 1;\n',
+          },
+        }),
+        encoding: 'utf8',
+        env: { ...process.env, CODEX_HOME: isolatedCodexHome },
+      },
+    );
+    expect(postStartupResult.status).toBe(0);
+    expect(readRetroRecords(postStartupProject)).toEqual([
+      expect.objectContaining({
+        source: 'auto',
+        type: 'bug',
+        agent: 'codex',
+        component: 'post-tool-quality',
+        summary: 'Uncaught startup failure in post-tool-quality',
+        evidence: 'Error: https://[REDACTED]@example.invalid/hook',
+        occurrences: 1,
+      }),
+    ]);
   });
 });

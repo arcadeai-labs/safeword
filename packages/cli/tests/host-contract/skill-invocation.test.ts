@@ -52,6 +52,8 @@ function run(directory: string, args: string[]): void {
 // These are package/settings preservation controls, not host invocation enforcement proof.
 const settings = [
   { skill: 'spike', 'disable-model-invocation': true, 'user-invocable': true },
+  { skill: 'formal-methods', 'disable-model-invocation': true },
+  { skill: 'scope-discovery', 'disable-model-invocation': true },
   { skill: 'testing', 'disable-model-invocation': false, 'user-invocable': false },
   { skill: 'bdd' },
 ] as const;

@@ -23,15 +23,6 @@ const intended = [
     'synchronous',
   ],
   ['quality.stop', 'stop-quality.ts', 'Stop', 'stop', 'reject_action', 'synchronous'],
-  [
-    'retrospective.filing',
-    'stop-retro-filing.ts',
-    'Stop',
-    'stop',
-    'bounded_continuation',
-    'synchronous',
-  ],
-  ['retrospective.extract', 'stop-retro.ts', 'Stop', 'stop', 'observe', 'background'],
 ] as const; // Literal intended oracle, not obtained from the production registry.
 function claudeRows(current: RegistrationReport, id?: string) {
   return current.data.behavior_adoptions.filter(
@@ -45,7 +36,7 @@ function claudeRows(current: RegistrationReport, id?: string) {
 
 it('adopts each intended prompt and Stop owner with its actual execution and guarantee', () => {
   const current = registrationFixture('all').report();
-  expect(claudeRows(current), 'PROMPT_STOP_SHARED_FAMILY_ADOPTION_MISSING').toHaveLength(10);
+  expect(claudeRows(current), 'PROMPT_STOP_SHARED_FAMILY_ADOPTION_MISSING').toHaveLength(6);
   const shared = current.data.behavior_adoptions.filter(
     row => row.host !== 'claude' && intended.some(([key]) => key === row.behavior_id),
   );
@@ -110,16 +101,6 @@ it.each([
     'quality.stop',
     "for (const group of SETTINGS_HOOKS.Stop) for (const hook of group.hooks) if (hook.command.includes('/stop-quality.ts')) Object.assign(hook, {async:true});",
   ],
-  [
-    'extraction execution',
-    'retrospective.extract',
-    "for (const group of SETTINGS_HOOKS.Stop) for (const hook of group.hooks) if (hook.command.includes('/stop-retro.ts')) delete (hook as {async?:boolean}).async;",
-  ],
-  [
-    'bypass',
-    'retrospective.filing',
-    "for (const group of SETTINGS_HOOKS.Stop) for (const hook of group.hooks) if (hook.command.includes('/stop-retro-filing.ts')) hook.command = 'true';",
-  ],
 ])('rejects prompt/Stop %s drift and repairs the real registrations', (_kind, id, mutation) => {
   const { root, report } = registrationFixture('source');
   const path = nodePath.join(root, 'packages/cli/src/templates/config.ts');
@@ -162,22 +143,22 @@ it.each([
   writeFileSync(path, original);
   expect(claudeRows(report(), 'quality.stop')).toHaveLength(2);
 });
-it('does not classify a retrospective registration by owner path after route removal', () => {
+it('does not classify a prompt registration by owner path after route removal', () => {
   const { root, report } = registrationFixture('source');
   const path = nodePath.join(root, 'packages/cli/src/lifecycle/integrations.ts');
   const original = readFileSync(path, 'utf8');
   writeFileSync(
     path,
-    `${original}\nconst routes = PRODUCTION_INTEGRATIONS.find(row => row.id === 'claude')!.behaviorRoutes! as BehaviorRoute[]; for (let i = routes.length - 1; i >= 0; i--) if (routes[i]?.behavior === 'retrospective.extract') routes.splice(i, 1);\n`,
+    `${original}\nconst routes = PRODUCTION_INTEGRATIONS.find(row => row.id === 'claude')!.behaviorRoutes! as BehaviorRoute[]; for (let i = routes.length - 1; i >= 0; i--) if (routes[i]?.behavior === 'retrospective.filing-nudge') routes.splice(i, 1);\n`,
   );
   const current = report();
-  expect(claudeRows(current, 'retrospective.extract')).toEqual([]);
+  expect(claudeRows(current, 'retrospective.filing-nudge')).toEqual([]);
   expect(current.findings).toContainEqual(
     expect.objectContaining({
       code: 'UNCLASSIFIED_HOST_CONTRACT_HANDLER',
-      metadata: expect.objectContaining({ handler_path: 'hooks/stop-retro.ts' }),
+      metadata: expect.objectContaining({ handler_path: 'hooks/prompt-retro-nudge.ts' }),
     }),
   );
   writeFileSync(path, original);
-  expect(claudeRows(report(), 'retrospective.extract')).toHaveLength(2);
+  expect(claudeRows(report(), 'retrospective.filing-nudge')).toHaveLength(2);
 });

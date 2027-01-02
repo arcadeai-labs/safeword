@@ -74,6 +74,20 @@ describe('readSessionState', () => {
     },
   );
 
+  it('preserves pending checks from both Claude files when consolidating a session', () => {
+    const project = context.projectDirectory;
+    writeFileSync(stateFile('dual'), JSON.stringify({ doneGateOwedTickets: ['1234', '5678'] }));
+    writeFileSync(
+      stateFile('claude-dual'),
+      JSON.stringify({ doneGateOwedTickets: ['5678', '9012'] }),
+    );
+    updateSessionState(project, 'dual', state => {
+      state.lastPromptReminderKey = 'reminder';
+    });
+    const tickets = readSessionState(project, 'dual')?.doneGateOwedTickets;
+    expect(tickets?.toSorted((a, b) => a.localeCompare(b))).toEqual(['1234', '5678', '9012']);
+  });
+
   it('serializes competing updates to pending verification in the same session', () => {
     const project = context.projectDirectory;
     writeFileSync(stateFile('race'), JSON.stringify({ doneGateOwedTickets: ['1234'] }));
@@ -205,6 +219,12 @@ describe('readSessionState', () => {
     updateSessionState(context.projectDirectory, grokIdentity, () => {});
     const paused = readSessionState(context.projectDirectory, grokIdentity);
     expect(paused?.activeTicket).toBeNull();
+
+    updateSessionState(context.projectDirectory, grokIdentity, state => {
+      state.locSinceCommit = 1;
+    });
+    const stored = readFileSync(stateFile('grok-upgraded'), 'utf8');
+    expect(JSON.parse(stored)).toMatchObject({ activeTicket: 'FTR123' });
   });
 
   it('maps raw Cursor conversation ids to the Cursor-scoped state file', () => {

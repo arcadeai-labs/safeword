@@ -1,35 +1,51 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 import { getTicketInfo } from '../../templates/hooks/lib/active-ticket.js';
 import { hasSafewordProjectMarker } from '../../templates/hooks/lib/namespace-root.js';
 import { resolveProjectDirectory } from '../../templates/hooks/lib/project-directory.js';
 import {
+  checkedState,
   featurePausePath,
   forgetPausedFeature,
   pausedFeatures,
+  resolveActiveStateFilePath,
   safeSessionOperand,
   sessionStatePathForKey,
-  withLockedQualityState,
+  withSessionStateLock,
 } from '../../templates/hooks/lib/quality-state.js';
+import { resolveRunIdentity } from '../../templates/hooks/lib/run-identity.js';
 import type { CommandInvocation } from '../cli-protocol/handler.js';
 import { type CliResult, createResult, invalidOperand } from '../cli-protocol/result.js';
 import { writeDurableFile } from '../codex-plugin/durable-write.js';
 
-/** A Grok session upgraded midway can still be paused under its former cursor key. */
-function formerStateFiles(project: string, session: string): string[] {
-  if (!session.startsWith('grok-')) return [];
-  return [sessionStatePathForKey(project, session.replace(/^grok-/u, 'cursor-'))];
-}
-
-function readState(stateFiles: readonly string[]): { activeTicket?: unknown } {
-  const saved = stateFiles.find(file => existsSync(file));
-  try {
-    const state: unknown = saved ? JSON.parse(readFileSync(saved, 'utf8')) : {};
-    return typeof state === 'object' && state !== null && !Array.isArray(state) ? state : {};
-  } catch {
-    return {};
+/**
+ * State files one conversation key may use, write target first. Claude sessions can
+ * hold a raw or a scoped key; a Grok session upgraded midway can still be bound or
+ * paused under its former cursor key.
+ */
+function sessionStateFiles(project: string, session: string): string[] {
+  if (session.startsWith('grok-')) {
+    return [
+      sessionStatePathForKey(project, session),
+      sessionStatePathForKey(project, session.replace(/^grok-/u, 'cursor-')),
+    ];
   }
+  if (/^(?:codex|cursor|opencode|antigravity)-/u.test(session)) {
+    return [sessionStatePathForKey(project, session)];
+  }
+  const claudeKey = session.replace(/^claude-(?=.)/u, '');
+  const active = resolveActiveStateFilePath(
+    project,
+    resolveRunIdentity({ session_id: claudeKey }, { runtime: 'claude' }),
+  );
+  return [
+    ...new Set([
+      active,
+      sessionStatePathForKey(project, claudeKey),
+      sessionStatePathForKey(project, `claude-${claudeKey}`),
+    ]),
+  ];
 }
 
 interface FileChange {
@@ -46,10 +62,8 @@ function pause(stateFile: string, ticket: string): FileChange[] {
 
 /** Make the paused feature current again, whatever ticket replaced it during the detour. */
 function resume(stateFile: string, stateFiles: readonly string[], ticket: string): FileChange[] {
-  withLockedQualityState(stateFiles, state => {
-    state.activeTicket = ticket;
-    writeDurableFile(stateFile, JSON.stringify(state, undefined, 2), { mode: 0o600 });
-  });
+  const state = { ...checkedState(stateFiles), activeTicket: ticket };
+  writeDurableFile(stateFile, JSON.stringify(state, undefined, 2), { mode: 0o600 });
   const notes = forgetPausedFeature(stateFiles, ticket);
   return [
     { target: stateFile, operation: 'write' },
@@ -69,12 +83,16 @@ function applySwitch(
 ): FileChange[] | undefined {
   if (!hasSafewordProjectMarker(project)) return undefined;
   if (getTicketInfo(project, ticket).type !== 'feature') return undefined;
-  const stateFile = sessionStatePathForKey(project, session);
-  const stateFiles = [stateFile, ...formerStateFiles(project, session)];
-  const isPaused = pausedFeatures(stateFiles).includes(ticket);
-  if (!isPaused && readState(stateFiles).activeTicket !== ticket) return undefined;
-  if (isPaused === (action === 'pause')) return [];
-  return action === 'pause' ? pause(stateFile, ticket) : resume(stateFile, stateFiles, ticket);
+  // Hooks lock Claude state under its raw key, whichever key holds the file.
+  const lockFile = sessionStatePathForKey(project, session.replace(/^claude-(?=.)/u, ''));
+  return withSessionStateLock(lockFile, (): FileChange[] | undefined => {
+    const stateFiles = sessionStateFiles(project, session);
+    const [stateFile = lockFile] = stateFiles;
+    const isPaused = pausedFeatures(stateFiles).includes(ticket);
+    if (!isPaused && checkedState(stateFiles).activeTicket !== ticket) return undefined;
+    if (isPaused === (action === 'pause')) return [];
+    return action === 'pause' ? pause(stateFile, ticket) : resume(stateFile, stateFiles, ticket);
+  });
 }
 
 export function switchFeatureSession(
@@ -96,7 +114,7 @@ export function switchFeatureSession(
   } catch (error) {
     return invalidOperand(
       command,
-      `Cannot ${action} ${ticket} (${String(error)}). Repair ${sessionStatePathForKey(project, session)} and retry.`,
+      `Cannot ${action} ${ticket} (${String(error)}). Check the session file and retry.`,
     );
   }
   if (!changes) {

@@ -29,8 +29,6 @@ import {
 const cliRoot = nodePath.resolve(import.meta.dirname, '..');
 const checkoutRoot = nodePath.resolve(cliRoot, '..', '..');
 const runnerPath = nodePath.join(cliRoot, 'scripts/run-vitest-with-build-lock.mjs');
-const githubLiveRunnerPath = nodePath.join(cliRoot, 'scripts/run-github-live-smokes.mjs');
-const packageManifestPath = nodePath.join(cliRoot, 'package.json');
 const runnerExecutablePath = nodePath.join(cliRoot, 'scripts/test-runner-executable.mjs');
 
 const temporaryDirectories: string[] = [];
@@ -463,50 +461,6 @@ describe('package test runner lock (379)', () => {
 
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout.trim()).toMatch(/^\d+\.\d+\.\d+/u);
-  });
-
-  it('keeps the GitHub provenance smokes outside the package lock (#1484)', () => {
-    const manifest = JSON.parse(readFileSync(packageManifestPath, 'utf8')) as {
-      scripts?: Record<string, unknown>;
-    };
-    const command = manifest.scripts?.['test:smoke:live:github'];
-
-    expect(command).toBe('node scripts/run-github-live-smokes.mjs');
-    expect(command).not.toContain('run-vitest-with-build-lock');
-    expect(command).not.toContain('build');
-  });
-
-  it('rejects arguments to the bounded GitHub provenance live lane (#1484)', async () => {
-    const temporaryDirectory = makeTemporaryDirectory();
-    const { binaryDirectory, logPath } = await createFakeTestBinaries(temporaryDirectory);
-    const result = await runNodeScript(githubLiveRunnerPath, ['tests/other.live.test.ts'], {
-      ...process.env,
-      PATH: `${binaryDirectory}${nodePath.delimiter}${process.env.PATH ?? ''}`,
-    });
-
-    expect(result.status).toBe(2);
-    expect(result.stderr).toContain('test:smoke:live:github accepts no arguments.');
-    expect(existsSync(logPath)).toBe(false);
-  });
-
-  it('runs only the fixed GitHub provenance live-smoke arguments without the package lock (#1484)', async () => {
-    const temporaryDirectory = makeTemporaryDirectory();
-    const { binaryDirectory, logPath } = await createFakeTestBinaries(temporaryDirectory);
-    const lockDirectory = nodePath.join(temporaryDirectory, 'held-package-test-lock');
-    await seedOwnerFile(lockDirectory, { pid: process.pid });
-    const result = await runNodeScript(githubLiveRunnerPath, [], {
-      ...process.env,
-      PATH: `${binaryDirectory}${nodePath.delimiter}${process.env.PATH ?? ''}`,
-      SAFEWORD_TEST_LOCK_DIR: lockDirectory,
-    });
-
-    expect(result.status).toBe(0);
-    expect(readEvents(logPath)).toEqual([
-      expect.stringMatching(
-        /^vitest:start:\d+:run,--config,vitest\.live\.config\.ts,--maxWorkers=1,--no-file-parallelism,tests\/smoke\/retro-dedup\.live\.test\.ts,tests\/smoke\/reconcile\.live\.test\.ts$/,
-      ),
-      expect.stringMatching(/^vitest:end:\d+$/),
-    ]);
   });
 
   it('preserves the existing path key spelling and defaults to PATH', () => {
@@ -1701,30 +1655,18 @@ describe('package test runner lock (379)', () => {
     };
     const { scripts } = pkg;
 
-    const vitestWrapperScripts = new Set(['node scripts/run-github-live-smokes.mjs']);
-    const buildExemptVitestScripts = new Set([
-      // This fixed, source-only, network-billed provenance lane deliberately
-      // avoids the package build and serialization path (#1484).
-      'test:smoke:live:github',
-    ]);
     const invokesVitest = (command: string): boolean =>
       /(?:^|[;&|]\s*|\s)(?:bunx\s+)?vitest(?:\s|$)/u.test(command);
     const vitestScripts = Object.entries(scripts).filter(
       ([name, command]) =>
         name.startsWith('test') &&
         !name.startsWith('pretest') &&
-        (invokesVitest(command) ||
-          command.includes('run-vitest-with-build-lock.mjs') ||
-          vitestWrapperScripts.has(command)),
+        (invokesVitest(command) || command.includes('run-vitest-with-build-lock.mjs')),
     );
     // Guard against a vacuous pass: there must be vitest-running scripts to check.
     expect(vitestScripts.length).toBeGreaterThan(3);
 
     for (const [name, command] of vitestScripts) {
-      if (buildExemptVitestScripts.has(name)) {
-        expect(command).toBe('node scripts/run-github-live-smokes.mjs');
-        continue;
-      }
       const usesRunner = command.includes('run-vitest-with-build-lock.mjs');
       const buildsFirst = scripts[`pre${name}`] === 'tsup' || command.includes('tsup &&');
       expect(

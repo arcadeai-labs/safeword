@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 import process from 'node:process';
 
@@ -54,6 +54,55 @@ export function checkPendingVerification(
       expect(stop().decision).toBeUndefined();
     });
 
+    if (runtime === 'claude') {
+      it('waits for the writer before treating two Claude files as settled', () => {
+        writeFileSync(state, '{}');
+        writeFileSync(
+          nodePath.join(project(), '.project', `quality-state-claude-${session}.json`),
+          '{}',
+        );
+        const lock = blockChildren(`${state}.lock`);
+        try {
+          blocked(/busy|sav|permission/i);
+        } finally {
+          rmSync(lock);
+        }
+        expect(stop().decision).toBeUndefined();
+      });
+
+      it('does not repeat a passed check when a pause note cannot move', () => {
+        const scoped = nodePath.join(project(), '.project', `quality-state-claude-${session}.json`);
+        close();
+        writeFileSync(scoped, read(state));
+        utimesSync(scoped, 1, 1);
+        const note = featurePausePath(scoped);
+        writeFileSync(note, JSON.stringify(['1717']));
+        mkdirSync(featurePausePath(state));
+        cleared();
+        expect(JSON.parse(read(note))).toEqual(['1717']);
+        rmSync(report);
+        cleared();
+      });
+
+      it('keeps a damaged sibling and checks its pending ticket after repair', () => {
+        const scoped = nodePath.join(project(), '.project', `quality-state-claude-${session}.json`);
+        close();
+        const saved = read(state);
+        const truncated = saved.slice(0, -1);
+        writeFileSync(scoped, '{}');
+        writeFileSync(state, truncated);
+        const valid = read(report);
+        rmSync(report);
+        blocked(/repair|restore/i);
+        expect(read(state)).toBe(truncated);
+        writeFileSync(state, saved);
+        blocked(/verify\.md/);
+        writeFileSync(report, valid);
+        expect(stop().decision).toBeUndefined();
+        expect(pending()).toEqual([]);
+      });
+    }
+
     it('recovers a phase-only finish after the observer could not save the binding', () => {
       writeFileSync(state, '{}');
       const lock = blockChildren(`${state}.lock`);
@@ -73,6 +122,13 @@ export function checkPendingVerification(
       expect(read(file)).toContain('status: done');
     });
 
+    it('rejects an unsafe ticket ID without corrupting the session', () => {
+      writeFileSync(state, '{}');
+      writeFileSync(file, read(file).replace('id: 8484', 'id: bad/id'));
+      expect(close()).toMatch(/correct.*ticket id/i);
+      expect(read(state)).toBe('{}');
+    });
+
     it('verifies a quoted ticket ID without poisoning later updates', () => {
       writeFileSync(file, read(file).replace('id: 8484', 'id: "8484"'));
       close();
@@ -80,24 +136,29 @@ export function checkPendingVerification(
       cleared();
     });
 
-    it.each(['{', '[]', '{"doneGateOwedTickets":null}', '{"doneGateOwedTickets":[42]}'])(
-      'preserves damaged state %s and recovers a close made before repair',
-      raw => {
-        writeFileSync(state, raw);
-        blocked(/repair|restore/i);
-        expect(read(state)).toBe(raw);
-        expect(close()).toContain('8484');
-        blocked(/repair|restore/i);
-        expect(read(state)).toBe(raw);
-        writeFileSync(state, '{}');
-        const valid = read(report);
-        rmSync(report);
-        blocked(/verify\.md/);
-        expect(pending()).toEqual(['8484']);
-        writeFileSync(report, valid);
-        cleared();
-      },
-    );
+    it.each([
+      '{',
+      '[]',
+      '{"doneGateOwedTickets":123}',
+      '{"doneGateOwedTickets":null}',
+      '{"doneGateOwedTickets":[42]}',
+    ])('preserves damaged state %s and recovers a close made before repair', raw => {
+      writeFileSync(state, raw);
+      blocked(/repair|restore/i);
+      expect(read(state)).toBe(raw);
+      const warning = close();
+      expect(warning).toContain('8484');
+      expect(warning.split(nodePath.basename(state))).toHaveLength(2);
+      blocked(/repair|restore/i);
+      expect(read(state)).toBe(raw);
+      writeFileSync(state, '{}');
+      const valid = read(report);
+      rmSync(report);
+      blocked(/verify\.md/);
+      expect(pending()).toEqual(['8484']);
+      writeFileSync(report, valid);
+      cleared();
+    });
 
     it.each(['record', 'clear'])('retries a failed %s without dropping verification', stage => {
       writeFileSync(state, '{}');
@@ -153,6 +214,24 @@ export function checkPendingVerification(
       rmSync(note);
       blocked(/feature|scenario|test-definitions|plan/i);
       expect(pending()).toEqual(['8484']);
+    });
+
+    it('settles a verified ticket before reporting a damaged paused ticket', () => {
+      const other = host.prepare(project(), '7291');
+      close();
+      host.close(project(), session, other, true);
+      const note = featurePausePath(state);
+      writeFileSync(note, JSON.stringify(['7291']));
+      const saved = read(other);
+      rmSync(other);
+      mkdirSync(other);
+      blocked(/7291/);
+      expect(pending()).toEqual(['7291']);
+      blocked(/7291.*ticket/i);
+      rmSync(other, { recursive: true });
+      writeFileSync(other, saved);
+      rmSync(note);
+      cleared();
     });
 
     it('warns to repeat the edit when no state can be saved', () => {

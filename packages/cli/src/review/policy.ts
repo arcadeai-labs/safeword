@@ -41,16 +41,16 @@ export function reviewRoutePlan(author: ReviewAuthor): ReviewRoutePlan | undefin
   if (author === 'opencode') {
     return {
       author,
-      preferred: 'claude',
-      independentFallback: 'codex',
+      preferred: 'codex',
+      independentFallback: 'claude',
       degradedFallback: author,
     };
   }
   if (isAuthorOnlyHost(author)) {
     return {
       author,
-      preferred: 'claude',
-      independentFallback: 'codex',
+      preferred: 'codex',
+      independentFallback: 'claude',
     };
   }
   return undefined;

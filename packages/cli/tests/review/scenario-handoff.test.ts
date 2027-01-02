@@ -2,7 +2,6 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   appendFileSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -29,11 +28,10 @@ import {
 import * as packet from '../../src/review/packet.js';
 import { phaseReviewAdmission } from '../../src/review/phase-admission.js';
 import { updateSessionState } from '../../templates/hooks/lib/quality-state.js';
-import { spoolDrafts, spoolSiblingPath } from '../../templates/hooks/lib/retro-draft-spool.js';
 import { formatReviewStamp } from '../../templates/hooks/lib/review-ledger.js';
 import { resolveRunIdentity } from '../../templates/hooks/lib/run-identity.js';
 import { appendWorkLogEntry } from '../../templates/hooks/lib/work-log-stamp.js';
-import { expectHookAllow, expectHookDeny, initGitRepo, retroDraft } from '../helpers.js';
+import { expectHookAllow, expectHookDeny, initGitRepo } from '../helpers.js';
 import { candidatePlugin } from '../helpers/claude-candidate.js';
 import { writePlanningInventories } from '../planning-fixtures.js';
 
@@ -1343,9 +1341,11 @@ it('defers a launch-checkout reminder while Claude presents approval in a linked
   vi.stubEnv('SAFEWORD_REVIEW_KEY_ROOT', join(sandbox, 'state'));
   vi.stubEnv('XDG_STATE_HOME', join(sandbox, 'state'));
   const { review, ticket } = setupReviewProject(active);
+  appendFileSync(
+    join(active, '.project/tickets/AAA111-first/test-definitions.md'),
+    '- [ ] Reviewed example\n',
+  );
   const specialist = await review('scenario-gate');
-  spoolDrafts(launch, 'first', [retroDraft('retro:aaaaaaaaaaaa', 'Launch feedback')]);
-  const attempts = spoolSiblingPath(launch, 'first', '.filing-attempts');
 
   const hooks = nodePath.join(candidatePlugin, 'runtime/hooks');
   function hook(script: string, fields: Record<string, unknown>): string {
@@ -1355,6 +1355,7 @@ it('defers a launch-checkout reminder while Claude presents approval in a linked
         ...process.env,
         CLAUDE_PROJECT_DIR: launch,
         SAFEWORD_PLUGIN_CLI: join(hooks, '../cli.js'),
+        TMPDIR: sandbox,
       },
       input: JSON.stringify({ ...fields, cwd: active, session_id: 'first' }),
       encoding: 'utf8',
@@ -1369,26 +1370,83 @@ it('defers a launch-checkout reminder while Claude presents approval in a linked
     ).hookSpecificOutput.additionalContext as string;
   const prepared = status();
   const brief = prepared.split('End with this exact block:\n\n', 2)[1] ?? '';
-  const reply = `Approve scenarios ${specialist}`;
   expect(brief).toContain('Approve these scenarios and start planning?');
-  const stop = (message: string) =>
-    hook('stop-retro-filing.ts', {
-      hook_event_name: 'Stop',
-      last_assistant_message: message,
-    });
-  expect(stop(brief)).toBe('');
-  expect(existsSync(attempts)).toBe(false);
+  expect(hook('stop-quality.ts', { hook_event_name: 'Stop', last_assistant_message: brief })).toBe(
+    '',
+  );
   expect(status()).toContain('already presented');
   expect(
-    hook('scenario-handoff.ts', { hook_event_name: 'UserPromptSubmit', prompt: reply }),
+    hook('scenario-handoff.ts', { hook_event_name: 'UserPromptSubmit', prompt: 'yes' }),
   ).toContain('already accepted');
   expect(readFileSync(join(active, ticket), 'utf8').match(/Human decision:/g)).toHaveLength(1);
   expect(status()).toContain('already accepted');
+});
 
-  const reminder = JSON.parse(stop('Approval recorded.'));
-  expect(reminder.decision).toBe('block');
-  expect(reminder.reason).toContain(join(launch, '.safeword/retro-drafts'));
-  expect(JSON.parse(readFileSync(attempts, 'utf8')).attempts).toBe(1);
+it('presents and accepts linked-worktree scenario approval via the recorded session pointer when Stop/UserPromptSubmit report launch cwd', async () => {
+  const sandbox = mkdtempSync(join(tmpdir(), 'safeword-handoff-pointer-'));
+  roots.push(sandbox);
+  const launch = join(sandbox, 'launch');
+  const active = join(sandbox, 'active');
+  mkdirSync(launch);
+  initGitRepo(launch);
+  execFileSync('git', ['-c', 'commit.gpgSign=false', 'commit', '--allow-empty', '-m', 'fixture'], {
+    cwd: launch,
+  });
+  execFileSync('git', ['worktree', 'add', '--quiet', '--detach', active], { cwd: launch });
+  for (const project of [launch, active]) {
+    mkdirSync(join(project, '.safeword'));
+    writeFileSync(join(project, '.safeword/enrolled'), '');
+  }
+
+  vi.stubEnv('SAFEWORD_REVIEW_KEY_ROOT', join(sandbox, 'state'));
+  vi.stubEnv('XDG_STATE_HOME', join(sandbox, 'state'));
+  const { review, ticket } = setupReviewProject(active);
+  appendFileSync(
+    join(active, '.project/tickets/AAA111-first/test-definitions.md'),
+    '- [ ] Pointer-resolved scenario\n',
+  );
+  const specialist = await review('scenario-gate');
+
+  const sessionId = 'first';
+  const { recordSessionProject } = await import('../../templates/hooks/lib/project-directory.js');
+  recordSessionProject(sessionId, active, sandbox);
+  const hooks = nodePath.join(candidatePlugin, 'runtime/hooks');
+  function hook(script: string, fields: Record<string, unknown>, hookCwd = launch): string {
+    return execFileSync('bun', [join(hooks, script)], {
+      cwd: launch,
+      env: {
+        ...process.env,
+        CLAUDE_PROJECT_DIR: launch,
+        SAFEWORD_PLUGIN_CLI: join(hooks, '../cli.js'),
+        TMPDIR: sandbox,
+      },
+      input: JSON.stringify({ ...fields, cwd: hookCwd, session_id: sessionId }),
+      encoding: 'utf8',
+    }).trim();
+  }
+  const status = (hookCwd = active) =>
+    JSON.parse(
+      hook(
+        'scenario-handoff.ts',
+        {
+          hook_event_name: 'PostToolUse',
+          tool_input: { command: `safeword review status ${specialist}` },
+        },
+        hookCwd,
+      ),
+    ).hookSpecificOutput.additionalContext as string;
+  const prepared = status(active);
+  const brief = prepared.split('End with this exact block:\n\n', 2)[1] ?? '';
+  expect(brief).toContain('Approve these scenarios and start planning?');
+  // Stop and UserPromptSubmit arrive with cwd still pointing at launch checkout.
+  expect(
+    hook('stop-quality.ts', { hook_event_name: 'Stop', last_assistant_message: brief }, launch),
+  ).toBe('');
+  expect(status(active)).toContain('already presented');
+  expect(
+    hook('scenario-handoff.ts', { hook_event_name: 'UserPromptSubmit', prompt: 'yes' }, launch),
+  ).toContain('already accepted');
+  expect(readFileSync(join(active, ticket), 'utf8').match(/Human decision:/g)).toHaveLength(1);
 });
 
 it('admits planning only from the newest finished scenario review', async () => {

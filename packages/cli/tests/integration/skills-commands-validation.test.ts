@@ -913,8 +913,8 @@ describe('Validation Logic Tests', () => {
  * adding a skill here stays a deliberate decision with a human behind it.
  */
 describe('Skill invocation contract', () => {
-  const HUMAN_ONLY_SKILLS = ['explain', 'spike'];
-  const SKILL_ONLY_SKILLS = ['finish-review', 'retro-filer', 'testing'];
+  const HUMAN_ONLY_SKILLS = ['explain', 'formal-methods', 'scope-discovery', 'spike'];
+  const SKILL_ONLY_SKILLS = ['finish-review', 'testing'];
 
   const skillNames = getSkillDirectories();
 

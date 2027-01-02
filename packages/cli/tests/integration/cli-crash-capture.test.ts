@@ -16,7 +16,7 @@ import nodePath from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { readReports } from '../../templates/hooks/lib/self-report.js';
+import { readRetroRecords } from '../../templates/hooks/lib/self-report.js';
 import { createTemporaryDirectory, removeTemporaryDirectory, TIMEOUT_QUICK } from '../helpers';
 
 const CAPTURE = nodePath.resolve(import.meta.dirname, '../../src/self-report-capture.ts');
@@ -67,10 +67,10 @@ describe('CLI crash capture (5XXQQZ / #720)', () => {
     // Crash UX preserved: the user still sees their error on stderr...
     expect(result.stderr).toContain('kaboom');
 
-    const records = readReports(directory);
+    const records = readRetroRecords(directory);
     expect(records).toHaveLength(1);
-    expect(records[0]?.source).toBe('doctor');
-    expect(records[0]?.errorClass).toBe('TypeError');
+    expect(records[0]?.component).toBe('cli:doctor');
+    expect(records[0]?.summary).toContain('TypeError');
     // ...but the raw message never reaches the sanitized spool.
     expect(JSON.stringify(records[0])).not.toContain('kaboom');
     expect(JSON.stringify(records[0])).not.toContain('/home/secret');
@@ -93,10 +93,10 @@ describe('CLI crash capture (5XXQQZ / #720)', () => {
     const result = spawnBun([fixture, 'status']);
 
     expect(result.status).toBe(1);
-    const records = readReports(directory);
+    const records = readRetroRecords(directory);
     expect(records).toHaveLength(1);
-    expect(records[0]?.source).toBe('status');
-    expect(records[0]?.errorClass).toBe('RangeError');
+    expect(records[0]?.component).toBe('cli:status');
+    expect(records[0]?.summary).toContain('RangeError');
     expect(JSON.stringify(records[0])).not.toContain('kaboom');
   });
 
@@ -106,6 +106,6 @@ describe('CLI crash capture (5XXQQZ / #720)', () => {
     // ticket split exits 1 by design when the ticket folder is missing.
     expect(result.status).toBe(1);
     // The deliberate status exit must NOT be spooled as a crash.
-    expect(readReports(directory)).toHaveLength(0);
+    expect(readRetroRecords(directory)).toHaveLength(0);
   });
 });

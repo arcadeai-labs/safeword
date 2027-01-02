@@ -12,10 +12,12 @@ import { ensureTransientStateIgnore } from './lib/project-state.ts';
 import { finalizeReadinessReceipt } from './lib/pr-readiness-guard.ts';
 import { getQualityMessage } from './lib/quality.ts';
 import {
+  appendClose,
   awaitsIntakeApproval,
-  getStateFilePath,
   featureSwitchHint,
   forgetPausedFeature,
+  getStateFilePath,
+  retainClose,
   stateStorageKey,
   LOC_LIMIT,
   LOC_REMINDER_STEP,
@@ -24,9 +26,10 @@ import {
   type QualityState,
   readableStateFilePaths,
   readStoredSessionState,
+  resolveActiveStateFilePath,
   resolveQualityStateIdentity,
-  retainClose,
-  writeQualityState,
+  saveLockedSessionState,
+  SessionReadError,
 } from './lib/quality-state.ts';
 import { getTicketInfo } from './lib/active-ticket.ts';
 import { shouldReviewPhase } from './lib/review-trigger.ts';
@@ -47,7 +50,11 @@ import {
   resolveLaunchDirectory,
   resolveToolProjectDirectory,
 } from './lib/project-directory.ts';
-import { installCrashCapture } from './lib/self-report.ts';
+import {
+  buildRetroFrictionNudge,
+  captureSkipOverride,
+  installCrashCapture,
+} from './lib/self-report.ts';
 import { appendWorkLogEntry, detectPhaseTransition } from './lib/work-log-stamp.ts';
 
 const crashCapture = installCrashCapture('post-tool-quality');
@@ -57,6 +64,7 @@ interface HookInput {
   cwd?: string;
   tool_name?: string;
   tool_input?: {
+    command?: string;
     file_path?: string;
     notebook_path?: string;
     old_string?: string;
@@ -64,6 +72,8 @@ interface HookInput {
     content?: string;
     edits?: Array<{ old_string?: string; new_string?: string }>;
   };
+  tool_response?: unknown;
+  tool_output?: unknown;
 }
 
 const launchProjectDirectory = resolveLaunchDirectory();
@@ -131,13 +141,12 @@ if (isEditTool(input.tool_name ?? '') && editedFile !== '') {
 
 // Stop resolves the same identity, so both hooks address one binding even when
 // Codex Desktop omits session_id (#5633).
-const identity = resolveQualityStateIdentity(input);
-const stateFile = getStateFilePath(projectDirectory, identity);
+const stateIdentity = resolveQualityStateIdentity(input);
 
 // Load or create state
 function loadState(): QualityState {
-  const existing = readStoredSessionState(projectDirectory, resolveQualityStateIdentity(input));
-  if (existing && typeof existing === 'object' && !Array.isArray(existing)) return existing;
+  const existing = readStoredSessionState(projectDirectory, stateIdentity);
+  if (existing) return existing;
   return {
     locSinceCommit: 0,
     lastCommitHash: '',
@@ -148,15 +157,88 @@ function loadState(): QualityState {
   };
 }
 
-function saveState(state: QualityState): void {
-  if (!existsSync(stateFile)) {
+function assignOptionalStateField<K extends keyof QualityState>(
+  target: Partial<QualityState>,
+  source: QualityState,
+  key: K,
+): void {
+  if (source[key] === undefined) {
+    delete target[key];
+  } else {
+    target[key] = source[key];
+  }
+}
+
+interface StateMutationFlags {
+  didMarkEdited: boolean;
+  locReminderCleared: boolean;
+  locReminderAdvancedTo?: number;
+  activeTicketMutated: boolean;
+  receiptStateMutated: boolean;
+  reviewedPhaseThisRun?: string;
+  newlyOwedDoneGateTickets: readonly string[];
+  /** Only in-progress work can be paused, so a ticket that leaves that status loses its pause. */
+  ticketToUnpause?: string;
+}
+
+function applyPostToolMutations(
+  current: Partial<QualityState>,
+  state: QualityState,
+  mutations: StateMutationFlags,
+): void {
+  current.locSinceCommit = state.locSinceCommit;
+  current.lastCommitHash = state.lastCommitHash;
+  current.gate = state.gate;
+  current.recentFailures ??= [];
+  current.incrementedPatterns ??= [];
+  if (mutations.locReminderCleared) {
+    delete current.locAtLastReminder;
+  } else if (mutations.locReminderAdvancedTo !== undefined) {
+    current.locAtLastReminder = Math.max(
+      current.locAtLastReminder ?? 0,
+      mutations.locReminderAdvancedTo,
+    );
+  }
+  if (mutations.activeTicketMutated) {
+    current.activeTicket = state.activeTicket;
+  } else if (current.activeTicket === undefined) {
+    current.activeTicket = null;
+  }
+  if (mutations.receiptStateMutated) {
+    assignOptionalStateField(current, state, 'recentCompletedTicket');
+    assignOptionalStateField(current, state, 'readinessReceiptPending');
+  }
+  for (const id of mutations.newlyOwedDoneGateTickets) appendClose(current, id);
+  if (mutations.reviewedPhaseThisRun !== undefined) {
+    current.lastReviewedPhase = mutations.reviewedPhaseThisRun;
+  }
+  if (mutations.didMarkEdited) {
+    current.editedSinceLastStop = true;
+  }
+}
+
+function saveState(state: QualityState, mutations: StateMutationFlags): void {
+  const target = resolveActiveStateFilePath(projectDirectory, stateIdentity);
+  if (!existsSync(target)) {
     ensureTransientStateIgnore(
       projectDirectory,
-      nodePath.basename(stateFile),
+      nodePath.basename(target),
       '/quality-state-*.json',
     );
   }
-  writeQualityState(projectDirectory, identity ?? 'undefined', state, before, pending);
+  saveLockedSessionState(projectDirectory, stateIdentity, current => {
+    applyPostToolMutations(current, state, mutations);
+    if (stateIdentity && mutations.ticketToUnpause) {
+      try {
+        forgetPausedFeature(
+          readableStateFilePaths(projectDirectory, stateIdentity),
+          mutations.ticketToUnpause,
+        );
+      } catch (error) {
+        pauseWarning = `Could not remove the pause for ${mutations.ticketToUnpause} (${String(error)}). Repair the pause file and save the ticket again before reopening it.`;
+      }
+    }
+  });
 }
 
 function getHeadHash(): string {
@@ -189,26 +271,20 @@ function countLoc(): number {
   }
 }
 
-/** Only in-progress work can be paused, so leaving that status means its gates return on reopening. */
-function endPauseUnlessInProgress(ticketId?: string, status?: string): void {
-  const identity = resolveQualityStateIdentity(input);
-  if (!identity || !ticketId || !status || status === 'in_progress') return;
-  try {
-    forgetPausedFeature(readableStateFilePaths(projectDirectory, identity), ticketId);
-  } catch (error) {
-    // A failed cleanup must not prevent the observer from recording a close.
-    pauseWarning = `Could not remove the pause for ${ticketId} (${String(error)}). Repair the pause file and save the ticket again before reopening it.`;
-  }
-}
-
 // --- Main ---
 
 const state = loadState();
-const before = { ...state };
-let pending: string | undefined;
-let pauseWarning: string | undefined;
+const mutations: StateMutationFlags = {
+  didMarkEdited: false,
+  locReminderCleared: false,
+  activeTicketMutated: false,
+  receiptStateMutated: false,
+  newlyOwedDoneGateTickets: [],
+};
+const newlyOwedDoneGateTickets: string[] = [];
 if (isEditTool(input.tool_name ?? '') && editedFile !== '') {
   state.editedSinceLastStop = true;
+  mutations.didMarkEdited = true;
 }
 const previousTicket = state.activeTicket;
 const currentHead = getHeadHash();
@@ -225,12 +301,14 @@ if (headChanged) {
   state.lastCommitHash = currentHead;
   state.gate = null;
   delete state.locAtLastReminder;
+  mutations.locReminderCleared = true;
   if (
     state.readinessReceiptPending === true &&
     state.recentCompletedTicket &&
     finalizeReadinessReceipt(projectDirectory, state.recentCompletedTicket)
   ) {
     state.readinessReceiptPending = false;
+    mutations.receiptStateMutated = true;
   }
 }
 
@@ -244,6 +322,7 @@ state.locSinceCommit = countLoc();
 if (state.gate === 'loc' && state.locSinceCommit < LOC_THRESHOLD) {
   state.gate = null;
   delete state.locAtLastReminder;
+  mutations.locReminderCleared = true;
 }
 let commitReminder: string | null = null;
 if (state.locSinceCommit >= LOC_THRESHOLD && !isGitOperationInProgress(projectDirectory)) {
@@ -255,6 +334,8 @@ if (state.locSinceCommit >= LOC_THRESHOLD && !isGitOperationInProgress(projectDi
   if (state.locSinceCommit >= nextReminderAt) {
     commitReminder = `${state.locSinceCommit} lines of project code are uncommitted (guideline: ${LOC_THRESHOLD}; edits are blocked at ${LOC_LIMIT}). The next point where the change works is a good time to commit.`;
     state.locAtLastReminder = state.locSinceCommit;
+    mutations.locReminderCleared = false;
+    mutations.locReminderAdvancedTo = state.locSinceCommit;
   }
 }
 
@@ -262,6 +343,7 @@ if (state.locSinceCommit >= LOC_THRESHOLD && !isGitOperationInProgress(projectDi
 // Implement-step TDD reviews still happen as internal self-checks, but quiet
 // implement mode keeps ordinary RED/GREEN/REFACTOR progress out of chat.
 let reviewMessage: string | null = null;
+let pauseWarning: string | undefined;
 
 // `<namespace root>/tickets/<folder>/…` → absolute path of that folder's
 // ticket.md. The regex covers the default and legacy roots; a configured
@@ -354,11 +436,14 @@ if (
     const wasActiveTicket = ticketId !== undefined && state.activeTicket === ticketId;
     if (ticketId !== undefined) {
       state.activeTicket = ticketId;
+      mutations.activeTicketMutated = true;
     }
 
     // Auto-clear binding when ticket reaches done or backlog
     const ticketStatus = frontmatterField(content, 'status');
-    endPauseUnlessInProgress(ticketId, ticketStatus);
+    if (ticketStatus !== undefined && ticketStatus !== 'in_progress') {
+      mutations.ticketToUnpause = ticketId;
+    }
     if (
       ticketStatus !== undefined &&
       ticketStatus !== 'done' &&
@@ -367,12 +452,14 @@ if (
     ) {
       delete state.recentCompletedTicket;
       state.readinessReceiptPending = false;
+      mutations.receiptStateMutated = true;
     }
     if (ticketStatus === 'done' || ticketStatus === 'backlog') {
       if (ticketStatus === 'done' && ticketId !== undefined) {
         const previousStatus = ticketStatusAtHead(fullPath);
         const completedSinceHead = previousStatus !== undefined && previousStatus !== 'done';
         state.recentCompletedTicket = ticketId;
+        mutations.receiptStateMutated = true;
         // A closing edit may be the first ticket event observed in a resumed
         // session. Arm the receipt from the durable done state itself rather
         // than requiring a prior in-memory binding. The committed ticket must
@@ -382,19 +469,23 @@ if (
         // A real close owes Stop's done gate, which can no longer find the
         // ticket through activeTicket (#5546). It fails closed: only positive
         // evidence that the ticket was already done rules a close out.
-        if (isTicketCloseEdit(content, input.tool_input)) pending = ticketId;
+        if (isTicketCloseEdit(content, input.tool_input)) newlyOwedDoneGateTickets.push(ticketId);
       }
       state.activeTicket = null;
+      mutations.activeTicketMutated = true;
     }
 
     // Per-phase review (enter-semantics, deduped). Fires on the first edit that
     // brings the ticket into an un-reviewed phase — autonomous-safe, since it
     // does not wait for a Stop. The Stop backstop covers non-edit phase bumps.
     const phase = frontmatterField(content, 'phase');
-    if (ticketStatus === 'in_progress' && phase === 'done') pending = ticketId;
+    if (ticketStatus === 'in_progress' && phase === 'done' && ticketId) {
+      newlyOwedDoneGateTickets.push(ticketId);
+    }
     if (shouldReviewPhase(phase, state.lastReviewedPhase)) {
       reviewMessage = getQualityMessage(phase);
       state.lastReviewedPhase = phase;
+      mutations.reviewedPhaseThisRun = phase;
     }
   }
 } else if (
@@ -422,12 +513,14 @@ if (
       if (status === 'in_progress') {
         if (type !== 'epic') {
           state.activeTicket = id;
-          if (frontmatterField(content, 'phase') === 'done') pending = id;
+          if (frontmatterField(content, 'phase') === 'done') newlyOwedDoneGateTickets.push(id);
+          mutations.activeTicketMutated = true;
         }
       } else if (status !== undefined && state.activeTicket === id) {
         state.activeTicket = null;
+        mutations.activeTicketMutated = true;
       }
-      endPauseUnlessInProgress(id, status);
+      if (status !== undefined && status !== 'in_progress') mutations.ticketToUnpause = id;
     }
   }
 }
@@ -446,17 +539,19 @@ if (
 ) {
   state.recentCompletedTicket = receiptTicket;
   state.readinessReceiptPending = false;
+  mutations.receiptStateMutated = true;
 }
 
 try {
-  saveState(state);
+  saveState(state, { ...mutations, newlyOwedDoneGateTickets });
 } catch (error) {
-  const action = pending
-    ? retainClose(stateFile, pending)
+  const file = getStateFilePath(projectDirectory, stateIdentity);
+  const action = newlyOwedDoneGateTickets.length
+    ? newlyOwedDoneGateTickets.map(id => retainClose(file, id)).join(' ')
     : 'Repair the session file or its permissions, then repeat the edit.';
-  reviewMessage = [`Could not save ${stateFile} (${String(error)}). ${action}`, reviewMessage]
-    .filter(Boolean)
-    .join('\n\n');
+  const problem =
+    error instanceof SessionReadError ? error.message : `Could not save ${file} (${String(error)})`;
+  reviewMessage = [`${problem}. ${action}`, reviewMessage].filter(Boolean).join('\n\n');
 }
 
 if (
@@ -469,7 +564,56 @@ if (
   reviewMessage = [reviewMessage, context].filter(Boolean).join('\n\n');
 }
 
-const additionalContext = [reviewMessage, pauseWarning, commitReminder]
+const STRUCTURED_SKIP_PATTERNS: readonly RegExp[] = [
+  /^[ \t]*skip:[ \t]+([^\r\n`<>]+)$/imu,
+  /^[ \t]*-\s*\[x\]\s+(?:RED|GREEN|REFACTOR|cross-scenario)\s+skip:[ \t]*([^\r\n`<>]+)$/imu,
+  /^[ \t]*(?:-\s*)?review:\S+[^\r\n]*\s+skip:[ \t]*([^\r\n`<>]+)$/imu,
+  /\|[ \t]*skip:[ \t]+([^|\r\n`<>]+)[ \t]*\|/iu,
+];
+
+function extractStructuredGateSkipReason(proposedText: string): string | undefined {
+  for (const pattern of STRUCTURED_SKIP_PATTERNS) {
+    const reason = pattern.exec(proposedText)?.[1]?.trim();
+    if (reason) return reason;
+  }
+  return undefined;
+}
+
+let retroNudge: string | undefined;
+if (
+  editedFile !== '' &&
+  nodePath.basename(canonicalEditedFile) !== 'ticket.md' &&
+  isNamespacePath(canonicalEditedFile, 'tickets/', projectDirectory)
+) {
+  const proposedText = [
+    input.tool_input?.new_string,
+    input.tool_input?.content,
+    ...(input.tool_input?.edits?.map(entry => entry.new_string) ?? []),
+  ]
+    .filter((value): value is string => typeof value === 'string')
+    .join('\n');
+  const skipReason = extractStructuredGateSkipReason(proposedText);
+  if (skipReason) {
+    captureSkipOverride(projectDirectory, nodePath.basename(editedFile), skipReason);
+    retroNudge = buildRetroFrictionNudge(projectDirectory);
+  }
+} else if (
+  (input.tool_name === 'Bash' || input.tool_name === 'Shell') &&
+  typeof input.tool_input?.command === 'string' &&
+  /\bsafeword\b/u.test(input.tool_input.command) &&
+  !/\bsafeword\s+retro\b/u.test(input.tool_input.command)
+) {
+  const rawOutput = JSON.stringify(input.tool_response ?? input.tool_output ?? '');
+  if (
+    /"state":\s*"(?:failed|action_required)"|CLI_ARGUMENT_INVALID|exit_code":\s*[1-9]/u.test(
+      rawOutput,
+    )
+  ) {
+    retroNudge = buildRetroFrictionNudge(projectDirectory);
+  }
+}
+
+const additionalContext = [reviewMessage, pauseWarning, commitReminder, retroNudge]
   .filter(Boolean)
   .join('\n\n');
 if (additionalContext) {

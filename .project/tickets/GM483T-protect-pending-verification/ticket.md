@@ -2,10 +2,11 @@
 id: GM483T
 slug: protect-pending-verification
 type: task
+subtype: bug-investigated
 phase: done
 status: done
 created: 2027-01-01T16:13:18.041Z
-last_modified: 2027-01-02T01:41:11.000Z
+last_modified: 2027-01-02T07:04:49.000Z
 scope:
   - Protect pending ticket checks at the Claude and Codex Stop hooks and coordinate updates to the same session file.
   - Detect unreadable evidence, damaged state, failed saves and ticket or verification evidence changes during a check.
@@ -23,6 +24,12 @@ done_when:
 **Goal:** Block completion with a recovery action when a pending check cannot be read, trusted or saved.
 
 **Why:** Claude and Codex can finish silently with corrupt or unsaved closure state, and a ticket can change during verification.
+
+## Root Cause
+
+The observer and Stop could overwrite one another’s pending checks, and readers treated damaged data as an empty session. Claude can keep two files for one session. Keeping only the newest loses pending tickets in the older one.
+
+The first repair added a private lock that discarded the original error when it threw. The release check reproduced the `preserve-caught-error` failure on `06cdf269`. Main now provides a shared session lock and atomic writes. The repair uses both.
 
 ## Tests
 
@@ -44,3 +51,5 @@ done_when:
 - 2027-01-01T22:38:39.000Z Reviewed failure record `86bcbe0b-82fe-4d70-8c54-2d59038bbad0` for `9781cb7e`. Return to implementation to fix the UID-dependent fixture and two false blocks on Git metadata outside a repository. The Harbor type errors affect unchanged files.
 - 2027-01-01T22:47:06.000Z Independent review `5e4e10e9-3a2e-45e6-a48f-63c7e482bb9e` approved the repair. All 215 focused tests passed. Empty and config-only .git directories no longer cause false blocks. The tests now block lock and recovery paths structurally. One read-only pause-note case explicitly skips under root.
 - 2027-01-02T01:41:11.000Z Verified `d186dc7c` on main `222fe71f` with 2,127 local passes, seven skips and 215 focused passes. Combined check `1055cb75` passed 258 focused tests and the separate Harbor checks. Independent verification review `e7df4f33-6b79-40b2-9440-55e8b5c12f57` approved the report. Full and acceptance checks await CI.
+- 2027-01-02T07:04:48.000Z Merged main at `dd55a8f7` locally. Review `99263f87-d769-470e-9e20-beacf2da267b` found a damaged Claude sibling could disappear and an unsafe ticket ID could be saved. Reproduced both before repairing them. Tests now require preservation of the damaged file. Separate faults exercise crash reporting.
+- 2027-01-02T07:04:49.000Z Follow-up tests reproduced duplicate verification after a failed pause-note move, an unlocked read during consolidation, and a later unreadable ticket undoing the first pass. All 239 focused tests and four release tests passed after repair. Both generated plugin bundles kept the damaged ticket pending while clearing the first. The Codex bundle also blocked an unreadable active ticket on a normal Stop.

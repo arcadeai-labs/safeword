@@ -2,46 +2,40 @@
 
 ## Verify Checklist
 
-Verified `d186dc7c` against `222fe71f` on 2027-01-02 UTC. The six source files and six test files match the independently reviewed repair at `604f6299`. Rebuilt the installed hooks and generated records on this base.
+Updated against main `dd55a8f7` on 2027-01-02 UTC. This draft protects pending verification on Claude and Codex. It leaves retry policy, batching, Harbor and marketplace snapshots alone.
 
-**Test Suite:** ✓ `scripts/dev bun run verify:local` passed 2,127 tests with seven skips. All 215 focused tests in nine files passed separately.
-**Gherkin:** No feature or step changes. Full and acceptance runs on this commit await CI.
-**Build:** ✅ Local build passed.
-**Lint:** ✅ Git whitespace and commit checks passed. `scripts/dev bun run lint` passed.
-**Typecheck:** ✅ Package, website and OpenCode checks passed. Harbor results below apply only to the combined check.
-**Scenarios:** Both hosts passed the shared recovery and evidence-change tests. The shared writer tests cover interrupted and competing updates. Codex also checks damaged sibling worktrees. Claude checks the checkout of the session’s last edit, so another checkout’s pending check can wait until the session returns there.
-**Refactor:** The observers and Stop hooks share the same session writer. Resume takes that lock while updating the session file. The separate pause note remains outside the lock, so concurrent pause and resume commands can overwrite each other’s note changes.
-**PR Scope:** ✅ Pending verification, session writers, tests, generated records and this ticket only. No Harbor, retry exemption, batching or marketplace changes.
-**Dep Drift:** No dependency changes. Combined dependency checks below.
-**Parent Epic:** N/A.
-**Reconcile:** Installed hooks match the templates. All five generated surfaces passed. Only the template fingerprint changed in the lifecycle manifest.
-**Audit:** No dependency violations in 721 modules. Independent implementation review `5e4e10e9-3a2e-45e6-a48f-63c7e482bb9e` covered the repair before updating the base.
-**Experience:** A failed save tells the user where to repair the file. A saved marker restores the pending check on retry. If no storage is writable the user must repair access, reopen the ticket and repeat the closing edit. A killed writer can leave a lock. After half a second the hook asks the user to retry and remove the lock only after confirming no writer remains.
-**Surface Evidence:** Claude and Codex tests drive real hook entry points in disposable projects. They inspect both the response and saved state. A test command closes a second ticket before the first finishes, then verifies that the second stays pending. Changing the ticket, report or ledger during a check forces a retry.
-**Evidence limits:** Offline only. The read-only pause note case skips under root and the interrupted-write case skips on Windows. Both ran here. A hard block can defer optional Codex retro work until a later stop and can suppress an optional architecture reminder.
+**PR Scope:** ✅ Changes cover session storage, ticket switching, the closing edit and Stop hooks, regression tests and generated records. Compared with main, the lifecycle manifest changes only the template digest. The expected trees and behavior hashes are unchanged.
+
+**Recovery walkthrough:** Installed a disposable project offline with `--agents none`, selected Claude and Codex in its project config, and ran the generated plugin commands with local events. No live agent or shared profile was involved. With truncated session files, closing two different tasks produced one recovery marker per host and preserved each damaged file. Both hosts blocked. After repairing the files, both recovered the IDs and still blocked on the missing reports. After the sample addition test passed and the reports were supplied, both returned `{}` and both lists were empty. With two Claude files and the lock path obstructed, Stop blocked instead of silently finishing.
+
+**Review focus:** The shared lock waits up to four seconds and can reclaim a dead writer’s lock. Tests run outside the lock. Claude checks the last edited checkout. Codex also checks linked worktrees. A damaged sibling must survive for repair, so the earlier test requiring its deletion now checks that the original bytes remain. A malformed pending list now blocks normally. Crash-report tests keep their original assertions and use independent faults at the host boundary.
+
+**Test Suite:** ✅ All 239 focused tests in ten files and four release tests passed. Local verification passed 1,405 hook and schema tests, 315 offline Python tests with six skips, the build and all three type checks. The runs overlap. Scoped ESLint found no errors. The separate release tests cover shipped templates that the root linter ignores.
+
+**Review follow-up:** Independent review `9d815866-86d6-4166-b498-8f151d0765f8` questioned a normal Codex Stop with an unreadable active ticket. The bundled command blocked and kept the ID. Both hosts reproduced the other warning. A later unreadable paused ticket kept the first ticket pending and blamed session storage. The reminder now leaves the damaged ticket queued for strict verification. Both bundled commands cleared only the first ticket and identified the damaged ticket on the next Stop. The earlier approval applies to the version before that correction.
 
 ## Focused checks
 
+Run these from the repository root, one command at a time. The offline run used cached dependencies for fixture installs and skipped optional online skills downloads.
+
 ```sh
 scripts/dev bun run --cwd packages/cli test --maxWorkers=1 \
+  tests/lifecycle/origin-main-contract.test.ts \
   tests/hooks/quality-state-read.test.ts \
+  tests/hooks/gate-escalation.test.ts \
+  tests/hooks/self-report.test.ts \
+  tests/integration/feature-session.test.ts \
   tests/integration/close-edit-done-gate.test.ts \
   tests/integration/codex-close-edit-done-gate.test.ts \
-  tests/integration/feature-session.test.ts \
-  tests/integration/codex-stop-retro.test.ts \
   tests/integration/skill-gate-integration.test.ts \
-  tests/uid-dependent-permission-tripwire.test.ts \
   tests/integration/plain-work-updates.test.ts \
-  tests/integration/public-retro-lifecycle.test.ts
+  tests/uid-dependent-permission-tripwire.test.ts
+scripts/dev bun run --cwd packages/cli test:release tests/shipped-typescript-templates-validation.release.test.ts --maxWorkers=1
+scripts/dev bun run verify:local
 ```
 
-## Combined check
+## Evidence limits
 
-Local test commit `1055cb75` combines this fix with the retry fix from `df3658ee` and the five Harbor files from `95801b81`. Both sets of imports were kept in the shared test file. Generated records were rebuilt. No Harbor files are in this ticket's diff.
+Full and acceptance tests run in CI. The earlier combined check at `1055cb75` predates main’s new lock and local crash reporting. Its 258 focused passes do not establish that the current drafts work together. Recheck the combined changes after either hook draft lands.
 
-- Local checks passed 2,127 tests with seven skips. A separate run passed 258 tests across the nine files above plus `status-close-gate`, `whole-ticket-quality-refactor`, `stop-typecheck-gate`, `codex-cursor-skill-fallback`, `review-candidate-share` and `codex-isolated-project`. The two runs overlap.
-- Locked mypy passed all 111 files and Ruff passed the five repaired files. Dependency checks passed. Go reported no affected calls, one finding in imported packages and 19 in required modules.
-
-## Earlier results
-
-At `9781cb7e` three CLI cases failed. The repair distinguishes a real checkout from an empty or config-only Git directory and exercises structural write failures. At `604f6299` two timing cases failed under load in `review-candidate-share` and `codex-isolated-project`. Both files passed unchanged on retry (nine tests). Earlier acceptance checks passed 479 scenarios and 45 proofs. The 12 Python errors in five unchanged Harbor files were addressed separately.
+A pause note is separate from the session file. An interrupted update to the note can require pausing the feature again. Tests of read-only pause notes skip under root and the interrupted-write test skips on Windows.
