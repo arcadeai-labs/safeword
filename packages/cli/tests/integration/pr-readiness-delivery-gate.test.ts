@@ -48,10 +48,19 @@ afterEach(() => {
   for (const directory of temporaryDirectories.splice(0)) removeTemporaryDirectory(directory);
 });
 
+function bindSessions(directory: string) {
+  bindSessionsTo(directory, { activeTicket: 'PY73VN' });
+}
+
 function unfinishedProject(): string {
   const directory = createTemporaryDirectory();
   temporaryDirectories.push(directory);
   initGitRepo(directory);
+  writeTestFile(
+    directory,
+    '.gitignore',
+    '.project/readiness-ticket.json\n.project/quality-state*.json\n.project/*-run-identity.json\n.project/dependency-readiness.json\n',
+  );
   writeTestFile(directory, '.safeword/version', '0.83.1\n');
   writeTestFile(directory, '.safeword/SAFEWORD.md', '# Safeword\n');
   writeTestFile(
@@ -69,21 +78,7 @@ function unfinishedProject(): string {
       '# Finish accepted changes before asking for PR review',
     ].join('\n'),
   );
-  writeTestFile(
-    directory,
-    '.project/quality-state-claude-test.json',
-    JSON.stringify({ activeTicket: 'PY73VN' }),
-  );
-  writeTestFile(
-    directory,
-    '.project/quality-state-codex-codex-test.json',
-    JSON.stringify({ activeTicket: 'PY73VN' }),
-  );
-  writeTestFile(
-    directory,
-    `.project/quality-state-grok-${CURSOR_CONVERSATION_ID}.json`,
-    JSON.stringify({ activeTicket: 'PY73VN' }),
-  );
+  bindSessions(directory);
   execFileSync('git', ['add', '.'], { cwd: directory, stdio: 'ignore' });
   execFileSync('git', ['commit', '-m', 'fixture'], { cwd: directory, stdio: 'ignore' });
   return directory;
@@ -112,7 +107,8 @@ function writeTicket(directory: string, phase: string, status: string): void {
       '---',
       'id: PY73VN',
       'slug: finish-delivery-before-pr-readiness',
-      'type: feature',
+      // Receipt-only cases use tasks. Completed features also require a current review.
+      phase === 'done' ? 'type: task' : 'type: feature',
       `phase: ${phase}`,
       `status: ${status}`,
       '---',
@@ -125,6 +121,19 @@ function writeTicket(directory: string, phase: string, status: string): void {
 function commitAll(directory: string, message: string): void {
   execFileSync('git', ['add', '.'], { cwd: directory, stdio: 'ignore' });
   execFileSync('git', ['commit', '-m', message], { cwd: directory, stdio: 'ignore' });
+}
+
+// These are receipt-reader fixtures. The writer runs real checks in finish-delivery.test.ts.
+function verifiedReceipt(directory: string) {
+  const head = execFileSync('git', ['rev-parse', 'HEAD'], {
+    cwd: directory,
+    encoding: 'utf8',
+  }).trim();
+  writeTestFile(
+    directory,
+    '.project/readiness-ticket.json',
+    JSON.stringify({ schema_version: 2, ticket_id: 'PY73VN', head_sha: head }),
+  );
 }
 
 const SESSION_STATE_FILES = [
@@ -221,7 +230,6 @@ function runHostPostTool(
 ): {
   activeTicket?: string | null;
   recentCompletedTicket?: string;
-  readinessReceiptPending?: boolean;
 } {
   const filePath = nodePath.join(directory, editedPath);
   const hook = HOST_POST_HOOKS[host];
@@ -254,7 +262,6 @@ function runHostPostTool(
   return JSON.parse(readFileSync(nodePath.join(directory, '.project', stateFile), 'utf8')) as {
     activeTicket?: string | null;
     recentCompletedTicket?: string;
-    readinessReceiptPending?: boolean;
   };
 }
 
@@ -295,6 +302,7 @@ function worktreeSession(): WorktreeSession {
     cwd: launchDirectory,
     stdio: 'ignore',
   });
+  bindSessions(worktreeDirectory);
   return { launchDirectory, worktreeDirectory };
 }
 
@@ -344,6 +352,7 @@ function closeTicketInWorktree(
     tool_name: 'Bash',
     tool_input: { command: 'git commit -m "close ticket"' },
   });
+  verifiedReceipt(worktreeDirectory);
 }
 
 function runReadyFromLaunch(launchDirectory: string, shellDirectory: string): ClaudeHookOutput {
@@ -690,6 +699,7 @@ function closeTicketThroughAdapter(host: AdapterHost, session: WorktreeSession):
   adapter.shell(session, commit);
   commitAll(session.worktreeDirectory, 'close ticket');
   adapter.observeShell(session, commit);
+  verifiedReceipt(session.worktreeDirectory);
 }
 
 describe('pull-request readiness from a Codex or Cursor session inside a nested worktree', () => {
@@ -946,8 +956,8 @@ describe('pull-request readiness delivery gate', () => {
       const output = runHostShellHook(host, directory, 'gh pr ready');
 
       expectDenied(host, output);
-      expect(denialReason(host, output)).toContain('invalid verification evidence');
-      expect(denialReason(host, output)).toContain('run verification again');
+      expect(denialReason(host, output)).toContain('PR scope failed');
+      expect(denialReason(host, output)).toContain('piggybacked');
     },
   );
 
@@ -960,6 +970,8 @@ describe('pull-request readiness delivery gate', () => {
       runHostPostTool(host, directory);
       commitAll(directory, 'close ticket');
       runHostPostTool(host, directory);
+      expect(existsSync(nodePath.join(directory, '.project/readiness-ticket.json'))).toBe(false);
+      verifiedReceipt(directory);
       rmSync(nodePath.join(directory, VERIFY_PATH));
       mkdirSync(nodePath.join(directory, VERIFY_PATH));
 
@@ -980,6 +992,8 @@ describe('pull-request readiness delivery gate', () => {
       runHostPostTool(host, directory);
       commitAll(directory, 'close ticket');
       runHostPostTool(host, directory);
+      expect(existsSync(nodePath.join(directory, '.project/readiness-ticket.json'))).toBe(false);
+      verifiedReceipt(directory);
       clearSessionBindings(directory);
 
       const output = runHostShellHook(host, directory, 'gh pr ready');
@@ -993,7 +1007,7 @@ describe('pull-request readiness delivery gate', () => {
   );
 
   it.each<Host>(['Claude Code', 'OpenAI Codex', 'Cursor'])(
-    'records verified closure when the closing edit starts a fresh session on %s',
+    'reads explicit verified closure when the closing edit starts a fresh session on %s',
     host => {
       const directory = unfinishedProject();
       clearSessionBindings(directory);
@@ -1002,6 +1016,8 @@ describe('pull-request readiness delivery gate', () => {
       runHostPostTool(host, directory);
       commitAll(directory, 'close ticket');
       runHostPostTool(host, directory);
+      expect(existsSync(nodePath.join(directory, '.project/readiness-ticket.json'))).toBe(false);
+      verifiedReceipt(directory);
       clearSessionBindings(directory);
 
       const output = runHostShellHook(host, directory, 'gh pr ready');
@@ -1022,14 +1038,13 @@ describe('pull-request readiness delivery gate', () => {
       writeTestFile(directory, VERIFY_PATH, '**PR Scope:** ✅ Diff matches ticket scope\n');
       const completed = runHostPostTool(host, directory);
       expect(completed.recentCompletedTicket).toBe('PY73VN');
-      expect(completed.readinessReceiptPending).toBe(true);
+      expect(existsSync(nodePath.join(directory, '.project/readiness-ticket.json'))).toBe(false);
 
       writeTicket(directory, 'implement', 'in_progress');
       const reopened = runHostPostTool(host, directory);
 
       expect(reopened.activeTicket).toBe('PY73VN');
       expect(reopened.recentCompletedTicket).toBeUndefined();
-      expect(reopened.readinessReceiptPending).toBe(false);
       commitAll(directory, 'reopen ticket');
       runHostPostTool(host, directory);
       clearSessionBindings(directory);
@@ -1049,6 +1064,8 @@ describe('pull-request readiness delivery gate', () => {
       runHostPostTool(host, directory);
       commitAll(directory, 'close ticket');
       runHostPostTool(host, directory);
+      expect(existsSync(nodePath.join(directory, '.project/readiness-ticket.json'))).toBe(false);
+      verifiedReceipt(directory);
       writeTestFile(directory, 'after-verification.md', 'new bytes\n');
       commitAll(directory, 'advance head');
       runHostPostTool(host, directory, 'after-verification.md');
@@ -1071,6 +1088,8 @@ describe('pull-request readiness delivery gate', () => {
       runHostPostTool(host, directory);
       commitAll(directory, 'close ticket');
       runHostPostTool(host, directory);
+      expect(existsSync(nodePath.join(directory, '.project/readiness-ticket.json'))).toBe(false);
+      verifiedReceipt(directory);
       writeTestFile(directory, 'after-verification.md', 'unverified bytes\n');
       commitAll(directory, 'advance head');
       clearSessionBindings(directory);
@@ -1101,6 +1120,8 @@ describe('pull-request readiness delivery gate', () => {
       runHostPostTool(host, directory);
       commitAll(directory, 'close ticket');
       runHostPostTool(host, directory);
+      expect(existsSync(nodePath.join(directory, '.project/readiness-ticket.json'))).toBe(false);
+      verifiedReceipt(directory);
       writeTestFile(directory, 'after-verification.md', 'new bytes\n');
       commitAll(directory, 'advance head');
 
@@ -1108,6 +1129,8 @@ describe('pull-request readiness delivery gate', () => {
       expectDenied(host, stale);
 
       runHostPostTool(host, directory, VERIFY_PATH);
+      expectDenied(host, runHostShellHook(host, directory, 'gh pr ready'));
+      verifiedReceipt(directory);
       clearSessionBindings(directory);
       const refreshed = runHostShellHook(host, directory, 'gh pr ready');
 
@@ -1120,7 +1143,7 @@ describe('pull-request readiness delivery gate', () => {
   );
 
   it.each<Host>(['Claude Code', 'OpenAI Codex', 'Cursor'])(
-    'restores a missing Ready receipt by rerunning verification in a fresh session on %s',
+    'requires explicit verification to restore a missing Ready receipt in a fresh session on %s',
     host => {
       const directory = unfinishedProject();
       writeTicket(directory, 'done', 'done');
@@ -1128,10 +1151,14 @@ describe('pull-request readiness delivery gate', () => {
       runHostPostTool(host, directory);
       commitAll(directory, 'close ticket');
       runHostPostTool(host, directory);
+      expect(existsSync(nodePath.join(directory, '.project/readiness-ticket.json'))).toBe(false);
+      verifiedReceipt(directory);
       clearSessionBindings(directory);
       rmSync(nodePath.join(directory, '.project/readiness-ticket.json'));
 
       runHostPostTool(host, directory, VERIFY_PATH);
+      expect(existsSync(nodePath.join(directory, '.project/readiness-ticket.json'))).toBe(false);
+      verifiedReceipt(directory);
       clearSessionBindings(directory);
       const output = runHostShellHook(host, directory, 'gh pr ready');
 
@@ -1152,6 +1179,8 @@ describe('pull-request readiness delivery gate', () => {
       runHostPostTool(host, directory);
       commitAll(directory, 'close ticket');
       runHostPostTool(host, directory);
+      expect(existsSync(nodePath.join(directory, '.project/readiness-ticket.json'))).toBe(false);
+      verifiedReceipt(directory);
       writeTestFile(
         directory,
         OTHER_TICKET_PATH,
@@ -1198,6 +1227,7 @@ describe('pull-request readiness delivery gate', () => {
       runHostPostTool(host, directory);
       commitAll(directory, 'close ticket');
       runHostPostTool(host, directory);
+      verifiedReceipt(directory);
       bindSessionsTo(directory, { activeTicket: 'ZZ9999', recentCompletedTicket: 'ZZ9998' });
 
       const output = runHostShellHook(host, directory, 'gh pr ready');
@@ -1223,6 +1253,7 @@ describe('pull-request readiness delivery gate', () => {
       runHostPostTool(host, directory);
       commitAll(directory, 'close ticket');
       runHostPostTool(host, directory);
+      verifiedReceipt(directory);
       bindSessionsTo(directory, { activeTicket: 'OTHER' });
 
       const output = runHostShellHook(host, directory, 'gh pr ready');
@@ -1240,6 +1271,7 @@ describe('pull-request readiness delivery gate', () => {
     runHostPostTool(host, directory);
     commitAll(directory, 'close ticket');
     runHostPostTool(host, directory);
+    verifiedReceipt(directory);
     // A ticket folder without its ticket.md.
     writeTestFile(directory, OTHER_VERIFY_PATH, 'Not verified yet\n');
     bindSessionsTo(directory, { activeTicket: 'OTHER' });
@@ -1278,6 +1310,8 @@ describe('pull-request readiness delivery gate', () => {
       runHostPostTool(host, directory);
       commitAll(directory, 'close ticket');
       runHostPostTool(host, directory);
+      expect(existsSync(nodePath.join(directory, '.project/readiness-ticket.json'))).toBe(false);
+      verifiedReceipt(directory);
       const receiptPath = nodePath.join(directory, '.project/readiness-ticket.json');
       const completedReceipt = readFileSync(receiptPath, 'utf8');
 

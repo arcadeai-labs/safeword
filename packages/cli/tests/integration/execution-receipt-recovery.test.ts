@@ -188,6 +188,32 @@ async function prerequisite(project: Fixture) {
 }
 
 describe('Execution Plan receipt identity recovery through the public CLI', () => {
+  it('points to the unrecorded approval for this plan without admitting it or requesting it again', async () => {
+    const project = await fixture();
+    const id = await executionReview(project);
+    await executionReview(project, true);
+    const command = `safeword project runtime write-review-stamp -- --ticket ABC123-feature --phase plan-execution --review-id ${id}`;
+    const checklist = () =>
+      runCli(['ticket', 'delivery-checklist', 'ABC123', '--json', '--cwd', project.root], {
+        cwd: project.root,
+        env: {
+          NODE_ENV: 'test',
+          SAFEWORD_REVIEW_KEY_ROOT: nodePath.join(project.root, '.review-keys'),
+        },
+      });
+    const missing = await checklist();
+    expect(missing.exitCode).toBe(2);
+    expect(JSON.parse(missing.stdout).recovery).toMatchObject([{ command, requires_human: false }]);
+    const result = await prerequisite(project);
+    expect(result.exitCode).toBe(2);
+    expect(result.output.next_actions.map(action => action.command)).toEqual([command]);
+    expect(readFileSync(project.ledgerPath, 'utf8')).toBe(project.upstream);
+
+    writeFileSync(nodePath.join(project.root, 'features/feature.feature'), 'Feature: Changed\n');
+    const stale = await checklist();
+    expect(JSON.parse(stale.stdout).recovery).toMatchObject([{ command: RECOVERY }]);
+  });
+
   it('admits the genuine current matching receipt as a positive control', async () => {
     const project = await fixture();
     claim(project, [await executionReview(project)]);

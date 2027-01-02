@@ -19,7 +19,11 @@ import {
   parseDeliveryPlanContract,
 } from '../../src/execution-plan/delivery-checklist.js';
 import { runCli } from '../helpers.js';
-import { claudeReviewerShellPrelude, createTrustedReviewerDirectory } from '../review-fixtures.js';
+import {
+  claudeReviewerShellPrelude,
+  createTrustedReviewerDirectory,
+  primeFakeReviewer,
+} from '../review-fixtures.js';
 
 type PlanningReviewKind = 'scenario-gate' | 'plan-implementation' | 'plan-execution';
 
@@ -135,6 +139,7 @@ fi
     { mode: 0o755 },
   );
   chmodSync(executable, 0o755);
+  primeFakeReviewer(executable);
   return bin;
 }
 

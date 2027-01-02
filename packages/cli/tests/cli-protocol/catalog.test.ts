@@ -132,6 +132,8 @@ describe('CLI command catalog', () => {
       'ticket reconcile-parent',
       'ticket approve-plan',
       'ticket planning-contract-check',
+      'ticket delivery-status',
+      'ticket verify-closure',
       'ticket delivery-checklist',
       'ticket execution-prerequisite',
       'ticket coding-authorization',

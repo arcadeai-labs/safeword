@@ -10,6 +10,10 @@ function contextArgument(target: string): string {
   return `--context ${shellQuote(target)}`;
 }
 
+export function reviewStampCommand(ticket: string, phase: 'plan-execution' | 'verify', id: string) {
+  return `safeword project runtime write-review-stamp -- --ticket ${shellQuote(ticket)} --phase ${phase} --review-id ${id}`;
+}
+
 export function retryCommand(
   kind: ReviewKind,
   targets: readonly string[],

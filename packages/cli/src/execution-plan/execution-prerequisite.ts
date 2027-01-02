@@ -19,6 +19,7 @@ import {
 } from '../planning/author-copy.js';
 import { currentDesignDecision } from '../review/approval-ledger.js';
 import { retryCommand } from '../review/command.js';
+import { executionPlanReviewRecovery } from '../review/job.js';
 import { phaseReviewAdmission, type ReviewProvenance } from '../review/phase-admission.js';
 import { resolveConfiguredPath, resolveNamespaceRoot } from '../utils/configured-paths.js';
 import { findFeatureSourcePath } from '../utils/feature-source.js';
@@ -218,7 +219,7 @@ function phaseAdmission(
   kind: 'scenario-gate' | 'plan-implementation',
   target: string | undefined,
   label: string,
-): { provenance?: ReviewProvenance; repairFiles?: readonly string[] } {
+): { provenance?: ReviewProvenance; retry?: string; repairFiles?: readonly string[] } {
   if (target === undefined) return {};
   const admission = phaseReviewAdmission({
     cwd: context.cwd,
@@ -229,14 +230,25 @@ function phaseAdmission(
     label,
   });
   if (admission.kind === 'admitted') return { provenance: admission.provenance };
-  return admission.kind === 'not_admitted' ? { repairFiles: admission.repairFiles } : {};
+  return admission.kind === 'not_admitted'
+    ? { retry: admission.retry, repairFiles: admission.repairFiles }
+    : {};
 }
 
 function scenarioPrerequisite(
   context: PrerequisiteContext,
   reviewed: ReviewProvenance | undefined,
+  retry: string | undefined,
 ): MissingPrerequisite | undefined {
   if (reviewed !== undefined) return undefined;
+  return {
+    code: 'missing_accepted_scenarios',
+    message: 'Accepted scenarios are required before execution.',
+    command: retry ?? initialScenarioCommand(context),
+  };
+}
+
+function initialScenarioCommand(context: PrerequisiteContext): string {
   const { cwd, ticketDirectory } = context;
   const relative = (file: string) => nodePath.relative(cwd, file);
   const ledger = nodePath.join(ticketDirectory, 'test-definitions.md');
@@ -254,15 +266,11 @@ function scenarioPrerequisite(
       ...[nodePath.join(ticketDirectory, 'dimensions.md'), ...knowledge].filter(existsSync),
     );
   }
-  return {
-    code: 'missing_accepted_scenarios',
-    message: 'Accepted scenarios are required before execution.',
-    command: retryCommand(
-      'scenario-gate',
-      targets,
-      evidence.map(file => relative(file)),
-    ),
-  };
+  return retryCommand(
+    'scenario-gate',
+    targets,
+    evidence.map(file => relative(file)),
+  );
 }
 
 function approachPrerequisite(
@@ -436,12 +444,18 @@ function checklistPrerequisite(
       if (reviewed !== undefined) return reviewed;
     }
   }
+  const recovery =
+    inspection.kind === 'readable' && inspection.status === 'planned'
+      ? executionPlanReviewRecovery(context.cwd, context.executionPath)
+      : undefined;
   return {
     admitted: false,
     missing: {
       code: 'missing_admitted_delivery_checklist',
-      message: 'An admitted Delivery Checklist is required before execution.',
-      command,
+      ...(recovery ?? {
+        message: 'An admitted Delivery Checklist is required before execution.',
+        command,
+      }),
     },
     receipt: inspection.kind === 'unreadable' ? 'not_checked' : 'missing',
   };
@@ -580,12 +594,11 @@ export function evaluateExecutionPrerequisite(
   }
   const copyDenial = planningCopyDenial(cwd);
   if (copyDenial !== undefined) return copyDenial;
-  const { provenance: scenarioReview, repairFiles } = phaseAdmission(
-    loaded.context,
-    'scenario-gate',
-    loaded.context.featurePath,
-    'Scenario',
-  );
+  const {
+    provenance: scenarioReview,
+    retry,
+    repairFiles,
+  } = phaseAdmission(loaded.context, 'scenario-gate', loaded.context.featurePath, 'Scenario');
   const { provenance: implementationReview } = phaseAdmission(
     loaded.context,
     'plan-implementation',
@@ -596,7 +609,7 @@ export function evaluateExecutionPrerequisite(
   const checklist = checklistPrerequisite(loaded.context, executionPlan);
   const executionPlanArtifact = executionPlanArtifactFacts(executionPlan, checklist.receipt);
   const missing = [
-    scenarioPrerequisite(loaded.context, scenarioReview),
+    scenarioPrerequisite(loaded.context, scenarioReview, retry),
     approachPrerequisite(loaded.context, implementationReview),
     checklist.admitted ? undefined : checklist.missing,
   ].filter((item): item is MissingPrerequisite => item !== undefined);

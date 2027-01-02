@@ -42,7 +42,8 @@ interface ReviewData {
 
 function reviewData(cwd: string, reviewId: string): ReviewData | undefined {
   const current = reviewJobStatus(cwd, reviewId);
-  if (current.findings.some(finding => finding.code === 'REVIEW_STALE')) return undefined;
+  if (current.findings.some(({ code }) => code === 'REVIEW_STALE' || code === 'REVIEW_SUPERSEDED'))
+    return undefined;
   const status = reviewJobStatus(cwd, reviewId, { allowMalformedReviewerOutput: true });
   if (!isRecord(status.data)) return undefined;
   // Keep legacy missing-verdict admission errors, but never infer diagnostic

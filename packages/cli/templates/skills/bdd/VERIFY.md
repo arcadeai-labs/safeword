@@ -5,16 +5,11 @@ description: |-
 
 # Verify: Evidence Gate
 
-**Entry:** All scenarios marked `[x]` in test-definitions.md, implement-exit
-review/refactor is complete, and `impl-plan.md` is reconciled. Entry is
-automatic after implementation: run `/verify`, then `/audit`, without asking the
-user whether to proceed.
+**Entry:** Check the ticket phase before running `/verify`. Continue automatically.
 
-## Steps
-
-1. **Cross-scenario refactor** is done at **implement-exit**, not here — see `TDD.md` → "Implement exit: whole-ticket quality review + refactor" (run `/quality-review` over the whole diff, then `/refactor` the findings, then record the row). By the time you reach verify, the feature-level `- [ ] cross-scenario` row should already carry `<sha>` or `skip: <reason>` for any ticket with ≥2 RGR loops. If it doesn't, go back and complete that step — the done-gate hard-blocks a ≥2-loop ticket whose row is missing or has an empty `skip:` reason.
-2. **Run /verify** — tests, build, lint, scenario validation, doc references, dependency drift. /verify writes `verify.md` to the ticket folder on success.
-3. **Run /audit** — architecture, dead code, duplication, outdated deps.
+1. **Still in implement?** Finish outstanding refactor work in TDD.md. For multiple loops, complete the cross-scenario row and invoke `/quality-review` once this session to collect the same review, even if you already checked its status. For an approved, unchanged diff, use `bun .safeword/hooks/write-review-stamp.ts --phase implement --review-id <review-id>` before editing. Preserve the reviewed diff. Follow TDD.md to reconcile `impl-plan.md`, review any changes to decisions or code and satisfy any required design review before setting `phase: verify` in `ticket.md`. Use Edit or Write (Codex: apply_patch) and commit both files together when authorized.
+2. **Run /verify** — save passing checks in `verify.md`. If a substantive change needs review, return to implement exit first.
+3. **Run /audit** — only load the skill after the full passing `verify.md` is on disk. Never preload it alongside /verify. Keep the report uncommitted through audit and report review. Let /audit record the result. If a check changes the implementation, refresh affected review and verification first.
 
 If tests are flaky, investigate before proceeding.
 
@@ -23,8 +18,8 @@ If tests are flaky, investigate before proceeding.
 Before proceeding to done:
 
 1. **verify.md exists** in the ticket folder (written by /verify on success)
-2. **Update frontmatter:** `phase: done`
-3. **Work log:** the phase hook stamps the transition with real time (Claude Code — on other harnesses add a short transition entry yourself); optionally add a narrative entry (what /verify and /audit found).
+2. **Confirm the audit passed.** For any required review, target `verify.md` alone with the available spec, implementation and tests as `--context`. Include a ticket or checklist only when a claim depends on it, such as scope defined only in a legacy ticket. On approval, record it with `bun .safeword/hooks/write-review-stamp.ts --phase verify --review-id <review-id>` and follow DONE.md. Leave accurate evidence intact when a reviewer suggests clearer wording. If clarification is required, append it below the audit and resubmit the report. Correct false claims and repeat the audit if the audited evidence, findings or inspected change must change.
+3. Record any outstanding decision in the closing ticket edit. Keep check details in the report.
 
 The stop hook hard-blocks `phase: done` if verify.md is missing or empty.
 

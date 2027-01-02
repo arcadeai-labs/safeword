@@ -5,7 +5,7 @@ import { PLANNING_DATA_GUIDE_PATH } from '../schema.js';
 import { listArchitectureRecords } from '../utils/architecture-records.js';
 import { resolveConfiguredPath } from '../utils/configured-paths.js';
 import { collectExecutableFeatureFiles, featureSourceFileName } from '../utils/feature-source.js';
-import { parseTicketMetadata } from '../utils/ticket-metadata.js';
+import { ownsTicketLink, parseTicketMetadata, ticketAnchor } from '../utils/ticket-metadata.js';
 import type { ReviewKind, ReviewPacket } from './contract.js';
 import { citedArchitectureRecords } from './planning-architecture-citations.js';
 import {
@@ -79,20 +79,22 @@ function explicitScenarioAnchor(
   directory: string,
 ): string | undefined {
   if (anchors === undefined) return undefined;
-  if (!Array.isArray(anchors))
-    throw new PlanningContextError('scenarios', `${directory}/ticket.md:phase_anchors`);
-  const matches = anchors.flatMap((value: unknown) => {
-    if (value === null || typeof value !== 'object' || Array.isArray(value)) return [];
-    const entry = value as Record<string, unknown>;
-    return 'scenario-gate' in entry ? [entry['scenario-gate']] : [];
+  const invalid = () =>
+    new PlanningContextError('scenarios', `${directory}/ticket.md:phase_anchors`);
+  if (!Array.isArray(anchors) || anchors.length === 0) throw invalid();
+  const links = anchors.map((value: unknown) => {
+    const link = ticketAnchor(value);
+    if (!link) throw invalid();
+    return link;
   });
-  const source = matches.at(-1);
-  if (source === undefined) return undefined;
-  if (typeof source !== 'string' || source.trim() === '' || nodePath.extname(source) !== '.feature')
-    throw new PlanningContextError('scenarios', `${directory}/ticket.md:phase_anchors`);
+  const source = links.findLast(link => link.phase === 'scenario-gate')?.path;
+  if (source === undefined) {
+    if (links.some(link => !ownsTicketLink(cwd, directory, link))) throw invalid();
+    return undefined;
+  }
+  if (nodePath.extname(source) !== '.feature') throw invalid();
   const normalized = nodePath.relative(cwd, nodePath.resolve(cwd, source));
-  if (normalized.startsWith(`..${nodePath.sep}`) || normalized === '..')
-    throw new PlanningContextError('scenarios', `${directory}/ticket.md:phase_anchors`);
+  if (normalized.startsWith(`..${nodePath.sep}`) || normalized === '..') throw invalid();
   return normalized;
 }
 

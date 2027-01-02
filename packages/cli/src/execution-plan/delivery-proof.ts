@@ -6,6 +6,7 @@ import type {
   DeliveryCommandInvocation,
   DeliveryProofSpecification,
 } from './delivery-checklist.js';
+import { committedText, ticketProgress } from './ticket-progress.js';
 
 const DELIVERY_PROOF_TIMEOUT_MS = 120_000;
 
@@ -90,6 +91,41 @@ export function captureDeliveryProofSubject(input: {
   return { ok: true, revision: head.stdout.trim() };
 }
 
+// Report contents and other command inputs are unknown. Only recognize
+// ordinary file edits to this ticket's established progress fields.
+function onlyTicketProgress(
+  root: string,
+  plan: string,
+  from: string,
+  head: string,
+  raw: string,
+): boolean {
+  const folder = nodePath
+    .relative(root, nodePath.dirname(nodePath.resolve(root, plan)))
+    .split(nodePath.sep)
+    .join('/');
+  const records = raw.split('\0');
+  try {
+    for (let i = 0; i < records.length - 1; i += 2) {
+      const path = records[i + 1];
+      if (!/^:100644 100644 [a-f0-9]+ [a-f0-9]+ M$/u.test(records[i] ?? '')) return false;
+      if (path !== `${folder}/ticket.md` && path !== `${folder}/impl-plan.md`) return false;
+      const previous = committedText(root, from, path);
+      const current = committedText(root, head, path);
+      if (
+        previous === undefined ||
+        current === undefined ||
+        !ticketProgress(nodePath.basename(path), previous, current, { root, folder, head })
+      )
+        return false;
+    }
+    return records.at(-1) === '';
+  } catch {
+    // Unreadable ticket metadata cannot establish equivalence.
+    return false;
+  }
+}
+
 /** Decide currency without letting the plan-only receipt commit stale itself. */
 export function currentDeliveryProofSubject(input: {
   readonly projectRoot: string;
@@ -116,7 +152,9 @@ export function currentDeliveryProofSubject(input: {
   if (ancestor.status === 1) return { ok: true, current: false, revision: captured.revision };
   const difference = git(input.projectRoot, [
     'diff',
-    '--quiet',
+    '--raw',
+    '--no-renames',
+    '-z',
     input.producingRevision,
     captured.revision,
     '--',
@@ -124,10 +162,17 @@ export function currentDeliveryProofSubject(input: {
     excludedPlan,
     ...excludedLedger,
   ]);
-  if (difference.status !== 0 && difference.status !== 1) {
+  if (difference.status !== 0) {
     return unavailable('Safeword could not compare the contribution contents.');
   }
-  return { ok: true, current: difference.status === 0, revision: captured.revision };
+  const current = onlyTicketProgress(
+    input.projectRoot,
+    input.executionPlanPath,
+    input.producingRevision,
+    captured.revision,
+    difference.stdout,
+  );
+  return { ok: true, current, revision: captured.revision };
 }
 
 interface DeliveryCommandProofSpecification extends DeliveryProofSpecification {

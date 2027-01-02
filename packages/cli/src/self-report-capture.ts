@@ -74,4 +74,12 @@ export function installCliCrashCapture(): void {
   };
   process.on('uncaughtException', handler);
   process.on('unhandledRejection', handler);
+  process.stdout.on('error', (error: NodeJS.ErrnoException) => {
+    if (error.code === 'EPIPE') {
+      // A reader closed the output pipe. Fail without suggesting a bug report.
+      console.error(error.message);
+      process.exit(1);
+    }
+    handler(error);
+  });
 }

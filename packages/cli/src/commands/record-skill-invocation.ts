@@ -41,7 +41,8 @@ export function runRecordSkillInvocation(
     );
   }
 
-  if (!recordSkillInvocation(cwd, skillName, sessionId)) {
+  const outcome = recordSkillInvocation(cwd, skillName, sessionId);
+  if (outcome === 'missing-identity') {
     return Promise.resolve(
       createResult({
         state: 'healthy',
@@ -57,8 +58,7 @@ export function runRecordSkillInvocation(
   }
   return Promise.resolve(
     createResult({
-      state: 'changed',
-      changed: true,
+      state: outcome === 'recorded' ? 'changed' : 'healthy',
       presentation: { kind: 'raw', body: `[skill-invocation-log] ${skillName} ✓\n` },
       data: { command: 'project record-skill-invocation', skill: skillName },
     }),

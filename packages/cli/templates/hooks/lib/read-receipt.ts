@@ -78,44 +78,53 @@ export function readReviewReceipt(
       continue;
     }
 
-    // An id the coordinator does not know reports no review_id back, and a
-    // record that answers about a *different* review is no witness for this
-    // one — so the reported id has to be the one that was asked about.
-    if (data.review_id !== id) continue;
-
-    const text = (field: string): string | undefined =>
-      typeof data[field] === 'string' ? (data[field] as string) : undefined;
-    // Only status provenance may waive coverage. Legacy raw excluded_targets
-    // describe packet output without this verification contract. Never salvage
-    // a partially malformed verified list: it is authorization scope.
-    if (
-      data.review_excluded_targets !== undefined &&
-      (!Array.isArray(data.review_excluded_targets) ||
-        data.review_excluded_targets.some(target => typeof target !== 'string'))
-    )
-      continue;
-    const receipt = {
-      reviewId: id,
-      startedAt: text('review_started_at'),
-      completedAt: text('review_completed_at'),
-      status: text('status'),
-      kind: text('review_kind'),
-      targets: Array.isArray(data.review_targets)
-        ? data.review_targets.filter(target => typeof target === 'string')
-        : [],
-      excludedTargets: data.review_excluded_targets as string[] | undefined,
-      independence: text('independence'),
-      authorAgent: text('author_agent'),
-      actualReviewer: text('actual_reviewer'),
-      reviewerModel: text('reviewer_model'),
-      supersededBy: text('superseded_by'),
-    };
-    // A legacy CLI may know the id but not expose the provenance fields this
-    // gate requires. Let a later current, distribution-owned route answer.
-    if (receipt.status === 'approved' && (!receipt.kind || receipt.targets.length === 0)) continue;
-    return receipt;
+    const receipt = reviewReceiptFromStatus(id, data);
+    if (receipt) return receipt;
   }
   return undefined;
+}
+
+/** Apply the same receipt checks inside the CLI and when a hook reads its output. */
+export function reviewReceiptFromStatus(id: string, value: unknown): ReviewReceipt | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const data = value as Record<string, unknown>;
+  // An id the coordinator does not know reports no review_id back, and a
+  // record that answers about a *different* review is no witness for this
+  // one — so the reported id has to be the one that was asked about.
+  if (data.review_id !== id) return undefined;
+
+  const text = (field: string): string | undefined =>
+    typeof data[field] === 'string' ? (data[field] as string) : undefined;
+  // Only status provenance may waive coverage. Legacy raw excluded_targets
+  // describe packet output without this verification contract. Never salvage
+  // a partially malformed verified list: it is authorization scope.
+  if (
+    data.review_excluded_targets !== undefined &&
+    (!Array.isArray(data.review_excluded_targets) ||
+      data.review_excluded_targets.some(target => typeof target !== 'string'))
+  )
+    return undefined;
+  const receipt = {
+    reviewId: id,
+    startedAt: text('review_started_at'),
+    completedAt: text('review_completed_at'),
+    status: text('status'),
+    kind: text('review_kind'),
+    targets: Array.isArray(data.review_targets)
+      ? data.review_targets.filter(target => typeof target === 'string')
+      : [],
+    excludedTargets: data.review_excluded_targets as string[] | undefined,
+    independence: text('independence'),
+    authorAgent: text('author_agent'),
+    actualReviewer: text('actual_reviewer'),
+    reviewerModel: text('reviewer_model'),
+    supersededBy: text('superseded_by'),
+  };
+  // A legacy CLI may know the id but not expose the provenance fields this
+  // gate requires. Let a later current, distribution-owned route answer.
+  if (receipt.status === 'approved' && (!receipt.kind || receipt.targets.length === 0))
+    return undefined;
+  return receipt;
 }
 
 /**

@@ -222,15 +222,19 @@ Severity is bounded by evidence: **a CRITICAL or REQUEST CHANGES verdict based o
 
 ## Loop: review → fix → re-review
 
-Run the review in passes. Two rules and an objective gate govern the loop, because "until it comes back clean" is not a condition an adversarial reviewer reliably produces — expect it to keep finding something, and let severity rather than patience end the loop.
+**Continue while any finding is an `error`.** Apply the shared severity rules yourself. Require a concrete trigger and observable consequence. A failing input can demonstrate both. Put errors under **Critical issues** and **REQUEST CHANGES**. Warnings and notes are optional **Suggested improvements**.
 
-**Continue while any finding is an `error`.** Judge that against the shared severity foundation above, not against the label the reviewer attached. Require a concrete triggering condition and observable consequence; a named failing input is one sufficient form, not the only form. In the output below, rubric errors belong under **Critical issues** and require **REQUEST CHANGES**; rubric warnings and information belong under **Suggested improvements** and do not hold a pass open.
-
-**At the third error-level finding in one defect class across the review's passes, fix the class, not the instance.** A defect class shares one root mechanism such that one repair removes all its instances; different inputs or call sites do not make separate classes when they reach that same mechanism. Patching the third instance buys one pass; replacing the mechanism ends the class. If you cannot see the class, that itself is the finding worth reporting. If the class-level repair is outside the accepted scope, do not expand scope silently: keep it under **Critical issues**, use **REQUEST CHANGES**, and put the question about widening scope in **Next**. If the user chooses to stop instead, disclose the outstanding error.
+On the third error with the same root cause across passes, fix the shared mechanism. Count different inputs or call sites together if one repair covers them. Report an unclear cause. If the repair exceeds scope, keep the error open and ask about widening scope in **Next**.
 
 Each pass:
 
-1. **Run the shared independent-review coordinator.** After gathering any
+1. **Collect first.** Run `review status <review-id>` or `review status --json`. Follow newer findings. If independent approval covers the requested work, keep the reviewed inputs and go to Triage. Compare HEAD with the reviewed commit. Routine progress can preserve approval. Changed decisions or proof requirements need review. Implementation approval does not cover the verification report.
+
+   **New feature implementation review.** Finish docs, run all examples, lint and typecheck the branch. Fix failures. If applicable, run `ticket delivery-checklist <ticket-id> --json` on the commit to review. Resolve stale plans. Commit available results when authorized.
+
+   For that implementation review only, save `git diff --no-ext-diff --binary <base> HEAD --` from the audit merge base as `.safeword/state/reviews/<ticket-id>.diff`. Pass the saved diff after `--` as the review target. Files supplied with `--context` alone get no approval. Include unchanged setup as context, including discovery config and World for new Cucumber steps. Keep the diff through closure. Check setup warnings locally before requesting another review.
+
+   **Run the shared independent-review coordinator if still needed.** After gathering any
    current-source evidence needed by §1–3, keep each work-product under review
    as a target. When the user names files to review, pass each named file as a
    review target, including new test files. If the target alone cannot validate
@@ -238,9 +242,13 @@ Each pass:
    source, test, contract, or plan. Prefer stable evidence that will not change while the reviewer works.
    Pass each evidence file with `--context`; context is not additional work
    under review. Do not dump the repository or add merely related files.
-   For a BDD ticket, pass the owning `ticket.md` with `--context`, and include
-   its `spec.md` as context when reviewing other work. Omit paths already passed
-   as targets. For current-contract BDD tickets, the runner adds the configured
+   For the BDD verification exit, target only `verify.md`. Support its claims with
+   the available spec, code, tests and relevant setup. Include a changing ticket or
+   checklist only when it supplies necessary evidence, such as a legacy ticket's
+   scope. Closing edits can otherwise invalidate a review of an unchanged report.
+   For other BDD reviews, pass the owning `ticket.md` with `--context` and include
+   its `spec.md` when available. Omit paths already passed as targets.
+   For current-contract BDD tickets, the runner adds the configured
    principles, personas, and surfaces automatically. For legacy tickets,
    explicitly pass the available project-knowledge paths as context.
    Resolve a review-capable Safeword CLI before running `review-knowledge` or
@@ -250,6 +258,9 @@ Each pass:
    ```bash
    bun .safeword/hooks/run-review.ts review run quality-review [--context path/to/evidence] --agent-handoff --json -- changed-file [more-changed-files...]
    ```
+
+   Parse JSON from stdout alone. Merging stderr (`2>&1`) mixes progress into
+   the result. If parsing fails, recover the existing review before retrying.
 
    **The dispatch is authorized; skipping it is not your call.** The coordinator
    runs through a local CLI the user installed and signed in to (`claude`,
@@ -324,13 +335,11 @@ Each pass:
 
 2. **Triage.** Fix every rubric error under **Critical issues** this pass. Apply the **Suggested
    improvements** worth the change; list the rest — don't chase them.
-3. **Decide.** Run the objective check — for code that's `/verify` (tests, lint,
-   typecheck); for other work-products it's the relevant measurable acceptance.
-   Stop only when it passes and no finding is an `error`; remaining warnings and
-   suggestions are optional. An error is either fixed and re-reviewed or explicitly
-   disclosed when stopping — it is never silently carried. Re-review only if you
-   changed the work-product this pass. Stopping while errors remain is a choice to
-   ship a known defect — say so in your report and in the ticket's evidence, rather
-   than letting a stopped loop read as a clean one.
+   Before editing the plan or ticket in `implement`, record any missing stamp
+   for the current independent whole-change approval. Reuse its ID with
+   `bun .safeword/hooks/write-review-stamp.ts --phase implement --review-id <review-id>`.
+3. **Decide.** Run `/verify` for code or the applicable acceptance check for other work.
+   Re-review only changed work. Finish when the checks pass and no errors remain.
+   If the user stops early, disclose outstanding errors in the report and ticket.
 
 **Voice:** plainspoken and concise — write to be scanned. **Avoid bloat.**

@@ -8,6 +8,7 @@ import { readFrontmatterScalar } from '../utils/frontmatter.js';
 import { retryCommand } from './command.js';
 import {
   isAuthorOnlyHost,
+  type PriorReview,
   type RedExecutionAttestation,
   type ReviewAgent,
   type ReviewAuthor,
@@ -45,6 +46,7 @@ import { withReviewScope } from './scope.js';
 type ReviewProgress = Pick<ProgressReporter, 'start' | 'heartbeat'>;
 
 type ReviewRunInput = {
+  readonly priorReviews?: readonly PriorReview[];
   readonly cwd: string;
   readonly kind: ReviewKind;
   readonly targets: readonly string[];
@@ -1321,6 +1323,7 @@ async function executePrimaryReview(
 function freshReviewPacket(input: ReviewRunInput): ReturnType<typeof prepareReviewPacket> {
   return prepareReviewPacket(input.cwd, input.kind, input.targets, input.context, {
     attestation: input.executionAttestation,
+    priorReviews: input.priorReviews,
   });
 }
 

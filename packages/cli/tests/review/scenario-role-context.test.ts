@@ -58,6 +58,35 @@ afterEach(() => {
 });
 
 describe('Scenario-gate role context', () => {
+  it('keeps the unique scenario source when verification appends the first ticket link', () => {
+    const root = project();
+    const path = nodePath.join(root, folder, 'ticket.md');
+    const identity = (links: string) => {
+      writeFileSync(
+        path,
+        `---\nid: OWN123\ntype: feature\nproduct_plan_contract: v1\n${links}---\n`,
+      );
+      const prepared = prepareReviewPacket(root, 'scenario-gate', [feature], [spec]);
+      try {
+        return createPlanningReviewIdentity(prepared.packet);
+      } finally {
+        prepared.cleanup();
+      }
+    };
+    const original = identity('');
+    expect(original?.ticket_id).toBe('OWN123');
+    const verify = `verify: ${folder}/test-definitions.md`;
+    expect(identity(`phase_anchors:\n  - ${verify}\n`)).toEqual(original);
+    expect(identity(`phase_anchors:\n  - "${verify}"\n`)).toEqual(original);
+    expect(() => identity('phase_anchors:\n  - scenario-gate: ../foreign.feature\n')).toThrow();
+    expect(() => identity('phase_anchors:\n  - "scenario-gate: ../foreign.feature"\n')).toThrow();
+    expect(() => identity('phase_anchors:\n  - scenario-gate: 42\n')).toThrow();
+    expect(() => identity('phase_anchors:\n  - malformed\n')).toThrow();
+    mkdirSync(nodePath.join(root, 'packages', 'copy', 'features'), { recursive: true });
+    writeFileSync(nodePath.join(root, 'packages', 'copy', feature), 'Feature: Duplicate\n');
+    expect(() => identity(`phase_anchors:\n  - ${verify}\n`)).toThrow();
+  });
+
   it('derives one complete role identity with the exact executable source', () => {
     const prepared = prepareReviewPacket(project(), 'scenario-gate', [feature], [spec]);
     try {

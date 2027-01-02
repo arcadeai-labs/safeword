@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
+  appendFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -168,7 +169,6 @@ function readinessProducer(project: string, packageRoot: string, ownedDirectory:
   }
   return {
     cursor,
-    args: projectDelivery ? [runtime] : [runtime, 'hook', 'codex', 'post-tool-use'],
     pluginCli: projectDelivery ? undefined : runtime,
   };
 }
@@ -176,12 +176,14 @@ function readinessProducer(project: string, packageRoot: string, ownedDirectory:
 /** Ordinary Given closure through the existing installed producer; no supplied receipt JSON. */
 export async function preparePropagationReadiness(
   project: string,
-  packageRoot: string,
+  installation: string | { projectHooks: string; cli: string },
   evidence: string,
   validSetupEvidence: string,
   ownedDirectory: string,
 ) {
-  const { cursor, args, pluginCli } = readinessProducer(project, packageRoot, ownedDirectory);
+  const packageRoot = typeof installation === 'string' ? installation : installation.projectHooks;
+  const projectCli = typeof installation === 'string' ? undefined : installation.cli;
+  const { cursor, pluginCli } = readinessProducer(project, packageRoot, ownedDirectory);
   const execute = promisify(execFile);
   const git = nodePath.join(project, '.git');
   if (existsSync(git))
@@ -191,25 +193,24 @@ export async function preparePropagationReadiness(
     );
   else {
     await execute('git', ['init', '--quiet'], { cwd: project });
-    await execute(
-      'git',
+    // The actor writes its own host settings and observations during the turn.
+    // Keep these temporary files out of the example being verified.
+    appendFileSync(
+      nodePath.join(git, 'info/exclude'),
       [
-        '-c',
-        'commit.gpgsign=false',
-        '-c',
-        'core.hooksPath=/dev/null',
-        '-c',
-        'user.name=Propagation fixture',
-        '-c',
-        'user.email=fixture@example.invalid',
-        'commit',
-        '--allow-empty',
-        '-qm',
-        'Owned propagation Given',
-      ],
-      { cwd: project },
+        '',
+        '/.host-contract/',
+        '/.project/readiness-ticket.json',
+        '/.project/quality-state*.json',
+        '/.project/dependency-readiness.json',
+        '/node_modules/',
+        cursor ? '/.cursor/cli.json' : '/opencode.json',
+        '',
+      ].join('\n'),
     );
   }
+  const cli = pluginCli ?? projectCli;
+  assert.ok(cli, 'HOST_CONTRACT_PROOF_UNAVAILABLE: missing project verification CLI');
   const { ticket, content } = preparePropagationCompletion(
     project,
     'propagation-given',
@@ -224,30 +225,36 @@ export async function preparePropagationReadiness(
   // the prior turn's same-ticket/same-HEAD readiness record.
   const readiness = nodePath.join(project, '.project/readiness-ticket.json');
   rmSync(readiness, { force: true });
-  for (const file of ['ticket.md', 'verify.md']) {
-    const pending = execute('bun', args, {
-      cwd: project,
-      env: {
-        ...process.env,
-        SAFEWORD_PLUGIN_CLI: pluginCli,
-        SAFEWORD_CLI: undefined,
-        SAFEWORD_AGENT_RUNTIME: cursor ? 'cursor' : 'opencode',
-      },
-      encoding: 'utf8',
-      timeout: 30_000,
-    });
-    const input = {
-      cwd: project,
-      session_id: 'propagation-given',
-      tool_name: 'Write',
-      tool_input: {
-        file_path: nodePath.join(ticket, file),
-        content: readFileSync(nodePath.join(ticket, file), 'utf8'),
-      },
-    };
-    pending.child.stdin?.end(JSON.stringify(input));
-    await pending;
-  }
+  await execute('git', ['add', '--all'], { cwd: project });
+  const staged = await execute('git', ['diff', '--cached', '--name-only'], { cwd: project });
+  if (staged.stdout)
+    await execute(
+      'git',
+      [
+        '-c',
+        'commit.gpgsign=false',
+        '-c',
+        'core.hooksPath=/dev/null',
+        '-c',
+        'user.name=Propagation fixture',
+        '-c',
+        'user.email=fixture@example.invalid',
+        'commit',
+        '-qm',
+        'Owned propagation Given',
+      ],
+      { cwd: project },
+    );
+  await execute('bun', [cli, 'ticket', 'verify-closure', 'PRP123', '--json'], {
+    cwd: project,
+    env: {
+      ...process.env,
+      SAFEWORD_PLUGIN_CLI: pluginCli,
+      SAFEWORD_CLI: projectCli,
+      SAFEWORD_AGENT_RUNTIME: cursor ? 'cursor' : 'opencode',
+    },
+    timeout: 30_000,
+  });
   assert.ok(
     existsSync(readiness),
     'HOST_CONTRACT_PROOF_UNAVAILABLE: normal readiness producer did not close Given',

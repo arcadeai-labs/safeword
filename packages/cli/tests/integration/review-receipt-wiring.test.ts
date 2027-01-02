@@ -8,7 +8,7 @@
  * for the coordinator so each envelope under test is exact.
  */
 
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   appendFileSync,
   existsSync,
@@ -147,6 +147,27 @@ describe('review-receipt wiring (write-review-stamp.ts ↔ review status --json)
   afterEach(() => {
     rmSync(projectRoot, { recursive: true, force: true });
     rmSync(pluginRoot, { recursive: true, force: true });
+  });
+
+  it('records the verified phase provenance from the review ID alone', () => {
+    const result = runStamp('--phase', 'plan-implementation', '--review-id', REVIEW_ID);
+    expect(result.status, result.stderr).toBe(0);
+    expect(readLog()).toContain(
+      `phase@plan-implementation author:codex reviewer:claude independence:cross-agent review-id:${REVIEW_ID}`,
+    );
+  });
+
+  it.each([
+    { status: 'stale' },
+    { status: 'changes_requested' },
+    { review_targets: ['other.md'] },
+    { actual_reviewer: undefined },
+    { independence: undefined },
+  ])('refuses an unusable phase receipt without writing a success stamp: %j', change => {
+    stubCoordinator({ ...approvedEnvelope, ...change });
+    const result = runStamp('--phase', 'plan-implementation', '--review-id', REVIEW_ID);
+    expect(result.status).toBe(1);
+    expect(readLog()).toBe('');
   });
 
   it('writes the stamp when the coordinator witnesses the claim, and records the cited id', () => {
@@ -301,11 +322,11 @@ describe('review-receipt wiring (write-review-stamp.ts ↔ review status --json)
       git('commit', '-q', '-m', 'work');
     }
 
-    const stampSourceOnlyReview = (): ReturnType<typeof runStamp> => {
+    const stampImplementation = (target = 'src/feature.ts'): ReturnType<typeof runStamp> => {
       stubCoordinator({
         ...approvedEnvelope,
         review_kind: 'quality-review',
-        review_targets: ['src/feature.ts'],
+        review_targets: [target],
       });
       return runStamp(
         '--independence',
@@ -320,7 +341,7 @@ describe('review-receipt wiring (write-review-stamp.ts ↔ review status --json)
     it('stamps a review of only the hand-written files when the base marks the mirror', () => {
       branchWithMirror('mirror/** linguist-generated\n', 'mirror/** linguist-generated\n');
 
-      const result = stampSourceOnlyReview();
+      const result = stampImplementation();
 
       expect(result.status).toBe(0);
       expect(readLog()).toContain('phase@implement');
@@ -329,11 +350,128 @@ describe('review-receipt wiring (write-review-stamp.ts ↔ review status --json)
     it('refuses, naming the mirror, when only the branch marks it generated', () => {
       branchWithMirror('', 'mirror/** linguist-generated\n');
 
-      const result = stampSourceOnlyReview();
+      const result = stampImplementation();
 
       expect(result.status).not.toBe(0);
       expect(result.stdout).toMatch(/not reviewed: .*mirror\/feature\.js/u);
       expect(readLog()).toBe('');
+    });
+
+    const plan = `.safeword-project/tickets/${TICKET}/impl-plan.md`;
+    const ticket = nodePath.join('.safeword-project', 'tickets', TICKET, 'ticket.md');
+    const executionPlan = nodePath.join(nodePath.dirname(ticket), 'execution-plan.md');
+    const checklist = [
+      '<!-- safeword:delivery-checklist:v1 -->',
+      '| ID | Category | Obligation | Owner | Required proof | Disposition | Evidence class | Revision | Evidence |',
+      '| -- | -- | -- | -- | -- | -- | -- | -- | -- |',
+      '| testing | tests | Run tests | contributor | module | open | missing | | |',
+      '',
+    ].join('\n');
+    function saveReviewDiff(variant: string) {
+      branchWithMirror('', '');
+      // As on an installed project, the review artifact cannot be part of its own diff.
+      writeProjectFile('.gitignore', '.safeword/state/\n');
+      if (variant === 'checklist') writeProjectFile(executionPlan, checklist);
+      writeProjectFile(plan, '**Status:** planned\n\nKeep the public API.\n');
+      appendFileSync(nodePath.join(projectRoot, ticket), '\n## Work Log\n\n- Tests passed.\n');
+      git('add', '-A');
+      git('commit', '-qm', 'plan');
+      const id = variant === 'foreign' ? 'OTHER1' : TICKET;
+      const patch = `.safeword/state/reviews/${id}${variant === 'labeled' ? '-final' : ''}.diff`;
+      const diff = execFileSync(
+        'git',
+        ['diff', '--no-ext-diff', '--binary', 'main', 'HEAD', '--'],
+        { cwd: projectRoot, encoding: 'utf8' },
+      );
+      writeProjectFile(patch, variant === 'altered' ? `${diff}extra\n` : diff);
+      return patch;
+    }
+
+    it.each(['uncommitted', 'committed', 'changed proof'])(
+      'checks a saved review after recording delivery proof (%s)',
+      variant => {
+        const patch = saveReviewDiff('checklist');
+        const progress = checklist.replace(
+          'open | missing | | |',
+          'complete | verified | abc1234 | receipt:1 |',
+        );
+        writeProjectFile(
+          executionPlan,
+          variant === 'changed proof' ? progress.replace('module', 'other') : progress,
+        );
+        if (variant !== 'uncommitted') {
+          git('commit', '-qam', 'record passing checks');
+          appendFileSync(nodePath.join(projectRoot, ticket), '- Whole change approved.\n');
+          writeProjectFile(plan, '**Status:** implemented\n\nKeep the public API.\n');
+          git('commit', '-qam', 'reconcile plan');
+        }
+        const result = stampImplementation(patch);
+        expect(result.status === 0, result.stdout + result.stderr).toBe(
+          variant !== 'changed proof',
+        );
+        expect(readLog().includes('phase@implement')).toBe(variant !== 'changed proof');
+      },
+    );
+
+    it.each([
+      ['recording the approval', '- Tests passed.\n- Whole change approved.\n', true],
+      ['rewriting the log', '- Tests skipped.\n', false],
+      ['changing scope', '- Tests passed.\n\n## Scope\n\nChange the API.\n', false],
+    ] as const)('checks a saved review after %s during reconciliation', (_, log, valid) => {
+      const patch = saveReviewDiff('complete');
+      writeProjectFile(plan, '**Status:** implemented\n\nKeep the public API.\n');
+      const before = readFileSync(nodePath.join(projectRoot, ticket), 'utf8');
+      writeProjectFile(
+        ticket,
+        before.replace('- Tests passed.\n', () => log),
+      );
+      const result = stampImplementation(patch);
+      expect(result.status === 0, result.stdout + result.stderr).toBe(valid);
+      expect(readLog().includes('phase@implement')).toBe(valid);
+    });
+
+    it.each([
+      'complete',
+      'labeled',
+      'reconciled',
+      'altered',
+      'foreign',
+      'unstaged',
+      'untracked',
+      'staged',
+      'later commit',
+      'changed plan',
+    ])('checks a saved full review diff at implementation exit (%s)', variant => {
+      const patch = saveReviewDiff(variant);
+      switch (variant) {
+        case 'reconciled': {
+          writeProjectFile(plan, '**Status:** implemented\n\nKeep the public API.\n');
+          break;
+        }
+        case 'changed plan': {
+          writeProjectFile(plan, '**Status:** implemented\n\nChange the public API.\n');
+          break;
+        }
+        case 'untracked': {
+          writeProjectFile('src/extra.ts', 'extra\n');
+          break;
+        }
+        case 'unstaged':
+        case 'staged':
+        case 'later commit': {
+          writeProjectFile('src/feature.ts', 'new work\n');
+          break;
+        }
+        // No default
+      }
+      if (variant === 'staged') {
+        git('add', 'src/feature.ts');
+        writeProjectFile('src/feature.ts', 'export const a = 2;\n');
+      } else if (variant === 'later commit') git('commit', '-qam', 'later');
+      const result = stampImplementation(patch);
+      const valid = ['complete', 'labeled', 'reconciled'].includes(variant);
+      expect(result.status === 0, result.stdout + result.stderr).toBe(valid);
+      expect(readLog().includes('phase@implement')).toBe(valid);
     });
   });
 
