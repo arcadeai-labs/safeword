@@ -113,9 +113,12 @@ describe('Claude plugin catalogue generation', () => {
       version: '0.0.0-test',
     });
     const tdd = assets.find(asset => asset.relativePath === 'skills/bdd/TDD.md');
+    const source = readFileSync(nodePath.join(packageRoot, 'templates/skills/bdd/TDD.md'), 'utf8');
+    const reviewCommand = /`\/quality-review`/gu;
 
     expect(tdd?.content).toContain('run `/safeword:verify`, then `/audit`');
-    expect(tdd?.content).toContain('Run `/quality-review`');
+    expect(source).toMatch(reviewCommand);
+    expect(tdd?.content.match(reviewCommand)).toEqual(source.match(reviewCommand));
     expect(tdd?.content).not.toContain('/safeword:audit');
     expect(tdd?.content).not.toContain('/safeword:quality-review');
   });
