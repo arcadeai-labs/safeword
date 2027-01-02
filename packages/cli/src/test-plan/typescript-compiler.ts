@@ -85,9 +85,12 @@ if (request.args) {
   const solution = ts.readConfigFile(root, ts.sys.readFile).config?.references?.length;
   if (request.consumers && !solution && path.basename(root) !== 'tsconfig.json') {
     const config = ts.getParsedCommandLineOfConfigFile(root, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic() {} });
-    const implicit = !config?.raw.files && !config?.raw.include;
-    const nested = request.consumers.filter(dir => dir.startsWith(path.dirname(root) + path.sep));
-    const delegated = file => implicit && nested.some(dir => file.startsWith(dir + path.sep));
+    const implicit = !config?.raw.files && !config?.raw.include && !config?.raw.exclude;
+    const directory = path.dirname(root);
+    const consumers = request.consumers.filter(dir =>
+      dir === directory ? !request.inputs.length : dir.startsWith(directory + path.sep)
+    );
+    const delegated = file => implicit && consumers.some(dir => file.startsWith(dir + path.sep));
     if (config && config.fileNames.every(delegated) && config.errors.every(error => error.code === 18003)) {
       console.log(JSON.stringify({ sources: [], covered: [], optionsOnly: true }));
       process.exit(0);
