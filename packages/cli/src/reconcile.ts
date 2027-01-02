@@ -370,8 +370,8 @@ function planConditionalManagedRemoval(
   const removed: string[] = [];
   for (const [filePath, definition] of Object.entries(managedFiles)) {
     if (!includeAllUnmodified && definition.removeIfUnmodified === undefined) continue;
+    // Project knowledge belongs to the user, even while it still matches the scaffold.
     if (definition.configKey !== undefined) continue;
-    if (isConfigOverridden(definition, ctx.cwd)) continue;
     const fullPath = nodePath.join(ctx.cwd, filePath);
     if (!exists(fullPath)) continue;
     const installed = readFileSafe(fullPath);
