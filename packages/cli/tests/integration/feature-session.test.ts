@@ -159,6 +159,48 @@ it('keeps a later Cursor pause separate after a Grok detour', () => {
   expect(active('cursor')).toBe('FTR123');
 });
 
+it('refuses a Cursor resume after Grok paused the same feature', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'feature-session-grok-pause-'));
+  roots.push(root);
+  const project = path.join(root, '.project');
+  mkdirSync(path.join(project, 'tickets/FTR123-delivery'), { recursive: true });
+  mkdirSync(path.join(root, '.safeword'));
+  writeFileSync(path.join(root, '.safeword/enrolled'), '');
+  writeFileSync(
+    path.join(project, 'tickets/FTR123-delivery/ticket.md'),
+    '---\nid: FTR123\nstatus: in_progress\ntype: feature\nphase: intake\n---\n',
+  );
+  writeFileSync(path.join(project, 'quality-state-cursor-conv.json'), '{"activeTicket":"FTR123"}');
+  writeFileSync(path.join(project, 'quality-state-grok-conv.json'), '{"activeTicket":"FTR123"}');
+  const ticket = (action: string, session: string) =>
+    spawnSync(
+      'bun',
+      [
+        path.resolve(import.meta.dirname, '../../dist/cli.js'),
+        'ticket',
+        action,
+        'FTR123',
+        session,
+        '--cwd',
+        root,
+        '--json',
+      ],
+      { cwd: root, encoding: 'utf8' },
+    );
+  const grokActive = () =>
+    readSessionState(root, resolveRunIdentity({ conversation_id: 'conv' }, { runtime: 'grok' }))
+      ?.activeTicket;
+
+  expect(ticket('pause', 'grok-conv').status).toBe(0);
+  expect(grokActive()).toBeNull();
+  const stale = ticket('resume', 'cursor-conv');
+  expect(stale.status).not.toBe(0);
+  expect(stale.stdout + stale.stderr).toContain('safeword ticket resume FTR123 grok-conv');
+  expect(grokActive()).toBeNull();
+  const grokPause = path.join(project, 'quality-state.pause-grok-conv.json');
+  expect(JSON.parse(readFileSync(grokPause, 'utf8'))).toEqual(['FTR123']);
+});
+
 it('retains a pre-upgrade pause when Cursor pauses another feature first', () => {
   const { active, ticket, project } = pausedGrokSession(['cursor-conv']);
   const second = path.join(project, 'tickets/CUR789-second');

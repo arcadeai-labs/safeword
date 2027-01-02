@@ -58,14 +58,28 @@ function readState(stateFiles: readonly string[]): { activeTicket?: unknown } {
   }
 }
 
-// An old resume command would clear the note but leave Grok on its detour.
-// Only the matching Grok key may switch that session's active ticket.
+function sessionPaused(project: string, session: string, ticket: string): boolean {
+  return pausedFeatures(sessionStateFiles(project, session)).includes(ticket);
+}
+
+// A list under the Cursor key belongs to Cursor. A string note predates the split.
+function cursorOwnsPause(project: string, session: string, ticket: string): boolean {
+  const note = readPauseNote(sessionStatePathForKey(project, session));
+  return Array.isArray(note) && note.includes(ticket);
+}
+
+// An old Cursor key must not report success while Grok still has the feature paused,
+// and it must not clear a legacy note while Grok is on a detour.
 function migratedResumeKey(project: string, session: string, ticket: string): string | undefined {
   if (!session.startsWith('cursor-')) return;
-  if (readPauseNote(sessionStatePathForKey(project, session)) !== ticket) return;
   const grok = session.replace(/^cursor-/u, 'grok-');
-  const file = sessionStatePathForKey(project, grok);
-  return existsSync(file) && readState([file]).activeTicket !== ticket ? grok : undefined;
+  const grokFile = sessionStatePathForKey(project, grok);
+  if (existsSync(grokFile) && !cursorOwnsPause(project, session, ticket)) {
+    if (sessionPaused(project, grok, ticket)) return grok;
+    const cursorNote = readPauseNote(sessionStatePathForKey(project, session));
+    if (cursorNote === ticket && readState([grokFile]).activeTicket !== ticket) return grok;
+  }
+  return undefined;
 }
 
 interface FileChange {
@@ -149,7 +163,7 @@ export function switchFeatureSession(
   if (migrated) {
     return invalidOperand(
       command,
-      `This feature was paused before the upgrade. Run safeword ticket resume ${ticket} ${migrated} to restore it in Grok.`,
+      `This feature is paused in Grok. Run safeword ticket resume ${ticket} ${migrated} to restore it in Grok.`,
     );
   }
   const changes = applySwitch(action, project, ticket, session);
