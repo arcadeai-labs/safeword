@@ -1,7 +1,7 @@
 # Verify: stop-full-suite-per-scenario (6YFZKA)
 
-**Test Suite:** ✓ 1404/1404 tests pass in the quick subset. Tests that cover the change: 874/874 in 54 files, listed below. The full suite was not run locally. CI runs it on the pull request, which cannot merge until it passes.
-**Gherkin:** ⏭️ Skipped: no feature file or step changed. CI runs the acceptance tests
+**Test Suite:** ✓ 1404/1404 tests pass in the quick subset. Tests that cover the change: 874/874 in 54 files, listed below. The full suite passed in CI on Node 22 and 24 at `f44885a5` (run 53314647633).
+**Gherkin:** ✅ The acceptance tests passed in CI at `f44885a5`
 **Build:** ✅ Success, including the website
 **Typecheck:** ✅ The root, website and OpenCode plugin type checks pass
 **Lint:** ✅ ESLint, Prettier and markdownlint pass on the changed files

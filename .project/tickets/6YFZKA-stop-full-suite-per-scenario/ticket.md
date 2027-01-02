@@ -2,8 +2,8 @@
 id: 6YFZKA
 slug: stop-full-suite-per-scenario
 type: task
-phase: verify
-status: in_progress
+phase: done
+status: done
 created: 2027-01-02T06:14:04.862Z
 last_modified: 2027-01-02T06:14:04.862Z
 ---
@@ -33,5 +33,7 @@ last_modified: 2027-01-02T06:14:04.862Z
 
 - 2027-01-02T06:14:04.862Z Started: Created ticket 6YFZKA
 - 2027-01-02T06:20:00.000Z Checked the issue against the code. Both quoted places exist and no hook enforces them. A third place was missing from the issue: the feature-source section of `TDD.md` required the whole `test:bdd` lane before a scenario was complete. It falls under "no other shipped instruction", so it changes too.
-- 2027-01-02T07:25:00.000Z Implemented and verified; results are in `verify.md`. The quick tests first timed out twice waiting for another checkout's test lock, then passed. `safeword install` also added unrelated dependencies to `package.json`, `bun.lock` and `experiments/harbor`; those were reverted. The ticket stays at verify until CI passes, because closing it can start the full suite locally.
+- 2027-01-02T07:25:00.000Z Implemented and verified; results are in `verify.md`. The quick tests first timed out twice waiting for another checkout's test lock, then passed. `safeword install` also added unrelated dependencies to `package.json`, `bun.lock` and `experiments/harbor`; those were reverted. The ticket stays at verify until CI passes, because closing it makes the Done gate run tests on this server.
 - 2027-01-02T14:55:00.000Z Revised before pushing. Passing a feature path to `test:bdd` has no effect when a project chains commands in that script, as this repository does. Running a whole feature file also fails until its last scenario is done. The rule now lives only at scenario close, which differs from the issue's request to repeat it in both places. "Fast" now means "finishes in seconds".
+- 2027-01-02T15:25:00.000Z CI passed on #167 at `f44885a5`. The user approved closing the ticket, then marking #167 ready once CI passes again.
+- 2027-01-02T15:26:09.754Z Phase: verify → done
