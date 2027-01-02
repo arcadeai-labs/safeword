@@ -1,9 +1,19 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
 import { afterEach, expect, it } from 'vitest';
+import { parse } from 'yaml';
 
 import { reasoningTemplates } from '../../scripts/generate-reasoning.js';
 
@@ -95,6 +105,58 @@ it('fails the check on a stale template without changing it, then passes once re
 
   expect(runGenerator(copy).status).toBe(0);
   expect(runGenerator(copy, '--check').status).toBe(0);
+});
+
+it('stops the package build on a stale template before bundling', () => {
+  const { copy } = isolatedInputs();
+  expect(runGenerator(copy).status).toBe(0);
+  const bin = nodePath.join(copy, 'bin');
+  mkdirSync(bin);
+  writeFileSync(nodePath.join(bin, 'tsup'), '#!/bin/sh\ntouch bundled\n');
+  chmodSync(nodePath.join(bin, 'tsup'), 0o755);
+  const { scripts } = JSON.parse(readFileSync(nodePath.join(cli, 'package.json'), 'utf8')) as {
+    scripts: { build: string };
+  };
+  const build = () =>
+    spawnSync('/bin/sh', ['-c', scripts.build], {
+      cwd: copy,
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${bin}${nodePath.delimiter}${process.env.PATH ?? ''}` },
+    });
+  const template = nodePath.join(copy, 'templates/skills/figure-it-out/SKILL.md');
+  const current = readFileSync(template, 'utf8');
+
+  writeFileSync(template, 'edited by hand');
+  const stale = build();
+  expect(stale.status).not.toBe(0);
+  expect(stale.stderr).toContain('is stale');
+  expect(existsSync(nodePath.join(copy, 'bundled'))).toBe(false);
+
+  writeFileSync(template, current);
+  expect(build().status).toBe(0);
+  expect(existsSync(nodePath.join(copy, 'bundled'))).toBe(true);
+});
+
+it('fails the Dogfood parity CI job on a stale template', () => {
+  const { copy } = isolatedInputs();
+  expect(runGenerator(copy).status).toBe(0);
+  const workflow = parse(
+    readFileSync(nodePath.resolve(cli, '../../.github/workflows/ci.yml'), 'utf8'),
+  ) as { jobs: Record<string, { name?: string; steps: { run?: string }[] }> };
+  const job = Object.values(workflow.jobs).find(({ name }) => name === 'Dogfood parity');
+  const command = job?.steps.find(({ run }) => run?.includes('generate-reasoning.ts'))?.run ?? '';
+  const check = () =>
+    spawnSync('/bin/sh', ['-c', command], {
+      cwd: nodePath.resolve(copy, '../..'),
+      encoding: 'utf8',
+    });
+  expect(command).not.toBe('');
+  expect(check().status).toBe(0);
+
+  writeFileSync(nodePath.join(copy, 'templates/skills/figure-it-out/SKILL.md'), 'edited by hand');
+  const stale = check();
+  expect(stale.status).not.toBe(0);
+  expect(stale.stderr).toContain('is stale');
 });
 
 it('rejects a mistyped flag instead of overwriting templates', () => {
