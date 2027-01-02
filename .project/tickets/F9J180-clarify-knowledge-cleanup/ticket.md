@@ -28,9 +28,11 @@ last_modified: 2026-12-27T15:46:00.000Z
 
 ## Evidence and acceptance checks
 
-Policy decided and implemented: every `configKey`-backed project knowledge entry (`principles.md`, `personas.md`, `glossary.md`, `surfaces.md`, and configured `architecture` files, alongside `ARCHITECTURE.md` and `.project/architecture/**`) is preserved on `safeword uninstall --full` / `reset --full` regardless of whether its path is default or overridden and even when unedited right after `safeword install`.
+Policy decided and implemented: every `configKey`-backed project knowledge entry (`principles.md`, `personas.md`, `glossary.md` and `surfaces.md`) is preserved on `safeword uninstall --full` / `reset --full` regardless of whether its path is default or overridden and even when unedited right after `safeword install`.
 
-`planConditionalManagedRemoval` in `packages/cli/src/reconcile.ts` now checks `if (definition.configKey !== undefined) continue;` directly, matching the contract documented in `computeUninstallPlan`. Regression coverage in `packages/cli/tests/reconcile-configured-paths.test.ts` exercises stock unedited bytes, edited bytes, and configured `architecture` paths across full uninstall.
+`planConditionalManagedRemoval` in `packages/cli/src/reconcile.ts` now checks `if (definition.configKey !== undefined) continue;` directly, matching the contract documented in `computeUninstallPlan`. Regression coverage in `packages/cli/tests/reconcile-configured-paths.test.ts` exercises stock unedited bytes and edited bytes across full uninstall. Architecture files were never removal candidates.
+
+The pull request (#80) also carries two small companion fixes, listed in its description: a filled execution-plan template now parses, and the `testing` skill no longer claims that other skills invoke it.
 
 ## Work Log
 
@@ -39,3 +41,4 @@ Policy decided and implemented: every `configKey`-backed project knowledge entry
 - 2026-12-22T04:43:17.607Z Started: Created ticket F9J180
 - 2026-12-22T04:44:17.912Z Linked findings and acceptance checks to [P5PCW1](../P5PCW1-protect-safeword-guarantees/ticket.md).
 - 2026-12-27T15:46:00.000Z Completed: Preserved all `configKey`-backed project knowledge markdown files on full uninstall even when unedited (`reconcile.ts` + `reconcile-configured-paths.test.ts`).
+- 2027-01-02T00:15:00.000Z Verified for #80: reran the checks, the audit and a real full uninstall. Documented in the CLI reference that uninstall keeps project knowledge. Corrected the architecture claim above. An independent review found a plan digest edge case, fixed in `694c126c`. See [verify.md](./verify.md).
