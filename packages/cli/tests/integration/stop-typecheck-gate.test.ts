@@ -129,6 +129,69 @@ describe('implement-stop typecheck gate across Stop-capable hosts (SW1SE5 Rules 
     expect(parsed.reason).toMatch(/app\.ts/);
   });
 
+  it.each([
+    ['Claude', STOP_QUALITY, ''],
+    ['Codex', CODEX_STOP, 'codex-'],
+    ['Grok', GROK_STOP, 'grok-'],
+  ])('%s repeats advice only for a changed failing project in this session', (_, hook, prefix) => {
+    cwd = buildProject('implement');
+    const turn = (session = SESSION_ID) => {
+      if (hook === GROK_STOP) {
+        vi.stubEnv('SAFEWORD_AGENT_RUNTIME', 'grok');
+        cursorMarker = cursorEditedMarkerPath({ conversation_id: session });
+        writeFileSync(cursorMarker, '');
+      }
+      const file = nodePath.join(cwd, '.project', `quality-state-${prefix}${session}.json`);
+      const state = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+      writeFileSync(file, JSON.stringify({ ...state, editedSinceLastStop: true }));
+      const result = spawnSync('bun', [hook], {
+        cwd,
+        input: JSON.stringify(
+          hook === GROK_STOP
+            ? {
+                conversation_id: session,
+                workspace_roots: [cwd],
+                status: 'completed',
+                loop_count: 0,
+              }
+            : { session_id: session, cwd, stop_hook_active: false },
+        ),
+        env: { ...process.env, CLAUDE_PROJECT_DIR: cwd },
+        encoding: 'utf8',
+        timeout: 60_000,
+      });
+      expect(result.status, result.stderr).toBe(0);
+      return result.stdout;
+    };
+    writeTestFile(
+      cwd,
+      'tsconfig.json',
+      '{"compilerOptions":{"strict":true,"skipLibCheck":true},"include":["src"]}',
+    );
+    writeTestFile(cwd, 'other/tsconfig.json', '{"compilerOptions":{"skipLibCheck":true}}');
+    writeTestFile(cwd, 'other/api.ts', 'export const nameOf = (): string | null => null;');
+    writeTestFile(cwd, 'other/caller.ts', 'import {nameOf} from "./api"; nameOf().length;');
+    expect(turn()).toContain('app.ts');
+    expect(turn()).not.toContain(ADVICE_MARKER);
+    expect(turn(`other-${SESSION_ID}`)).toContain('app.ts');
+
+    writeTestFile(
+      cwd,
+      'other/tsconfig.json',
+      '{"compilerOptions":{"strict":true,"skipLibCheck":true}}',
+    );
+    const newFailure = turn();
+    expect(newFailure).toContain('caller.ts');
+    expect(newFailure).not.toContain('app.ts');
+    // Same diagnostic in an untouched caller, but a different implementation.
+    writeTestFile(cwd, 'other/api.ts', 'export const nameOf = (): string | null => "Ada";');
+    expect(turn()).toContain('caller.ts');
+    writeTestFile(cwd, 'other/caller.ts', 'import {nameOf} from "./api"; nameOf()?.length;');
+    expect(turn()).not.toContain(ADVICE_MARKER);
+    writeTestFile(cwd, 'other/caller.ts', 'import {nameOf} from "./api"; nameOf().length;');
+    expect(turn()).toContain('caller.ts');
+  });
+
   it('consumes editedSinceLastStop so a subsequent non-edit stop stays silent', () => {
     cwd = buildProject('implement');
 

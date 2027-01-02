@@ -25,6 +25,7 @@ import {
   nextOwedDoneGate,
   readSessionActiveTicket,
   readSessionState,
+  rememberTypecheckFailures,
   recordFailure,
   settleOwedDoneGate,
   updateSessionState,
@@ -38,6 +39,8 @@ const crashCapture = installCrashCapture(
   undefined,
   process.env.SAFEWORD_AGENT_RUNTIME === 'opencode' ? 'opencode' : 'codex',
 );
+
+declare const Bun: { stdin: { json(): Promise<CodexStopInput> } };
 
 interface CodexStopInput {
   session_id?: string;
@@ -149,7 +152,7 @@ function completeSessionDoneTicket(
 async function main(): Promise<string> {
   let input: CodexStopInput;
   try {
-    input = (await Bun.stdin.json()) as CodexStopInput;
+    input = await Bun.stdin.json();
   } catch {
     return SILENT;
   }
@@ -160,9 +163,9 @@ async function main(): Promise<string> {
   crashCapture.setProject(projectDirectory);
 
   const runIdentity = resolveRunIdentity(input, { runtime: 'codex' });
-  const hadTurnEdit =
-    runIdentity.sessionKey !== null &&
-    readSessionState(projectDirectory, runIdentity)?.editedSinceLastStop === true;
+  const session =
+    runIdentity.sessionKey === null ? null : readSessionState(projectDirectory, runIdentity);
+  const hadTurnEdit = session?.editedSinceLastStop === true;
   if (hadTurnEdit) {
     updateSessionState(projectDirectory, runIdentity, state => {
       delete state.editedSinceLastStop;
@@ -196,7 +199,14 @@ async function main(): Promise<string> {
       projectDirectory,
       changedFiles: changedFilesSinceHead(projectDirectory),
       phase: ticket?.phase,
+      previousFailures: session.lastTypecheckFailures,
     });
+    rememberTypecheckFailures(
+      projectDirectory,
+      runIdentity,
+      session.lastTypecheckFailures,
+      typecheckAdvice.failureKeys,
+    );
     if (typecheckAdvice.advice !== null) {
       return JSON.stringify({
         decision: 'block',

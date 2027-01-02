@@ -1092,6 +1092,53 @@ describe('pull-request readiness delivery gate', () => {
     },
   );
 
+  it.each(['included', 'discarded', 'changed', 'discarded before close'])(
+    'compares the verified fix to the closing commit when it is %s',
+    outcome => {
+      const directory = unfinishedProject();
+      const host = 'Claude Code';
+      writeTestFile(directory, 'api.ts', 'export const value: string = 1;\n');
+      writeTestFile(directory, '.gitignore', 'node_modules/\n');
+      writeTestFile(
+        directory,
+        'tsconfig.json',
+        '{"compilerOptions":{"strict":true,"skipLibCheck":true}}',
+      );
+      mkdirSync(nodePath.join(directory, 'node_modules/.bin'), { recursive: true });
+      symlinkSync(
+        nodePath.resolve(import.meta.dirname, '../../node_modules/.bin/tsc'),
+        nodePath.join(directory, 'node_modules/.bin/tsc'),
+      );
+      commitAll(directory, 'broken API');
+      writeTestFile(directory, 'api.ts', 'export const value: string = "fixed";\n');
+      const verification = spawnSync(
+        'bun',
+        [nodePath.join(REPO_ROOT, 'packages/cli/dist/cli.js'), 'project', 'verify', '--json'],
+        { cwd: directory, encoding: 'utf8' },
+      );
+      expect(verification.status, verification.stderr || verification.stdout).toBe(0);
+      writeTestFile(
+        directory,
+        VERIFY_PATH,
+        '**PR Scope:** ✅ Diff matches ticket scope\n**Typecheck:** ✅ Clean\n',
+      );
+      runHostPostTool(host, directory, VERIFY_PATH);
+      if (outcome === 'discarded before close')
+        execFileSync('git', ['restore', 'api.ts'], { cwd: directory });
+      writeTicket(directory, 'done', 'done');
+      runHostPostTool(host, directory);
+      if (outcome === 'discarded') execFileSync('git', ['restore', 'api.ts'], { cwd: directory });
+      else if (outcome === 'changed')
+        writeTestFile(directory, 'tsconfig.json', '{"strict":true}\n');
+      commitAll(directory, 'close ticket');
+      runHostPostTool(host, directory);
+      clearSessionBindings(directory);
+      const output = runHostShellHook(host, directory, 'gh pr ready');
+      if (outcome === 'included') expect(output).toEqual({});
+      else expectDenied(host, output);
+    },
+  );
+
   it.each<Host>(['Claude Code', 'OpenAI Codex', 'Cursor'])(
     'allows Ready after verification refreshes the advanced HEAD without another commit on %s',
     host => {

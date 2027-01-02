@@ -3,11 +3,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { getTicketInfo, readTicketInfo } from './active-ticket.js';
-import { checkVerifyArtifact } from './done-gate.js';
+import { checkProjectVerification, checkVerifyArtifact } from './done-gate.js';
 import { atomicWriteFile } from './jsonl-spool.js';
 import { resolveNamespaceRoot } from './namespace-root.js';
+import { checkoutEnvironment } from './project-directory.js';
 import { ensureTransientStateIgnore } from './project-state.js';
+import { matchesVerificationTree, verificationTree } from './test-runner.js';
 import { readSessionState } from './quality-state.js';
+import { typecheckEvidenceError } from './typecheck-evidence.js';
 import type { RunIdentity } from './run-identity.js';
 import {
   commandWords,
@@ -135,7 +138,7 @@ function run(
   try {
     return execFileSync(command, arguments_, {
       cwd: directory,
-      env: environment,
+      env: checkoutEnvironment(environment),
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: 10_000,
@@ -239,7 +242,7 @@ export interface PrReadinessVerdict {
 }
 
 interface ReadinessReceipt {
-  schema_version: 1;
+  schema_version: 1 | 2;
   ticket_id: string;
   head_sha: string;
 }
@@ -252,7 +255,7 @@ function readReceipt(projectDirectory: string): ReadinessReceipt | undefined {
         'utf8',
       ),
     ) as Partial<ReadinessReceipt>;
-    return parsed.schema_version === 1 &&
+    return (parsed.schema_version === 1 || parsed.schema_version === 2) &&
       typeof parsed.ticket_id === 'string' &&
       parsed.ticket_id.length > 0 &&
       typeof parsed.head_sha === 'string' &&
@@ -271,7 +274,7 @@ function currentHead(
   try {
     return execFileSync('git', ['rev-parse', 'HEAD'], {
       cwd: projectDirectory,
-      env: environment,
+      env: checkoutEnvironment(environment),
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
@@ -281,7 +284,11 @@ function currentHead(
 }
 
 /** Publish exact-HEAD readiness evidence after verified ticket completion. */
-export function finalizeReadinessReceipt(projectDirectory: string, ticketId: string): boolean {
+export function finalizeReadinessReceipt(
+  projectDirectory: string,
+  ticketId: string,
+  verifiedTree?: string,
+): boolean {
   const ticket = getTicketInfo(projectDirectory, ticketId);
   if (!ticket.folder || ticket.status !== 'done') return false;
   const verifyPath = nodePath.join(
@@ -296,9 +303,10 @@ export function finalizeReadinessReceipt(projectDirectory: string, ticketId: str
   } catch {
     return false;
   }
-  if (!checkVerifyArtifact(verifyContent).ok) return false;
   const head = currentHead(projectDirectory);
-  if (!head) return false;
+  const tree = verifiedTree ?? verificationTree(projectDirectory);
+  if (!head || !tree || !matchesVerificationTree(projectDirectory, tree, head)) return false;
+  if (!checkProjectVerification(projectDirectory, verifyContent, tree).ok) return false;
 
   const receiptPath = nodePath.join(
     resolveNamespaceRoot(projectDirectory),
@@ -308,7 +316,7 @@ export function finalizeReadinessReceipt(projectDirectory: string, ticketId: str
     ensureTransientStateIgnore(projectDirectory, 'readiness-ticket.json');
     atomicWriteFile(
       receiptPath,
-      `${JSON.stringify({ schema_version: 1, ticket_id: ticketId, head_sha: head })}\n`,
+      `${JSON.stringify({ schema_version: 2, ticket_id: ticketId, head_sha: head })}\n`,
     );
     return true;
   } catch {
@@ -398,11 +406,18 @@ function evaluateTicket(
       `Ticket ${ticketId} has invalid verification evidence; run verification again before making the pull request Ready.`,
     );
   }
-
   const head = currentHead(projectDirectory, environment);
-  if (!receipt || receipt.ticket_id !== ticketId || !head || receipt.head_sha !== head) {
+  const error = typecheckEvidenceError(projectDirectory, head);
+  if (error) return unfinished(error);
+
+  if (
+    receipt?.schema_version !== 2 ||
+    receipt.ticket_id !== ticketId ||
+    !head ||
+    receipt.head_sha !== head
+  ) {
     return unfinished(
-      `Ticket ${ticketId} is verified, but ticket closure is not recorded at the current commit; close the verified ticket or run verification again.`,
+      `Ticket ${ticketId} has no matching verification for the current commit. From a clean checkout of that commit, run verification again.`,
     );
   }
   return { ok: true };

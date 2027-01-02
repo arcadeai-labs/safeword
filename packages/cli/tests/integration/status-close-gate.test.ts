@@ -12,24 +12,14 @@ import nodePath from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import {
-  createTemporaryDirectory,
-  createTypeScriptPackageJson,
-  initGitRepo,
-  INSTALL_DEPENDENCIES_ENV,
-  removeTemporaryDirectory,
-  writeTestFile,
-} from '../helpers.js';
-import { prepareLegacyProject } from '../helpers/legacy-project.js';
-import { runDoneGate } from './done-gate-harness.js';
+import { createTemporaryDirectory, removeTemporaryDirectory, writeTestFile } from '../helpers.js';
+import { prepareDoneGateProject, runDoneGate } from './done-gate-harness.js';
 
 const fixture: { projectDirectory: string } = { projectDirectory: '' };
 
 beforeAll(() => {
   fixture.projectDirectory = createTemporaryDirectory();
-  createTypeScriptPackageJson(fixture.projectDirectory);
-  initGitRepo(fixture.projectDirectory);
-  prepareLegacyProject(fixture.projectDirectory, INSTALL_DEPENDENCIES_ENV);
+  prepareDoneGateProject(fixture.projectDirectory);
 });
 
 afterAll(() => {

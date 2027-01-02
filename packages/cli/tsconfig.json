@@ -19,6 +19,15 @@
     "noUncheckedIndexedAccess": true,
     "types": ["node"]
   },
-  "include": ["src/**/*", "tests/**/*", "features/**/*", "scripts/**/*.ts", "*.config.ts"],
+  "include": [
+    "src/**/*",
+    "tests/**/*",
+    "features/**/*",
+    "scripts/**/*.ts",
+    "*.config.ts",
+    "templates/hooks/codex/stop.ts",
+    "templates/hooks/post-tool-quality.ts",
+    "templates/hooks/stop-quality.ts"
+  ],
   "exclude": ["node_modules", "dist"]
 }

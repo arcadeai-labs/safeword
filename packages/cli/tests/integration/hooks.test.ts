@@ -19,17 +19,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   createTemporaryDirectory,
-  createTypeScriptPackageJson,
   fileExists,
-  initGitRepo,
-  INSTALL_DEPENDENCIES_ENV,
   isRuffInstalled,
   readTestFile,
   realBunExecutable,
   removeTemporaryDirectory,
   writeTestFile,
 } from '../helpers';
-import { prepareLegacyProject } from '../helpers/legacy-project.js';
+import { prepareDoneGateProject } from './done-gate-harness.js';
 
 const IS_RUFF_AVAILABLE = isRuffInstalled();
 /**
@@ -52,9 +49,7 @@ const shared: { projectDirectory: string } = { projectDirectory: '' };
 
 beforeAll(() => {
   shared.projectDirectory = createTemporaryDirectory();
-  createTypeScriptPackageJson(shared.projectDirectory);
-  initGitRepo(shared.projectDirectory);
-  prepareLegacyProject(shared.projectDirectory, INSTALL_DEPENDENCIES_ENV);
+  prepareDoneGateProject(shared.projectDirectory);
 });
 
 afterAll(() => {

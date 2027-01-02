@@ -7,11 +7,28 @@
  * plumbing live in one place.
  */
 
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
-import { writeTestFile } from '../helpers.js';
+import {
+  createTypeScriptPackageJson,
+  initGitRepo,
+  INSTALL_DEPENDENCIES_ENV,
+  startTicketBranch,
+  writeTestFile,
+} from '../helpers.js';
+import { prepareLegacyProject } from '../helpers/legacy-project.js';
+
+// Installed TypeScript scaffolding predates the ticket being closed.
+export function prepareDoneGateProject(cwd: string): void {
+  createTypeScriptPackageJson(cwd);
+  initGitRepo(cwd);
+  prepareLegacyProject(cwd, INSTALL_DEPENDENCIES_ENV);
+  execFileSync('git', ['add', '.'], { cwd });
+  execFileSync('git', ['commit', '-qm', 'Installed project'], { cwd });
+  startTicketBranch(cwd);
+}
 
 /**
  * A feature ticket at done-phase with verify.md + test-definitions.md present,

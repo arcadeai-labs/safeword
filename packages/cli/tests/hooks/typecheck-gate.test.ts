@@ -260,6 +260,28 @@ describe('evaluateImplementStopTypecheck (Rules 2 + 4 — surface as advice)', (
     expect(advice).toContain('src/foo.ts');
   });
 
+  it('checks once per turn and keeps warning when a repeat cannot be confirmed', () => {
+    const input = gatePassingInput();
+    const output = 'src/foo.ts(1,7): error TS2322: Type mismatch.';
+    let checks = 0;
+    const turn = (previousFailures: string[], failureKey?: string) =>
+      evaluateImplementStopTypecheck(
+        { ...input, previousFailures },
+        () => {
+          checks++;
+          return { available: true, ok: false, output, failureKey };
+        },
+        () => true,
+      );
+
+    const repeat = turn(['same'], 'same');
+    expect(repeat.advice).toBeNull();
+    const unknown = turn(repeat.failureKeys);
+    expect(unknown.advice).toContain(output);
+    expect(turn(unknown.failureKeys, 'same').advice).toContain(output);
+    expect(checks).toBe(3);
+  });
+
   it('returns no advice when tsc passes (Rule 2 — clean)', () => {
     const runner = (): TypecheckRunResult => ({ available: true, ok: true, output: '' });
 

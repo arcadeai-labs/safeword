@@ -33,6 +33,7 @@ import { gitIgnoredPaths } from '../utils/git.js';
 import { detectPackageManager } from '../utils/install.js';
 import { matchesWorkspacePattern } from '../utils/workspace-pattern.js';
 import { getWorkspacePatterns, WORKSPACE_ROOTS } from '../utils/workspaces.js';
+import { localTypecheck } from './typescript.js';
 
 export type PlanKind = 'test' | 'build' | 'verify' | 'typecheck' | 'deps' | 'bdd';
 export type Language = 'javascript' | 'python' | 'go' | 'rust' | 'sql';
@@ -253,7 +254,7 @@ function pythonProjectMarkers(kind: PlanKind): readonly string[] {
  * emits an ecosystem-native vulnerability scan where this resolver has a
  * supported scanner; SQL intentionally has no dependency-audit lane.
  * `typecheck` emits for JS/TS (`typecheck`
- * script), Python (mypy/pyright when configured), and Rust (clippy, in
+ * script or local compiler), Python (mypy/pyright when configured), and Rust (clippy, in
  * resolveRust); Go's compiler covers it. `bdd` (Gherkin acceptance) emits for JS
  * (cucumber-js) and Python (behave); Go's godog and Rust's cucumber-rs fold into
  * the native test lane, so those skip it. Frozen sets mirror the manifest-set
@@ -363,6 +364,17 @@ function firstDirectory(root: string, index: ManifestIndex, names: readonly stri
   return root;
 }
 
+// Use only configured JavaScript commands that the plan actually selected.
+export function typecheckScripts(plan: PlanEntry[]): Map<string, string> {
+  const scripts = new Map<string, string>();
+  for (const step of plan) {
+    if (step.language !== 'javascript' || step.runner === 'tsc') continue;
+    const script = readRootScripts(step.cwd)?.typecheck;
+    if (script) scripts.set(step.cwd, script);
+  }
+  return scripts;
+}
+
 /** Root package.json scripts, or undefined when absent/unparseable (so a malformed manifest never aborts the plan). */
 function readRootScripts(root: string): Record<string, string> | undefined {
   try {
@@ -391,19 +403,26 @@ function resolveJs(
   projectDirectory: string,
   kind: PlanKind,
   isAvailable: ToolProbe,
-  packageManagerDirectory: string = projectDirectory,
-): PlanEntry | undefined {
+  packageManagerDirectory: string,
+  delegated: boolean,
+): PlanEntry[] {
   const scripts = readRootScripts(projectDirectory);
-  if (!scripts) return undefined;
+  if (!scripts) return [];
   const pm = detectPackageManager(packageManagerDirectory);
   if (kind === 'deps') {
     const command = pm === 'yarn' ? yarnAuditCommand(packageManagerDirectory) : `${pm} audit`;
-    return entry('javascript', projectDirectory, command, pm, isAvailable(pm));
+    return [entry('javascript', projectDirectory, command, pm, isAvailable(pm))];
   }
   const script = selectedJsScript(scripts, kind);
-  return script
-    ? entry('javascript', projectDirectory, `${pm} run ${script}`, pm, isAvailable(pm))
-    : undefined;
+  const plan =
+    script && !delegated
+      ? [entry('javascript', projectDirectory, `${pm} run ${script}`, pm, isAvailable(pm))]
+      : [];
+  if (kind === 'typecheck') {
+    const fallback = localTypecheck(projectDirectory, packageManagerDirectory, scripts.typecheck);
+    if (fallback) plan.push(fallback);
+  }
+  return plan;
 }
 
 function yarnAuditCommand(packageManagerDirectory: string): string {
@@ -941,22 +960,16 @@ export function resolveTestPlan(root: string, options: ResolveOptions = {}): Pla
         !pattern.startsWith('!') &&
         matchesWorkspacePattern(nodePath.relative(root, directory), pattern),
     );
-  const javascript = javascriptProjectDirectories(root, ignored)
-    .filter(
-      directory =>
-        directory === root ||
-        (kind === 'deps'
-          ? !isDeclaredJavascriptWorkspace(directory)
-          : !rootScriptDelegatesToWorkspace(root, directory, kind)),
-    )
-    .map(directory =>
-      resolveJs(
-        directory,
-        kind,
-        isAvailable,
-        isDeclaredJavascriptWorkspace(directory) ? root : directory,
-      ),
-    );
+  const javascript = javascriptProjectDirectories(root, ignored).flatMap(directory => {
+    const member = isDeclaredJavascriptWorkspace(directory);
+    if (kind === 'deps' && member) return [];
+    // Delegation covers the member's script, not any supplementary compiler checks.
+    const delegated =
+      directory !== root &&
+      kind !== 'deps' &&
+      rootScriptDelegatesToWorkspace(root, directory, kind);
+    return resolveJs(directory, kind, isAvailable, member ? root : directory, delegated);
+  });
   const pythonDirectories = directoriesWithAnyManifest(root, pythonProjectMarkers(kind), ignored);
   const python = pythonDirectories.map(directory =>
     resolvePython(

@@ -168,7 +168,9 @@ export interface QualityState {
   activeTicket: string | null;
   /** Most recently completed ticket, retained after activeTicket auto-clears. */
   recentCompletedTicket?: string;
-  /** True until the verified close commit receives an exact-HEAD receipt. */
+  /** Source observed at verification, or at closure if this session first sees the close. */
+  readinessSource?: { ticketId: string; tree?: string };
+  /** Only the next observed commit can complete a pending close. */
   readinessReceiptPending?: boolean;
   /**
    * Tickets this session closed (status edited from not-done to done) whose
@@ -197,6 +199,8 @@ export interface QualityState {
    * without scanning large JSONL transcripts.
    */
   editedSinceLastStop?: boolean;
+  /** Last Stop's failing projects, for advice only. Never evidence of a passing check. */
+  lastTypecheckFailures?: string[];
   /**
    * Fingerprint of the steady-state prompt reminder last emitted for this session.
    * Suppresses repeating unchanged prompt guidance every turn while phase, TDD
@@ -657,6 +661,19 @@ export function nextOwedDoneGate(
     settleOwedDoneGate(projectDirectory, sessionId, ticketId);
   }
   return undefined;
+}
+
+export function rememberTypecheckFailures(
+  projectDirectory: string,
+  identity: RunIdentity,
+  previous: string[] | undefined,
+  failures: string[],
+): void {
+  if (identity.sessionKey === null || (!failures.length && !previous)) return;
+  updateSessionState(projectDirectory, identity, state => {
+    if (failures.length) state.lastTypecheckFailures = failures;
+    else delete state.lastTypecheckFailures;
+  });
 }
 
 /** Settle an owed done gate: it passed every check, or no longer applies. */

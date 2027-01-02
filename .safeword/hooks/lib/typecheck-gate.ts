@@ -14,7 +14,7 @@
 
 import { execSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
@@ -60,6 +60,8 @@ export interface TypecheckGateInput {
    *  The gate is suppressed at `done` — the done-phase evidence gate
    *  handles that path. */
   phase: string | undefined;
+  /** Failures already reported by this session's previous checked Stop. */
+  previousFailures?: readonly string[];
 }
 
 /**
@@ -69,7 +71,7 @@ export interface TypecheckGateInput {
  * typechecking that reports errors the developer does not own and cannot fix
  * (missing peer `@types`, unresolved `extends`).
  */
-function isVendored(file: string): boolean {
+export function isVendored(file: string): boolean {
   return file.split(/[/\\]/u).includes('node_modules');
 }
 
@@ -112,7 +114,7 @@ export function shouldRunTypecheck(input: TypecheckGateInput): TypecheckTarget {
   };
 }
 
-function isTypeScriptFile(file: string): boolean {
+export function isTypeScriptFile(file: string): boolean {
   return TS_EXTENSIONS.has(nodePath.extname(file));
 }
 
@@ -152,7 +154,7 @@ function findUpWithin(
  * first `tsconfig.json` found at or above. Bounded by `projectDirectory` (won't
  * escape). Null if no tsconfig exists within the project bounds.
  */
-function findTsconfigUp(projectDirectory: string, relativeFile: string): string | null {
+export function findTsconfigUp(projectDirectory: string, relativeFile: string): string | null {
   const absoluteFile = nodePath.resolve(projectDirectory, relativeFile);
   return findUpWithin(projectDirectory, nodePath.dirname(absoluteFile), directory =>
     nodePath.join(directory, 'tsconfig.json'),
@@ -165,6 +167,7 @@ function findTsconfigUp(projectDirectory: string, relativeFile: string): string 
 // ---------------------------------------------------------------------------
 
 export interface TypecheckRunResult {
+  failureKey?: string;
   /** Was a `tsc` binary found? If not, the gate stays silent (can't check). */
   available: boolean;
   /** Did `tsc --noEmit` exit 0? */
@@ -180,7 +183,7 @@ export type TypecheckRunner = (
 ) => TypecheckRunResult;
 
 /** Locate a `tsc` binary by walking up from the tsconfig's dir to projectDirectory. */
-function findTscBin(projectDirectory: string, tsconfigPath: string): string | null {
+export function findTscBin(projectDirectory: string, tsconfigPath: string): string | null {
   return findUpWithin(
     projectDirectory,
     nodePath.dirname(nodePath.resolve(tsconfigPath)),
@@ -273,6 +276,23 @@ function tsBuildInfoPath(tsconfigPath: string): string {
   return nodePath.join(cacheDirectory, `${key}.tsbuildinfo`);
 }
 
+// The incremental compiler already records versions of its inputs, including
+// transitive imports and ignored declarations. Treat that file as opaque. A
+// changed implementation can leave the same diagnostic in an untouched caller.
+function failureKey(config: string, buildInfo: string, output: string): string | undefined {
+  try {
+    const program = readFileSync(buildInfo);
+    if (!program.length) return undefined;
+    return createHash('sha256')
+      .update(JSON.stringify([config, readFileSync(config, 'utf8'), output]))
+      .update(program)
+      .digest('hex');
+  } catch {
+    // Without compiler state we cannot establish a repeat. Keep the warning.
+    return undefined;
+  }
+}
+
 /** Real runner: incremental `tsc --noEmit` against the given tsconfig. */
 export function runIncrementalTypecheck(
   projectDirectory: string,
@@ -282,13 +302,14 @@ export function runIncrementalTypecheck(
   const tscBin = findTscBin(projectDirectory, tsconfigPath);
   if (tscBin === null) return { available: false, ok: false, output: '' };
 
+  const buildInfo = tsBuildInfoPath(tsconfigPath);
   const result = spawnSync(
     tscBin,
     [
       '--noEmit',
       '--incremental',
       '--tsBuildInfoFile',
-      tsBuildInfoPath(tsconfigPath),
+      buildInfo,
       '--pretty',
       'false',
       '--project',
@@ -301,7 +322,13 @@ export function runIncrementalTypecheck(
   if (result.error || result.status === null) return { available: false, ok: false, output: '' };
 
   const output = `${result.stdout ?? ''}${result.stderr ?? ''}`.trim();
-  return { available: true, ok: result.status === 0, output };
+  if (result.status === 0) return { available: true, ok: true, output };
+  return {
+    available: true,
+    ok: false,
+    output,
+    failureKey: failureKey(tsconfigPath, buildInfo, output),
+  };
 }
 
 /**
@@ -314,9 +341,9 @@ export function evaluateImplementStopTypecheck(
   input: TypecheckGateInput,
   runner: TypecheckRunner = runIncrementalTypecheck,
   coversChangedFiles: ConfigCoverageResolver = resolveConfigCoverage,
-): { advice: string | null } {
+): { advice: string | null; failureKeys: string[] } {
   const gate = shouldRunTypecheck(input);
-  if (!gate.run) return { advice: null };
+  if (!gate.run) return { advice: null, failureKeys: [] };
 
   const timeoutMs = Math.max(
     MIN_CONFIG_TIMEOUT_MS,
@@ -324,6 +351,8 @@ export function evaluateImplementStopTypecheck(
   );
 
   const advice: string[] = [];
+  const previous = new Set(Array.isArray(input.previousFailures) ? input.previousFailures : []);
+  const failureKeys: string[] = [];
   for (const { tsconfigPath, selectingFiles } of gate.targets) {
     // Coverage is judged against this config's own selecting files, never the
     // whole changed set — otherwise a config runs on the strength of a file
@@ -342,10 +371,14 @@ export function evaluateImplementStopTypecheck(
     // also fail for config reasons (e.g. TS18003 "no inputs found") with no file
     // diagnostic — that's not a type error in the change, so stay silent.
     if (!hasFileLevelTypeError(result.output)) continue;
+    if (result.failureKey) {
+      failureKeys.push(result.failureKey);
+      if (previous.has(result.failureKey)) continue;
+    }
     advice.push(`${describeConfig(input.projectDirectory, tsconfigPath)}\n${result.output}`);
   }
 
-  return { advice: advice.length > 0 ? advice.join('\n\n') : null };
+  return { advice: advice.length > 0 ? advice.join('\n\n') : null, failureKeys };
 }
 
 /**

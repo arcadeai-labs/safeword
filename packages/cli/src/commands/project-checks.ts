@@ -3,9 +3,17 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 
+import { verificationTree } from '../../templates/hooks/lib/test-runner.js';
+import {
+  ignoredTypeScriptNames,
+  invalidateTypecheck,
+  recordTypecheckPass,
+  typecheckScope,
+} from '../../templates/hooks/lib/typecheck-evidence.js';
 import { type CliResult, createResult, type Finding } from '../cli-protocol/result.js';
 import { renderShellPlan } from '../test-plan/render.js';
-import { resolveTestPlan } from '../test-plan/resolve.js';
+import { type PlanKind, resolveTestPlan, typecheckScripts } from '../test-plan/resolve.js';
+import { affectedTypechecks, checkAffectedProjects } from '../test-plan/typescript.js';
 import { packagedCliPath, packageRoot } from '../utils/package-paths.js';
 import { validatePersonaReference } from '../utils/personas.js';
 
@@ -46,6 +54,50 @@ function canInitializeGit(): boolean {
   }
 }
 
+function runPlan(
+  cwd: string,
+  name: PlanKind,
+  entries = resolveTestPlan(cwd, { kind: name }),
+): Check {
+  const plan = renderShellPlan(entries, name);
+  if (!plan) return { name, status: 'skipped', exitCode: 0, stdout: '', stderr: '' };
+  return run(cwd, name, ['-c', plan]);
+}
+
+function runTypecheck(cwd: string): Check {
+  const scope = typecheckScope(cwd);
+  if (!scope) return runPlan(cwd, 'typecheck');
+  invalidateTypecheck(scope);
+  const tree = verificationTree(cwd);
+  if (!tree)
+    throw new Error('Could not snapshot the TypeScript changes. Check Git status and retry.');
+  const plan = resolveTestPlan(cwd, { kind: 'typecheck' });
+  const affected = affectedTypechecks(cwd, scope.files, typecheckScripts(plan));
+  // Replace only Safeword's own fallback for the same config. Keep every
+  // configured command, including checks for other languages.
+  const entries = plan.filter(
+    entry =>
+      entry.runner !== 'tsc' || !affected.projects.has(nodePath.join(entry.cwd, 'tsconfig.json')),
+  );
+  const result = runPlan(cwd, 'typecheck', entries);
+  // Configured commands can create declarations on a clean checkout.
+  const ignoredNames = ignoredTypeScriptNames(cwd);
+  const { checked, failures, sources } = checkAffectedProjects(cwd, affected);
+  const exitCode = result.exitCode || (failures.length > 0 ? 1 : 0);
+  if (exitCode === 0) {
+    if (verificationTree(cwd) !== tree)
+      throw new Error('Files changed during typechecking. Run verification again.');
+    recordTypecheckPass({ ...scope, ignoredNames }, { cwd, tree, sources });
+  }
+  return {
+    name: 'typecheck',
+    exitCode,
+    status: exitCode === 0 ? 'completed' : 'failed',
+    stdout: [result.stdout, ...checked].filter(Boolean).join('\n'),
+    stderr: [result.stderr, ...failures].filter(Boolean).join('\n'),
+  };
+}
+
 function verify(cwd: string, findings: Finding[]): Check[] {
   if (!canInitializeGit())
     findings.push({
@@ -56,9 +108,8 @@ function verify(cwd: string, findings: Finding[]): Check[] {
     });
   return (['verify', 'bdd', 'build', 'typecheck', 'deps'] as const).map((name): Check => {
     try {
-      const plan = renderShellPlan(resolveTestPlan(cwd, { kind: name }), name);
-      if (!plan) return { name, status: 'skipped', exitCode: 0, stdout: '', stderr: '' };
-      return run(cwd, name, ['-c', plan]);
+      if (name === 'typecheck') return runTypecheck(cwd);
+      return runPlan(cwd, name);
     } catch (error) {
       return {
         name,

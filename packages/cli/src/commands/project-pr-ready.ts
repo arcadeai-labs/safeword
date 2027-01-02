@@ -3,6 +3,7 @@ import { realpathSync } from 'node:fs';
 
 import { hasSafewordProjectMarker } from '../../templates/hooks/lib/namespace-root.js';
 import { evaluatePrReadiness } from '../../templates/hooks/lib/pr-readiness-guard.js';
+import { checkoutEnvironment } from '../../templates/hooks/lib/project-directory.js';
 import {
   type CliResult,
   createResult,
@@ -126,11 +127,7 @@ export function runProjectPrReady(cwd: string, pull?: string): CliResult {
 
   // Git config injection and launch-root hints must not redirect the root lookup,
   // the shared receipt's HEAD check, or gh's repository discovery.
-  const environment = Object.fromEntries(
-    Object.entries(process.env).filter(
-      ([name]) => !name.startsWith('GIT_') && name !== 'CLAUDE_PROJECT_DIR',
-    ),
-  );
+  const environment = checkoutEnvironment();
   const run = (command: string, args: string[], directory: string) =>
     spawnSync(command, args, {
       cwd: directory,

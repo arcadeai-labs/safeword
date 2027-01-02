@@ -24,6 +24,7 @@ import {
   INSTALL_DEPENDENCIES_ENV,
   removeTemporaryDirectory,
   setupOrThrow,
+  startTicketBranch,
   testCliPath,
   writeTestFile,
 } from '../helpers.js';
@@ -58,6 +59,7 @@ beforeAll(async () => {
   writeFileSync(config, JSON.stringify({ ...settings, installAgents: 'codex' }));
   git(fixture.projectDirectory, 'add -A');
   git(fixture.projectDirectory, 'commit -q --no-verify -m setup');
+  startTicketBranch(fixture.projectDirectory);
   fixture.setupCommit = execSync('git rev-parse HEAD', {
     cwd: fixture.projectDirectory,
     encoding: 'utf8',

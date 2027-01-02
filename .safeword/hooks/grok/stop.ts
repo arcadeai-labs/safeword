@@ -10,7 +10,12 @@ import { architectureDocumentNudgeForProject } from '../lib/architecture-documen
 import { architectureReviewReason } from '../lib/architecture-review-gate.ts';
 import { cursorEditedMarkerReadPath } from '../lib/cursor-state.ts';
 import { evaluateSessionDoneEvidence } from '../lib/done-gate.ts';
-import { readSessionActiveTicket, recordFailure } from '../lib/quality-state.ts';
+import {
+  readSessionActiveTicket,
+  readSessionState,
+  recordFailure,
+  rememberTypecheckFailures,
+} from '../lib/quality-state.ts';
 import { cursorPluginRuntime, resolveRunIdentity } from '../lib/run-identity.ts';
 import { installCrashCapture } from '../lib/self-report.ts';
 import { changedFilesSinceHead, evaluateImplementStopTypecheck } from '../lib/typecheck-gate.ts';
@@ -110,11 +115,22 @@ if (hasSessionEdit) {
     runIdentity.sessionKey === null
       ? undefined
       : readSessionActiveTicket(process.cwd(), runIdentity)?.phase;
+  const previousFailures =
+    runIdentity.sessionKey === null
+      ? undefined
+      : readSessionState(process.cwd(), runIdentity)?.lastTypecheckFailures;
   const typecheckAdvice = evaluateImplementStopTypecheck({
     projectDirectory: process.cwd(),
     changedFiles: changedFilesSinceHead(process.cwd()),
     phase,
+    previousFailures,
   });
+  rememberTypecheckFailures(
+    process.cwd(),
+    runIdentity,
+    previousFailures,
+    typecheckAdvice.failureKeys,
+  );
   if (typecheckAdvice.advice !== null) {
     console.log(
       JSON.stringify({

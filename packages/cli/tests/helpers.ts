@@ -663,6 +663,12 @@ export function initGitRepo(dir: string): void {
   execSync('git config user.name "Test User"', { cwd: dir, stdio: 'pipe' });
 }
 
+/** The committed install is the project's baseline, not part of the ticket. */
+export function startTicketBranch(cwd: string): void {
+  execFileSync('git', ['branch', '-M', 'main'], { cwd });
+  execFileSync('git', ['checkout', '-qb', 'ticket'], { cwd });
+}
+
 /**
  * Build the error `setupOrThrow` throws once its attempts are exhausted. A
  * timeout gets an environmental, retry-aware message distinct from the exit-code

@@ -74,13 +74,13 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.claude/skills/testing/SKILL.md':
         '08452a7e52b7782831eea84c8af86be44fd0658b09f1e1dbd6f925f58047b205',
       '.claude/skills/verify/SKILL.md':
-        '6cc5cc8363ddd190576aa42f2974d4451e0df1ed9103ca664b13ce3f6052d98f',
+        '368bcb50fe27e32607e6f1612f7fa3fc2575f81fe15d57f842d3293e99d35981',
     },
     hook_files: {
       '.safeword/hooks/post-tool-lint.ts':
         'a1779513108c3f0dc6296bb765752507c65f3ff9c29af35e1e28878ace079f06',
       '.safeword/hooks/post-tool-quality.ts':
-        'ef6a79d4a4a6aac8f234f3a80385cde0c14a34aa20b54ee8ef1b223c8921fe5d',
+        '1f4f88316a7489e66f9df8b6dbb1446cc7bc3c3da0beabc9dd32ad76d3bac0ac',
       '.safeword/hooks/post-tool-skill-nudge.ts':
         'f4d019b562b3de9256ff1a7e206e38650a6d13297d1908e61a8868792756c872',
       '.safeword/hooks/pre-tool-git-bare-fix.sh':
@@ -104,7 +104,7 @@ export const CLAUDE_HISTORICAL_CATALOGUE = {
       '.safeword/hooks/session-safeword-context.ts':
         '0c54231000694c482d4b2c92fa1bf55f4c6211910c310f2d29836cdb61719937',
       '.safeword/hooks/stop-quality.ts':
-        '4fc6cf51cd922957afe28dfa5cb7dcd314e66bd7eb8b0a49fc88afd46f084681',
+        '07d862f4c0a4cb3f2698ad37da90077aa1efb43e7dd2182c21e1ba0657a380e6',
     },
     hooks: {
       SessionStart: [

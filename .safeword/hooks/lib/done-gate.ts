@@ -23,6 +23,7 @@ import { resolveNamespaceRoot } from './namespace-root.js';
 import { readSessionActiveTicket } from './quality-state.js';
 import type { RunIdentity } from './run-identity.js';
 import { analyzeScenarioFormat } from './scenario-format.js';
+import { typecheckEvidenceError } from './typecheck-evidence.js';
 import { runTests } from './test-runner.js';
 
 /** A single line of verify.md that records whether the closing diff stayed in scope. */
@@ -94,6 +95,17 @@ export function checkVerifyArtifact(content: string): VerifyArtifactStatus {
   }
 
   return { ok: true };
+}
+
+export function checkProjectVerification(
+  projectDir: string,
+  content: string,
+  tree?: string,
+): VerifyArtifactStatus {
+  const status = checkVerifyArtifact(content);
+  if (!status.ok) return status;
+  const reason = typecheckEvidenceError(projectDir, tree);
+  return reason ? { ok: false, reason } : status;
 }
 
 export interface DoneEvidenceParams {
@@ -177,7 +189,7 @@ export function evaluateDoneEvidence(params: DoneEvidenceParams): DoneEvidenceVe
         'No valid verify.md found in the ticket folder. Run /verify to generate evidence before marking done.',
     };
   }
-  const verifyStatus = checkVerifyArtifact(verifyContent);
+  const verifyStatus = checkProjectVerification(projectDir, verifyContent);
   if (!verifyStatus.ok) {
     return { ok: false, reason: verifyStatus.reason };
   }

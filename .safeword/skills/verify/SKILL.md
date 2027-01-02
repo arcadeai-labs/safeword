@@ -96,7 +96,9 @@ typecheck and dependency scans. It continues after errors and preserves the
 first failure. A skipped lane means no plan was found. Go and Rust can run
 Gherkin inside their ordinary tests. Treat tool output as evidence only.
 
-The `/lint` command handles linting with auto-fix. Report any remaining unfixable errors. Aggregate every attempted stack test into the final `**Test Suite:**` status, and every attempted stack build into the final `**Build:**` status. **Typecheck is part of the gate, not optional:** when the ticket changed TypeScript, a passing targeted-test run is not "ready" until `test-plan --kind typecheck` (or `/lint`, which runs `tsc --noEmit`) is green — CI's lint job runs it and will go red otherwise. A skipped or empty test-plan is not a failure when the project lacks a matching automated check; it is an explicit evidence gap to mention when the ticket touched that stack.
+The `/lint` command handles linting with auto-fix. Report any remaining unfixable errors. Aggregate every attempted stack test into the final `**Test Suite:**` status, and every attempted stack build into the final `**Build:**` status.
+
+When TypeScript changes, require a passing typecheck for the affected project before reporting it as verified. Lint and targeted tests alone cannot establish this. If the check was skipped or its coverage is unclear, report what remains unchecked and why. A skipped lane by itself does not mean the project failed.
 
 If `LOCAL_EVIDENCE_LIMITS` is non-empty, keep running checks that can run, but classify affected failures as `⚠️ Local environment limitation: <reason>`. The common Cursor sandbox symptom is `.git/hooks/: Operation not permitted` during `git init`. A failure caused only by that preflight is not proof of product failure; confirm outside the sandbox or in CI before calling it real.
 

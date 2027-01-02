@@ -6,7 +6,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 
 import { getActiveTicket, getTicketInfo, resolveStopPhase } from './lib/active-ticket.ts';
-import { checkFeatureScenarios, checkVerifyArtifact } from './lib/done-gate.ts';
+import { checkFeatureScenarios, checkProjectVerification } from './lib/done-gate.ts';
 import { findNextWork, updateTicketStatus } from './lib/hierarchy.ts';
 import {
   architectureReviewReason,
@@ -38,6 +38,11 @@ import { claudeScenarioEvent } from './lib/scenario-handoff.ts';
 import { installCrashCapture } from './lib/self-report.ts';
 
 const crashCapture = installCrashCapture('stop-quality');
+
+declare const Bun: {
+  stdin: { json(): Promise<HookInput> };
+  file(path: string): Blob & { exists(): Promise<boolean> };
+};
 
 interface HookInput {
   session_id?: string;
@@ -220,9 +225,11 @@ const ticketInfo = getCurrentTicketInfo(stateIdentity);
 const currentPhase = ticketInfo.phase;
 const sessionState = readSessionState(projectDir, stateIdentity);
 const hadTurnEdit = sessionState?.editedSinceLastStop === true;
-function consumeEdit(): void {
+function consumeEdit(failures: string[] = []): void {
   updateSessionState(projectDir, stateIdentity, state => {
     delete state.editedSinceLastStop;
+    if (failures.length) state.lastTypecheckFailures = failures;
+    else delete state.lastTypecheckFailures;
   });
 }
 
@@ -375,7 +382,7 @@ if (currentPhase === 'done') {
       );
     }
 
-    const verifyArtifactStatus = checkVerifyArtifact(verifyContent);
+    const verifyArtifactStatus = checkProjectVerification(projectDir, verifyContent);
     if (!verifyArtifactStatus.ok) {
       recordFailure(projectDir, stateIdentity, 'done-gate-tests-failed');
       hardBlockDone(verifyArtifactStatus.reason ?? 'verify.md PR scope evidence is invalid.');
@@ -457,8 +464,9 @@ const typecheckAdvice = evaluateImplementStopTypecheck({
   projectDirectory: projectDir,
   changedFiles: changedFilesSinceHead(projectDir),
   phase: currentPhase,
+  previousFailures: sessionState.lastTypecheckFailures,
 });
-consumeEdit();
+consumeEdit(typecheckAdvice.failureKeys);
 if (typecheckAdvice.advice !== null) {
   softBlock(
     `TypeScript errors reported by the configs covering your changes — advisory, not a block (fix now, or stop and address later). Some may sit in files you did not touch. The done gate still requires a clean typecheck.\n\n${typecheckAdvice.advice}`,

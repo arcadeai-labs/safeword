@@ -191,24 +191,6 @@ export async function preparePropagationReadiness(
     );
   else {
     await execute('git', ['init', '--quiet'], { cwd: project });
-    await execute(
-      'git',
-      [
-        '-c',
-        'commit.gpgsign=false',
-        '-c',
-        'core.hooksPath=/dev/null',
-        '-c',
-        'user.name=Propagation fixture',
-        '-c',
-        'user.email=fixture@example.invalid',
-        'commit',
-        '--allow-empty',
-        '-qm',
-        'Owned propagation Given',
-      ],
-      { cwd: project },
-    );
   }
   const { ticket, content } = preparePropagationCompletion(
     project,
@@ -216,10 +198,33 @@ export async function preparePropagationReadiness(
     cursor ? 'cursor' : 'opencode',
     validSetupEvidence,
   );
+  const runGit = (...gitArguments: string[]) =>
+    execute('git', ['-c', 'core.hooksPath=/dev/null', ...gitArguments], { cwd: project });
+  const commit = async (message: string) => {
+    await runGit('add', '--all');
+    await runGit(
+      '-c',
+      'commit.gpgsign=false',
+      '-c',
+      'user.name=Propagation fixture',
+      '-c',
+      'user.email=fixture@example.invalid',
+      'commit',
+      '--allow-empty',
+      '-qm',
+      message,
+    );
+  };
+  // Each retained installation includes the project test, manifest and TypeScript
+  // scaffolding. Only the ticket closure belongs to this action.
+  await commit('Installed propagation project');
+  await runGit('branch', '-M', 'main');
+  await runGit('checkout', '-qb', 'ticket');
   writeFileSync(
     nodePath.join(ticket, 'ticket.md'),
     content.replace('status: in_progress', 'status: done'),
   );
+  await commit('Owned propagation Given');
   // A retained installation must prove this Given's producer ran, not reuse
   // the prior turn's same-ticket/same-HEAD readiness record.
   const readiness = nodePath.join(project, '.project/readiness-ticket.json');

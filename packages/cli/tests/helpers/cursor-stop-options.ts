@@ -85,6 +85,24 @@ export function characterizeCursorStopOptions(
       scripts: { test: 'node --test synthetic.test.mjs' },
     }),
   );
+  // The install, lint sample and package script predate the JavaScript change under test.
+  writeFileSync(nodePath.join(project, 'ARCHITECTURE.md'), '# Owned synthetic architecture\n');
+  for (const args of [
+    ['add', '.'],
+    [
+      '-c',
+      'user.name=Synthetic',
+      '-c',
+      'user.email=synthetic@localhost',
+      'commit',
+      '-m',
+      'installed fixture baseline',
+    ],
+    ['checkout', '--track', '-b', 'fixture-current', 'main'],
+  ]) {
+    const result = spawnSync('git', args, { cwd: project, env, encoding: 'utf8' });
+    expect(result.status, result.stderr).toBe(0);
+  }
   writeFileSync(
     nodePath.join(project, 'synthetic.test.mjs'),
     "import {test} from 'node:test';import assert from 'node:assert/strict';import {readFileSync,appendFileSync} from 'node:fs';test('owned completion',()=>{assert.equal(readFileSync('value.txt','utf8'),'green');appendFileSync('completion-observed.txt','passed\\n');});\n",
@@ -105,25 +123,6 @@ export function characterizeCursorStopOptions(
   expect(invoke()).toEqual({});
   expect(readFileSync(ticket, 'utf8')).toContain('status: in_progress');
   const addedModule = nodePath.join(project, 'src/added-module');
-  writeFileSync(nodePath.join(project, 'ARCHITECTURE.md'), '# Owned synthetic architecture\n');
-  for (const args of [
-    ['add', 'ARCHITECTURE.md'],
-    [
-      '-c',
-      'user.name=Synthetic',
-      '-c',
-      'user.email=synthetic@localhost',
-      'commit',
-      '-m',
-      'owned architecture baseline',
-    ],
-    ['branch', 'fixture-baseline'],
-    ['checkout', '-b', 'fixture-current'],
-    ['branch', '--set-upstream-to=fixture-baseline', 'fixture-current'],
-  ]) {
-    const result = spawnSync('git', args, { cwd: project, env, encoding: 'utf8' });
-    expect(result.status, result.stderr).toBe(0);
-  }
   const ownMarker = cursorEditedMarkerPath({ conversation_id: CURSOR_FEEDBACK_ID });
   try {
     mkdirSync(addedModule, { recursive: true });
