@@ -118,6 +118,33 @@ describe('readSessionState', () => {
     expect(state?.activeTicket).toBe('HISTORICAL-GROK');
   });
 
+  it('keeps a paused historical Cursor session paused after Grok state is written', () => {
+    const grokIdentity = resolveRunIdentity(
+      { conversation_id: 'same-session' },
+      { runtime: 'grok', env: {} },
+    );
+    writeFileSync(
+      stateFile('cursor-same-session'),
+      JSON.stringify({ activeTicket: 'PAUSED-GROK' }),
+    );
+    writeFileSync(
+      nodePath.join(
+        context.projectDirectory,
+        '.project',
+        'quality-state.pause-cursor-same-session.json',
+      ),
+      JSON.stringify('PAUSED-GROK'),
+    );
+    writeFileSync(
+      getStateFilePath(context.projectDirectory, grokIdentity),
+      JSON.stringify({ activeTicket: 'PAUSED-GROK' }),
+    );
+
+    const state = readSessionState(context.projectDirectory, grokIdentity);
+
+    expect(state?.activeTicket).toBeNull();
+  });
+
   it('reads a historical Cursor-scoped state file for a raw Grok conversation id', () => {
     process.env.SAFEWORD_AGENT_RUNTIME = 'grok';
     writeFileSync(

@@ -5,7 +5,14 @@ import hashlib
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 
-from intake.run import launch, prepare, resolve_revision, write_json
+from intake.run import (
+    document,
+    hosts_for,
+    launch,
+    prepare,
+    resolve_revision,
+    write_json,
+)
 from intake.score import score
 
 STARTER = """#!/usr/bin/env node
@@ -27,6 +34,7 @@ def main() -> None:
     args = parser.parse_args()
     args.out = args.out.resolve()
     args.out.mkdir(mode=0o700, parents=True, exist_ok=False)
+    hosts = hosts_for(document(args.comparison))
     revisions = {
         arm: resolve_revision(getattr(args, arm)) for arm in ("base", "candidate")
     }
@@ -71,7 +79,7 @@ def main() -> None:
                 )
                 futures.extend(
                     (pool.submit(launch, lane, host, policy, 3), lane, policy)
-                    for host in ("claude", "codex")
+                    for host in hosts
                 )
         for future, lane, policy in futures:
             future.result()

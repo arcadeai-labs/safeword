@@ -20,6 +20,8 @@ uv run --locked python -m intake.handoff prepare "$JOB" \
   --comparison "${JOB}-models.json" --holdout "$HOLDOUT"
 ```
 
+Pass `--antigravity` and `--grok` when resolving if those hosts should join the frozen matrix. A Claude/Codex snapshot still prepares 16 workspaces. A four-host snapshot prepares 32.
+
 Preparation creates `protocol.json` and the fixtures without starting either author. Inspect the model IDs, CLI versions, prices, product revisions and prompt in the prepared job. Both arms use the same host-side grader model, policy and answer key. The run verifies input fingerprints before starting a trial. If the harness checkout was dirty when prepared, reproducing it also requires the recorded file contents.
 
 ## Run and resume
@@ -30,7 +32,7 @@ uv run --locked python -m intake.handoff grade "$JOB"
 uv run --locked python -m intake.handoff_report "$JOB" > "$JOB/scorecard.md"
 ```
 
-The shift scheduling comparison runs the supplied overlap rule three times and the hidden rule once per author and template. That makes 16 fresh workspaces. Each has a $3 shared author and reviewer budget. Grading and routing have separate receipts. Live author runs and uncached product grading are on demand. The last command reads saved evidence offline.
+The shift scheduling comparison runs the supplied overlap rule three times and the hidden rule once per author and template. That makes 16 fresh workspaces on Claude and Codex, or 32 when Antigravity and Grok Build are in the snapshot. Each has a $3 shared author and reviewer budget. Grading and routing have separate receipts. Live author runs and uncached product grading are on demand. The last command reads saved evidence offline.
 
 The runner prints each trial’s relay directory. Monitor it during execution. Routine approvals and known answers are handled automatically. Forward any outstanding `*-operator.md` decision to the user, save their reply, and resume the same trial. For mixed requests, answer only the outstanding clauses. Record who chose a newly clarified policy and when. Add reusable decisions to the host-side catalog for future runs. Grade older trials against what was known at the time. See [relay details](README.md#pilot-automatic-product-decisions).
 

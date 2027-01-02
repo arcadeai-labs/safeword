@@ -1,4 +1,4 @@
-"""Freeze and run the two-host intake handoff comparison."""
+"""Freeze and run the intake handoff comparison."""
 
 import argparse
 import hashlib
@@ -12,20 +12,31 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 from . import decisions
-from .run import HARBOR, PAIRED_TASKS, document, prepare, write_json
+from .run import (
+    DEFAULT_HOSTS,
+    HARBOR,
+    PAIRED_TASKS,
+    document,
+    hosts_for,
+    prepare,
+    write_json,
+)
+from .run import HOSTS as ALL_HOSTS
 
 CASES = {"supplied": "intake-shift-specified", "hidden": "intake-shift-overlap"}
 REPETITIONS = {"supplied": 3, "hidden": 1}
-HOSTS = ("claude", "codex")
+HOSTS = DEFAULT_HOSTS
 ARMS = ("baseline", "candidate")
 BUDGET = 3
 
 
-def cells() -> Iterator[tuple[str, str, int, str]]:
+def cells(
+    hosts: tuple[str, ...] = HOSTS,
+) -> Iterator[tuple[str, str, int, str]]:
     for kind, count in REPETITIONS.items():
         for repetition in range(1, count + 1):
             for arm in ARMS:
-                for host in HOSTS:
+                for host in hosts:
                     yield arm, kind, repetition, host
 
 
@@ -88,6 +99,7 @@ def freeze(
         stage = Path(temp) / "comparison"
         stage.mkdir(mode=0o700)
         shutil.copyfile(comparison, stage / "comparison.json")
+        hosts = hosts_for(document(stage / "comparison.json"))
         shutil.copyfile(
             os.environ.get("SAFEWORD_EVAL_ANSWER_KEY", HARBOR / "answer-key.json"),
             stage / "answer-key.json",
@@ -111,7 +123,7 @@ def freeze(
             ).strip(),
             "groups": {},
         }
-        for arm, kind, repetition, _host in cells():
+        for arm, kind, repetition, _host in cells(hosts):
             name = f"{arm}-{kind}-{repetition}"
             if name in manifest["groups"]:
                 continue
@@ -122,7 +134,7 @@ def freeze(
             )
             manifest["groups"][name] = {
                 "case": case,
-                "hosts": list(HOSTS),
+                "hosts": list(hosts),
                 "build": document(folder / "build.json"),
                 "fixture": fixture_hashes(folder / "fixture"),
             }
@@ -159,7 +171,8 @@ def verify_protocol_inputs(directory: Path, manifest: dict[str, Any]) -> None:
 def frozen_environment(directory: Path, manifest: dict[str, Any]) -> dict[str, str]:
     verify_protocol_inputs(directory, manifest)
     groups = manifest["groups"]
-    expected = {f"{a}-{k}-{n}": (a, CASES[k]) for a, k, n, _ in cells()}
+    hosts = hosts_for(document(directory / "comparison.json"))
+    expected = {f"{a}-{k}-{n}": (a, CASES[k]) for a, k, n, _ in cells(hosts)}
     if set(groups) != set(expected) or manifest["budget_usd"] != BUDGET:
         raise ValueError(
             "Frozen budget or comparison groups differ from this protocol."
@@ -168,7 +181,7 @@ def frozen_environment(directory: Path, manifest: dict[str, Any]) -> dict[str, s
         group = groups[name]
         if (
             group["case"] != case
-            or group["hosts"] != list(HOSTS)
+            or group["hosts"] != list(hosts)
             or group["build"]["verified_commit"] != manifest["revisions"][arm]
             or group["build"]["fixture"] != PAIRED_TASKS[case]
         ):
@@ -309,7 +322,7 @@ def main() -> None:
     repeat.add_argument(
         "group", choices=list(dict.fromkeys(f"{a}-{k}-{n}" for a, k, n, _ in cells()))
     )
-    repeat.add_argument("host", choices=HOSTS)
+    repeat.add_argument("host", choices=ALL_HOSTS)
     args = parser.parse_args()
     try:
         directory = args.directory.resolve()

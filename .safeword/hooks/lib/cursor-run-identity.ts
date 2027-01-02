@@ -87,7 +87,7 @@ function isInvocationHelperPath(token: string | undefined): boolean {
   );
 }
 
-// Unlike the invocation-helper matcher (slash-anchored suffix only), the stamp
+// Like the invocation-helper matcher, the stamp
 // helper is documented in BOTH forms: `$PROJECT_DIR`-absolute (the self-review
 // fallback) and bare-relative (`bun .safeword/hooks/write-review-stamp.ts …`,
 // the skip valve and the Tier-2 phase stamp). Accept the exact relative form or

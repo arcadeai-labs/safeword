@@ -26,6 +26,7 @@ HARBOR = HERE.parent
 HOSTS = ("claude", "codex", "antigravity", "grok")
 HOST_CHOICES = (*HOSTS, "agy", "grok-build")
 HOST_ALIASES = {"agy": "antigravity", "grok-build": "grok"}
+DEFAULT_HOSTS = ("claude", "codex")
 
 
 def normalize_host(host: str) -> str:
@@ -38,6 +39,14 @@ def normalize_host(host: str) -> str:
 def expected_reviewer(host: str) -> str:
     canonical = normalize_host(host)
     return "codex" if canonical == "claude" else "claude"
+
+
+def hosts_for(snapshot: dict[str, object]) -> tuple[str, ...]:
+    models = snapshot.get("models", snapshot)
+    if not isinstance(models, dict):
+        return DEFAULT_HOSTS
+    found = tuple(host for host in HOSTS if host in models)
+    return found or DEFAULT_HOSTS
 
 
 PAIRED_TASKS = {
@@ -142,7 +151,10 @@ def materialize_fixture(
                 "A custom intake task must have a Harbor fixture, Dockerfile and verifier"
             )
         shutil.copytree(source, destination)
-    dockerfile = destination / "environment/Dockerfile"
+    pin_fixture_versions(snapshot, destination / "environment/Dockerfile")
+
+
+def pin_fixture_versions(snapshot: ComparisonSnapshot, dockerfile: Path) -> None:
     text = dockerfile.read_text()
     required_hosts = ["claude", "codex"]
     if "antigravity" in snapshot["versions"] or "antigravity" in snapshot["models"]:
@@ -476,6 +488,7 @@ def launch(
     budget: float,
     *,
     agent: str = "intake.agent:IntakeAgent",
+    model: str | None = None,
 ) -> None:
     host = normalize_host(host)
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", policy):
@@ -576,7 +589,7 @@ def launch(
                 "--agent",
                 agent,
                 "--model",
-                snapshot["models"][host],
+                model or snapshot["models"][host],
                 "--env",
                 "docker",
                 "-k",

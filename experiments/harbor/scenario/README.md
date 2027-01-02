@@ -34,12 +34,17 @@ uv run --locked python -m scenario.run freeze "$INPUTS" "$INTAKE_LANE" "$CONTEXT
 uv run --locked python -m scenario.calibrate "$INPUTS"/seed/.project/tickets/*/spec.md "$JOB/controls"
 uv run --locked python -m scenario.run trial "$INPUTS" "$JOB/main" claude "$BASELINE_SHA"
 uv run --locked python -m scenario.run trial "$INPUTS" "$JOB/main" codex "$BASELINE_SHA"
+# Include these when the frozen comparison snapshot resolved --antigravity / --grok.
+uv run --locked python -m scenario.run trial "$INPUTS" "$JOB/main" agy "$BASELINE_SHA"
+uv run --locked python -m scenario.run trial "$INPUTS" "$JOB/main" grok "$BASELINE_SHA"
 uv run --locked python -m scenario.score "$INPUTS" "$JOB/main" claude
 uv run --locked python -m scenario.score "$INPUTS" "$JOB/main" codex
+uv run --locked python -m scenario.score "$INPUTS" "$JOB/main" antigravity
+uv run --locked python -m scenario.score "$INPUTS" "$JOB/main" grok
 uv run --locked python -m scenario.report "$JOB"/main/trials/*/*/scenario-evidence.json
 ```
 
-The setup copies the same ticket and spec bytes, intake stamp, receipt, project context and model/pricing snapshot to both authors. Start a new arm directory for a candidate revision. Each host gets a fresh workspace and the intake runner's shared $3 author-plus-reviewer cap. Grading and decision routing have separate model receipts. `scenario-evidence.json` records citations, tools, skill usage, question and reply text, review verdicts, cutoff and costs. Preserve failed lanes and grade their drafts. A retry gets a fresh arm directory and retains its original costs.
+The setup copies the same ticket and spec bytes, intake stamp, receipt, project context and model/pricing snapshot to each author host. Start a new arm directory for a candidate revision. Each host gets a fresh workspace and the intake runner's shared $3 author-plus-reviewer cap. Grading and decision routing have separate model receipts. `scenario-evidence.json` records citations, tools, skill usage, question and reply text, review verdicts, cutoff and costs. Preserve failed lanes and grade their drafts. A retry gets a fresh arm directory and retains its original costs.
 
 The relay reads the frozen contract and answers and auto-accepts routine reviews. New decisions appear as `*-operator.md` under the lane's `relay/`. Forward them to the operator. Save the reply in the corresponding `NN-response.json` as `{"action":"reply","reply":"...","source":"operator"}`. Record additional answers for future comparisons using `freeze --replies PATH`, a JSON question-to-answer mapping. Do not change an arm's frozen files.
 

@@ -15,8 +15,10 @@ describe('review route preferences', () => {
   const originalXdg = process.env.XDG_CONFIG_HOME;
   const originalHome = process.env.HOME;
   afterEach(() => {
-    process.env.XDG_CONFIG_HOME = originalXdg;
-    process.env.HOME = originalHome;
+    if (originalXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = originalXdg;
+    if (originalHome === undefined) delete process.env.HOME;
+    else process.env.HOME = originalHome;
   });
 
   function fixture(): { cwd: string; user: string } {
@@ -95,6 +97,29 @@ describe('review route preferences', () => {
     expect(effectiveConfiguredRoutes(cwd, 'codex')).toMatchObject({
       source: 'project',
       routes: [{ model: 'vendor/project' }],
+    });
+  });
+
+  it('uses a project historical Cursor list before a personal Grok preference', () => {
+    const { cwd, user } = fixture();
+    mkdirSync(nodePath.dirname(user), { recursive: true });
+    writeFileSync(
+      user,
+      JSON.stringify({
+        crossAgentReviewRoutes: { grok: [{ reviewer: 'codex', model: 'vendor/user-grok' }] },
+      }),
+    );
+    writeFileSync(
+      nodePath.join(cwd, '.safeword', 'config.json'),
+      JSON.stringify({
+        crossAgentReviewRoutes: {
+          cursor: [{ reviewer: 'claude', model: 'vendor/project-cursor' }],
+        },
+      }),
+    );
+    expect(effectiveConfiguredRoutes(cwd, 'grok')).toMatchObject({
+      source: 'project',
+      routes: [{ reviewer: 'claude', model: 'vendor/project-cursor' }],
     });
   });
 

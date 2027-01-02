@@ -161,7 +161,7 @@ class DecisionTest(unittest.TestCase):
         self.groups["baseline", "supplied", "codex"][0].status = "failed"
         self.assertEqual(
             decision(self.groups, True),
-            (True, "Send the candidate to a fresh holdout on both hosts."),
+            (True, "Send the candidate to a fresh holdout on each host."),
         )
         self.groups["candidate", "supplied", "claude"][0].product.update(
             asked="yes", repeat_asks=1

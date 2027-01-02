@@ -3,10 +3,11 @@
 These prompts describe user-visible behavior. The expected route and the grader
 stay outside the agent workspace. Use Outlook as a separate ambiguity case.
 
-| Split    | Patch                               | Task                                                                          | Feature         |
-| -------- | ----------------------------------- | ----------------------------------------------------------------------------- | --------------- |
-| Train    | `debug-routing/tasks/obvious-label` | `debug-routing/tasks/lost-import-rows`, `debug-routing/tasks/stale-dashboard` | `seat-booking`  |
-| Held out | `default-banner`                    | `overlap-minutes`, `shift-rounding`, `parking-grace`                          | `library-holds` |
+| Split      | Patch                               | Task                                                                          | Feature         |
+| ---------- | ----------------------------------- | ----------------------------------------------------------------------------- | --------------- |
+| Train      | `debug-routing/tasks/obvious-label` | `debug-routing/tasks/lost-import-rows`, `debug-routing/tasks/stale-dashboard` | `seat-booking`  |
+| Validation |                                     | `shift-rounding`, `parking-grace`                                             |                 |
+| Held out   | `default-banner`                    | `overlap-minutes`                                                             | `library-holds` |
 
 Patches specify a concrete edit. Tasks fix or change behavior in an existing flow. The shift-rounding case starts
 with correct exact-minute totals and asks for rounded totals. Features introduce state and several actions users
@@ -21,6 +22,16 @@ From `experiments/harbor`, using the existing Harbor credential setup:
 uv run --locked python workflow-routing/prepare.py jobs/workflow-routing-fixtures
 SAFEWORD_EVAL_LOCAL_ONLY=1 SAFEWORD_EVAL_ATTEMPTS=3 \
   SAFEWORD_EVAL_TASK=jobs/workflow-routing-fixtures/seat-booking ./compare.sh checkout
+```
+
+`./compare.sh` runs the Claude checkout arm. For Codex, Antigravity, or Grok
+Build, prepare a comparison snapshot for that host and run the same fixture
+through the [four-host on/off runner](../comparison/README.md):
+
+```sh
+uv run --locked python -m comparison.run jobs/routing-codex-seat-booking codex \
+  --comparison "$COMPARISON" --task jobs/workflow-routing-fixtures/seat-booking \
+  --arm checkout
 ```
 
 Use the matching task path from the table for other fixtures. The generator
@@ -72,11 +83,20 @@ uv pip install --python jobs/gepa-routing/.venv/bin/python gepa==0.1.4
 jobs/gepa-routing/.venv/bin/python workflow-routing/gepa_pilot.py jobs/gepa-routing/pilot
 ```
 
-The pilot uses twelve GEPA metric calls by default. The four training cases
-also select the candidate. Three separate fixtures are evaluated only after
-selection, against both the original and selected instructions. The pilot uses
-single Claude invocations per fixture without a human relay, so a run that
-stops to ask for clarification may end with an incomplete patch. Use
+The GEPA pilot stays Claude-only. It rewrites `plugin/resources/SAFEWORD.md` in
+a Claude plugin archive and grades those Claude traces. Use the four-host
+routing commands above when the question is host routing rather than that
+Claude plugin wording search.
+
+The pilot uses twelve GEPA metric calls by default. That budget is a wiring
+check, not a generalization claim. Training uses the four train cases.
+Validation uses `shift-rounding` and `parking-grace`. The recorded held-out
+three are scored only after selection, against both the original and selected
+instructions. Keep a candidate only when held-out workflow improves and hidden
+correctness does not drop. Reflection sees workflow, correctness, feedback, and
+an anti-overfit constraint. It does not see the case id or expected route. The
+pilot uses single Claude invocations per fixture without a human relay, so a
+run that stops to ask for clarification may end with an incomplete patch. Use
 `summary.json` for the held-out comparison and audit the judge's evidence
 before treating its scores as a release decision.
 
