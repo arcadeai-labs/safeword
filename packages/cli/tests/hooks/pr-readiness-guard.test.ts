@@ -74,6 +74,8 @@ describe('prReadinessTargets', () => {
     ['printf x | cd /repo/wt; gh pr ready', 'cd reading a pipe'],
     ['cd /repo/wt && sleep 1 & gh pr ready', 'cd in a background job'],
     ['( cd /repo/wt; true ); gh pr ready', 'cd in a subshell'],
+    ['( ( cd /tmp; true ); cd /repo/wt ); gh pr ready', 'cd in nested subshells'],
+    ['( echo $(pwd); cd /repo/wt ); gh pr ready', 'cd in a subshell after a substitution'],
     ['cd /repo/wt || gh pr ready', 'cd that failed'],
     ['( cd /repo/wt; true) && sleep 1 & gh pr ready', 'cd in a background subshell'],
   ])('keeps the shell cwd for %s (%s)', (command, _shape) => {
@@ -99,6 +101,7 @@ describe('prReadinessTargets', () => {
     'cd ../wt && gh pr ready | cat',
     '( cd ../wt && gh pr ready )',
     'true | ( cd ../wt; gh pr ready )',
+    'true; ( ( cd ../wt; gh pr ready ) )',
     '(cd ../wt && gh pr ready)',
     'cd ../wt && ( cd /tmp ) && gh pr ready',
     'cd ../wt && gh pr ready && cd "$OLDPWD"',

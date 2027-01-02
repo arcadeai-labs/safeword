@@ -128,7 +128,15 @@ function classifyArguments(words: string[]): PrReadinessCommand {
 
 /** A segment without the parentheses of a `( … )` group around it. */
 function ungrouped(segment: string): string {
-  return segment.replaceAll(/^\(+|\)+$/gu, '');
+  return segment.replaceAll(/^[(\s]+|[)\s]+$/gu, '');
+}
+
+/** How many `( … )` groups a segment opens and closes, ignoring quotes and `$( … )`. */
+function groupBoundaries(segment: string): { opened: number; closed: number } {
+  const unquoted = segment.replaceAll(/'[^']*'|"(?:\\.|[^"\\])*"|\\./gsu, '');
+  const count = (text: string, parenthesis: string) => text.split(parenthesis).length - 1;
+  const opened = count(/^[(\s]*/u.exec(unquoted)?.[0] ?? '', '(');
+  return { opened, closed: Math.max(0, opened + count(unquoted, ')') - count(unquoted, '(')) };
 }
 
 export function classifyPrReadinessCommand(command: string): PrReadinessCommand {
@@ -266,6 +274,13 @@ function resolveLiteral(directory: string, target: string | undefined, fallback:
   return isLiteral ? nodePath.resolve(directory, target) : fallback;
 }
 
+/** The repository variables an `env` option removes. `-i` keeps the rest, which `gh` needs to run. */
+function removedVariables(option: string, next = ''): string[] {
+  if (['-', '-i', '--ignore-environment'].includes(option)) return ['GH_REPO', 'GH_HOST'];
+  if (option === '-u' || option === '--unset') return [next];
+  return [option.replace(/^(?:-u|--unset=)/u, '')];
+}
+
 /** Where, and against which GitHub repository, a command runs given its `env -C` and `GH_*=` prefix. */
 function prefixContext(
   segment: string,
@@ -282,6 +297,10 @@ function prefixContext(
     if (target !== undefined) context.directory = resolveLiteral(context.directory, target, cwd);
     const [, name, value] = /^(GH_REPO|GH_HOST)=(.*)$/su.exec(word) ?? [];
     if (name) context.environment = { ...context.environment, [name]: value };
+    const unset = removedVariables(word, prefix[index + 1]);
+    context.environment = Object.fromEntries(
+      Object.entries(context.environment).filter(([variable]) => !unset.includes(variable)),
+    );
   }
   return context;
 }
@@ -338,8 +357,8 @@ export function prReadinessTargets(
       const directories = directoriesAt(state, operatorBefore);
       pipeline = { before: state, operator: operatorBefore, directories };
     }
-    const opensGroup = segment.startsWith('(');
-    if (opensGroup) {
+    const { opened, closed } = groupBoundaries(segment);
+    for (let group = 0; group < opened; group += 1) {
       groups.push({ pipeline, listStart });
       listStart = pipeline.directories;
       pipeline = { ...pipeline, operator: ';' };
@@ -347,7 +366,7 @@ export function prReadinessTargets(
     const { directories } = pipeline;
     const words = commandWords(ungrouped(segment));
     // A pipe into a group feeds the group's shell, not its first command alone.
-    const isPiped = (isPipe(operatorBefore) && !opensGroup) || isPipe(operatorAfter);
+    const isPiped = (isPipe(operatorBefore) && opened === 0) || isPipe(operatorAfter);
     let result: ShellDirectories = { succeeded: directories, failed: directories };
     if (words[0] === 'cd' && !isPiped) {
       const target = words.length === 2 ? words[1] : undefined;
@@ -364,8 +383,7 @@ export function prReadinessTargets(
       }
     }
     state = directoriesAfter(pipeline.before, pipeline.operator, result);
-    const closedGroup = segment.endsWith(')') ? groups.pop() : undefined;
-    if (closedGroup) {
+    for (const closedGroup of groups.splice(Math.max(0, groups.length - closed)).toReversed()) {
       ({ pipeline, listStart } = closedGroup);
       const { before, operator, directories: outside } = pipeline;
       state = directoriesAfter(before, operator, { succeeded: outside, failed: outside });

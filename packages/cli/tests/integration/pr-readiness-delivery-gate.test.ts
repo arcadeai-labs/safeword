@@ -719,6 +719,23 @@ describe('pull-request readiness for a command aimed at another worktree', () =>
     },
   );
 
+  it.each(['env -u GH_REPO', 'env --unset=GH_REPO', 'env -i', 'env -'])(
+    'ignores an inherited GH_REPO that %s removes',
+    prefix => {
+      const session = worktreeSession();
+      closeTicketInWorktree(session);
+      const verified = headOf(session.worktreeDirectory);
+
+      const output = runReadyCommandFromLaunch(session, `${prefix} gh pr ready 9882`, {
+        GH_REPO: 'dev/other',
+        PATH: ghPath(`[ -n "$GH_REPO" ] && echo "wt ${verified}" || echo "wt ${'b'.repeat(40)}"`),
+      });
+
+      expectDenied('Claude Code', output);
+      expect(denialReason('Claude Code', output)).toContain('bbbbbbbb');
+    },
+  );
+
   it('looks up the pull request in the repository GH_REPO names for the command', () => {
     const session = worktreeSession();
     closeTicketInWorktree(session);
