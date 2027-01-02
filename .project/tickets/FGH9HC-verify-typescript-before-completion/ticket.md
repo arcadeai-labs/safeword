@@ -2,10 +2,10 @@
 id: FGH9HC
 slug: verify-typescript-before-completion
 type: task
-phase: verify
-status: in_progress
+phase: done
+status: done
 created: 2027-01-02T06:18:00.551Z
-last_modified: 2027-01-02T06:49:02Z
+last_modified: 2027-01-02T14:49:54Z
 external_prs: [https://github.com/arcadeai-labs/safeword/pull/152]
 scope:
   - Verify changed TypeScript files, project references and direct compiler scripts with the local compiler.
@@ -46,3 +46,4 @@ This ticket tracks delivery of the [TypeScript design](../../backlog/typescript-
 - 2027-01-02T06:37:52Z Added red tests for an ignored generated import and an inherited base.json. Both failed before the fix and passed with it. Local verification passed. The six most affected files passed again after the fix.
 - 2027-01-02T06:49:02Z Exercised the initial commit on main, a later README edit and an OpenCode close combined with source or config edits. Corrected fixture baselines and passed 603 focused tests.
 - 2027-01-02T06:49:02Z Reproduced the OpenCode status-only edit bypass and changed the adapter to classify the resulting ticket. Independent review approved the two affected hooks. See verify.md for limits.
+- 2027-01-02T14:48:39Z Closed after independent review and [CI on 586ff79f](https://github.com/arcadeai-labs/safeword/actions/runs/53268371505). The host fixtures now separate installed files from the ticket change. Relative edits resolve from the host working directory, and editing an already closed ticket no longer triggers another completion check. Both Node versions and all 480 acceptance scenarios passed.

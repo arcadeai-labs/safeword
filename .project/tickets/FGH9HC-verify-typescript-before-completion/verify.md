@@ -2,9 +2,9 @@
 
 ## Verify Checklist
 
-**Test Suite:** 603 tests passed in 20 focused files after the comparison and fixture changes. The initial run of those files exposed 12 failures from treating installed TypeScript scaffolding as a ticket change. Each fixture now starts work on a separate branch from its committed install. After the status-only OpenCode fix, all 77 adapter checks passed. The first attempt changed the component reporting a Codex read error. Keeping partial edit handling local to OpenCode restored the original behavior.
+**Test Suite:** ✅ [CI on the final code commit](https://github.com/arcadeai-labs/safeword/actions/runs/53268371505) passed on Node 22 and 24. Each version passed 9,390 tests across 614 files and skipped 13 tests. All 18 host groups, release checks and the [Harbor harness](https://github.com/arcadeai-labs/safeword/actions/runs/53268371489) passed.
 
-**Gherkin:** Pending pull request CI.
+**Gherkin:** ✅ [Node 24 acceptance tests](https://github.com/arcadeai-labs/safeword/actions/runs/53268371505/job/164962995987) passed all 480 scenarios and 8,999 steps. CI runs this suite once, on Node 24.
 
 **Build:** ✅ Success. The repository's local verification command passed the build, 1,403 quick tests, 321 Harbor tests, Go tests and all three typechecks.
 
@@ -31,6 +31,8 @@
 **Evidence limits:** These were CLI and adapter replays. No live interactive host session or marketplace release was used. The independent reviewer approved the revised comparison and OpenCode checks. Project selection covers explicit project references and relative config inheritance. Package-name inheritance, unlinked workspaces, ignored non-TypeScript inputs and lockfile-only changes above nested projects can require manual checks. On main a documentation commit may still require verifying an earlier TypeScript edit.
 
 ## Focused coverage
+
+The initial run exposed 12 failures from treating installed TypeScript scaffolding as a ticket change. After isolating the committed install, 603 tests passed across 20 files. The status-only OpenCode fix first changed which component reported a Codex read error. Keeping partial edit handling local to OpenCode restored the original behavior and all 77 adapter checks passed.
 
 Under `packages/cli/tests` the 20 files were:
 
