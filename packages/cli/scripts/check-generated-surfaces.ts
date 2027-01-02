@@ -13,6 +13,7 @@
  *   4. Cursor wrappers           -> bun run generate:cursor-wrappers
  *   5. Lifecycle origin-main fixtures (tree hashes move with templates, #5312)
  *                                -> SAFEWORD_UPDATE_ORIGIN_MAIN_FIXTURES=1 bun run test <contract>
+ *   6. Shared reasoning templates -> bun run generate:reasoning (runs first)
  *
  * (Byte-identical template mirrors are already covered by parity-check.ts.)
  */
@@ -151,16 +152,13 @@ function checkCursorWrappers(): Failure | undefined {
 const lifecycleFixtureRoot = process.env.SAFEWORD_LIFECYCLE_FIXTURE_ROOT ?? LIFECYCLE_FIXTURE_ROOT;
 
 /**
- * One ordering edge is load-bearing: the catalogue writes
- * src/claude-plugin/historical-catalogue.generated.ts, which is bundled into
- * both plugins' runtime/cli.js. Regenerate a plugin BEFORE the catalogue and it
- * comes out stale again, which reads like the fix did not work. The Cursor
- * wrappers are independent (the catalogue only fingerprints `.claude/**`
- * assets, and the plugin catalogue skips the cursor host directory); they run
- * first only for a stable, reproducible sequence. The lifecycle fixtures run
- * last: the Cursor wrappers write into templates/, which the fixtures hash.
+ * Assemble shared reasoning first. Cursor wrappers also write into templates/.
+ * Generate the historical catalogue before either plugin because both bundle
+ * src/claude-plugin/historical-catalogue.generated.ts in runtime/cli.js.
+ * Lifecycle fixtures hash the final templates and must run last.
  */
 const GENERATORS_IN_ORDER = [
+  'generate-reasoning.ts',
   'generate-cursor-wrappers.ts',
   'generate-claude-historical-catalogue.ts',
 ] as const;
@@ -199,6 +197,12 @@ async function checkAllSurfaces(): Promise<(Failure | undefined)[]> {
   });
 
   return Promise.all([
+    checkScript({
+      surface: 'Shared reasoning templates',
+      script: 'generate-reasoning.ts',
+      args: ['--check'],
+      fix: 'bun run generate:reasoning',
+    }),
     checkCodexPlugin(),
     checkScript({
       surface: 'Claude candidate / release snapshot and historical catalogue',
@@ -240,7 +244,7 @@ if (codexOnly) {
 } else {
   console.log(
     fixMode
-      ? 'Verified all 5 surfaces. Stage the regenerated files.'
-      : 'All 5 generated surfaces current.',
+      ? 'Verified all 6 surfaces. Stage the regenerated files.'
+      : 'All 6 generated surfaces current.',
   );
 }

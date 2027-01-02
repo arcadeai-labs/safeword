@@ -450,12 +450,14 @@ the reasoned skip remains an auditable escape hatch.
 - `/debug` - Four-phase debugging framework
 - `/demand-research` - Test whether a proposed product bet has credible demand
 - `/explain` - Plain-English version of any safeword block, verdict, or your current state
+- `/formal-methods` - Check a precise guarantee, such as whether a late result can overwrite a cancellation (runs only when you ask)
 - `/lint` - Run linters and formatters
 - `/pr-readiness` - Prepare a pull request for human review and decide whether it may leave Draft
 - `/quality-review` - Deep code review with web research
 - `/refactor` - Systematic refactoring with small-step discipline
 - `/retro` - Run a session retrospective on demand
 - `/review-spec` - Author or review a ticket's scenarios
+- `/scope-discovery` - Find missing cases in tests, specs and models (runs only when you ask)
 - `/spike` - Resolve one build-only kill-risk with a bounded disposable experiment
 - `/testing` - Test writing guidance (Claude Code loads the skill automatically)
 - `/verify` - Verify ticket criteria (tests, build, lint, scenarios, dep drift)
