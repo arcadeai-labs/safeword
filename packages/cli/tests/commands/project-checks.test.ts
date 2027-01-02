@@ -568,7 +568,7 @@ describe('project evidence commands', () => {
     expect(done().ok).toBe(false);
   });
 
-  it.each(['broken', 'empty'])('ignores a %s sibling outside the edited project', sibling => {
+  it.each(['broken', 'empty'])('ignores an unrelated sibling when it is %s', sibling => {
     const { commit } = evidenceFixture();
     const { writeJson } = setupTypeScript();
     writeJson('tsconfig.app.json', { include: ['src'] });

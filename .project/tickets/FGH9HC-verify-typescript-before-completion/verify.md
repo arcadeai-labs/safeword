@@ -2,7 +2,7 @@
 
 ## Verify Checklist
 
-**Test Suite:** ✅ [CI on the final code commit](https://github.com/arcadeai-labs/safeword/actions/runs/53268371505) passed on Node 22 and 24. Each version passed 9,390 tests across 614 files and skipped 13 tests. All 18 host groups, release checks and the [Harbor harness](https://github.com/arcadeai-labs/safeword/actions/runs/53268371489) passed.
+**Test Suite:** ✅ [CI before the named-project follow-up](https://github.com/arcadeai-labs/safeword/actions/runs/53268371505) passed on Node 22 and 24. Each version passed 9,390 tests across 614 files and skipped 13 tests. All 18 host groups, release checks and the [Harbor harness](https://github.com/arcadeai-labs/safeword/actions/runs/53268371489) passed. See [PR #152 checks](https://github.com/arcadeai-labs/safeword/pull/152/checks) for the current commit.
 
 **Gherkin:** ✅ [Node 24 acceptance tests](https://github.com/arcadeai-labs/safeword/actions/runs/53268371505/job/164962995987) passed all 480 scenarios and 8,999 steps. CI runs this suite once, on Node 24.
 
@@ -10,7 +10,7 @@
 
 **Lint:** ✅ Clean for configured ESLint targets and formatting. ESLint excludes hook templates.
 
-**Typecheck:** ✅ Clean. The workspace typecheck passed again after the final compiler changes.
+**Typecheck:** ✅ Clean on the ticket closure commit. The named-project regressions below run in CI.
 
 **Scenarios:** Task with inline tests. See the [delivery scope](ticket.md).
 
@@ -46,6 +46,8 @@ The adapter rerun covered `opencode/dispatcher.test.ts`, `commands/codex-hook.te
 The [original CI run](https://github.com/arcadeai-labs/safeword/actions/runs/53205417292) failed 14 cases on both Node versions. The fixtures now commit installation files before simulating edits. Main removed the retired retro test.
 
 ## Follow-up checks
+
+The [named-project run](https://github.com/arcadeai-labs/safeword/actions/runs/53317099841) reproduced two failures on both Node versions. A caller under `tsconfig.app.json` escaped checking, and an explicit `tsc -p tsconfig.app.json` failed to prove coverage. The [sibling-project run](https://github.com/arcadeai-labs/safeword/actions/runs/53326908773) covers two more boundaries. A clean edit should pass even if an unrelated sibling is empty or broken. Tightening a shared config should expose errors in files outside the inheriting project's scope.
 
 The [host run](https://github.com/arcadeai-labs/safeword/actions/runs/53263498870) exposed two more instances of installed TypeScript scaffolding entering a ticket diff. After separating installation from closure, 8 tests passed in `host-contract/{cursor-project-verification,propagation-opencode-policy,propagation-opencode-readiness,propagation-readiness-ownership,propagation-cursor-native-retained,propagation-cursor-native-source}.test.ts`. All 18 host jobs passed in the [next run](https://github.com/arcadeai-labs/safeword/actions/runs/53265241317).
 

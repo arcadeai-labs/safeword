@@ -83,17 +83,24 @@ if (request.args) {
   }
 } else {
   const solution = ts.readConfigFile(root, ts.sys.readFile).config?.references?.length;
-  if (request.consumers && !solution && path.basename(root) !== 'tsconfig.json') {
-    const config = ts.getParsedCommandLineOfConfigFile(root, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic() {} });
-    const implicit = !config?.raw.files && !config?.raw.include && !config?.raw.exclude;
-    const directory = path.dirname(root);
-    const consumers = request.consumers.filter(dir =>
-      dir === directory ? !request.inputs.length : dir.startsWith(directory + path.sep)
-    );
-    const delegated = file => implicit && consumers.some(dir => file.startsWith(dir + path.sep));
-    if (config && config.fileNames.every(delegated) && config.errors.every(error => error.code === 18003)) {
-      console.log(JSON.stringify({ sources: [], covered: [], optionsOnly: true }));
+  if (!solution && (request.candidate || request.consumers) && path.basename(root) !== 'tsconfig.json') {
+    const parse = file => ts.getParsedCommandLineOfConfigFile(file, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic() {} });
+    const config = parse(root);
+    const skip = () => {
+      console.log(JSON.stringify({ sources: [], covered: [], skipped: true }));
       process.exit(0);
+    };
+    if (config && config.errors.every(error => error.code === 18003)) {
+      if (request.consumers) {
+        const implicit = !config.raw.files && !config.raw.include && !config.raw.exclude;
+        const delegated = new Set(request.consumers.flatMap(file => parse(file)?.fileNames ?? []).map(key));
+        if (config.fileNames.every(file => implicit && delegated.has(key(file)))) skip();
+      }
+      const changed = file => pending.has(key(file));
+      if (request.candidate && !config.fileNames.some(changed)) {
+        const program = ts.createProgram(config.fileNames, config.options);
+        if (!program.getSourceFiles().some(file => changed(file.fileName))) skip();
+      }
     }
   }
   const options = solution ? { force: true } : { force: true, noEmit: true };
@@ -117,7 +124,7 @@ export function checkTypeScriptProject(
   config: string,
   inputs: string[],
   deadline: number,
-  options: { args?: string[]; consumers?: string[] },
+  options: { args?: string[]; consumers?: string[]; candidate: boolean },
 ): { failure: string } | { checked: string; sources: SourceProof[]; covered: string[] } {
   const label = toRepoRelativePath(cwd, config);
   const compiler = findTscBin(cwd, config);
@@ -147,9 +154,9 @@ export function checkTypeScriptProject(
   const {
     sources,
     covered,
-    optionsOnly,
-  }: { sources: SourceProof[]; covered: string[]; optionsOnly?: boolean } = JSON.parse(
+    skipped,
+  }: { sources: SourceProof[]; covered: string[]; skipped?: boolean } = JSON.parse(
     result.stdout.trimEnd().split('\n').at(-1) ?? '',
   );
-  return { checked: optionsOnly ? '' : `Typechecked ${label}`, sources, covered };
+  return { checked: skipped ? '' : `Typechecked ${label}`, sources, covered };
 }

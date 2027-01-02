@@ -101,7 +101,7 @@ function workspaceSolutions(cwd: string) {
   for (const project of projects) {
     for (const base of project.bases) {
       const consumers = inherited.get(base) ?? [];
-      consumers.push(nodePath.dirname(project.root));
+      consumers.push(project.root);
       inherited.set(base, consumers);
     }
   }
@@ -127,6 +127,8 @@ function directChecks(scripts: Map<string, string>) {
 
 function projectSelector(cwd: string, { direct, selected }: ReturnType<typeof directChecks>) {
   const { roots: solutions, projects, inherited } = workspaceSolutions(cwd);
+  // An explicit -p target is a project even when another config extends it.
+  for (const config of selected) inherited.delete(config);
   const byDirectory = new Map<string, string[]>();
   for (const { root } of projects) {
     const directory = nodePath.dirname(root);
@@ -170,6 +172,7 @@ export function affectedTypechecks(cwd: string, files: string[], scripts: Map<st
   const checks = directChecks(scripts);
   const { select, inherited } = projectSelector(cwd, checks);
   const projects = new Map<string, string[]>();
+  const required = new Set(checks.selected);
   const uncovered: string[] = [];
   for (const file of files) {
     const absolute = nodePath.resolve(cwd, file);
@@ -178,17 +181,20 @@ export function affectedTypechecks(cwd: string, files: string[], scripts: Map<st
     if (exists && configs.length === 0) uncovered.push(file);
     for (const config of configs) {
       const inputs = projects.get(config) ?? [];
-      // A deleted source is absent by design. Its surviving consumers must still compile.
-      if (isTypeScriptFile(file) && exists) inputs.push(absolute);
+      // Only ambiguous, surviving sources can rule out a sibling by membership.
+      // Config edits and deletions must still check all surviving consumers.
+      const source = isTypeScriptFile(file) && exists;
+      if (source) inputs.push(absolute);
+      if (!source || configs.length === 1) required.add(config);
       projects.set(config, inputs);
     }
   }
-  return { projects, uncovered, direct: checks.direct, inherited };
+  return { projects, uncovered, direct: checks.direct, inherited, required };
 }
 
 export function checkAffectedProjects(
   cwd: string,
-  { projects, uncovered, direct, inherited }: ReturnType<typeof affectedTypechecks>,
+  { projects, uncovered, direct, inherited, required }: ReturnType<typeof affectedTypechecks>,
 ): { checked: string[]; failures: string[]; sources: SourceProof[] } {
   const failures: string[] = [];
   if (uncovered.length > 0)
@@ -205,6 +211,7 @@ export function checkAffectedProjects(
     const result = checkTypeScriptProject(cwd, config, inputs, deadline, {
       args: direct.get(config),
       consumers: inherited.get(config),
+      candidate: !required.has(config),
     });
     if ('failure' in result) {
       failures.push(result.failure);
