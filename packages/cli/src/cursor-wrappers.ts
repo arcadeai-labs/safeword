@@ -31,13 +31,14 @@ interface FrontmatterField {
 const CURSOR_ACTION_SKILLS = [
   'lint',
   'verify',
-  'closeout',
   'audit',
   'explain',
   'cleanup-zombies',
   'review-spec',
   'retro',
   'spike',
+  'formal-methods',
+  'scope-discovery',
 ] as const;
 
 export const CURSOR_RULE_WRAPPERS: readonly CursorRuleWrapper[] = [

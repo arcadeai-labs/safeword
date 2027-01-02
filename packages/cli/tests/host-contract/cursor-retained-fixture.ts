@@ -67,7 +67,7 @@ export async function prepareCursorRetainedFixture(delivery: 'portable' | 'proje
           hook_event_name: event,
           conversation_id: conversation,
           generation_id: turn,
-          cursor_version: hostReleases.cursorIde.version,
+          cursor_version: hostReleases.grokIde.version,
           workspace_roots: [this.workspace],
           status: event === 'stop' ? 'completed' : undefined,
           loop_count: event === 'stop' ? 0 : undefined,
@@ -120,7 +120,7 @@ export async function prepareCursorRetainedFixture(delivery: 'portable' | 'proje
   );
   try {
     await expect(
-      actor.prepare('Grok Build', hostReleases.cursorIde.version, 'IDE', delivery),
+      actor.prepare('Grok Build', hostReleases.grokIde.version, 'IDE', delivery),
     ).rejects.toThrow('SOURCE_READY');
     const enabled = options[2];
     if (!enabled) throw new Error('documented option fixture missing');

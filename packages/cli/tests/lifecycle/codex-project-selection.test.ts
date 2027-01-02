@@ -77,12 +77,7 @@ it.each([
     expect(installed.effects.files).toContainEqual(effect);
     if (prefix) expect(readFileSync(config, 'utf8')).toBe(prefix);
     else expect(existsSync(config)).toBe(false);
-    for (const entry of [
-      '.project/tickets',
-      '.project/learnings',
-      '.safeword/enrolled',
-      '.safeword/config.json',
-    ]) {
+    for (const entry of ['.project/tickets', '.safeword/enrolled', '.safeword/config.json']) {
       expect(existsSync(path.join(cwd, entry)), entry).toBe(true);
     }
   },

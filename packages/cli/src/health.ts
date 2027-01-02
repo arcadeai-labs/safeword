@@ -13,10 +13,6 @@ import { execFileSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import nodePath from 'node:path';
 
-import {
-  detectUnanchoredPhaseState,
-  type PhaseAnchorScope,
-} from '../templates/hooks/lib/phase-provenance.js';
 import { packageSafewordVersion } from '../templates/hooks/lib/safeword-cli.js';
 import { schemaForClaudeDelivery } from './claude-plugin/delivery-schema.js';
 import { hasImportLinterScaffoldTarget } from './packs/python/files.js';
@@ -31,7 +27,6 @@ import {
   SAFEWORD_TRANSIENT_ROOT_ENTRIES,
   type SafewordSchema,
 } from './schema.js';
-import { inspectTicketIndexConflicts, readTickets } from './ticket-sync/index.js';
 import { listArchitectureRecords } from './utils/architecture-records.js';
 import {
   type ConfiguredPathKey,
@@ -45,7 +40,6 @@ import {
 import { createProjectContext } from './utils/context.js';
 import {
   collectExecutableFeatureFiles,
-  createPhaseAnchorEnvironment,
   featureSourceFileName,
   findFeatureSourcePath,
   hasDefaultExecutableFeatureFiles,
@@ -61,6 +55,7 @@ import {
 import { parseGlossary, validateGlossary } from './utils/glossary.js';
 import { header, info, listItem, success, warn } from './utils/output.js';
 import { parsePersonas, validatePersonas } from './utils/personas.js';
+import { readTickets } from './utils/read-tickets.js';
 import { toRepoRelativePath } from './utils/repo-path.js';
 import {
   buildCoverageReport,
@@ -73,7 +68,6 @@ import {
   type SurfaceCoverageReport,
 } from './utils/scenario-coverage.js';
 import { parseScenarios } from './utils/test-skeleton.js';
-import { buildIndexConflictListMessage } from './utils/ticket-index-warnings.js';
 import { formatTicketReference } from './utils/ticket-reference.js';
 import { findDanglingDependencies, findTicketsInCycles } from './utils/ticket-relations.js';
 import { WORKSPACE_ROOTS } from './utils/workspace-roots.js';
@@ -188,8 +182,9 @@ function findPersonaIssues(cwd: string): string[] {
 /**
  * Both-namespace-roots advisory (ticket 9MMWS7): both `.project/` and
  * `.safeword-project/` present means a migration was left half-finished (or
- * the dirs were created independently). Zero-exit nudge naming the finishing
- * action; silent on any single root — declining migration is never a nag.
+ * the dirs were created independently). Zero-exit nudge naming the manual
+ * cleanup; silent on any single root — legacy `.safeword-project/` continues
+ * working read-only without nagging.
  */
 function findNamespaceAdvisories(cwd: string): string[] {
   if (
@@ -197,7 +192,7 @@ function findNamespaceAdvisories(cwd: string): string[] {
     isDirectory(nodePath.join(cwd, '.safeword-project'))
   ) {
     return [
-      'Both .project/ and .safeword-project/ exist — safeword reads .project/. Run `safeword project install` to merge them automatically; authored collisions are archived under .safeword/namespace-migration-conflicts-v1/.',
+      'Both .project/ and .safeword-project/ exist — safeword reads .project/. Merge or remove .safeword-project/ manually so project knowledge stays in one place.',
     ];
   }
   return [];
@@ -227,6 +222,13 @@ function findGlossaryIssues(cwd: string): string[] {
  *   pre-56JCFZ scaffolding) → enumerate the leftover lane surface, derived
  *   from the schema constants so the list can't drift. Never edits/deletes.
  */
+function findLegacyEslintAdvisories({ existingEslintConfig }: ProjectType): string[] {
+  if (!existingEslintConfig?.startsWith('.eslintrc')) return [];
+  return [
+    `Legacy ESLint config (${existingEslintConfig}) is not supported by ESLint 10 and is not loaded by Safeword — migrate it to flat config with \`npx @eslint/migrate-config ${existingEslintConfig}\`.`,
+  ];
+}
+
 function findCucumberHarnessAdvisories(
   cwd: string,
   // Detection already ran once for this invocation (createProjectContext →
@@ -520,8 +522,6 @@ function currentWorkCoverageTicketIds(
 function findCoverageDiagnostics(cwd: string): CoverageDiagnostics {
   const ticketsRoot = resolveTicketsDirectory(cwd);
   const all = emptyCoverageDiagnostics();
-  const configuredFeatures = readConfiguredPath(cwd, 'features');
-  const anchorEnvironment = createPhaseAnchorEnvironment(cwd, configuredFeatures);
   const featureFiles = collectExecutableFeatureFiles(cwd);
   for (const ticketId of currentWorkCoverageTicketIds(cwd, ticketsRoot, featureFiles)) {
     const ticketDiagnostics = coverageDiagnosticsForTicket(
@@ -532,42 +532,8 @@ function findCoverageDiagnostics(cwd: string): CoverageDiagnostics {
     );
     all.issues.push(...ticketDiagnostics.issues);
     all.advisories.push(...ticketDiagnostics.advisories);
-    const anchorAdvisory = phaseAnchorAdvisoryForTicket(
-      cwd,
-      ticketsRoot,
-      ticketId,
-      anchorEnvironment,
-    );
-    if (anchorAdvisory !== undefined) all.advisories.push(anchorAdvisory);
   }
   return all;
-}
-
-/**
- * Phase-anchor advisory (issue #824, epic #808; HGYGND artifact-path grammar):
- * an in-progress feature ticket whose current phase carries no valid
- * `phase_anchors` entry gets a zero-exit nudge — the at-rest view of the
- * anchor substrate, verified against the working tree (a filesystem reader is
- * injected, so existence + shape are checked, not just format). Advisory only:
- * enforcement belongs to the deliverable-boundary gate (#810). Hex-shaped
- * legacy anchors are grandfathered by the detector and never re-litigated.
- */
-function phaseAnchorAdvisoryForTicket(
-  cwd: string,
-  ticketsRoot: string,
-  ticketId: string,
-  anchorEnvironment: Omit<PhaseAnchorScope, 'ticketPath'>,
-): string | undefined {
-  const content = readFileSafe(nodePath.join(ticketsRoot, ticketId, 'ticket.md'));
-  if (content === undefined || !isInProgress(content)) return undefined;
-  const ticketDirectory = nodePath.join(ticketsRoot, ticketId);
-  const ticketPath = toRepoRelativePath(cwd, ticketDirectory);
-  const scope = { ticketPath, ...anchorEnvironment };
-  const verdict = detectUnanchoredPhaseState(content, scope, relpath =>
-    readFileSafe(nodePath.join(cwd, relpath)),
-  );
-  if (verdict.kind !== 'unanchored') return undefined;
-  return `${formatCoverageTicketLabel(ticketId, content)}: ${verdict.reason} The anchor is the exited phase's artifact — boundary checks verify it against the tree.`;
 }
 
 /** Build coverage advisories for one ticket, or none if it is not an
@@ -1006,7 +972,6 @@ export async function checkHealth(
     ? []
     : findMissingPythonToolDeclarations(cwd, ctx);
   const coverageDiagnostics = findCoverageDiagnostics(cwd);
-  const ticketIndexConflicts = inspectTicketIndexConflicts(cwd);
   issues.push(...coverageDiagnostics.issues);
 
   return {
@@ -1017,11 +982,9 @@ export async function checkHealth(
     latestVersion: undefined,
     issues,
     advisories: [
-      ...(ticketIndexConflicts.length === 0
-        ? []
-        : [buildIndexConflictListMessage(ticketIndexConflicts)]),
       ...findNamespaceAdvisories(cwd),
       ...CONFIGURED_KNOWLEDGE_KEYS.flatMap(key => findConfiguredKnowledgeAdvisories(cwd, key)),
+      ...findLegacyEslintAdvisories(ctx.projectType),
       ...findCucumberHarnessAdvisories(cwd, ctx.projectType),
       ...coverageDiagnostics.advisories,
       ...findRelationAdvisories(cwd),

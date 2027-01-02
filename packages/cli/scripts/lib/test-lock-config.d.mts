@@ -7,3 +7,9 @@ export function resolveSafeIntegerEnvironmentVariable(
   minimum: number,
   allowZero?: boolean,
 ): number;
+
+export function defaultLockDirectory(
+  temporaryRoot: string,
+  checkoutRoot: string,
+  totalMemoryBytes?: number,
+): string;

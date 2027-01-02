@@ -1,14 +1,12 @@
-# Safeword - managed merge strategy for generated artifacts
-**/architecture.generated.md merge=union linguist-generated=true
-.project/tickets/INDEX.md merge=union linguist-generated=true
-.project/tickets/INDEX-completed.md merge=union linguist-generated=true
-
 # Generated delivery and dogfood mirrors remain tracked and parity-checked.
 .claude/skills/** linguist-generated=true
 .safeword/skills/** linguist-generated=true
 packages/cli/codex-plugin/** linguist-generated=true
 packages/cli/src/claude-plugin/historical-catalogue.generated.ts linguist-generated=true
 plugin/** linguist-generated=true
+
+# The generator hashes these bytes, so keep LF line endings on every platform.
+vendor/arcade-reasoning/** text eol=lf
 
 # Generated JavaScript may contain semantically significant whitespace inside
 # dependency string literals; source normalization must not rewrite those bytes.

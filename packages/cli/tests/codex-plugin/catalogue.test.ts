@@ -40,16 +40,15 @@ describe('Codex plugin catalogue runtime authority', () => {
     const content = generatedSkill(
       [
         '```bash',
-        'source "$PROJECT_DIR/.safeword/hooks/lib/audit-scope.sh"',
-        'audit_scope_initialize "$PROJECT_DIR"',
+        'bun "$PROJECT_DIR/.safeword/hooks/audit-principle-trace.ts" "$PROJECT_DIR"',
         '```',
       ].join('\n'),
     );
 
     expect(content).toContain(
-      'source /dev/stdin <<< "$(bun "$SAFEWORD_PLUGIN_RUNTIME" project audit-scope)"',
+      'bun "$SAFEWORD_PLUGIN_RUNTIME" project runtime audit-principle-trace --cwd "$PROJECT_DIR" --',
     );
-    expect(content).not.toContain('.safeword/hooks/lib/audit-scope.sh');
+    expect(content).not.toContain('.safeword/hooks/audit-principle-trace.ts');
   });
 
   it('keeps an unavailable containing package fail-closed without project-runtime fallback', () => {

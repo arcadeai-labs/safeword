@@ -165,6 +165,7 @@ class ApprovalDeliveryReplay(unittest.TestCase):
                 },
             ),
             ("claude", {"type": "result", "result": self.prompt}),
+            ("grok", {"type": "result", "result": self.prompt}),
             (
                 "antigravity",
                 {

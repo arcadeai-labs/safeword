@@ -19,7 +19,7 @@ function priceUsage(prices, provider, model, usage, { aggregate = false } = {}) 
     usage.cacheWriteInputTokens ??
     usage.cacheCreationInputTokens ??
     0;
-  const separateCache = provider === 'claude' || provider === 'antigravity';
+  const separateCache = provider === 'claude' || provider === 'antigravity' || provider === 'grok';
   const uncached = separateCache ? input : input - cached - writes;
   if (![input, output, cached, writes, uncached].every(n => Number.isSafeInteger(n) && n >= 0)) {
     return null;

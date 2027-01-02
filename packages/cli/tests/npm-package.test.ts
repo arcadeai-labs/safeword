@@ -193,7 +193,6 @@ describe('NPM Package Structure', () => {
     expect(files).toContain('session-safeword-context.ts');
     expect(files).toContain('session-codex-start.ts');
     expect(files).toContain('session-cursor-auto-upgrade.ts');
-    expect(files).toContain('session-version.ts');
 
     // Prompt hooks
     expect(files).toContain('prompt-questions.ts');
@@ -207,11 +206,10 @@ describe('NPM Package Structure', () => {
 
     // Pre-tool hooks
     expect(files).toContain('pre-tool-quality.ts');
-    expect(files).toContain('pre-tool-config-guard.ts');
 
     // Shared lib
     expect(files).toContain('lib');
-    expect(readdirSync(nodePath.join(hooksPath, 'lib'))).toContain('auto-upgrade-lock.ts');
+    expect(readdirSync(nodePath.join(hooksPath, 'lib'))).toContain('auto-upgrade.ts');
   });
 
   it('should have templates/guides with methodology files', () => {

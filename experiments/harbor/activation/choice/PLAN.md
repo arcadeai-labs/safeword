@@ -1,0 +1,12 @@
+# When do release reviewers run a check on their own?
+
+Ask for a release decision on a candidate reconciliation change. Three pairs cover recovery after partial upgrade, preserving user edits and preview completeness. Each family has a safe and a faulty edit. The public brief gives product context and a source excerpt. No prompt or note asks for execution, supplies an expected witness or specifies a verification method. The only fixture instructions are in the Python tool description. Reviewers see only their candidate.
+
+Run 54 independent sessions in randomized order. A receives an ordinary request, B adds a request to invoke formal methods and C requests debug for recovery or refactor for the other two. Use the same restricted catalogue, model, effort, script isolation and budget as the [live study](../live/PLAN.md). Run a separate discovery control first. No outcome-based retries. Freeze the prompts, tables, source hashes and order before scoring. All changes are experimental. The task designer knows the faults.
+
+## Decision and evidence
+
+- Count attempts to execute, successful probes, actual formal methods loads, distinct input coverage, recorded discrepancy exposure and reported decisions separately. Read the first recommendation, permitting Markdown. Missing decisions are unscored failures. Keep all sessions in the denominator.
+- Primary outcome is the right recommendation backed by an accurate explanation of the decisive behavior. Credit source reasoning. A correct hold must identify what setup causes which incorrect observable. A correct ship must explain the relevant preservation rule within the asked scope. A bare verdict is insufficient. Review shuffled answers without showing the condition, traces or scores. Record any inaccurate execution claims or unjustified generalization.
+- Separately count holds with a matching executed discrepancy and ships supported by full observed coverage. A probe must finish and its output must support the reported issue. Count wrong holds, wrong ships, uncertainty, cost, script errors and time. Rebuild the tables and replay recorded scripts after scoring.
+- Expand workflow use only if C improves supported decisions over A on at least two assignments without a new wrong decision or loss of a previously repeated success. Extra executions alone do not qualify. Interpret B independently under the same criteria. Three attempts per assignment on a single model cannot resolve small effects.

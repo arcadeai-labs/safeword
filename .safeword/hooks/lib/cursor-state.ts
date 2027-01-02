@@ -1,6 +1,6 @@
-// Safeword: per-conversation Cursor /tmp state paths + shared keying.
+// Safeword: per-conversation Grok Build /tmp state paths + shared keying.
 //
-// Cursor hooks persist a little per-conversation state under /tmp so later-firing
+// Grok Build hooks persist a little per-conversation state under /tmp so later-firing
 // hooks — and the user-invoked `/retro` command, which receives no payload — can
 // pick it up:
 //   - the *edited* marker: after-file-edit writes it, stop reads it, to know the
@@ -18,6 +18,7 @@
 import {
   closeSync,
   constants,
+  existsSync,
   fchmodSync,
   openSync,
   readFileSync,
@@ -25,14 +26,11 @@ import {
   writeFileSync,
 } from 'node:fs';
 
-import { getRunStorageKey, resolveRunIdentity } from './run-identity.js';
+import { cursorPluginRuntime, getRunStorageKey, resolveRunIdentity } from './run-identity.js';
 
-const CURSOR_STATE_FALLBACK_KEY = 'cursor-default';
-const CURSOR_EDITED_MARKER_PREFIX = '/tmp/safeword-cursor-edited-';
-const CURSOR_IDENTITY_STASH_PREFIX = '/tmp/safeword-cursor-conversation-';
-const CURSOR_PROJECT_STASH_PREFIX = '/tmp/safeword-cursor-project-';
-const CURSOR_TRANSCRIPT_STASH_PREFIX = '/tmp/safeword-cursor-transcript-';
-const CURSOR_SHELL_CWD_STASH_PREFIX = '/tmp/safeword-cursor-shell-cwd-';
+const CURSOR_STATE_FALLBACK_KEY = 'grok-default';
+
+type StateKind = 'edited' | 'conversation' | 'project' | 'transcript' | 'shell-cwd';
 
 interface CursorStateInput {
   transcript_path?: unknown;
@@ -42,13 +40,28 @@ interface CursorStateInput {
 
 /** The per-conversation key shared by every Cursor /tmp state file. */
 export function cursorStateKey(input: CursorStateInput): string {
-  const identity = resolveRunIdentity(input, { runtime: 'cursor' });
+  const identity = resolveRunIdentity(input, { runtime: cursorPluginRuntime() });
   return getRunStorageKey(identity) ?? CURSOR_STATE_FALLBACK_KEY;
+}
+
+function statePath(kind: StateKind, input: CursorStateInput): string {
+  return `/tmp/safeword-grok-${kind}-${cursorStateKey(input)}`;
+}
+
+/** Where releases before the Grok rename kept this file, for sessions upgraded midway. */
+function legacyStatePath(kind: StateKind, input: CursorStateInput): string {
+  const key = getRunStorageKey(resolveRunIdentity(input, { runtime: 'cursor' }));
+  return `/tmp/safeword-cursor-${kind}-${key ?? 'cursor-default'}`;
+}
+
+function readableStatePath(kind: StateKind, input: CursorStateInput): string {
+  const current = statePath(kind, input);
+  return existsSync(current) ? current : legacyStatePath(kind, input);
 }
 
 /** Path of the marker after-file-edit writes and stop reads to detect edits. */
 export function cursorEditedMarkerPath(input: CursorStateInput): string {
-  return `${CURSOR_EDITED_MARKER_PREFIX}${cursorStateKey(input)}`;
+  return statePath('edited', input);
 }
 
 /** Preserve session edit presence while recording only an observed raw generation. */
@@ -57,20 +70,16 @@ export function recordCursorEdit(input: CursorStateInput): void {
     cursorEditedMarkerPath(input),
     JSON.stringify({ generation_id: rawGeneration(input) }),
   );
+  try {
+    rmSync(legacyStatePath('edited', input), { force: true });
+  } catch {
+    // Best-effort cleanup of pre-rename state.
+  }
 }
 
-/** Unknown or earlier-turn metadata cannot supply handoff's current-edit evidence. */
-export function hasCurrentCursorEdit(input: CursorStateInput): boolean {
-  const generation = rawGeneration(input);
-  if (generation === undefined) return false;
-  try {
-    const marker = JSON.parse(readFileSync(cursorEditedMarkerPath(input), 'utf8')) as {
-      generation_id?: unknown;
-    } | null;
-    return marker?.generation_id === generation;
-  } catch {
-    return false;
-  }
+/** The edit marker stop consumes, including one written before the Grok rename. */
+export function cursorEditedMarkerReadPath(input: CursorStateInput): string {
+  return readableStatePath('edited', input);
 }
 
 function rawGeneration(input: CursorStateInput): string | undefined {
@@ -80,22 +89,36 @@ function rawGeneration(input: CursorStateInput): string | undefined {
 
 /** Path of the transcript stash `/retro` reads to resolve the session transcript. */
 export function cursorTranscriptStashPath(input: CursorStateInput): string {
-  return `${CURSOR_TRANSCRIPT_STASH_PREFIX}${cursorStateKey(input)}`;
+  return statePath('transcript', input);
 }
 
 /** Path of the conversation-id stash paired with the transcript stash. */
 export function cursorConversationStashPath(input: CursorStateInput): string {
-  return `${CURSOR_IDENTITY_STASH_PREFIX}${cursorStateKey(input)}`;
+  return statePath('conversation', input);
 }
 
 /** Path of the project-directory stash paired with the transcript stash. */
 export function cursorProjectStashPath(input: CursorStateInput): string {
-  return `${CURSOR_PROJECT_STASH_PREFIX}${cursorStateKey(input)}`;
+  return statePath('project', input);
+}
+
+/** The transcript, conversation, and project stashes to read, all from one generation. */
+export function cursorSessionStashReadPaths(input: CursorStateInput): {
+  transcript: string;
+  conversation: string;
+  project: string;
+} {
+  const pathFor = existsSync(cursorTranscriptStashPath(input)) ? statePath : legacyStatePath;
+  return {
+    transcript: pathFor('transcript', input),
+    conversation: pathFor('conversation', input),
+    project: pathFor('project', input),
+  };
 }
 
 /** Path of the stash holding the directory this conversation's last shell ran in. */
 export function cursorShellCwdStashPath(input: CursorStateInput): string {
-  return `${CURSOR_SHELL_CWD_STASH_PREFIX}${cursorStateKey(input)}`;
+  return statePath('shell-cwd', input);
 }
 
 /**
@@ -108,6 +131,7 @@ export function cursorShellCwdStashPath(input: CursorStateInput): string {
 export function stashCursorShellCwd(input: CursorStateInput & { cwd?: unknown }): void {
   const cwd = typeof input.cwd === 'string' ? input.cwd : '';
   try {
+    rmSync(legacyStatePath('shell-cwd', input), { force: true });
     if (cwd.trim().length === 0) {
       rmSync(cursorShellCwdStashPath(input), { force: true });
       return;
@@ -121,7 +145,7 @@ export function stashCursorShellCwd(input: CursorStateInput & { cwd?: unknown })
 /** The directory this conversation's last shell command ran in, if one was stashed. */
 export function readCursorShellCwd(input: CursorStateInput): string | undefined {
   try {
-    const cwd = readFileSync(cursorShellCwdStashPath(input), 'utf8');
+    const cwd = readFileSync(readableStatePath('shell-cwd', input), 'utf8');
     return cwd.trim().length > 0 ? cwd : undefined;
   } catch {
     return undefined;

@@ -170,7 +170,7 @@ Bun, Node, Go and Python for the command and its child processes in non-interact
 `packageManager` declaration alone do not make a bare `bun` honor the pin.
 
 - Setup: `mise install`, then `scripts/dev bun install --frozen-lockfile`
-- Tests: `scripts/dev bun run test tests/foo.test.ts`
+- Tests: `scripts/dev bun run --cwd packages/cli test tests/foo.test.ts`
 - Generators: `scripts/dev bun packages/cli/scripts/check-generated-surfaces.ts --fix`
 
 Invoke the launcher from the repository root, or use `../../scripts/dev` from
@@ -182,10 +182,10 @@ by changing a contributor's shell profile or upgrading the pinned version.
 
 For agent behavior evals, start with [the Harbor suite](experiments/harbor/README.md). For intake changes, use [the frozen handoff comparison](experiments/harbor/intake/HANDOFF.md).
 
-- **Never run more than one vitest process.** If a test run is backgrounded, wait for the completion notification — do not retry.
-- Prefer targeted runs over the full suite during development.
-- **Where you run matters.** `vitest` is only installed in `packages/cli/node_modules/.bin`, so `npx vitest run …` works **from `packages/cli`**, not the repo root (from root it fails `vitest: not found` — issue #723). From the repo root, run package tests via `bun run test <path>` — both `packages/cli`-relative (`tests/foo.test.ts`) and repo-root-relative (`packages/cli/tests/foo.test.ts`) paths work; the build-lock wrapper rebases the latter (#723) and rebuilds `dist/` first. The wrapper (`packages/cli/scripts/run-vitest-with-build-lock.mjs`, invoked as `node scripts/…` from `packages/cli`) resolves a `vitest` even when PATH lacks one (issue #715).
-- Full suite only for final verification before commit.
+- **Run one vitest process per checkout, and one per machine when it has under 16 GB of memory.** `packages/cli` tests started through `bun run test` enforce this: each checkout has its own lock on larger machines, and all checkouts share one lock on smaller ones. To make checkouts take turns on a larger machine too, point `SAFEWORD_TEST_LOCK_DIR` at one shared path. A direct `npx vitest` run and the retro packages' tests take no lock, so check that nothing else is running first. If a test run is backgrounded, wait for the completion notification — do not retry.
+- **Where you run matters.** `vitest` is only installed in `packages/cli/node_modules/.bin`, so `npx vitest run …` works **from `packages/cli`**, not the repo root (from root it fails `vitest: not found` — issue #723). From the repo root, run package tests via `bun run --cwd packages/cli test <path>` — both `packages/cli`-relative (`tests/foo.test.ts`) and repo-root-relative (`packages/cli/tests/foo.test.ts`) paths work; the build-lock wrapper rebases the latter (#723) and rebuilds `dist/` first. The wrapper (`packages/cli/scripts/run-vitest-with-build-lock.mjs`, invoked as `node scripts/…` from `packages/cli`) resolves a `vitest` even when PATH lacks one (issue #715).
+- **Leave the full suite and the acceptance tests to CI.** CI runs both on every pull request push, and a pull request cannot merge until they pass. Run them locally only if the user asks or CI is unavailable, even where a skill asks for them. If you change a feature file or its steps, run those scenarios locally.
+- **Before pushing, run the tests that cover your change**, and search `packages/cli/tests` for the files and commands you changed. For `/verify`, run those plus `scripts/dev bun run verify:local` instead of `safeword project verify`, then complete its other steps. Name the tests you ran in `verify.md`. Do not call the full suite passing until CI has passed on that commit.
 
 ## Ticket Naming
 
@@ -213,11 +213,11 @@ Write ticket names that describe **user value**, not implementation.
 
 ## Common Gotchas
 
-1. **templates/ vs .safeword/**: Edit `packages/cli/templates/` first, then `bun run safeword install` from the repo root to sync (it runs the local CLI source, so no rebuild or published version is involved). Never edit `.safeword/` directly for framework changes.
+1. **templates/ vs .safeword/**: For `figure-it-out` and `scope-discovery`, edit [the reasoning extensions](packages/cli/reasoning/README.md) and regenerate their templates first. For other skills, edit `packages/cli/templates/` first, then `bun run safeword install` from the repo root to sync (it runs the local CLI source, so no rebuild or published version is involved). Never edit `.safeword/` directly for framework changes.
 
 2. **Schema registration**: Every file in `packages/cli/templates/` MUST have an entry in `packages/cli/src/schema.ts`. Without it, the file exists but never gets installed. Run `bun run test -- --testNamePattern="should have entry"` to verify.
 
-3. **`bun test` vs `bun run test`**: This project uses Vitest. Always use `bun run test` (runs package.json script) not `bun test` (runs Bun's built-in test runner, which will fail on Vitest tests). Also: `vitest` is only installed in `packages/cli/node_modules/.bin`, so a bare `npx vitest run …` works **from `packages/cli`**, not the repo root (from root it fails `vitest: not found` — issue #723). From the root, target package tests with `bun run test tests/path/to/file.test.ts` (paths are `packages/cli`-relative; forwarded through the build-lock wrapper, which rebuilds `dist/` first).
+3. **`bun test` vs `bun run test`**: This project uses Vitest. Always use `bun run test` (runs package.json script) not `bun test` (runs Bun's built-in test runner, which will fail on Vitest tests). Also: `vitest` is only installed in `packages/cli/node_modules/.bin`, so a bare `npx vitest run …` works **from `packages/cli`**, not the repo root (from root it fails `vitest: not found` — issue #723). From the root, target package tests with `bun run --cwd packages/cli test tests/path/to/file.test.ts` (paths are `packages/cli`-relative; forwarded through the build-lock wrapper, which rebuilds `dist/` first).
 
 4. **Hook paths**: In project-level Claude settings (this repo's dogfood `.claude/settings.json` and legacy project delivery), use the quoted `"$CLAUDE_PROJECT_DIR"/.safeword/hooks/...` form. The native plugin's generated `plugin/hooks/hooks.json` instead routes every event through `bun "${CLAUDE_PLUGIN_ROOT}"/runtime/dispatch.js` — change its generator, not the file.
 
@@ -229,6 +229,6 @@ Write ticket names that describe **user value**, not implementation.
 
 8. **Suppress markdownlint with the block form, never `disable-next-line`**: prettier puts a blank line after an HTML comment block, so `<!-- markdownlint-disable-next-line RULE -->` ends up covering that blank line and suppressing nothing. Use `<!-- markdownlint-disable RULE -->` / `<!-- markdownlint-enable RULE -->` around the offending lines instead — it is insensitive to blank lines. Pre-commit now lints after formatting, so an inert directive fails the commit with the rule it was meant to suppress (#3740).
 
-9. **Keep the Claude and Codex marketplace snapshots intact on feature branches.** Run `scripts/dev bun packages/cli/scripts/check-generated-surfaces.ts --fix` from the root. It builds both plugins from current source in temporary directories. It updates `plugin/` and `packages/cli/codex-plugin/` only on a CLI version bump. A same-version repair must restore the exact tagged release in the comparison base’s history. The authored `plugin/README.md` can change independently. Use `codexAsset()` or `candidatePlugin` for current-source tests. The marketplace and trusted review workflows read the committed snapshot.
+9. **Keep the Claude and Codex marketplace snapshots intact on feature branches.** Run `scripts/dev bun packages/cli/scripts/check-generated-surfaces.ts --fix` from the root. It assembles shared reasoning templates first and builds both plugins from current source in temporary directories. It updates `plugin/` and `packages/cli/codex-plugin/` only on a CLI version bump. A same-version repair must restore the exact tagged release in the comparison base’s history. The authored `plugin/README.md` can change independently. Use `codexAsset()` or `candidatePlugin` for current-source tests. The marketplace and trusted review workflows read the committed snapshot.
 
-   The historical catalogue must precede both plugin builds because their runtimes embed it. Cursor wrappers write to templates, so lifecycle fixtures regenerate last. Inspect any change to `result_sha256` as a behavior change. Keep the catalogue, wrappers, fixtures and dogfood mirrors current on feature branches. Run the same command without `--fix` to verify all five surfaces.
+   Shared reasoning assembly runs first, and the historical catalogue must precede both plugin builds because their runtimes embed it. Cursor wrappers write to templates, so lifecycle fixtures regenerate last. Inspect any change to `result_sha256` as a behavior change. Keep the shared reasoning outputs, catalogue, wrappers, fixtures and dogfood mirrors current on feature branches. Run the same command without `--fix` to verify all six surfaces.

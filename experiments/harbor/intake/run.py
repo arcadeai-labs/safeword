@@ -19,15 +19,17 @@ from .agy_auth import (
     validate_antigravity_artifact,
 )
 from .decisions import policy as decision_policy
+from .grok_auth import DEFAULT_GROK_AUTH, GrokArtifact, validate_grok_artifact
 
 HERE = Path(__file__).resolve().parent
 HARBOR = HERE.parent
-HOSTS = ("claude", "codex", "antigravity")
-HOST_CHOICES = (*HOSTS, "agy")
+HOSTS = ("claude", "codex", "antigravity", "grok")
+HOST_CHOICES = (*HOSTS, "agy", "grok-build")
+HOST_ALIASES = {"agy": "antigravity", "grok-build": "grok"}
 
 
 def normalize_host(host: str) -> str:
-    canonical = "antigravity" if host == "agy" else host
+    canonical = HOST_ALIASES.get(host, host)
     if canonical not in HOSTS:
         raise ValueError(f"Unsupported Harbor host: {host}")
     return canonical
@@ -68,7 +70,9 @@ class ComparisonSnapshot(TypedDict):
     models: dict[str, str]
     versions: dict[str, str]
     pricing: ModelPricing
+    effort: NotRequired[str]
     antigravity_release: NotRequired[dict[str, AntigravityArtifact]]
+    grok_release: NotRequired[dict[str, GrokArtifact]]
 
 
 def document(path: Path) -> Any:
@@ -143,10 +147,13 @@ def materialize_fixture(
     required_hosts = ["claude", "codex"]
     if "antigravity" in snapshot["versions"] or "antigravity" in snapshot["models"]:
         required_hosts.append("antigravity")
+    if "grok" in snapshot["versions"] or "grok" in snapshot["models"]:
+        required_hosts.append("grok")
     arg_names = {
         "claude": "CLAUDE_VERSION",
         "codex": "CODEX_VERSION",
         "antigravity": "AGY_VERSION",
+        "grok": "GROK_VERSION",
     }
     for host in required_hosts:
         version = snapshot["versions"][host]
@@ -168,6 +175,21 @@ def materialize_fixture(
             ("AGY_AMD64_SHA512", amd64["sha512"]),
             ("AGY_ARM64_URL", arm64["url"]),
             ("AGY_ARM64_SHA512", arm64["sha512"]),
+        ):
+            text = pin_dockerfile_arg(text, arg_name, value)
+    if "grok" in required_hosts:
+        release = snapshot.get("grok_release")
+        if not isinstance(release, dict):
+            raise ValueError(
+                "Comparison snapshot with grok must include pinned grok_release Linux artifacts"
+            )
+        amd64 = validate_grok_artifact("linux_amd64", release.get("linux_amd64"))
+        arm64 = validate_grok_artifact("linux_arm64", release.get("linux_arm64"))
+        for arg_name, value in (
+            ("GROK_AMD64_URL", amd64["url"]),
+            ("GROK_AMD64_SHA256", amd64["sha256"]),
+            ("GROK_ARM64_URL", arm64["url"]),
+            ("GROK_ARM64_SHA256", arm64["sha256"]),
         ):
             text = pin_dockerfile_arg(text, arg_name, value)
     dockerfile.write_text(text)
@@ -243,6 +265,172 @@ def package_antigravity_plugin(repo: Path, sha: str, bundle: Path) -> None:
                     tar.addfile(info)
 
 
+def package_candidate_plugins(repo: Path, sha: str, bundle: Path) -> None:
+    """Build candidate Claude and Codex plugins from packages/cli at sha into bundle.tar."""
+    with TemporaryDirectory(prefix="harbor-candidate-plugins-") as temp:
+        root = Path(temp)
+        checkout = root / "checkout"
+        checkout.mkdir()
+        with subprocess.Popen(
+            [
+                "git",
+                "archive",
+                sha,
+                "package.json",
+                ".prettierrc",
+                ".claude-plugin/marketplace.json",
+                ".agents/plugins/marketplace.json",
+                "plugin/README.md",
+                "packages/cli",
+            ],
+            cwd=repo,
+            stdout=subprocess.PIPE,
+        ) as archive:
+            assert archive.stdout is not None
+            with tarfile.open(fileobj=archive.stdout, mode="r|*") as stream:
+                stream.extractall(checkout, filter="data")
+            if archive.wait() != 0:
+                raise RuntimeError(f"Could not archive candidate source from {sha}")
+        for rel in ("node_modules", "packages/cli/node_modules"):
+            source = repo / rel
+            target = checkout / rel
+            if source.exists() and not target.exists():
+                target.symlink_to(source)
+        cli_dir = checkout / "packages/cli"
+        dev = str(repo / "scripts/dev")
+        claude_out = root / "claude-plugin"
+        codex_out = root / "codex-plugin"
+        claude_out.mkdir()
+        shutil.copyfile(checkout / "plugin/README.md", claude_out / "README.md")
+        subprocess.run(
+            [dev, "bun", "scripts/generate-claude-plugin.ts", "--candidate"],
+            cwd=cli_dir,
+            env={
+                **os.environ,
+                "SAFEWORD_CLAUDE_GENERATED_PLUGIN_ROOT": str(claude_out),
+            },
+            check=True,
+        )
+        subprocess.run(
+            [
+                dev,
+                "bun",
+                "scripts/generate-codex-plugin.ts",
+                "--candidate",
+                str(codex_out),
+            ],
+            cwd=cli_dir,
+            check=True,
+        )
+        with tarfile.open(bundle, "w") as tar:
+            for rel_manifest in (
+                ".claude-plugin/marketplace.json",
+                ".agents/plugins/marketplace.json",
+            ):
+                src = checkout / rel_manifest
+                info = tar.gettarinfo(str(src), arcname=rel_manifest)
+                info.uid = info.gid = 0
+                info.uname = info.gname = ""
+                info.mtime = 0
+                with src.open("rb") as data:
+                    tar.addfile(info, data)
+            for src_root, prefix in (
+                (claude_out, "plugin"),
+                (codex_out, "packages/cli/codex-plugin"),
+            ):
+                for item in sorted(src_root.rglob("*")):
+                    rel_path = item.relative_to(src_root).as_posix()
+                    info = tar.gettarinfo(str(item), arcname=f"{prefix}/{rel_path}")
+                    info.uid = info.gid = 0
+                    info.uname = info.gname = ""
+                    info.mtime = 0
+                    if item.is_file():
+                        with item.open("rb") as data:
+                            tar.addfile(info, data)
+                    else:
+                        tar.addfile(info)
+
+
+def package_grok_plugin(repo: Path, sha: str, bundle: Path) -> None:
+    """Build and append the Grok Build profile plugins for revision sha into bundle.tar."""
+    with TemporaryDirectory(prefix="harbor-grok-plugin-") as temp:
+        root = Path(temp)
+        checkout = root / "checkout"
+        checkout.mkdir()
+        with subprocess.Popen(
+            ["git", "archive", sha, "package.json", "packages/cli"],
+            cwd=repo,
+            stdout=subprocess.PIPE,
+        ) as archive:
+            assert archive.stdout is not None
+            with tarfile.open(fileobj=archive.stdout, mode="r|*") as stream:
+                stream.extractall(checkout, filter="data")
+            if archive.wait() != 0:
+                raise RuntimeError(f"Could not archive packages/cli from {sha}")
+        for rel in ("node_modules", "packages/cli/node_modules"):
+            source = repo / rel
+            target = checkout / rel
+            if source.exists() and not target.exists():
+                target.symlink_to(source)
+        cli_dir = checkout / "packages/cli"
+        dev = str(repo / "scripts/dev")
+        subprocess.run(
+            [dev, "bun", "scripts/build-antigravity-runtime.ts"],
+            cwd=cli_dir,
+            check=True,
+        )
+        generator = "scripts/generate-grok-plugin.ts"
+        if not (cli_dir / generator).exists():
+            # Revisions before the rename ship the generator under its Cursor name.
+            generator = "scripts/generate-cursor-plugin.ts"
+        subprocess.run(
+            [
+                dev,
+                "bun",
+                generator,
+                "--grok-cli",
+                "--output",
+                "dist/grok-extension",
+                "--core-output",
+                "dist/grok-core",
+            ],
+            cwd=cli_dir,
+            check=True,
+        )
+        rendered = root / "grok-plugin"
+        rendered.mkdir()
+        shutil.copyfile(cli_dir / "package.json", rendered / "package.json")
+        shutil.copytree(cli_dir / "templates", rendered / "templates")
+        shutil.copytree(cli_dir / "dist/grok-core", rendered / "dist/grok-core")
+        shutil.copytree(
+            cli_dir / "dist/grok-extension", rendered / "dist/grok-extension"
+        )
+        grok_runtime = "scripts/build-grok-runtime.ts"
+        if (cli_dir / grok_runtime).exists():
+            # Newer installers assemble the plugins from this shared runtime.
+            subprocess.run([dev, "bun", grok_runtime], cwd=cli_dir, check=True)
+            shutil.copytree(
+                cli_dir / "dist/grok-runtime", rendered / "dist/grok-runtime"
+            )
+        runtime = rendered / "runtime"
+        runtime.mkdir()
+        shutil.copyfile(cli_dir / "dist/runtime/cli.js", runtime / "cli.js")
+        with tarfile.open(bundle, "a") as tar:
+            for item in sorted(rendered.rglob("*")):
+                rel_path = item.relative_to(rendered).as_posix()
+                info = tar.gettarinfo(str(item), arcname=f"grok-plugin/{rel_path}")
+                info.uid = 0
+                info.gid = 0
+                info.uname = ""
+                info.gname = ""
+                info.mtime = 0
+                if item.is_file():
+                    with item.open("rb") as data:
+                        tar.addfile(info, data)
+                else:
+                    tar.addfile(info)
+
+
 def prepare(directory: Path, comparison: Path, revision: str, task: str) -> None:
     directory.parent.mkdir(parents=True, exist_ok=True)
     if directory.exists():
@@ -258,15 +446,20 @@ def prepare(directory: Path, comparison: Path, revision: str, task: str) -> None
         snapshot: ComparisonSnapshot = document(stage / "comparison.json")
         materialize_fixture(snapshot, stage / "fixture", task)
         bundle = stage / "bundle.tar"
-        with bundle.open("wb") as archive:
-            subprocess.run(
-                ["git", "archive", sha, *BUNDLE_PATHS],
-                cwd=repo,
-                stdout=archive,
-                check=True,
-            )
+        if os.getenv("SAFEWORD_EVAL_CANDIDATE_PLUGINS") == "1":
+            package_candidate_plugins(Path(repo), sha, bundle)
+        else:
+            with bundle.open("wb") as archive:
+                subprocess.run(
+                    ["git", "archive", sha, *BUNDLE_PATHS],
+                    cwd=repo,
+                    stdout=archive,
+                    check=True,
+                )
         if "antigravity" in snapshot["models"]:
             package_antigravity_plugin(Path(repo), sha, bundle)
+        if "grok" in snapshot["models"]:
+            package_grok_plugin(Path(repo), sha, bundle)
         with bundle.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
         write_json(
@@ -294,6 +487,8 @@ def launch(
         hint = (
             "; re-run resolve_comparison.py with --antigravity or --antigravity-model"
             if host == "antigravity"
+            else "; re-run resolve_comparison.py with --grok or --grok-model"
+            if host == "grok"
             else ""
         )
         raise ValueError(f"Comparison snapshot does not include {host}{hint}")
@@ -312,6 +507,16 @@ def launch(
                 f"Missing Antigravity auth archive at {candidate}; run 'uv run --locked python -m intake.agy_auth login' once or set SAFEWORD_EVAL_AGY_AUTH"
             )
         agy_auth = candidate.resolve(strict=True)
+    grok_auth = None
+    if host == "grok":
+        candidate = Path(
+            os.environ.get("SAFEWORD_EVAL_GROK_AUTH") or DEFAULT_GROK_AUTH
+        ).expanduser()
+        if not candidate.is_file():
+            raise FileNotFoundError(
+                f"Missing Grok auth file at {candidate}; run 'uv run --locked python -m intake.grok_auth login' once or set SAFEWORD_EVAL_GROK_AUTH"
+            )
+        grok_auth = candidate.resolve(strict=True)
     if not os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"):
         raise ValueError("Export CLAUDE_CODE_OAUTH_TOKEN for the local Claude account")
     answer_key = Path(
@@ -321,8 +526,12 @@ def launch(
         expected_fixture = PAIRED_TASKS[policy]
         if document(directory / "build.json")["fixture"] != expected_fixture:
             raise ValueError(f"{policy} requires the {expected_fixture} fixture")
-    if not document(answer_key).get(policy) and not (
-        os.getenv("SAFEWORD_EVAL_DECISIONS") == "1" and decision_policy(policy)
+    if (
+        agent == "intake.agent:IntakeAgent"
+        and not document(answer_key).get(policy)
+        and not (
+            os.getenv("SAFEWORD_EVAL_DECISIONS") == "1" and decision_policy(policy)
+        )
     ):
         raise ValueError(f"Missing answer key for {policy}")
     env = dict(
@@ -331,6 +540,7 @@ def launch(
         ASSESS_HOST=host,
         SAFEWORD_EVAL_CODEX_REVIEW_AUTH=str(auth),
         **({"SAFEWORD_EVAL_AGY_AUTH": str(agy_auth)} if agy_auth else {}),
+        **({"SAFEWORD_EVAL_GROK_AUTH": str(grok_auth)} if grok_auth else {}),
         ASSESS_BUDGET=str(budget),
         SAFEWORD_EVAL_TASK=policy,
         SAFEWORD_EVAL_ANSWER_KEY=str(answer_key),

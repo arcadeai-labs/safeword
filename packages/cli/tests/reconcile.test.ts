@@ -9,6 +9,7 @@
 
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -50,7 +51,6 @@ const DEFAULT_PROJECT_TYPE = {
   existingFormatter: false,
   existingPrettierConfig: false,
   existingEslintConfig: undefined,
-  legacyEslint: false,
   existingRuffConfig: undefined,
   existingMypyConfig: false,
   existingImportLinterConfig: false,
@@ -486,14 +486,27 @@ describe('Reconcile - Reconciliation Engine', () => {
       expect(readFileSync(gitignorePath, 'utf8')).toBe('customer-cache/\n');
     });
 
-    it('rerenders a block whose retired exact paths became globs without leaving them behind', async () => {
+    it('rerenders a block containing retired transient paths without leaving them behind', async () => {
       const { reconcile } = await import('../src/reconcile.js');
       const { SAFEWORD_SCHEMA, SAFEWORD_TRANSIENT_PATHS } = await import('../src/schema.js');
       const gitignorePath = nodePath.join(temporaryDirectory, '.gitignore');
-      // The block as the previous release wrote it, with the exact binding filename.
-      const previousPaths = SAFEWORD_TRANSIENT_PATHS.map(path =>
-        path.replace('closeout-session-binding*.json', 'closeout-session-binding.json'),
-      );
+      const previousPaths = SAFEWORD_TRANSIENT_PATHS.flatMap(path => {
+        if (path === '.project/readiness-ticket.json') {
+          return [
+            path,
+            '.project/closeout-session-binding.json',
+            '.project/closeout-session-binding*.json',
+          ];
+        }
+        if (path === '.safeword-project/readiness-ticket.json') {
+          return [
+            path,
+            '.safeword-project/closeout-session-binding.json',
+            '.safeword-project/closeout-session-binding*.json',
+          ];
+        }
+        return [path];
+      });
       writeFileSync(
         gitignorePath,
         `customer-cache/\n\n# Safeword - Local cache and transient state\nnode_modules/\n${previousPaths.join('\n')}\n`,
@@ -505,10 +518,14 @@ describe('Reconcile - Reconciliation Engine', () => {
       const lines = readFileSync(gitignorePath, 'utf8').split('\n');
       expect(lines).not.toContain('.project/closeout-session-binding.json');
       expect(lines).not.toContain('.safeword-project/closeout-session-binding.json');
+      expect(lines).not.toContain('.project/closeout-session-binding*.json');
+      expect(lines).not.toContain('.safeword-project/closeout-session-binding*.json');
       expect(
         lines.filter(line => line === '.project/codex-review-stamp-identity.json'),
       ).toHaveLength(1);
-      expect(lines).toContain('.project/closeout-session-binding*.json');
+      expect(
+        lines.filter(line => line === '.safeword-project/cursor-review-stamp-identity.json'),
+      ).toHaveLength(1);
     });
 
     it('ignores node_modules on a fresh install with no .gitignore (#6764)', async () => {
@@ -1058,6 +1075,65 @@ describe('Reconcile - Reconciliation Engine', () => {
   });
 
   describe('reconcile() - upgrade mode', () => {
+    it.each(['upgrade', 'uninstall'] as const)(
+      '%s retires only unchanged workflow files and preserves custom files and links',
+      async operation => {
+        const { reconcile } = await import('../src/reconcile.js');
+        const { SAFEWORD_SCHEMA } = await import('../src/schema.js');
+        createPackageJson();
+        const workflows = nodePath.join(temporaryDirectory, '.github/workflows');
+        mkdirSync(workflows, { recursive: true });
+        const publisher = nodePath.join(workflows, 'safeword-pr-review-publisher.yml');
+        const original = readFileSync(
+          nodePath.join(import.meta.dirname, 'fixtures/retired/publisher.yml.txt'),
+          'utf8',
+        );
+        const linkTarget = nodePath.join(temporaryDirectory, 'publisher.yml');
+        writeFileSync(linkTarget, original);
+        const custom = ['pr-review', 'pr-review-worker', 'remote-tests'].map(name =>
+          nodePath.join(workflows, `safeword-${name}.yml`),
+        );
+        for (const file of custom) writeFileSync(file, '# Customer workflow\n');
+        symlinkSync(linkTarget, publisher);
+        await reconcile(SAFEWORD_SCHEMA, operation, createContext());
+        for (const file of custom) expect(readFileSync(file, 'utf8')).toBe('# Customer workflow\n');
+        expect(lstatSync(publisher).isSymbolicLink()).toBe(true);
+        rmSync(publisher);
+        writeFileSync(publisher, `${original}# customized\n`);
+        await reconcile(SAFEWORD_SCHEMA, operation, createContext());
+        expect(readFileSync(publisher, 'utf8')).toBe(`${original}# customized\n`);
+        writeFileSync(publisher, original);
+        await reconcile(SAFEWORD_SCHEMA, operation, createContext());
+        expect(existsSync(publisher)).toBe(true);
+        for (const file of custom.slice(0, 2)) rmSync(file);
+        for (const edited of [
+          original.replace('safeword@3.0.4', 'safeword@3.0.2'),
+          original.replaceAll('safeword@3.0.4', 'safeword@99.0.0'),
+        ]) {
+          writeFileSync(publisher, edited);
+          await reconcile(SAFEWORD_SCHEMA, operation, createContext());
+          expect(readFileSync(publisher, 'utf8')).toBe(edited);
+        }
+        writeFileSync(publisher, original.replaceAll('safeword@3.0.4', 'safeword@3.0.2'));
+        await reconcile(SAFEWORD_SCHEMA, operation, createContext());
+        expect(existsSync(publisher)).toBe(false);
+        expect(readFileSync(nodePath.join(workflows, 'safeword-remote-tests.yml'), 'utf8')).toBe(
+          '# Customer workflow\n',
+        );
+      },
+    );
+
+    it('rechecks a retired workflow before applying a pending removal', async () => {
+      const { executeReconciliationActions } = await import('../src/reconcile.js');
+      const path = '.github/workflows/safeword-remote-tests.yml';
+      const workflow = nodePath.join(temporaryDirectory, path);
+      mkdirSync(nodePath.dirname(workflow), { recursive: true });
+      writeFileSync(workflow, '# changed after planning');
+      const result = executeReconciliationActions([{ type: 'rm', path }], createContext());
+      expect(result.removed).not.toContain(path);
+      expect(readFileSync(workflow, 'utf8')).toBe('# changed after planning');
+    });
+
     it('should remove deprecated files that exist', async () => {
       const { reconcile } = await import('../src/reconcile.js');
       const { SAFEWORD_SCHEMA } = await import('../src/schema.js');

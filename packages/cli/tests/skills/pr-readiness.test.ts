@@ -152,19 +152,7 @@ describe('reviewer-as-customer PR readiness (#3579)', () => {
       'packages/cli/templates/skills/finish-review/SKILL.md',
       'never authorizes Ready',
     ],
-    ['closeout', 'packages/cli/templates/skills/closeout/SKILL.md', 'require `Head:`'],
   ])('%s routes its PR boundary through the readiness workflow', (_label, path, binding) => {
     expect(readRepoFile(path)).toContain(binding);
-  });
-
-  it('makes closeout require every current-head gate and unresolved review to pass', () => {
-    const closeout = readRepoFile('packages/cli/templates/skills/closeout/SKILL.md');
-    const normalized = closeout.replaceAll(/\s+/g, ' ');
-    expect(normalized).toContain('gates `1`, `2`, and `4` through `7` to say `PASS:`');
-    expect(normalized).toContain('gate `3` to say either `PASS:` or `N/A:`');
-    expect(normalized).toContain('equal `headRefOid`');
-    expect(normalized).toContain('Unanswered or unresolved review work remains a blocker');
-    expect(normalized).toContain('configured required-check set is non-empty');
-    expect(normalized).toContain('no observed check fails');
   });
 });

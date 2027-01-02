@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
-from intake.agent import IntakeAgent
+from intake.agent import WIPE_LOGINS, IntakeAgent
 
 from spike.agent import REPLY, SNAPSHOT, SpikeAgent, approval
 from spike.grade import grade
@@ -302,6 +302,28 @@ class RunnerTest(unittest.TestCase):
                 command = agent.author_command("Plan it", "out.jsonl", 1)
             self.assertIn("/stop_at_plan_review.py ", command)
             self.assertTrue(command.endswith(" author"))
+
+
+class SetupCleanupTest(unittest.TestCase):
+    def test_failed_or_cancelled_setup_removes_every_login(self) -> None:
+        for failure in (RuntimeError("setup failed"), asyncio.CancelledError()):
+            for step in ("upload", "command"):
+                with self.subTest(failure=type(failure).__name__, step=step):
+                    agent = object.__new__(SpikeAgent)
+                    agent.bundle = Path("bundle")
+                    environment = AsyncMock()
+                    outcomes: list[object] = [failure, None]
+                    if step == "upload":
+                        environment.upload_file.side_effect = failure
+                        outcomes = [None]
+                    checked = AsyncMock(side_effect=outcomes)
+                    with (
+                        patch.object(IntakeAgent, "setup", AsyncMock()),
+                        patch.object(agent, "checked", checked),
+                        self.assertRaises(type(failure)),
+                    ):
+                        asyncio.run(agent.setup(environment))
+                    checked.assert_awaited_with(environment, WIPE_LOGINS)
 
 
 class StopTest(unittest.TestCase):

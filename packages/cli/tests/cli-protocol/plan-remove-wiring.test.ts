@@ -9,6 +9,7 @@ import {
   removeTemporaryDirectory,
   runCli,
   runCliWithLiteralArguments,
+  runCliWithoutInstall,
 } from '../helpers.js';
 import { candidatePlugin } from '../helpers/claude-candidate.js';
 import { installFakeCodexRuntime } from '../helpers/fake-codex-runtime.js';
@@ -343,6 +344,48 @@ describe('plan and remove wiring', () => {
     }
   });
 
+  it.each([['plan', 'install'], ['upgrade']])(
+    'reports preserved workflows in %s',
+    async (...command) => {
+      const directory = createTemporaryDirectory();
+      configureMinimalProject(directory);
+      const workflows = nodePath.join(directory, '.github/workflows');
+      mkdirSync(workflows, { recursive: true });
+      writeFileSync(nodePath.join(workflows, 'safeword-remote-tests.yml'), '# customized');
+      const result = await runCliWithoutInstall(
+        [...command, '--agents=none', '--json', '--no-input'],
+        { cwd: directory },
+      );
+      expect(JSON.parse(result.stdout).findings).toContainEqual(
+        expect.objectContaining({
+          code: 'RETIRED_WORKFLOWS_PRESERVED',
+          message: expect.stringContaining('remote tests'),
+        }),
+      );
+    },
+  );
+
+  it('reports preserved workflows once in the preview and confirmed uninstall', async () => {
+    const directory = createTemporaryDirectory();
+    configureMinimalProject(directory);
+    const workflows = nodePath.join(directory, '.github/workflows');
+    mkdirSync(workflows, { recursive: true });
+    writeFileSync(nodePath.join(workflows, 'safeword-pr-review.yml'), '# customized');
+    const args = ['uninstall', '--agents=none', '--json', '--no-input', '--cwd', directory];
+    const preview = await runCliWithLiteralArguments(args, { cwd: directory });
+    const { data } = JSON.parse(preview.stdout);
+    const applied = await runCliWithLiteralArguments([...args, '--yes', '--plan', data.plan.id], {
+      cwd: directory,
+    });
+    expect(applied.exitCode).toBe(0);
+    for (const result of [preview, applied]) {
+      const { findings } = JSON.parse(result.stdout);
+      expect(
+        findings.filter((item: { code: string }) => item.code === 'RETIRED_WORKFLOWS_PRESERVED'),
+      ).toHaveLength(1);
+    }
+  });
+
   it('defaults to the enrolled agents and leaves shared plugins alone', async () => {
     const directory = createTemporaryDirectory();
     configureMinimalProject(directory);
@@ -374,16 +417,7 @@ describe('plan and remove wiring', () => {
     };
 
     const preview = await runCli(
-      [
-        'plan',
-        'install',
-        '--agents=claude',
-        '--scope=user',
-        '--json',
-        '--no-input',
-        '--cwd',
-        directory,
-      ],
+      ['plan', 'install', '--agents=claude', '--json', '--no-input', '--cwd', directory],
       { cwd: directory, env: environment },
     );
     const envelope = JSON.parse(preview.stdout) as {
@@ -443,16 +477,7 @@ describe('plan and remove wiring', () => {
     };
 
     const preview = await runCli(
-      [
-        'plan',
-        'install',
-        '--agents=claude',
-        '--scope=user',
-        '--json',
-        '--no-input',
-        '--cwd',
-        directory,
-      ],
+      ['plan', 'install', '--agents=claude', '--json', '--no-input', '--cwd', directory],
       { cwd: directory, env: environment },
     );
     const envelope = JSON.parse(preview.stdout) as {
@@ -484,16 +509,7 @@ describe('plan and remove wiring', () => {
     };
 
     const preview = await runCli(
-      [
-        'plan',
-        'install',
-        '--agents=claude',
-        '--scope=user',
-        '--json',
-        '--no-input',
-        '--cwd',
-        directory,
-      ],
+      ['plan', 'install', '--agents=claude', '--json', '--no-input', '--cwd', directory],
       { cwd: directory, env: environment },
     );
     const effects = (
@@ -619,52 +635,6 @@ describe('plan and remove wiring', () => {
     );
   });
 
-  it('rejects user scope when Claude is not selected', async () => {
-    const directory = createTemporaryDirectory();
-    configureMinimalProject(directory);
-
-    for (const arguments_ of [
-      ['install', '--agents=codex', '--scope=user'],
-      ['plan', 'uninstall', '--agents=codex', '--scope=user'],
-      ['uninstall', '--agents=none', '--scope=user'],
-    ]) {
-      const result = await runCli([...arguments_, '--json', '--no-input', '--cwd', directory], {
-        cwd: directory,
-      });
-
-      expect(result.exitCode).toBe(1);
-      expect(JSON.parse(result.stdout)).toMatchObject({
-        state: 'failed',
-        errors: [
-          {
-            code: 'CLI_ARGUMENT_INVALID',
-            message: expect.stringContaining('scope'),
-          },
-        ],
-      });
-    }
-  });
-
-  it('rejects invalid install scope even when Claude is not selected', async () => {
-    const directory = createTemporaryDirectory();
-
-    const result = await runCli(
-      ['install', '--agents=none', '--scope=bogus', '--json', '--no-input', '--cwd', directory],
-      { cwd: directory },
-    );
-
-    expect(result.exitCode).toBe(1);
-    expect(JSON.parse(result.stdout)).toMatchObject({
-      state: 'failed',
-      errors: [
-        {
-          code: 'CLI_ARGUMENT_INVALID',
-          message: expect.stringMatching(/scope must be either project or user/u),
-        },
-      ],
-    });
-  });
-
   it.each([false, true])(
     'reports whether the Grok Build profile changed on removal (installed %s)',
     async installed => {
@@ -752,17 +722,6 @@ describe('plan and remove wiring', () => {
       nodePath.join(directory, 'package.json'),
       JSON.stringify({ name: 'fixture', devDependencies: { safeword: '0.69.0' } }),
     );
-    const workflowPath = nodePath.join(
-      directory,
-      '.github',
-      'workflows',
-      'safeword-remote-tests.yml',
-    );
-    mkdirSync(nodePath.dirname(workflowPath), { recursive: true });
-    const bundledWorkflow = readFileSync(
-      nodePath.join(process.cwd(), 'templates', 'workflows', 'remote-tests.yml'),
-    );
-    writeFileSync(workflowPath, bundledWorkflow);
     const bin = nodePath.join(directory, 'bin');
     mkdirSync(bin);
     const npm = nodePath.join(bin, 'npm');
@@ -791,15 +750,7 @@ describe('plan and remove wiring', () => {
     expect(applied.exitCode, applied.stdout).toBe(0);
     expect(JSON.parse(applied.stdout)).toMatchObject({
       effects: { packages: expect.arrayContaining([{ kind: 'remove', target: 'safeword' }]) },
-      findings: [
-        {
-          code: 'REMOTE_WORKFLOW_REMAINS',
-          message:
-            'The optional remote-test workflow remains installed. Run `bunx safeword project test-execution remote disable` to remove it.',
-        },
-      ],
     });
-    expect(readFileSync(workflowPath)).toEqual(bundledWorkflow);
   });
 
   it('refuses canonical full uninstall offline before mutation', async () => {

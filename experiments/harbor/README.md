@@ -11,9 +11,16 @@ runs locally and uses no model account. This suite pins Harbor 0.25.0 to
 reproduce the recorded trials. The dependency lock and CLI contract should
 be checked together when upgrading Harbor.
 
+For the current decisions on scope discovery, formal methods and regression checks,
+start with [the reasoning findings](reasoning-findings.md).
+
 Use [the comparison suite](#manual-baseline-suite) to measure finished patches,
 [the intake runner](intake/README.md) to assess plans before coding,
 [the release build check](#release-build-check) to see Claude or Codex finish a feature,
+[the formal methods benchmark](formal_bench/README.md) to compare generated checkers,
+[the reconciliation benchmark](reconcile_bench/README.md) to measure which missing cases agents find,
+[the blind scope comparison](scope_transfer/README.md) to check transfer to an unfamiliar domain,
+[the shared reasoning comparison](shared_reasoning/README.md) to check scope discovery and engineering decisions,
 [the handbook comparisons](handbook/README.md) to test session instructions,
 [the spike decision trial](spike/README.md) to see when planning offers an experiment, and
 [the scorecard](scorecard-template.md) to interpret the results.
@@ -43,6 +50,31 @@ upload flag. Keep raw session transcripts in their local archive.
 
 [Harbor integration docs](https://docs.langchain.com/langsmith/harbor-integrations)
 
+## Replaying archived results
+
+The reconciliation experiments first ran on revisions that predate this public
+repository. Their replays now build from the first public release, `18085bda`,
+which behaves differently in places. We ran 22 replays on 2027-01-02. The
+archives are unchanged and remain the record of the original runs.
+
+These nine still reproduce their archive:
+
+- `reconcile_bench.report --replay` and `reconcile_bench.diagnostics`
+- `shared_reasoning.second_pass --rebuild` and `shared_reasoning.validation --rebuild`
+- `--rebuild` for `activation.execution.score` and for the `additive`, `mapping`,
+  `maintenance` and `testing_skill` reports in `activation`
+
+These thirteen stop with a mismatch. Their archived scores can still be read, but
+not rechecked by rebuilding Safeword from this repository:
+
+- `shared_reasoning` with `--rebuild`: `source`, `short`, `selective`, `placement`,
+  `replay`, `followup` and `order`, including `order --pause` and `order --intent`
+- `shared_reasoning.requirement_probe`
+- `reconcile_bench.scope.report --replay`, with and without `--followup`
+- `scope_transfer.repair.run`
+
+Replays that need Docker or run archived model code were not part of this check.
+
 ## Release build check
 
 Before tagging a release, have Claude and Codex each build a small feature with
@@ -60,8 +92,8 @@ uv run --locked python -m delivery.run jobs/release-codex codex --comparison job
 uv run --locked python -m delivery.run jobs/release-claude claude --comparison jobs/claude-models.json --revision RELEASE_COMMIT --budget 12
 ```
 
-To run the same delivery build on Antigravity (`agy`, defaulting to
-`gemini-4-carbon-medium` with Claude reviewing), save a Linux keyring archive
+To run the same delivery build on Antigravity (`agy`, using Carbon medium
+from the locally installed catalog, with Claude reviewing), save a Linux keyring archive
 once to `~/.gemini/harbor-agy-auth.tar` (pass `--no-browser` if Docker host
 networking is unavailable; override the archive path with
 `SAFEWORD_EVAL_AGY_AUTH` if needed), then pass `--antigravity` when resolving
@@ -74,8 +106,22 @@ uv run --locked python resolve_comparison.py jobs/agy-models.json --author sonne
 uv run --locked python -m delivery.run jobs/release-agy agy --comparison jobs/agy-models.json --revision RELEASE_COMMIT --budget 22
 ```
 
+To run the same delivery build on Grok Build (`grok` or `grok-build`, using the
+default model from the locally installed catalog, with Claude reviewing), save a Linux account file once to
+`~/.grok/harbor-grok-auth.json` (override the path with `SAFEWORD_EVAL_GROK_AUTH`
+if needed), then pass `--grok` when resolving the comparison snapshot. The
+snapshot pins the unified Linux `grok` binaries and SHA-256 digests:
+
+```sh
+uv run --locked python -m intake.grok_auth login
+uv run --locked python resolve_comparison.py jobs/grok-models.json --author sonnet --grok
+uv run --locked python -m delivery.run jobs/release-grok grok --comparison jobs/grok-models.json --revision RELEASE_COMMIT --budget 22
+```
+
 A run passes when the hidden checks pass, the feature ticket is closed and the
-other provider approved at least one review. Each part is reported separately.
+other provider approved at least one review. Pass `--task voucher` to run the
+second full-build fixture (`voucher/instruction.md`) instead of the default
+`reservation` task. Each part is reported separately.
 Every stop gets an approval automatically, so nobody has to answer. Budgets are
 estimated at API prices and default to $3. A passing build has cost about
 $5 to $9. A run that hits its budget before passing is inconclusive.
@@ -439,9 +485,15 @@ $2.00 for longer investigations, and $3.00 for reservation and extractor
 discovery. Set `SAFEWORD_EVAL_BUDGET_USD` to override the selected task's
 budget for all arms in a run.
 
-Each comparison resolves the latest available model in each selected family
-before the first trial. Defaults are Haiku for the author, Opus for Claude
-review, and Sol when Codex review is enabled. Set
+Each comparison resolves models from the locally installed CLIs before the
+first trial and pins medium effort. Defaults are Haiku for the author, Opus
+for Claude review, and the newest Sol in the local Codex catalog when Codex
+review is enabled. `--grok` uses the default model marked by the locally
+installed Grok CLI, and `--antigravity` uses Carbon medium from the locally
+installed Antigravity catalog. Claude, Codex, and Antigravity CLI versions
+come from the locally installed binaries. Grok trials still pin the unified
+Linux CLI, because the local Grok Build install uses a different version line.
+Set
 `SAFEWORD_EVAL_CLAUDE_FAMILY` for the author,
 `SAFEWORD_EVAL_CLAUDE_REVIEWER_FAMILY` for Claude review, or
 `SAFEWORD_EVAL_CODEX_FAMILY` for Codex review. The comparison and its suite

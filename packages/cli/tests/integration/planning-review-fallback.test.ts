@@ -279,7 +279,7 @@ describe('planning fallback after independent route exhaustion', () => {
       expect.objectContaining({ code: 'REVIEW_INDEPENDENCE_DEGRADED' }),
     );
     if (author === 'cursor') {
-      const shellGate = spawnSync('bun', ['.safeword/hooks/cursor/before-shell-execution.ts'], {
+      const shellGate = spawnSync('bun', ['.safeword/hooks/grok/before-shell-execution.ts'], {
         cwd: project,
         encoding: 'utf8',
         input: JSON.stringify({

@@ -45,16 +45,20 @@ comes up empty.
   If `$CODEX_THREAD_ID` happens to be set, prefer it for an exact match:
   `find "${CODEX_HOME:-$HOME/.codex}/sessions" -name "rollout-*-$CODEX_THREAD_ID.jsonl" 2>/dev/null | head -1`.
 
-- **Cursor:** Cursor delivers `transcript_path` only in hook payloads (never env), so the
-  safeword Cursor hooks stash it to `/tmp/safeword-cursor-transcript-<key>` on every edit
+- **Grok Build:** Grok Build delivers `transcript_path` only in hook payloads (never env), so the
+  safeword Grok Build hooks stash it to `/tmp/safeword-grok-transcript-<key>` on every edit
   and shell command. `/retro` itself runs a shell command, so THIS conversation's stash is
-  the freshest — read the newest one:
+  the freshest — read the newest one. The `safeword-cursor-` fallback covers a session
+  that started before the rename:
 
   ```bash
-  f=$(ls -t /tmp/safeword-cursor-transcript-* 2> /dev/null | head -1)
+  f=$(ls -t /tmp/safeword-grok-transcript-* 2> /dev/null | head -1)
+  [ -n "$f" ] || f=$(ls -t /tmp/safeword-cursor-transcript-* 2> /dev/null | head -1)
   transcript=$([ -n "$f" ] && cat "$f")
-  key=${f##*/safeword-cursor-transcript-}
-  session=$([ -n "$key" ] && cat "/tmp/safeword-cursor-conversation-$key" 2> /dev/null)
+  key=${f##*/safeword-grok-transcript-}
+  key=${key##*/safeword-cursor-transcript-}
+  session=$([ -n "$key" ] && cat "/tmp/safeword-grok-conversation-$key" 2> /dev/null)
+  [ -n "$session" ] || [ -z "$key" ] || session=$(cat "/tmp/safeword-cursor-conversation-$key" 2> /dev/null)
   ```
 
   If either stash is absent (a session with no edits or shell commands yet), **ask the
@@ -70,7 +74,7 @@ before anything is filed.
 
 - **Hands-off (Claude only):** let the CLI extract out-of-band via an isolated headless
   session. This spawns a `claude -p` subprocess, so it needs the `claude` CLI on PATH —
-  on **Codex / Cursor** (no `claude` binary) prefer the in-context path below.
+  on **Codex / Grok Build** (no `claude` binary) prefer the in-context path below.
 
   ```bash
   safeword retro run --transcript < path > --auto-extract
@@ -84,7 +88,7 @@ before anything is filed.
   safeword retro run --public-retro --transcript <path> --findings <findings.json> --session-id <session-id>
   ```
 
-  On Cursor, use the paired `transcript` and `session` values resolved above. Claude and
+  On Grok Build, use the paired `transcript` and `session` values resolved above. Claude and
   Codex may omit `--public-retro` when no stable session identity is available.
 
 Optional: `--session-id <id>` for stable ledger attribution across fires;

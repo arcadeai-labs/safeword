@@ -9,15 +9,7 @@
  */
 
 import { execSync, spawnSync } from 'node:child_process';
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  utimesSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -641,25 +633,6 @@ describe('codex/stop.ts retro adapter (CDX602)', () => {
             nodePath.join(ticketDirectory, 'test-definitions.md'),
             '## Rule\n- [x] passing case\n- [ ] remaining case\n',
           );
-        },
-      },
-      {
-        name: 'missing dependencies',
-        type: 'task',
-        setup: () => {
-          writeFileSync(nodePath.join(dir, 'package.json'), '{"packageManager":"bun@1.3.14"}\n');
-          writeFileSync(nodePath.join(dir, 'bun.lock'), '\n');
-        },
-      },
-      {
-        name: 'stale dependencies',
-        type: 'task',
-        setup: () => {
-          mkdirSync(nodePath.join(dir, 'node_modules'));
-          writeFileSync(nodePath.join(dir, 'package.json'), '{"packageManager":"bun@1.3.14"}\n');
-          writeFileSync(nodePath.join(dir, 'bun.lock'), '\n');
-          const past = new Date(Date.now() - 60_000);
-          utimesSync(nodePath.join(dir, 'node_modules'), past, past);
         },
       },
       {

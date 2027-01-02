@@ -1,5 +1,5 @@
 /**
- * Tests for the rewritten regex patterns in `.safeword/hooks/pre-tool-config-guard.ts`
+ * Tests for the protected config regex patterns folded into `.safeword/hooks/pre-tool-quality.ts`
  * (Ticket 152, Rule 5).
  *
  * The hook keeps its patterns as inline literals (they are policy, not data).
@@ -10,7 +10,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-// Mirror of the rewritten patterns in pre-tool-config-guard.ts:
+// Mirror of the protected config patterns in pre-tool-quality.ts:
 
 const ESLINTRC_PATTERN = /\.eslintrc(?:\.(?:json|yaml|yml|js|cjs|mjs))?$/;
 

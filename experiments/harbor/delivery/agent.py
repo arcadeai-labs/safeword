@@ -5,7 +5,7 @@ import tarfile
 from pathlib import Path
 
 from harbor.environments.base import BaseEnvironment
-from intake.agent import LOG, IntakeAgent
+from intake.agent import LOG, WIPE_LOGINS, IntakeAgent
 
 from .grade import is_closed
 
@@ -36,11 +36,15 @@ class DeliveryAgent(IntakeAgent):
         await super().setup(environment)
         # Safeword asks for a review of every file changed since main. Commit its own
         # setup there and start a branch, so only the feature needs one.
-        await self.checked(
-            environment,
-            "git add -A && git -c user.name=Harbor -c user.email=fixture@example.invalid"
-            " commit -qm 'Set up Safeword' && git switch -qc reservations",
-        )
+        try:
+            await self.checked(
+                environment,
+                "git add -A && git -c user.name=Harbor -c user.email=fixture@example.invalid"
+                " commit -qm 'Set up Safeword' && git switch -qc reservations",
+            )
+        except BaseException:
+            await self.checked(environment, WIPE_LOGINS)
+            raise
         self.environment = environment
 
     def author_command(self, instruction: str, output: str, step: int) -> str:

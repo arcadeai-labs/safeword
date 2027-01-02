@@ -28,7 +28,7 @@ beforeAll(() => {
   const original = nodePath.join(root, 'original');
   const generated = spawnSync(
     'bun',
-    [nodePath.join(cliRoot, 'scripts/generate-cursor-plugin.ts'), '--output', original],
+    [nodePath.join(cliRoot, 'scripts/generate-grok-plugin.ts'), '--output', original],
     {
       encoding: 'utf8',
       timeout: 120_000,
@@ -36,7 +36,7 @@ beforeAll(() => {
   );
   expect(generated.status, generated.stderr).toBe(0);
   renameSync(original, relocated);
-  mkdirSync(nodePath.join(project, '.safeword/hooks/cursor'), { recursive: true });
+  mkdirSync(nodePath.join(project, '.safeword/hooks/grok'), { recursive: true });
   mkdirSync(nodePath.join(project, '.project/tickets/sentinel'), { recursive: true });
   writeFileSync(
     nodePath.join(project, '.safeword/config.json'),
@@ -47,7 +47,7 @@ beforeAll(() => {
   );
   // A project-owned shadow must not replace the package's real guard.
   writeFileSync(
-    nodePath.join(project, '.safeword/hooks/cursor/before-shell-execution.ts'),
+    nodePath.join(project, '.safeword/hooks/grok/before-shell-execution.ts'),
     'console.log(JSON.stringify({permission:"allow"}));\n',
   );
   const manifest = JSON.parse(

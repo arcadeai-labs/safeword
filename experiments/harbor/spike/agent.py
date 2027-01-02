@@ -8,7 +8,7 @@ from pathlib import Path
 
 from delivery.agent import DeliveryAgent
 from harbor.environments.base import BaseEnvironment
-from intake.agent import BASE, CLAUDE, LOG, IntakeAgent
+from intake.agent import BASE, CLAUDE, LOG, WIPE_LOGINS, IntakeAgent
 
 from .stop_at_plan_review import PLANNED, phases
 
@@ -64,18 +64,22 @@ class SpikeAgent(DeliveryAgent):
     async def setup(self, environment: BaseEnvironment) -> None:
         await IntakeAgent.setup(self, environment)
         self.environment = environment
-        # The project starts with its scenarios approved, just before the old checkpoint.
-        await environment.upload_file(self.bundle / "seed.tar", f"{BASE}/seed.tar")
-        await environment.upload_file(
-            Path(__file__).with_name("stop_at_plan_review.py"),
-            f"{BASE}/stop_at_plan_review.py",
-        )
-        await self.checked(
-            environment,
-            f"tar --no-same-owner -xf {BASE}/seed.tar -C /app && node -e {shlex.quote(KEEP_APPROVAL)}"
-            " && git add -A && git commit -qm 'Approve the scenarios'"
-            " && git switch -qc feature",
-        )
+        try:
+            # The project starts with its scenarios approved, just before the old checkpoint.
+            await environment.upload_file(self.bundle / "seed.tar", f"{BASE}/seed.tar")
+            await environment.upload_file(
+                Path(__file__).with_name("stop_at_plan_review.py"),
+                f"{BASE}/stop_at_plan_review.py",
+            )
+            await self.checked(
+                environment,
+                f"tar --no-same-owner -xf {BASE}/seed.tar -C /app && node -e {shlex.quote(KEEP_APPROVAL)}"
+                " && git add -A && git commit -qm 'Approve the scenarios'"
+                " && git switch -qc feature",
+            )
+        except BaseException:
+            await self.checked(environment, WIPE_LOGINS)
+            raise
 
     def author_command(self, instruction: str, output: str, step: int) -> str:
         invocation = self.author_invocation(instruction, output, step)

@@ -33,7 +33,8 @@
     "node": "^22.22.3 || ^24.16.0 || >=26.3.0"
   },
   "scripts": {
-    "build": "tsup",
+    "build": "bun scripts/generate-reasoning.ts --check && tsup",
+    "generate:reasoning": "bun scripts/generate-reasoning.ts",
     "dev": "tsup --watch",
     "test": "node scripts/run-vitest-with-build-lock.mjs",
     "pretest:bdd": "tsup",
@@ -63,10 +64,8 @@
     "check:claude-plugin": "bun scripts/check-claude-plugin-release.ts",
     "check:generated-surfaces": "bun scripts/check-generated-surfaces.ts",
     "fix:generated-surfaces": "bun scripts/check-generated-surfaces.ts --fix",
-    "check:pr-review-workflows": "bun scripts/check-pr-review-workflows.ts",
     "check:cli-contract": "bun scripts/check-cli-contract.ts",
     "generate:cli-reference": "bun scripts/generate-cli-reference.ts",
-    "smoke:pr-review:disposable": "bun scripts/run-pr-review-disposable-smoke.ts",
     "generate:cursor-wrappers": "bun scripts/generate-cursor-wrappers.ts",
     "measure:relay-drain": "bun scripts/measure-relay-drain-throughput.ts",
     "parity:fix": "bun ../../scripts/parity-check.ts --fix",
