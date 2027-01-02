@@ -110,7 +110,7 @@ same test can run as focused during TDD, smoke on PR, and release before publish
 
 | Lane             | Purpose                                                     | Typical Cadence                |
 | ---------------- | ----------------------------------------------------------- | ------------------------------ |
-| Focused          | Prove only the touched behavior during RED/GREEN/REFACTOR   | Every TDD edit                 |
+| Focused          | Prove only the touched behavior during RED/GREEN/REFACTOR   | Every TDD edit, scenario close |
 | Static gate      | Typecheck, lint, format, markdown/Gherkin, dependency rules | Every verify or CI run         |
 | Smoke            | Curated check that core product paths are alive             | Before handoff, PR, post-merge |
 | Release          | Prove the built/packaged artifact users receive works       | Before publishing or deploying |
