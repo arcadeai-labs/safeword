@@ -2,8 +2,8 @@
 id: KHF1S0
 slug: reuse-passing-tests-at-close
 type: task
-phase: verify
-status: in_progress
+phase: done
+status: done
 external_issue: https://github.com/arcadeai-labs/safeword/issues/164
 created: 2027-01-02T06:15:21.993Z
 last_modified: 2027-01-02T06:15:21.993Z
@@ -49,3 +49,4 @@ last_modified: 2027-01-02T06:15:21.993Z
 - 2027-01-02 Removed the extra gate test run from verify, with its five-minute limit. It made verify slower, and a timed-out watcher kept running in the background (reproduced).
 - 2027-01-02 Closing review (Codex): verify stayed silent when Safeword could not fingerprint the code, as outside git or with submodules. Fixed; it now says closing will run the tests.
 - 2027-01-02 Closed Part 1. The user asked for the merge once CI passes on the closing commit. Part 2 stays open in issue #164.
+- 2027-01-02T16:24:59.124Z Phase: verify → done
